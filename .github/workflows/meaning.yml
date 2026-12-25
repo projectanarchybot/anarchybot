@@ -13,19 +13,43 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Many builds of the same crate: the fat link of a release would take longer than all the rest.
+  CARGO_PROFILE_RELEASE_LTO: 'off'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+
 jobs:
   weigh:
-    name: Weigh small models
+    name: Weigh words and small models
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build --release --locked --package engine-lab --package anarchy-server
-      - name: What the words find, case by case
-        run: RECALL_DUMP=$PWD/dump.jsonl target/release/measure recall | tee words.log
+      - name: The words as they were, the list alone, and the list with what goes with a word
+        shell: bash
+        run: |
+          base=57983238992fd6f51856a69a22a2aabbb500901e
+          memories=crates/core/src/recall/memories.rs
+          weigh() {
+            cargo build --quiet --release --locked --package engine-lab --package anarchy-server
+            echo "=== $1"
+            RECALL_DUMP=$PWD/$1 target/release/measure recall > words.log 2>&1 || true
+            grep -E '^(Error|recall: (today|with|in all|looking))' words.log || cat words.log
+            if [ "$1" != before ]; then grep -E '^recall: "' words.log || true; fi
+          }
+          git checkout --quiet $base -- crates/core/src/recall
+          weigh before
+          git checkout --quiet HEAD -- crates/core/src/recall
+          sed -i 's/term.own && !term.word.near.is_empty()/false \&\& term.own/' $memories
+          weigh list
+          git checkout --quiet HEAD -- $memories
+          weigh list-near-06
+          sed -i 's/^const NEARLY: f64 = 0.6;/const NEARLY: f64 = 0.8;/' $memories
+          weigh list-near-08
       - run: pip install --quiet numpy==2.2.6 onnxruntime==1.22.1 tokenizers==0.21.4
       - run: python3 .github/meaning/weigh.py fetch
-      - run: python3 .github/meaning/weigh.py score dump.jsonl
+      - run: python3 .github/meaning/weigh.py score before list-near-06

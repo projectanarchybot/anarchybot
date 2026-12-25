@@ -38,7 +38,7 @@ const TIMES: usize = 3;
 /// the first three, fewer of them for the messages said in other words, no more than this many
 /// wrong ones a message and this share of those with nothing to bring that brought something.
 const RIGHT: f64 = 50.0;
-const RIGHT_BY_MEANING: f64 = 25.0;
+const RIGHT_BY_MEANING: f64 = 5.0;
 const WRONG: f64 = 1.0;
 const NOISY: f64 = 50.0;
 

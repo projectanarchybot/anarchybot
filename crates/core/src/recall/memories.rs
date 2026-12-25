@@ -27,6 +27,8 @@ const NAMING: usize = 20;
 const LESSER: f64 = 0.5;
 /// How much a word nothing has counts against what has the others.
 const ABSENT: f64 = 0.6;
+/// How much of a word counts for what has only one that goes with it.
+const NEARLY: f64 = 0.6;
 /// A word in the title of a page counts for more than one in its text.
 const TITLED: f64 = 0.5;
 /// Less than this is a word too usual to bring anything.
@@ -219,19 +221,56 @@ async fn tied(
     Ok(more)
 }
 
+/// Where what goes with each word is, for the words that have something that goes with them.
+async fn around(
+    store: &Store,
+    searcher: &Searcher,
+    terms: &[Term],
+    common: u32,
+) -> Result<Vec<Having>, StoreError> {
+    let (at, forms): (Vec<_>, Vec<_>) = terms
+        .iter()
+        .enumerate()
+        .filter(|(_, term)| term.own && !term.word.near.is_empty())
+        .map(|(at, term)| (at, term.word.near.clone()))
+        .unzip();
+    let mut near = vec![Having::default(); terms.len()];
+    if !at.is_empty() {
+        let found = store.look_again(searcher.clone(), forms, common).await?;
+        for (at, found) in at.into_iter().zip(found) {
+            near[at] = found;
+        }
+    }
+    Ok(near)
+}
+
 /// The matches worth reading, the best first: whether each is a page, its row and its score. How
 /// much a word tells apart is judged by `typed`, how many have it as written: a name it stands
 /// for may be everywhere without the word saying less.
-fn ranked(terms: &[Term], looked: &Looked, typed: &[(usize, usize)]) -> Vec<(bool, i64, f64)> {
+fn ranked(
+    terms: &[Term],
+    looked: &Looked,
+    near: &[Having],
+    typed: &[(usize, usize)],
+) -> Vec<(bool, i64, f64)> {
     let mut found: HashMap<(bool, i64), Match> = HashMap::new();
     let mut total = 0.0;
     let most = looked.common as usize;
-    for ((term, having), typed) in terms.iter().zip(&looked.words).zip(typed) {
-        let (notes, pages) = match typed {
+    let nothing_near = Having::default();
+    for (at, ((term, having), typed)) in terms.iter().zip(&looked.words).zip(typed).enumerate() {
+        let (mut notes, mut pages) = match typed {
             (0, 0) => (having.notes.len(), having.pages.len()),
             typed => *typed,
         };
-        // Nothing has it as typed, nor by another name. Only a word written now counts against.
+        let near = near.get(at).unwrap_or(&nothing_near);
+        // Nothing has it as typed, nor by another name: what goes with it is all there is.
+        let weight = if notes + pages == 0 {
+            (notes, pages) = (near.notes.len(), near.pages.len());
+            term.weight * NEARLY
+        } else {
+            term.weight
+        };
+        // Only a word written now counts against.
         if notes + pages == 0 {
             if term.own {
                 total += term.weight * ABSENT;
@@ -242,19 +281,32 @@ fn ranked(terms: &[Term], looked: &Looked, typed: &[(usize, usize)]) -> Vec<(boo
             continue;
         }
         let count = u32::try_from(notes + pages).unwrap_or(u32::MAX);
-        let share = term.weight * rarity(count, looked.kept);
-        total += share;
-        let titled: HashSet<i64> = having.titled.iter().copied().collect();
-        let notes = having.notes.iter().map(|row| (false, *row));
-        let pages = having.pages.iter().map(|row| (true, *row));
-        for (page, row) in notes.chain(pages) {
-            let one = found.entry((page, row)).or_default();
-            one.score += share;
-            one.words += 1;
-            one.own |= term.own && term.weight >= 1.0;
-            if page && titled.contains(&row) {
-                one.score += share * TITLED;
-                one.titled = true;
+        let rare = rarity(count, looked.kept);
+        total += weight * rare;
+        let titled: HashSet<i64> = having.titled.iter().chain(&near.titled).copied().collect();
+        let own = term.own && term.weight >= 1.0;
+        let mut counted = HashSet::new();
+        for (from, share) in [
+            (having, term.weight * rare),
+            (near, term.weight * NEARLY * rare),
+        ] {
+            if from.notes.len() > most || from.pages.len() > most {
+                continue;
+            }
+            let notes = from.notes.iter().map(|row| (false, *row));
+            let pages = from.pages.iter().map(|row| (true, *row));
+            for (page, row) in notes.chain(pages) {
+                if !counted.insert((page, row)) {
+                    continue;
+                }
+                let one = found.entry((page, row)).or_default();
+                one.score += share;
+                one.words += 1;
+                one.own |= own;
+                if page && titled.contains(&row) {
+                    one.score += share * TITLED;
+                    one.titled = true;
+                }
             }
         }
     }
@@ -336,7 +388,8 @@ pub async fn memories(
     let also = tied(store, &searcher, &terms, &looked).await?;
     widen(store, &searcher, &mut looked, also).await?;
 
-    let ranked = ranked(&terms, &looked, &typed);
+    let near = around(store, &searcher, &terms, looked.common).await?;
+    let ranked = ranked(&terms, &looked, &near, &typed);
     if ranked.is_empty() {
         return Ok(Vec::new());
     }
@@ -400,7 +453,7 @@ mod tests {
         let many: Vec<i64> = (0..9).collect();
 
         let looked = looked(vec![having(&many), having(&[20])]);
-        let found = ranked(&terms, &looked, &spread(&looked));
+        let found = ranked(&terms, &looked, &[], &spread(&looked));
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].1, 20);
@@ -412,7 +465,7 @@ mod tests {
         let nothing = || having(&[]);
 
         let looked = looked(vec![having(&[1]), nothing(), nothing()]);
-        let found = ranked(&terms, &looked, &spread(&looked));
+        let found = ranked(&terms, &looked, &[], &spread(&looked));
 
         assert!(found.is_empty(), "{found:?}");
     }
@@ -429,7 +482,7 @@ mod tests {
 
         // The second note has only the words of before.
         let looked = looked(vec![having(&[1]), having(&[1, 2]), having(&[2])]);
-        let found = ranked(&terms, &looked, &spread(&looked));
+        let found = ranked(&terms, &looked, &[], &spread(&looked));
 
         assert_eq!(found.iter().map(|one| one.1).collect::<Vec<_>>(), [1]);
     }

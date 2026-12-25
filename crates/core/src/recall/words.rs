@@ -43,17 +43,19 @@ const ALIKE: &[&str] = &[
     "carro veiculo automovel car vehicle",
     "moto motocicleta motorbike motorcycle",
     "bicicleta bike bicycle",
-    "filho filha crianca menino menina son daughter child kid children boy girl",
+    "filho filha crianca menino menina cacula guri moleque son daughter child kid children boy \
+        girl lad",
     "esposa esposo mulher marido companheiro companheira parceiro parceira wife husband partner \
         spouse",
     "mae mamae mom mum mother",
     "pai papai dad father",
-    "irma irmao mana mano sister brother",
+    "irma irmao mana mano sister brother sibling",
     "medico medica doutor doutora dr dra pediatra doctor physician gp",
     "veterinario veterinaria vet",
     "dentista odontologista dentist",
     "professor professora prof teacher tutor",
-    "remedio medicamento comprimido medicine medication pill meds tablet",
+    "remedio medicamento comprimido analgesico antibiotico medicine medication pill meds tablet \
+        drug",
     "apartamento apto flat apartment",
     "trabalho emprego servico escritorio job work office",
     "escola colegio school",
@@ -62,7 +64,7 @@ const ALIKE: &[&str] = &[
     "dinheiro grana money cash",
     "boleto fatura bill invoice",
     "viagem viajar ferias passeio trip travel holiday vacation",
-    "aniversario niver birthday bday",
+    "aniversario niver parabens birthday bday",
     "mercado supermercado feira compras groceries shopping supermarket",
     "comida racao refeicao food meal",
     "academia ginastica malhar gym workout",
@@ -74,9 +76,47 @@ const ALIKE: &[&str] = &[
     "aula curso class course lesson",
     "natacao piscina nadar swim swimming pool",
     "danca bale dance ballet",
-    "limpeza faxina cleaning cleaner",
+    "limpeza faxina higienizar higiene sanitizar cleaning cleaner sanitise sanitize",
     "seguro cobertura insurance cover",
     "conserto reparo oficina manutencao repair garage service",
+    "combustivel gasolina etanol diesel abastecer tanque fuel petrol",
+    "habilitacao cnh carteira licence license",
+    "pneu roda tire tyre wheel",
+    "endereco rua address street",
+    "energia luz eletricidade electricity power",
+    "internet wifi broadband",
+    "imposto tributo declaracao declarar tax",
+    "contador contabilidade escrituracao accountant bookkeeper",
+    "dipirona metamizol novalgina",
+    "verme vermifugo dewormer wormer",
+    "praga barata inseto dedetizacao dedetizar pest cockroach",
+    "time clube torcida torcer team club",
+    "estacionar estacionamento garagem vaga parking",
+    "fiscalizacao vigilancia inspecao inspection",
+    "devolver devolucao trocar refund",
+    "divida devendo debt owe",
+    "aposentadoria previdencia pension retirement",
+    "poupanca reserva savings",
+];
+
+/// Words that go with one another without standing for the same: what has one of them may be what
+/// is asked by another, less surely.
+const NEAR: &[&str] = &[
+    "medico consulta clinica exame doctor appointment clinic",
+    "doente dor febre mancando machucado vomitando medico veterinario sick hurt fever limping vet",
+    "escola aula professor turma school class teacher",
+    "carro tanque pneu placa oficina estacionamento garagem car",
+    "cachorro gato racao bicho pet dog cat",
+    "leite lactose sorvete queijo iogurte milk dairy cheese yogurt",
+    "amendoim castanha noz peanut nut",
+    "jantar almoco cozinhar prato dinner lunch cook meal",
+    "apartamento predio condominio sindico portaria vizinho building neighbour",
+    "encomenda entrega pacote delivery parcel",
+    "viagem passagem pousada hotel mala passaporte flight luggage passport",
+    "musica instrumento violino piano ensaiar music instrument violin rehearse practice",
+    "banco conta cartao fatura bank account card statement",
+    "roupa camisa calca uniforme sapato tenis tamanho clothes shirt shoes trainers size",
+    "oculos grau vista enxergar olhos glasses eyes sight",
 ];
 
 /// Endings taken off a word to find what it comes from, the longest first.
@@ -112,6 +152,8 @@ pub(crate) struct Word {
     pub(crate) forms: Vec<String>,
     /// Which of the words that stand for the same it is one of.
     pub(crate) kind: Option<usize>,
+    /// What goes with it, in the ways it may be written.
+    pub(crate) near: Vec<String>,
     /// It names a day, as "tomorrow" does, and not what is asked about.
     pub(crate) day: bool,
 }
@@ -203,12 +245,33 @@ fn named(typed: String) -> Word {
             }
         }
     }
+    let near = near(&forms);
     Word {
         typed,
         forms,
         kind,
+        near,
         day: false,
     }
+}
+
+/// What goes with any of these ways of a word and is none of them.
+fn near(forms: &[String]) -> Vec<String> {
+    let mut near = Vec::new();
+    for group in NEAR {
+        let mut members = group.split_whitespace();
+        if members.any(|member| forms.iter().any(|form| form == member)) {
+            let written = group
+                .split_whitespace()
+                .flat_map(|one| [one.to_owned(), format!("{one}s")]);
+            for one in written {
+                if !forms.contains(&one) && !near.contains(&one) {
+                    near.push(one);
+                }
+            }
+        }
+    }
+    near
 }
 
 /// The word and the ways it may end, when enough of it is left for them to be of it.
@@ -256,6 +319,7 @@ fn day_of(typed: String, today: Date, days: i64) -> Option<Word> {
         typed,
         forms,
         kind: None,
+        near: Vec::new(),
         day: true,
     })
 }

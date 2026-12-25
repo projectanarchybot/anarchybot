@@ -1,8 +1,9 @@
 """Of an experiment alone, taken out after it: what small models add to the look by words.
 
-`weigh.py fetch` brings the models. `weigh.py score DUMP` adds what each finds to what the words
-found, choosing its thresholds on the first half and reporting both. `weigh.py cost NAME` says the
-disk, the memory and the time of one, in a process of its own.
+`weigh.py fetch` brings the models. `weigh.py score DUMP...` adds what each finds to what the
+words found in each dump, choosing its thresholds on the first half and reporting both.
+`weigh.py cost NAME THREADS` says the disk, the memory and the time of one, in a process of its
+own.
 """
 
 import itertools
@@ -78,14 +79,18 @@ class Embedder:
         from tokenizers import Tokenizer
 
         self.model = MODELS[name]
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = threads
-        self.session = onnxruntime.InferenceSession(
-            path(name, self.model["files"][0]), options, providers=["CPUExecutionProvider"]
-        )
         self.tokenizer = Tokenizer.from_file(path(name, self.model["tokenizer"]))
         self.tokenizer.no_padding()
         self.tokenizer.enable_truncation(512)
+        self.after_tokenizer = resident()["VmRSS"]
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = threads
+        # The least memory it can be run with.
+        options.enable_cpu_mem_arena = False
+        options.enable_mem_pattern = False
+        self.session = onnxruntime.InferenceSession(
+            path(name, self.model["files"][0]), options, providers=["CPUExecutionProvider"]
+        )
         self.inputs = [one.name for one in self.session.get_inputs()]
 
     def one(self, text, as_query):
@@ -203,18 +208,30 @@ def words_alone(case):
     return case["with"], told + [key for key in case["briefed"] if key not in told]
 
 
-def weigh(name, cases, sets):
+def near_of(cases, sets, name):
+    """How near each thing of its person each message is, by the model: the same for every dump."""
     embedder = Embedder(name)
     started = time.time()
     kept = [{key: embedder.one(text, False) for _, key, text, _ in things} for things in sets]
     print(f"{name}: {sum(map(len, kept))} things embedded in {time.time() - started:.1f} s")
+    found = []
     for case in cases:
         text = case["text"]
         if case["before"] and words_of(text) <= 4:
             text = f"{case['before']} {text}"
         query = embedder.one(text, True)
+        found.append({key: float(query @ vector) for key, vector in kept[case["set"]].items()})
+    return found
+
+
+def weigh(name, cases, sets, near, standing):
+    """With `standing`, how near is told by how far above the others of the message it is."""
+    for case, sims in zip(cases, near):
         things = sets[case["set"]]
-        sims = {key: float(query @ vector) for key, vector in kept[case["set"]].items()}
+        if standing:
+            values = np.array(list(sims.values()))
+            mean, spread = values.mean(), max(values.std(), 1e-9)
+            sims = {key: float((value - mean) / spread) for key, value in sims.items()}
         kinds = {key: kind for kind, key, _, _ in things}
         nearest = sorted(sims, key=lambda key: -sims[key])
         case["sims"], case["kinds"] = sims, kinds
@@ -225,40 +242,42 @@ def weigh(name, cases, sets):
     seen = [case for case in cases if not case["apart"]]
     apart = [case for case in cases if case["apart"]]
     # The ceiling: how many of the right ones are among the nearest, with nothing held back.
-    for among in (3, 5, 10):
-        for half, those in (("first half", seen), ("half kept apart", apart)):
-            wanted = found = 0
-            for case in those:
-                nearest = sorted(case["sims"], key=lambda key: -case["sims"][key])[:among]
-                wanted += len(case["expected"])
-                found += sum(key in nearest for key in case["expected"])
-            print(f"{name}: the model alone, {half}: {100 * found / wanted:.1f}% of the right among its {among} nearest")
+    if not standing:
+        for among in (3, 5, 10):
+            for half, those in (("first half", seen), ("half kept apart", apart)):
+                wanted = found = 0
+                for case in those:
+                    nearest = sorted(case["sims"], key=lambda key: -case["sims"][key])[:among]
+                    wanted += len(case["expected"])
+                    found += sum(key in nearest for key in case["expected"])
+                print(f"{name}: the model alone, {half}: {100 * found / wanted:.1f}% of the right among its {among} nearest")
 
     every = np.array(sorted(sim for case in seen for sim in case["sims"].values()))
+    margins = (0.2, 0.5, 1.0, 100.0) if standing else (0.02, 0.05, 0.1, 100.0)
     # Thresholds among the nearest of everything, where a choice changes something.
-    floors = sorted({float(np.quantile(every, q)) for q in np.linspace(0.93, 0.999, 18)}) + [2.0]
-    drops = [-1.0] + [float(np.quantile(every, q)) for q in (0.5, 0.7, 0.8, 0.9)]
-    skill_floors = [float(np.quantile(every, q)) for q in (0.98, 0.995, 0.999)] + [2.0]
+    floors = sorted({float(np.quantile(every, q)) for q in np.linspace(0.93, 0.999, 18)}) + [1e9]
+    drops = [-1e9] + [float(np.quantile(every, q)) for q in (0.5, 0.7, 0.8, 0.9)]
+    skill_floors = [float(np.quantile(every, q)) for q in (0.98, 0.995, 0.999)] + [1e9]
     base = score(seen, words_alone)
     bounds = {
         "no more wrong than today": base["wrong"],
         "wrong up to 1.00 a message": base["messages"],
     }
     best = {label: (None, None) for label in bounds}
-    grid = itertools.product(floors, (0.02, 0.05, 0.1, 1.0), (1, 2, 3), drops, skill_floors)
-    for params in grid:
+    for params in itertools.product(floors, margins, (1, 2, 3), drops, skill_floors):
         total = score(seen, lambda case: fused(case, *params))
         for label, most_wrong in bounds.items():
             value = (total["anywhere"] + total["with_right"], -total["wrong"])
             if total["wrong"] <= most_wrong and (best[label][0] is None or value > best[label][0]):
                 best[label] = (value, params)
+    how = f"{name} by standing" if standing else name
     for label, (_, params) in best.items():
         if params is None:
-            print(f"{name}, {label}: no thresholds hold it")
+            print(f"{how}, {label}: no thresholds hold it")
             continue
-        print(f"{name}, {label}: floor {params[0]:.3f} margin {params[1]} adds {params[2]} drops {params[3]:.3f} skill {params[4]:.3f}")
+        print(f"{how}, {label}: floor {params[0]:.3f} margin {params[1]} adds {params[2]} drops {params[3]:.3f} skill {params[4]:.3f}")
         for half, those in (("first half", seen), ("half kept apart", apart)):
-            print(f"{name}, {label}, {half}: {said(score(those, lambda case: fused(case, *params)))}")
+            print(f"{how}, {label}, {half}: {said(score(those, lambda case: fused(case, *params)))}")
 
 
 def resident():
@@ -272,48 +291,51 @@ def percentiles(took):
     return f"p50 {np.percentile(took, 50):.2f} ms, p99 {np.percentile(took, 99):.2f} ms"
 
 
-def cost(name):
+def cost(name, threads):
     import onnxruntime
     import tokenizers
 
     model = MODELS[name]
-    disk = sum(os.path.getsize(path(name, file)) for file in model["files"] + [model["tokenizer"]])
-    print(f"{name}: {disk} bytes on disk ({disk / 1e6:.1f} MB), onnxruntime {onnxruntime.__version__}, tokenizers {tokenizers.__version__}")
-    said_ones = [line.split(" | ")[1] for file in SETS for line in open(file, encoding="utf-8").read().split("== messages")[1].splitlines() if " | " in line]
+    said_ones = [line.split(" | ")[1] for file in SETS for line in open(file, encoding="utf-8").read().split("== messages", 1)[1].splitlines() if " | " in line]
     kept = [text for file in SETS for kind, _, text, _ in read(file) if kind == "note"]
     before = resident()["VmRSS"]
-    for threads in (1, 4):
+    started = time.perf_counter()
+    embedder = Embedder(name, threads)
+    loaded = resident()["VmRSS"]
+    embedder.one(said_ones[0], True)
+    if threads == 1:
+        disk = sum(os.path.getsize(path(name, file)) for file in model["files"] + [model["tokenizer"]])
+        print(f"{name}: {disk} bytes on disk ({disk / 1e6:.1f} MB), onnxruntime {onnxruntime.__version__}, tokenizers {tokenizers.__version__}")
+    print(f"{name}: ready in {time.perf_counter() - started:.2f} s with {threads} threads")
+    took = []
+    for text in said_ones:
         started = time.perf_counter()
-        embedder = Embedder(name, threads)
-        embedder.one(said_ones[0], True)
-        print(f"{name}: ready in {time.perf_counter() - started:.2f} s with {threads} threads")
-        took = []
-        for text in said_ones * 3:
-            started = time.perf_counter()
-            embedder.one(text, True)
-            took.append(time.perf_counter() - started)
-        print(f"{name}: a message, {threads} threads: {percentiles(took)}")
+        embedder.one(text, True)
+        took.append(time.perf_counter() - started)
+    print(f"{name}: a message, {threads} threads: {percentiles(took)}")
+    if threads != 1:
+        return
     now = resident()
-    print(f"{name}: memory {now['VmRSS'] - before:.0f} MB resident, {now['VmHWM'] - before:.0f} MB at most, over the {before:.0f} MB of the script")
+    print(
+        f"{name}: memory over the {before:.0f} MB of the script: tokenizer {embedder.after_tokenizer - before:.0f} MB, "
+        f"with the model {loaded - before:.0f} MB, after {len(said_ones)} messages {now['VmRSS'] - before:.0f} MB, at most {now['VmHWM'] - before:.0f} MB"
+    )
     took = []
     vectors = []
-    for at in range(600):
+    for at in range(500):
         text = f"{kept[at % len(kept)]} ({at})"
         started = time.perf_counter()
         vectors.append(embedder.one(text, False))
         took.append(time.perf_counter() - started)
     print(f"{name}: a note: {percentiles(took)}; 10,000 notes in about {np.mean(took) * 10_000:.0f} s")
-    for size in sorted({len(vectors[0]), 256}):
-        if size > len(vectors[0]):
-            continue
-        matrix = np.resize(np.stack(vectors).astype(np.float32)[:, :size], (10_000, size))
-        took = []
-        for query in vectors[:300]:
-            started = time.perf_counter()
-            near = matrix @ query[:size].astype(np.float32)
-            np.argpartition(near, -4)[-4:]
-            took.append(time.perf_counter() - started)
-        print(f"{name}: the nearest of 10,000 notes of {size} numbers: {percentiles(took)}; kept {size * 4 * 10_000 / 1e6:.0f} MB as f32")
+    matrix = np.resize(np.stack(vectors).astype(np.float32), (10_000, len(vectors[0])))
+    took = []
+    for query in vectors[:300]:
+        started = time.perf_counter()
+        near = matrix @ query.astype(np.float32)
+        np.argpartition(near, -4)[-4:]
+        took.append(time.perf_counter() - started)
+    print(f"{name}: the nearest of 10,000 notes of {len(vectors[0])} numbers: {percentiles(took)}; kept {matrix.nbytes / 1e6:.0f} MB as f32")
 
 
 def main():
@@ -321,16 +343,25 @@ def main():
     if what == "fetch":
         fetch()
     elif what == "cost":
-        cost(sys.argv[2])
+        cost(sys.argv[2], int(sys.argv[3]))
     else:
-        cases = [json.loads(line) for line in open(sys.argv[2], encoding="utf-8")]
+        dumps = {}
+        for file in sys.argv[2:]:
+            dumps[os.path.basename(file)] = [json.loads(line) for line in open(file, encoding="utf-8")]
         sets = [read(file) for file in SETS]
-        for half, apart in (("first half", False), ("half kept apart", True)):
-            those = [case for case in cases if case["apart"] == apart]
-            print(f"words alone, {half}: {said(score(those, words_alone))}")
+        for dump, cases in dumps.items():
+            for half, apart in (("first half", False), ("half kept apart", True)):
+                those = [case for case in cases if case["apart"] == apart]
+                print(f"{dump}: words alone, {half}: {said(score(those, words_alone))}")
         for name in MODELS:
-            weigh(name, cases, sets)
-            subprocess.run([sys.executable, __file__, "cost", name], check=True)
+            near = None
+            for dump, cases in dumps.items():
+                print(f"{name}: over the words of {dump}")
+                near = near or near_of(cases, sets, name)
+                for standing in (False, True):
+                    weigh(name, cases, sets, near, standing)
+            for threads in (1, 4):
+                subprocess.run([sys.executable, __file__, "cost", name, str(threads)], check=True)
 
 
 main()
