@@ -7,6 +7,8 @@ import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
+import anarchy.app.update.Updating
+import anarchy.app.update.isNewer
 import anarchy.app.wear.Watch
 import anarchy.app.widgets.Shelf
 import anarchy.app.widgets.follow
@@ -32,7 +34,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -169,6 +173,7 @@ class Graph(
 ) : Joined(context, DEVICE) {
     val choices = Choices(context)
     val shelf = Shelf(context)
+    val updating = Updating(context, scope)
     private var following: Job? = null
 
     /** Whether no screen of the app was shown since it started: only then does it open out of the logo. */
@@ -234,8 +239,18 @@ class Graph(
         rings(context, scope, made)
         choices.onLook = { scope.launch { made.device(choices.theme, spoken()) } }
         choices.onLook()
+        watchVersion(made)
         return made
     }
+
+    /** A server that came back newer than this app may have a newer one of it. */
+    private fun watchVersion(made: Session) =
+        scope.launch {
+            made.state
+                .map { it.serverVersion }
+                .distinctUntilChanged()
+                .collect { if (it != null && isNewer(it, updating.mine)) updating.look(made) }
+        }
 
     fun callFailed(conversationId: String) {
         callProblem = conversationId to words().call_failed

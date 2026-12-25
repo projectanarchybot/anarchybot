@@ -41,6 +41,7 @@ const val OPEN_CHANNEL = "open"
 private const val CALLS = "calls"
 private const val RINGING = "ringing"
 private const val SAID_BACK = "saidBack"
+private const val VERSIONS = "versions"
 
 /** Those a voice may allow, as far as the app can tell: the server has the last word. */
 private val BY_VOICE = setOf("read", "search", "web", "ask")
@@ -145,6 +146,7 @@ object Notices {
                 NotificationChannel(CALLS, words.app_channelCall, NotificationManager.IMPORTANCE_DEFAULT),
                 ringingChannel(words),
                 NotificationChannel(WORKING_CHANNEL, words.app_channelWorking, NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(VERSIONS, words.app_version_channel, NotificationManager.IMPORTANCE_LOW),
             ),
         )
     }
@@ -240,6 +242,25 @@ object Notices {
         val style = NotificationCompat.MessagingStyle(me)
         notice.replied?.let { style.addMessage(it, System.currentTimeMillis(), me) }
         return style.addMessage(text, System.currentTimeMillis(), sender)
+    }
+
+    /** A newer app is there: said once, without a sound, and it leads to the card of the versions. */
+    fun newVersion(
+        context: Context,
+        words: Words,
+        version: String,
+    ) {
+        if (!allowed(context)) return
+        val notice =
+            NotificationCompat
+                .Builder(context, VERSIONS)
+                .setSmallIcon(Shared.drawable.notice_mark)
+                .setContentTitle(words.app_version_notice(version))
+                .setContentText(words.app_version_noticeText)
+                .setContentIntent(open(context, "#/configuracoes"))
+                .setAutoCancel(true)
+                .build()
+        context.getSystemService(NotificationManager::class.java).notify(VERSIONS, 0, notice)
     }
 
     /** Takes off the notice of a request answered; what was said back to a voice stays to be heard. */

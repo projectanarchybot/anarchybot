@@ -9,6 +9,8 @@ android {
     defaultConfig {
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Of the two ways the app is built, the one that is measured.
+        missingDimensionStrategy("where", "direct")
         // The machines of CI have no telephone: the numbers are of an emulator, and are read as such.
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR"
     }

@@ -13,6 +13,12 @@ sealed interface Frame {
     class Welcome(
         val run: String,
         val me: Me?,
+        /** What the server says it speaks and the oldest it takes. One that says nothing is the first. */
+        val contract: Int = 1,
+        val least: Int = 1,
+        val version: String? = null,
+        /** What the person calls the computer of the server. */
+        val name: String? = null,
     ) : Frame
 
     class Reply(
@@ -156,13 +162,24 @@ private fun <T> JsonObject.read(
 
 private fun JsonObject.words(name: String): String? = get(name)?.jsonPrimitive?.takeIf { it.isString }?.content
 
+/** A number of the contract: one that says nothing speaks the first. */
+private fun JsonObject.number(name: String): Int = get(name)?.jsonPrimitive?.longOrNull?.toInt() ?: 1
+
 private fun JsonObject.need(name: String): String = requireNotNull(words(name)) { "a frame without $name" }
 
 /** Nothing comes of a frame this app has no use for. */
 fun frameOf(text: String): Frame? {
     val json = Wire.parseToJsonElement(text).jsonObject
     return when (val type = json.words("type")) {
-        "welcome" -> Frame.Welcome(json.need("run"), json["me"]?.let { Wire.decodeFromJsonElement(Me.serializer(), it) })
+        "welcome" ->
+            Frame.Welcome(
+                json.need("run"),
+                json["me"]?.let { Wire.decodeFromJsonElement(Me.serializer(), it) },
+                json.number("contract"),
+                json.number("least"),
+                json.words("version"),
+                json.words("name"),
+            )
         "reply" ->
             Frame.Reply(
                 requireNotNull(json["request"]?.jsonPrimitive?.longOrNull),

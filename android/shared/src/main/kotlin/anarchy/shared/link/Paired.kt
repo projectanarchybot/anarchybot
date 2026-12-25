@@ -3,13 +3,22 @@
 package anarchy.shared.link
 
 import anarchy.shared.contract.Ringing
+import anarchy.shared.contract.Wire
 import android.content.Context
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 
 object Paired {
+    /**
+     * The number of what phone and watch tell each other, and the oldest of the other one that is
+     * still understood: kept one behind, so that the two need not be updated together.
+     */
+    const val SPEAKS = 1
+    const val LEAST = 1
+
     /** From the watch: asks to be brought in. */
     const val ENTER = "/anarchy/enter"
 
@@ -59,7 +68,29 @@ data class Invitation(
     val origin: String? = null,
     val code: String? = null,
     val print: String? = null,
+    /** The numbers of the phone. A phone that says none is one from before there were any. */
+    val paired: Int = 1,
+    val pairedLeast: Int = 1,
 )
+
+/** Which of the two has to be updated before they can tell each other anything. */
+enum class Behind { Watch, Phone }
+
+fun Invitation.behind(
+    speaks: Int = Paired.SPEAKS,
+    least: Int = Paired.LEAST,
+): Behind? =
+    when {
+        pairedLeast > speaks -> Behind.Watch
+        paired < least -> Behind.Phone
+        else -> null
+    }
+
+/** What the other one told, or nothing when it is not what this one reads. */
+fun <T> told(
+    serializer: KSerializer<T>,
+    data: ByteArray,
+): T? = runCatching { Wire.decodeFromString(serializer, data.decodeToString()) }.getOrNull()
 
 /** A call that rings: who calls, and by what name. */
 @Serializable

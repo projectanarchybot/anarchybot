@@ -420,19 +420,23 @@ async fn serve(
             headers.insert(header::CONTENT_RANGE, told);
         }
     }
-    let pieces = stream::unfold(Some(file.take(length)), |file| async {
+    (status, headers, read_out(file, length)).into_response()
+}
+
+/// The first `length` bytes of a file as the body of an answer, read while it goes.
+pub(crate) fn read_out(file: File, length: u64) -> Body {
+    Body::from_stream(stream::unfold(Some(file.take(length)), |file| async {
         let mut file = file?;
         let mut piece = vec![0; PIECE];
         match file.read(&mut piece).await {
             Ok(0) => None,
             Ok(read) => {
                 piece.truncate(read);
-                Some((Ok(piece), Some(file)))
+                Some((Ok::<_, io::Error>(piece), Some(file)))
             }
             Err(error) => Some((Err(error), None)),
         }
-    });
-    (status, headers, Body::from_stream(pieces)).into_response()
+    }))
 }
 
 /// The first and last byte of the one range asked, inside a file of `whole` bytes.

@@ -44,6 +44,9 @@ sealed interface Entry {
 private const val PING_SECONDS = 30L
 private const val CODE_REJECTED = 401
 private const val TOO_MANY = 429
+
+/** The server may first bring the app from where versions are published. */
+private const val APP_WAIT_MINUTES = 10L
 private val JSON = "application/json".toMediaType()
 
 class Door(
@@ -126,6 +129,25 @@ class Door(
             .headers("Set-Cookie")
             .map { it.substringBefore(';') }
             .firstOrNull { it.startsWith("anarchy") }
+
+    /** What the server says of the app of its version, or nothing when it has none to say. */
+    fun appOffer(server: Server): String? =
+        try {
+            fetch(server, "/app/android").execute().use { reply -> reply.takeIf { it.isSuccessful }?.body?.string() }
+        } catch (_: IOException) {
+            null
+        }
+
+    /** The app of the server's version, to be read as it arrives. */
+    fun appFile(server: Server): Call =
+        client
+            .newBuilder()
+            .readTimeout(APP_WAIT_MINUTES, TimeUnit.MINUTES)
+            .build()
+            .newCall(request(server, "/app/android/apk").build())
+
+    /** Asks the server to update itself. The status, or nothing when it never got there. */
+    fun askUpdate(server: Server): Int? = post(server, "/program/update", emptyMap(), ByteArray(0).toRequestBody())?.first
 
     /** Whether the server says this cookie is no longer good. Unreachable says nothing of it. */
     fun lockedOut(server: Server): Boolean =

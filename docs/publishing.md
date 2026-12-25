@@ -31,8 +31,19 @@ of each off this computer. Until the two public lines are there, no program take
 
    ```sh
    mkdir sign && cd sign
-   gh release download v1.4.2 --pattern stable.json --pattern SHA256SUMS
+   gh release download v1.4.2 --pattern stable.json --pattern SHA256SUMS --pattern anarchy-bot.apk
    ```
+
+   `anarchy-bot.apk` is the app of the phone that a server hands to the phones of who entered. It
+   comes unsigned. Sign it in place with the key of the app, the one of the store (`apksigner` comes
+   with the build tools of Android):
+
+   ```sh
+   apksigner sign --ks ~/anarchy-android.jks anarchy-bot.apk
+   ```
+
+   A phone only takes it over an app signed with the same key. Keep the key off this computer too.
+   `sign.sh` writes into `stable.json` the size and the sum of the one that lies beside it.
 
 5. **Say what changed** in `stable.json`, in `changes.pt` and `changes.en`: up to five entries each,
    like the one below. Leave `serial` as it is: signing writes it.
@@ -54,7 +65,7 @@ of each off this computer. Until the two public lines are there, no program take
 7. **Upload** and publish:
 
    ```sh
-   gh release upload v1.4.2 stable.json stable.json.sig SHA256SUMS.sig --clobber
+   gh release upload v1.4.2 anarchy-bot.apk stable.json stable.json.sig SHA256SUMS.sig --clobber
    gh release edit v1.4.2 --draft=false --latest
    ```
 
@@ -77,11 +88,12 @@ says `"channel": "test"`, its release is published as a prerelease, and the file
 release that is not one.
 
 ```sh
-gh release download v1.6.0 --pattern stable.json --pattern SHA256SUMS
+gh release download v1.6.0 --pattern stable.json --pattern SHA256SUMS --pattern anarchy-bot.apk
+apksigner sign --ks ~/anarchy-android.jks anarchy-bot.apk
 sed 's/"channel": "stable"/"channel": "test"/' stable.json >test.json
 # say what changed in test.json
 ../release/sign.sh sign ~/anarchy-main.key test.json SHA256SUMS
-gh release upload v1.6.0 SHA256SUMS.sig --clobber
+gh release upload v1.6.0 anarchy-bot.apk test.json test.json.sig SHA256SUMS.sig --clobber
 gh release edit v1.6.0 --draft=false --prerelease
 gh release upload v1.5.0 test.json test.json.sig --clobber   # the newest that is not a prerelease
 ```

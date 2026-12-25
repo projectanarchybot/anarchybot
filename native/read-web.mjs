@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
+import { constant } from '../.github/scripts/contract.mjs'
 
 const WEB = new URL('../web/', import.meta.url)
 // The parser Svelte reads with: the TypeScript of the web has none to give from JavaScript.
@@ -72,7 +73,8 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'estimated', 'outOf', 'chooseBot', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location', 'teamCare',
   'browser.proof', 'sharing.duplicate', 'sharing.alongTitle', 'sharing.face', 'sharing.knows', 'sharing.learned', 'sharing.tasks',
   'sharing.arriveOffCount', 'sharing.never', 'skills.title', 'otherTools.ownChoice', 'namedRoles', 'meanwhile',
-  'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay']
+  'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
+  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
@@ -281,6 +283,12 @@ async function readKinds(said) {
   return { kinds, ready: READY_KINDS, categories }
 }
 
+/** The contract the apps speak with the server, the same the screen of the web speaks. */
+function readContract() {
+  const source = read('src/lib/protocol.ts')
+  return { speaks: constant(source, 'CONTRACT'), least: constant(source, 'LEAST_CONTRACT') }
+}
+
 export async function readWeb() {
   const [pt, en] = await Promise.all([readWords('pt'), readWords('en')])
   const words = both(pt, en, SAID)
@@ -295,6 +303,7 @@ export async function readWeb() {
   const tokens = {
     ...readColors(),
     icons: await readIcons(),
+    contract: readContract(),
     turning: readTurning(),
     bodies: BODIES,
     eyes: EYES,

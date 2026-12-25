@@ -2374,7 +2374,8 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
-  | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number }
+  /** `name` is what the person calls the computer of the server, when they gave it one. */
+  | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number; name?: string }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason; code?: string } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews

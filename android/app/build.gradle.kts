@@ -11,6 +11,14 @@ android {
     defaultConfig {
         minSdk = 28
     }
+    // Where the app came from, which is how it gets a newer one (src/direct and src/store).
+    flavorDimensions += "where"
+    productFlavors {
+        create("direct") { dimension = "where" }
+        create("store") { dimension = "where" }
+    }
+    // The profile of the start is taken on the direct one, and both are built with it.
+    sourceSets.maybeCreate("storeRelease").baselineProfiles.directories.add("src/directRelease/generated/baselineProfiles")
 }
 
 kotlin { compilerOptions { allWarningsAsErrors = true } }
@@ -158,6 +166,7 @@ dependencies {
     implementation(libs.glance)
     implementation(libs.work)
     implementation(libs.play.wearable)
+    "storeImplementation"(libs.play.update)
     baselineProfile(project(":benchmark"))
 
     androidTestImplementation(platform(libs.compose.bom))

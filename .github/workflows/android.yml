@@ -120,25 +120,52 @@ jobs:
         env:
           ANARCHY_ORIGIN: http://127.0.0.1:4101
         run: ./gradlew :shared:testDebugUnitTest $GRADLE_FLAGS
+      # Who updates one of the two and not the other goes on working: the app of the last version out,
+      # or of `main` while none is, against this server, and this app against that server.
+      - name: The version before, with this one
+        if: ${{ !cancelled() && env.ANARCHY_CODE != '' }}
+        run: |
+          last=$(grep -v '^#' published/versions | tail -n 1 | cut -d' ' -f1)
+          ref=${last:+v$last}
+          git fetch --depth 1 origin "${ref:-main}"
+          before=$RUNNER_TEMP/before
+          git worktree add "$before" FETCH_HEAD
+          ln -s "$PWD/web/node_modules" "$before/web/node_modules"
+          code=$(android/ci/serve 4161)
+          ANARCHY_ORIGIN=http://127.0.0.1:4161 ANARCHY_CODE=$code \
+            "$before/android/gradlew" -p "$before/android" :shared:testDebugUnitTest --tests anarchy.shared.ServerTest
+          (cd "$before" && cargo build --locked --bin anarchy-bot --bin fake-cli)
+          code=$(cd "$before" && android/ci/serve 4171)
+          ANARCHY_ORIGIN=http://127.0.0.1:4171 ANARCHY_CODE=$code \
+            android/gradlew -p android :shared:testDebugUnitTest --tests anarchy.shared.ServerTest --rerun $GRADLE_FLAGS
       - name: Lint
         if: ${{ !cancelled() }}
         working-directory: android
-        run: ./gradlew :app:lintDebug :watch:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
+        run: ./gradlew :app:lintDirectDebug :watch:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
       - name: APKs
         if: ${{ !cancelled() }}
         working-directory: android
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease :watch:assembleDebug :watch:assembleRelease $GRADLE_FLAGS
+          ./gradlew :app:assembleDirectDebug :app:assembleDirectRelease :watch:assembleDebug :watch:assembleRelease $GRADLE_FLAGS
           {
             echo '### APK size'
             find app/build/outputs/apk watch/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # The one of the store compiles, and asks for no right to install: the store would refuse it.
+      - name: The app of the store
+        if: ${{ !cancelled() }}
+        working-directory: android
+        run: |
+          ./gradlew :app:compileStoreReleaseKotlin :app:processStoreReleaseMainManifest $GRADLE_FLAGS
+          manifests=$(find app/build/intermediates -name AndroidManifest.xml -path '*storeRelease*')
+          test -n "$manifests"
+          ! grep -l REQUEST_INSTALL_PACKAGES $manifests
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: anarchy-debug-apk
           path: |
-            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/direct/debug/*.apk
             android/watch/build/outputs/apk/debug/*.apk
           retention-days: 14
 
@@ -271,7 +298,7 @@ jobs:
             android/gradle
             android/**/gradle.lockfile
             android/settings-gradle.lockfile
-            android/app/src/release/generated
+            android/app/src/directRelease/generated
           retention-days: 7
       - name: Wrapper, locks and checksums are the committed ones
         if: ${{ !cancelled() }}

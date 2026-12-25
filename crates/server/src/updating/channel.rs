@@ -112,12 +112,14 @@ impl Channel {
         &self.changes
     }
 
-    /// The package `name` of a version that is newer than `current` and was not stopped, when the
-    /// release has one of this computer. An error when what it says of it cannot be.
-    pub(crate) fn offer(&self, current: &str, name: &str) -> Result<Option<Offer>, Impossible> {
-        if !is_newer(&self.version, current) || self.stopped.contains(&self.version) {
-            return Ok(None);
-        }
+    /// The version the file is of, unless it says that one is not to be taken.
+    pub(crate) fn takes(&self, version: &str) -> bool {
+        self.version == version && !self.stopped.iter().any(|one| one == version)
+    }
+
+    /// The package `name` of the file's version, when the release has it. An error when what it
+    /// says of it cannot be.
+    pub(crate) fn package(&self, name: &str) -> Result<Option<Offer>, Impossible> {
         let Some(package) = self.packages.iter().find(|package| package.name == name) else {
             return Ok(None);
         };
@@ -132,6 +134,15 @@ impl Channel {
             sha256: sum.to_ascii_lowercase(),
             share: self.share,
         }))
+    }
+
+    /// The package `name` of a version that is newer than `current` and was not stopped, when the
+    /// release has one of this computer. An error when what it says of it cannot be.
+    pub(crate) fn offer(&self, current: &str, name: &str) -> Result<Option<Offer>, Impossible> {
+        if !is_newer(&self.version, current) || self.stopped.contains(&self.version) {
+            return Ok(None);
+        }
+        self.package(name)
     }
 }
 

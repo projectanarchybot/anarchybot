@@ -21,6 +21,28 @@ public() { openssl pkey -in "$1" -pubout | sed -n 2p; }
 
 keys_of() { grep -v -e '^#' -e '^[[:space:]]*$' "$1" || true; }
 
+# The app of Android is signed with the key of the app before this: its size and sum in <file> are
+# those of the one that lies beside it.
+apk=anarchy-bot.apk
+measure_apk() {
+    grep -q "\"$apk\"" "$1" || return 0
+    beside=$(dirname "$1")/$apk
+    [ -f "$beside" ] || die "put the signed $apk beside $1"
+    if command -v apksigner >/dev/null; then
+        apksigner verify "$beside" || die "$beside is not signed for Android"
+    fi
+    size=$(wc -c <"$beside" | tr -d ' ')
+    sum=$(openssl dgst -sha256 -r "$beside" | cut -d ' ' -f 1)
+    measured=$(mktemp)
+    awk -v name="\"name\": \"$apk\"" -v size="$size" -v sum="$sum" '
+        index($0, name) { of_apk = 1 }
+        of_apk && /"size":/ { sub(/[0-9]+/, size) }
+        of_apk && /"sha256":/ { sub(/"[0-9a-f]+"/, "\"" sum "\""); of_apk = 0 }
+        { print }' "$1" >"$measured"
+    cat "$measured" >"$1"
+    rm -f "$measured"
+}
+
 # Whether <file>.sig is of one of the keys listed in the second file.
 signed_by() {
     one=$(mktemp)
@@ -63,6 +85,7 @@ sign)
             sed -E "s/(\"serial\": *)[0-9]+/\1$(date +%s)/" "$file" >"$numbered"
             cat "$numbered" >"$file"
             rm -f "$numbered"
+            measure_apk "$file"
             ;;
         esac
         openssl pkeyutl -sign -inkey "$key" -rawin -in "$file" -out "$file.sig"

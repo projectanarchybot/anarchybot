@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
  */
 private val PLACE =
     Regex(
-        "#/(novo-bot|falar|pedidos|rotinas|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
+        "#/(novo-bot|falar|pedidos|rotinas|configuracoes|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
             "|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista|falar|semana))?)?)?",
     )
 
@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         letGo = graph.seen()
         graph.onScreen()
+        graph.updating.resumed(this)
         // The system may have ended it, or the device started again.
         if (graph.choices.keepOpen && graph.session != null) Alive.start(this)
     }

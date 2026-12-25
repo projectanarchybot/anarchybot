@@ -328,6 +328,9 @@ function resources({ launcher: { circles, background }, logo, logoSide, opening,
   }
 }
 
+const contract = ({ speaks, least }) =>
+  `${HEADER}object Contract {\n    const val SPEAKS = ${speaks}\n    const val LEAST = ${least}\n}\n`
+
 export function writeAndroid(out, said, pages, tokens) {
   const write = (path, content) => {
     mkdirSync(dirname(join(out, path)), { recursive: true })
@@ -337,5 +340,6 @@ export function writeAndroid(out, said, pages, tokens) {
   write('kotlin/anarchy/shared/generated/PageWords.kt', words('PageWords', pages))
   write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
+  write('kotlin/anarchy/shared/generated/Contract.kt', contract(tokens.contract))
   for (const [path, content] of Object.entries(resources(tokens, said))) write(`res/${path}`, content)
 }
