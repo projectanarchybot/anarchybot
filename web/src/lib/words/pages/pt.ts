@@ -4567,7 +4567,7 @@ const pt = {
     nothingAnswered: 'Ninguém respondeu nada por você.',
     seen: 'Já vi',
     asks: (name: string) => `${name} pede que você responda os pedidos dos bots`,
-    asksUntil: (day: string) => `Até ${day}. Só esses pedidos, sem pagamentos nem senhas.`,
+    asksUntil: (day: string) => `Até ${day} · só esses pedidos, sem pagamentos nem senhas.`,
     accept: 'Aceitar',
     refuse: 'Não posso',
     standing: (name: string) => `Você responde por ${name}`,

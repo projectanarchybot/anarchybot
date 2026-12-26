@@ -26,7 +26,8 @@
   const line = $derived.by(() => {
     if (!mine || !out) return t.outOfOffice.delegateHelp
     const who = mine.delegate === undefined ? t.outOfOffice.nobodyAnswers : mine.accepted ? t.outOfOffice.answers(app.otherPerson(mine.delegate) ?? t.you) : t.outOfOffice.waitingYes(app.otherPerson(mine.delegate) ?? t.you)
-    return `${t.outOfOffice.away(day.format(mine.until))}. ${who}`
+    // No full stop between the two: the date may end in one.
+    return `${t.outOfOffice.away(day.format(mine.until))} · ${who}`
   })
 </script>
 

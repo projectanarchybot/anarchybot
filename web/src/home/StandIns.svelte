@@ -26,7 +26,7 @@
 {#snippet head(by: string, title: string, under: string, headingId: string)}
   {const face = $derived(app.faceOf(by))}
   <div class="flex items-center gap-3">
-    <Face name={face?.name ?? ''} color={face?.color} src={face && app.faceAddress(face)} size={44} />
+    <Face name={face?.name || (app.otherPerson(by) ?? t.you)} color={face?.color} src={face && app.faceAddress(face)} size={44} />
     <div class="min-w-0 flex-1">
       <h2 class="text-16 font-semibold" id={headingId}>{title}</h2>
       {#if under}<p class="text-13 text-muted">{under}</p>{/if}

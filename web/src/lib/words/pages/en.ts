@@ -4546,7 +4546,7 @@ const en: PageWords = {
     nothingAnswered: 'Nobody answered anything for you.',
     seen: 'Seen',
     asks: (name) => `${name} asks you to answer the requests of the bots`,
-    asksUntil: (day) => `Until ${day}. Only those requests, no payments or passwords.`,
+    asksUntil: (day) => `Until ${day} · only those requests, no payments or passwords.`,
     accept: 'Accept',
     refuse: 'I cannot',
     standing: (name) => `You answer for ${name}`,
