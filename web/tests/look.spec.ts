@@ -683,7 +683,13 @@ function requestScreens(): Screen[] {
       name: 'f445-segurando',
       path: '/?scene=asks',
       prepare: async (page: Page) => {
-        await page.clock.install()
+        await paid(page)
+        // The second of the hold never ends, so the picture is of it filling. A faked clock would
+        // jump from the hour of the drawings, move the cards and take the button from the pointer.
+        await page.evaluate(() => {
+          const wait = window.setTimeout.bind(window)
+          Object.assign(window, { setTimeout: (run: () => void, ms?: number) => (ms === 1000 ? 0 : wait(run, ms)) })
+        })
         await page.getByRole('button', { name: 'Segure para pagar' }).hover()
         await page.mouse.down()
         await expect(page.getByText('Pagando…')).toBeVisible()
