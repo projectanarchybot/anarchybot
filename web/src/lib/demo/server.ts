@@ -615,9 +615,10 @@ export class DemoServer implements Connection {
       case 'callPlayed':
       case 'callCardShown':
         return this.#call?.ask(question.type)
-      // Asked only by the app in a car.
+      // Asked only by the apps: in a car, and to bring another phone in.
       case 'answerSaid':
       case 'listening':
+      case 'pair':
         throw new Refusal('invalid')
       case 'sources':
         return this.#scene === 'remembered' ? this.#remembered() : rentSources
