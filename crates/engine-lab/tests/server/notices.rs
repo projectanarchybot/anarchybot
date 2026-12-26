@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use engine_lab::{FakeAway, PUSH_KEYS};
 
-use super::*;
+use super::{people::restrict, *};
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
@@ -497,6 +497,10 @@ async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it()
     let (fake, mut team) = away().await?;
     let (mut bia, _) = team.running.member(&mut team.tab, "Bia").await?;
     let (running, mut owner, nina) = (team.running, team.tab, team.nina);
+    // Each with a bot of their own, so that neither sees what the other is asked.
+    let tobias = bia.new_agent("Tobias").await?;
+    bia.done(restrict(&tobias)).await?;
+    owner.done(restrict(&nina)).await?;
     owner.done(subscribe(&fake.endpoint("ok"))).await?;
     bia.done(subscribe(&fake.endpoint("bia"))).await?;
     // Only what is asked is told: what the answers bring about stays out of the count.
@@ -508,7 +512,8 @@ async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it()
         owner.done(command).await?;
         topics(&fake, "ok", number).await?;
         if number == 2 {
-            bia.done(create(&new_id(), &nina, "use bash make")).await?;
+            bia.done(create(&new_id(), &tobias, "use bash make"))
+                .await?;
             topics(&fake, "bia", 1).await?;
         }
     }
