@@ -11,7 +11,7 @@ const linkTo = (config: object) => `cursor://anysphere.cursor-deeplink/mcp/insta
 async function atSite(page: Page) {
   await page.goto('/?scene=ties#/agentes/dora')
   await page.getByRole('button', { name: 'Mais', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Atender no site' }).click()
+  await page.getByRole('button', { name: 'Atender no site' }).click()
   const opened = dialog(page, 'Atender no site')
   await opened.getByRole('switch', { name: /^Ligar/ }).check()
   await opened.getByLabel('Site', { exact: true }).fill('loja.exemplo.com')
@@ -30,7 +30,7 @@ async function visitors(page: Page) {
 
 async function telling(page: Page) {
   await page.goto('/?scene=ties#/configuracoes/avisos')
-  const found = card(page, 'Outro sistema')
+  const found = card(page, 'Outro app')
   await expect(found).toContainText('Avisa avisos.loja.example')
   await found.scrollIntoViewIfNeeded()
   return found
@@ -70,7 +70,8 @@ async function pasted(page: Page, link: string) {
 
 test('a bot answers at a site once it is turned on, and its visitor is answered by a person', async ({ page }) => {
   const problems = problemsOf(page)
-  await atSite(page)
+  const settings = await atSite(page)
+  await settings.getByRole('button', { name: 'Fechar' }).click()
   const list = await visitors(page)
   await list.getByRole('button', { name: 'Responder' }).click()
   const talk = page.getByRole('dialog')
@@ -88,8 +89,8 @@ test('the other system is set up, its key is shown once and a call is sent again
   await found.getByRole('button', { name: 'Mandar de novo' }).last().click()
   await expect(found).toContainText('A caminho')
   await found.getByRole('button', { name: 'Configurar' }).click()
-  const opened = dialog(page, 'Avisar outro sistema')
-  await opened.getByLabel('Link do outro sistema').fill('https://outro.example/aviso')
+  const opened = dialog(page, 'Avisar outro app')
+  await opened.getByLabel('Link do outro app').fill('https://outro.example/aviso')
   await opened.getByRole('button', { name: 'Salvar' }).click()
   await expect(opened).toContainText('Aparece só agora')
   await opened.getByRole('button', { name: 'Fechar' }).last().click()
