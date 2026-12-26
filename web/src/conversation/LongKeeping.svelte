@@ -67,6 +67,24 @@
     }
 
     /**
+     * Told that it may skip a box, the browser lays it out empty once before it knows whether to: the
+     * list is then shorter than where it is being read, and takes the person elsewhere. So each keeps
+     * the height it is drawn with until the browser knows.
+     */
+    const letSkip = () => {
+      const drawn = Array.from(groups).flatMap((box) => {
+        const top = box.firstElementChild as HTMLElement
+        const end = box.lastElementChild as HTMLElement
+        const messages = Array.from(box.getElementsByTagName('article'), (one) => [one, one.offsetHeight] as const)
+        return [[box, end.offsetTop + end.offsetHeight - top.offsetTop] as const, ...messages]
+      })
+      // With the room around each: see the styles.
+      for (const [one, height] of drawn) one.style.minHeight = `${height + 16}px`
+      scroller.dataset.long = ''
+      requestAnimationFrame(() => requestAnimationFrame(() => drawn.forEach(([one]) => (one.style.minHeight = ''))))
+    }
+
+    /**
      * Not after a scroll of our own: nobody read elsewhere, and what came near still has the height the browser guessed,
      * so the anchor would pass to a message above the one being read and take it along as that one is drawn.
      */
@@ -75,7 +93,7 @@
       put = undefined
     }
 
-    scroller.dataset.long = ''
+    letSkip()
     scroller.addEventListener('scroll', scrolled, { passive: true })
     note()
     follower.keeper = {

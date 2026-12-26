@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { openConversation, Server, showCart, workspace } from './imitated'
 import { said } from './longScene'
-import { composer } from './steer'
+import { composer, painted } from './steer'
 
 // The targets of the product, measured in a real browser on the CI machine.
 // The one with Windows opens the same page in 230 to 550 ms, from one reload to the next, because of
@@ -80,9 +80,6 @@ async function traced(browser: Browser, page: Page) {
   return async () =>
     (JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[] }).traceEvents
 }
-
-/** Two frames: what arrived is on screen and in its place, as whoever scrolls sees it. */
-const painted = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 
 /** Writes the answer `r1` piece by piece, and ends it. */
 async function write(page: Page, server: Server, pieces: string[]) {

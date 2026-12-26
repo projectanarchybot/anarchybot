@@ -9,10 +9,11 @@ import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, C
 export const PAGE = 15
 
 /**
- * Messages to a group of the thread, which the browser skips whole when it is out of sight. Small,
- * so that it can be all the browser watches: watching each message costs every frame of a long one.
+ * Messages to a group of the thread, which the browser skips whole when it is out of sight. Few, so
+ * that it can be all the browser watches: watching each message costs every frame of a long one. Not
+ * fewer: scrolling up then stops the page for longer than 50 ms more often.
  */
-export const GROUP = 20
+export const GROUP = 50
 
 /** The group of what comes after these: the last one until it is full. */
 const groupAfter = (messages: { group: number }[]): number => {

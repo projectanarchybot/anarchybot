@@ -48,5 +48,5 @@ it('lets whole groups go from what is on screen, when it can', () => {
 
   conversation.trim(100, true)
 
-  expect(conversation.messages[0]?.id).toBe('m240')
+  expect(conversation.messages[0]?.id).toBe('m250')
 })
