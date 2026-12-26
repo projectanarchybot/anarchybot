@@ -11,6 +11,7 @@ use anarchy_store::{
 use crate::{
     inside::InsideCommand,
     team_care::TeamCareCommand,
+    ties::TiesCommand,
     wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
 };
 
@@ -181,6 +182,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ],
         Command::TeamCare(command) => of_team_care(command),
         Command::Inside(command) => of_inside(command),
+        Command::Ties(command) => of_ties(command),
         Command::Watching {
             conversation_id, ..
         } => {
@@ -729,6 +731,28 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
         ) => Vec::new(),
+    }
+}
+
+/// The bot at a site is changed by whoever may change the bot; the rest is of whoever asks.
+fn of_ties(command: &mut TiesCommand) -> Vec<Thing<'_>> {
+    match command {
+        TiesCommand::SiteDesk { agent_id }
+        | TiesCommand::PutSiteDesk { agent_id, .. }
+        | TiesCommand::SiteVisitors { agent_id }
+        | TiesCommand::SiteVisit { agent_id, .. }
+        | TiesCommand::AnswerVisitor { agent_id, .. } => vec![Thing::ChangedBot(agent_id)],
+        TiesCommand::TelegramGroups
+        | TiesCommand::AllowTelegramGroup { .. }
+        | TiesCommand::Tell
+        | TiesCommand::PutTell { .. }
+        | TiesCommand::RemoveTell
+        | TiesCommand::SendTellAgain { .. }
+        | TiesCommand::LocalAi
+        | TiesCommand::DismissLocalAi { .. }
+        | TiesCommand::WhyNotConnected { .. }
+        | TiesCommand::NotesFolder
+        | TiesCommand::SetNotesFolder { .. } => Vec::new(),
     }
 }
 

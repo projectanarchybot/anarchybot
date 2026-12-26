@@ -5,6 +5,7 @@
 
 mod buttons;
 mod chats;
+mod groups;
 mod inbound;
 mod outbound;
 mod presence;
@@ -107,6 +108,12 @@ pub(crate) enum Happened {
     /// A message kept for later could not go: no bot is there to answer it.
     NotSent {
         conversation_id: ConversationId,
+        person: PersonId,
+    },
+    /// A visitor of a site asked for a person.
+    VisitorWaits {
+        agent_id: AgentId,
+        name: String,
         person: PersonId,
     },
     /// A path stopped because who it runs for no longer uses one of its bots.
@@ -220,6 +227,7 @@ enum Kind {
     TooOften,
     NoAccess,
     NotSent,
+    VisitorWaits,
     SignInEnded,
     Flow(FlowNews),
     GaveUp(FailureKind),
@@ -260,7 +268,9 @@ enum Kind {
 impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
-            Self::Request | Self::SignInCall | Self::AtTheDoor(_) => kinds.requests,
+            Self::Request | Self::SignInCall | Self::AtTheDoor(_) | Self::VisitorWaits => {
+                kinds.requests
+            }
             Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
@@ -440,6 +450,13 @@ impl Notice {
             (None, Kind::AutomationOff | Kind::TooOften) => {
                 ("automations".to_owned(), "#/automacoes".to_owned())
             }
+            (None, Kind::VisitorWaits) => {
+                let agent = self.agent_id.as_ref().map_or("", AgentId::as_str);
+                (
+                    "visitor".to_owned(),
+                    format!("#/agentes/{agent}?parte=visitantes"),
+                )
+            }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
@@ -526,6 +543,7 @@ pub(crate) struct Notices {
     chats: Mutex<chats::State>,
     /// How much each person wrote in the chats lately.
     heard: Limit,
+    groups: groups::Groups,
     /// How much someone at the door was told of lately.
     door: Limit,
     /// Held while what WhatsApp sent is done.
@@ -560,6 +578,7 @@ impl Notices {
             up: Mutex::default(),
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
+            groups: groups::Groups::default(),
             door: Limit::new(DOOR_A_MINUTE),
             incoming: tokio::sync::Mutex::default(),
             settling: tokio::sync::Mutex::default(),
@@ -729,6 +748,15 @@ impl Inner {
                 conversation_id: Some(conversation_id),
                 person: Some(person),
                 ..Notice::of(Kind::NotSent, PROGRAM)
+            },
+            Happened::VisitorWaits {
+                agent_id,
+                name,
+                person,
+            } => Notice {
+                agent_id: Some(agent_id),
+                person: Some(person),
+                ..Notice::of(Kind::VisitorWaits, name)
             },
             Happened::NoAccess {
                 name,
@@ -1426,6 +1454,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::TooOften => words.too_often,
         Kind::NoAccess => words.no_access,
         Kind::NotSent => words.not_sent,
+        Kind::VisitorWaits => words.visitor_waits,
         Kind::SignInEnded => words.sign_in_ended,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),

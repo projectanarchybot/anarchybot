@@ -98,6 +98,8 @@ mod skills;
 mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
+#[path = "server/ties.rs"]
+mod ties;
 #[path = "server/tools.rs"]
 mod tools;
 #[path = "server/usage_map.rs"]

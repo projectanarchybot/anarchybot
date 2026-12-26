@@ -62,10 +62,12 @@ mod session;
 mod settings;
 mod setup;
 mod shelf;
+mod site_window;
 mod space;
 mod talking;
 mod team_care;
 mod terminal;
+mod ties;
 mod tools;
 mod updating;
 mod usage_map;
@@ -270,6 +272,7 @@ pub(crate) struct App {
     guesses: public::Guesses,
     downloads: public::Downloads,
     letterbox: form_page::Letterbox,
+    visitors: site_window::Visitors,
     home: Home,
     screen: Screen,
     terminals: Arc<Terminals>,
@@ -409,6 +412,12 @@ impl Server {
         }
         settings.vault_programs = config.vault_programs;
         settings.push_service.clone_from(&config.push_service);
+        // In the tests, the same imitation stands for another system told of what ends and for an
+        // AI of this machine.
+        if let Some(origin) = &config.push_service {
+            settings.watched_origin = Some(origin.clone());
+            settings.local_ai = vec![("Ollama".to_owned(), format!("{origin}/local-ai/v1"))];
+        }
         settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {
             settings.files = files;
@@ -554,6 +563,7 @@ impl Server {
             guesses: public::Guesses::default(),
             downloads: public::downloads(),
             letterbox: form_page::Letterbox::default(),
+            visitors: site_window::Visitors::default(),
             home: Home::new(config.home),
             screen,
             run: uuid::Uuid::new_v4().simple().to_string(),

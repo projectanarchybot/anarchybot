@@ -629,6 +629,7 @@ impl Session {
             }) => return self.ask_apart(request, id, conversation_id, text),
             Command::Explain { approval_id } => return self.explain_request(request, approval_id),
             Command::Inside(command) => self.inside(command).await,
+            Command::Ties(command) => self.ties(command).await,
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -2081,6 +2082,7 @@ impl Session {
             | Command::Files(_)
             | Command::Care(_)
             | Command::Inside(_)
+            | Command::Ties(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::Entry(_)

@@ -49,6 +49,8 @@
   import NoticesCard from './NoticesCard.svelte'
   import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
+  import NotesCard from '../ties/NotesCard.svelte'
+  import TellCard from '../ties/TellCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
   import ReportsCard from './ReportsCard.svelte'
   import RulesCard from './RulesCard.svelte'
@@ -104,6 +106,7 @@
       <!-- With no bot there is nobody to offer anything. -->
       {#if app.participates && app.assistantId}<OfferCard />{/if}
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
+      {#if app.participates}<TellCard />{/if}
       <InstallCard />
     {:else if name === 'conectores'}
       <!-- The connectors are kept in the store: this leads there. -->
@@ -118,6 +121,7 @@
       {#if workspace.browser}<ProfilesCard />{/if}
     {:else if name === 'dados'}
       <DataCard wanted={group === name} />
+      {#if app.owns}<NotesCard />{/if}
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
       <LeavingCard />

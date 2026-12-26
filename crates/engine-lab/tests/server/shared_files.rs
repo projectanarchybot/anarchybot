@@ -24,7 +24,18 @@ impl Running {
     /// Sends a document as whoever has this cookie, and gives its id.
     async fn document(&self, cookie: &str, name: &str, content: &str) -> Result<String> {
         let origin = format!("http://{}", self.host);
-        let headers = [("Origin", origin.as_str()), ("Cookie", cookie)];
+        self.document_from(&origin, cookie, name, content).await
+    }
+
+    /// The same from a page of `origin`, as of a server reached from the web.
+    pub(super) async fn document_from(
+        &self,
+        origin: &str,
+        cookie: &str,
+        name: &str,
+        content: &str,
+    ) -> Result<String> {
+        let headers = [("Origin", origin), ("Cookie", cookie)];
         let path = format!("/documents?name={name}");
         let sent = self.request("POST", &path, &headers, content).await?;
         ensure!(sent.status == 201, "refused: {}", sent.status);
