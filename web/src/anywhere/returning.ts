@@ -2,16 +2,19 @@
 import type { Question, Sensitive } from '../lib/protocol'
 import { ofTheTab } from '../lib/storage'
 
+/** A command that asks whether the person is there. The one of leaving is written beside the one of joining. */
+export type Proven = Extract<Question, { type: Exclude<Sensitive, 'leaveAccount'> }> | { type: 'leaveAccount' }
+
 type Waiting = {
   /** The address of the screen that was left. */
   from: string
   /** Done once the site says it is the person. */
-  command?: Extract<Question, { type: Sensitive }>
+  command?: Proven
 }
 
 const KEPT = 'site'
 
-export function toSite(url: string, command?: Waiting['command']): void {
+export function toSite(url: string, command?: Proven): void {
   ofTheTab.write(KEPT, JSON.stringify({ from: location.hash, command } satisfies Waiting))
   location.assign(url)
 }

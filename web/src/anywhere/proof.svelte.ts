@@ -1,12 +1,9 @@
 import { onDestroy } from 'svelte'
 import type { App } from '../lib/app.svelte'
-import { Refusal, type Question, type Sensitive } from '../lib/protocol'
-import { toSite } from './returning'
+import { Refusal } from '../lib/protocol'
+import { toSite, type Proven } from './returning'
 
 const AGAIN_MS = 3000
-
-/** A command that asks whether the person is there. The one of leaving is written beside the one of joining. */
-type Proven = Extract<Question, { type: Exclude<Sensitive, 'leaveAccount'> }> | { type: 'leaveAccount' }
 
 /**
  * In place of the code of the program, once this computer is of an account: the person says on its
