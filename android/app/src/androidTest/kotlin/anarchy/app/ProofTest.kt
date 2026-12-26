@@ -50,6 +50,9 @@ private const val TOUCH = 44
 /** What a canvas is as wide as before a picture was ever drawn on it. */
 private const val UNPAINTED = 300
 
+/** What the server is given to answer a second look. */
+private const val SERVER_MS = 3_000L
+
 /** The bot opens its browser on the server's machine, which takes a while the first time. */
 private const val BOT_MS = 60_000L
 
@@ -292,9 +295,28 @@ class ProofTest : Walking("proof") {
                 picture()?.let { it.held && it.pixels != UNPAINTED && it.by * BOX_SIDE in TOUCH - 1f..3f * TOUCH } == true
             }
         } catch (error: AssertionError) {
-            keep("prova-falhou", instrumentation.uiAutomation.takeScreenshot())
-            throw AssertionError("${error.message}: ${picture()}", error)
+            throw told(error)
         }
+    }
+
+    /** A failure with what the walk saw: the screen, the picture, and what the server says of the page. */
+    private fun told(error: AssertionError): AssertionError {
+        keep("prova-falhou", instrumentation.uiAutomation.takeScreenshot())
+        // A second look at the same browser, which the server answers with how it stands.
+        web(
+            """(() => { const s = new WebSocket(location.origin.replace('http', 'ws') + '/browser/$talk');
+            s.onmessage = (m) => { if (typeof m.data === 'string') { window.stood = m.data; s.close() } } })()""",
+        )
+        SystemClock.sleep(SERVER_MS)
+        val seen =
+            web(
+                """(() => { const c = document.querySelector('canvas'); if (!c) return window.stood;
+                const r = c.parentElement.getBoundingClientRect();
+                const colour = (x, y) => Array.from(c.getContext('2d').getImageData(x, y, 1, 1).data).join(',');
+                return [c.getAttribute('style'), 'room ' + [r.x, r.y, r.width, r.height], 'painted ' + c.width + 'x' + c.height,
+                  'middle ' + colour(c.width / 2, c.height / 2), 'corner ' + colour(1, 1), window.stood].join(' | ') })()""",
+            )
+        return AssertionError("${error.message}: ${picture()} | $seen", error)
     }
 
     /** The person marks the box; the browser goes back to the bot by itself. */
@@ -312,7 +334,11 @@ class ProofTest : Walking("proof") {
         val at = requireNotNull(picture())
         val middle = BOX_SIDE / 2f
         tapWeb(at.left + (BOX_X + middle) * at.by, at.top + (BOX_Y + middle) * at.by, at.web)
-        until("the browser did not go back to the bot", BOT_MS) { picture()?.held == false }
+        try {
+            until("the browser did not go back to the bot", BOT_MS) { picture()?.held == false }
+        } catch (error: AssertionError) {
+            throw told(error)
+        }
         until("the call stayed", BOT_MS) { asked("handover") == null }
     }
 
