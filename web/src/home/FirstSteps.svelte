@@ -33,7 +33,8 @@
 </script>
 
 {#snippet words(row: (typeof rows)[number])}
-  {#if row.done}<DoneMark />{:else}<span class="size-6 flex-none rounded-full border-[1.5px] border-outline" aria-hidden="true"></span>{/if}
+  <!-- The tick is a drawing: who hears the screen is told in words which ones are done. -->
+  {#if row.done}<span class="sr-only">{t.stepStatus.done}</span><DoneMark />{:else}<span class="size-6 flex-none rounded-full border-[1.5px] border-outline" aria-hidden="true"></span>{/if}
   <span class="flex min-w-0 flex-1 flex-col">
     <span class={['leading-5 font-semibold', row.done && 'text-muted']}>{t.firstSteps.rows[row.key].name}</span>
     <span class="text-13 text-muted">{row.said}</span>

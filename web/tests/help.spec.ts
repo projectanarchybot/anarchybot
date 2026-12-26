@@ -14,6 +14,8 @@ test('the first steps are ticked by what was done, and go once closed', async ({
   await page.goto('/?scene=days&voice=on')
   const steps = page.getByRole('region', { name: 'Primeiros passos' })
   await expect(steps).toContainText('2 de 5')
+  // Who hears the screen is told which ones are done, not only shown a tick.
+  await expect(steps.getByText('Feito', { exact: true })).toHaveCount(2)
   await expect(steps.getByRole('link', { name: /Criar uma rotina/ })).toHaveAttribute('href', '#/rotinas')
   await steps.getByRole('button', { name: 'Não mostrar mais' }).click()
   await expect(steps).toHaveCount(0)
