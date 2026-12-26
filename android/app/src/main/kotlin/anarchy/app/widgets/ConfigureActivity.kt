@@ -80,7 +80,7 @@ class ConfigureActivity : ComponentActivity() {
             AnarchyTheme(graph.choices.theme, graph.words()) {
                 val state by session.state.collectAsState()
                 Page(widget, state, graph.shelf.choice(id)) { bot, text, money ->
-                    graph.shelf.choose(id, Choice(session.server.origin, state.me, bot, text, money))
+                    graph.shelf.choose(id, Choice(session.server.key, state.me, bot, text, money))
                     Looks.schedule(this)
                     Looks.soon(this)
                     graph.scope.launch { redraw(applicationContext) }

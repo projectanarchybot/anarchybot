@@ -25,6 +25,8 @@ val COMMANDS_SENT =
         "answer",
         "answerSaid",
         "shareLocation",
+        "answerArrival",
+        "payAlone",
         "alarmDone",
         "listening",
         "arrange",
@@ -195,6 +197,17 @@ object Commands {
         text?.let { put("text", it) }
         way?.let { put("way", it) }
     }
+
+    /** "É você entrando?", answered about who waits at the door. */
+    fun answerArrival(
+        id: String,
+        yes: Boolean,
+    ) = plain("answerArrival") {
+        put("id", id)
+        put("yes", yes)
+    }
+
+    fun payAlone(agentId: String) = plain("payAlone") { put("agentId", agentId) }
 
     /** Where the device is, for the request that asked; rounded to what it needs. */
     fun shareLocation(

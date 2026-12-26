@@ -1,6 +1,10 @@
 // Coming in, asking whether one is still in, and sending files: what goes apart from the socket.
 package anarchy.shared.link
 
+import anarchy.shared.contract.Wire
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,13 +18,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
-
-/** The server the app is in, and what proves it: the cookie the server gave. */
-data class Server(
-    val origin: String,
-    val cookie: String,
-    val print: String? = null,
-)
 
 sealed interface Entry {
     class In(
@@ -41,8 +38,30 @@ sealed interface Entry {
     ) : Entry
 }
 
+/** How who came with a ticket of the account stands at the door of a home (docs/line.md). */
+sealed interface Standing {
+    class In(
+        val server: Server,
+    ) : Standing
+
+    /** `held` proves who waits. `byMail`: the site may be asked for the e-mail that lets them in. */
+    class Waits(
+        val held: String,
+        val computer: String,
+        val byMail: Boolean,
+    ) : Standing
+
+    data object Refused : Standing
+
+    /** Nobody waits: the ticket was not good, or the wait is over. */
+    data object Over : Standing
+
+    data object Unreachable : Standing
+}
+
 private const val PING_SECONDS = 30L
 private const val CODE_REJECTED = 401
+private const val IN = 204
 private const val TOO_MANY = 429
 
 /** The server may first bring the app from where versions are published. */
@@ -53,12 +72,20 @@ class Door(
     /** Said to the server, which lists the device by it. */
     private val device: String,
     private val print: String? = null,
+    /** The way to the home in its own network, when the account says one. */
+    val near: Near? = null,
 ) {
     // Made at the first use, away from the screen: reading what the system trusts holds the first frame.
     val client: OkHttpClient by lazy {
         OkHttpClient
             .Builder()
             .trusting(print)
+            .apply {
+                near?.let {
+                    socketFactory(it.sockets)
+                    dns(it.dns)
+                }
+            }
             .followRedirects(false)
             .followSslRedirects(false)
             .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
@@ -92,10 +119,86 @@ class Door(
     fun enter(
         address: Address.Good,
         code: String,
-    ): Entry = knock(address, request(address.origin, "/session").post("""{"code":"${code.filter(Char::isDigit)}"}""".toRequestBody(JSON)))
+    ): Entry = knock(address, request(address.origin, "/session").post(codeBody(code)))
 
     /** With the link of "Entrar em outro aparelho", which its drawing carries. */
     fun follow(address: Address.Good): Entry = knock(address, request(address.origin, address.path))
+
+    /** Brings the ticket of the account to the home, which says at once how its bearer stands. */
+    fun arrive(
+        server: Server,
+        ticket: String,
+    ): Standing {
+        val body = """{"ticket":${JsonPrimitive(ticket)}}""".toRequestBody(JSON)
+        return standing(server, request(server.origin, "/enter").post(body), held = null)
+    }
+
+    /** Asks again how who waits stands. */
+    fun stands(
+        server: Server,
+        held: String,
+    ): Standing = standing(server, request(server.origin, "/session").header("Cookie", held), held)
+
+    /**
+     * Brings the ticket and then the code of who is already in, which lets this one in at once: the
+     * watch, brought by the phone, with nobody asked.
+     */
+    fun bring(
+        server: Server,
+        ticket: String,
+        code: String,
+    ): Entry =
+        try {
+            val arrival = request(server.origin, "/enter?ticket=$ticket").build()
+            val held = client.newCall(arrival).execute().use { arrivalOf(it) }
+            if (held == null) {
+                Entry.Unreachable
+            } else {
+                knock(
+                    Address.Good(server.origin, ""),
+                    request(server.origin, "/session").header("Cookie", held).post(codeBody(code)),
+                )
+            }
+        } catch (_: IOException) {
+            Entry.Unreachable
+        }
+
+    private fun standing(
+        server: Server,
+        request: Request.Builder,
+        held: String?,
+    ): Standing =
+        try {
+            client.newCall(request.build()).execute().use { reply ->
+                val cookie = cookieOf(reply)
+                when {
+                    reply.code == IN && cookie != null -> Standing.In(server.copy(cookie = cookie))
+                    reply.code == CODE_REJECTED -> atTheDoor(reply, arrivalOf(reply) ?: held)
+                    else -> Standing.Unreachable
+                }
+            }
+        } catch (_: IOException) {
+            Standing.Unreachable
+        }
+
+    private fun atTheDoor(
+        reply: Response,
+        held: String?,
+    ): Standing {
+        val said = runCatching { Wire.parseToJsonElement(reply.body.string()) as JsonObject }.getOrNull()
+
+        fun text(name: String) = (said?.get(name) as? JsonPrimitive)?.contentOrNull
+        return when (text("arrival")) {
+            "refused" -> Standing.Refused
+            "waiting" -> held?.let { Standing.Waits(it, text("computer").orEmpty(), text("sure") != null) } ?: Standing.Over
+            "none" -> Standing.Over
+            else -> Standing.Unreachable
+        }
+    }
+
+    private fun arrivalOf(reply: Response): String? = cookies(reply).firstOrNull { "-arrival-" in it && !it.endsWith('=') }
+
+    private fun codeBody(code: String) = """{"code":"${code.filter(Char::isDigit)}"}""".toRequestBody(JSON)
 
     private fun knock(
         address: Address.Good,
@@ -124,11 +227,11 @@ class Door(
         return shown?.let(Entry::Unknown) ?: Entry.Unreachable
     }
 
-    private fun cookieOf(reply: Response): String? =
-        reply
-            .headers("Set-Cookie")
-            .map { it.substringBefore(';') }
-            .firstOrNull { it.startsWith("anarchy") }
+    private fun cookies(reply: Response) =
+        reply.headers("Set-Cookie").map { it.substringBefore(';') }.filter { it.removePrefix("__Host-").startsWith("anarchy") }
+
+    /** The cookie of a device: by the name of the account it comes beside that of the arrival, being cleared. */
+    private fun cookieOf(reply: Response): String? = cookies(reply).firstOrNull { "-arrival-" !in it }
 
     /** What the server says of the app of its version, or nothing when it has none to say. */
     fun appOffer(server: Server): String? =

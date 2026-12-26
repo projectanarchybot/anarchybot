@@ -11,6 +11,9 @@ import anarchy.shared.contract.Wire
 import anarchy.shared.link.Invitation
 import anarchy.shared.link.Paired
 import anarchy.shared.link.Rung
+import anarchy.shared.link.Said
+import anarchy.shared.link.Server
+import anarchy.shared.link.TICKETS
 import anarchy.shared.link.Told
 import android.app.KeyguardManager
 import android.content.Context
@@ -46,6 +49,14 @@ object Watch {
         ringId: String,
     ) = Paired.send(context, Paired.RING_OVER, ringId.encodeToByteArray())
 
+    fun moved(
+        context: Context,
+        server: Server,
+    ) {
+        val told = Invitation(server.origin, computer = server.computer, label = server.label, house = server.house)
+        Paired.send(context, Paired.MOVED, Wire.encodeToString(Invitation.serializer(), told).encodeToByteArray())
+    }
+
     /** What the watch sends, which arrives away from the screen. */
     fun heard(
         context: Context,
@@ -54,7 +65,9 @@ object Watch {
     ) {
         when (path) {
             Paired.ENTER -> {
-                val asked = invitation(context).copy(paired = Paired.SPEAKS, pairedLeast = Paired.LEAST)
+                val made = invitation(context)
+                val least = if (made.ticket == null) Paired.LEAST else TICKETS
+                val asked = made.copy(paired = Paired.SPEAKS, pairedLeast = least)
                 val invitation = Wire.encodeToString(Invitation.serializer(), asked)
                 Paired.send(context, Paired.ENTRY, invitation.encodeToByteArray())
             }
@@ -86,6 +99,19 @@ object Watch {
                 }
             }
         letGo()
-        return if (code == null) Invitation() else Invitation(session.server.origin, code, session.server.print)
+        val server = session.server
+        if (code == null) return Invitation()
+        if (server.computer == null) return Invitation(server.origin, code, server.print)
+        // By the name of the account only who brings a ticket may give a code.
+        val token = graph.keeper.signed()?.token ?: return Invitation()
+        val ticket = (graph.account?.ticket(token, server.computer) as? Said.Got)?.value ?: return Invitation()
+        return Invitation(
+            server.origin,
+            code,
+            ticket = ticket,
+            computer = server.computer,
+            label = server.label,
+            house = server.house,
+        )
     }
 }

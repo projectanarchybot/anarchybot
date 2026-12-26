@@ -75,6 +75,9 @@ class Session(
     private val mutable = MutableStateFlow(TeamState())
     val state: StateFlow<TeamState> = mutable.asStateFlow()
 
+    /** The way to the server in its own network, when it came through the account. */
+    val near get() = door.near
+
     /** A look the server asks this device to take, `theme` or `language` and its value. */
     var onLook: (String, String) -> Unit = { _, _ -> }
 

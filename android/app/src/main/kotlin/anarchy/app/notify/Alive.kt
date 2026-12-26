@@ -3,7 +3,9 @@
 package anarchy.app.notify
 
 import anarchy.app.graph
+import anarchy.app.screens.deviceKind
 import anarchy.shared.link.LinkState
+import anarchy.shared.look.pageWordsOf
 import anarchy.shared.state.AWAY_AFTER_MS
 import anarchy.shared.state.Endings
 import anarchy.shared.state.Questions
@@ -95,7 +97,13 @@ class Alive : Service() {
     private fun tellAway() {
         if (getSystemService(ConnectivityManager::class.java).activeNetwork == null) return
         val words = graph.words()
-        Notices.show(this, words, Notice("away", words.app_openAway, ""))
+        val name =
+            graph.session
+                ?.state
+                ?.value
+                ?.workspace
+                ?.serverName
+        Notices.show(this, words, Notice("away", name?.let(words::app_openAwayNamed) ?: words.app_openAway, ""))
     }
 
     /** A request that was not there, and a bot that was at work and is not. */
@@ -114,6 +122,11 @@ class Alive : Service() {
         val asked = old.requests.map { it.approval.id }.toSet()
         new.requests.filter { it.approval.id !in asked && it.conversationId in listed }.forEach {
             Notices.show(this, words, noticeOf(it, now.agent(it.agentId).name, words))
+        }
+        val waiting = old.anywhere?.arrivals.orEmpty().map { it.id }.toSet()
+        new.anywhere?.arrivals.orEmpty().filter { it.id !in waiting }.takeIf { now.owns }?.forEach {
+            val pages = pageWordsOf(words.language)
+            Notices.show(this, words, Notice("door", pages.arrival_title, pages.deviceKind(it)))
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
         old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.answered(this, it.conversationId) }

@@ -46,7 +46,7 @@ val Context.graph: Graph get() = (applicationContext as WatchApp).graph
 
 class Graph(
     val context: Context,
-) : Joined(context, DEVICE) {
+) : Joined(context, DEVICE, "Android watch") {
     val day = Day(context)
 
     /** Plays what the server speaks, one thing at a time. */

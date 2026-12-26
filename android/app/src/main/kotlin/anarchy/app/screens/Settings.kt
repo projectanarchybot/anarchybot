@@ -74,8 +74,14 @@ fun SettingsScreen(
             }
             Card {
                 Title(w.app_server, size = LetterSizes.s16)
-                Say(session.server.origin)
-                session.server.print?.let { Say(it, size = LetterSizes.s12, color = colors.muted) }
+                // Through the account there is a name and no address to show.
+                if (session.server.computer != null) {
+                    Say(session.server.label)
+                    graph.keeper.signed()?.let { Say(it.email, size = LetterSizes.s13, color = colors.muted) }
+                } else {
+                    Say(session.server.origin)
+                    session.server.print?.let { Say(it, size = LetterSizes.s12, color = colors.muted) }
+                }
             }
             VersionCard(activity, state)
             Card {
@@ -145,7 +151,7 @@ fun SettingsScreen(
             if (leaving) {
                 Card(edge = colors.red) {
                     Title(w.app_leaveTitle, size = LetterSizes.s16)
-                    Say(w.app_leaveText, color = colors.muted)
+                    Say(if (session.server.computer != null) w.app_account_leaveText else w.app_leaveText, color = colors.muted)
                     Button(w.app_leave, { leaveServer(activity) }, Modifier.fillMaxWidth().testTag("leaveNow"), Look.Strong)
                     Button(w.cancel, { leaving = false }, Modifier.fillMaxWidth())
                 }

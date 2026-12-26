@@ -1,4 +1,5 @@
-// Coming in: with a code the phone asks for and carries, or by the address and the six digits.
+// Coming in: with what the phone asks for and carries, or, while there is no service of accounts, by the address and the
+// six digits.
 package anarchy.watch.screens
 
 import anarchy.shared.link.Address
@@ -6,8 +7,10 @@ import anarchy.shared.link.Behind
 import anarchy.shared.link.Entry
 import anarchy.shared.link.Invitation
 import anarchy.shared.link.Paired
+import anarchy.shared.link.Server
 import anarchy.shared.link.addressOf
 import anarchy.shared.link.behind
+import anarchy.shared.link.server
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.Mark
 import anarchy.shared.look.named
@@ -82,14 +85,34 @@ fun Entrance(activity: MainActivity) {
         }
     }
 
+    /** With the ticket the phone had from the account, and the code it had from the server. */
+    fun bring(
+        server: Server,
+        ticket: String,
+        with: String,
+    ) {
+        busy = true
+        said = ""
+        scope.launch {
+            val entry = withContext(Dispatchers.IO) { graph.door(server).bring(server, ticket, with) }
+            busy = false
+            if (entry is Entry.In) graph.enter(server.copy(cookie = entry.server.cookie)) else said = w.enter_unreachable
+        }
+    }
+
     fun invited(invitation: Invitation) {
         val origin = invitation.origin
         val given = invitation.code
+        val ticket = invitation.ticket
         busy = false
         behind = invitation.behind()
         if (behind != null) return
-        // The phone is trusted for the print it kept: it is the one the person compared there.
-        if (origin == null || given == null) said = w.app_watch_unlockPhone else come(origin, given, invitation.print)
+        when {
+            origin == null || given == null -> said = w.app_watch_unlockPhone
+            ticket != null -> bring(invitation.server(origin), ticket, given)
+            // The phone is trusted for the print it kept: it is the one the person compared there.
+            else -> come(origin, given, invitation.print)
+        }
     }
 
     LaunchedEffect(Unit) { FromPhone.invitations.collect(::invited) }
@@ -129,9 +152,12 @@ fun Entrance(activity: MainActivity) {
                     said = w.app_watch_noPhone
                 })
             }
-            Pill(w.app_watch_enterByCode, width = 188.dp) {
-                said = ""
-                byCode = true
+            // Through the account nothing is ever typed on the watch.
+            if (graph.site == null) {
+                Pill(w.app_watch_enterByCode, width = 188.dp) {
+                    said = ""
+                    byCode = true
+                }
             }
         }
     }

@@ -24,6 +24,13 @@ registerHooks({
 const read = (path) => readFileSync(new URL(path, WEB), 'utf8')
 const load = (path) => import(new URL(path, WEB))
 
+/** The domain of the service is written once, where the server reads it; none while there is no service. */
+function readDomain() {
+  const [, none, domain] = /^const DOMAIN: Option<&str> = (?:(None)|Some\("([^"]+)"\));/m.exec(read('../crates/server/src/anywhere/mod.rs')) ?? []
+  if (!none && !domain) throw new Error('the domain of the service is not where it was')
+  return domain ?? null
+}
+
 /** What the apps say. A path takes everything under it. */
 const SAID = [
   'language', 'yesterday', 'today', 'back', 'remove', 'you', 'owner', 'ask', 'attach', 'send', 'settings', 'sections',
@@ -59,7 +66,7 @@ const SAID = [
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
-  'form.colors', 'apps', 'settingsPage.groups', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
+  'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
@@ -74,7 +81,8 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'browser.proof', 'sharing', 'trust', 'botUse', 'deeds', 'divides', 'adjust.names', 'livePages.tabs', 'livePages.made',
   'livePages.kinds', 'livePages.pin', 'livePages.unpin', 'livePages.nothingMade', 'skills.title', 'otherTools.ownChoice', 'namedRoles', 'meanwhile',
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
-  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account']
+  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
+  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
@@ -304,6 +312,7 @@ export async function readWeb() {
     ...readColors(),
     icons: await readIcons(),
     contract: readContract(),
+    domain: readDomain(),
     turning: readTurning(),
     bodies: BODIES,
     eyes: EYES,

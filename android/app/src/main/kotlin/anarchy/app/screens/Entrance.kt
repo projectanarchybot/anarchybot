@@ -73,6 +73,11 @@ fun Entrance(
         onDispose { activity.secret(false) }
     }
     val graph = activity.graph
+    // With a service of accounts, nothing of an address is asked.
+    graph.signingIn?.let {
+        AccountEntrance(activity, it, expired)
+        return
+    }
     val w = LocalWords.current
     val scope = rememberCoroutineScope()
     var written by rememberSaveable {
