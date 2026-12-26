@@ -48,7 +48,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::inside::{Inside, InsideCommand};
 use crate::{
-    Plan, anywhere,
+    Plan,
+    anywhere::{self, Sensitive},
     care::Care,
     checkup::Check,
     contract::{self, Numbers},
@@ -1737,14 +1738,28 @@ pub(crate) enum NotingCommand {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum AccountCommand {
-    /// Makes the code that puts this computer in an account, to be compared on the site.
+    /// Has this page go to the site to put this computer in an account.
     JoinAccount {
         /// The code in the window of the program.
         code: Option<String>,
     },
+    /// What the site gave the page that asked to join.
+    JoinedAccount {
+        grant: String,
+    },
     CancelJoin,
     LeaveAccount {
-        /// The code in the window of the program.
+        /// The code in the window of the program, or a confirmation of the site.
+        code: Option<String>,
+    },
+    /// Has this page go to the site for the person to say they are there.
+    ConfirmPerson {
+        action: Sensitive,
+    },
+    /// Whether who the person confirms by e-mail gets in without being asked about.
+    SetAccountSure {
+        on: bool,
+        /// The code in the window of the program, or a confirmation of the site.
         code: Option<String>,
     },
     /// What the person says of who waits at the door of the account.

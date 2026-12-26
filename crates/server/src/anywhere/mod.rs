@@ -2,10 +2,13 @@
 //! name and a certificate of its own, and a door where the home says who gets in. While the
 //! program has no service, none of it exists.
 
+mod confirming;
 mod door;
 pub(crate) mod entering;
+mod joining;
 mod kept;
 mod line;
+mod terminal;
 mod watch;
 
 use std::{
@@ -16,15 +19,20 @@ use std::{
 };
 
 use anarchy_core::now;
-use anarchy_line::{Identity, Refusal, Ticket, mark};
-use anyhow::{Context, Result, ensure};
+use anarchy_line::{Identity, Join, PORTS, Refusal, Ticket};
+use anarchy_store::BrowserId;
+use anyhow::{Result, ensure};
 use serde::Serialize;
 use tokio::sync::Notify;
 
-pub(crate) use line::{changed, run};
+pub(crate) use confirming::Sensitive;
+pub(crate) use line::{changed, reached_at, run};
+pub use terminal::{Setup, set_up};
 
-use crate::https::Report;
+use crate::https::{self, Dns, Report};
+use confirming::Questions;
 use door::{ArrivalShown, Arriving, Door, Waits};
+use joining::Joining;
 use kept::Linked;
 
 /// The domain of the service. While there is none, nothing of this is shown nor tried.
@@ -42,11 +50,8 @@ const CERTIFICATE_RETRY: Duration = Duration::from_secs(60);
 /// For the service to hear which account this home has at the authority, and to say in the DNS
 /// that no other may certify its name.
 const SETTLE: Duration = line::LOOK_EVERY.saturating_mul(2);
-/// How long a code of joining is good, as the protocol says.
-const JOINING: Duration = Duration::from_secs(10 * 60);
-const CODE_LENGTH: usize = 6;
-/// Without the marks that are read as one another: 0 and O, 1, I and L.
-const CODE_MARKS: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/// Longer than any e-mail, masked or not.
+const LONGEST_EMAIL: usize = 320;
 
 /// What a start of the server is told about it.
 #[derive(Debug, Clone, Default)]
@@ -58,8 +63,8 @@ pub struct AnywhereSetting {
 #[derive(Debug, Clone)]
 pub struct TestService {
     pub domain: String,
-    /// The bridge, of this machine.
-    pub bridge: SocketAddr,
+    /// The bridge, of this machine, at each port it may answer at, the first tried first.
+    pub bridges: Vec<SocketAddr>,
     /// What signs the certificates of the bridge and of the authority.
     pub root: PathBuf,
     /// The directory of the authority of certificates.
@@ -74,13 +79,21 @@ pub struct TestService {
     pub watch: Duration,
 }
 
+/// Where the line may be opened to. The site of the accounts answers on the same port.
+struct Bridge {
+    /// Its host and port, as they are dialled.
+    at: String,
+    port: u16,
+}
+
 struct Service {
     domain: String,
-    /// The host and port the line is opened to.
-    bridge: String,
+    /// The first tried first, when none ever answered.
+    bridges: Vec<Bridge>,
     root: Option<PathBuf>,
     authority: String,
-    port: u16,
+    /// Where the home may listen for who comes straight to it, the best first.
+    ports: Vec<u16>,
     retry: Duration,
     certificate_retry: Duration,
     settle: Duration,
@@ -123,24 +136,27 @@ pub(crate) struct AccountPlace {
     #[serde(skip_serializing_if = "Option::is_none")]
     trouble: Option<Trouble>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    joining: Option<Joining>,
+    joining: Option<Asking>,
+    /// The e-mail of the account, with its middle left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account: Option<String>,
+    /// Who the person confirmed by e-mail gets in without being asked about.
+    sure: bool,
     /// Someone may pretend to be this computer.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     strange: bool,
     /// The public records of the name could not be read for days.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unchecked: bool,
-    /// Where the accounts are.
-    site: String,
+    /// Where the accounts are, once the bridge ever answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<String>,
 }
 
-/// What the person compares on the site, and where.
-#[derive(Debug, Clone, Serialize)]
-struct Joining {
-    code: String,
+/// Where the page that asked to join goes.
+#[derive(Debug, Serialize)]
+struct Asking {
     url: String,
-    #[serde(skip)]
-    until: Option<Instant>,
 }
 
 /// What the screen of the owner is told as it happens.
@@ -148,6 +164,8 @@ struct Joining {
 pub(crate) struct Shown {
     /// Grows whenever what the screen shows of the account changes.
     rev: u32,
+    /// This computer is of an account.
+    joined: bool,
     /// Who waits at the door.
     arrivals: Vec<ArrivalShown>,
 }
@@ -155,7 +173,7 @@ pub(crate) struct Shown {
 /// What the line has yet to say to the bridge.
 enum Owes {
     Nothing,
-    Join(String),
+    Join(Join),
     Leave,
     /// There is nothing to keep it for.
     Goodbye,
@@ -164,6 +182,12 @@ enum Owes {
 #[derive(Default)]
 struct State {
     linked: Option<Linked>,
+    /// Where the bridge last answered, kept across starts.
+    port: Option<u16>,
+    /// The line is up, so that the port is the one of now.
+    reached: bool,
+    /// Who the person confirmed by e-mail gets in without being asked about.
+    sure: bool,
     joining: Option<Joining>,
     trouble: Option<Trouble>,
     /// A certificate is in use.
@@ -181,7 +205,12 @@ pub(crate) struct Anywhere {
     state: Mutex<State>,
     /// Wakes the line when what is asked of it changes.
     asked: Notify,
+    /// Wakes who waits to hear whether the bridge is reached.
+    tried: Notify,
     pub(crate) door: Door,
+    questions: Questions,
+    /// The checks of the name by the DNS, on their way.
+    dns: Dns,
 }
 
 impl Anywhere {
@@ -192,10 +221,15 @@ impl Anywhere {
         let service = match &setting.test {
             None => DOMAIN.map(|domain| Service {
                 domain: domain.to_owned(),
-                bridge: format!("bridge.{domain}:443"),
+                bridges: PORTS
+                    .map(|port| Bridge {
+                        at: format!("bridge.{domain}:{port}"),
+                        port,
+                    })
+                    .into(),
                 root: None,
                 authority: instant_acme::LetsEncrypt::Production.url().to_owned(),
-                port: 443,
+                ports: PORTS.into(),
                 retry: RETRY,
                 certificate_retry: CERTIFICATE_RETRY,
                 settle: SETTLE,
@@ -203,16 +237,22 @@ impl Anywhere {
                 watch: WATCH,
             }),
             Some(test) => {
+                let bridges = test.bridges.iter();
                 ensure!(
-                    test.bridge.ip().is_loopback() && test.log.ip().is_loopback(),
+                    bridges.clone().all(|at| at.ip().is_loopback()) && test.log.ip().is_loopback(),
                     "a service to test with is of this machine"
                 );
                 Some(Service {
                     domain: test.domain.clone(),
-                    bridge: test.bridge.to_string(),
+                    bridges: bridges
+                        .map(|at| Bridge {
+                            at: at.to_string(),
+                            port: at.port(),
+                        })
+                        .collect(),
                     root: Some(test.root.clone()),
                     authority: test.authority.clone(),
-                    port: test.port,
+                    ports: vec![test.port],
                     retry: test.retry,
                     certificate_retry: test.retry,
                     settle: Duration::ZERO,
@@ -223,15 +263,22 @@ impl Anywhere {
         };
         let folder = data.join(FOLDER);
         let linked = service.as_ref().and_then(|_| kept::linked(&folder));
+        let sure = kept::sure(&folder);
+        let port = service.as_ref().and_then(|_| kept::port(&folder));
         Ok(Self {
             service,
             folder,
             state: Mutex::new(State {
                 linked,
+                port,
+                sure,
                 ..State::default()
             }),
             asked: Notify::new(),
+            tried: Notify::new(),
             door: Door::default(),
+            questions: Questions::default(),
+            dns: Dns::default(),
         })
     }
 
@@ -239,16 +286,23 @@ impl Anywhere {
         self.service.is_some()
     }
 
-    /// The port who comes straight to the home comes to.
-    pub(crate) fn port(&self) -> Option<u16> {
-        self.service.as_ref().map(|service| service.port)
+    /// The ports who comes straight to the home may come to.
+    pub(crate) fn ports(&self) -> &[u16] {
+        self.service
+            .as_ref()
+            .map_or(&[], |service| service.ports.as_slice())
+    }
+
+    /// The account this computer is of, while it has not left it.
+    fn account(&self) -> Option<Linked> {
+        let state = self.state();
+        let linked = state.linked.as_ref().filter(|linked| !linked.leaving);
+        linked.cloned()
     }
 
     /// The name of this computer in the account, while it is of one.
     pub(crate) fn name(&self) -> Option<String> {
-        let state = self.state();
-        let linked = state.linked.as_ref().filter(|linked| !linked.leaving);
-        linked.map(|linked| linked.name.clone())
+        self.account().map(|linked| linked.name)
     }
 
     /// What the person calls this computer, and where the accounts are.
@@ -258,30 +312,89 @@ impl Anywhere {
         Some((state.linked.as_ref()?.label.clone(), site))
     }
 
+    /// The site of the accounts, on the port the bridge last answered at. None while it never did:
+    /// an address with another port would be of whatever else is there.
     fn site(&self) -> Option<String> {
         let service = self.service.as_ref()?;
-        Some(format!("https://{}/", service.domain))
+        let port = self.state().port?;
+        Some(format!(
+            "https://{}/",
+            https::authority(&service.domain, port)
+        ))
     }
 
-    pub(crate) fn place(&self) -> Option<AccountPlace> {
-        let site = self.site()?;
-        let name = self.name();
+    /// The same, only while the bridge is reached: where a person may be sent now.
+    fn site_now(&self) -> Option<String> {
+        let reached = self.state().reached;
+        self.site().filter(|_| reached)
+    }
+
+    /// The bridge answered at `port`.
+    fn answered_at(&self, port: u16) {
+        let mut state = self.state();
+        state.reached = true;
+        if state.port != Some(port) {
+            state.port = Some(port);
+            if let Err(error) = kept::keep_port(&self.folder, port) {
+                tracing::warn!(error = %format!("{error:#}"), "the port of the bridge is not kept");
+            }
+        }
+        drop(state);
+        self.tried.notify_waiters();
+    }
+
+    /// Where on the site who waits at the door asks for the e-mail, while the home takes it.
+    pub(crate) fn sure_page(&self) -> Option<String> {
+        if !self.state().sure {
+            return None;
+        }
+        Some(format!("{}sure#{}", self.site()?, self.mark().ok()?))
+    }
+
+    /// Turns on or off getting in by what the person said in the e-mail of the account.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the choice cannot be kept.
+    pub(crate) fn set_sure(&self, on: bool) -> Result<()> {
+        let mut state = self.state();
+        kept::keep_sure(&self.folder, on)?;
+        state.sure = on;
+        Ok(())
+    }
+
+    /// Has who brought a good ticket wait, or get in. `false` when it may not.
+    pub(crate) fn arrive(&self, ticket: Ticket, arriving: Arriving) -> bool {
+        let by_email = self.state().sure;
+        self.door.arrive(ticket, arriving, by_email, Instant::now())
+    }
+
+    /// What the screen shows of the account, to the page of `browser`.
+    pub(crate) fn place(&self, browser: &BrowserId) -> Option<AccountPlace> {
+        self.service.as_ref()?;
+        let (site, site_now) = (self.site(), self.site_now());
+        let linked = self.account();
+        let name = linked.as_ref().map(|linked| linked.name.clone());
         let mut state = self.state();
         let now = Instant::now();
-        state
-            .joining
-            .take_if(|joining| joining.until.is_some_and(|until| until <= now));
+        state.joining.take_if(|joining| joining.is_over(now));
         let (watched, said) = &state.watched;
         let said = if name.as_ref() == Some(watched) {
             *said
         } else {
             Watched::default()
         };
+        let joining = state.joining.as_ref();
+        let joining = joining.and_then(|joining| joining.page_for(browser));
         Some(AccountPlace {
             preparing: name.is_some() && !state.certified,
             name,
             trouble: state.trouble,
-            joining: state.joining.clone(),
+            joining: joining.zip(site_now).map(|(page, site)| Asking {
+                url: format!("{site}{page}"),
+            }),
+            account: linked.and_then(|linked| linked.account),
+            sure: state.sure,
             strange: said.strange,
             unchecked: said.unchecked,
             site,
@@ -298,8 +411,11 @@ impl Anywhere {
 
     pub(crate) fn shown(&self) -> Option<Shown> {
         self.service.as_ref()?;
+        // Its lock is let go here: in the literal it would be held while `name` takes it again.
+        let rev = self.state().rev;
         Some(Shown {
-            rev: self.state().rev,
+            rev,
+            joined: self.name().is_some(),
             arrivals: self.door.shown(Instant::now()),
         })
     }
@@ -308,9 +424,7 @@ impl Anywhere {
     fn wanted(&self) -> bool {
         let mut state = self.state();
         let now = Instant::now();
-        state
-            .joining
-            .take_if(|joining| joining.until.is_some_and(|until| until <= now));
+        state.joining.take_if(|joining| joining.is_over(now));
         state.linked.is_some() || state.joining.is_some()
     }
 
@@ -320,7 +434,8 @@ impl Anywhere {
         match (&state.linked, &state.joining) {
             (Some(linked), _) if linked.leaving => Owes::Leave,
             (Some(_), _) => Owes::Nothing,
-            (None, Some(joining)) => Owes::Join(joining.code.clone()),
+            // A page that asked has nothing to say until the site gave it a grant.
+            (None, Some(joining)) => joining.ask().map_or(Owes::Nothing, Owes::Join),
             (None, None) => Owes::Goodbye,
         }
     }
@@ -329,26 +444,30 @@ impl Anywhere {
     ///
     /// # Errors
     ///
-    /// Fails on a name the service may not give, or when it cannot be kept.
-    fn welcomed(&self, name: String, label: String, ticket_key: String, time: i64) -> Result<()> {
+    /// Fails on a name or a port the service may not give, or when it cannot be kept.
+    fn welcomed(&self, mut said: Linked, time: i64) -> Result<()> {
         let domain = self.service.as_ref().map(|service| &service.domain);
         ensure!(
-            domain.is_some_and(|domain| of_service(&name, domain)),
-            "{name} is not a name of the service"
+            domain.is_some_and(|domain| of_service(&said.name, domain)),
+            "{} is not a name of the service",
+            said.name
         );
+        ensure!(said.port != 0, "a name has no visitors at port 0");
+        said.account = said
+            .account
+            .filter(|email| email.len() <= LONGEST_EMAIL && !email.chars().any(char::is_control));
         let mut state = self.state();
-        let leaving = state.linked.as_ref().is_some_and(|linked| linked.leaving);
-        let linked = Linked {
-            name,
-            label,
-            ticket_key,
-            leaving,
-        };
-        kept::keep_linked(&self.folder, Some(&linked))?;
-        state.linked = Some(linked);
+        said.leaving = state.linked.as_ref().is_some_and(|linked| linked.leaving);
+        // Joined just now: whoever installed it picks up their telephone.
+        let joined = state.linked.is_none() && state.joining.as_ref().is_some_and(Joining::is_sent);
+        kept::keep_linked(&self.folder, Some(&said))?;
+        state.linked = Some(said);
         state.joining = None;
         state.trouble = None;
         state.ahead = time - now() / 1000;
+        if joined {
+            self.door.open_first(Instant::now());
+        }
         Ok(())
     }
 
@@ -359,12 +478,19 @@ impl Anywhere {
     /// Fails when what was kept of the account cannot be removed.
     fn unlinked(&self, time: i64) -> Result<()> {
         kept::keep_linked(&self.folder, None)?;
+        self.forget_visitors();
         let mut state = self.state();
         state.linked = None;
         state.certified = false;
         state.trouble = None;
         state.ahead = time - now() / 1000;
         Ok(())
+    }
+
+    /// Nobody waits at the door of an account left, nor is asked anything of it.
+    fn forget_visitors(&self) {
+        self.door.clear(Instant::now());
+        self.questions.clear();
     }
 
     fn refused(&self, reason: Refusal) {
@@ -388,6 +514,8 @@ impl Anywhere {
             };
             state.trouble = Some(offline);
         }
+        drop(state);
+        self.tried.notify_waiters();
     }
 
     /// How the certificate of the name is. `true` when that is news.
@@ -406,36 +534,6 @@ impl Anywhere {
         news
     }
 
-    /// Makes a code to be compared on the site. Nothing for a computer already of an account.
-    ///
-    /// # Errors
-    ///
-    /// Fails when there is no service, or the system gives no random numbers.
-    pub(crate) fn join(&self) -> Result<()> {
-        let service = self.service.as_ref();
-        let domain = &service.ok_or_else(|| anyhow::anyhow!("no service"))?.domain;
-        let code = code()?;
-        // The site links the code only to the key of this mark, so no bridge can give it another.
-        let mark = mark(&self.identity()?.public()).context("a key with no mark")?;
-        let mut state = self.state();
-        if state.linked.is_none() {
-            state.joining = Some(Joining {
-                url: format!("https://{domain}/link#{code}.{mark}"),
-                code,
-                until: Some(Instant::now() + JOINING),
-            });
-            state.trouble = None;
-        }
-        drop(state);
-        self.asked.notify_one();
-        Ok(())
-    }
-
-    pub(crate) fn cancel(&self) {
-        self.state().joining = None;
-        self.asked.notify_one();
-    }
-
     /// Leaves the account at once here, and tells the bridge as soon as it is reached.
     ///
     /// # Errors
@@ -449,18 +547,26 @@ impl Anywhere {
         }
         state.certified = false;
         state.trouble = None;
+        state.joining = None;
         drop(state);
+        self.forget_visitors();
         self.asked.notify_one();
         Ok(())
     }
 
     /// The ticket a visitor came with, when it is good for this home now.
     pub(crate) fn ticket(&self, written: &str) -> Option<Ticket> {
-        let identity = self.identity().ok()?;
+        let (key, home, now) = self.signed_for()?;
+        Ticket::read(written, &key, &home, now)
+    }
+
+    /// What tells whether something was signed by the service for this home: its key, the key
+    /// of this home and the time there.
+    fn signed_for(&self) -> Option<(String, String, i64)> {
+        let home = self.identity().ok()?.public();
         let state = self.state();
         let linked = state.linked.as_ref().filter(|linked| !linked.leaving)?;
-        let now = now() / 1000 + state.ahead;
-        Ticket::read(written, &linked.ticket_key, &identity.public(), now)
+        Some((linked.ticket_key.clone(), home, now() / 1000 + state.ahead))
     }
 
     fn identity(&self) -> Result<Identity> {
@@ -483,20 +589,6 @@ impl Anywhere {
 fn chance(most: Duration) -> Duration {
     let chance = crate::access::random::<4>().map_or(0, u32::from_le_bytes);
     most.mul_f64(f64::from(chance) / f64::from(u32::MAX))
-}
-
-/// A code of joining, each as likely as any other.
-fn code() -> Result<String> {
-    // Bytes above the last whole group of marks would favour the first ones.
-    let fair = u8::MAX - u8::MAX % u8::try_from(CODE_MARKS.len())?;
-    let mut code = String::with_capacity(CODE_LENGTH);
-    while code.len() < CODE_LENGTH {
-        let bytes: [u8; 8] = crate::access::random()?;
-        let marks = bytes.iter().filter(|byte| **byte < fair);
-        let marks = marks.map(|byte| char::from(CODE_MARKS[usize::from(*byte) % CODE_MARKS.len()]));
-        code.extend(marks.take(CODE_LENGTH - code.len()));
-    }
-    Ok(code)
 }
 
 /// Whether `name` is a name the service at `domain` may give a home.
@@ -538,15 +630,5 @@ mod tests {
         ] {
             assert!(!of_service(bad, "example.org"), "{bad}");
         }
-    }
-
-    #[test]
-    fn a_code_of_joining_has_only_marks_told_apart() -> Result<()> {
-        for _ in 0..100 {
-            let code = code()?;
-            assert_eq!(code.len(), CODE_LENGTH);
-            assert!(code.bytes().all(|mark| CODE_MARKS.contains(&mark)));
-        }
-        Ok(())
     }
 }

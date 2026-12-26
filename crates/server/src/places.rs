@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::{
     App,
     access::{PAIR_LASTS, host_of},
-    anywhere::{self, AccountPlace},
+    anywhere::{self, AccountPlace, Sensitive},
     desk::Refused,
     house::{self, Network},
     https::Report,
@@ -73,11 +73,46 @@ impl Session {
     fn account(&self, request: u64, command: AccountCommand) {
         match command {
             AccountCommand::JoinAccount { code } => self.join_account(request, code),
+            AccountCommand::JoinedAccount { grant } => {
+                let taken = self.app.anywhere.granted(&self.who.browser, grant);
+                let done = taken
+                    .then_some(())
+                    .ok_or(Refused::As(Reason::Invalid, "nothing to join with that"));
+                self.account_done(request, done);
+            }
             AccountCommand::CancelJoin => {
                 self.app.anywhere.cancel();
                 self.places_later(request, None);
             }
             AccountCommand::LeaveAccount { code } => self.leave_account(request, code),
+            AccountCommand::ConfirmPerson { action } => {
+                let back = host_of(&self.at.origin).unwrap_or_default();
+                let asked = self
+                    .app
+                    .anywhere
+                    .ask_person(&self.who.browser, action, back);
+                let asked = match asked {
+                    Ok(Some(url)) => Ok(Some(Payload::Link(url))),
+                    Ok(None) => Err(Refused::As(Reason::Offline, "there is no internet")),
+                    Err(error) => {
+                        tracing::warn!(error = %format!("{error:#}"), "the person is not asked");
+                        Err(Refused::As(
+                            Reason::Invalid,
+                            "it cannot be confirmed from here",
+                        ))
+                    }
+                };
+                self.answer(request, asked);
+            }
+            AccountCommand::SetAccountSure { on, code } => {
+                let done = self.prove(code, Sensitive::SetAccountSure).and_then(|()| {
+                    self.app.anywhere.set_sure(on).map_err(|error| {
+                        tracing::warn!(error = %format!("{error:#}"), "the choice was not kept");
+                        Refused::As(Reason::Server, "the choice was not kept")
+                    })
+                });
+                self.account_done(request, done);
+            }
             AccountCommand::AnswerArrival { id, yes } => {
                 // Already gone is as good as answered.
                 self.app.anywhere.door.answer(&id, yes, Instant::now());
@@ -87,44 +122,63 @@ impl Session {
         }
     }
 
-    fn turn(&self, request: u64, address: Address, on: bool, code: Option<String>) {
-        match self.allowed_to_turn(on, code) {
-            Ok(()) => self.places_later(request, Some((address, on))),
-            Err(refused) => self.answer(request, Err(refused)),
-        }
-    }
-
-    /// Putting this computer in an account opens it to more, and takes the code of the window
-    /// from outside: a session alone, which could have been taken, would put it in another's.
-    fn join_account(&self, request: u64, code: Option<String>) {
-        let joined = self.prove(code).and_then(|()| {
-            self.app.anywhere.join().map_err(|error| {
-                tracing::warn!(error = %format!("{error:#}"), "no code of joining was made");
-                Refused::As(Reason::Server, "no code of joining was made")
-            })
-        });
-        match joined {
+    /// How the account stands now, or why what was asked of it did not go through.
+    fn account_done(&self, request: u64, done: Result<(), Refused>) {
+        match done {
             Ok(()) => self.places_later(request, None),
             Err(refused) => self.answer(request, Err(refused)),
         }
     }
 
+    fn turn(&self, request: u64, address: Address, on: bool, code: Option<String>) {
+        let action = match address {
+            Address::Private => Sensitive::SetPrivate,
+            Address::House => Sensitive::SetNetwork,
+        };
+        match self.allowed_to_turn(on, code, action) {
+            Ok(()) => self.places_later(request, Some((address, on))),
+            Err(refused) => self.answer(request, Err(refused)),
+        }
+    }
+
+    /// Putting this computer in an account is asked by a page of the computer itself, which the
+    /// site sends back to with what only it can use; from a server with no browser, the terminal
+    /// asks. It takes the code of the window where the computer is open to others besides.
+    fn join_account(&self, request: u64, code: Option<String>) {
+        if !self.at.here {
+            let why = "join from the computer itself, or from its terminal";
+            return self.answer(request, Err(Refused::As(Reason::Invalid, why)));
+        }
+        // With no account yet, there is nothing but the window to confirm by.
+        let allowed = if self.needs_code() {
+            self.window_code(code)
+        } else {
+            Ok(())
+        };
+        let joined = allowed.and_then(|()| {
+            let back = host_of(&self.at.origin).unwrap_or_default();
+            let asked = self.app.anywhere.join(&self.who.browser, back);
+            asked.map_err(|error| {
+                tracing::warn!(error = %format!("{error:#}"), "joining was not asked");
+                Refused::As(Reason::Server, "joining was not asked")
+            })
+        });
+        self.account_done(request, joined);
+    }
+
     fn leave_account(&self, request: u64, code: Option<String>) {
-        let left = self.prove(code).and_then(|()| {
+        let left = self.prove(code, Sensitive::LeaveAccount).and_then(|()| {
             self.app.anywhere.leave().map_err(|error| {
                 tracing::warn!(error = %format!("{error:#}"), "the account was not left");
                 Refused::As(Reason::Server, "the account was not left")
             })
         });
-        match left {
-            Ok(()) => {
-                // Refused from now, whether or not the bridge is reached.
-                self.app.access.set_account(None);
-                anywhere::changed(&self.app);
-                self.places_later(request, None);
-            }
-            Err(refused) => self.answer(request, Err(refused)),
+        if left.is_ok() {
+            // Refused from now, whether or not the bridge is reached.
+            anywhere::reached_at(&self.app, None);
+            anywhere::changed(&self.app);
         }
+        self.account_done(request, left);
     }
 
     fn pair(&self) -> Result<Payload, anarchy_core::CoreError> {
@@ -147,6 +201,7 @@ impl Session {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
         let needs_code = self.needs_code();
+        let browser = self.who.browser.clone();
         self.app.spawn(async move {
             let (mut trouble, mut barrier) = (None, None);
             match turn {
@@ -160,13 +215,15 @@ impl Session {
             private.trouble = trouble.or(private.trouble);
             let network = app.house.look().await;
             let network = network.map(|network| network.failing(barrier));
+            // The page that asked to join waits to hear where to go.
+            app.anywhere.link_for(&browser).await;
             let places = Places {
                 local: access.local().to_owned(),
                 private,
                 network,
                 own: access.given().and_then(host_of).map(str::to_owned),
                 certificate: app.certificates.as_ref().map(|one| one.report()),
-                account: app.anywhere.place(),
+                account: app.anywhere.place(&browser),
                 needs_code,
             };
             sender.send(reply(request, Ok(Some(Payload::Places(places)))));

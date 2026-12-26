@@ -13,7 +13,9 @@ use tokio::{
 };
 
 use crate::{
-    App, awake,
+    App,
+    anywhere::Sensitive,
+    awake,
     desk::Refused,
     session::{Session, reply},
     wire::{Command, Payload, Reason},
@@ -123,7 +125,7 @@ impl Session {
 
     /// One the system does not take when asked is not kept, so that nothing is left asked for.
     async fn set_awake(&self, on: bool, code: Option<String>) -> Result<awake::State, Refused> {
-        self.allowed_to_turn(on, code)?;
+        self.allowed_to_turn(on, code, Sensitive::SetAwake)?;
         let Some(keeper) = &self.app.awake else {
             let why = "the sleep of this computer is not for the program to hold";
             return Err(Refused::As(Reason::Invalid, why));
@@ -137,7 +139,7 @@ impl Session {
     }
 
     async fn set_autostart(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
-        self.allowed_to_turn(on, code)?;
+        self.allowed_to_turn(on, code, Sensitive::SetAutostart)?;
         let Some(autostart) = self.app.autostart.clone() else {
             let why = "it cannot start with this computer";
             return Err(Refused::As(Reason::Invalid, why));

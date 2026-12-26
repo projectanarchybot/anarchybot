@@ -65,6 +65,7 @@ export class DemoPlaces {
     const pairCode = '482913'
     // The extension is in a browser of this computer, where the program is.
     if (question.type === 'linkExtension') return { code: pairCode, seconds: 300, url: `http://${this.#places.local}` }
+    if (question.type === 'confirmPerson') return SITE
     if (question.type === 'pair') {
       const { private: network, own, network: house } = this.#places
       const name = own ?? this.#places.account?.name ?? (network.on ? network.name : undefined)

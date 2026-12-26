@@ -1,7 +1,8 @@
-//! What a person does with a program left running with no window: `anarchy-bot start|open|stop|code`,
-//! with the options the server takes. Those the person wants every time, such as serving the
-//! other machines of the house, are written one on each line in `options.txt` in the data folder.
-//! `autostart on|off` starts it, or no longer does, when the person signs in.
+//! What a person does with a program left running with no window:
+//! `anarchy-bot start|open|stop|code|setup`, with the options the server takes. Those the person
+//! wants every time, such as serving the other machines of the house, are written one on each line
+//! in `options.txt` in the data folder. `autostart on|off` starts it, or no longer does, when the
+//! person signs in.
 
 use std::{
     env,
@@ -13,7 +14,7 @@ use std::{
 };
 
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
-use anarchy_server::{Autostart, check, code, link};
+use anarchy_server::{AnywhereSetting, Autostart, Setup, check, code, link, set_up};
 use anyhow::{Context, Result, bail};
 
 const OPTIONS: &str = "options.txt";
@@ -24,6 +25,8 @@ const PROJECT: &str = "anarchy-bot";
 /// How often it is asked whether it is up, and how many times.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 const LOOKS: u32 = 600;
+/// For the server to reach the service of accounts and answer `setup`.
+const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 /// What `stop` ends with when no server was running, which the installer asks.
 const NONE_RUNNING: u8 = 2;
 /// The options that take nothing, those that take a path, and those that take the name of a
@@ -62,6 +65,7 @@ pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
         "open" => open(given).map(|()| ExitCode::SUCCESS),
         "stop" => stop(given).await,
         "code" => show_code(given).map(|()| ExitCode::SUCCESS),
+        "setup" => account(given).await.map(|()| ExitCode::SUCCESS),
         "autostart" => autostart(given).map(|()| ExitCode::SUCCESS),
         _ => return None,
     };
@@ -183,6 +187,24 @@ fn show_code(given: &[OsString]) -> Result<()> {
     if let Some(words) = value_of(given, "--wait") {
         println!("{}", words.to_string_lossy());
         std::io::stdin().read_line(&mut String::new())?;
+    }
+    Ok(())
+}
+
+/// For a computer with no browser: starts the server when needed and says where to sign in, on
+/// the site of the accounts, to join it to one. Nothing while the program has no accounts.
+async fn account(given: &[OsString]) -> Result<()> {
+    let asked = asked(given)?;
+    start(&asked)?;
+    let said = set_up(&asked.data, &AnywhereSetting::default(), ANSWER_WITHIN).await?;
+    match said {
+        Some(Setup::Join { url, code }) => {
+            println!("Sign in at:\n  {url}\nand check that the page shows the code {code}.");
+        }
+        Some(Setup::Joined { label, site }) => {
+            println!("This computer is in an account already, as {label}: {site}");
+        }
+        None => {}
     }
     Ok(())
 }

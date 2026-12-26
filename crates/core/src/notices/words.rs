@@ -75,6 +75,8 @@ pub(super) struct Words {
     pub(super) another_may_pretend: &'static str,
     /// What the screen asks of who waits at the door.
     pub(super) at_the_door: &'static str,
+    /// After the device that got in by the name of the account.
+    pub(super) got_in: &'static str,
     /// Before the time of one that went by.
     pub(super) was_due: &'static str,
     /// How a day and an hour are written.
@@ -300,6 +302,7 @@ const PT: Words = Words {
         passar por ele. Desligue “De fora” em Configurações. O endereço deixa de trazer até \
         aqui, e em casa continua funcionando.",
     at_the_door: "É você entrando?",
+    got_in: "Entrou neste computador. Se não foi você, tire o aparelho em Configurações.",
     was_due: "Era para ",
     time: "%d/%m %H:%M",
     done: "Feito",
@@ -476,6 +479,7 @@ const EN: Words = Words {
         be it. Turn off “From outside” in Settings. The address stops leading here, and at home \
         it goes on working.",
     at_the_door: "Is that you coming in?",
+    got_in: "Got into this computer. If it was not you, remove the device in Settings.",
     was_due: "It was due ",
     time: "%b %-d, %H:%M",
     done: "Done",

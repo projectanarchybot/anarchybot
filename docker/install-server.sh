@@ -299,6 +299,9 @@ docker-compose-plugin and docker-buildx-plugin (on Ubuntu's own, docker-compose-
     guard
     start || stop "it did not get well: see docker compose -p anarchy logs"
     link
+    # Says where to sign in to reach it from anywhere, once the program has accounts.
+    compose exec -T --user anarchy team anarchy-bot setup --data /data/private ||
+        say "It was not joined to an account: run sh install-server.sh again"
     # What this server says by itself, and how to stop it, told once.
     [ -z "${fresh:-}" ] ||
         compose exec -T --user anarchy team anarchy-bot map --data /data/private

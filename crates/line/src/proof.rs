@@ -5,7 +5,7 @@ use std::io;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::{
-    digest::{SHA256, digest},
+    digest::{Digest, SHA256, digest},
     rand::SystemRandom,
     signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey},
 };
@@ -18,7 +18,12 @@ pub enum Purpose {
     Hello,
     /// Of the account at the certificate authority.
     Issuer,
+    /// Of what a home asks to have put in the record of its name.
+    Certify,
+    /// Of what brings a visitor to the door of a home.
     Ticket,
+    /// Of the person having typed the password of the account again.
+    Confirm,
 }
 
 impl Purpose {
@@ -26,7 +31,9 @@ impl Purpose {
         let name: &[u8] = match self {
             Self::Hello => b"anarchy-line hello\n",
             Self::Issuer => b"anarchy-line issuer\n",
+            Self::Certify => b"anarchy-line certify\n",
             Self::Ticket => b"anarchy-line ticket\n",
+            Self::Confirm => b"anarchy-line confirm\n",
         };
         [name, what].concat()
     }
@@ -36,14 +43,25 @@ impl Purpose {
 /// that has it.
 const MARK: usize = 12;
 
+/// The digest of what is written in base64url, the form both keys and secrets travel in.
+fn hashed(written: &str) -> Option<Digest> {
+    let bytes = URL_SAFE_NO_PAD.decode(written).ok()?;
+    Some(digest(&SHA256, &bytes))
+}
+
 /// The short mark of a public key, which the link that joins an account carries. Whoever links a
 /// code of joining does it only to the key of this mark, so that a bridge cannot put another
 /// computer in its place. `None` when `key` is not written as one.
 #[must_use]
 pub fn mark(key: &str) -> Option<String> {
-    let key = URL_SAFE_NO_PAD.decode(key).ok()?;
-    let digest = digest(&SHA256, &key);
-    Some(URL_SAFE_NO_PAD.encode(digest.as_ref().get(..MARK)?))
+    Some(URL_SAFE_NO_PAD.encode(hashed(key)?.as_ref().get(..MARK)?))
+}
+
+/// What a page shows the site of a secret it keeps: only who holds the secret itself can show it
+/// later. `None` when `secret` is not written as bytes.
+#[must_use]
+pub fn challenge(secret: &str) -> Option<String> {
+    Some(URL_SAFE_NO_PAD.encode(hashed(secret)?))
 }
 
 pub struct Identity(Ed25519KeyPair);
@@ -80,6 +98,24 @@ impl Identity {
     pub fn sign(&self, purpose: Purpose, what: &[u8]) -> String {
         URL_SAFE_NO_PAD.encode(self.0.sign(&purpose.signed(what)).as_ref())
     }
+
+    /// The proof that this home asks for `value` in the record of its `name`.
+    #[must_use]
+    pub fn sign_certify(&self, name: &str, value: &str) -> String {
+        self.sign(Purpose::Certify, &certified(name, value))
+    }
+}
+
+/// What the proof of a `certify` is over. Neither a name nor a value has a line end.
+fn certified(name: &str, value: &str) -> Vec<u8> {
+    format!("{name}\n{value}").into_bytes()
+}
+
+/// Whether who holds `key` asked for `value` in the record of `name`. `name` is the one of that
+/// key, never one said by who carries the asking.
+#[must_use]
+pub fn verify_certify(key: &str, name: &str, value: &str, proof: &str) -> bool {
+    verify(key, Purpose::Certify, &certified(name, value), proof)
 }
 
 /// Whether `signature` of `what` for `purpose` was made by who holds `key`.
@@ -110,10 +146,41 @@ mod tests {
         assert!(verify(&same, Purpose::Hello, b"session", &signed));
         assert!(!verify(&same, Purpose::Hello, b"another", &signed));
         assert!(!verify(&same, Purpose::Issuer, b"session", &signed));
+        let ticket = identity.sign(Purpose::Ticket, b"session");
+        assert!(!verify(&same, Purpose::Confirm, b"session", &ticket));
         let another = Identity::make()?.0.public();
         assert!(!verify(&another, Purpose::Hello, b"session", &signed));
         assert!(!verify("not a key", Purpose::Hello, b"session", &signed));
         assert!(Identity::read(b"not a key").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_proof_of_certify_is_of_one_home_one_name_and_one_value() -> Result<()> {
+        // The key of thirty-two zero bytes, so that another language can check its own.
+        let identity = Ed25519KeyPair::from_seed_unchecked(&[0; 32])
+            .map(Identity)
+            .ok()
+            .context("no key")?;
+        let (key, name, value) = (identity.public(), "q4x7.example.org", "A".repeat(43));
+
+        let proof = identity.sign_certify(name, &value);
+
+        assert_eq!(key, "O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik");
+        assert_eq!(
+            proof,
+            "srN-9ZrmgLe4i5qigiDbqxKOWNfRIDvKs10QQEmW1pMwEVSVEtYDAZjFPb2_bEnum5Td0638_0up7AdhZQsEAw"
+        );
+        assert!(verify_certify(&key, name, &value, &proof));
+        assert!(!verify_certify(&key, "other.example.org", &value, &proof));
+        assert!(!verify_certify(&key, name, &"B".repeat(43), &proof));
+        let another = Identity::make()?.0.public();
+        assert!(!verify_certify(&another, name, &value, &proof));
+        // Nothing signed for another end passes for it, nor it for another.
+        let what = certified(name, &value);
+        let issued = identity.sign(Purpose::Issuer, &what);
+        assert!(!verify_certify(&key, name, &value, &issued));
+        assert!(!verify(&key, Purpose::Issuer, &what, &proof));
         Ok(())
     }
 
@@ -129,6 +196,12 @@ mod tests {
         // SHA-256 of thirty-two zero bytes, so that another language can check its own.
         let zeros = "A".repeat(43);
         assert_eq!(mark(&zeros).as_deref(), Some("Zmh6rfhivXdsj8GL"));
+        // The same digest whole, of the bytes and not of how they are written.
+        assert_eq!(
+            challenge(&zeros).as_deref(),
+            Some("Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU")
+        );
+        assert_eq!(challenge("not written so"), None);
         Ok(())
     }
 }

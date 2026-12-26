@@ -441,8 +441,7 @@ impl Inner {
                 number: number.number,
                 address: self
                     .notices
-                    .address
-                    .as_ref()
+                    .address()
                     .map(|address| format!("{address}/whatsapp")),
                 check: keys.map(|keys| keys.check).unwrap_or_default(),
                 templates: language.templates,

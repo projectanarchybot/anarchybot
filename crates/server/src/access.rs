@@ -146,8 +146,8 @@ impl Access {
 
     /// The address others reach the server at, when there is one.
     pub(crate) fn outside(&self) -> Option<String> {
-        let given = self.given.clone().or_else(|| read(&self.account));
-        given.or_else(|| self.private()).or_else(|| self.house())
+        let web = self.web_address();
+        web.or_else(|| self.private()).or_else(|| self.house())
     }
 
     /// The address at the computer of the server, as people write it.
@@ -162,6 +162,12 @@ impl Access {
     /// The server was started to be reached from other machines.
     pub(crate) fn is_public(&self) -> bool {
         self.given.is_some()
+    }
+
+    /// Where services of the internet reach the server: the address given at the start, or else
+    /// the name of the account.
+    pub(crate) fn web_address(&self) -> Option<String> {
+        self.given.clone().or_else(|| read(&self.account))
     }
 
     pub(crate) fn private(&self) -> Option<String> {
