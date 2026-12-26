@@ -464,7 +464,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn keep_waiting(
+    pub async fn keep_held(
         &self,
         way: NoticeWay,
         chat: String,
@@ -563,7 +563,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn answered_waiting(&self) -> Result<Vec<Asked>, StoreError> {
+    pub async fn answered_held(&self) -> Result<Vec<Asked>, StoreError> {
         self.read(|connection| {
             let sql = "SELECT DISTINCT w.approval_id FROM chat_waiting w
                 JOIN approvals a ON a.id = w.approval_id WHERE a.answer IS NOT NULL";
@@ -583,7 +583,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn forget_waiting(&self) -> Result<(), StoreError> {
+    pub async fn forget_held(&self) -> Result<(), StoreError> {
         let change = |connection: &Connection| {
             let sql = "DELETE FROM chat_waiting WHERE (way, chat, message_id) NOT IN (
                 SELECT w.way, w.chat, w.message_id FROM chat_waiting w
@@ -718,10 +718,12 @@ pub(crate) fn drop_chats(
     which: &str,
     values: impl rusqlite::Params + Copy,
 ) -> Result<(), StoreError> {
-    let messages = format!(
-        "DELETE FROM chat_messages WHERE (way, chat) IN (SELECT way, chat FROM chats WHERE {which})"
-    );
-    connection.execute(&messages, values)?;
+    for table in ["chat_messages", "chat_waiting"] {
+        let messages = format!(
+            "DELETE FROM {table} WHERE (way, chat) IN (SELECT way, chat FROM chats WHERE {which})"
+        );
+        connection.execute(&messages, values)?;
+    }
     let awaiting = format!(
         "DELETE FROM chat_awaiting WHERE (way, person_id) IN
             (SELECT way, person_id FROM chats WHERE {which})"
@@ -734,7 +736,12 @@ pub(crate) fn drop_chats(
 /// Takes away everything of a way.
 fn forget(connection: &Connection, way: NoticeWay) -> Result<(), StoreError> {
     drop_chats(connection, "way = ?1", [way])?;
-    for table in ["chat_messages", "chat_awaiting", "chat_seen"] {
+    for table in [
+        "chat_messages",
+        "chat_waiting",
+        "chat_awaiting",
+        "chat_seen",
+    ] {
         connection.execute(&format!("DELETE FROM {table} WHERE way = ?1"), [way])?;
     }
     Ok(())

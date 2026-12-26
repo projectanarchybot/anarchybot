@@ -231,7 +231,7 @@ impl Inner {
             return Ok(false);
         }
         self.store
-            .keep_waiting(way, address, message_id, id.clone(), pressable)
+            .keep_held(way, address, message_id, id.clone(), pressable)
             .await?;
         Ok(true)
     }
@@ -331,7 +331,7 @@ impl Inner {
         if let Some((message_id, id)) = sent.zip(request) {
             let pressable = !buttons.is_empty();
             self.store
-                .keep_waiting(
+                .keep_held(
                     chat.way,
                     chat.chat.clone(),
                     message_id,
@@ -620,12 +620,12 @@ impl Inner {
                 log("could not change a message of a chat", &error);
             }
         }
-        Ok(self.store.forget_waiting().await?)
+        Ok(self.store.forget_held().await?)
     }
 
     /// Buttons of requests answered while the server was off.
     pub(super) async fn drop_old_buttons(&self) -> Result<(), CoreError> {
-        for asked in self.store.answered_waiting().await? {
+        for asked in self.store.answered_held().await? {
             self.settle_in_chats(&asked).await?;
         }
         let kept = self.store.chat_requests().await?;
