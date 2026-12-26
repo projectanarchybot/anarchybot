@@ -92,14 +92,22 @@ test('who called a routine is told, and an automation is filed too', async ({ pa
   await expect(main(page).getByRole('region', { name: 'Escola' }).getByRole('listitem')).toHaveCount(1)
 })
 
+/** A day of the week with routines on it, so that the pictures show what a day lists. */
+async function friday(page: Page) {
+  await page.getByRole('group', { name: 'Dias' }).getByRole('button').nth(4).click()
+  await expect(main(page).getByRole('listitem').filter({ hasText: 'Conferir os testes da noite' })).toBeVisible()
+}
+
 photographed('the week of the routines', 'f506', async (page) => {
   await open(page)
   await page.getByRole('radio', { name: 'Semana' }).check()
+  await friday(page)
 })
 
 photographed('the month of the routines', 'f506-mes', async (page) => {
   await open(page)
   await page.getByRole('radio', { name: 'Mês' }).check()
+  await friday(page)
 })
 
 photographed('the folders of the routines', 'f397', async (page) => {
