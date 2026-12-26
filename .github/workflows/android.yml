@@ -89,12 +89,13 @@ jobs:
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
           # That of the walk of the proof serves the screen of the web, and its bot browses an
-          # imitated page of this machine, served from inside the project: a bot's browser reaches no
-          # other address here than that of an app of its project.
+          # imitated page of this machine, served from inside the folder of the bots: a bot's browser
+          # reaches no other address here than that of an app of the folder it works in.
           proof=$RUNNER_TEMP/proof
           echo "PROOF_CODE=$(ANARCHY_HOME=$proof ANARCHY_WEB=$PWD/web/dist android/ci/serve 4231)" >> "$GITHUB_ENV"
-          cp android/ci/proof/index.html "$proof/loja/"
-          (cd "$proof/loja" && nohup python3 -m http.server 4241 --bind 127.0.0.1 > /dev/null 2>&1 < /dev/null &)
+          mkdir -p "$proof/data/assistant"
+          cp android/ci/proof/index.html "$proof/data/assistant/"
+          (cd "$proof/data/assistant" && nohup python3 -m http.server 4241 --bind 127.0.0.1 > /dev/null 2>&1 < /dev/null &)
           # The calendar and the e-mail the walks link, which say where they are once they listen.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
           for _ in $(seq 50); do
