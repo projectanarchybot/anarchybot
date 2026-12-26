@@ -44,8 +44,8 @@
       <strong class="truncate font-semibold">{titleOf(file)}</strong>
       <span class="truncate text-13 text-muted">{file.made?.detail}</span>
     </p>
-    <!-- A picture is already in sight. -->
-    {#if file.kind !== 'image'}<Button class="h-11 px-4.5" onclick={() => (opened = file)}>{t.made.open}</Button>{/if}
+    <!-- A picture is already in sight, and a sound plays just below. -->
+    {#if file.kind !== 'image' && !isSound(file.name)}<Button class="h-11 px-4.5" onclick={() => (opened = file)}>{t.made.open}</Button>{/if}
     <IconButton icon={more.download} label={t.made.save(titleOf(file))} look="field" size={44} href="/files/{file.id}" />
   </div>
   {#if isSound(file.name)}<Sound {file} />{/if}

@@ -38,7 +38,8 @@ const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270
 async function answered(page: Page): Promise<Server> {
   await page.route('**/files/picture', (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }))
   const server = await Server.on(page)
-  await page.goto('/#/conversas')
+  // By its address, as a phone shows the list first.
+  await page.goto('/#/conversa/c1')
   await server.welcome({ ...workspace, conversations: [...workspace.conversations, { id: 'c2', title: 'Viagem de julho', agentIds: ['nina'], latest: 'Segunda' }] })
   await showCart(server, page)
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: ANSWER } })

@@ -25,7 +25,7 @@
 
 <Button class="flex h-11 items-center gap-2 px-4" onclick={copyTable}>
   <Icon name={more.copy} size={16} />
-  <span role="status">{copied ? t.conversing.copied : t.conversing.copy}</span>
+  <span aria-live="polite">{copied ? t.conversing.copied : t.conversing.copy}</span>
 </Button>
 <Button class="flex h-11 items-center gap-2 px-4" onclick={save}>
   <Icon name={more.download} size={16} />

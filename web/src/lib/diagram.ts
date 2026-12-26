@@ -77,12 +77,13 @@ function readFlow(lines: string[], across: boolean): Diagram | undefined {
   for (const line of lines) {
     // How it looks is ours to decide.
     if (/^(?:style|classDef|class|linkStyle)\s/.test(line)) continue
-    let box = readBox(line)
-    if (!box) return undefined
-    while (box.rest.trim() !== '') {
-      const arrow = ARROW.exec(box.rest)
-      const next = arrow && readBox(box.rest.slice(arrow[0].length))
-      if (!arrow || !next) return undefined
+    const first = readBox(line)
+    if (!first) return undefined
+    for (let box = first; box.rest.trim() !== ''; ) {
+      const arrow: RegExpExecArray | null = ARROW.exec(box.rest)
+      if (!arrow) return undefined
+      const next: typeof first | undefined = readBox(box.rest.slice(arrow[0].length))
+      if (!next) return undefined
       const [, opener, spoken, closer, plain, piped] = arrow
       const mark = plain ?? `${opener}${closer}`
       const label = unquoted(piped ?? spoken ?? '')

@@ -6,7 +6,7 @@ use anarchy_store::{AgentId, ConversationId, Picked, UseKind};
 use anyhow::{Result, ensure};
 use engine_lab::{Team, request};
 
-use super::{ask, converse_and_wait, joined, messages, team_of_two, until_done};
+use super::{ask, converse_and_wait, joined, messages, send_and_wait, team_of_two, until_done};
 
 fn taking(text: &str, there: &str) -> Request {
     Request {
@@ -87,7 +87,9 @@ async fn what_a_person_does_not_see_is_neither_taken_nor_read_for_them() -> Resu
         ..taking("Veja a minha", &theirs.to_string())
     };
     take(&team, &here, &nina, asked).await?;
+    // What Marina wrote is read first: the tool is taken from a message read by itself.
+    send_and_wait(&team, &here, &nina, "oi").await?;
     let said = ask(&team, &here, &nina, &reading(&theirs)).await?;
-    ensure!(!said.contains("azul"), "{said}");
+    ensure!(said.contains(": ") && !said.contains("azul"), "{said}");
     Ok(())
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/page-texts'
@@ -33,7 +34,7 @@
       () => (offered = { skills: [], apps: [] }),
     )
   }
-  if (!others) load()
+  if (!untrack(() => others)) load()
 
   const APPS = {
     calendar: { icon: 'calendar', tone: 'red', about: t.inside.calendarNote },
