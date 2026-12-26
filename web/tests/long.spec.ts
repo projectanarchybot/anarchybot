@@ -176,7 +176,8 @@ for (const from of [0, 700]) {
 
 test('at rest at the end the oldest of very many are let go, and come back by scrolling up', async ({ page }) => {
   const server = await open(page, { ...trip(), recap: undefined, messages: many(320) })
-  await expect(page.locator('article')).toHaveCount(100, { timeout: 15_000 })
+  // They go by whole groups, of fifty: what stays is the hundred kept and the rest of the oldest group of them.
+  await expect(page.locator('article')).toHaveCount(120, { timeout: 15_000 })
   await scroller(page).evaluate((list) => (list.scrollTop = 0))
   await server.next('older')
 })
@@ -192,7 +193,7 @@ test.describe('as the conversation turns long', () => {
       await held
       await route.continue()
     })
-    await open(page, { id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], messages: many(100), activities: [] })
+    await open(page, { id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], messages: many(100), hasOlder: false, activities: [] })
     // The person goes up and reads while it is on its way, as on a slow network.
     await scroller(page).evaluate((list) => (list.scrollTop = list.scrollHeight / 2))
     await painted(page)

@@ -367,6 +367,9 @@ async fn the_files_of_a_message_are_saved_at_once_and_only_by_who_reaches_them()
     let remove = json!({"type": "removeAttachment", "conversationId": conversation,
         "id": second["id"]});
     tab.ask(remove).await?;
+    // Told once it is done.
+    tab.until(|frame| frame["type"] == "attachments" && frame["attachments"][1].is_null())
+        .await?;
     let saved = running.get(&path, &cookie).await?;
     assert!(saved.body.contains("first note"), "{}", saved.body);
     assert!(!saved.body.contains("second note"), "{}", saved.body);
