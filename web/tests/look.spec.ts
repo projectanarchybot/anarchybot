@@ -658,8 +658,26 @@ function trustScreens(): Screen[] {
  * reason, the answered ones and what stands without asking. */
 function requestScreens(): Screen[] {
   let server: Server
+  let greeted: Promise<unknown>
+  // No chat is tied in the demo: the server imitated has the code to show, in place of the drawn hour.
+  const coded: Screen = {
+    name: 'f451-codigo',
+    path: '/',
+    // Greeted as the page connects, which is what puts the screen up.
+    setup: async (page: Page) => {
+      server = await Server.on(page)
+      greeted = server.welcome({ ...workspace, requests: [{ conversationId: 'c1', projectId: 'loja', title: 'Viagem', messageId: 'r1', agentId: 'nina', at: Date.now(), approval: { id: 'publicar', kind: 'tool', target: 'Publicar a página do bazar', expiresAt: Date.now() + 600_000, weight: 'hold', coded: true } }] })
+    },
+    prepare: async (page: Page) => {
+      await greeted
+      await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
+      await press(page, 'Mostrar o código')
+      await server.reply('answerCode', { answerCode: { code: { code: '482913', expiresAt: Date.now() + 300_000 } } })
+      await expect(page.getByText('482 913')).toBeVisible()
+    },
+  }
   const paid = (page: Page) => expect(page.getByRole('button', { name: 'Segure para pagar' })).toBeVisible()
-  return [
+  const drawn: Screen[] = [
     { name: 'f443-grupo', path: '/?scene=asks', prepare: paid },
     {
       name: 'f445-segurando',
@@ -673,7 +691,7 @@ function requestScreens(): Screen[] {
     },
     {
       name: 'f444-motivo',
-      path: '/?scene=still#/conversas',
+      path: '/?scene=still#/conversa/pix',
       prepare: async (page: Page) => {
         await press(page, 'Dizer por que não')
         await page.getByRole('radio', { name: 'Está errado' }).check()
@@ -682,20 +700,8 @@ function requestScreens(): Screen[] {
     },
     { name: 'f446-curto', path: '/?scene=asks#/conversa/escola', prepare: joinedRequests },
     { name: 'f449-confianca', path: '/?scene=still#/configuracoes/confianca', prepare: showing('Sempre permitido') },
-    {
-      // No chat is tied in the demo: the server imitated has the code to show.
-      name: 'f451-codigo',
-      path: '/',
-      setup: async (page: Page) => (server = await Server.on(page)),
-      prepare: async (page: Page) => {
-        await server.welcome({ ...workspace, requests: [{ conversationId: 'c1', projectId: 'loja', title: 'Viagem', messageId: 'r1', agentId: 'nina', at: Date.now(), approval: { id: 'publicar', kind: 'tool', target: 'Publicar a página do bazar', expiresAt: Date.now() + 600_000, weight: 'hold', coded: true } }] })
-        await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
-        await press(page, 'Mostrar o código')
-        await server.reply('answerCode', { answerCode: { code: { code: '482913', expiresAt: Date.now() + 300_000 } } })
-        await expect(page.getByText('482 913')).toBeVisible()
-      },
-    },
-  ].flatMap(atEverySize)
+  ]
+  return [...drawn.flatMap(atEverySize), ...atEverySize(coded).map((one) => ({ ...one, setup: coded.setup }))]
 }
 
 /** Paying alone, as its drawing has it: the row off and on, its dialog and what comes after a purchase. */

@@ -18,8 +18,7 @@
   const from = $derived.by(() => {
     const origin = approval.origin
     if (!origin) return undefined
-    if (origin.from === 'routine') return t.settled.routine(origin.name)
-    if (origin.from === 'flow') return t.settled.flow(origin.name)
+    if (origin.from !== 'person') return origin.from === 'routine' ? t.settled.routine(origin.name) : t.settled.flow(origin.name)
     const time = daysBetween(origin.at, Date.now()) === 0 ? timeOfDay(origin.at) : dayAndTime(origin.at, Date.now())
     const other = app.otherPerson(origin.person)
     return other ? t.settled.of(other, time) : t.settled.yours(time)

@@ -55,8 +55,9 @@
 
   $effect(() => () => clearTimeout(timer))
 
-  const spoken = $derived(phase === 'idle' ? label : phase === 'busy' ? busyLabel : doneLabel)
   const shown = $derived(holding ? working : armed ? t.hold.again : label)
+  // What is written on it is part of its name, whatever it says at the moment.
+  const spoken = $derived(phase === 'busy' ? busyLabel : phase === 'done' ? doneLabel : shown === label ? label : `${shown} ${label}`)
 </script>
 
 <button

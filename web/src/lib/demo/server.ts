@@ -904,6 +904,9 @@ export class DemoServer implements Connection {
         return this.#undoAdjustment(question.id)
       case 'answered':
         return this.#answered
+      // No request of the demonstration takes a code.
+      case 'answerCode':
+        return {}
       case 'trust':
       case 'setTrust':
       case 'payAlone':
