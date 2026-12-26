@@ -55,10 +55,12 @@
   import ServicesCard from './ServicesCard.svelte'
   import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
+  import StandingCard from './StandingCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
+  import WaitCard from './WaitCard.svelte'
   import YouCard from './YouCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -123,6 +125,9 @@
       <LeavingCard />
       {#if app.owns}<CopiesCard />{/if}
       <SpaceCard />
+    {:else if name === 'confianca'}
+      <StandingCard wanted={group === name} />
+      <WaitCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
       <ServersCard />
@@ -228,6 +233,7 @@
             </div>
           {/if}
           {@render card('acesso')}
+          {@render card('confianca')}
           {@render card('lugar')}
           {#if app.manages}<ReportsCard />{/if}
           {#if app.owns}<CheckupCard />{/if}

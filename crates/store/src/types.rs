@@ -642,6 +642,19 @@ text_enums! {
         /// Nobody answered in time.
         Expired = "expired",
     }
+    /// How much care an answer to a request takes, told by the server as it is asked.
+    #[derive(Default)]
+    Weight {
+        /// May be answered together with others.
+        Light = "light",
+        /// Answered one by one: it deletes, sends to somebody new, or a second look warned of it.
+        /// What a request weighs when nothing says.
+        #[default]
+        Alone = "alone",
+        /// It pays, deletes everything or publishes: the yes takes a held button, and from a chat
+        /// a code of the program.
+        Hold = "hold",
+    }
     FailureKind {
         /// The account is not signed in, or its credential was refused.
         SignedOut = "signed_out",
@@ -726,6 +739,18 @@ text_enums! {
     }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
+}
+
+impl StepKind {
+    /// Whether only the person at the screen does what is asked: a password, a code, a payment or
+    /// a new account, and a last button, whose page they see before they say yes.
+    #[must_use]
+    pub fn by_hand(self) -> bool {
+        matches!(
+            self,
+            Self::Handover | Self::Location | Self::SignIn | Self::Pay | Self::Confirm
+        )
+    }
 }
 
 impl FailureKind {
@@ -1300,6 +1325,33 @@ pub struct Approval {
     /// What the bot said in other words, each time the person did not understand it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub explained: Vec<String>,
+    #[serde(skip_serializing_if = "is_light")]
+    pub weight: Weight,
+    /// What the person wrote with their no.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Whether what was allowed worked, once it ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worked: Option<bool>,
+    /// Where it came from: who asked, or what was running by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RequestOrigin>,
+    /// A serious one, and a chat is tied to the server: the program has a code to show for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub coded: bool,
+}
+
+fn is_light(weight: &Weight) -> bool {
+    *weight == Weight::Light
+}
+
+/// What a request came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "from", rename_all = "camelCase")]
+pub enum RequestOrigin {
+    Routine { name: String },
+    Flow { name: String },
+    Person { person: PersonId, at: i64 },
 }
 
 /// A request and where it was made, for the lists of all projects.
@@ -1480,7 +1532,9 @@ pub struct ReadyToStart {
 pub struct Answered {
     pub tool: String,
     pub target: String,
-    pub allowed: bool,
+    pub answer: Answer,
+    /// What the person wrote with their no.
+    pub why: Option<String>,
 }
 
 /// A file the person gave to a conversation.

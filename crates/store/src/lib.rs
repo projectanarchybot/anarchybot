@@ -104,6 +104,7 @@ mod recall;
 mod recipes;
 mod registrations;
 mod reports_out;
+mod request_waits;
 mod resting;
 mod results;
 mod room;
@@ -130,6 +131,7 @@ mod skill_files;
 mod skill_tidying;
 mod skills;
 mod spending;
+mod standing;
 mod steering;
 mod steps;
 mod team;
@@ -283,6 +285,7 @@ pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use registrations::{GoogleLogin, Registration};
 pub use reports_out::{Onward, OutgoingReport};
+pub use request_waits::{CodeTried, RequestWaits};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routine_agenda::{Planned, Ran};
@@ -316,6 +319,7 @@ pub use skills::{
     SkillsOverview,
 };
 pub use spending::{AgentSpending, Over, Spending};
+pub use standing::{Leave, Standing};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use teams::{Linked, NewTeam, Team};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
@@ -337,11 +341,11 @@ pub use types::{
     Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
     Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
     ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason,
-    Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape,
-    Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError,
-    SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
-    Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    Versions, Voice, WaitId, Why,
+    RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
+    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
+    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
+    Usage, Versions, Voice, WaitId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

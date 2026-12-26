@@ -2,7 +2,7 @@ import { underWay } from '../flows/under-way'
 import { atWork } from '../lib/agents'
 import { now } from '../lib/clock.svelte'
 import { comingAt, duration, usd } from '../lib/format'
-import type { Activity, Agent, Doing, Step, Workspace } from '../lib/protocol'
+import type { Activity, Agent, Approval, Doing, Step, Workspace } from '../lib/protocol'
 import type { BotState } from '../lib/state'
 import { engineName, t } from '../lib/texts'
 
@@ -20,6 +20,8 @@ export const sends = ({ kind }: Doing): boolean => kind === 'press'
  */
 const BY_ITSELF: Doing['kind'][] = ['handover', 'step', 'signIn', 'pay', 'details', 'location', 'confirm']
 export const yesOrNo = ({ kind }: Doing): boolean => !BY_ITSELF.includes(kind)
+/** Whether a yes may be given to it with others: the server says which may not. */
+export const together = (approval: Approval): boolean => yesOrNo(approval) && approval.weight === undefined
 export const asking = (approval: Doing): string => (sends(approval) ? t.mayISend : t.requestNames[approval.kind])
 
 /** The part of a running flow a bot is doing now. */

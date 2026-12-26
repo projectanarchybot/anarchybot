@@ -915,6 +915,9 @@ export class DemoServer implements Connection {
         return this.#undoAdjustment(question.id)
       case 'answered':
         return this.#answered
+      // No request of the demonstration takes a code.
+      case 'answerCode':
+        return {}
       case 'trust':
       case 'setTrust':
       case 'payAlone':
@@ -926,6 +929,10 @@ export class DemoServer implements Connection {
       case 'deeds':
       case 'undoDeed':
       case 'writeFrom':
+      case 'standing':
+      case 'takeBack':
+      case 'requestWaits':
+      case 'setRequestWaits':
         return this.#trust.respond(question, this.#workspace.agents)
       case 'keptServers':
       case 'keepServer':

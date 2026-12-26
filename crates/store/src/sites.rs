@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ApprovalId, Ceilings, PersonId, Sealed, SitePasswordId, Store, StoreError,
+    AgentId, ApprovalId, Ceilings, PersonId, Sealed, SitePasswordId, Store, StoreError, items,
     secrets::{grant, granted_to},
 };
 
@@ -218,8 +218,10 @@ impl Store {
                     SET code_nonce = ?2, code_value = ?3, code_step = NULL WHERE id = ?1";
                 connection.execute(sql, params![id, nonce, value])?;
             }
-            let sql = "DELETE FROM site_password_agents WHERE password_id = ?1";
-            connection.execute(sql, [&id])?;
+            // Only those taken out: one that stays keeps the date it was let.
+            let sql = "DELETE FROM site_password_agents WHERE password_id = ?1
+                AND agent_id NOT IN (SELECT value FROM json_each(?2))";
+            connection.execute(sql, params![id, items::written(&agent_ids)])?;
             let sql = "INSERT OR IGNORE INTO site_password_agents (password_id, agent_id)
                 VALUES (?1, ?2)";
             grant(connection, sql, &id, &agent_ids)?;

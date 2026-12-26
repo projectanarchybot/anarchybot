@@ -28,6 +28,7 @@ const LET_GO: &[&str] = &[
     "chat_waiting",
     "unread_notices",
     "routine_waiting",
+    "chat_codes",
 ];
 
 /// Columns that are keys, which are deleted at once and never kept.
@@ -35,6 +36,7 @@ const NEVER_KEPT: &[(&str, &str)] = &[
     ("flow_forms", "token"),
     ("flow_forms", "token_nonce"),
     ("flow_forms", "token_sealed"),
+    ("chat_codes", "code"),
 ];
 
 /// What one object of SQLite takes at most in one call.

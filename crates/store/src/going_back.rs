@@ -230,6 +230,20 @@ UPDATE main.automations SET secret_nonce = NULL, secret = NULL
     WHERE id NOT IN (SELECT id FROM today.automations);
 UPDATE main.automations SET secret_nonce = n.secret_nonce, secret = n.secret
     FROM today.automations n WHERE n.id = main.automations.id;
+
+-- A yes for good taken back stays taken back, no code of a chat comes back, no e-mail about a
+-- wait is sent again, and how long one is asked for and told by e-mail stay as today.
+UPDATE main.approvals SET mailed = 1
+    WHERE id IN (SELECT id FROM today.approvals WHERE mailed) AND NOT mailed;
+UPDATE main.approvals SET revoked = 1 WHERE answer = 'always' AND NOT revoked
+    AND id NOT IN (SELECT id FROM today.approvals WHERE answer = 'always' AND NOT revoked);
+DELETE FROM main.chat_codes;
+DELETE FROM main.request_waits;
+INSERT INTO main.request_waits
+    SELECT * FROM today.request_waits WHERE person_id IN (SELECT id FROM main.people);
+-- Last, as what was put back above dated its leaves again.
+DELETE FROM main.standing;
+INSERT INTO main.standing SELECT * FROM today.standing;
 ";
 
 impl Store {

@@ -8,9 +8,9 @@ use std::{
 };
 
 use anarchy_store::{
-    AgentId, ApprovalId, Chat, ChatMessage, ConnectorError, ConversationId, Item, ItemFilter,
-    ItemId, Language, May, MessageId, Named, NoticeWay, PersonId, Role, SEEN_FOR, StoreError,
-    TELEGRAM,
+    AgentId, Answer, ApprovalId, Chat, ChatMessage, CodeTried, ConnectorError, ConversationId,
+    Item, ItemFilter, ItemId, Language, May, MessageId, Named, NoticeWay, PersonId, Role, SEEN_FOR,
+    StoreError, TELEGRAM, Weight,
 };
 use anarchy_tools::{ChatError, Inbound, Messenger, Said, SentFile, read_notification, signed_by};
 use serde_json::Map;
@@ -372,6 +372,12 @@ impl Inner {
             self.say(service, &chat.chat, words.read_only).await;
             return Ok(());
         }
+        if let Said::Text(typed) = &said.said
+            && !said.forwarded
+            && self.took_code(service, chat, typed).await?
+        {
+            return Ok(());
+        }
         let target = self.target(chat, said.replied.clone()).await?;
         // A place may hold a conversation of another person, which this one may not see.
         if let Target::Going(id) = &target
@@ -703,17 +709,21 @@ impl Inner {
             }
             Meant::Request(id, answer, way) => {
                 let open = open_requests(self).await?.contains(&id);
-                if open {
-                    if !self.sent(chat, &id).await? {
-                        return Ok(());
+                if open && answer != Answer::Refuse && self.takes_a_code(&id).await? {
+                    (Some(words.code_first), false)
+                } else {
+                    if open {
+                        if !self.sent(chat, &id).await? {
+                            return Ok(());
+                        }
+                        if let Some(to) = way {
+                            self.store.choose_way(id.clone(), to).await?;
+                        }
+                        let by = (chat.person != PersonId::owner()).then(|| chat.person.clone());
+                        self.answer_request(id, answer, by).await?;
                     }
-                    if let Some(to) = way {
-                        self.store.choose_way(id.clone(), to).await?;
-                    }
-                    let by = (chat.person != PersonId::owner()).then(|| chat.person.clone());
-                    self.answer_request(id, answer, by).await?;
+                    ((!open).then_some(words.already_answered), !open)
                 }
-                ((!open).then_some(words.already_answered), !open)
             }
             Meant::Reminder(pressed, id, stamp) => {
                 let person = chat.person.clone();
@@ -746,6 +756,50 @@ impl Inner {
             }
         }
         Ok(())
+    }
+
+    async fn takes_a_code(&self, id: &ApprovalId) -> Result<bool, CoreError> {
+        let asked = self.store.request(id.clone()).await?;
+        Ok(asked.approval.weight == Weight::Hold && !asked.approval.kind.by_hand())
+    }
+
+    /// Takes six digits as the code of a serious request, when the person was shown one. Such a
+    /// message is never of a conversation.
+    async fn took_code(
+        self: &Arc<Self>,
+        service: &Service,
+        chat: &Chat,
+        typed: &str,
+    ) -> Result<bool, CoreError> {
+        let digits: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+        if digits.len() != 6 || !digits.bytes().all(|one| one.is_ascii_digit()) {
+            return Ok(false);
+        }
+        let words = words::of(chat.language);
+        let tried = self
+            .store
+            .try_chat_code(chat.person.clone(), digits, now())
+            .await?;
+        let said = match tried {
+            CodeTried::NoneShown => return Ok(false),
+            CodeTried::Over => words.code_over.to_owned(),
+            CodeTried::Wrong { left: 0 } => words.code_over.to_owned(),
+            CodeTried::Wrong { left } => format!("{} {left}.", words.code_wrong),
+            CodeTried::Right(id) => {
+                if !self.may_press(&chat.person, &id).await? {
+                    words.read_only.to_owned()
+                } else {
+                    let by = (chat.person != PersonId::owner()).then(|| chat.person.clone());
+                    // Its time may have run out since the code was shown: never "done" then.
+                    match self.answer_stood(id, Answer::Once, by).await? {
+                        true => words.code_right.to_owned(),
+                        false => words.already_answered.to_owned(),
+                    }
+                }
+            }
+        };
+        self.say(service, &chat.chat, &said).await;
+        Ok(true)
     }
 
     /// A button stays where it was sent: what the person may do is asked again as it is pressed.

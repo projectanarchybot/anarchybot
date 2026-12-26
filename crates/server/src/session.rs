@@ -13,10 +13,11 @@ use anarchy_core::{
     Span, Who,
 };
 use anarchy_store::{
-    AgentId, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
-    FlowId, ItemFilter, ListFolder, Listing, LongView, May, Me, Message, MessageId, Month, Move,
-    Named, NewReport, NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer,
-    ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
+    AgentId, Answer, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine,
+    FindingId, FlowId, ItemFilter, ListFolder, Listing, LongView, May, Me, Message, MessageId,
+    Month, Move, Named, NewReport, NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId,
+    ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign, Skill,
+    StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -699,6 +700,22 @@ impl Session {
                 return Ok(Some(Payload::Trust(core.trust(agent_id).await?)));
             }
             Command::SetTrust { agent_id, trust } => core.set_trust(agent_id, trust).await?,
+            Command::Standing => {
+                let leaves = core.standing(person).await?;
+                return Ok(Some(Payload::Standing { leaves }));
+            }
+            Command::TakeBack { key } => core.take_back_leave(person, key).await?,
+            Command::RequestWaits => {
+                let waits = core.waiting_of_person(person).await?;
+                return Ok(Some(Payload::RequestWaits(waits)));
+            }
+            Command::SetRequestWaits { lasts, mail } => {
+                core.set_waiting(person, lasts, mail).await?;
+            }
+            Command::AnswerCode { approval_id } => {
+                let code = core.chat_code(person, approval_id).await?;
+                return Ok(Some(Payload::AnswerCode { code }));
+            }
             Command::PayAlone { agent_id } => {
                 let choice = core.pay_alone(person, agent_id).await?;
                 return Ok(Some(Payload::PayAlone { choice }));
@@ -1073,6 +1090,8 @@ impl Session {
                 answer,
                 text,
                 way,
+                why,
+                together,
             } => {
                 if let Some(to) = way {
                     core.choose_way(approval_id.clone(), to).await?;
@@ -1081,7 +1100,13 @@ impl Session {
                     core.add_to_step(approval_id.clone(), &text).await?;
                 }
                 let by = self.who.other_than_owner();
-                core.answer_by(approval_id, answer, by).await?;
+                match why {
+                    _ if together => core.answer_together(approval_id, answer, by).await?,
+                    Some(why) if answer == Answer::Refuse => {
+                        core.refuse_saying(approval_id, &why, by).await?;
+                    }
+                    _ => core.answer_by(approval_id, answer, by).await?,
+                }
             }
             Command::Watching {
                 conversation_id,
@@ -1969,6 +1994,11 @@ impl Session {
             | Command::KeepDocument { .. }) => return self.known(command).await,
             command @ (Command::Trust { .. }
             | Command::SetTrust { .. }
+            | Command::Standing
+            | Command::TakeBack { .. }
+            | Command::RequestWaits
+            | Command::SetRequestWaits { .. }
+            | Command::AnswerCode { .. }
             | Command::PayAlone { .. }
             | Command::SetPayAlone { .. }
             | Command::AppTools { .. }

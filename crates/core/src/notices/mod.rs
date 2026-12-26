@@ -6,6 +6,7 @@
 mod buttons;
 mod chats;
 mod inbound;
+mod long_wait;
 mod outbound;
 mod presence;
 mod trial;
@@ -25,7 +26,7 @@ use std::{
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
     ItemId, Language, LeftWaiting, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId,
-    Proposed, PushSubscription, Receipt, RoutineId, Sealed, StepKind,
+    Proposed, PushSubscription, Receipt, RoutineId, Sealed, StepKind, Weight,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -330,6 +331,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// A serious request, whose yes from a chat takes a code of the program.
+    held: bool,
     /// A call to prove they are human, which leads straight to the browser.
     proof: bool,
     /// A request that cannot wait, which is told with a sound whatever else waits.
@@ -356,19 +359,6 @@ fn held_as(notice: &Notice) -> Option<String> {
     };
     let agent = notice.agent_id.as_ref()?;
     Some(format!("{word} {agent}"))
-}
-
-/// Whether only the person at the screen does what is asked: a password, a code, a payment or a
-/// new account, and a last button, whose page they see before they say yes.
-fn by_hand(asked: &Asked) -> bool {
-    matches!(
-        asked.approval.kind,
-        StepKind::Handover
-            | StepKind::Location
-            | StepKind::SignIn
-            | StepKind::Pay
-            | StepKind::Confirm
-    )
 }
 
 /// The part of the program where a notice about a conversation is answered.
@@ -405,6 +395,7 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            held: false,
             proof: false,
             rings: false,
             at_once: false,
@@ -944,7 +935,8 @@ impl Inner {
         let mut notice = Notice {
             about,
             person: called,
-            by_hand: by_hand(&asked),
+            by_hand: asked.approval.kind.by_hand(),
+            held: asked.approval.weight == Weight::Hold,
             proof: asked.approval.proof,
             rings: waiting::rings(&asked),
             at_once: waiting::rings(&asked) || waiting::ends_soon(&asked, now()),

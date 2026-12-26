@@ -54,6 +54,8 @@ export class MessageView {
   steps = $state.raw<Step[]>([])
   /** The request on screen. One answered before it was ever shown is only told by its step. */
   approval = $state.raw<Approval | undefined>()
+  /** The latest request of this message that is over, said short under it. */
+  settled = $state.raw<Approval | undefined>()
   #asked: boolean
   open = $state(false)
   /** Words of the answer are coming: the last thing it did was to write. */
@@ -107,6 +109,7 @@ export class MessageView {
     this.origin = message.origin
     this.steps = message.steps ?? []
     this.approval = message.approval?.answer ? undefined : message.approval
+    this.settled = message.approval?.answer ? message.approval : undefined
     this.#asked = message.approval !== undefined
     this.open = message.open ?? false
     this.adjustments = message.adjustments ?? []
@@ -188,6 +191,8 @@ export class MessageView {
   putApproval(approval: Approval): void {
     this.#asked = true
     if (!approval.answer || this.approval?.id === approval.id) this.approval = approval
+    // Answered with no card of its own on screen, or heard of again, as how it ended.
+    else this.settled = approval
   }
 
   #show(): void {

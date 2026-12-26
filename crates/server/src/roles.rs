@@ -350,6 +350,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UpdateAgent { .. }
         | Command::SetTrust { .. }
         | Command::SetPayAlone { .. }
+        // Each their own, which is nothing of who only reads.
+        | Command::Standing
+        | Command::TakeBack { .. }
+        | Command::RequestWaits
+        | Command::SetRequestWaits { .. }
+        | Command::AnswerCode { .. }
         | Command::AddRule { .. }
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
@@ -491,6 +497,7 @@ pub(crate) fn is_answer(command: &Command) -> bool {
             | Command::Call(CallCommand::CardShown { .. })
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }
+            | Command::AnswerCode { .. }
     )
 }
 
@@ -548,7 +555,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 486);
+        assert_eq!(kinds.len(), 491);
         Ok(())
     }
 
