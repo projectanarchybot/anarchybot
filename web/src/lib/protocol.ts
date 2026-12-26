@@ -2850,6 +2850,9 @@ export type TeamCareQuestion =
   /** Answered with the bots left as they were, changed by somebody else meanwhile. */
   | { type: 'changeBots'; projectId: string; changes: BotChange[] }
   | { type: 'boardLine' }
+
+/** The first days, the month and the models a person keeps out of their lists. */
+export type HelpQuestion =
   | { type: 'closeFirstSteps' }
   /** From `from` up to `to`, the month of the one who asks by their own clock. */
   | { type: 'month'; from: number; to: number }
@@ -2915,6 +2918,7 @@ export type Question =
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
   | TeamCareQuestion
+  | HelpQuestion
   | InsideQuestion
   | MeetingQuestion
   /** Where an answer came from. */

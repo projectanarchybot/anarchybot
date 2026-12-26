@@ -1,6 +1,6 @@
 //! The first steps of a person, the numbers of their month and the models they keep out.
 
-use anarchy_store::{FirstSteps, Month};
+use anarchy_store::{FirstSteps, OwnMonth};
 
 use super::*;
 
@@ -68,7 +68,7 @@ async fn a_month_counts_what_ended_within_it() -> Result<()> {
         .await?;
     let within = store.month(owner.clone(), 0, 100).await?;
     assert_eq!((within.bots, within.answers), (1, 1));
-    assert_eq!(store.month(owner, 0, 20).await?, Month::default());
+    assert_eq!(store.month(owner, 0, 20).await?, OwnMonth::default());
     Ok(())
 }
 

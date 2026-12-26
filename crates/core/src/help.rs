@@ -1,7 +1,7 @@
 //! The first steps of a person, the numbers of their month and the models they keep out of
 //! their lists.
 
-use anarchy_store::{FirstSteps, Month, PersonId};
+use anarchy_store::{FirstSteps, OwnMonth, PersonId};
 
 use crate::{Core, CoreError, now};
 
@@ -23,7 +23,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn month(&self, person: PersonId, from: i64, to: i64) -> Result<Month, CoreError> {
+    pub async fn month(&self, person: PersonId, from: i64, to: i64) -> Result<OwnMonth, CoreError> {
         Ok(self.inner.store.month(person, from, to).await?)
     }
 

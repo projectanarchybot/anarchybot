@@ -52,7 +52,7 @@ export const CARDS: Record<Findable, Card> = {
   tema: {},
   fundo: {},
   idioma: {},
-  voz: { has: (app) => app.voice },
+  voz: { has: (app) => app.voice !== undefined },
   nome: { has: (app) => app.manages },
   programa: owner(),
   rodando: owner(),

@@ -28,7 +28,7 @@ pub struct FirstSteps {
 /// What happened in one month for one person.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Month {
+pub struct OwnMonth {
     /// The bots that answered them.
     pub bots: u32,
     /// What bots answered them.
@@ -86,14 +86,19 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn month(&self, person: PersonId, from: i64, to: i64) -> Result<Month, StoreError> {
+    pub async fn month(
+        &self,
+        person: PersonId,
+        from: i64,
+        to: i64,
+    ) -> Result<OwnMonth, StoreError> {
         self.read(move |connection| {
             let count = |sql: &str| -> rusqlite::Result<u32> {
                 connection.query_row(sql, params![person, from, to], |row| row.get(0))
             };
             const ANSWERED: &str = "FROM turns
                 WHERE asker = ?1 AND state = 'done' AND ended_at >= ?2 AND ended_at < ?3";
-            Ok(Month {
+            Ok(OwnMonth {
                 bots: count(&format!("SELECT count(DISTINCT agent_id) {ANSWERED}"))?,
                 answers: count(&format!("SELECT count(*) {ANSWERED}"))?,
                 tasks: count(

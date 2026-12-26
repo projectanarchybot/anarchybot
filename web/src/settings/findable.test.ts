@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { App } from '../lib/app.svelte'
 import { speakPages } from '../lib/page-texts'
+import { speak } from '../lib/texts'
+import pt from '../lib/words/pt'
 import { addressOf, CARDS, findCards, titleOf } from './findable'
 import type { Findable } from './finding.svelte'
 
@@ -8,7 +10,11 @@ const all = Object.keys(CARDS) as Findable[]
 const person = (more: Partial<App>) =>
   ({ owns: true, manages: true, participates: true, advanced: true, voice: true, assistantId: 'nina', workspace: { browser: {} }, ...more }) as unknown as App
 
-beforeAll(speakPages)
+// The words people use are told here in Portuguese, not in the English the other tests speak.
+beforeAll(async () => {
+  speak(pt)
+  await speakPages()
+})
 
 describe('the search of the settings', () => {
   // Catches a card added without its words, or one whose name does not find it.
