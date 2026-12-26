@@ -30,7 +30,7 @@
 
 <SettingsCard group="nome">
   <ul>
-    <ItemRow title={words.name} detail={name ?? words.unnamed} wrap>
+    <ItemRow title={t.form.name} detail={name ?? words.unnamed} wrap>
       {#snippet end()}<Button class="h-11 px-4" aria-label={words.change} onclick={open}>{t.tight.change}</Button>{/snippet}
     </ItemRow>
   </ul>
