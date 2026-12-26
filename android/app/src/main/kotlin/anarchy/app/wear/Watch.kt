@@ -53,7 +53,7 @@ object Watch {
         context: Context,
         server: Server,
     ) {
-        val told = Invitation(server.origin, computer = server.computer, label = server.label, house = server.house)
+        val told = Invitation(server.origin, computer = computer, label = server.label, house = server.house)
         Paired.send(context, Paired.MOVED, Wire.encodeToString(Invitation.serializer(), told).encodeToByteArray())
     }
 
@@ -101,15 +101,15 @@ object Watch {
         letGo()
         val server = session.server
         if (code == null) return Invitation()
-        if (server.computer == null) return Invitation(server.origin, code, server.print)
+        val computer = server.computer ?: return Invitation(server.origin, code, server.print)
         // By the name of the account only who brings a ticket may give a code.
         val token = graph.keeper.signed()?.token ?: return Invitation()
-        val ticket = (graph.account?.ticket(token, server.computer) as? Said.Got)?.value ?: return Invitation()
+        val ticket = (graph.account?.ticket(token, computer) as? Said.Got)?.value ?: return Invitation()
         return Invitation(
             server.origin,
             code,
             ticket = ticket,
-            computer = server.computer,
+            computer = computer,
             label = server.label,
             house = server.house,
         )

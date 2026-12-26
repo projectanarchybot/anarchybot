@@ -16,6 +16,7 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

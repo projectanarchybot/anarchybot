@@ -21,6 +21,7 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.Mark
 import anarchy.shared.look.named
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.Problem
 import anarchy.shared.state.SigningIn
 import anarchy.shared.state.Step
