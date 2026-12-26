@@ -97,6 +97,17 @@ compose exec -T https cat /data/caddy/pki/authorities/local/root.crt >"$work/roo
 enter
 talks
 check "installed with --docker"
+
+# Removed from the screen: in a container the server erases what it kept, and the program stays.
+NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" \
+    "$(compose logs --no-log-prefix team | sed -n 's/^or enter the code //p' | tail -n 1)" | tee "$work/said"
+grep -qx 'the program stays' "$work/said"
+for _ in $(seq 60); do
+    [[ $(https --output /dev/null --write-out '%{http_code}' --header "cookie: $cookie" "https://$name/session") == 401 ]] && break
+    sleep 1
+done
+[[ $(https --output /dev/null --write-out '%{http_code}' --header "cookie: $cookie" "https://$name/session") == 401 ]]
+check "removed from the screen: who was in is in no more"
 install_server uninstall --delete-data --yes
 
 # With no name, at the address of the machine itself. The authority is not asked: it is a network

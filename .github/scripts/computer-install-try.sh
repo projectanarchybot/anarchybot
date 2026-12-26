@@ -82,3 +82,18 @@ install >/dev/null
 "$program" uninstall --delete-data --yes
 test ! -e "$data"
 check 'installed again and removed with the data'
+
+# Removed from the screen: what it kept is erased, and its installer takes the program away.
+install | tee "$work/said"
+link=$(grep -o 'http://127.0.0.1:[0-9]*/enter?once=[0-9a-f]*' "$work/said")
+cookie=$(curl --silent --output /dev/null --dump-header - "$link" | tr -d '\r' |
+    sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip')
+node .github/scripts/remove-from-screen.mjs "${link%/enter*}" "$cookie" | tee "$work/said"
+grep -qx 'the program goes too' "$work/said"
+for _ in $(seq 60); do [[ -e $own || -e $data ]] || break; sleep 1; done
+cat "$HOME/.local/share/anarchy-bot-removal.log" || true
+test ! -e "$own"
+test ! -e "$program"
+test ! -e "$data"
+if systemctl --user is-enabled --quiet anarchy-bot.service 2>/dev/null; then false; fi
+check 'removed from the screen, with the program'

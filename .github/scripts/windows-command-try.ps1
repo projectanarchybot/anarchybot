@@ -71,6 +71,21 @@ Check ($LASTEXITCODE -eq 0) 'it is well after the update'
 Check ($LASTEXITCODE -eq 0 -and -not (Test-Path "$mine\anarchy-bot.exe")) 'removed'
 Check (Test-Path "$env:LOCALAPPDATA\anarchy-bot\anarchy.db") 'the data stays'
 
+# Removed from the screen: what it kept is erased, and its installer takes the program away.
+$said = Installer @('--computer', '--yes', '--no-tools', '--from', $fromSetup)
+Copy-Item "$work\install.ps1" "$mine\install.ps1" -Force
+$link = [regex]::Match("$(& "$mine\anarchy-bot.exe" link)", 'http://127\.0\.0\.1:\d+/enter\?once=[0-9a-f]+').Value
+$headers = "$(curl.exe --silent --output NUL --dump-header - $link)"
+$cookie = [regex]::Match($headers, '(?i)set-cookie: ([^;]*)').Groups[1].Value
+$said = "$(node .github/scripts/remove-from-screen.mjs ($link -replace '/enter.*') $cookie)"
+Check ($said -match 'the program goes too') 'removed from the screen'
+foreach ($i in 1..60) {
+    if (-not (Test-Path "$mine\anarchy-bot.exe") -and -not (Test-Path "$env:LOCALAPPDATA\anarchy-bot")) { break }
+    Start-Sleep -Seconds 1
+}
+Check (-not (Test-Path "$mine\anarchy-bot.exe")) 'the program is gone'
+Check (-not (Test-Path "$env:LOCALAPPDATA\anarchy-bot\anarchy.db")) 'and what it kept'
+
 # --- On a server ------------------------------------------------------------------------------
 
 # A certificate of the person, from an authority of this try.
