@@ -1,8 +1,6 @@
 //! The commands about ties with other systems: a bot at a site, groups of Telegram, another system
 //! told of what ends, a folder of notes, an AI of this machine and why an app did not connect.
 
-use std::sync::Arc;
-
 use anarchy_core::{CoreError, DeskPlan, LocalAi, NotesFolder, Secret, TellOf, Telling, WhyNot};
 use anarchy_store::{AgentId, ConnectorId, ItemId, SiteLine, TelegramGroup, TellCall, Visiting};
 use serde::{Deserialize, Serialize};
