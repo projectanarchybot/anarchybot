@@ -19,12 +19,13 @@ const PACKET: usize = RATE as usize * 120 / 1000;
 pub fn recording(bytes: Vec<u8>) -> Option<Vec<u8>> {
     match bytes.get(..4)? {
         b"RIFF" if bytes.get(8..12) == Some(b"WAVE") => Some(bytes),
-        b"OggS" => from_opus(&bytes),
+        b"OggS" => from_opus(&bytes, LONGEST),
         _ => None,
     }
 }
 
-fn from_opus(bytes: &[u8]) -> Option<Vec<u8>> {
+/// Nothing for more than `longest` samples.
+fn from_opus(bytes: &[u8], longest: usize) -> Option<Vec<u8>> {
     let mut packets = PacketReader::new(Cursor::new(bytes));
     let head = packets.read_packet().ok()??;
     // Version, channels, what to leave out at the start, and how the channels are laid out.
@@ -47,7 +48,7 @@ fn from_opus(bytes: &[u8]) -> Option<Vec<u8>> {
             continue;
         }
         let samples = decoder.decode(&packet.data, &mut decoded, false).ok()?;
-        if sound.len() / 2 + samples > LONGEST {
+        if sound.len() / 2 + samples > longest {
             return None;
         }
         sound.extend(
@@ -103,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn what_is_broken_or_too_long_is_not_taken() -> Result<()> {
+    fn what_is_broken_is_not_taken() -> Result<()> {
         for file in [
             b"".to_vec(),
             b"OggS\0\x02".to_vec(),
@@ -112,8 +113,17 @@ mod tests {
         ] {
             assert_eq!(recording(file), None);
         }
-        assert!(recording(silence(10)?).is_some());
-        assert_eq!(recording(silence(LONGEST / PACKET)?), None);
+        Ok(())
+    }
+
+    /// With a small limit: ten minutes take minutes to read in a program that is not optimized.
+    #[test]
+    fn what_is_too_long_is_not_taken() -> Result<()> {
+        let file = silence(10)?;
+        let samples = 11 * PACKET;
+
+        assert!(from_opus(&file, samples).is_some());
+        assert_eq!(from_opus(&file, samples - 1), None);
         Ok(())
     }
 }
