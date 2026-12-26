@@ -165,7 +165,7 @@ mod tests {
         let later = start + Duration::from_secs(10);
 
         let seen = presence.watching(1, &person, Some(one.clone()), None, start);
-        assert_eq!(seen, [one.clone()]);
+        assert_eq!(seen, std::slice::from_ref(&one));
         assert!(presence.owner_shows(&one));
         // Saying the same again is nothing new.
         assert!(
