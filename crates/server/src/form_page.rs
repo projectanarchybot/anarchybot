@@ -298,7 +298,7 @@ pub(crate) async fn send(
 
 /// The form a link opens, or the answer for one that opens nothing.
 async fn opened(app: &App, token: &str, words: &Words) -> Result<OpenForm, Response> {
-    if app.access.outside().is_none() {
+    if app.access.web_address().is_none() {
         return Err(gone(words));
     }
     app.core

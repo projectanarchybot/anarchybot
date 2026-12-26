@@ -618,14 +618,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetLimit { .. }
         | Command::SetLinkCards { .. }
         | Command::SetMode { .. }
-        | Command::SetNetwork { .. }
         | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
         | Command::SetRemindUnread { .. }
         | Command::TestNotices { .. }
         | Command::SetNotices { .. }
         | Command::SetPersona { .. }
-        | Command::SetPrivate { .. }
         | Command::SetRole { .. }
         | Command::SetShare { .. }
         | Command::SetSpare { .. }
@@ -881,6 +879,7 @@ mod tests {
         "removeGroup",
         "acceptFlow",
         "removeFlow",
+        "pauseFlow",
         // Of a flow, which the session first finds among those the person is shown.
         "flowSources",
         "flowVersions",

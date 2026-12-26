@@ -34,7 +34,7 @@ fun inputOf(
         words = graph.words(),
         team = session?.state?.value,
         choice = graph.shelf.choice(appWidgetId),
-        server = session?.server?.origin.orEmpty(),
+        server = session?.server?.key.orEmpty(),
         fetched = graph.shelf.fetched,
         pending = graph.shelf.pending,
         now = System.currentTimeMillis(),

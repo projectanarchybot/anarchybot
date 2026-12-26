@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { computerSaid } from '../lib/computer'
   import { onMount } from 'svelte'
   import PlaceRow from '../anywhere/PlaceRow.svelte'
   import { useApp } from '../lib/app.svelte'
@@ -20,7 +19,6 @@
   const PUT_RIGHT_AT: Partial<Record<CheckKind, SettingsGroup>> = { claude: 'modelos', codex: 'modelos', signIn: 'modelos', apps: 'conectores' }
 
   const app = useApp()
-  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   let found = $state.raw<Checkup>()
   /** What the person is about to agree to. */
@@ -54,7 +52,7 @@
       {/if}
       {#each found.problems as problem (problem.kind)}
         {const words = $derived(t.care.checkup.problems[problem.kind])}
-        <PlaceRow title={words.title(problem.days, problem.name ?? '')} detail={'detail' in words ? words.detail : words.detailOf(computer.this)}>
+        <PlaceRow title={words.title(problem.days, problem.name ?? '')} detail={words.detail}>
           {#snippet start()}<Icon name={more.triangleAlert} size={20} class="flex-none text-orange-ink" />{/snippet}
           {#snippet end()}
             <Button class="h-11 px-4" onclick={() => (shown = problem.kind)}>{t.care.checkup.repair}</Button>

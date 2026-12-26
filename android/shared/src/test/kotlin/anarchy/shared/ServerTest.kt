@@ -36,12 +36,10 @@ import anarchy.shared.contract.SettingsCommands
 import anarchy.shared.contract.Trust
 import anarchy.shared.contract.Wire
 import anarchy.shared.contract.Workspace
-import anarchy.shared.link.Address
 import anarchy.shared.link.Door
 import anarchy.shared.link.Entry
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
-import anarchy.shared.link.addressOf
 import anarchy.shared.state.Kept
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.Session
@@ -138,7 +136,7 @@ class ServerTest {
             ?.text
             ?.trim()
 
-    private val address = addressOf(requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }) as Address.Good
+    private val address = requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }
     private val code = requireNotNull(System.getenv("ANARCHY_CODE")) { "set ANARCHY_CODE" }
     private val door = Door("anarchy-android (Android; test)")
 
@@ -452,8 +450,8 @@ class ServerTest {
                 val joining =
                     Request
                         .Builder()
-                        .url("${address.origin}/session")
-                        .header("Origin", address.origin)
+                        .url("$address/session")
+                        .header("Origin", address)
                         .post("""{"invite":"$token","name":"Bia"}""".toRequestBody("application/json".toMediaType()))
                         .build()
                 val cookie =
@@ -463,7 +461,7 @@ class ServerTest {
                         }
                     }
 
-                val reading = joined(Server(address.origin, cookie))
+                val reading = joined(Server(address, cookie))
                 viewer = reading
                 val seen = reading.until("known as one who reads") { it.watches }
                 assertEquals(false, seen.owns)

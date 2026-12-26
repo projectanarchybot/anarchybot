@@ -8,6 +8,7 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import Window from '../ui/Window.svelte'
+  import { kindOf } from './device'
   import PlaceRow from './PlaceRow.svelte'
 
   type Props = { arrivals: Arrival[] }
@@ -19,19 +20,13 @@
   let left = $state.raw<string[]>([])
   const one = $derived(arrivals.find((arrival) => !left.includes(arrival.id)))
 
-  /** The kind of the device, by the system its browser speaks of. */
-  function device({ device }: Arrival): string {
-    const kinds: Partial<Record<string, string>> = t.arrival.device
-    return kinds[device.split(' · ').at(-1) ?? ''] ?? t.arrival.otherDevice
-  }
-
   const answer = (id: string, yes: boolean) => void asking.run(() => app.ask({ type: 'answerArrival', id, yes }))
 </script>
 
 {#if one}
   <Window title={t.arrival.title} onclose={() => (left = [...left, one.id])} onsubmit={() => answer(one.id, true)}>
     <ul class="flex flex-col">
-      <PlaceRow title={device(one)} detail={one.near ? t.arrival.near(one.near) : t.arrival.now}>
+      <PlaceRow title={kindOf(one.device)} detail={one.near ? t.arrival.near(one.near) : t.arrival.now}>
         {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
       </PlaceRow>
     </ul>

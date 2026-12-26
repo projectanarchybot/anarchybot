@@ -1,6 +1,6 @@
 # Skills do projeto
 
-124 skills instaladas (40 em 2026-12-22, as outras em 2026-12-24), copiadas de commits fixos. Não se atualizam sozinhas.
+126 skills instaladas (40 em 2026-12-22, 84 em 2026-12-24, 2 em 2026-12-26), copiadas de commits fixos. Não se atualizam sozinhas.
 
 ## Backend em Rust
 
@@ -66,6 +66,8 @@
 |---|---|---|---|---|
 | 29 | `systematic-debugging` | Achar a causa antes de corrigir | [obra/superpowers@522986d](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/systematic-debugging) | MIT |
 | 30 | `architecture-decision-records` | Registrar decisões de arquitetura | [wshobson/agents@9b7e23a](https://github.com/wshobson/agents/tree/9b7e23a38c2224c4e5d04bcda73b690a529f9e97/plugins/documentation-generation/skills/architecture-decision-records) | MIT |
+| 125 | `verification-before-completion` | Não dizer "pronto" sem a prova na mão | [obra/superpowers@522986d](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/verification-before-completion) | MIT |
+| 126 | `test-driven-development` | O teste antes do código | [obra/superpowers@522986d](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/test-driven-development) | MIT |
 
 ## Acrescentadas depois
 

@@ -284,6 +284,7 @@ mod tests {
                 log: nowhere,
                 watch: Duration::from_secs(1),
             }),
+            ..AnywhereSetting::default()
         };
         Anywhere::new(&setting, data)
     }

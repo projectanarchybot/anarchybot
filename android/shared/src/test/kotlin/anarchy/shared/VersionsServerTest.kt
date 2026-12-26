@@ -3,13 +3,11 @@
 // ANARCHY_CODE say where the server is.
 package anarchy.shared
 
-import anarchy.shared.link.Address
 import anarchy.shared.link.Door
 import anarchy.shared.link.Entry
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Numbers
 import anarchy.shared.link.Server
-import anarchy.shared.link.addressOf
 import anarchy.shared.state.Session
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
@@ -35,7 +33,7 @@ private val ANSWERS = setOf(202, 409)
 class VersionsServerTest {
     private val one = Dispatchers.Default.limitedParallelism(1)
     private val scope = CoroutineScope(SupervisorJob() + one)
-    private val address = addressOf(requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }) as Address.Good
+    private val address = requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }
     private val code = requireNotNull(System.getenv("ANARCHY_CODE")) { "set ANARCHY_CODE" }
     private val door = Door("anarchy-android (Android; test)")
     private val memory = Memory()

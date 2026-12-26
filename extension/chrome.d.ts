@@ -16,6 +16,7 @@ declare namespace chrome {
     const onMessage: Event<(message: unknown, sender: Sender, respond: (answer: unknown) => void) => boolean | void>
     function sendMessage(message: unknown): Promise<unknown>
     function openOptionsPage(): Promise<void>
+    function getManifest(): { homepage_url?: string }
   }
 
   namespace storage {
@@ -33,6 +34,7 @@ declare namespace chrome {
     type Tab = { id?: number; windowId: number; active: boolean; incognito: boolean; status?: 'loading' | 'complete'; url?: string; title?: string }
     function query(filter: { active: boolean; currentWindow: boolean }): Promise<Tab[]>
     function get(id: number): Promise<Tab>
+    function create(tab: { url: string }): Promise<Tab>
     function sendMessage(id: number, message: unknown): Promise<unknown>
     function captureVisibleTab(windowId: number, options: { format: 'jpeg'; quality: number }): Promise<string>
     const onUpdated: Event<(id: number, change: { status?: 'loading' | 'complete'; url?: string }, tab: Tab) => void>
@@ -41,11 +43,13 @@ declare namespace chrome {
   }
 
   namespace scripting {
-    function executeScript<Result>(injection: {
+    /** What `func` gives back, awaited by the browser. It is sent as written, with `args`. */
+    function executeScript<Result, Args extends unknown[] = []>(injection: {
       target: { tabId: number }
       files?: string[]
-      func?: () => Result
-    }): Promise<{ result?: Result }[]>
+      func?: (...args: Args) => Result
+      args?: Args
+    }): Promise<{ result?: Awaited<Result> }[]>
   }
 
   namespace permissions {

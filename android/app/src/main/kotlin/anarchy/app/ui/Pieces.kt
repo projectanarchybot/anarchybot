@@ -293,10 +293,12 @@ fun Field(
     hidden: Boolean = false,
     /** A field of a form, as `control` of the web: round corners, and room for more than one line. */
     boxed: Boolean = false,
+    /** What TalkBack calls it, when the hint is not its name. */
+    label: String = hint,
 ) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(if (boxed) 14.dp else 24.dp)
-    val named = modifier.fillMaxWidth().semantics { contentDescription = hint }
+    val named = modifier.fillMaxWidth().semantics { contentDescription = label }
     Input(value, onChange, named, lines, keyboard, onDone, hidden = hidden) { field ->
         Row(
             Modifier

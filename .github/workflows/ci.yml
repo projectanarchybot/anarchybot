@@ -131,9 +131,6 @@ jobs:
   # A program of the person is started, spoken to and ended as macOS does it.
   programs:
     name: Programs on macOS
-    # The machines are few and shared: this, the sleep and the measures run where work is joined, which `main` only
-    # moves to, and by hand in a branch that changes what they try.
-    if: ${{ startsWith(github.ref_name, 'juntar-') || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -146,7 +143,6 @@ jobs:
   # The sleep of the computer, held by the program itself and listed by the system, and let go by the system when the program is killed.
   awake:
     name: Awake on ${{ matrix.os }}
-    if: ${{ startsWith(github.ref_name, 'juntar-') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -215,7 +211,6 @@ jobs:
 
   measure:
     name: Measure on ${{ matrix.os }}
-    if: ${{ startsWith(github.ref_name, 'juntar-') || github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

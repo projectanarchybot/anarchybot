@@ -5,7 +5,7 @@ use std::{sync::Arc, time::Instant};
 
 use anarchy_store::{ConversationId, NoticeWay, PersonId, UnreadAnswer};
 
-use super::{Kind, Notice, PROGRAM, concerns};
+use super::{Kind, Notice, PROGRAM};
 use crate::{CoreError, Event, Inner, log, now};
 
 /// How long an answer may stay unread before it is told once more.
@@ -33,8 +33,13 @@ impl Inner {
         });
     }
 
-    /// Keeps an answer to be reminded, to whoever asked for it in Telegram.
-    pub(super) async fn await_read(&self, notice: &Notice) -> Result<(), CoreError> {
+    /// Keeps an answer to be reminded in Telegram to whoever asked for it, the owner when a
+    /// routine did. One already given to them in the chat itself was read there.
+    pub(super) async fn await_read(
+        &self,
+        notice: &Notice,
+        answered: &[(NoticeWay, PersonId)],
+    ) -> Result<(), CoreError> {
         let of_an_answer = matches!(
             notice.kind,
             Kind::Answered | Kind::Failed | Kind::RoutineFailed
@@ -54,12 +59,14 @@ impl Inner {
             .store
             .conversation_asker(conversation_id.clone())
             .await?;
+        let asker = asker.unwrap_or_else(PersonId::owner);
         for person in self.hearing(notice, people).await? {
             let shown = self
                 .notices
                 .presence()
                 .saw(&person, conversation_id, Instant::now());
-            if shown || !concerns(notice, &person, asker.as_ref()) {
+            let there = answered.contains(&(NoticeWay::Telegram, person.clone()));
+            if shown || there || person != asker {
                 continue;
             }
             let due = now() + READ_WITHIN;
@@ -89,7 +96,11 @@ impl Inner {
             return Ok(());
         };
         let who = self.agent_name(&unread.agent_id).await?;
+        // Muting what routines tell covers the reminder of it too.
+        let routine_id = self.last_routine(Some(&unread.conversation_id)).await?;
         let mut notice = Notice {
+            routine: routine_id.is_some(),
+            routine_id,
             conversation_id: Some(unread.conversation_id),
             agent_id: Some(unread.agent_id),
             about: unread.said,

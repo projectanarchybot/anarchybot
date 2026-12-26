@@ -27,6 +27,7 @@ async fn joined(store: &Store, name: &str) -> Result<PersonId> {
         seen_at: 1,
         person_id: person.clone(),
         extension: false,
+        anywhere: false,
     };
     let entered = store.accept_invitation([1; 32], name.to_owned(), [2; 32], browser, 0);
     ensure!(entered.await?, "did not get in");

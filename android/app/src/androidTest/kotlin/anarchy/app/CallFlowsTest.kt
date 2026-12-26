@@ -57,7 +57,7 @@ class CallFlowsTest : Walking() {
         graph.ears = Voice::ear
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
-            await(hasText(words.enter_title))
+            await(hasText(words.app_account_title))
             enter()
             await(hasText(words.noBot_title))
             val nina = makeBot("Nina", "Ajuda no dia a dia", "arch", "orange")

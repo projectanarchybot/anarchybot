@@ -4,11 +4,16 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use engine_lab::{FakeAway, PUSH_KEYS};
+use rusqlite::Connection;
 
 use super::{people::restrict, routines::put, *};
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
+/// Who joined and ties a chat of their own.
+const BIA: i64 = 30;
+/// What the reminder of an answer of Nina not looked at says, without any of its words.
+const UNREAD: &str = "Nina: Ainda por ler";
 pub(super) const STRANGER: i64 = 20;
 /// What is said for the two answers that waited.
 const TWO_HELD: &str = "anarchy: 2 avisos esperaram o fim do silêncio";
@@ -495,36 +500,33 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
 #[tokio::test]
 async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it() -> Result<()> {
     let (fake, mut team) = away().await?;
+    // Two who joined, whose conversations are theirs alone: those of the owner are of the house.
     let (mut bia, _) = team.running.member(&mut team.tab, "Bia").await?;
-    let (running, mut owner, nina) = (team.running, team.tab, team.nina);
-    // Each with a bot of their own, so that neither sees what the other is asked.
-    let tobias = bia.new_agent("Tobias").await?;
-    bia.done(restrict(&tobias)).await?;
-    owner.done(restrict(&nina)).await?;
-    owner.done(subscribe(&fake.endpoint("ok"))).await?;
+    let (mut theo, _) = team.running.member(&mut team.tab, "Theo").await?;
+    let (running, nina) = (team.running, team.nina);
+    theo.done(subscribe(&fake.endpoint("ok"))).await?;
     bia.done(subscribe(&fake.endpoint("bia"))).await?;
     // Only what is asked is told: what the answers bring about stays out of the count.
-    owner.done(mute(&nina, json!("always"))).await?;
+    theo.done(mute(&nina, json!("always"))).await?;
 
     for number in 1..=5 {
         // Each its own: the same thing asked in two conversations is asked once.
         let command = create(&new_id(), &nina, &format!("use bash make {number}"));
-        owner.done(command).await?;
+        theo.done(command).await?;
         topics(&fake, "ok", number).await?;
         if number == 2 {
-            bia.done(create(&new_id(), &tobias, "use bash make"))
-                .await?;
+            bia.done(create(&new_id(), &nina, "use bash make")).await?;
             topics(&fake, "bia", 1).await?;
         }
     }
-    let workspace = owner
+    let workspace = theo
         .workspace_where(|it| it["requests"].as_array().is_some_and(|all| all.len() == 5))
         .await?;
     let requests = workspace["requests"].as_array().context("no requests")?;
     for (answered, request) in requests.iter().enumerate() {
         let id = &request["approval"]["id"];
         let answer = json!({"type": "answer", "approvalId": id, "answer": "refuse"});
-        owner.done(answer).await?;
+        theo.done(answer).await?;
         topics(&fake, "ok", 6 + answered).await?;
     }
 
@@ -679,6 +681,189 @@ async fn what_a_routine_told_says_why_and_can_be_told_no_more() -> Result<()> {
     let answer = &view.messages.last().context("no answer")?.0;
     let why = json!({"type": "whyNotice", "conversationId": asked, "messageId": answer, "language": "pt"});
     team.tab.refused(why).await?;
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+/// Time enough for an answer to end and for what follows it to be kept and sent.
+const DONE_WITH: Duration = Duration::from_secs(2);
+
+/// Every reminder of what was not read that went, with the chat it went to.
+fn reminders(fake: &FakeAway) -> Vec<(i64, String)> {
+    let calls = fake.calls("sendMessage").into_iter();
+    calls
+        .filter_map(|call| {
+            let text = call["text"].as_str()?;
+            text.contains("Ainda por ler").then(|| {
+                (
+                    call["chat_id"].as_i64().unwrap_or_default(),
+                    text.to_owned(),
+                )
+            })
+        })
+        .collect()
+}
+
+/// The half hour of every reminder kept goes by while the server is off. Returns the team and
+/// for whom each was.
+async fn half_an_hour_later(team: Team) -> Result<(Team, Vec<String>)> {
+    let mut kept = Vec::new();
+    let team = restarted(team, |data| {
+        let database = Connection::open(data.join("anarchy.db"))?;
+        let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
+        let mut query = database.prepare("SELECT person, due FROM unread_notices")?;
+        let rows = query.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        for row in rows {
+            let (person, due) = row?;
+            let left = due - now;
+            ensure!(
+                (29 * 60_000..=30 * 60_000).contains(&left),
+                "due in {left} ms"
+            );
+            kept.push(person);
+        }
+        database.execute("UPDATE unread_notices SET due = 1", [])?;
+        Ok(())
+    })
+    .await?;
+    tokio::time::sleep(DONE_WITH).await;
+    Ok((team, kept))
+}
+
+fn remind(on: bool) -> Value {
+    json!({"type": "setRemindUnread", "on": on})
+}
+
+#[tokio::test]
+async fn what_was_not_read_is_reminded_once_and_only_to_who_asked() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let (mut bia, bia_id) = team.running.member(&mut team.tab, "Bia").await?;
+    let settings = bia.settings(json!({"type": "newTelegramCode"})).await?;
+    let code = settings["notices"]["bot"]["code"]
+        .as_str()
+        .context("no code")?;
+    fake.hear("message", typed(BIA, code)).await?;
+    // Off from the start: nothing is kept of this one.
+    team.answered("echo antes").await?;
+    tokio::time::sleep(DONE_WITH).await;
+
+    team.tab.done(remind(true)).await?;
+    team.tab
+        .done(json!({"type": "setNoticeText", "on": false}))
+        .await?;
+    bia.done(create(&new_id(), &team.nina, "echo dela")).await?;
+    // Asked and answered in the chat itself: it was read where it arrived.
+    fake.hear("message", typed(PERSON, "echo daqui")).await?;
+    tokio::time::sleep(DONE_WITH).await;
+    assert_eq!(reminders(&fake), Vec::<(i64, String)>::new());
+
+    drop(bia);
+    let (team, kept) = half_an_hour_later(team).await?;
+    assert_eq!(kept, [bia_id]);
+    assert_eq!(reminders(&fake), [(BIA, UNREAD.to_owned())]);
+
+    let team = none_is_left(team).await?;
+    assert_eq!(reminders(&fake).len(), 1);
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+/// Another restart, after the reminders went: none is left with a time to come.
+async fn none_is_left(team: Team) -> Result<Team> {
+    let team = restarted(team, |data| {
+        let database = Connection::open(data.join("anarchy.db"))?;
+        let sql = "SELECT count(*) FROM unread_notices WHERE due IS NOT NULL";
+        let left: i64 = database.query_row(sql, [], |row| row.get(0))?;
+        ensure!(left == 0, "{left} still to go");
+        Ok(())
+    })
+    .await?;
+    tokio::time::sleep(DONE_WITH).await;
+    Ok(team)
+}
+
+/// Keeps a reminder of an answer of Nina to the owner, then has `silenced` done before its time.
+async fn nothing_is_reminded_once(
+    silenced: impl FnOnce(&str) -> Value,
+    routine: bool,
+) -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    team.tab.done(remind(true)).await?;
+    if routine {
+        let routine = new_id();
+        team.tab.done(put(&routine, &team.nina, true)).await?;
+        team.tab
+            .done(json!({"type": "runRoutine", "id": routine}))
+            .await?;
+        team.tab.ran(1).await?;
+    } else {
+        team.answered("echo um").await?;
+    }
+    tokio::time::sleep(DONE_WITH).await;
+    team.tab.done(silenced(&team.nina)).await?;
+
+    let (team, kept) = half_an_hour_later(team).await?;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(reminders(&fake), Vec::<(i64, String)>::new());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_muted_bot_is_not_reminded_of() -> Result<()> {
+    nothing_is_reminded_once(|nina| mute(nina, json!("always")), false).await
+}
+
+#[tokio::test]
+async fn muted_routines_are_not_reminded_of() -> Result<()> {
+    let routines = |nina: &str| {
+        let mut muted = mute(nina, json!("always"));
+        muted["routines"] = json!(true);
+        muted
+    };
+    nothing_is_reminded_once(routines, true).await
+}
+
+#[tokio::test]
+async fn who_wants_only_what_waits_for_them_is_not_reminded_of_an_answer() -> Result<()> {
+    let only = |nina: &str| json!({"type": "setNoticeChoice", "agentId": nina, "about": "waiting"});
+    nothing_is_reminded_once(only, false).await
+}
+
+#[tokio::test]
+async fn quiet_hours_hold_the_reminder() -> Result<()> {
+    let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
+    let silence = |_: &str| json!({"type": "quiet", "set": quiet});
+    nothing_is_reminded_once(silence, false).await
+}
+
+#[tokio::test]
+async fn what_waited_for_whoever_was_at_the_computer_goes_at_once_after_a_restart() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let at_it = json!({"type": "watching", "here": true});
+    team.tab.done(at_it.clone()).await?;
+    let (seen, _) = team.answered("echo um").await?;
+    team.answered("echo dois").await?;
+    tokio::time::sleep(DONE_WITH).await;
+    // Looked at before the server stops: it is not told after.
+    let looks = json!({"type": "watching", "conversationId": seen, "here": true});
+    team.tab.done(looks).await?;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(fake.calls("sendMessage").len(), 1);
+
+    let team = restarted(team, |_| Ok(())).await?;
+    // Sooner than it would have been held for.
+    let told = timeout(Duration::from_secs(10), fake.called("sendMessage", 2)).await??;
+    assert!(
+        told["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("Nina: "))
+    );
+    let team = restarted(team, |_| Ok(())).await?;
+    tokio::time::sleep(DONE_WITH).await;
+    assert_eq!(fake.calls("sendMessage").len(), 2);
     team.running.server.shutdown().await;
     Ok(())
 }

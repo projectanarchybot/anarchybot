@@ -500,6 +500,8 @@ export type Workspace = {
     joined?: boolean
     /** Who came with a ticket and waits to be let in, oldest first. */
     arrivals: Arrival[]
+    /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
+    gotIn?: { device: string; at: number }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -2069,8 +2071,11 @@ export type Backup = {
   copies: { name: string; at: number; bytes: number }[]
 }
 
-/** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
-export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
+/**
+ * `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs.
+ * `anywhere` marks one that came in through the account.
+ */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true; anywhere?: true }
 
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp' | 'slack' | 'discord'
 
@@ -2244,12 +2249,6 @@ export type MovePlan = {
   needsCode: boolean
 }
 
-/** Why the private network is not as asked. */
-export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
-
-/** Why the network of the house does not reach the server. */
-export type HouseTrouble = 'noNetwork' | 'taken' | 'failed'
-
 /** Why the certificate of the server is not being replaced. */
 export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
 
@@ -2284,17 +2283,13 @@ export type AccountPlace = {
 export type Places = {
   /** At its own computer. */
   local: string
-  /** `name`: the address in the private network, when it can be told. */
-  private: { on: boolean; name?: string; trouble?: NetworkTrouble }
-  /** In the network of the house, by the numbers of `address`. Absent where there is no such thing. */
-  network?: { on: boolean; address?: string; trouble?: HouseTrouble }
   /** The name given at the start, of a server of one's own. */
   own?: string
   /** Of the certificate the program takes care of. `days` until it ends. */
   certificate?: { days?: number; problem?: CertificateProblem }
   /** Absent while the program has no service of accounts. */
   account?: AccountPlace
-  /** Turning the private network or the one of the house off takes the code of the program. */
+  /** Joining an account from here takes the code of the program. */
   needsCode: boolean
 }
 
@@ -2304,18 +2299,14 @@ export type Pairing = { code: string; seconds: number; url?: string }
 /** What asks whether the person is there: its command then takes the confirmation as `code`. */
 export type Sensitive =
   | 'setTerminal'
-  | 'setPrivate'
-  | 'setNetwork'
   | 'leaveAccount'
   | 'setAutostart'
   | 'setAwake'
   | 'export'
   | 'setAccountSure'
 
-/** Turning the private network or the one of the house on takes the code of the program, always. */
 export type PlacesQuestion =
   | { type: 'places' }
-  | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
   /**
    * Where the computer is open to others besides, `joinAccount` takes the code of the program.
    * Away from it, `leaveAccount` and `setAccountSure` take that code or a confirmation of the site.
@@ -2382,7 +2373,7 @@ export type Moments = { points: { at: number; name: string }[]; earliest?: numbe
 
 export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
 
-export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail'
 
 /**
  * How the server is. `room`: what is left of the disk and all of it; `memory`: what is in use and all
@@ -3951,6 +3942,10 @@ export interface Connection {
   callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }
+
+/** What the extension and a page of the program say to each other in its tab, to enter by the account. */
+export const EXTENSION_ASKS = 'link-extension'
+export const EXTENSION_ANSWERS = 'extension-code'
 
 /** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
 export type ExtensionSaid =

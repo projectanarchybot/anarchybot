@@ -1,6 +1,6 @@
 //! Reaching this computer from anywhere with an account of the service: a line to its bridge, a
-//! name and a certificate of its own, and a door where the home says who gets in. While the
-//! program has no service, none of it exists.
+//! name and a certificate of its own, and a door where the home says who gets in. Nothing of it
+//! is reached until a person asks to join, and a server started without accounts has none of it.
 
 mod confirming;
 mod door;
@@ -35,11 +35,13 @@ use door::{ArrivalShown, Arriving, Door, Waits};
 use joining::Joining;
 use kept::Linked;
 
-/// The domain of the service. While there is none, nothing of this is shown nor tried.
-const DOMAIN: Option<&str> = None;
+/// The domain of the service.
+const DOMAIN: &str = "anarchybot.click";
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 const FOLDER: &str = "anywhere";
 const RETRY: Duration = Duration::from_secs(1);
+/// How long the screen says who got in, to who does not close it.
+const TOLD_FOR: Duration = Duration::from_secs(15 * 60);
 /// Where the public records of certificates are searched: the search of Cert Spotter, which asks
 /// for no account.
 const LOG: &str = "https://api.certspotter.com/v1/issuances";
@@ -56,6 +58,8 @@ const LONGEST_EMAIL: usize = 320;
 /// What a start of the server is told about it.
 #[derive(Debug, Clone, Default)]
 pub struct AnywhereSetting {
+    /// Without the service of accounts.
+    pub off: bool,
     /// A service of this machine in the place of the one of the program, to test with.
     pub test: Option<TestService>,
 }
@@ -168,6 +172,17 @@ pub(crate) struct Shown {
     joined: bool,
     /// Who waits at the door.
     arrivals: Vec<ArrivalShown>,
+    /// Who got in a moment ago, told to who was already in.
+    #[serde(rename = "gotIn", skip_serializing_if = "Option::is_none")]
+    got_in: Option<GotIn>,
+}
+
+/// One that got in.
+#[derive(Debug, Clone, Serialize)]
+struct GotIn {
+    device: String,
+    /// When, which also tells one from another.
+    at: i64,
 }
 
 /// What the line has yet to say to the bridge.
@@ -189,6 +204,8 @@ struct State {
     /// Who the person confirmed by e-mail gets in without being asked about.
     sure: bool,
     joining: Option<Joining>,
+    /// Who got in last, its own page, and until when the others are told.
+    got_in: Option<(GotIn, BrowserId, Instant)>,
     trouble: Option<Trouble>,
     /// A certificate is in use.
     certified: bool,
@@ -219,11 +236,11 @@ impl Anywhere {
     /// Fails when a bridge is given that is not of this machine.
     pub(crate) fn new(setting: &AnywhereSetting, data: &Path) -> Result<Self> {
         let service = match &setting.test {
-            None => DOMAIN.map(|domain| Service {
-                domain: domain.to_owned(),
+            None => (!setting.off).then(|| Service {
+                domain: DOMAIN.to_owned(),
                 bridges: PORTS
                     .map(|port| Bridge {
-                        at: format!("bridge.{domain}:{port}"),
+                        at: format!("bridge.{DOMAIN}:{port}"),
                         port,
                     })
                     .into(),
@@ -409,15 +426,29 @@ impl Anywhere {
         news
     }
 
-    pub(crate) fn shown(&self) -> Option<Shown> {
+    /// What the screen of the owner is told, on the page of `viewer`.
+    pub(crate) fn shown(&self, viewer: &BrowserId) -> Option<Shown> {
         self.service.as_ref()?;
+        let now = Instant::now();
         // Its lock is let go here: in the literal it would be held while `name` takes it again.
-        let rev = self.state().rev;
+        let (rev, got_in) = {
+            let state = self.state();
+            let got_in = state.got_in.as_ref();
+            let others = got_in.filter(|(_, by, until)| by != viewer && now < *until);
+            (state.rev, others.map(|(got_in, ..)| got_in.clone()))
+        };
         Some(Shown {
             rev,
             joined: self.name().is_some(),
-            arrivals: self.door.shown(Instant::now()),
+            arrivals: self.door.shown(now),
+            got_in,
         })
+    }
+
+    /// `device` got in, as the page of `browser`.
+    fn entered(&self, browser: BrowserId, device: String) {
+        let one = GotIn { device, at: now() };
+        self.state().got_in = Some((one, browser, Instant::now() + TOLD_FOR));
     }
 
     /// Whether there is anything to keep a line up for.

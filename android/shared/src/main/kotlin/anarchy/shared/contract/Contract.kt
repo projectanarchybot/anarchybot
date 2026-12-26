@@ -207,6 +207,24 @@ data class Workspace(
     val models: Models = Models(),
     /** What a call needs is on the server. */
     val calls: Boolean = false,
+    /** What the person called the computer of the server, once they named it. */
+    val serverName: String? = null,
+    /** The account of the service, for the owner of a program that has one. */
+    val anywhere: Anywhere? = null,
+)
+
+/** Who came with a ticket of the account and waits to be let in, oldest first. */
+@Serializable
+data class Anywhere(
+    val arrivals: List<Arrival> = emptyList(),
+)
+
+@Serializable
+data class Arrival(
+    val id: String,
+    /** What the device says it is, its system last. */
+    val device: String,
+    val near: String? = null,
 )
 
 @Serializable

@@ -203,7 +203,7 @@ class AssistantTest : Walking("assist") {
     /** What the server set goes with it. */
     private fun leaving() {
         instrumentation.runOnMainSync { graph.leave() }
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         assertTrue(Alarms.all(context).isEmpty())
         assertNull(clock.nextAlarmClock)
     }

@@ -24,8 +24,8 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
-    ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, Receipt, RoutineId, Sealed, StepKind,
+    ItemId, Language, LeftWaiting, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId,
+    Proposed, PushSubscription, Receipt, RoutineId, Sealed, StepKind,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -180,6 +180,8 @@ pub(crate) struct Waited {
     person: PersonId,
     answered: Vec<(NoticeWay, PersonId)>,
     since: Instant,
+    /// When its time is over, which is how what keeps it across a restart is found.
+    until: i64,
 }
 
 /// What takes most of the memory of the machine.
@@ -338,6 +340,22 @@ struct Notice {
     routine: bool,
     /// The only one to hear of it, when it is of something of theirs.
     person: Option<PersonId>,
+}
+
+/// How a held notice is written down to be told again, when it can be: a request by itself, an
+/// answer by how it ended and by which bot.
+fn held_as(notice: &Notice) -> Option<String> {
+    if let Some(id) = &notice.approval_id {
+        return Some(id.to_string());
+    }
+    let word = match notice.kind {
+        Kind::Answered => "answered",
+        Kind::Failed => "failed",
+        Kind::RoutineFailed => "routine",
+        _ => return None,
+    };
+    let agent = notice.agent_id.as_ref()?;
+    Some(format!("{word} {agent}"))
 }
 
 /// Whether only the person at the screen does what is asked: a password, a code, a payment or a
@@ -598,6 +616,9 @@ pub(crate) async fn deliver(inner: Arc<Inner>, mut happened: mpsc::UnboundedRece
     if let Err(error) = inner.recall_up().await {
         log("could not recall what was told", &error);
     }
+    if let Err(error) = inner.tell_left_waiting().await {
+        log("could not send what was held", &error);
+    }
     while let Some(happened) = happened.recv().await {
         if let Err(error) = inner.tell_away(happened).await {
             log("could not send a notice", &error);
@@ -838,7 +859,12 @@ impl Inner {
             person,
             answered,
             since,
+            until,
         } = waited;
+        if let (Some(id), Some(what)) = (&notice.conversation_id, held_as(&notice)) {
+            let ended = self.store.end_wait(person.clone(), id.clone(), what, until);
+            ended.await?;
+        }
         let seen = notice
             .conversation_id
             .as_ref()
@@ -851,6 +877,50 @@ impl Inner {
             return Ok(());
         }
         self.send_ways(&notice, &answered, &To::Only(person)).await
+    }
+
+    /// Sends at once what was held for who was at a computer when the server stopped.
+    async fn tell_left_waiting(self: &Arc<Self>) -> Result<(), CoreError> {
+        for left in self.store.take_waits().await? {
+            let person = left.person.clone();
+            if let Some(notice) = self.notice_left(left).await? {
+                self.send_ways(&notice, &[], &To::Only(person)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The notice written as `held_as` again, unless it was a request that no longer waits.
+    async fn notice_left(&self, left: LeftWaiting) -> Result<Option<Notice>, CoreError> {
+        let Some((word, agent)) = left.what.split_once(' ') else {
+            let waiting = self.store.waiting_requests().await?;
+            let asked = waiting
+                .into_iter()
+                .find(|asked| asked.approval.id.as_str() == left.what);
+            return match asked {
+                Some(asked) => Ok(Some(self.request_notice(asked).await?)),
+                None => Ok(None),
+            };
+        };
+        let Ok(agent_id) = agent.parse::<AgentId>() else {
+            return Ok(None);
+        };
+        let kind = match word {
+            "failed" => Kind::Failed,
+            "routine" => Kind::RoutineFailed,
+            _ => Kind::Answered,
+        };
+        let routine_id = self.last_routine(Some(&left.conversation_id)).await?;
+        let mut notice = Notice {
+            conversation_id: Some(left.conversation_id),
+            about: left.said,
+            routine: routine_id.is_some(),
+            routine_id,
+            ..Notice::of(kind, self.agent_name(&agent_id).await?)
+        };
+        notice.agent_id = Some(agent_id);
+        self.store.mask().hide(&mut notice.about);
+        Ok(Some(notice))
     }
 
     /// The notice of a request that waits.
@@ -950,17 +1020,29 @@ impl Inner {
         notice: &Notice,
         answered: &[(NoticeWay, PersonId)],
     ) -> Result<(), CoreError> {
-        self.await_read(notice).await?;
-        let held = match notice.conversation_id {
+        self.await_read(notice, answered).await?;
+        // Only what can be told again from what is kept waits: a restart loses nothing.
+        let held_of = notice.conversation_id.as_ref().zip(held_as(notice));
+        let held = match held_of {
             Some(_) if !notice.at_once => self.notices.presence().at_computer(Instant::now()),
             _ => HashSet::new(),
         };
+        let until = now() + i64::try_from(HELD_FOR.as_millis()).unwrap_or_default();
         for person in &held {
+            // Who has it in a chat already is not told again after a restart.
+            let there = answered.iter().any(|(_, one)| one == person);
+            if let Some((id, what)) = held_of.as_ref().filter(|_| !there) {
+                let kept = self
+                    .store
+                    .hold_wait(person.clone(), (*id).clone(), what.clone(), until);
+                kept.await?;
+            }
             let waited = Waited {
                 notice: notice.clone(),
                 person: person.clone(),
                 answered: answered.to_vec(),
                 since: Instant::now(),
+                until,
             };
             let inner = Arc::clone(self);
             self.spawn(async move {
@@ -1070,7 +1152,8 @@ impl Inner {
                 person.clone(),
                 notice.agent_id.clone(),
                 notice.conversation_id.clone(),
-                notice.kind == Kind::Answered,
+                // A reminder is of an answer, which who wants only what waits turned off.
+                matches!(notice.kind, Kind::Answered | Kind::Unread),
                 now(),
             );
             if muted.await? {

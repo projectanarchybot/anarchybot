@@ -173,6 +173,7 @@ fn session(browser: Browser, who: &Who) -> BrowserSession {
         at: browser.seen_at,
         by: (!browser.person_id.is_owner()).then_some(browser.person_id),
         extension: browser.extension,
+        anywhere: browser.anywhere,
     }
 }
 

@@ -270,7 +270,8 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn release_held(&self, person: PersonId, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE held_notices SET until = ?2 WHERE person = ?1";
+            let sql = "UPDATE held_notices SET until = ?2
+                WHERE person = ?1 AND way NOT LIKE 'wait %'";
             connection.execute(sql, params![person, at])?;
             Ok(())
         };
@@ -284,7 +285,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn next_held(&self) -> Result<Option<i64>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT min(until) FROM held_notices";
+            let sql = "SELECT min(until) FROM held_notices WHERE way NOT LIKE 'wait %'";
             Ok(connection.query_row(sql, [], |row| row.get(0))?)
         })
         .await
@@ -297,8 +298,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn held_due(&self, at: i64) -> Result<Vec<Held>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT person, way, count FROM held_notices WHERE until <= ?1
-                ORDER BY person, way";
+            let sql = "SELECT person, way, count FROM held_notices
+                WHERE until <= ?1 AND way NOT LIKE 'wait %' ORDER BY person, way";
             let mut query = connection.prepare_cached(sql)?;
             let held = query.query_map([at], |row| {
                 Ok(Held {

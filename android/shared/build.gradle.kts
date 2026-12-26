@@ -72,6 +72,7 @@ val fromWeb =
             repository.resolve("web/src/ui"),
             repository.resolve("web/src/opening"),
             repository.resolve("web/public/icon.svg"),
+            repository.resolve("crates/server/src/anywhere/mod.rs"),
         )
         generator.set(repository.resolve("native/from-web.mjs"))
         work.set(layout.buildDirectory.dir("from-web"))

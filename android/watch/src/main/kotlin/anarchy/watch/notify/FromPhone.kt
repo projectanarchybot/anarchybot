@@ -29,8 +29,15 @@ object FromPhone {
             return
         }
         // Signed out, the watch shows nothing of a server.
-        if (context.graph.session == null) return
+        val session = context.graph.session ?: return
         when (path) {
+            Paired.MOVED -> {
+                val told = told(Invitation.serializer(), data) ?: return
+                val origin = told.origin ?: return
+                if (told.computer != session.server.computer) return
+                context.graph.movedTo(session.server.copy(origin = origin, label = told.label, house = told.house))
+            }
+
             Paired.NOTICE -> {
                 val notice = told(Told.serializer(), data) ?: return
                 Notices.show(context, context.graph.words(), notice)

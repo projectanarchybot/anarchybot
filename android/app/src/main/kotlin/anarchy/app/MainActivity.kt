@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
  */
 private val PLACE =
     Regex(
-        "#/(novo-bot|falar|pedidos|rotinas|configuracoes|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
+        "#/(novo-bot|falar|pedidos|rotinas|configuracoes(/acesso)?|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
             "|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista|falar|semana))?)?)?",
     )
 
@@ -86,7 +86,7 @@ open class MainActivity : ComponentActivity() {
         graph.offScreen()
         // What was chosen here, and the work going on, show outside from now on.
         graph.tell {
-            Working.follow(applicationContext, server.origin, state.value)
+            Working.follow(applicationContext, server.key, state.value)
             graph.scope.launch { redraw(applicationContext) }
         }
         letGo?.invoke()
