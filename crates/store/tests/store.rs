@@ -743,7 +743,7 @@ async fn a_yes_after_a_restart_lets_only_that_pass_and_once() -> Result<()> {
     assert_eq!(again.asked.approval.answer, Some(Answer::Once));
     let turn = fixture.started().await?;
     assert_eq!(turn.answered.len(), 1);
-    assert!(turn.answered[0].allowed);
+    assert_eq!(turn.answered[0].answer, Answer::Once);
     assert!(!fixture.allowed("make install").await?);
     assert!(fixture.allowed("make").await?);
     assert!(!fixture.allowed("make").await?);
