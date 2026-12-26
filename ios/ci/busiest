@@ -6,5 +6,7 @@ while :; do
   date +%T >> "$1"
   # The first of the two samples of `top` has no share of a processor yet.
   top -l 2 -s 3 -o cpu -n 12 -stats pid,cpu,command | awk '/^Processes:/ { sample++ } sample == 2' >> "$1"
+  # The path tells a process of the simulator from one of the machine, which the name does not.
+  ps -Ao pid=,%cpu=,comm= -r | head -12 >> "$1"
   sleep 60
 done

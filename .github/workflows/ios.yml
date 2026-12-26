@@ -169,6 +169,17 @@ jobs:
           for of in com.apple.keyboard.preferences com.apple.Preferences; do
             xcrun simctl spawn "$DEVICE" defaults write "$of" DidShowContinuousPathIntroduction -bool true
           done
+          # What has nothing to do with the app and took the processors of this machine, as busiest.txt showed:
+          # the log told to whoever listens, push, the analysis of pictures and what the system learns of its owner.
+          # What the log keeps, which `log show` reads, is written by another.
+          unrelated='diagnosticd|apsd|mediaanalysisd|intelligenceplatformd|amsengagementd'
+          for service in ${unrelated//|/ }; do
+            xcrun simctl spawn "$DEVICE" launchctl disable "system/com.apple.$service" || true
+            xcrun simctl spawn "$DEVICE" launchctl bootout "system/com.apple.$service" || true
+          done
+          sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist || true
+          echo "Of those, still there:"
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -E "$unrelated" || true
       # A simulator that says it has started goes on with work of its own for minutes, and the first start of an app
       # then takes longer than the runner of the tests waits. The app is opened once and taken away again, and the
       # tests begin when a quarter of the processors stands idle for a while. The load of this machine, which
