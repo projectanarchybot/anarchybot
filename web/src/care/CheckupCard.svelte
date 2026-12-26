@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import PlaceRow from '../anywhere/PlaceRow.svelte'
-  import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { CheckKind, Checkup } from '../lib/protocol'
+  import type { CheckKind } from '../lib/protocol'
   import { settingsHref, type SettingsGroup } from '../lib/route'
   import SettingsCard from '../settings/SettingsCard.svelte'
+  import { useLooked } from './looked.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -18,20 +18,20 @@
   /** What only the person can put right, and the screen where. */
   const PUT_RIGHT_AT: Partial<Record<CheckKind, SettingsGroup>> = { claude: 'modelos', codex: 'modelos', signIn: 'modelos', apps: 'conectores' }
 
-  const app = useApp()
+  const looked = useLooked()
   const asking = new Asking()
-  let found = $state.raw<Checkup>()
+  const found = $derived(looked.checkup)
   /** What the person is about to agree to. */
   let shown = $state<CheckKind>()
 
-  const check = () => asking.run(async () => (found = await app.ask({ type: 'checkup' })))
+  const check = () => asking.run(() => looked.check())
   onMount(() => void check())
 
   function repair(kind: CheckKind) {
     shown = undefined
     const where = PUT_RIGHT_AT[kind]
     if (where) location.hash = settingsHref(where)
-    else void asking.run(async () => (found = await app.ask({ type: 'repair', check: kind })))
+    else void asking.run(() => looked.tell({ type: 'repair', check: kind }))
   }
 </script>
 
@@ -61,7 +61,7 @@
       {/each}
     </ul>
     <p class="text-13 text-muted">{t.care.checkup.note}</p>
-    {#if found.server}<ServerFacts server={found.server} onchange={(next) => (found = next)} oncheck={check} />{/if}
+    {#if found.server}<ServerFacts server={found.server} onchange={(next) => (looked.checkup = next)} oncheck={check} />{/if}
   {/if}
 </SettingsCard>
 

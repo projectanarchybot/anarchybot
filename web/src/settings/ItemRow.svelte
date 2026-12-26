@@ -12,20 +12,22 @@
     link?: { label: string; act: () => void }
     /** A title that is one of the words of the program, which is never cut. */
     wholeTitle?: boolean
+    /** A stronger name, as of what is looked after. */
+    strong?: boolean
     /** Opens the item, to change it. */
     onopen?: () => void
     /** A drawing of what it is, before the words. */
     start?: Snippet
-    end: Snippet
+    end?: Snippet
     /** Across the whole width, under all of it. */
     below?: Snippet
   }
-  let { title, detail, wrong = false, wrap = false, wholeTitle = false, link, onopen, start, end, below }: Props = $props()
+  let { title, detail, wrong = false, wrap = false, wholeTitle = false, strong = false, link, onopen, start, end, below }: Props = $props()
 </script>
 
 {#snippet words()}
   <!-- Beside a drawing there is less room, and the name is read whole. -->
-  <span class={['block leading-5 font-medium', !start && !wholeTitle && 'truncate']}>{title}</span>
+  <span class={['block leading-5', strong ? 'font-semibold' : 'font-medium', !start && !wholeTitle && 'truncate']}>{title}</span>
   <span class={['block', wrap ? 'text-13 leading-[18px] [overflow-wrap:anywhere]' : 'truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
 {/snippet}
 
@@ -39,6 +41,6 @@
       {#if link}<button type="button" class="block min-h-6 rounded-md text-13 leading-6 font-medium text-blue-ink" onclick={link.act}>{link.label}</button>{/if}
     </div>
   {/if}
-  {@render end()}
+  {@render end?.()}
   {#if below}<div class="w-full">{@render below()}</div>{/if}
 </li>

@@ -474,6 +474,8 @@ export type Workspace = {
   serverNamed?: true
   /** Every bot is paused: what is sent waits until they are back. */
   botsPaused?: true
+  /** For owners: the server is being removed. */
+  removal?: Removal
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -2008,7 +2010,7 @@ export type Link =
   | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'unknown'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'notCopied' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -2421,6 +2423,7 @@ export type Sensitive =
   | 'setAwake'
   | 'export'
   | 'setAccountSure'
+  | 'removeServer'
 
 export type PlacesQuestion =
   | { type: 'places' }
@@ -2591,6 +2594,13 @@ export type Mark = { at: number } & (
   | { what: 'diskShort' }
 )
 
+/**
+ * How a removal of the server goes. `at`: when the erasing starts, absent while the copy is made.
+ * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too;
+ * `command` takes it away where the server may not.
+ */
+export type Removal = { at?: number; download?: true; erasing?: true; programGoes?: true; command?: string }
+
 /** What each question about keeping the server well is answered with, all under `care`. */
 type CareAnswers = {
   space: Space
@@ -2600,6 +2610,8 @@ type CareAnswers = {
   /** Starts to look at everything, unless that is going on. */
   fix: Fixing
   fixing: Fixing
+  removeServer: { removal?: Removal }
+  giveUpRemoval: { removal?: Removal }
   moments: Moments
   goBack: Moments
   ahead: Ahead
@@ -2636,6 +2648,12 @@ export type CareQuestion =
   | { type: 'happened' }
   | { type: 'fix' }
   | { type: 'fixing' }
+  /**
+   * Answered once the copy is out. `code`: as `setAwake` takes it, or a confirmation of the site.
+   * Nothing is erased for five minutes, in which `giveUpRemoval` stops it.
+   */
+  | { type: 'removeServer'; name: string; copy: boolean; code?: string }
+  | { type: 'giveUpRemoval' }
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }

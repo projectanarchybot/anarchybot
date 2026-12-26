@@ -12,8 +12,10 @@
     children: Snippet
     /** The address asks for this card. */
     wanted?: boolean
+    /** In place of the name of the group: what the card is about has a name of its own. */
+    title?: string
   }
-  let { group, action, children, wanted = false }: Props = $props()
+  let { group, action, children, wanted = false, title }: Props = $props()
 
   const id = $props.id()
   // The cards that share a screen of a phone keep their names there.
@@ -31,7 +33,7 @@
 <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby={id} tabindex="-1" {@attach show}>
   <div class={['flex items-center gap-3', alone && 'justify-end']}>
     {#if !narrow.current}<IconTile {...look} />{/if}
-    <h2 class={['min-w-0 flex-1 text-16 font-semibold', alone && 'sr-only']} {id}>{t.settingsPage.groups[group]}</h2>
+    <h2 class={['min-w-0 flex-1 text-16 font-semibold', alone && 'sr-only']} {id}>{title ?? t.settingsPage.groups[group]}</h2>
     {@render action?.()}
   </div>
   {@render children()}

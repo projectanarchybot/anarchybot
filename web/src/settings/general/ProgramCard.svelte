@@ -15,7 +15,7 @@
   import ItemRow from '../ItemRow.svelte'
   import SettingsCard from '../SettingsCard.svelte'
   import ChangesDialog from './ChangesDialog.svelte'
-  import type { GeneralSettings } from './general.svelte'
+  import { newer, type GeneralSettings } from './general.svelte'
   import RestartDialog from './RestartDialog.svelte'
   import Rule from './Rule.svelte'
   import SwitchRow from './SwitchRow.svelte'
@@ -45,8 +45,7 @@
   const updating = $derived(program?.busy === 'updating')
   const restarting = $derived(program?.busy === 'restarting')
   const wentBack = $derived(program?.wentBack)
-  /** A newer one, apart from the one that was just gone back from, which is no news. */
-  const news = $derived(program?.latest === wentBack?.version ? undefined : program?.latest)
+  const news = $derived(program && newer(program))
   const detail = $derived.by(() => {
     if (!program) return { text: '', wrong: false }
     const said = (text: string, wrong = false) => ({ text, wrong })

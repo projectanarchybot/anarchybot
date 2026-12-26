@@ -578,6 +578,13 @@ export class DemoServer implements Connection {
       case 'setServerName':
         this.#name(question.name)
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      // Nothing is removed here: the screen of it stays until it is given up.
+      case 'removeServer':
+        this.#setWorkspace({ removal: question.copy ? { download: true, programGoes: true } : { at: Date.now() + 5 * 60_000, programGoes: true } })
+        return { removal: this.#workspace.removal }
+      case 'giveUpRemoval':
+        this.#setWorkspace({ removal: undefined })
+        return {}
       case 'setBotsPaused':
         this.#setWorkspace({ botsPaused: question.paused || undefined })
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')

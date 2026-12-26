@@ -5,22 +5,24 @@
   import { oneDecimal } from '../lib/format'
   import { fileSize } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import { LARGEST_FILE, type Space } from '../lib/protocol'
+  import { LARGEST_FILE } from '../lib/protocol'
   import SettingsCard from '../settings/SettingsCard.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Meter from '../ui/Meter.svelte'
   import Select from '../ui/Select.svelte'
   import Spinner from '../ui/Spinner.svelte'
+  import { useLooked } from './looked.svelte'
 
   const app = useApp()
+  const looked = useLooked()
   const asking = new Asking()
-  let space = $state.raw<Space>()
+  const space = $derived(looked.space)
 
   /** What the owner may let one file weigh. */
   const CHOICES = [100e6, 500e6, 2e9, 10e9, 50e9]
 
-  onMount(() => void asking.run(async () => (space = await app.ask({ type: 'space' }))))
+  onMount(() => void asking.run(() => looked.measure()))
 
   const parts = $derived(
     space && [
@@ -77,7 +79,7 @@
       <Button
         class="h-11 w-full px-4"
         aria-busy={asking.busy}
-        onclick={() => void asking.run(async () => (space = await app.ask({ type: 'cleanSpace' })))}
+        onclick={() => void asking.run(() => looked.free({ type: 'cleanSpace' }))}
       >
         {t.care.space.clean(fileSize(space.cleanable))}
       </Button>

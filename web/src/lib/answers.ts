@@ -89,6 +89,8 @@ export const ANSWERED_IN = {
   happened: 'care',
   fix: 'care',
   fixing: 'care',
+  removeServer: 'care',
+  giveUpRemoval: 'care',
   moments: 'care',
   goBack: 'care',
   ahead: 'care',

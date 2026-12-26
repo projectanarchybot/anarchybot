@@ -13,6 +13,8 @@
   import AppsCard from '../care/AppsCard.svelte'
   import CheckupCard from '../care/CheckupCard.svelte'
   import LinkCard from '../care/LinkCard.svelte'
+  import { Looked, provideLooked } from '../care/looked.svelte'
+  import ServerCard from '../care/ServerCard.svelte'
   import SpaceCard from '../care/SpaceCard.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -68,6 +70,7 @@
   const computer = $derived(computerSaid(app.workspace))
   const loading = new Asking()
   const general = new GeneralSettings()
+  provideLooked(new Looked())
   // What changed in another tab since the last visit is seen too.
   void loading.run(() => app.change({ type: 'settings' }))
 
@@ -155,6 +158,7 @@
 {/snippet}
 
 {#snippet program()}
+  {#if app.owns}<ServerCard {general} />{/if}
   {#if app.manages}<ServerNameCard />{/if}
   {#if general.now?.program || general.now?.map}
     <ProgramCard {general} program={general.now.program} map={general.now.map} />
