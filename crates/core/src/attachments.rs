@@ -19,7 +19,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
 };
 
-use crate::{Core, CoreError, Event, Inner, now, prompt::marked};
+use crate::{Core, CoreError, Event, Inner, now, prompt::marked, sized::SIZED};
 
 /// What one file may weigh.
 pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
@@ -183,6 +183,11 @@ impl Files {
         self.of(conversation_id).join(attachment.file_name())
     }
 
+    /// Where the smaller copies of a photo are.
+    pub(crate) fn sized(&self, id: &str) -> PathBuf {
+        self.folder.join(SIZED).join(id)
+    }
+
     /// Where the files a bot looks at out of an archive of the conversation are put.
     pub(crate) fn unpacked(&self, conversation_id: &ConversationId, id: &AttachmentId) -> PathBuf {
         self.of(conversation_id).join(format!("{id}.unpacked"))
@@ -230,9 +235,11 @@ impl Files {
             remove_if_there(&preview).await?;
         }
         let unpacked = self.unpacked(conversation_id, &attachment.id);
-        match tokio::fs::remove_dir_all(unpacked).await {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
+        for folder in [unpacked, self.sized(attachment.id.as_str())] {
+            match tokio::fs::remove_dir_all(folder).await {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
         }
         remove_if_there(&self.path(conversation_id, attachment)).await
     }
@@ -330,6 +337,11 @@ impl Files {
             if !name.is_some_and(|name| sending.contains(name)) {
                 fs::remove_file(&file)?;
             }
+        }
+        // A copy made smaller is made again when asked: none of a file that went is left.
+        match fs::remove_dir_all(self.folder.join(SIZED)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
         }
         for conversation in fs::read_dir(&self.folder)? {
             let conversation = conversation?.path();
@@ -546,7 +558,16 @@ impl Core {
         read: bool,
     ) -> Result<(Attachment, PathBuf), CoreError> {
         let (conversation_id, mut attachment) = self.inner.store.attachment(id).await?;
-        self.reach(person, &conversation_id).await?;
+        if let Err(hidden) = self.reach(person, &conversation_id).await {
+            // A file may be shared from a conversation the person does not reach.
+            let shared = match attachment.id.as_str().parse() {
+                Ok(file) => self.inner.store.lent_file(person.clone(), file).await?,
+                Err(_) => false,
+            };
+            if !shared {
+                return Err(hidden);
+            }
+        }
         let files = &self.inner.files;
         let preview = files
             .preview(&conversation_id, &attachment)

@@ -1,6 +1,6 @@
 //! The one way bytes come in and go out over HTTP. The rest goes through the socket.
 
-use std::{fmt::Write as _, io, sync::Arc};
+use std::{fmt::Write as _, io, path::PathBuf, sync::Arc};
 
 use anarchy_core::{CoreError, LARGEST_FILE, Sending, Upload, Who};
 use anarchy_store::{
@@ -25,7 +25,7 @@ use crate::{App, space};
 /// How much of a file is read at a time.
 const PIECE: usize = 64 * 1024;
 /// What a file from the person may do when a browser opens it: nothing.
-const NOTHING_RUNS: &str = "default-src 'none'; sandbox";
+pub(crate) const NOTHING_RUNS: &str = "default-src 'none'; sandbox";
 
 #[derive(Deserialize)]
 pub(crate) struct Sent {
@@ -264,30 +264,83 @@ async fn receive(
 pub(crate) struct Asked {
     /// What the screen reads of a made file, not its bytes.
     read: Option<u8>,
+    /// The longest side of the screen a photo is shown on.
+    side: Option<u32>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Screen {
+    side: Option<u32>,
+}
+
+/// A file opened to be given, and whether it is a smaller copy of a photo, which a browser keeps.
+struct Given {
+    file: File,
+    bytes: i64,
+    smaller: bool,
+}
+
+/// Opens what is to be given of the file at `path`: a photo asked for a screen of `side` as its
+/// smaller copy, when there is one.
+async fn given(
+    app: &App,
+    (id, extension): (&str, &str),
+    side: Option<u32>,
+    (path, bytes): (PathBuf, i64),
+) -> Result<Given, CoreError> {
+    if let Some(side) = side
+        && let Some(copy) = app.core.sized_photo(id, &path, extension, side).await
+    {
+        let file = File::open(copy).await?;
+        let bytes = i64::try_from(file.metadata().await?.len()).map_err(|_| CoreError::TooBig)?;
+        return Ok(Given {
+            file,
+            bytes,
+            smaller: true,
+        });
+    }
+    let file = File::open(path).await?;
+    Ok(Given {
+        file,
+        bytes,
+        smaller: false,
+    })
+}
+
+/// Gives it, and lets the browser keep a smaller copy for a while: going back to a photo is then
+/// at once.
+async fn handed(
+    named: (&str, &str),
+    kind: AttachmentKind,
+    given: Given,
+    range: Option<&HeaderValue>,
+) -> Response {
+    let mut response = serve(named, (kind, given.bytes), given.file, range).await;
+    if given.smaller {
+        let kept = HeaderValue::from_static("private, max-age=3600");
+        response.headers_mut().insert(header::CACHE_CONTROL, kept);
+    }
+    response
 }
 
 pub(crate) async fn download(
     State(app): State<Arc<App>>,
     Extension(who): Extension<Who>,
     Path(id): Path<AttachmentId>,
-    Query(Asked { read }): Query<Asked>,
+    Query(Asked { read, side }): Query<Asked>,
     headers: HeaderMap,
 ) -> Response {
     let opened = async {
         let read = read.is_some();
         let (attachment, path) = app.core.attachment(&who.person, id, read).await?;
-        let file = File::open(path).await?;
-        Ok::<_, CoreError>((attachment, file))
+        let kept = (attachment.id.as_str(), attachment.extension.as_str());
+        let given = given(&app, kept, side, (path, attachment.bytes)).await?;
+        Ok::<_, CoreError>((attachment, given))
     };
     match opened.await {
-        Ok((attachment, file)) => {
-            serve(
-                (&attachment.name, &attachment.extension),
-                (attachment.kind, attachment.bytes),
-                file,
-                headers.get(header::RANGE),
-            )
-            .await
+        Ok((attachment, given)) => {
+            let named = (attachment.name.as_str(), attachment.extension.as_str());
+            handed(named, attachment.kind, given, headers.get(header::RANGE)).await
         }
         Err(error) => refuse(&error),
     }
@@ -317,22 +370,19 @@ pub(crate) async fn document(
     State(app): State<Arc<App>>,
     Extension(who): Extension<Who>,
     Path(id): Path<ItemId>,
+    Query(Screen { side }): Query<Screen>,
     headers: HeaderMap,
 ) -> Response {
     let opened = async {
-        let (document, path) = app.core.document(who.sight(), id).await?;
-        let file = File::open(path).await?;
-        Ok::<_, CoreError>((document, file))
+        let (document, path) = app.core.document(&who.person, who.sight(), id).await?;
+        let kept = (document.item_id.as_str(), document.extension.as_str());
+        let given = given(&app, kept, side, (path, document.bytes)).await?;
+        Ok::<_, CoreError>((document, given))
     };
     match opened.await {
-        Ok((document, file)) => {
-            serve(
-                (&document.name, &document.extension),
-                (document.kind, document.bytes),
-                file,
-                headers.get(header::RANGE),
-            )
-            .await
+        Ok((document, given)) => {
+            let named = (document.name.as_str(), document.extension.as_str());
+            handed(named, document.kind, given, headers.get(header::RANGE)).await
         }
         Err(error) => refuse(&error),
     }

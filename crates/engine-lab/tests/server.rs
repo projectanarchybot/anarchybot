@@ -88,6 +88,8 @@ mod reports;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/shared_files.rs"]
+mod shared_files;
 #[path = "server/sites.rs"]
 mod sites;
 #[path = "server/skills.rs"]

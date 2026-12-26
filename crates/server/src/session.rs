@@ -2366,7 +2366,8 @@ impl Session {
         let (app, who) = (Arc::clone(&self.app), self.who.clone());
         let sender = self.tab.sender();
         self.app.spawn(async move {
-            let done = shelf::run(&app.core, &who, command).await;
+            let outside = app.access.web_address();
+            let done = shelf::run(&app.core, &who, command, outside).await;
             sender.send(reply(request, done.map(Option::<Payload>::from)));
         });
     }

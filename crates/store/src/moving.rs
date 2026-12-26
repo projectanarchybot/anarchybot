@@ -104,6 +104,8 @@ const LEFT_HERE: &str = "
     DELETE FROM calendar_feeds;
     UPDATE flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL;
     DELETE FROM flow_form_arrivals;
+    -- A link answers at this server's address, and is made again where it goes.
+    DELETE FROM shelf_links;
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     -- Nobody pays without asking on a server they did not choose it on.
@@ -334,7 +336,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 52] = [
+    const LEFT: [&str; 55] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -379,6 +381,9 @@ mod tests {
         "settings.figures_key",
         "settings.vapid_key",
         "settings.vapid_nonce",
+        "shelf_links.token_hash",
+        "shelf_links.token_nonce",
+        "shelf_links.token_sealed",
         "site_passwords.code_nonce",
         "site_passwords.code_value",
         "site_passwords.nonce",

@@ -13,7 +13,8 @@ import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
 import { tryOwnTool } from './ownTool'
 import { faultless, problemsOf } from './problems'
-import { publicCopy } from './publicCopy'
+import { filesCopy, publicCopy } from './publicCopy'
+import { servePictures } from './pictures'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { sharedScreen } from './sharedScreen'
@@ -1256,6 +1257,50 @@ const screens: Screen[] = [
       },
     },
   ]),
+  // What the files have beside the list, at the width of a computer and of a phone.
+  ...[
+    {
+      name: 'arquivos-recentes',
+      path: '/?scene=things#/arquivos',
+      setup: atDrawingHour,
+      prepare: (page: Page) => page.getByRole('radio', { name: 'Recentes' }).check(),
+    },
+    {
+      name: 'arquivos-quem-ve',
+      path: '/?scene=things#/arquivos',
+      setup: atDrawingHour,
+      prepare: async (page: Page) => {
+        await press(page, 'Opções de Viagem')
+        await press(page, 'Quem vê e quem edita')
+        await expect(page.getByRole('dialog')).toContainText('Dono')
+      },
+    },
+    {
+      name: 'arquivos-link',
+      path: '/?scene=things#/arquivos',
+      setup: atDrawingHour,
+      prepare: async (page: Page) => {
+        await press(page, 'Opções de Passagens')
+        await press(page, 'Mandar por um link')
+        await expect(page.getByRole('dialog')).toContainText('Aberto 2 vezes')
+      },
+    },
+    {
+      name: 'arquivos-foto',
+      path: '/?scene=things#/arquivos/convite',
+      setup: async (page: Page) => {
+        await servePictures(page)
+        await atDrawingHour(page)
+      },
+      prepare: opening('Ver Convite do jantar em tela cheia'),
+    },
+    {
+      name: 'arquivos-link-aberto',
+      path: '/p/demo',
+      setup: (page: Page) => publicCopy(page, undefined, filesCopy),
+      prepare: appears('heading', 'Viagem'),
+    },
+  ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
   ...[
