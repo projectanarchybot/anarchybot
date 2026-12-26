@@ -333,7 +333,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         $owner = (New-Object Security.Principal.NTAccount((Get-Acl $state).Owner)).Translate(
             [Security.Principal.SecurityIdentifier]).Value
         if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-            $owner -notin 'S-1-5-18', 'S-1-5-32-544') {
+            $owner -notin 'S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
             throw (T "$state was made by someone else: remove it and run this again" `
                     "$state foi criada por outra pessoa: apague e rode de novo")
         }
@@ -394,6 +394,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         # Only the system, who takes care of the machine and the service: nothing is inherited,
         # and nothing that was there before stays.
+        icacls.exe $state /setowner '*S-1-5-32-544' /Q | Out-Null
         icacls.exe $state /reset /Q | Out-Null
         icacls.exe $state /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "NT SERVICE\$($name):(OI)(CI)M" /Q |
             Out-Null
@@ -491,8 +492,9 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     function RemoveComputer {
         $null = RunToTheEnd (Join-Path $mine "$name.exe") @('stop')
         SetAside $mine
-        $code = RunToTheEnd (Join-Path $mine 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES')
-        if ($code -ne 0) { throw (T 'it was not removed' 'n&atilde;o foi removido') }
+        # The remover goes on in a copy of itself, which only `-Wait` waits for.
+        $removed = Start-Process (Join-Path $mine 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -PassThru -Wait
+        if ($removed.ExitCode -ne 0) { throw (T 'it was not removed' 'n&atilde;o foi removido') }
         $path = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -ne $mine }
         [Environment]::SetEnvironmentVariable('Path', $path -join ';', 'User')
         if ($options['delete-data']) { Remove-Item (Join-Path $env:LOCALAPPDATA $name) -Recurse -Force }
