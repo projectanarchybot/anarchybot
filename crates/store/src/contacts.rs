@@ -1,7 +1,7 @@
 //! The notices each person turned off, in whole or in part, and the folders each one keeps their bots
 //! in.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -134,18 +134,10 @@ impl Store {
         conversation_id: Option<ConversationId>,
         now: i64,
     ) -> Result<bool, StoreError> {
-        self.read(move |connection| {
-            let sql = format!(
-                "SELECT EXISTS (SELECT 1 FROM mutes m
-                WHERE m.person = ?1 AND (m.until IS NULL OR m.until > ?4) AND m.routines AND (
-                    m.id = ?5 AND m.kind = 'routine' OR {OF_THE_TALK}))"
-            );
-            let values = params![person, agent_id, conversation_id, now, routine_id];
-            Ok(connection
-                .prepare_cached(&sql)?
-                .query_row(values, |row| row.get(0))?)
-        })
-        .await
+        let condition =
+            format!("m.routines AND (m.id = ?5 AND m.kind = 'routine' OR {OF_THE_TALK})");
+        let of = (person, agent_id, conversation_id);
+        self.mute_holds(condition, of, now, routine_id).await
     }
 
     /// What a person chose to be told of a bot, which a bot muted for a while is nothing of.
@@ -219,13 +211,26 @@ impl Store {
         answered: bool,
         now: i64,
     ) -> Result<bool, StoreError> {
+        let condition = format!("(?5 OR NOT m.waiting) AND NOT m.routines AND ({OF_THE_TALK})");
+        let of = (person, agent_id, conversation_id);
+        self.mute_holds(condition, of, now, answered).await
+    }
+
+    /// Whether a mute of the person that still holds at `now` meets `condition`, which reads who
+    /// it is of as `?2` and `?3` and one value of its own as `?5`.
+    async fn mute_holds(
+        &self,
+        condition: String,
+        (person, agent_id, conversation_id): (PersonId, Option<AgentId>, Option<ConversationId>),
+        now: i64,
+        own: impl ToSql + Send + 'static,
+    ) -> Result<bool, StoreError> {
         self.read(move |connection| {
             let sql = format!(
                 "SELECT EXISTS (SELECT 1 FROM mutes m
-                WHERE m.person = ?1 AND (m.until IS NULL OR m.until > ?4) AND (?5 OR NOT m.waiting)
-                    AND NOT m.routines AND ({OF_THE_TALK}))"
+                WHERE m.person = ?1 AND (m.until IS NULL OR m.until > ?4) AND {condition})"
             );
-            let values = params![person, agent_id, conversation_id, now, answered];
+            let values = params![person, agent_id, conversation_id, now, own];
             Ok(connection
                 .prepare_cached(&sql)?
                 .query_row(values, |row| row.get(0))?)
