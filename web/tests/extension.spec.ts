@@ -35,7 +35,8 @@ test('with a service of accounts, enters by the server in the tab, and nothing i
 
 test('on another site, the extension asks nothing of the page and opens the site of the account', async ({ page }) => {
   await page.route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
-  const server = await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', code: '482913' })
+  // The tab is of a site that is not under the domain of the accounts.
+  const server = await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', url: 'https://cinema.exemplo.org/horarios', code: '482913' })
   await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
   await expect(page.getByText('Abra o seu servidor numa aba')).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-opened', 'https://exemplo.com/')
