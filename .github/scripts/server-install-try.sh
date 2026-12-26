@@ -16,8 +16,9 @@ on_failure() {
 }
 trap on_failure ERR
 
-# A terminal is asked at, through `script`; python stands for what else listens on a machine.
-machine 4g 'python3 curl ca-certificates bsdutils procps'
+# A terminal is asked at, through `script`; python stands for what else listens on a machine, and
+# D-Bus, which a server has, for what listens to root there.
+machine 4g 'python3 curl ca-certificates bsdutils procps dbus'
 # The kernel under the machine is the runner's, of Ubuntu: it is let do what one of Debian does,
 # which the sandbox of a browser asks.
 [[ -z $tools ]] || sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -122,8 +123,11 @@ served /opt/anarchy-bot/agent/run cat /proc/self/status | grep 'Cap\(Prm\|Eff\|A
 [[ $(grep -c 0000000000000000 "$work/said") == 3 ]]
 grep -q 'NoNewPrivs:.*1' "$work/said"
 check 'what the server starts has no powers'
+inside test -S /run/dbus/system_bus_socket
 refused 'No such file' inside nsenter --target "$pid" --mount -- ls /run/systemd/private
 refused 'No such file' inside nsenter --target "$pid" --mount -- ls /run/dbus
+# Nothing else of it either: only what resolves names is under `systemd`.
+[[ $(inside nsenter --target "$pid" --mount -- ls /run) == systemd ]]
 check 'the server sees nothing that listens to root'
 
 # The address where hosting companies answer about a machine, and one of a network near, made

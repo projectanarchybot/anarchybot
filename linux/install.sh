@@ -497,7 +497,10 @@ WantedBy=multi-user.target"
     cpus=$(nproc)
     [ "$cpus" -lt 2 ] || cpus=2
     # The server changes user to run the bots, which takes powers that could be those of root: it
-    # sees none of what listens to root, no disk, and writes only in its own folder.
+    # sees none of what listens to root, no disk, and writes only in its own folder. An empty
+    # folder is put over /run, not a TemporaryFileSystem: the systemd of Ubuntu 22.04 drops that
+    # one beside the Protect lines, and leaves all of /run in sight.
+    install -d -m 755 "$home/empty"
     unit anarchy-bot.service "[Unit]
 Description=anarchy-bot
 Wants=network-online.target
@@ -525,8 +528,7 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
-TemporaryFileSystem=/run:ro
-BindReadOnlyPaths=-/run/systemd/resolve -/run/resolvconf -/run/NetworkManager
+BindReadOnlyPaths=$home/empty:/run:norbind -/run/systemd/resolve -/run/resolvconf -/run/NetworkManager
 MemoryMax=80%
 CPUQuota=$((cpus * 100))%
 TasksMax=1024
