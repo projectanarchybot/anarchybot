@@ -147,6 +147,11 @@ androidComponents {
             }
         variant.sources.res?.addGeneratedSourceDirectory(declared, DeclareWidgets::resources)
         variant.sources.manifests.addGeneratedManifestFile(declared, DeclareWidgets::manifest)
+        // The two builds that are measured have a way in for the measure (src/measured).
+        if (variant.buildType == "benchmarkRelease" || variant.buildType == "nonMinifiedRelease") {
+            variant.sources.manifests.addStaticManifestFile("src/measured/AndroidManifest.xml")
+            variant.sources.kotlin?.addStaticSourceDirectory("src/measured/kotlin")
+        }
     }
 }
 
@@ -157,7 +162,6 @@ dependencies {
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
-    implementation(libs.zxing)
     implementation(libs.unifiedpush)
     implementation(libs.profileinstaller)
     implementation(libs.media3.session)

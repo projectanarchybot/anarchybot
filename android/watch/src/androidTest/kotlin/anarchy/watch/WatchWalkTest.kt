@@ -7,12 +7,10 @@ import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Ringing
 import anarchy.shared.contract.Wire
-import anarchy.shared.link.Address
 import anarchy.shared.link.Entry
 import anarchy.shared.link.Paired
 import anarchy.shared.link.Rung
 import anarchy.shared.link.Told
-import anarchy.shared.link.addressOf
 import anarchy.shared.state.newId
 import anarchy.testing.OtherDevice
 import anarchy.testing.RINGS_MS
@@ -40,7 +38,6 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
@@ -167,13 +164,8 @@ class WatchWalkTest : Walk() {
         press(hasText(words.app_watch_enterByPhone))
         // No phone is paired with this emulator.
         await(hasText(words.app_watch_noPhone))
-        press(hasText(words.app_watch_enterByCode))
-        await(hasText(words.app_address))
-        compose.onNode(hasText(words.enter_button)).assertIsNotEnabled()
-        seen("entrar-codigo")
-        // The keyboard is the one of the system, which a walk cannot write in.
-        val address = addressOf("http://127.0.0.1:$port") as Address.Good
-        val entry = graph.door().enter(address, argument("code")) as Entry.In
+        // The phone carries what lets in; with none here, the watch comes in by the code of the server.
+        val entry = graph.door().enter("http://127.0.0.1:$port", argument("code")) as Entry.In
         instrumentation.runOnMainSync { graph.enter(entry.server) }
         await(hasText(words.app_noBots))
         seen("inicio-sem-bots")

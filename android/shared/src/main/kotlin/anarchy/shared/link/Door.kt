@@ -16,8 +16,6 @@ import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLPeerUnverifiedException
 
 sealed interface Entry {
     class In(
@@ -31,11 +29,6 @@ sealed interface Entry {
     ) : Entry
 
     data object Unreachable : Entry
-
-    /** The certificate is not one the system knows. */
-    class Unknown(
-        val print: String,
-    ) : Entry
 }
 
 /** How who came with a ticket of the account stands at the door of a home (docs/line.md). */
@@ -116,12 +109,9 @@ class Door(
 
     /** With the six digits the program shows. */
     fun enter(
-        address: Address.Good,
+        origin: String,
         code: String,
-    ): Entry = knock(address, request(address.origin, "/session").post(codeBody(code)))
-
-    /** With the link of "Entrar em outro aparelho", which its drawing carries. */
-    fun follow(address: Address.Good): Entry = knock(address, request(address.origin, address.path))
+    ): Entry = knock(origin, request(origin, "/session").post(codeBody(code)))
 
     /** Brings the ticket of the account to the home, which says at once how its bearer stands. */
     fun arrive(
@@ -154,7 +144,7 @@ class Door(
                 Entry.Unreachable
             } else {
                 knock(
-                    Address.Good(server.origin, ""),
+                    server.origin,
                     request(server.origin, "/session").header("Cookie", held).post(codeBody(code)),
                 )
             }
@@ -200,31 +190,22 @@ class Door(
     private fun codeBody(code: String) = """{"code":"${code.filter(Char::isDigit)}"}""".toRequestBody(JSON)
 
     private fun knock(
-        address: Address.Good,
+        origin: String,
         request: Request.Builder,
     ): Entry =
         try {
             client.newCall(request.build()).execute().use { reply ->
                 val cookie = cookieOf(reply)
                 when {
-                    cookie != null -> Entry.In(Server(address.origin, cookie, print))
+                    cookie != null -> Entry.In(Server(origin, cookie, print))
                     reply.code == CODE_REJECTED -> Entry.Wrong
                     reply.code == TOO_MANY -> Entry.Locked(reply.header("Retry-After")?.toLongOrNull() ?: 60)
                     else -> Entry.Unreachable
                 }
             }
-        } catch (error: IOException) {
-            unknown(address, error)
+        } catch (_: IOException) {
+            Entry.Unreachable
         }
-
-    private fun unknown(
-        address: Address.Good,
-        error: IOException,
-    ): Entry {
-        val refused = error is SSLHandshakeException || error is SSLPeerUnverifiedException
-        val shown = if (refused && print == null) certificatePrint(address) else null
-        return shown?.let(Entry::Unknown) ?: Entry.Unreachable
-    }
 
     private fun cookies(reply: Response) =
         reply.headers("Set-Cookie").map { it.substringBefore(';') }.filter { it.removePrefix("__Host-").startsWith("anarchy") }

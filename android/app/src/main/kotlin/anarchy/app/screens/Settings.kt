@@ -80,7 +80,6 @@ fun SettingsScreen(
                     graph.keeper.signed()?.let { Say(it.email, size = LetterSizes.s13, color = colors.muted) }
                 } else {
                     Say(session.server.origin)
-                    session.server.print?.let { Say(it, size = LetterSizes.s12, color = colors.muted) }
                 }
             }
             VersionCard(activity, state)

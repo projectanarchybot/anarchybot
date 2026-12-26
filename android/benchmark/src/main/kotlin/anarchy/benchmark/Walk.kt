@@ -19,11 +19,9 @@ fun UiDevice.find(id: String) = requireNotNull(wait(Until.findObject(By.res(id))
 
 /** Comes in and makes a bot, once: what is done stays for the next measure. */
 fun UiDevice.comeIn() {
-    if (wait(Until.findObject(By.res("address")), LOOK_MS) == null) return
-    find("address").text = "http://127.0.0.1:${argument("port")}"
-    find("code").text = argument("code")
-    waitForIdle()
-    find("enter").click()
+    if (wait(Until.hasObject(By.res(Pattern.compile("newBot|ask|messages"))), LOOK_MS)) return
+    val where = "--es origin http://127.0.0.1:${argument("port")} --es code ${argument("code")}"
+    executeShellCommand("am start -n $APP/anarchy.app.ComeByCode $where")
     // With a bot already there, home has the box to write in and nothing to make.
     wait(Until.hasObject(By.res(Pattern.compile("newBot|ask"))), SHOWN_MS)
     if (findObject(By.res("ask")) != null) return

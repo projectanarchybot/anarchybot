@@ -269,7 +269,6 @@ const pt = {
     askCarer: 'Peça a quem cuida do servidor, ou atualize pelo celular.',
     label: { day: 'Hoje', next: 'Próximo compromisso', waiting: 'Pedidos', talk: 'Falar com o bot' },
     enterByPhone: 'Entrar pelo celular',
-    enterByCode: 'Digitar o código',
     unlockPhone: 'Destrave o celular, entre no anarchy nele e tente de novo.',
     noPhone: 'Não achei o celular.',
     createOnPhone: 'Criar no celular',

@@ -270,7 +270,6 @@ const en: AppWords = {
     askCarer: 'Ask whoever takes care of the server, or update it on the phone.',
     label: { day: 'Today', next: 'Next appointment', waiting: 'Requests', talk: 'Talk to the bot' },
     enterByPhone: 'Come in by the phone',
-    enterByCode: 'Type the code',
     unlockPhone: 'Unlock the phone, come into anarchy on it and try again.',
     noPhone: 'I did not find the phone.',
     createOnPhone: 'Make one on the phone',

@@ -581,7 +581,7 @@ class PagesTest : Walking("pages") {
         press(tag("leave"))
         node(tag("leaveNow")).performScrollTo()
         press(tag("leaveNow"))
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
     }
 
     /** A member who was invited: who takes care of the server has no such card. */
@@ -596,6 +596,6 @@ class PagesTest : Walking("pages") {
         await(hasText(pages.account_sure))
         picture("apagar-conta-confirmar")
         tap(hasText(pages.account_erase) and hasAnyAncestor(isDialog()))
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
     }
 }

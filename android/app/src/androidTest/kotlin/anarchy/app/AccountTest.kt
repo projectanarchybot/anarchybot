@@ -3,11 +3,6 @@
 // is one that the server itself gave for its code.
 package anarchy.app
 
-import anarchy.shared.link.Address
-import anarchy.shared.link.Door
-import anarchy.shared.link.Entry
-import anarchy.shared.link.Server
-import anarchy.shared.link.addressOf
 import anarchy.testing.Wall
 import anarchy.testing.until
 import androidx.compose.ui.test.hasContentDescription
@@ -84,20 +79,8 @@ class AccountTest : Walking("account") {
 
     private fun inside() = "HTTP/1.1 204 x\r\nSet-Cookie: $given\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 
-    /** A cookie of the real server, as who types its code gets one. */
-    private fun cameByCode(): Server {
-        val entry = Door("Android test").enter(addressOf(address) as Address.Good, argument("code"))
-        return (entry as Entry.In).server
-    }
-
     @After
-    fun noService() {
-        instrumentation.runOnMainSync {
-            graph.leave()
-            graph.site = null
-        }
-        service.shut()
-    }
+    fun noService() = service.shut()
 
     @Test
     fun whoEnteredStaysInAndWhoLeftComesInByTheAccount() {

@@ -36,7 +36,7 @@ use joining::Joining;
 use kept::Linked;
 
 /// The domain of the service. While there is none, nothing of this is shown nor tried.
-const DOMAIN: Option<&str> = None;
+const DOMAIN: Option<&str> = Some("anarchybot.click");
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 const FOLDER: &str = "anywhere";
 const RETRY: Duration = Duration::from_secs(1);
