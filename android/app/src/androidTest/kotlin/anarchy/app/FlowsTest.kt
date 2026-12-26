@@ -113,7 +113,8 @@ class FlowsTest : Walking() {
     }
 
     private fun stopping() {
-        say("slow")
+        // Busy with its words said: a reply that grows without end never leaves the screen still to be pictured.
+        say("hear")
         await(tag("stop"))
         picture("conversa-respondendo")
         tap(tag("stop"))
