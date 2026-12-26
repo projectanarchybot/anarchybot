@@ -33,7 +33,7 @@ use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    App, DATABASE, usage_map,
+    App, DATABASE, Updates, usage_map,
     wire::{ProgramChanges, ProgramState},
 };
 use kept::{Keeping, Noted};
@@ -191,16 +191,19 @@ impl Program {
     ///
     /// Fails when another place of releases is given that is not of this machine, or when a key
     /// cannot be read. Keys are only given with such another place, to test with.
-    pub(crate) fn new(
-        path: PathBuf,
-        releases: Option<String>,
-        keys: Option<String>,
-        list_keys: Option<String>,
-        contained: bool,
-        managed: bool,
-        folder: PathBuf,
-        files: PathBuf,
-    ) -> Result<Self> {
+    pub(crate) fn new(updates: Updates, folder: PathBuf, files: PathBuf) -> Result<Self> {
+        let Updates {
+            program,
+            releases,
+            keys,
+            list_keys,
+            contained,
+            managed,
+        } = updates;
+        let path = match program {
+            Some(program) => program,
+            None => std::env::current_exe()?,
+        };
         let (releases, keys, list_keys) = match releases {
             None => (
                 RELEASES.to_owned(),
@@ -881,18 +884,12 @@ mod tests {
     #[test]
     fn releases_are_only_taken_from_github_or_this_machine() {
         let of = |releases: Option<&str>| {
-            let releases = releases.map(str::to_owned);
-            let none = PathBuf::new();
-            Program::new(
-                none.clone(),
-                releases,
-                None,
-                None,
-                false,
-                false,
-                none.clone(),
-                none,
-            )
+            let updates = Updates {
+                program: Some(PathBuf::new()),
+                releases: releases.map(str::to_owned),
+                ..Updates::default()
+            };
+            Program::new(updates, PathBuf::new(), PathBuf::new())
         };
 
         assert!(of(Some("https://example.com/releases")).is_err());

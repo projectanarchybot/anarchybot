@@ -6,7 +6,8 @@ set -euo pipefail
 name=$1
 cp LICENSE.md NOTICES.txt target/release/
 # The installers go with the public keys, which check what they get afterwards.
-keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
+# With `sed`, since there may be no key yet, which `grep` takes for a failure.
+keys=$(tr -d '\r' <crates/server/release-keys.txt | sed -e '/^#/d' -e '/^$/d' | paste -sd ' ' -)
 sed -i.was "s|^keys=''\$|keys='$keys'|" linux/install.sh
 # Without the end of the line, which a checkout of Windows writes its own way.
 sed -i.was "s|^    \$keys = ''|    \$keys = '$keys'|" windows/install.ps1

@@ -477,20 +477,8 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program = match config.updates.program {
-            Some(program) => program,
-            None => std::env::current_exe()?,
-        };
-        let program = updating::Program::new(
-            program,
-            config.updates.releases,
-            config.updates.keys,
-            config.updates.list_keys,
-            config.updates.contained,
-            config.updates.managed,
-            data.join(updating::FOLDER),
-            attachments,
-        )?;
+        let program =
+            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
         program.restore_store_list(&core);
         let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
         let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
