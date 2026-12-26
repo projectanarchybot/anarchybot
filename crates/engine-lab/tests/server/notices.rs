@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use engine_lab::{FakeAway, PUSH_KEYS};
 use rusqlite::Connection;
 
-use super::{people::restrict, routines::put, *};
+use super::{routines::put, *};
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
@@ -119,6 +119,15 @@ pub(super) async fn restarted(
     let running = Running::over(folders, PING_EVERY).await?;
     let tab = running.tab().await?;
     Ok(Team { running, tab, nina })
+}
+
+/// Who is at a tab ties their own chat of Telegram, as `who` there.
+pub(super) async fn tied_as(tab: &mut Tab, fake: &FakeAway, who: i64) -> Result<()> {
+    let settings = tab.settings(json!({"type": "newTelegramCode"})).await?;
+    let code = settings["notices"]["bot"]["code"]
+        .as_str()
+        .context("no code")?;
+    fake.hear("message", typed(who, code)).await
 }
 
 /// Waits for the settings to show the notices that way.
@@ -640,15 +649,21 @@ async fn a_test_notice_says_where_it_arrived_and_why_it_did_not() -> Result<()> 
     Ok(())
 }
 
-#[tokio::test]
-async fn what_a_routine_told_says_why_and_can_be_told_no_more() -> Result<()> {
-    let (_, mut team) = away().await?;
+/// A routine of Nina made and run to its end.
+async fn routine_ran(team: &mut Team) -> Result<()> {
     let routine = new_id();
     team.tab.done(put(&routine, &team.nina, true)).await?;
     team.tab
         .done(json!({"type": "runRoutine", "id": routine}))
         .await?;
     team.tab.ran(1).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_a_routine_told_says_why_and_can_be_told_no_more() -> Result<()> {
+    let (_, mut team) = away().await?;
+    routine_ran(&mut team).await?;
     let run = team.tab.routines().await?[0]["runs"][0].clone();
     let conversation = run["conversationId"].as_str().context("no conversation")?;
     let mut view = View::default();
@@ -740,11 +755,7 @@ fn remind(on: bool) -> Value {
 async fn what_was_not_read_is_reminded_once_and_only_to_who_asked() -> Result<()> {
     let (fake, mut team) = away_and_tied().await?;
     let (mut bia, bia_id) = team.running.member(&mut team.tab, "Bia").await?;
-    let settings = bia.settings(json!({"type": "newTelegramCode"})).await?;
-    let code = settings["notices"]["bot"]["code"]
-        .as_str()
-        .context("no code")?;
-    fake.hear("message", typed(BIA, code)).await?;
+    tied_as(&mut bia, &fake, BIA).await?;
     // Off from the start: nothing is kept of this one.
     team.answered("echo antes").await?;
     tokio::time::sleep(DONE_WITH).await;
@@ -792,12 +803,7 @@ async fn nothing_is_reminded_once(
     let (fake, mut team) = away_and_tied().await?;
     team.tab.done(remind(true)).await?;
     if routine {
-        let routine = new_id();
-        team.tab.done(put(&routine, &team.nina, true)).await?;
-        team.tab
-            .done(json!({"type": "runRoutine", "id": routine}))
-            .await?;
-        team.tab.ran(1).await?;
+        routine_ran(&mut team).await?;
     } else {
         team.answered("echo um").await?;
     }
