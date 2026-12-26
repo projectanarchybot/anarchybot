@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, expect, type BrowserContext, type Page } from '@playwright/test'
+import { SERVICE_SITE } from '../../service'
 import { begin, createAgent, enter, go, press, RealServer, said, test as base, turnVoiceOn, wavFile } from './server'
 
 /** Where `npm run extension` leaves it. */
@@ -55,8 +56,8 @@ const test = base.extend<Fixtures>({
     const context = await chromium.launchPersistentContext(home, {
       channel: 'chrome',
       locale: 'pt-BR',
-      // Its sites are all of this computer, and the site of the accounts is never reached from a test.
-      args: ['--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'],
+      // The site of the accounts is never reached from a test.
+      args: ['--enable-unsafe-extension-debugging', `--host-resolver-rules=MAP ${new URL(SERVICE_SITE).hostname} ~NOTFOUND`],
       ignoreDefaultArgs: ['--disable-extensions'],
     })
     let path = EXTENSION
@@ -101,6 +102,8 @@ async function linkedPanel(server: RealServer, { context, id, trigger }: Fixture
   await press(panel, 'Entrar com a minha conta')
   // A device is written and a second Chrome is at work: a machine of Windows took over 5 s of it.
   await expect(panel.getByText('Nunca entra em banco')).toBeVisible({ timeout: 20_000 })
+  // Left open, its drawing takes the time of the whole test on a machine with no graphics card.
+  await home.close()
   return panel
 }
 
