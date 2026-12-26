@@ -38,7 +38,8 @@ Check ($text.Contains($key)) 'the installer has the key of this try'
 function Release([string]$folder, [string]$file) {
     $sum = (Get-FileHash "$folder\$file" -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::WriteAllText("$folder\SHA256SUMS", "$sum  $file`n")
-    & $bash release/sign.sh sign (Slashed "$work\key") (Slashed "$folder\SHA256SUMS")
+    # Shown, or what it says would be part of what a function that calls this returns.
+    & $bash release/sign.sh sign (Slashed "$work\key") (Slashed "$folder\SHA256SUMS") | Out-Host
     Check ($LASTEXITCODE -eq 0) "signed $folder"
 }
 
