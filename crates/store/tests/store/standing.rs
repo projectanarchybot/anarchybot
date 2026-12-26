@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use anarchy_store::{
     Answer, Area, Audience, Autonomy, CardCode, Chat, CodeTried, Connector, ConnectorId, Language,
     Leave, Level, NoticeWay, PersonId, RequestWaits, Sealed, SecondChange, SecondStep,
-    ServiceLevel, SitePassword, SitePasswordId, Trust, Weight,
+    ServiceLevel, SitePassword, SitePasswordId, Store, Trust, Weight, go_back,
 };
 use anyhow::{Context, Result};
 
@@ -278,5 +278,56 @@ async fn an_e_mail_tells_of_a_long_wait_once_and_only_where_it_is_on() -> Result
     assert!(fixture.store.take_request_mails(due - 1).await?.is_empty());
     assert_eq!(fixture.store.take_request_mails(due).await?.len(), 1);
     assert!(fixture.store.take_request_mails(due).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bot_back_from_the_bin_has_the_leaves_it_had_and_no_code_of_a_chat() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    fixture.all_given().await?;
+    let id = fixture.serious().await?;
+    assert!(fixture.shown(&id, "111111", 100).await?.is_some());
+    let owner = PersonId::owner();
+    let held = fixture.store.standing(owner.clone()).await?;
+
+    let nina = fixture.nina.clone();
+    fixture.store.remove_agent(nina, owner.clone(), 200).await?;
+    assert!(fixture.store.standing(owner.clone()).await?.is_empty());
+    let entry = fixture.store.bin(owner.clone()).await?.remove(0);
+    fixture
+        .store
+        .restore_from_bin(owner.clone(), entry.id, |_| {})
+        .await?;
+
+    assert_eq!(fixture.store.standing(owner).await?, held);
+    // The code left with the request it was of, and the bin did not keep it.
+    assert_eq!(fixture.typed("111111", 300).await?, CodeTried::NoneShown);
+    Ok(())
+}
+
+#[tokio::test]
+async fn going_back_sends_no_e_mail_about_a_wait_a_second_time() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let waits = RequestWaits {
+        lasts: None,
+        mail: true,
+    };
+    fixture
+        .store
+        .set_request_waits(PersonId::owner(), waits)
+        .await?;
+    fixture.asked(100 * HOUR).await?;
+    let Fixture { store, folder, .. } = fixture;
+    let (database, files) = (folder.path().join("test.db"), folder.path().join("files"));
+    let copies = folder.path().join("backups");
+    store.back_up(copies.clone(), files.clone(), 1_000).await?;
+    let due = 16 + HOUR;
+    assert_eq!(store.take_request_mails(due).await?.len(), 1);
+    store.close();
+
+    go_back(&database, &files, &copies, 1_000, 2_000)?;
+
+    let store = Store::open(&database)?;
+    assert!(store.take_request_mails(due).await?.is_empty());
     Ok(())
 }

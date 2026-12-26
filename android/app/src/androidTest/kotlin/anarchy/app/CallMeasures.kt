@@ -3,7 +3,6 @@
 // asked of Compose's test, which would stop what moves on it and measure less than a call costs.
 package anarchy.app
 
-import anarchy.shared.link.Address
 import anarchy.shared.link.Entry
 import anarchy.testing.argument
 import anarchy.testing.outputs
@@ -40,7 +39,7 @@ class CallMeasures : Reaching {
     private fun elapsed(since: Long) = SystemClock.elapsedRealtime() - since
 
     private fun comeIn() {
-        val entry = graph.door().enter(Address.Good(address, ""), argument("code"))
+        val entry = graph.door().enter(address, argument("code"))
         val server = (entry as Entry.In).server
         InstrumentationRegistry.getInstrumentation().runOnMainSync { graph.enter(server) }
         until("not in") { state?.workspace != null }

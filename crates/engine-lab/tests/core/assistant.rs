@@ -193,7 +193,10 @@ async fn each_ready_bot_is_made_with_what_its_job_needs_and_answers() -> Result<
 async fn the_main_assistant_cannot_be_removed() -> Result<()> {
     let (team, new) = started().await?;
 
-    let refused = team.core.remove_agent(new.bot.agent_id).await;
+    let refused = team
+        .core
+        .remove_agent(new.bot.agent_id, PersonId::owner())
+        .await;
 
     assert!(matches!(refused, Err(CoreError::Invalid(_))), "{refused:?}");
     Ok(())

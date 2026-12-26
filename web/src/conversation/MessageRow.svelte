@@ -22,6 +22,10 @@
   const madeFiles = lazy(() => import('./MadeFiles.svelte'))
   // Only where a form opened by a link brought something.
   const formCard = lazy(() => import('./FormCard.svelte'))
+  // Only under an answer whose notice was asked about.
+  const whyNotice = lazy(() => import('./WhyNotice.svelte'))
+  // Only under a task that has just ended.
+  const noticeOffer = lazy(() => import('./NoticeOffer.svelte'))
   // Only under an answer that offers to link a service.
   const serviceOffer = lazy(() => import('../shop/open').then((shop) => shop.openOffer()))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
@@ -102,6 +106,12 @@
   // The menu is only built once asked for: in every row it would weigh on long conversations.
   let asked = $state<'press' | 'hold'>()
   let menu = $state<{ open: () => void }>()
+  let why = $state(false)
+  // A face says it is done only for a moment, and the offer made then stays.
+  let offers = $state(false)
+  $effect(() => {
+    if (face === 'done' && message.steps.length > 0 && app.participates) offers = true
+  })
   // What a person said can be pinned too, by a held finger or the button beside it.
   const pinnable = $derived(!agent && app.participates && conversation.title !== '')
   // While the box that mends it stands in its place, nothing else of the message does.
@@ -158,7 +168,7 @@
             {#await loadConversing()}
               {@render more()}
             {:then { MessageMenu }}
-              <MessageMenu bind:this={menu} {agent} {conversation} {message} row={row!} listens={listens && !spoken} held={asked === 'hold'} />
+              <MessageMenu bind:this={menu} {agent} {conversation} {message} row={row!} listens={listens && !spoken} held={asked === 'hold'} onwhy={() => (why = !why)} />
             {/await}
           {:else}
             {@render more()}
@@ -232,6 +242,12 @@
         {#await answeredLine() then { default: AnsweredLine }}
           {#if message.settled}<AnsweredLine approval={message.settled} />{/if}
         {/await}
+      {/if}
+      {#if offers}
+        {#await noticeOffer() then { default: NoticeOffer }}<NoticeOffer messageId={message.id} />{/await}
+      {/if}
+      {#if why}
+        {#await whyNotice() then { default: WhyNotice }}<WhyNotice conversationId={conversation.id} messageId={message.id} onclose={() => (why = false)} />{/await}
       {/if}
       {#if message.approval && !joined}
         {#key message.approval.id}

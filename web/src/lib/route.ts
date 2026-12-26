@@ -3,6 +3,8 @@
 /** `id` is absent on the list of agents and `NEW_AGENT_ID` on the form of a new one. */
 export type Route =
   | { page: 'home' }
+  /** Back from the site of the account, with what it gave: a grant to join, or a confirmation. */
+  | { page: 'returned'; kind: 'joined' | 'confirmed'; value: string }
   /** `messageId` is the message a link leads to. */
   | { page: 'conversation'; id: string; messageId?: string }
   /** The browser of a conversation. */
@@ -174,6 +176,8 @@ export function readRoute(address: string): Route {
   const [hash = ''] = address.split(SEARCH_MARK)
   const [, conversation, message] = /^#\/conversa\/([^/]+)(?:\/(.+))?$/.exec(hash) ?? []
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation), ...(message && { messageId: decodeURIComponent(message) }) }
+  const [, kind, value] = /^#\/(joined|confirmed)\/(.+)$/.exec(hash) ?? []
+  if (kind && value) return { page: 'returned', kind: kind as 'joined' | 'confirmed', value }
   const [, inside, of] = /^#\/(assuntos|fixadas|tabelas|tabela)\/(.+)$/.exec(hash) ?? []
   if (inside && of) {
     const page = ({ assuntos: 'subjects', fixadas: 'pins', tabelas: 'tables', tabela: 'table' } as const)[inside as 'assuntos' | 'fixadas' | 'tabelas' | 'tabela']

@@ -88,6 +88,8 @@ mod reports;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/shared_files.rs"]
+mod shared_files;
 #[path = "server/sites.rs"]
 mod sites;
 #[path = "server/skills.rs"]
@@ -118,7 +120,7 @@ use anarchy_platform::{
     program,
 };
 use anarchy_server::{
-    AnywhereSetting, Config, PING_EVERY, Programs, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Updates, UsageMapSetting,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -227,10 +229,15 @@ impl Folders {
             browser_sandbox: true,
             voice: None,
             updates: Updates::default(),
-            anywhere: AnywhereSetting::default(),
+            // Never the real service: who tries the accounts imitates one.
+            anywhere: AnywhereSetting {
+                off: true,
+                ..AnywhereSetting::default()
+            },
             usage_map: UsageMapSetting::default(),
+            reports: ReportsSetting::default(),
+            maker: None,
             https: None,
-            tailscale: None,
             autostart: None,
             awake: None,
             internet: Vec::new(),

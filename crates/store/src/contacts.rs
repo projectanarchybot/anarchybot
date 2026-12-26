@@ -1,11 +1,11 @@
 //! The notices each person turned off, in whole or in part, and the folders each one keeps their bots
 //! in.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FolderId, PersonId, Store, StoreError, access::used,
+    AgentId, ConversationId, FolderId, PersonId, RoutineId, Store, StoreError, access::used,
     arrangement::is_group,
 };
 
@@ -15,6 +15,8 @@ use crate::{
 pub enum MutedKind {
     Bot,
     Group,
+    /// One routine, whose notices alone are turned off.
+    Routine,
 }
 
 impl MutedKind {
@@ -22,6 +24,7 @@ impl MutedKind {
         match self {
             Self::Bot => "bot",
             Self::Group => "group",
+            Self::Routine => "routine",
         }
     }
 }
@@ -54,9 +57,9 @@ pub struct Shelved {
 }
 
 impl Store {
-    /// Turns the notices of one bot or group off for a person, or back on. `off` is absent to
-    /// turn them on, and otherwise holds until when. Says whether something changed. What is gone
-    /// changes nothing.
+    /// Turns the notices of one bot, group or routine off for a person, or back on. `off` is
+    /// absent to turn them on, and otherwise holds until when. Says whether something changed.
+    /// What is gone changes nothing.
     ///
     /// # Errors
     ///
@@ -68,6 +71,32 @@ impl Store {
         id: String,
         off: Option<Option<i64>>,
     ) -> Result<bool, StoreError> {
+        self.set_mute(person, kind, id, off, false).await
+    }
+
+    /// As [`Store::mute`], of what routines tell and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn mute_routines(
+        &self,
+        person: PersonId,
+        kind: MutedKind,
+        id: String,
+        until: Option<i64>,
+    ) -> Result<bool, StoreError> {
+        self.set_mute(person, kind, id, Some(until), true).await
+    }
+
+    async fn set_mute(
+        &self,
+        person: PersonId,
+        kind: MutedKind,
+        id: String,
+        off: Option<Option<i64>>,
+        routines: bool,
+    ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
             let Some(until) = off else {
                 let sql = "DELETE FROM mutes WHERE person = ?1 AND id = ?2";
@@ -76,16 +105,39 @@ impl Store {
             let known = match kind {
                 MutedKind::Bot => is_bot(connection, &person, &id)?,
                 MutedKind::Group => is_group(connection, &person, &id)?,
+                MutedKind::Routine => is_routine(connection, &id)?,
             };
             if !known {
                 return Ok(false);
             }
-            let sql = "INSERT INTO mutes (person, id, kind, until) VALUES (?1, ?2, ?3, ?4)
-                ON CONFLICT (person, id) DO UPDATE SET until = excluded.until, waiting = 0";
-            connection.execute(sql, params![person, id, kind.as_str(), until])?;
+            let sql = "INSERT INTO mutes (person, id, kind, until, routines)
+                VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (person, id)
+                DO UPDATE SET until = excluded.until, waiting = 0, routines = excluded.routines";
+            let values = params![person, id, kind.as_str(), until, routines];
+            connection.execute(sql, values)?;
             Ok(true)
         };
         self.writer.write(change).await
+    }
+
+    /// Whether a person turned off what routines tell, of what happened at `now`: of that
+    /// routine, or of the bot or the group as for [`Store::is_muted`].
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn is_routine_muted(
+        &self,
+        person: PersonId,
+        routine_id: Option<RoutineId>,
+        agent_id: Option<AgentId>,
+        conversation_id: Option<ConversationId>,
+        now: i64,
+    ) -> Result<bool, StoreError> {
+        let condition =
+            format!("m.routines AND (m.id = ?5 AND m.kind = 'routine' OR {OF_THE_TALK})");
+        let of = (person, agent_id, conversation_id);
+        self.mute_holds(condition, of, now, routine_id).await
     }
 
     /// What a person chose to be told of a bot, which a bot muted for a while is nothing of.
@@ -101,7 +153,7 @@ impl Store {
     ) -> Result<About, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT waiting FROM mutes
-                WHERE person = ?1 AND id = ?2 AND (until IS NULL OR until > ?3)";
+                WHERE person = ?1 AND id = ?2 AND (until IS NULL OR until > ?3) AND NOT routines";
             let waiting: Option<bool> = connection
                 .prepare_cached(sql)?
                 .query_row(params![person, agent_id, now], |row| row.get(0))
@@ -135,7 +187,8 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO mutes (person, id, kind, waiting)
                 SELECT ?1, a.id, 'bot', ?3 FROM agents a WHERE a.id = ?2 AND a.removed_at IS NULL
-                ON CONFLICT (person, id) DO UPDATE SET until = NULL, waiting = excluded.waiting";
+                ON CONFLICT (person, id)
+                DO UPDATE SET until = NULL, waiting = excluded.waiting, routines = 0";
             let values = params![person, agent_id, about == About::Waiting];
             Ok(connection.execute(sql, values)? > 0)
         };
@@ -158,17 +211,28 @@ impl Store {
         answered: bool,
         now: i64,
     ) -> Result<bool, StoreError> {
+        let condition = format!("(?5 OR NOT m.waiting) AND NOT m.routines AND ({OF_THE_TALK})");
+        let of = (person, agent_id, conversation_id);
+        self.mute_holds(condition, of, now, answered).await
+    }
+
+    /// Whether a mute of the person that still holds at `now` meets `condition`, which reads who
+    /// it is of as `?2` and `?3` and one value of its own as `?5`.
+    async fn mute_holds(
+        &self,
+        condition: String,
+        (person, agent_id, conversation_id): (PersonId, Option<AgentId>, Option<ConversationId>),
+        now: i64,
+        own: impl ToSql + Send + 'static,
+    ) -> Result<bool, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT EXISTS (SELECT 1 FROM mutes m
-                WHERE m.person = ?1 AND (m.until IS NULL OR m.until > ?4) AND (?5 OR NOT m.waiting) AND (
-                    m.id = ?3 AND m.kind = 'group'
-                    OR m.kind = 'bot' AND (m.id = ?2 OR m.id IN (SELECT p.agent_id
-                        FROM participants p WHERE p.conversation_id = ?3
-                            AND (SELECT count(*) FROM participants q
-                                WHERE q.conversation_id = ?3) = 1))))";
-            let values = params![person, agent_id, conversation_id, now, answered];
+            let sql = format!(
+                "SELECT EXISTS (SELECT 1 FROM mutes m
+                WHERE m.person = ?1 AND (m.until IS NULL OR m.until > ?4) AND {condition})"
+            );
+            let values = params![person, agent_id, conversation_id, now, own];
             Ok(connection
-                .prepare_cached(sql)?
+                .prepare_cached(&sql)?
                 .query_row(values, |row| row.get(0))?)
         })
         .await
@@ -203,6 +267,18 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+/// A mute of the group something happened in, of the bot that did it (`?2`), or of the bot the
+/// conversation (`?3`) is with alone.
+const OF_THE_TALK: &str = "m.id = ?3 AND m.kind = 'group'
+    OR m.kind = 'bot' AND (m.id = ?2 OR m.id IN (SELECT p.agent_id
+        FROM participants p WHERE p.conversation_id = ?3
+            AND (SELECT count(*) FROM participants q WHERE q.conversation_id = ?3) = 1))";
+
+fn is_routine(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM routines WHERE id = ?1)";
+    connection.query_row(sql, [id], |row| row.get(0))
 }
 
 /// A bot the person uses.

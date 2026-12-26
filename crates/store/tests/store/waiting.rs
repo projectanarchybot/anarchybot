@@ -41,6 +41,7 @@ impl Fixture {
             seen_at: 9,
             person_id: person.clone(),
             extension: false,
+            anywhere: false,
         };
         let entered = self
             .store

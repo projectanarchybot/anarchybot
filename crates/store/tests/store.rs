@@ -4,6 +4,8 @@
 mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
+#[path = "store/bin.rs"]
+mod bin;
 #[path = "store/browser_profiles.rs"]
 mod browser_profiles;
 #[path = "store/contacts.rs"]
@@ -571,7 +573,10 @@ async fn names_are_unique_until_the_agent_is_removed() -> Result<()> {
     };
     assert!(matches!(create("NINA").await, Err(StoreError::Taken)));
 
-    fixture.store.remove_agent(fixture.nina.clone(), 4).await?;
+    fixture
+        .store
+        .remove_agent(fixture.nina.clone(), PersonId::owner(), 4)
+        .await?;
 
     create("Nina").await?;
     assert_eq!(fixture.next().await?, None, "its turn left the queue");
@@ -895,7 +900,10 @@ async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -
     let turn = fixture.started().await?;
     fixture.send("e você?", &fixture.ivo).await?;
 
-    let removed = fixture.store.remove_conversation(id.clone(), 30).await?;
+    let removed = fixture
+        .store
+        .remove_conversation(id.clone(), None, 30)
+        .await?;
     let removed = removed.context("nothing removed")?;
 
     assert_eq!(removed.running, [turn.id]);
@@ -932,7 +940,7 @@ async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -
         )
         .await?;
     assert!(!again);
-    assert_eq!(fixture.store.remove_conversation(id, 31).await?, None);
+    assert_eq!(fixture.store.remove_conversation(id, None, 31).await?, None);
 
     let spent = TurnEnd {
         usage: Usage {

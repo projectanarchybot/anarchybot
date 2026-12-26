@@ -3,11 +3,11 @@
 
 use std::sync::{Arc, MutexGuard, PoisonError};
 
-use anarchy_store::{ApprovalId, Asked, PersonId, PushSubscription, StepKind};
+use anarchy_store::{ApprovalId, Asked, ConversationId, PersonId, PushSubscription, StepKind};
 use anarchy_tools::VapidKey;
 use serde_json::{Value, json};
 
-use super::{PROGRAM, showing, topic, words, words::Words};
+use super::{LASTING, PROGRAM, showing, topic, words, words::Words};
 use crate::{CoreError, Inner, browsers::IDLE_END, now};
 
 /// The tag of the notice that stands for several requests.
@@ -58,6 +58,14 @@ pub(super) fn sort_of(asked: &Asked) -> usize {
     }
 }
 
+/// Ending sooner than this, a request is not held for who is at a computer.
+const SOON_MS: i64 = 10 * 60 * 1000;
+
+/// Whether it expires before it could be held for someone to see it.
+pub(super) fn ends_soon(asked: &Asked, now: i64) -> bool {
+    asked.approval.expires_at.saturating_sub(now) < SOON_MS
+}
+
 /// Whether it cannot wait for the person to look: a code of a bank ends in minutes.
 pub(super) fn rings(asked: &Asked) -> bool {
     matches!(sort_of(asked), 1..=3)
@@ -102,6 +110,8 @@ impl Lifted {
             0 | 1 => (single, None),
             _ => (grouped(&self.waiting, words), Some(WAITING)),
         };
+        let mut told = told;
+        told["waits"] = self.waiting.len().max(1).into();
         (changed(told, self.quiet, &self.close), tag)
     }
 }
@@ -205,7 +215,7 @@ impl Inner {
             };
             for (_, subscription) in subscriptions.iter().filter(|(one, _)| *one == person) {
                 let words = words::of(subscription.language);
-                let (told, tag) = match (&single, waiting.as_slice(), close.first()) {
+                let (mut told, tag) = match (&single, waiting.as_slice(), close.first()) {
                     (Some(notice), ..) => (
                         showing(notice, preferences.with_text, subscription.language),
                         notice.place().0,
@@ -216,6 +226,9 @@ impl Inner {
                     (None, [], None) => continue,
                     (None, waiting, _) => (grouped(waiting, words), WAITING.to_owned()),
                 };
+                if !waiting.is_empty() {
+                    told["waits"] = waiting.len().into();
+                }
                 let payload = changed(told, true, &close);
                 self.send_push(
                     &key,
@@ -225,6 +238,34 @@ impl Inner {
                     self.approval_lifetime,
                 );
             }
+        }
+        Ok(())
+    }
+
+    /// Takes down, on every device of a person, what is up of a conversation they looked at.
+    /// What still waits for their answer stays.
+    pub(super) async fn take_down(
+        self: &Arc<Self>,
+        person: &PersonId,
+        conversation_id: &ConversationId,
+    ) -> Result<(), CoreError> {
+        self.store
+            .read_by(person.clone(), conversation_id.clone())
+            .await?;
+        if !self.notices.presence().take_told(person, conversation_id) {
+            return Ok(());
+        }
+        let tag = conversation_id.to_string();
+        if self.up().get(person).is_some_and(|up| up.tag == tag) {
+            return Ok(());
+        }
+        let of = Some(person.clone());
+        let subscriptions = self.store.subscriptions(now() - IDLE_END, of).await?;
+        let key = Arc::new(self.push_identity().await?);
+        for (_, subscription) in subscriptions {
+            let nothing = told(PROGRAM, "", &tag, HOME);
+            let payload = changed(nothing, true, std::slice::from_ref(&tag));
+            self.send_push(&key, subscription, payload, &tag, LASTING);
         }
         Ok(())
     }

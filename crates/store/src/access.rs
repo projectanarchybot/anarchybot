@@ -2,12 +2,14 @@
 //! here, and whatever names a thing asks here first. A thing one may not see answers as one that
 //! does not exist.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ApprovalId, AttachmentId, BotTableId, ConversationId, FlowRunId, FolderId, GroupId,
-    PageId, PersonId, ProfileId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId,
-    SkillId, Store, StoreError, people::guest_of,
+    AgentId, ApprovalId, AttachmentId, BotTableId, ConversationId, FileId, FlowRunId, FolderId,
+    GroupId, PageId, PersonId, ProfileId, ProposalId, RoleId, RoutineId, SecretId, Sight,
+    SitePasswordId, SkillId, Store, StoreError, people::guest_of,
 };
 
 /// The one rule of what has an owner, for a query of one table: theirs, or of everybody. The
@@ -235,6 +237,149 @@ pub(crate) fn changes(table: &str, at: u32) -> String {
             SELECT 1 FROM agent_people may
             WHERE may.agent_id = {table}.id AND may.person_id = ?{at} AND may.changes))"
     )
+}
+
+/// The condition for `who`, a bound value or a column, to hold `file` as theirs to give: a file
+/// of a conversation or a document that is kept, and theirs or of everybody.
+pub(crate) fn holds(file: &str, who: &str) -> String {
+    format!(
+        "(EXISTS (SELECT 1 FROM attachments ha JOIN conversations hc ON hc.id = ha.conversation_id
+            WHERE ha.id = {file} AND hc.removed_at IS NULL AND hc.unkept_of IS NULL
+                AND (hc.owner IS NULL OR hc.owner = {who}))
+        OR EXISTS (SELECT 1 FROM documents hd JOIN items hi ON hi.id = hd.item_id
+            WHERE hd.item_id = {file} AND (hi.owner IS NULL OR hi.owner = {who})))"
+    )
+}
+
+/// The folders granted to `?1` in `column` (a person or a bot), with the ones inside them, as
+/// `given(folder_id, giver, changes)`. The giver is whose the folder is.
+pub(crate) fn given_folders(column: &str) -> String {
+    format!(
+        "WITH RECURSIVE given(folder_id, giver, changes) AS (
+            SELECT f.id, f.person_id, a.changes FROM shelf_access a
+                JOIN shelf_folders f ON f.id = a.thing_id
+                WHERE a.folder AND a.{column} = ?1
+            UNION
+            SELECT f.id, g.giver, g.changes FROM shelf_folders f
+                JOIN given g ON f.parent = g.folder_id AND f.person_id = g.giver)"
+    )
+}
+
+/// The files granted to `?1` in `column`, as `(file_id, changes)`: each one named, and what a
+/// granted folder holds, at any depth, of what its owner has to give. What another lent to that
+/// owner is not passed on.
+fn given_files(column: &str) -> String {
+    format!(
+        "{} SELECT thing_id, changes FROM shelf_access WHERE NOT folder AND {column} = ?1
+        UNION ALL
+        SELECT p.file_id, g.changes FROM given g JOIN shelf_places p
+            ON p.folder_id = g.folder_id AND p.person_id = g.giver
+            WHERE {}",
+        given_folders(column),
+        holds("p.file_id", "g.giver")
+    )
+}
+
+fn read_grants(
+    connection: &Connection,
+    sql: &str,
+    to: &str,
+) -> rusqlite::Result<HashMap<FileId, bool>> {
+    let mut grants = HashMap::new();
+    let mut query = connection.prepare_cached(sql)?;
+    let mut rows = query.query([to])?;
+    while let Some(row) = rows.next()? {
+        *grants.entry(row.get(0)?).or_default() |= row.get::<_, bool>(1)?;
+    }
+    Ok(grants)
+}
+
+/// The files shared with a person, on each or on its folder.
+pub(crate) fn shared_with(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<HashMap<FileId, bool>> {
+    of_others(connection, person, &given_files("person_id"))
+}
+
+/// What a person has from the others, as `sql` reads it. A guest has nothing of them.
+fn of_others(
+    connection: &Connection,
+    person: &PersonId,
+    sql: &str,
+) -> rusqlite::Result<HashMap<FileId, bool>> {
+    if guest_of(connection, person)?.is_some() {
+        return Ok(HashMap::new());
+    }
+    read_grants(connection, sql, person.as_str())
+}
+
+/// The files a person has beyond their own, and whether they change each: those shared with them
+/// and those of the common folders.
+pub(crate) fn lent(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<HashMap<FileId, bool>> {
+    let sql = format!(
+        "{} UNION ALL SELECT c.file_id, 1 FROM common_files c
+            JOIN shelf_folders f ON f.id = c.folder_id WHERE f.owner IS NULL OR f.owner = ?1",
+        given_files("person_id")
+    );
+    of_others(connection, person, &sql)
+}
+
+/// The files a bot was named for, on each or on its folder, and whether it changes each.
+pub(crate) fn lent_to_bot(
+    connection: &Connection,
+    agent: &AgentId,
+) -> rusqlite::Result<HashMap<FileId, bool>> {
+    read_grants(connection, &given_files("agent_id"), agent.as_str())
+}
+
+/// What a person, or a bot that acts for them, may do with a file. A bot sees what its person
+/// sees, and changes no more than it was named to.
+pub(crate) fn may_file(
+    connection: &Connection,
+    person: &PersonId,
+    sight: &Sight,
+    file: &FileId,
+    agent: Option<&AgentId>,
+) -> rusqlite::Result<May> {
+    if let Some(group) = guest_of(connection, person)? {
+        let sql =
+            "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 AND conversation_id = ?2)";
+        let theirs: bool = connection
+            .prepare_cached(sql)?
+            .query_row(params![file, group], |row| row.get(0))?;
+        return Ok(if theirs { May::Change } else { May::Nothing });
+    }
+    let sql = format!(
+        "SELECT {} FROM attachments a JOIN conversations c ON c.id = a.conversation_id
+            WHERE a.id = ?1
+        UNION ALL
+        SELECT {} FROM documents d JOIN items i ON i.id = d.item_id WHERE d.item_id = ?1",
+        seen("c", 2),
+        seen("i", 3)
+    );
+    let own: Option<bool> = connection
+        .prepare_cached(&sql)?
+        .query_row(params![file, person, sight], |row| row.get(0))
+        .optional()?;
+    let may = if own == Some(true) {
+        May::Change
+    } else {
+        match lent(connection, person)?.get(file) {
+            Some(true) => May::Change,
+            Some(false) => May::Use,
+            None => May::Nothing,
+        }
+    };
+    Ok(match agent {
+        Some(agent) if lent_to_bot(connection, agent)?.get(file) == Some(&false) => {
+            may.min(May::Use)
+        }
+        _ => may,
+    })
 }
 
 fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::Result<May> {

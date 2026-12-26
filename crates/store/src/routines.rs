@@ -14,6 +14,7 @@ use crate::{
     Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     automations,
+    binned::{self, Gone},
     conversations::{insert, receive},
     flows, recipes,
 };
@@ -419,10 +420,20 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_routine(&self, id: RoutineId) -> Result<(), StoreError> {
+    pub async fn remove_routine(
+        &self,
+        id: RoutineId,
+        by: Option<PersonId>,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM routines WHERE id = ?1", [id])?;
-            Ok(())
+            let remove = |connection: &Connection| {
+                connection.execute("DELETE FROM routines WHERE id = ?1", [&id])?;
+                Ok(())
+            };
+            match &by {
+                Some(by) => binned::keeping(connection, Gone::Routine(&id), by, remove),
+                None => remove(connection),
+            }
         };
         self.writer.write(change).await
     }
@@ -504,6 +515,30 @@ impl Store {
                 .query_row(sql, [id], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("routine"))
+        })
+        .await
+    }
+
+    /// The routine that wrote the request an answer of a conversation answers: the last one, or
+    /// the one before `message`. None when a person wrote it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn routine_behind(
+        &self,
+        conversation_id: ConversationId,
+        message: Option<MessageId>,
+    ) -> Result<Option<RoutineId>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT r.routine_id FROM routine_runs r WHERE r.message =
+                (SELECT max(q.seq) FROM messages q WHERE q.conversation_id = ?1
+                    AND q.agent_id IS NULL AND (?2 IS NULL OR q.seq <
+                        (SELECT a.seq FROM messages a WHERE a.id = ?2 AND a.conversation_id = ?1)))";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row(params![conversation_id, message], |row| row.get(0))
+                .optional()?)
         })
         .await
     }

@@ -13,11 +13,15 @@
   import Select from '../ui/Select.svelte'
   import TitledModal from '../ui/TitledModal.svelte'
   import SwitchRow from './general/SwitchRow.svelte'
+  import BinDoor from '../bin/BinDoor.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
-  /** Conversations of this person that leave by themselves. Off until they turn it on. */
-  let { wanted = false }: { wanted?: boolean } = $props()
+  /**
+   * Conversations of this person that leave by themselves. Off until they turn it on. With `bin`,
+   * who has no card of the backup finds the bin here.
+   */
+  let { wanted = false, bin = false }: { wanted?: boolean; bin?: boolean } = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -66,6 +70,11 @@
         {#if next}<Button class="h-11 px-4" onclick={() => (listing = true)}>{t.leaving.see}</Button>{/if}
       </div>
     {/if}
+  {/if}
+  {#if bin}
+    <div class="-mx-3.5">
+      <BinDoor />
+    </div>
   {/if}
 </SettingsCard>
 

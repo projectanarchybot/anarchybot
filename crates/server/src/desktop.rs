@@ -14,7 +14,7 @@ use std::{
 };
 
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
-use anarchy_server::{AnywhereSetting, Autostart, Setup, check, code, link, set_up};
+use anarchy_server::{Autostart, Setup, check, code, link, set_up};
 use anyhow::{Context, Result, bail};
 
 const OPTIONS: &str = "options.txt";
@@ -45,10 +45,9 @@ const PATHS: [&str; 11] = [
     "--accounts",
     "--included-ai-token",
 ];
-const PROGRAMS: [&str; 8] = [
+const PROGRAMS: [&str; 7] = [
     "--browser",
     "--voice",
-    "--tailscale",
     "--run-tools-with",
     "--shell",
     "--find",
@@ -192,11 +191,11 @@ fn show_code(given: &[OsString]) -> Result<()> {
 }
 
 /// For a computer with no browser: starts the server when needed and says where to sign in, on
-/// the site of the accounts, to join it to one. Nothing while the program has no accounts.
+/// the site of the accounts, to join it to one. Nothing on a server started without accounts.
 async fn account(given: &[OsString]) -> Result<()> {
     let asked = asked(given)?;
     start(&asked)?;
-    let said = set_up(&asked.data, &AnywhereSetting::default(), ANSWER_WITHIN).await?;
+    let said = set_up(&asked.data, &crate::account_service(), ANSWER_WITHIN).await?;
     match said {
         Some(Setup::Join { url, code }) => {
             println!("Sign in at:\n  {url}\nand check that the page shows the code {code}.");

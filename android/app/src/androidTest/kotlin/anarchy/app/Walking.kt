@@ -3,6 +3,7 @@ package anarchy.app
 
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
+import anarchy.shared.link.Entry
 import anarchy.shared.link.Server
 import anarchy.shared.look.pageWordsOf
 import anarchy.shared.state.newId
@@ -28,6 +29,7 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import java.time.LocalDate
 
@@ -44,18 +46,27 @@ abstract class Walking(
     override val address get() = "http://127.0.0.1:$port"
     protected val pages get() = pageWordsOf(graph.language())
 
-    /** Also when a step failed: the next walk starts at the screen that asks for a server. */
+    /** The walks are of an app whose service has a domain: what it shows with no server is the account. */
+    @Before
+    fun ofAService() = instrumentation.runOnMainSync { graph.site = address }
+
+    /** Also when a step failed: the next walk starts at the screen that asks for the account. */
     @After
     fun leaveAsFound() {
         shell("locksettings clear --old $PIN")
-        instrumentation.runOnMainSync { graph.leave() }
+        instrumentation.runOnMainSync {
+            graph.leave()
+            graph.site = null
+        }
     }
 
-    /** Types the address of the server of this walk and its code, on the screen that asks for them. */
+    /** A cookie of the real server, as who types its code in a browser gets one. */
+    protected fun cameByCode(): Server = (graph.door().enter(address, argument("code")) as Entry.In).server
+
+    /** In with that code: how the account brings to a server is walked by itself ([AccountTest]). */
     protected fun enter() {
-        node(tag("address")).performTextInput(address)
-        node(tag("code")).performTextInput(argument("code"))
-        press(hasText(words.enter_button))
+        val server = cameByCode()
+        instrumentation.runOnMainSync { graph.enter(server) }
     }
 
     /** From the form of a new bot: names it, picks its look and makes it. */
@@ -66,9 +77,9 @@ abstract class Walking(
         node(tag("color-orange")).performScrollTo().performClick()
     }
 
-    /** From the screen that asks for a server to the home of a first bot. */
+    /** From the screen that asks for the account to the home of a first bot. */
     protected fun comeInWithABot() {
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         enter()
         await(hasText(words.noBot_title))
         tap(hasText(words.createBot))

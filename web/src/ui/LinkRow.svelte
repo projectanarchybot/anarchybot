@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AgentColor } from '../lib/protocol'
+  import type { ComponentProps } from 'svelte'
   import Count from './Count.svelte'
   import Icon from './Icon.svelte'
   import IconTile from './IconTile.svelte'
@@ -7,24 +7,34 @@
   import { more } from './moreIcons'
 
   type Props = {
-    href: string
+    /** Absent where it opens a window of the page instead. */
+    href?: string
+    onclick?: () => void
     icon: IconSource
-    tone: AgentColor
+    tone: ComponentProps<typeof IconTile>['tone']
     title: string
     /** How it stands, without opening it. */
     note: string
     /** Things in it that need the person. */
     count?: number
   }
-  let { href, icon, tone, title, note, count = 0 }: Props = $props()
+  let { href, onclick, icon, tone, title, note, count = 0 }: Props = $props()
+
+  const LOOK = 'flex h-17 w-full items-center gap-3 rounded-3xl px-3.5 text-left'
 </script>
 
-<!-- One place to go, in a list of them. -->
-<a {href} class="flex h-17 items-center gap-3 rounded-3xl px-3.5">
+{#snippet words()}
   <IconTile {icon} {tone} size={38} />
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="text-15 font-medium">{title}</span>
     <span class="truncate text-13 text-muted">{note}</span>
   </span>
   {#if count > 0}<Count value={count} />{:else}<Icon name={more.chevronRight} class="text-muted" />{/if}
-</a>
+{/snippet}
+
+<!-- One place to go, in a list of them. -->
+{#if href}
+  <a {href} class={LOOK}>{@render words()}</a>
+{:else}
+  <button type="button" class={LOOK} {onclick}>{@render words()}</button>
+{/if}

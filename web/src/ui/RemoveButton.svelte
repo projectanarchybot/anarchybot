@@ -9,14 +9,16 @@
     text: string
     confirmLabel?: string
     class?: string
+    /** Quiet where the row is not mostly about removing. What it asks stays as grave. */
+    look?: 'danger' | 'quiet'
     onremove: () => void
   }
-  let { label, title, text, confirmLabel = label, class: extra = 'h-9 px-3.5 max-mid:h-11', onremove }: Props = $props()
+  let { label, title, text, confirmLabel = label, class: extra = 'h-9 px-3.5 max-mid:h-11', look = 'danger', onremove }: Props = $props()
 
   let asking = $state(false)
 </script>
 
-<Button look="danger" class={extra} onclick={() => (asking = true)}>{label}</Button>
+<Button {look} class={extra} onclick={() => (asking = true)}>{label}</Button>
 {#if asking}
   <Confirm
     icon="trash"

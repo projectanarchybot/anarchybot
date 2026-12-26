@@ -86,6 +86,18 @@ test('who waits at the door may type the code of the program instead', async ({ 
   expect(program.seen).toEqual(['000000', '482917'])
 })
 
+test('where the server takes it, who waits confirms by e-mail on the site, and types no code', async ({ page }) => {
+  await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
+  await signedOut(page, [], 'waiting', 'https://exemplo.com/sure#marca')
+  await page.goto('/')
+  await expect(code(page)).toHaveCount(0)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  const [site] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Confirmar pelo e-mail' }).click()])
+  await expect(site).toHaveURL('https://exemplo.com/sure#marca')
+  // The one that waits goes on waiting.
+  await expect(page.getByRole('heading', { level: 1, name: 'Confirme que é você' })).toBeVisible()
+})
+
 test('who was told no, or did not come through the account, is shown the way to its site', async ({ page }) => {
   await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
   const program = await signedOut(page, [], 'waiting')

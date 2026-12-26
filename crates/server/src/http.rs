@@ -16,8 +16,9 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, backgrounds, browsing, calls, connection, contract, elsewhere, entry,
-    extension, faces, figures, files,
+    apps, attachments, backgrounds, browsing, calls,
+    carrying::{self, CARRIED},
+    connection, contract, elsewhere, entry, extension, faces, figures, files,
     form_page::{self, FORMS},
     mail,
     moving::{self, EXPORT},
@@ -160,6 +161,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .post(public::open)
                 .layer(DefaultBodyLimit::max(LARGEST_BODY)),
         )
+        .route("/p/{token}/{ticket}/{file}", get(public::download))
         .route(form_page::STYLE, get(form_page::style))
         .route(form_page::SCRIPT, get(form_page::script))
         .route(
@@ -180,6 +182,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .layer(DefaultBodyLimit::max(elsewhere::LARGEST_PART)),
         )
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
+        .route(CARRIED, post(carrying::bring))
+        .route(&format!("{CARRIED}/{{secret}}"), get(carrying::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
         .route(CLIENT_PATH, get(oauth::client))
@@ -260,8 +264,16 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         .strip_prefix(UPLOADS)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
     let changing = posting || matches!(*request.method(), Method::PUT | Method::DELETE);
-    let uploading = (([FILES, DOCUMENTS, SKILL_FILES, HEAR, BACKGROUND, MAIL_FILES]
-        .contains(&path)
+    let uploading = (([
+        FILES,
+        DOCUMENTS,
+        SKILL_FILES,
+        HEAR,
+        BACKGROUND,
+        MAIL_FILES,
+        CARRIED,
+    ]
+    .contains(&path)
         || path.starts_with(NOTING))
         && posting)
         || (in_pieces && changing);
@@ -312,6 +324,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || path.starts_with(SPEAK)
         || path.starts_with(LISTEN)
         || path.starts_with(EXPORT)
+        || path.starts_with(CARRIED)
         || path == oauth::GO
         || path.starts_with(form_page::PREVIEW);
     let headers = request.headers();
@@ -372,6 +385,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
 fn least(path: &str, uploading: bool) -> Role {
     if path.starts_with(TERMINAL)
         || path.starts_with(EXPORT)
+        || path.starts_with(CARRIED)
         || path == oauth::GO
         || path == updating::PATH
     {

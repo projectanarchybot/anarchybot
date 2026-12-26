@@ -12,11 +12,11 @@ mod views;
 pub use views::{KindCount, ListChange, Money, MoneyMonth, Subscriptions};
 
 use crate::{
-    AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Priority, Stage,
-    Store, StoreError,
+    AgentId, BinKind, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Priority,
+    Stage, Store, StoreError,
     access::SEEN,
     automations::{self, item_data},
-    board, documents,
+    binned, board, documents,
     fuzzy::{self, Vocabulary},
     parts,
     search::query,
@@ -323,7 +323,13 @@ impl Store {
                 {
                     return Err(StoreError::NotFound("item"));
                 }
+                let removed = before.clone().filter(|_| after.is_none());
                 ended.push(apply(connection, id, before, after, &author, at)?);
+                if let Some(item) = removed {
+                    let by = sight.clone().or_else(|| item.owner.clone());
+                    let by = by.unwrap_or_else(PersonId::owner);
+                    binned::thing(connection, &item, &by)?;
+                }
                 // Whose it is, even while everybody sees it.
                 if new && let Some(person) = &sight {
                     let sql = "UPDATE items SET author = ?2 WHERE id = ?1";
@@ -857,6 +863,10 @@ fn undo_latest(
     match before {
         None => delete_item(connection, id)?,
         Some(mut before) => {
+            // It is back, however it was asked: the bin no longer has it.
+            if current.is_none() {
+                binned::drop_entry(connection, BinKind::Thing, id.as_str())?;
+            }
             // Never an older number again: whoever holds the current one must notice.
             before.version = current.map_or(before.version, |current| current.version) + 1;
             fix(&mut before);
@@ -870,6 +880,45 @@ fn undo_latest(
     let task = part_of.as_ref().unwrap_or(id);
     parts::tally(connection, task, part_of.is_some(), at)?;
     Ok(true)
+}
+
+/// Undoes the removal of a thing, and of the parts that went with it.
+pub(crate) fn bring_back(
+    connection: &Connection,
+    person: &PersonId,
+    id: &ItemId,
+    fix: &impl Fn(&mut Item),
+) -> Result<(), StoreError> {
+    let sql = "SELECT at FROM item_changes WHERE item = ?1 ORDER BY seq DESC LIMIT 1";
+    let at: Option<i64> = connection
+        .query_row(sql, [id], |row| row.get(0))
+        .optional()?;
+    if !undo_latest(connection, Some(person), id, None, fix)? {
+        return Err(StoreError::NotFound("item"));
+    }
+    let sql = "SELECT item FROM item_changes c
+        WHERE at = ?1 AND before ->> 'parent' = ?2
+            AND NOT EXISTS (SELECT 1 FROM items WHERE id = c.item)";
+    let parts = connection
+        .prepare(sql)?
+        .query_map(params![at, id], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<ItemId>>>()?;
+    for part in parts {
+        undo_latest(connection, Some(person), &part, None, fix)?;
+    }
+    documents::drop_forgotten(connection)?;
+    Ok(())
+}
+
+/// Deletes the history of a thing that is gone and of the parts that went with it, and with it
+/// any way back to them.
+pub(crate) fn forget(connection: &Connection, id: &ItemId) -> Result<(), StoreError> {
+    let sql = "DELETE FROM item_changes
+        WHERE (item = ?1 OR before ->> 'parent' = ?1)
+            AND NOT EXISTS (SELECT 1 FROM items WHERE id = item_changes.item)";
+    connection.execute(sql, [id])?;
+    documents::drop_forgotten(connection)?;
+    Ok(())
 }
 
 fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {

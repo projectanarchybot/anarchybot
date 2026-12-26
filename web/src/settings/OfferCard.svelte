@@ -30,5 +30,6 @@
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     <Segmented label={t.offering.reach} fill options={reaches} bind:value={() => offering!.reach, (reach) => ask({ ...offering!, reach })} />
     <p class="text-13 text-muted">{t.offering.howMany(TIMES[offering.reach])}</p>
+    {#if offering.halved}<p class="text-13 text-muted">{t.offering.halved}</p>{/if}
   </SettingsCard>
 {/if}

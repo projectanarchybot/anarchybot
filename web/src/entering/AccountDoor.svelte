@@ -32,6 +32,9 @@
     return () => clearTimeout(timer)
   })
 
+  /** Where this computer takes it, the person confirms by the e-mail of the account, and no code is typed. */
+  const byEmail = $derived(door.arrival === 'waiting' ? door.sure : undefined)
+
   const words = $derived(
     door.arrival === 'waiting' ? { title: t.door.title, ask: t.door.ask(door.computer) } : t.door[door.arrival],
   )
@@ -41,9 +44,16 @@
 <EntryCard
   title={words.title}
   ask={words.ask}
-  onsubmit={() => (door.arrival === 'waiting' ? void entry.submit() : location.assign(door.site))}
+  onsubmit={() => {
+    // In another page: this one goes on asking how it stands.
+    if (byEmail) window.open(byEmail, '_blank', 'noopener')
+    else if (door.arrival === 'waiting') void entry.submit()
+    else location.assign(door.site)
+  }}
 >
-  {#if door.arrival === 'waiting'}
+  {#if byEmail}
+    <Button look="strong" type="submit" class="h-13 text-16">{t.door.byEmail}</Button>
+  {:else if door.arrival === 'waiting'}
     <CodeField bind:code={entry.code} label={t.door.code} />
     {#if entry.problem}<Alert>{entry.problem}</Alert>{/if}
     <Button look="strong" type="submit" class="h-13 text-16" disabled={entry.code.length < CODE_DIGITS || entry.wait > 0} aria-busy={entry.busy}>

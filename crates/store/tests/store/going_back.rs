@@ -2,14 +2,14 @@
 
 use anarchy_store::{
     Audience, Browser, BrowserId, Invitation, InvitationId, Item, ItemFilter, ItemId, May, Named,
-    NamedRole, Role, RoleId, Share, UsesBot, go_back,
+    NamedRole, Role, RoleId, Share, UsesBot, backups, go_back, go_back_to,
 };
 use anyhow::ensure;
 
 use super::{items, *};
 
 /// Another person of the house, in by a link.
-async fn joined(store: &Store, name: &str) -> Result<PersonId> {
+pub(super) async fn joined(store: &Store, name: &str) -> Result<PersonId> {
     let invitation = Invitation {
         id: InvitationId::random(),
         label: name.to_owned(),
@@ -27,6 +27,7 @@ async fn joined(store: &Store, name: &str) -> Result<PersonId> {
         seen_at: 1,
         person_id: person.clone(),
         extension: false,
+        anywhere: false,
     };
     let entered = store.accept_invitation([1; 32], name.to_owned(), [2; 32], browser, 0);
     ensure!(entered.await?, "did not get in");
@@ -104,7 +105,7 @@ async fn who_was_taken_from_a_bot_or_a_list_stays_without_it() -> Result<()> {
     store
         .set_share(bia.clone(), Share::Shopping, false, 2)
         .await?;
-    store.remove_agent(secret, 2).await?;
+    store.remove_agent(secret, PersonId::owner(), 2).await?;
     let points = store.restore_points().await?;
     assert!(points.iter().all(|point| point.name != "Segredo"));
     store.close();
@@ -118,5 +119,30 @@ async fn who_was_taken_from_a_bot_or_a_list_stays_without_it() -> Result<()> {
     assert_eq!(store.shares(bia.clone()).await?, []);
     assert_eq!(listed(&store, &owner).await?, 0);
     assert_eq!(listed(&store, &bia).await?, 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_brought_copy_begins_a_server_where_nothing_was_said() -> Result<()> {
+    let old = Fixture::new().await?;
+    let bia = joined(&old.store, "Bia").await?;
+    let folder = old.folder.path();
+    let kept = folder.join("backups");
+    old.store
+        .back_up(kept.clone(), folder.join("files"), 1_000)
+        .await?;
+    let copy = backups(&kept)?.pop().context("no copy")?;
+    let new = tempfile::tempdir()?;
+    let (database, files) = (new.path().join("test.db"), new.path().join("files"));
+    let copies = new.path().join("backups");
+    Store::open(&database)?.close();
+
+    go_back_to(&database, &files, &copies, &copy.path, 2_000)?;
+
+    let store = Store::open(&database)?;
+    let (people, _) = store.people(3_000).await?;
+    ensure!(people.iter().any(|person| person.id == bia));
+    let before = backups(&copies)?;
+    ensure!(before.len() == 1 && before[0].before, "{before:?}");
     Ok(())
 }

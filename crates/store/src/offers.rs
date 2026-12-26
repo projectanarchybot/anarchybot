@@ -10,6 +10,8 @@ use crate::{AgentId, Often, PersonId, RoutineId, Store, StoreError, TurnId};
 /// Offers older than this are forgotten.
 const KEPT_MS: i64 = 90 * 24 * 60 * 60 * 1000;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+/// Offers ignored in a row from which fewer are made.
+const IGNORED_IN_A_ROW: u32 = 3;
 /// How long what was refused stays quiet, the more the oftener.
 const QUIET_DAYS: [i64; 4] = [2, 7, 30, 90];
 
@@ -149,6 +151,39 @@ impl Store {
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row(params![person, day], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// Whether a person let three offers in a row end without answering, and took none since.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn offers_ignored(&self, person: PersonId, at: i64) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT state, ends_at > ?2 FROM offers WHERE person_id = ?1
+                ORDER BY made_at DESC, shows_at DESC";
+            let mut query = connection.prepare_cached(sql)?;
+            let mut rows = query.query(params![person, at])?;
+            let mut ignored = 0;
+            while let Some(row) = rows.next()? {
+                let state: String = row.get(0)?;
+                let open: bool = row.get(1)?;
+                match state.as_str() {
+                    "taken" => break,
+                    // One still showing says nothing yet.
+                    "open" if open => {}
+                    "open" => {
+                        ignored += 1;
+                        if ignored == IGNORED_IN_A_ROW {
+                            return Ok(true);
+                        }
+                    }
+                    _ => ignored = 0,
+                }
+            }
+            Ok(false)
         })
         .await
     }

@@ -6,7 +6,7 @@ How a computer at home is reached from anywhere without opening a port in the ro
 
 ## Names
 
-The service has a domain. The bridge answers at `bridge.<domain>`, and every home that joined an account has a name of one label under the same domain, such as `q4x7.<domain>`. A label is 1 to 63 of `a-z`, `0-9` and `-`, neither starting nor ending in `-`, and is not `bridge`. A home refuses any other name given to it. A name is given to one home and never to another, even after it left.
+The service has a domain, `anarchybot.click` in the program as it is shipped; the tests imitate a service of their own, on their own machine. The bridge answers at `bridge.<domain>`, and every home that joined an account has a name of one label under the same domain, such as `q4x7.<domain>`. A label is 1 to 63 of `a-z`, `0-9` and `-`, neither starting nor ending in `-`, and is not `bridge`. A home refuses any other name given to it. A name is given to one home and never to another, even after it left.
 
 ## The bridge and the visitors
 

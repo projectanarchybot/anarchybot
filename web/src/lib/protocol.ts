@@ -500,6 +500,8 @@ export type Workspace = {
     joined?: boolean
     /** Who came with a ticket and waits to be let in, oldest first. */
     arrivals: Arrival[]
+    /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
+    gotIn?: { device: string; at: number }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -732,7 +734,7 @@ export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; 
 export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
 /** How much the main bot looks for the person. */
 export type Often = 'calm' | 'normal' | 'active'
-export type Offering = { on: boolean; reach: Often }
+export type Offering = { on: boolean; reach: Often; /** The last ones were ignored, so half as many are made. */ halved?: boolean }
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {
@@ -912,7 +914,19 @@ export type Attachment = {
 export const LARGEST_FILE = 25 * 1024 * 1024
 
 /** A file on its way to the server, as this tab sees it. */
-export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true; stoppable?: true }
+export type Upload = {
+  id: number
+  name: string
+  bytes: number
+  sent: number
+  refusal?: Reason
+  done?: true
+  stoppable?: true
+  /** The connection fell on the way. */
+  dropped?: true
+  /** Sends it again, going on from what arrived where the file goes in pieces. */
+  again?: () => void
+}
 
 /** Where the person stopped, told when they come back after days. */
 export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
@@ -1580,9 +1594,60 @@ export type FileEntry = {
   made: boolean
   changedBy?: { person?: string; agent?: string }
   folder?: string
+  /** The shared and common folders it is in, as others keep it. */
+  shared?: string[]
+  favourite?: boolean
+  /** When the person last opened it. */
+  openedAt?: number
 }
 
-export type FileFolder = { id: string; name: string; parent?: string; count: number }
+export type FileFolder = {
+  id: string
+  name: string
+  parent?: string
+  count: number
+  /** Whose it is, when another shares it. */
+  of?: string
+  /** The project whose bots all put and take in it. */
+  common?: string
+  favourite?: boolean
+  openedAt?: number
+}
+
+/** A file, or a folder of the app of files. */
+export type FileThing = { id: string; folder: boolean }
+
+/** One person, or one bot, a file or a folder is shared with. */
+export type FileShare = { person?: string; agent?: string; changes: boolean }
+
+export type HousePerson = { id: string; name: string; role: Role; roleName?: string }
+
+/** Who sees and who changes a thing. */
+export type FileSharing = {
+  name: string
+  /** Absent when it is of everybody. */
+  owner?: string
+  /** Whether whoever asks says who else sees it. */
+  sets: boolean
+  /** All of them for who sets it, and their own line for anyone else. */
+  entries: FileShare[]
+  /** The folder it is in, when someone sees it and not the folder. */
+  widerThan?: string
+  house: HousePerson[]
+}
+
+/** Whether a link can be made here, and the one there is. */
+export type FileLinkState = { linkable: boolean; link?: SentLink }
+
+/** A link to a file or a folder, for who has no account. */
+export type SentLink = {
+  link: string
+  /** Absent for one that does not end. */
+  until?: number
+  password: boolean
+  opened: number
+  openedAt?: number
+}
 
 /** `total` counts every file the person sees, whatever was asked. */
 export type FileList = { folders: FileFolder[]; total: number; files: FileEntry[] }
@@ -1627,6 +1692,16 @@ export type FilesQuestion =
   | { type: 'saveText'; fileId: string; text: string; base: number }
   | { type: 'restoreText'; fileId: string; seq: number }
   | { type: 'fileChanges'; fileId: string }
+  | { type: 'makeCommonFolder'; projectId: string }
+  | { type: 'takeFromCommon'; fileId: string; folderId: string }
+  | ({ type: 'markFile'; favourite: boolean } & FileThing)
+  | ({ type: 'openedFile' } & FileThing)
+  | ({ type: 'fileAccess' } & FileThing)
+  | ({ type: 'setFileAccess'; entries: FileShare[] } & FileThing)
+  | ({ type: 'fileLink' } & FileThing)
+  /** `days` of zero does not end; absent leaves what there is, as `password` does, where empty takes it off. */
+  | ({ type: 'linkFile'; days?: number; password?: string } & FileThing)
+  | ({ type: 'unlinkFile' } & FileThing)
 
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
@@ -2094,11 +2169,14 @@ export type Backup = {
   failed?: true
   /** Where the copies are, on the computer of the server. */
   folder: string
-  copies: { name: string; at: number; bytes: number }[]
+  copies: { name: string; at: number; bytes: number; before?: true }[]
 }
 
-/** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
-export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
+/**
+ * `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs.
+ * `anywhere` marks one that came in through the account.
+ */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true; anywhere?: true }
 
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp' | 'slack' | 'discord'
 
@@ -2130,6 +2208,8 @@ export type Notices = {
   discord: NoticeKinds
   /** Whether a notice carries the beginning of what was said. */
   withText: boolean
+  /** Whether what was not read after a while is reminded in Telegram. */
+  remindUnread: boolean
   /** What a browser subscribes with. */
   pushKey: string
   /** Whether this browser is told. */
@@ -2270,12 +2350,6 @@ export type MovePlan = {
   needsCode: boolean
 }
 
-/** Why the private network is not as asked. */
-export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
-
-/** Why the network of the house does not reach the server. */
-export type HouseTrouble = 'noNetwork' | 'taken' | 'failed'
-
 /** Why the certificate of the server is not being replaced. */
 export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
 
@@ -2310,17 +2384,13 @@ export type AccountPlace = {
 export type Places = {
   /** At its own computer. */
   local: string
-  /** `name`: the address in the private network, when it can be told. */
-  private: { on: boolean; name?: string; trouble?: NetworkTrouble }
-  /** In the network of the house, by the numbers of `address`. Absent where there is no such thing. */
-  network?: { on: boolean; address?: string; trouble?: HouseTrouble }
   /** The name given at the start, of a server of one's own. */
   own?: string
   /** Of the certificate the program takes care of. `days` until it ends. */
   certificate?: { days?: number; problem?: CertificateProblem }
   /** Absent while the program has no service of accounts. */
   account?: AccountPlace
-  /** Turning the private network or the one of the house off takes the code of the program. */
+  /** Joining an account from here takes the code of the program. */
   needsCode: boolean
 }
 
@@ -2330,18 +2400,14 @@ export type Pairing = { code: string; seconds: number; url?: string }
 /** What asks whether the person is there: its command then takes the confirmation as `code`. */
 export type Sensitive =
   | 'setTerminal'
-  | 'setPrivate'
-  | 'setNetwork'
   | 'leaveAccount'
   | 'setAutostart'
   | 'setAwake'
   | 'export'
   | 'setAccountSure'
 
-/** Turning the private network or the one of the house on takes the code of the program, always. */
 export type PlacesQuestion =
   | { type: 'places' }
-  | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
   /**
    * Where the computer is open to others besides, `joinAccount` takes the code of the program.
    * Away from it, `leaveAccount` and `setAccountSure` take that code or a confirmation of the site.
@@ -2406,9 +2472,17 @@ export type Space = { total: number; used: number; files: number; backups: numbe
 /** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
 export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
 
+/**
+ * What going back to `at` leaves out, the first of it of when, and how many are using the server.
+ */
+export type Ahead = { at: number; messages: number; files: number; first: number | null; people: number }
+
+/** Why a file brought does not open. */
+export type CopyShut = 'needsPassword' | 'wrongPassword' | 'damaged' | 'notACopy' | 'newer'
+
 export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
 
-export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail'
 
 /**
  * How the server is. `room`: what is left of the disk and all of it; `memory`: what is in use and all
@@ -2425,6 +2499,27 @@ export type ServerHealth = {
   unanswered: boolean
   figures: boolean
 }
+
+export type BinKind = 'conversation' | 'bot' | 'routine' | 'automation' | 'flow' | 'note' | 'page' | 'livePage' | 'folder' | 'file' | 'thing'
+
+/**
+ * One thing in the bin. `subject` is the id of what was removed. `sort` is the extension of a file
+ * or the kind of a thing. `by` is who removed it, when it was not who reads.
+ */
+export type BinEntry = { id: string; kind: BinKind; subject: string; name: string; sort?: string; at: number; by?: string }
+
+/** What an entry pointed to that was gone when it came back. */
+export type BinMissing = 'bot' | 'flow' | 'conversation' | 'folder' | 'link'
+
+export type BroughtBack = { kind: BinKind; subject: string; missing: BinMissing[]; conversationId?: string }
+
+/** What each person removed or was theirs, which stays thirty days. */
+export type BinQuestion =
+  | { type: 'bin' }
+  /** Named by the entry, or by what was removed. */
+  | { type: 'binBack'; id: string }
+  | { type: 'binErase'; id: string }
+  | { type: 'binEmpty' }
 
 /** How many things are in order, and each that is not. `days`: since the last copy. */
 export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[]; server?: ServerHealth }
@@ -2459,6 +2554,10 @@ type CareAnswers = {
   cleanSpace: Space
   moments: Moments
   goBack: Moments
+  ahead: Ahead
+  downloadCopy: { address: string }
+  openCopy: Ahead | { why: CopyShut }
+  goBackOpened: Moments
   toolsInDay: ToolsInDay
   setToolsInDay: ToolsInDay
   checkup: Checkup
@@ -2489,6 +2588,13 @@ export type CareQuestion =
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }
+  | { type: 'ahead'; at: number }
+  /** The address that downloads a copy of now, locked when a password is given. */
+  | { type: 'downloadCopy'; password?: string }
+  /** Opens the file sent to `/own-copy`. */
+  | { type: 'openCopy'; password?: string }
+  /** Starts the server again, as the file opened has it. */
+  | { type: 'goBackOpened' }
   | { type: 'toolsInDay' }
   | { type: 'setToolsInDay'; on: boolean }
   | { type: 'checkup' }
@@ -2644,6 +2750,17 @@ export type Arrangement = {
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
+/** Another tab of this person looked at a conversation. */
+export type Looked = { type: 'looked'; conversationId: string }
+/** Why an answer was brought to the person. `subject` names what turning it off is about. */
+export type WhyNotice = { line: string; subject: string; off: boolean }
+/** How a notice asked for to try them went by one place. Without `why` it arrived. */
+export type Trial = { way: NoticeWay; here?: boolean; why?: 'off' | 'gone' | 'refused' | 'offline' | 'untied' | 'closed' | 'blocked' }
+/** What a person asks of the notices themselves. */
+export type NoticeQuestion =
+  | { type: 'testNotices'; language: Language }
+  | { type: 'whyNotice'; conversationId: string; messageId: string; language: Language }
+  | { type: 'quietNotice'; conversationId: string; messageId: string; quiet: boolean }
 
 /** Where the background of the menu shows: at its top, in the whole of it, or behind the first page too. */
 export type BackgroundWay = 'top' | 'menu' | 'home'
@@ -2683,6 +2800,7 @@ export type OwnNews =
 export type ServerEvent =
   | OwnNews
   | Arranged
+  | Looked
   | BackgroundTold
   | Phoned
   | { type: 'link'; link: Link }
@@ -2701,6 +2819,7 @@ export type ServerFrame =
   | CallNews
   | OwnNews
   | Arranged
+  | Looked
   | BackgroundTold
   | Phoned
   | Appearance
@@ -2757,8 +2876,12 @@ export type SaidQuestion =
   /** `months` absent keeps every conversation. */
   | { type: 'leaveOld'; months?: number }
   | { type: 'keepOld'; conversationId: string }
-  /** Goes to who takes care of this server and no further, unless they send it on. */
-  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string }
+  /**
+   * Goes to who takes care of this server and, when `reportsOnward` says there is where, the reason
+   * and the note also to who makes anarchy; the answer of the bot goes there only with `answer`.
+   */
+  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string; answer?: boolean }
+  | { type: 'reportsOnward' }
   | { type: 'answerReports' }
   | { type: 'closeAnswerReport'; id: number }
   /** Takes the person asking out of the server, which the owner cannot be. */
@@ -2783,6 +2906,7 @@ export type ConversationQuestion =
   | { type: 'sendOn'; conversationId: string; messageId: string; targets: { conversationId: string; messageId: string }[] }
 
 export type Question =
+  | BinQuestion
   | SaidQuestion
   | ConversationQuestion
   | NotingQuestion
@@ -2836,8 +2960,8 @@ export type Question =
   | { type: 'setMode'; advanced: boolean }
   /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
   | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
-  /** Turns the notices of a bot or a group off, or without `lasting` back on. */
-  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan }
+  /** Turns the notices of a bot or a group off, or without `lasting` back on. With `routines`, only what their routines tell. */
+  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan; routines?: boolean }
   /** Keeps a bot in a folder, or without one out of every folder. */
   | { type: 'shelve'; agentId: string; folderId?: string }
   /** The menu this browser already had, taken when the person has none on the server. */
@@ -2954,6 +3078,7 @@ export type Question =
   | PeopleQuestion
   | DeskQuestion
   | FilesQuestion
+  | NoticeQuestion
 
 /** What is inside a conversation, and what a bot keeps of itself there. */
 export type InsideQuestion =
@@ -3667,6 +3792,8 @@ export type SettingsQuestion =
   | { type: 'unsubscribe' }
   | { type: 'setNotices'; way: NoticeWay; kinds: NoticeKinds }
   | { type: 'setNoticeText'; on: boolean }
+  /** Whether what was not read after a while is reminded in Telegram. */
+  | { type: 'setRemindUnread'; on: boolean }
   | { type: 'connectTelegram'; token: string; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
@@ -3839,6 +3966,8 @@ type ReplyData = {
   cellSaved: CellSaved
   textFile: TextFile
   fileChanges: ShelfChange[]
+  fileSharing: FileSharing
+  fileLink: FileLinkState
   imported: number
   findings: Findings
   skills: Skills
@@ -3877,6 +4006,11 @@ type ReplyData = {
   linked: LinkedNext
   leaving: Leaving
   answerReports: AnswerReport[]
+  reportsOnward: boolean
+  bin: BinEntry[]
+  broughtBack: BroughtBack
+  trials: Trial[]
+  whyNotice: WhyNotice
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -3898,7 +4032,8 @@ export type TabFrame =
   | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
-  | { type: 'watching'; request: number; conversationId?: string }
+  /** `here`: the tab is in sight and was just touched, or went out of sight. */
+  | { type: 'watching'; request: number; conversationId?: string; here?: boolean }
   /** How this browser looks, said again with each connection. */
   | { type: 'setDevice'; request: number; look: Look }
 
@@ -3940,7 +4075,7 @@ export interface Connection {
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
   typing?(conversationId: string, text: string): void
-  watching?(conversationId?: string): void
+  watching?(conversationId?: string, here?: boolean): void
   device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   /** Keeps the person's photo for the background, with the colour of the menu under it. */
@@ -3968,6 +4103,10 @@ export interface Connection {
   callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }
+
+/** What the extension and a page of the program say to each other in its tab, to enter by the account. */
+export const EXTENSION_ASKS = 'link-extension'
+export const EXTENSION_ANSWERS = 'extension-code'
 
 /** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
 export type ExtensionSaid =

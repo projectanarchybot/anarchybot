@@ -126,6 +126,9 @@ pub(super) struct Words {
     pub(super) sorts: [[&'static str; 2]; 6],
     pub(super) and: &'static str,
     pub(super) nothing_waits: &'static str,
+    /// The reminder of an answer not looked at, and the notice asked for to try the ways.
+    pub(super) unread: &'static str,
+    pub(super) trial: &'static str,
     /// Before what a bot paid, before the site alone, between what was bought and the site, and
     /// before what is left of the day.
     paid: [&'static str; 4],
@@ -385,6 +388,8 @@ const PT: Words = Words {
     ],
     and: "e",
     nothing_waits: "Nada mais espera você.",
+    unread: "Ainda por ler",
+    trial: "Este é um aviso de teste.",
     paid: ["Paguei", "Em", ", em", "Hoje ainda cabem"],
     open_the_program: "Abra o programa para continuar.",
     pick: "Ver opções",
@@ -582,6 +587,8 @@ const EN: Words = Words {
     ],
     and: "and",
     nothing_waits: "Nothing else waits for you.",
+    unread: "Still unread",
+    trial: "This is a test notice.",
     paid: ["I paid", "At", ", at", "Left for today:"],
     open_the_program: "Open the program to go on.",
     pick: "See options",

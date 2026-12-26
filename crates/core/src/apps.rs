@@ -2,7 +2,7 @@
 
 use anarchy_store::{
     Agent, AgentId, AppAnswer, AppAsk, AppKey, Conversation, ConversationId, MessageId,
-    RestorePoint, StoreError,
+    RestorePoint, Since, StoreError,
 };
 use tokio::sync::watch;
 
@@ -66,7 +66,7 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn remove_app_key(&self, id: String) -> Result<(), CoreError> {
         for conversation in self.inner.store.remove_app_key(id).await? {
-            self.inner.remove_conversation(conversation).await?;
+            self.inner.remove_conversation(conversation, None).await?;
         }
         Ok(())
     }
@@ -161,5 +161,14 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn restore_points(&self) -> Result<Vec<RestorePoint>, CoreError> {
         Ok(self.inner.store.restore_points().await?)
+    }
+
+    /// What is newer than `at`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn said_since(&self, at: i64) -> Result<Since, CoreError> {
+        Ok(self.inner.store.said_since(at).await?)
     }
 }

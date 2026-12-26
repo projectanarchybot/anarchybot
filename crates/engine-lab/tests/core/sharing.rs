@@ -449,7 +449,7 @@ async fn a_ready_bot_arrives_able_to_do_only_what_is_said_of_it() -> Result<()> 
         };
         assert_eq!(profile.tools, tools, "{}", ready.key);
         for made in [id, second] {
-            team.core.remove_agent(made).await?;
+            team.core.remove_agent(made, PersonId::owner()).await?;
         }
     }
     assert!(

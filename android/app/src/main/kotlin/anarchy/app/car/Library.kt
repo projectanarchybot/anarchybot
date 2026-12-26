@@ -14,6 +14,7 @@ import anarchy.shared.contract.Piece
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.DarkPalette
 import anarchy.shared.generated.Icons
+import anarchy.shared.link.Server
 import anarchy.shared.look.iconPicture
 import anarchy.shared.look.named
 import android.graphics.Bitmap
@@ -97,12 +98,12 @@ class Library : MediaLibraryService() {
     /** Fetches with what proves the app to its server, and only from that server. */
     private fun proven(graph: Graph): Call.Factory {
         var door = graph.door()
-        var print: String? = null
+        var of: Server? = null
         return Call.Factory { request ->
             val server = graph.session?.server
-            if (server?.print != print) {
-                print = server?.print
-                door = graph.door(print)
+            if (server != of) {
+                of = server
+                door = server?.let { graph.door(it) } ?: graph.door()
             }
             val asked = request.newBuilder()
             if (server != null && request.url.toString().startsWith("${server.origin}/")) {

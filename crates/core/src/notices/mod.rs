@@ -8,7 +8,11 @@ mod chats;
 mod inbound;
 mod long_wait;
 mod outbound;
+mod presence;
+mod trial;
+mod unread;
 mod waiting;
+mod why;
 mod words;
 
 use std::{
@@ -21,16 +25,22 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
-    ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, Receipt, RoutineId, Sealed, StepKind, Weight,
+    ItemId, Language, LeftWaiting, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId,
+    Proposed, PushSubscription, Receipt, RoutineId, Sealed, StepKind, Weight,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tokio::sync::{Notify, mpsc};
+use tokio::{
+    sync::{Notify, mpsc},
+    time::sleep,
+};
 
 pub(crate) use inbound::{listen, listen_line};
+use presence::{HELD_FOR, Presence, To};
+pub use trial::{Trial, TrialWhy};
+pub use why::WhyNotice;
 pub(crate) use words::{CallWords, away_words, call_words, money, news_words, note_words};
 
 use crate::{
@@ -66,6 +76,8 @@ const HEARD_A_MINUTE: u32 = 20;
 pub(crate) enum Happened {
     /// A request was made, or stands otherwise now.
     Asked(Box<Asked>),
+    /// The time given to who is at a computer to see a notice by themselves is over.
+    Waited(Box<Waited>),
     /// A turn ended by itself, well or not.
     Ended {
         conversation_id: ConversationId,
@@ -162,6 +174,17 @@ pub(crate) enum Happened {
     },
 }
 
+/// A notice held for one person who is at a computer.
+#[derive(Debug)]
+pub(crate) struct Waited {
+    notice: Notice,
+    person: PersonId,
+    answered: Vec<(NoticeWay, PersonId)>,
+    since: Instant,
+    /// When its time is over, which is how what keeps it across a restart is found.
+    until: i64,
+}
+
 /// What takes most of the memory of the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Most {
@@ -229,6 +252,10 @@ enum Kind {
     Paid,
     /// What quiet hours held, told once: how many.
     Held(u32),
+    /// An answer not looked at, told once more where the person asked.
+    Unread,
+    /// Asked for by the person, to see whether notices arrive.
+    Trial,
 }
 
 impl Kind {
@@ -257,9 +284,13 @@ impl Kind {
             Self::Reminder | Self::Leaving(_) => kinds.reminders,
             // Each of them was wanted when it was held, a call by who marked it, and no
             // choice hides that someone may pretend to be this computer, nor who got in.
-            Self::Held(_) | Self::Calling | Self::AnotherMayPretend | Self::GotIn | Self::Paid => {
-                true
-            }
+            Self::Held(_)
+            | Self::Calling
+            | Self::AnotherMayPretend
+            | Self::GotIn
+            | Self::Paid
+            | Self::Unread
+            | Self::Trial => true,
         }
     }
 
@@ -276,10 +307,12 @@ impl Kind {
                 | Self::TooOften
                 | Self::GaveUp(_)
                 | Self::OutOfUsual
+                | Self::Unread
         )
     }
 }
 
+#[derive(Debug, Clone)]
 struct Notice {
     kind: Kind,
     conversation_id: Option<ConversationId>,
@@ -304,8 +337,28 @@ struct Notice {
     proof: bool,
     /// A request that cannot wait, which is told with a sound whatever else waits.
     rings: bool,
+    /// Ends too soon to be held for who is at a computer.
+    at_once: bool,
+    /// Whether a routine brought it about, which the person can turn off apart.
+    routine: bool,
     /// The only one to hear of it, when it is of something of theirs.
     person: Option<PersonId>,
+}
+
+/// How a held notice is written down to be told again, when it can be: a request by itself, an
+/// answer by how it ended and by which bot.
+fn held_as(notice: &Notice) -> Option<String> {
+    if let Some(id) = &notice.approval_id {
+        return Some(id.to_string());
+    }
+    let word = match notice.kind {
+        Kind::Answered => "answered",
+        Kind::Failed => "failed",
+        Kind::RoutineFailed => "routine",
+        _ => return None,
+    };
+    let agent = notice.agent_id.as_ref()?;
+    Some(format!("{word} {agent}"))
 }
 
 /// The part of the program where a notice about a conversation is answered.
@@ -314,6 +367,7 @@ fn screen_of(browser: bool) -> &'static str {
 }
 
 /// What a reminder says of its thing, besides the title.
+#[derive(Debug, Clone)]
 struct Reminded {
     id: ItemId,
     /// Absent: everybody is told.
@@ -344,6 +398,8 @@ impl Notice {
             held: false,
             proof: false,
             rings: false,
+            at_once: false,
+            routine: false,
             person: None,
         }
     }
@@ -378,6 +434,7 @@ impl Notice {
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
+            (None, Kind::Trial) => ("trial".to_owned(), "#/".to_owned()),
             (None, Kind::AnotherMayPretend) => {
                 ("pretender".to_owned(), "#/configuracoes/lugar".to_owned())
             }
@@ -453,8 +510,8 @@ pub(crate) struct ChatApis {
 #[derive(Debug)]
 pub(crate) struct Notices {
     happened: mpsc::UnboundedSender<Happened>,
-    /// The conversation each visible tab shows.
-    viewing: Mutex<HashMap<u64, ConversationId>>,
+    /// What each page shows and who is at it.
+    presence: Mutex<Presence>,
     /// What each person's devices show of the requests that wait for them.
     up: Mutex<HashMap<PersonId, waiting::Up>>,
     chats: Mutex<chats::State>,
@@ -490,7 +547,7 @@ impl Notices {
         let (happened, receiver) = mpsc::unbounded_channel();
         let notices = Self {
             happened,
-            viewing: Mutex::default(),
+            presence: Mutex::default(),
             up: Mutex::default(),
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
@@ -532,15 +589,13 @@ impl Notices {
         let _ = self.happened.send(happened);
     }
 
-    fn viewing(&self) -> MutexGuard<'_, HashMap<u64, ConversationId>> {
+    fn presence(&self) -> MutexGuard<'_, Presence> {
         // Nothing done under this lock can panic.
-        self.viewing.lock().unwrap_or_else(PoisonError::into_inner)
+        self.presence.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn is_watched(&self, conversation_id: &ConversationId) -> bool {
-        self.viewing()
-            .values()
-            .any(|shown| shown == conversation_id)
+        self.presence().owner_shows(conversation_id)
     }
 }
 
@@ -551,6 +606,9 @@ pub(crate) async fn deliver(inner: Arc<Inner>, mut happened: mpsc::UnboundedRece
     }
     if let Err(error) = inner.recall_up().await {
         log("could not recall what was told", &error);
+    }
+    if let Err(error) = inner.tell_left_waiting().await {
+        log("could not send what was held", &error);
     }
     while let Some(happened) = happened.recv().await {
         if let Err(error) = inner.tell_away(happened).await {
@@ -568,6 +626,7 @@ impl Inner {
                 return self.settle_in_chats(&asked).await;
             }
             Happened::Asked(asked) => self.request_notice(*asked).await?,
+            Happened::Waited(waited) => return self.tell_waited(*waited).await,
             Happened::Ended {
                 conversation_id,
                 agent_id,
@@ -593,10 +652,19 @@ impl Inner {
                     (true, false) => Kind::Failed,
                     (true, true) => Kind::RoutineFailed,
                 };
+                let routine_id = match routine {
+                    true => {
+                        let behind = self.store.routine_behind(conversation_id.clone(), None);
+                        behind.await?
+                    }
+                    false => None,
+                };
                 Notice {
                     conversation_id: Some(conversation_id),
                     agent_id: Some(agent_id),
                     about: text,
+                    routine,
+                    routine_id,
                     ..Notice::of(kind, who)
                 }
             }
@@ -607,6 +675,7 @@ impl Inner {
             } => Notice {
                 conversation_id,
                 routine_id: Some(routine_id),
+                routine: true,
                 ..Notice::of(Kind::RoutineFailed, name)
             },
             Happened::OutOfUsual {
@@ -624,7 +693,9 @@ impl Inner {
                 name,
                 conversation_id,
             } => Notice {
+                routine_id: self.last_routine(conversation_id.as_ref()).await?,
                 conversation_id,
+                routine: true,
                 ..Notice::of(Kind::WatchStopped, name)
             },
             Happened::AutomationOff {
@@ -676,7 +747,9 @@ impl Inner {
                 conversation_id,
                 failure,
             } => Notice {
+                routine_id: self.last_routine(Some(&conversation_id)).await?,
                 conversation_id: Some(conversation_id),
+                routine: true,
                 ..Notice::of(Kind::GaveUp(failure), name)
             },
             Happened::Leaving { person, count } => Notice {
@@ -760,6 +833,87 @@ impl Inner {
         self.send_notice(&notice, &answered).await
     }
 
+    async fn last_routine(
+        &self,
+        conversation_id: Option<&ConversationId>,
+    ) -> Result<Option<RoutineId>, CoreError> {
+        let Some(id) = conversation_id else {
+            return Ok(None);
+        };
+        Ok(self.store.routine_behind(id.clone(), None).await?)
+    }
+
+    /// Tells a notice that was held, unless its person saw it or answered meanwhile.
+    async fn tell_waited(self: &Arc<Self>, waited: Waited) -> Result<(), CoreError> {
+        let Waited {
+            notice,
+            person,
+            answered,
+            since,
+            until,
+        } = waited;
+        if let (Some(id), Some(what)) = (&notice.conversation_id, held_as(&notice)) {
+            let ended = self.store.end_wait(person.clone(), id.clone(), what, until);
+            ended.await?;
+        }
+        let seen = notice
+            .conversation_id
+            .as_ref()
+            .is_some_and(|id| self.notices.presence().saw(&person, id, since));
+        let settled = match &notice.approval_id {
+            Some(id) => !open_requests(self).await?.contains(id),
+            None => false,
+        };
+        if seen || settled {
+            return Ok(());
+        }
+        self.send_ways(&notice, &answered, &To::Only(person)).await
+    }
+
+    /// Sends at once what was held for who was at a computer when the server stopped.
+    async fn tell_left_waiting(self: &Arc<Self>) -> Result<(), CoreError> {
+        for left in self.store.take_waits().await? {
+            let person = left.person.clone();
+            if let Some(notice) = self.notice_left(left).await? {
+                self.send_ways(&notice, &[], &To::Only(person)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The notice written as `held_as` again, unless it was a request that no longer waits.
+    async fn notice_left(&self, left: LeftWaiting) -> Result<Option<Notice>, CoreError> {
+        let Some((word, agent)) = left.what.split_once(' ') else {
+            let waiting = self.store.waiting_requests().await?;
+            let asked = waiting
+                .into_iter()
+                .find(|asked| asked.approval.id.as_str() == left.what);
+            return match asked {
+                Some(asked) => Ok(Some(self.request_notice(asked).await?)),
+                None => Ok(None),
+            };
+        };
+        let Ok(agent_id) = agent.parse::<AgentId>() else {
+            return Ok(None);
+        };
+        let kind = match word {
+            "failed" => Kind::Failed,
+            "routine" => Kind::RoutineFailed,
+            _ => Kind::Answered,
+        };
+        let routine_id = self.last_routine(Some(&left.conversation_id)).await?;
+        let mut notice = Notice {
+            conversation_id: Some(left.conversation_id),
+            about: left.said,
+            routine: routine_id.is_some(),
+            routine_id,
+            ..Notice::of(kind, self.agent_name(&agent_id).await?)
+        };
+        notice.agent_id = Some(agent_id);
+        self.store.mask().hide(&mut notice.about);
+        Ok(Some(notice))
+    }
+
     /// The notice of a request that waits.
     async fn request_notice(&self, asked: Asked) -> Result<Notice, CoreError> {
         let who = self.agent_name(&asked.agent_id).await?;
@@ -785,6 +939,7 @@ impl Inner {
             held: asked.approval.weight == Weight::Hold,
             proof: asked.approval.proof,
             rings: waiting::rings(&asked),
+            at_once: waiting::rings(&asked) || waiting::ends_soon(&asked, now()),
             conversation_id: Some(asked.conversation_id),
             approval_id: Some(asked.approval.id),
             change: asked.approval.change,
@@ -828,7 +983,8 @@ impl Inner {
         agent_id: &AgentId,
     ) -> Result<(), CoreError> {
         let notice = Notice::of(Kind::Calling, self.agent_name(agent_id).await?);
-        self.push(&notice, false, Some(person)).await
+        let to = To::AllBut(HashSet::new());
+        self.push(&notice, false, Some(person), &to).await
     }
 
     /// Tells the browsers of the owner that someone waits at the door, and nothing of who.
@@ -843,21 +999,61 @@ impl Inner {
         };
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
-            self.push(&notice, preferences.with_text, None).await?;
+            let to = To::AllBut(HashSet::new());
+            self.push(&notice, preferences.with_text, None, &to).await?;
         }
         Ok(())
     }
 
     /// Sends a notice by every way it is wanted by, besides the chats that already got what it
-    /// tells.
+    /// tells. Who is at a computer is given some time to see one about a conversation first.
     async fn send_notice(
         self: &Arc<Self>,
         notice: &Notice,
         answered: &[(NoticeWay, PersonId)],
     ) -> Result<(), CoreError> {
+        self.await_read(notice, answered).await?;
+        // Only what can be told again from what is kept waits: a restart loses nothing.
+        let held_of = notice.conversation_id.as_ref().zip(held_as(notice));
+        let held = match held_of {
+            Some(_) if !notice.at_once => self.notices.presence().at_computer(Instant::now()),
+            _ => HashSet::new(),
+        };
+        let until = now() + i64::try_from(HELD_FOR.as_millis()).unwrap_or_default();
+        for person in &held {
+            // Who has it in a chat already is not told again after a restart.
+            let there = answered.iter().any(|(_, one)| one == person);
+            if let Some((id, what)) = held_of.as_ref().filter(|_| !there) {
+                let kept = self
+                    .store
+                    .hold_wait(person.clone(), (*id).clone(), what.clone(), until);
+                kept.await?;
+            }
+            let waited = Waited {
+                notice: notice.clone(),
+                person: person.clone(),
+                answered: answered.to_vec(),
+                since: Instant::now(),
+                until,
+            };
+            let inner = Arc::clone(self);
+            self.spawn(async move {
+                sleep(HELD_FOR).await;
+                inner.notices.happened(Happened::Waited(Box::new(waited)));
+            });
+        }
+        self.send_ways(notice, answered, &To::AllBut(held)).await
+    }
+
+    async fn send_ways(
+        self: &Arc<Self>,
+        notice: &Notice,
+        answered: &[(NoticeWay, PersonId)],
+        to: &To,
+    ) -> Result<(), CoreError> {
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
-            self.push(notice, preferences.with_text, None).await?;
+            self.push(notice, preferences.with_text, None, to).await?;
         }
         let chats = self.store.chats().await?;
         if chats.is_empty() {
@@ -877,7 +1073,8 @@ impl Inner {
             let told = answered
                 .iter()
                 .any(|(way, person)| *way == chat.way && *person == chat.person);
-            if notice.kind.wanted(kinds)
+            if to.takes(&chat.person)
+                && notice.kind.wanted(kinds)
                 && !told
                 && hearing.contains(&chat.person)
                 && concerns(notice, &chat.person, asker.as_ref())
@@ -889,8 +1086,9 @@ impl Inner {
                     .await?;
             }
         }
-        // What is asked where a bot was called is decided there too.
-        if notice.kind == Kind::Request
+        // What is asked where a bot was called is decided there too, and at once.
+        if matches!(to, To::AllBut(_))
+            && notice.kind == Kind::Request
             && let Some(id) = &notice.conversation_id
         {
             for waiting in self.store.awaiting(id.clone()).await? {
@@ -946,7 +1144,20 @@ impl Inner {
                 person.clone(),
                 notice.agent_id.clone(),
                 notice.conversation_id.clone(),
-                notice.kind == Kind::Answered,
+                // A reminder is of an answer, which who wants only what waits turned off.
+                matches!(notice.kind, Kind::Answered | Kind::Unread),
+                now(),
+            );
+            if muted.await? {
+                return Ok(true);
+            }
+        }
+        if notice.routine {
+            let muted = self.store.is_routine_muted(
+                person.clone(),
+                notice.routine_id.clone(),
+                notice.agent_id.clone(),
+                notice.conversation_id.clone(),
                 now(),
             );
             if muted.await? {
@@ -986,7 +1197,8 @@ impl Inner {
             let notice = Notice::of(Kind::Held(held.count), PROGRAM);
             let with_text = self.store.notice_preferences().await?.with_text;
             if held.way == NoticeWay::Push.as_str() {
-                self.push(&notice, with_text, Some(held.person.clone()))
+                let to = To::AllBut(HashSet::new());
+                self.push(&notice, with_text, Some(held.person.clone()), &to)
                     .await?;
             } else {
                 let chats = self.store.chats().await?;
@@ -1023,6 +1235,7 @@ impl Inner {
         notice: &Notice,
         with_text: bool,
         only: Option<PersonId>,
+        to: &To,
     ) -> Result<(), CoreError> {
         let of = only
             .or_else(|| notice.person.clone())
@@ -1039,7 +1252,7 @@ impl Inner {
         let request =
             notice.approval_id.is_some() && matches!(notice.kind, Kind::Request | Kind::SignInCall);
         for (person, subscription) in subscriptions {
-            if !hearing.contains(&person) {
+            if !hearing.contains(&person) || !to.takes(&person) {
                 continue;
             }
             // Counted once for a person, however many browsers they have.
@@ -1058,7 +1271,17 @@ impl Inner {
                 let now = self.lift(&person, notice.rings).await?;
                 lifted.insert(person.clone(), now);
             }
-            let shown = showing(notice, with_text, subscription.language);
+            let mut shown = showing(notice, with_text, subscription.language);
+            // What counts on the icon: an answer not read is one thing that waits for the person.
+            if matches!(
+                notice.kind,
+                Kind::Answered | Kind::Failed | Kind::RoutineFailed
+            ) {
+                shown["waits"] = 1.into();
+            }
+            if !request && let Some(id) = &notice.conversation_id {
+                self.notices.presence().told(&person, id);
+            }
             let (payload, group) = match lifted.get(&person) {
                 Some(lifted) => lifted.payload(shown, words::of(subscription.language)),
                 None => (shown.to_string(), None),
@@ -1104,7 +1327,7 @@ impl Inner {
         payload: &str,
         topic: &str,
         lasting: Duration,
-    ) {
+    ) -> Option<Delivery> {
         let PushSubscription {
             endpoint,
             p256dh,
@@ -1117,7 +1340,7 @@ impl Inner {
             Ok(to) => (to, &self.notices.http),
             Err(_) => match Subscription::of_app(&endpoint, &p256dh, &auth) {
                 Ok(to) => (to, &self.notices.public_only),
-                Err(_) => return,
+                Err(_) => return None,
             },
         };
         let message = PushMessage {
@@ -1125,16 +1348,20 @@ impl Inner {
             topic,
             lasting,
         };
-        match http.push(key, &to, message).await {
-            Ok(Delivery::Gone) => {
-                if let Err(error) = self.store.forget_endpoint(endpoint).await {
-                    log("could not forget a subscription that is gone", &error);
-                }
+        let sent = match http.push(key, &to, message).await {
+            Ok(sent) => sent,
+            Err(error) => {
+                log("could not send a push message", &error);
+                return None;
             }
-            // One the service could not take now is not tried again: the next one tells it.
-            Ok(Delivery::Delivered | Delivery::Failed) => {}
-            Err(error) => log("could not send a push message", &error),
+        };
+        // One the service could not take now is not tried again: the next one tells it.
+        if matches!(sent, Delivery::Gone)
+            && let Err(error) = self.store.forget_endpoint(endpoint).await
+        {
+            log("could not forget a subscription that is gone", &error);
         }
+        Some(sent)
     }
 
     /// The key of this server, made at its first use, and again when the vault that sealed it is
@@ -1218,6 +1445,8 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::GotIn => words.got_in,
         Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
+        Kind::Trial => words.trial,
+        Kind::Unread => words.unread,
         // The sum is always told; what was bought and where, only with the text.
         Kind::Paid => {
             let told = notice.about.as_str();
@@ -1273,14 +1502,33 @@ fn topic(tag: &str) -> String {
 }
 
 impl Core {
-    /// Notes what a visible tab shows, by any number that tells it from the others. Nothing is
-    /// sent about it meanwhile. Without a conversation, the tab shows none.
-    pub fn watching(&self, viewer: u64, conversation_id: Option<ConversationId>) {
-        let mut viewing = self.inner.notices.viewing();
-        match conversation_id {
-            Some(id) => viewing.insert(viewer, id),
-            None => viewing.remove(&viewer),
-        };
+    /// Notes what a visible tab of a person shows, by any number that tells it from the others,
+    /// and whether somebody touched it: `here` is absent when the tab does not say. Nothing is
+    /// sent about what the owner shows meanwhile. Without a conversation, the tab shows none.
+    pub fn watching(
+        &self,
+        viewer: u64,
+        person: &PersonId,
+        conversation_id: Option<ConversationId>,
+        here: Option<bool>,
+    ) {
+        let now = Instant::now();
+        let seen =
+            self.inner
+                .notices
+                .presence()
+                .watching(viewer, person, conversation_id, here, now);
+        for conversation_id in seen {
+            self.inner.seen(person.clone(), conversation_id, viewer);
+        }
+    }
+
+    /// A tab that left shows nothing and has nobody at it.
+    pub fn left(&self, viewer: u64) {
+        let left = self.inner.notices.presence().left(viewer, Instant::now());
+        if let Some((person, conversation_id)) = left {
+            self.inner.seen(person, conversation_id, viewer);
+        }
     }
 
     /// How the notices stand, for one browser and its person.
@@ -1328,6 +1576,13 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn set_notice_text(&self, with_text: bool) -> Result<(), CoreError> {
         Ok(self.inner.store.set_notice_text(with_text).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_remind_unread(&self, remind: bool) -> Result<(), CoreError> {
+        Ok(self.inner.store.set_remind_unread(remind).await?)
     }
 
     /// Tells a browser from now on. The address has to be of the push service of a browser, and

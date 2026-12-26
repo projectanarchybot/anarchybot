@@ -90,7 +90,7 @@
 {#snippet card(name: SettingsGroup)}
   <!-- The backup is the owner's; old conversations are each person's own, so others have only those. -->
   {#if name === 'backup' && settings && !app.owns && app.participates}
-    <LeavingCard wanted={group === name} />
+    <LeavingCard wanted={group === name} bin />
   {:else if settings && hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />

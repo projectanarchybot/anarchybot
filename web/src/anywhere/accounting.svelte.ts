@@ -9,6 +9,8 @@ type Asked = Extract<PlacesQuestion, { type: 'joinAccount' | 'leaveAccount' | 'c
 export class Accounting {
   asking = new Asking()
   open = $state<'join' | 'leave'>()
+  /** This page asked to join, and goes to the site as soon as where it is comes. */
+  going = $state(false)
   #kept: Kept
 
   constructor(kept: Kept) {
@@ -19,11 +21,18 @@ export class Accounting {
     return this.#kept.places()
   }
 
-  /** Where no code of the program is needed, the one to compare on the site is asked for at once. */
+  /** With no account yet, a computer open to others has only the code of its window to take. */
   join(): void {
     this.asking.failure = undefined
-    this.open = 'join'
-    if (!this.places?.needsCode && !this.places?.account?.joining) void this.ask({ type: 'joinAccount' })
+    if (this.places?.needsCode) this.open = 'join'
+    else void this.joinWith()
+  }
+
+  async joinWith(code?: string): Promise<boolean> {
+    this.going = true
+    const asked = await this.ask({ type: 'joinAccount', ...(code !== undefined && { code }) })
+    if (!asked) this.going = false
+    return asked
   }
 
   leave(): void {
@@ -32,11 +41,12 @@ export class Accounting {
     else void this.ask({ type: 'leaveAccount' })
   }
 
-  /** Left without joining, the code to compare is not good anymore. */
+  /** Left without going to the site, what was asked of it is not good anymore. */
   notNow(): void {
-    const joining = this.places?.account?.joining
+    const asked = this.going || this.places?.account?.joining
     this.open = undefined
-    if (joining) void this.ask({ type: 'cancelJoin' })
+    this.going = false
+    if (asked) void this.ask({ type: 'cancelJoin' })
   }
 
   ask(question: Asked): Promise<boolean> {

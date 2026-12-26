@@ -69,7 +69,7 @@ class FlowsTest : Walking() {
     }
 
     private fun comingIn() {
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         picture("entrar")
         everythingIsNamed()
         enter()
@@ -113,7 +113,8 @@ class FlowsTest : Walking() {
     }
 
     private fun stopping() {
-        say("slow")
+        // Busy with its words said: a reply that grows without end never leaves the screen still to be pictured.
+        say("hear")
         await(tag("stop"))
         picture("conversa-respondendo")
         tap(tag("stop"))
@@ -466,7 +467,7 @@ class FlowsTest : Walking() {
     private fun leaving() {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         // Nothing of the server stays for the widgets.
         assertTrue(
             graph.shelf.pending.isEmpty() &&

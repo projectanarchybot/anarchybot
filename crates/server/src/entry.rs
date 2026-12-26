@@ -66,7 +66,7 @@ pub(crate) async fn enter(
         // Opening the link again adds nothing.
         Ok(Some(_)) => Redirect::to("/").into_response(),
         Ok(None) => match access::admit(&app, &headers, &at).await {
-            Ok(cookie) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
+            Ok((_, cookie)) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
             Err(error) => failed(error.as_ref()),
         },
         Err(error) => failed(&error),
@@ -167,9 +167,9 @@ pub(crate) async fn sign_in(
     };
     match app.access.try_code(&code, Instant::now(), at.anywhere) {
         Attempt::Accepted => match access::admit(&app, &headers, &at).await {
-            Ok(cookie) => {
+            Ok((browser, cookie)) => {
                 if let Some(key) = waiting {
-                    entering::got_in(&app, &headers, &key);
+                    entering::got_in(&app, &headers, &key, browser);
                 }
                 (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
             }

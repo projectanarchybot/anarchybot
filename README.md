@@ -23,7 +23,7 @@ anarchy-bot --project ~/projetos/minha-loja
 
 Abra o link que ele mostra. Só este computador consegue acessar. Para usar de outros aparelhos, veja [De onde usar](#de-onde-usar).
 
-O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso](docs/mapa-de-uso.md).
+O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso](docs/mapa-de-uso.md) e [Denúncias](docs/denuncias.md).
 
 | Opção | Para quê | Se não disser |
 |---|---|---|
@@ -37,35 +37,28 @@ O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
 | `--domain` | Nome na internet, ou o IP público, em que o próprio programa atende por HTTPS | sem HTTPS |
 | `--certificate`, `--certificate-key` | Certificado e chave seus para o endereço de `--domain` | o programa pede um ao Let's Encrypt |
-| `--tailscale` | Programa do Tailscale | o instalado no computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
 | `--browser` | Chrome, Chromium ou Edge que os bots usam | o primeiro que achar |
 | `--browser-data` | Onde ficam os perfis do navegador dos bots | `browser`, dentro de `--data` |
 
-`anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+`anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado; serve também para a cópia baixada pela tela, e pergunta a senha quando ela tem uma (ou lê `ANARCHY_COPY_PASSWORD`). Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
 O backup também pode ser guardado fora daqui (em **Configurações › Backup**), em outro servidor seu ou em um lugar que fala S3. A cópia sai trancada com uma chave que aparece uma vez e nunca vai junto: guarde-a, porque sem ela nada abre. Para voltar a última cópia numa máquina vazia, com o servidor parado, use o endereço no lugar do arquivo: `anarchy-bot restore https://exemplo.com`. Ele pergunta a chave do outro servidor (ou as chaves do lugar S3) e a chave das cópias; também aceita `ANARCHY_COPY_SECRET`, `ANARCHY_COPY_KEY`, `ANARCHY_COPY_ACCESS_KEY` e `ANARCHY_COPY_REGION` no ambiente.
 
 ## De onde usar
 
-Os três jeitos valem juntos: cada endereço entra e é conferido por si, e qualquer outro é recusado. Em **Configurações › Usar de qualquer lugar** a tela mostra os que valem. Para pôr outro aparelho para dentro, use **Entrar em outro aparelho**: um desenho para a câmera (e um código para digitar) que vale por cinco minutos, uma vez só.
+Em **Configurações › Usar de qualquer lugar**, entre na sua conta: daí em diante o servidor se abre em qualquer aparelho em que você entrar com ela, sem instalar mais nada. A senha é digitada só no site das contas, e cada aparelho que entra pode ser tirado na mesma tela.
+
+O serviço das contas fica em `anarchybot.click`, e o programa só fala com ele depois que alguém pede para entrar. Quem hospeda e não quer o serviço inicia o programa com `ANARCHY_NO_ACCOUNTS=1` no ambiente (no `install-server.sh`, `ANARCHY_NO_ACCOUNTS=1 sh install-server.sh`; no `docker run`, `-e ANARCHY_NO_ACCOUNTS=1`).
 
 ### Neste computador
 
 - **Custa:** nada além das contas do Claude ou do Codex.
 - **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
-- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo). Vale também para a rede particular.
+- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo).
 
 No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. Quando a tela pedir o código da janela e não houver janela, `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
-
-### De qualquer lugar, pela rede particular
-
-Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular, na mesma conta, e os [certificados HTTPS](https://tailscale.com/kb/1153/enabling-https) ligados na sua rede, o botão **Ligar** da tela dá um endereço `https://nome.sua-rede.ts.net`. Ele pede o código da janela do programa; sem janela, o de `anarchy-bot code`.
-
-- **Custa:** o Tailscale é grátis para uso pessoal.
-- **Abre:** só para os aparelhos da sua rede particular. O anarchy usa apenas o `tailscale serve`, na porta 443 da rede particular; nunca o `funnel`, que abriria para a internet, e não instala nada.
-- No Linux, se o Tailscale disser que não há permissão, rode uma vez `sudo tailscale set --operator=$USER`.
 
 ### Num servidor seu
 

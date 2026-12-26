@@ -3,9 +3,7 @@
   import PlaceRow from '../anywhere/PlaceRow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import { now } from '../lib/clock.svelte'
-  import { timeOfDay } from '../lib/format'
-  import { dateOf, dayOf, capitalized } from '../lib/page-format'
+  import { dateOf } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Moments } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
@@ -13,6 +11,8 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import Window from '../ui/Window.svelte'
+  import DayHourFields, { clockOf, momentRefused, momentSaid } from './DayHourFields.svelte'
+  import WhileGoing from './WhileGoing.svelte'
 
   type Props = { onclose: () => void }
   let { onclose }: Props = $props()
@@ -30,13 +30,6 @@
 
   onMount(() => void asking.run(async () => (moments = await app.ask({ type: 'moments' }))))
 
-  /** As a time field takes it, with two digits for the hour. */
-  function clockOf(at: number): string {
-    return timeOfDay(at).padStart(5, '0')
-  }
-
-  const said = (at: number) => `${capitalized(dayOf(at, now()))}, ${timeOfDay(at)}`
-
   function take(at: number) {
     day = dateOf(at)
     hour = clockOf(at)
@@ -51,11 +44,8 @@
 
   function go() {
     const at = taken ?? new Date(`${day}T${hour}`).getTime()
-    const earliest = moments?.earliest
-    if (earliest === undefined) wrong = t.care.moments.none
-    else if (at < earliest) wrong = t.care.moments.earliest(said(earliest))
-    else if (!(at <= Date.now())) wrong = t.care.moments.future
-    else void asking.run(() => back(at))
+    wrong = momentRefused(at, moments)
+    if (wrong === undefined) void asking.run(() => back(at))
   }
 
   async function back(at: number) {
@@ -65,20 +55,14 @@
 </script>
 
 <Window title={t.care.moments.title} {onclose} onsubmit={going ? onclose : go}>
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  {#if going}
-    <p role="status">{t.care.moments.going}</p>
-  {:else}
+  <WhileGoing failure={asking.failure} {going}>
     {#if moments?.went?.failed}<Alert>{t.care.moments.failed}</Alert>{/if}
-    <div class="flex gap-2">
-      <input type="date" class="control h-12 min-w-0 flex-1 max-mid:text-16" aria-label={t.care.moments.day} required bind:value={day} oninput={typed} />
-      <input type="time" class="control h-12 w-30! flex-none max-mid:text-16" aria-label={t.care.moments.hour} required data-autofocus bind:value={hour} oninput={typed} />
-    </div>
+    <DayHourFields bind:day bind:hour oninput={typed} />
     {#if wrong}<p class="text-13 text-red-ink" role="alert">{wrong}</p>{/if}
     {#if moments && moments.points.length > 0}
       <ul class="flex flex-col gap-2">
         {#each moments.points as point (point.at)}
-          <PlaceRow title={t.care.moments.before(point.name)} detail={said(point.at)}>
+          <PlaceRow title={t.care.moments.before(point.name)} detail={momentSaid(point.at)}>
             {#snippet start()}<IconTile icon={more.history} tone="blue" />{/snippet}
             {#snippet end()}
               <Button look="quiet" class="h-11 px-3" onclick={() => take(point.at)}>{t.care.moments.use}</Button>
@@ -88,7 +72,7 @@
       </ul>
     {/if}
     <p class="text-13 text-muted">{moments && moments.earliest === undefined ? t.care.moments.none : t.care.moments.note}</p>
-  {/if}
+  </WhileGoing>
   {#snippet actions()}
     {#if going}
       <Button look="quiet" onclick={onclose}>{t.close}</Button>
