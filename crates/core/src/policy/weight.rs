@@ -32,6 +32,9 @@ const PAY: [&str; 18] = [
     "doar",
     "donate",
 ];
+/// Words of a last button that books. Booking is asked with one yes, as its drawing has it, even
+/// where the page leaves no doubt of the sum.
+const BOOK: [&str; 4] = ["reservar", "reserva", "reserve", "book"];
 /// Words of a last button that makes something public.
 const PUBLISH: [&str; 7] = [
     "publicar", "publique", "publish", "postar", "post", "public", "tweet",
@@ -94,14 +97,13 @@ fn of_action(doing: &Doing<'_>, input: &Value, known: bool) -> Weight {
             last,
             ..
         } => {
-            // A sum the server read is being paid. One it is not sure of, as a charge of every
-            // month, is taken the same way: in doubt, the more careful.
-            let spends = last
-                .as_ref()
-                .is_some_and(|last| last.bill.is_some() || last.total.is_some());
             let words = words(on);
+            // Held for a payment the server is sure of, or one the button names. A sum that is
+            // only shown on the page takes one yes, by itself.
+            let pays = any_of(&words, &PAY)
+                || !any_of(&words, &BOOK) && last.as_ref().is_some_and(|last| last.bill.is_some());
             let erases_all = any_of(&words, &ERASE) && any_of(&words, &ALL);
-            if spends || any_of(&words, &PAY) || any_of(&words, &PUBLISH) || erases_all {
+            if pays || any_of(&words, &PUBLISH) || erases_all {
                 Weight::Hold
             } else {
                 Weight::Alone
@@ -236,7 +238,7 @@ fn names_somebody(value: &Value) -> bool {
 mod tests {
     use std::path::Path;
 
-    use anarchy_engine::{Deed, LastPress};
+    use anarchy_engine::{Bill, Deed, LastPress};
     use anarchy_store::ConnectorId;
     use serde_json::json;
 
@@ -311,24 +313,42 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_last_button_is_held_when_it_pays_or_may_and_not_otherwise() {
-        let press = |on: &str, total: Option<&str>| {
-            let action = Action::Browser {
-                deed: Deed::Click,
-                on: on.to_owned(),
-                at: "https://loja.exemplo.com".to_owned(),
-                needs: Needs::Confirm,
-                last: Some(Box::new(LastPress {
-                    total: total.map(str::to_owned),
-                    ..LastPress::default()
-                })),
-            };
-            of("browser_press", &action, &Value::Null)
+    /// A last button of a page: what it shows as total, and whether the server is sure it pays.
+    fn press(on: &str, total: Option<&str>, sure: bool) -> Weight {
+        let action = Action::Browser {
+            deed: Deed::Click,
+            on: on.to_owned(),
+            at: "https://loja.exemplo.com".to_owned(),
+            needs: Needs::Confirm,
+            last: Some(Box::new(LastPress {
+                total: total.map(str::to_owned),
+                bill: sure.then(|| Bill {
+                    site: "https://loja.exemplo.com".to_owned(),
+                    currency: "BRL",
+                    cents: 148_000,
+                }),
+                ..LastPress::default()
+            })),
         };
-        assert_eq!(press("Reservar", Some("R$ 1.480,00")), Weight::Hold);
-        assert_eq!(press("Confirmar pagamento", None), Weight::Hold);
-        assert_eq!(press("Salvar", None), Weight::Alone);
+        of("browser_press", &action, &Value::Null)
+    }
+
+    #[test]
+    fn a_last_button_is_held_for_a_payment_that_is_sure_or_named() {
+        assert_eq!(press("Confirmar", Some("R$ 1.480,00"), true), Weight::Hold);
+        assert_eq!(press("Confirmar pagamento", None, false), Weight::Hold);
+        assert_eq!(press("Pagar a reserva", None, false), Weight::Hold);
+    }
+
+    #[test]
+    fn a_sum_only_shown_and_a_booking_take_one_yes_by_themselves() {
+        assert_eq!(
+            press("Confirmar", Some("R$ 1.480,00"), false),
+            Weight::Alone
+        );
+        assert_eq!(press("Reservar", Some("R$ 1.480,00"), true), Weight::Alone);
+        assert_eq!(press("Book now", Some("US$ 90.00"), true), Weight::Alone);
+        assert_eq!(press("Salvar", None, false), Weight::Alone);
     }
 
     #[test]

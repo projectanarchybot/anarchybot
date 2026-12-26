@@ -27,11 +27,7 @@ test('the last button of a page is pressed only after the person sees what was f
     await expect.poll(() => seen.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
     await seen.getByRole('button', { name: 'Fechar' }).click()
 
-    // The page shows what it pays: a tap does nothing, and the button is held for a second.
-    const hold = asking.getByRole('button', { name: 'Segure para reservar' })
-    await hold.click()
-    await expect(hold).toBeVisible()
-    await hold.click({ delay: 1300 })
+    await asking.getByRole('button', { name: 'Reservar', exact: true }).click()
     // A press answers with where it landed: what the page says now is read.
     await expect(page.locator('article').last()).toContainText('Pressed.')
     await say(page, 'tool browser_read {}')
