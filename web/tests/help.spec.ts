@@ -78,7 +78,8 @@ test('a problem is told in a file that is read before it is saved', async ({ pag
 test('a model that is not used leaves the list, and can come back', async ({ page }) => {
   await page.goto('/?scene=inside#/conversa/dentista')
   const models = await openModels(page)
-  const other = models.getByRole('radio', { checked: false }).first()
+  // Among the models: the dialog also has the radios of the program, which come first.
+  const other = models.getByRole('radiogroup', { name: 'Modelo de Nina' }).getByRole('radio', { checked: false }).first()
   const name = (await other.locator('..').locator('span > span').first().textContent())?.trim() ?? ''
   await models.getByRole('button', { name: 'Esconder os que não uso' }).click()
   await models.getByRole('switch', { name }).uncheck()
