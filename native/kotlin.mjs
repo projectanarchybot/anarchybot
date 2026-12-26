@@ -1,6 +1,6 @@
 // Writes what Android reads, out of the neutral shape of `read-web.mjs`.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { translate } from './formula.mjs'
 
@@ -293,6 +293,26 @@ function resources({ launcher: { circles, background }, logo, logoSide, opening,
 const contract = ({ speaks, least }) =>
   `${HEADER}object Contract {\n    const val SPEAKS = ${speaks}\n    const val LEAST = ${least}\n}\n`
 
+// A name of a resource takes no dash.
+const picture = (name) => `brand_${name.replaceAll('-', '_')}`
+
+const table = (held) =>
+  `mapOf(\n${Object.entries(held)
+    .map(([key, value]) => `    ${text(key)} to ${text(value)},`)
+    .join('\n')}\n)`
+
+const brands = ({ names, aliases, hosts }) => `${HEADER}import anarchy.shared.R
+
+/** The picture of each mark of a company, by the name of its file in the web. */
+val BrandPictures = mapOf(
+${names.map((name) => `    ${text(name)} to R.drawable.${picture(name)},`).join('\n')}
+)
+
+val BrandAliases = ${table(aliases)}
+
+val BrandHosts = ${table(hosts)}
+`
+
 const service = (domain) =>
   `${HEADER}object Service {\n    const val DOMAIN = ${text(domain)}\n}\n`
 
@@ -307,5 +327,11 @@ export function writeAndroid(out, said, pages, tokens) {
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
   write('kotlin/anarchy/shared/generated/Contract.kt', contract(tokens.contract))
   write('kotlin/anarchy/shared/generated/Service.kt', service(tokens.domain))
+  write('kotlin/anarchy/shared/generated/Brands.kt', brands(tokens.brands))
+  // The files the companies published, as the web shows them, at the one size they have.
+  mkdirSync(join(out, 'res/drawable-nodpi'), { recursive: true })
+  for (const name of tokens.brands.names) {
+    copyFileSync(new URL(`../web/src/brands/${name}.webp`, import.meta.url), join(out, `res/drawable-nodpi/${picture(name)}.webp`))
+  }
   for (const [path, content] of Object.entries(resources(tokens, said))) write(`res/${path}`, content)
 }
