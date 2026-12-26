@@ -142,7 +142,8 @@ if [[ -n $tools ]]; then
     bot claude --version
     bot codex --version
     check 'Claude Code and Codex, by their official installers, for the bots'
-    inside script -qec 'timeout 40 anarchy-bot account claude' /dev/null >"$work/said" 2>&1 || true
+    # Left in the foreground of the terminal, or it is stopped as soon as it touches it.
+    inside script -qec 'timeout --foreground 40 anarchy-bot account claude' /dev/null >"$work/said" 2>&1 || true
     cat "$work/said"
     grep -q 'https://' "$work/said"
     grep -q '▀\|▄' "$work/said"
