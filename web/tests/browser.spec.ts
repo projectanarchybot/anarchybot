@@ -218,20 +218,23 @@ photographed('the card of a proof', 'sem-parar-cartao', async (page) => {
   await expect(page.getByRole('button', { name: 'Marcar agora' })).toBeVisible()
 })
 
+test('the card of a proof does it now or leaves that step aside', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=proof#/conversa/pix')
+  await page.getByRole('button', { name: 'Marcar agora' }).click()
+  await expect(page).toHaveURL(/#\/navegador\/pix$/)
+  await page.goBack()
+  await page.getByRole('button', { name: 'Deixar esse de lado' }).click()
+  await expect(page.getByRole('button', { name: 'Marcar agora' })).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
 test('who comes for a proof of being human has the page in their hands at once', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=proof#/pedidos')
   // What the bot wrote gives way to our own words.
   await expect(page.getByText('Marque a caixinha e o trabalho continua.')).toBeVisible()
   await expect(page.getByText('Mark the box')).toHaveCount(0)
-
-  // In the conversation the card does it now or leaves that step aside.
-  await page.goto('/?scene=proof#/conversa/pix')
-  await page.getByRole('button', { name: 'Marcar agora' }).click()
-  await expect(page).toHaveURL(/#\/navegador\/pix$/)
-  await page.goto('/?scene=proof#/conversa/pix')
-  await page.getByRole('button', { name: 'Deixar esse de lado' }).click()
-  await expect(page.getByRole('button', { name: 'Marcar agora' })).toHaveCount(0)
 
   await page.goto('/?scene=proof#/navegador/pix')
   await expect(page.getByText('Você está no controle.')).toBeVisible()
