@@ -326,7 +326,7 @@ pub(crate) struct App {
     /// What happened to the server, in marks of its own.
     history: happened::History,
     /// "Consertar", while it looks and after.
-    fixing: Mutex<fixing::Run>,
+    fixing: std::sync::Mutex<fixing::Run>,
     removal: removal::Removal,
     visits: visits::Visits,
     pulse: pulse::Pulse,
@@ -558,7 +558,7 @@ impl Server {
             carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
             history: happened::History::new(&data),
-            fixing: Mutex::default(),
+            fixing: std::sync::Mutex::default(),
             removal: removal::Removal::new(config.uninstall, attachments.clone()),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),

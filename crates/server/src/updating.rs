@@ -333,7 +333,7 @@ impl Program {
         };
         let looking = core.looking().await?;
         let kept = self.kept.get();
-        let later = |version: &String| channel::is_newer(version, VERSION);
+        let later = |version: &String| is_newer(version, VERSION);
         // Of the newer one when there is one, and otherwise of the one that runs.
         let changes = match &newer {
             Some(release) => Some((release.version.clone(), release.changes.clone())),
@@ -434,7 +434,7 @@ impl Program {
             kept.stopped = kept
                 .shown
                 .clone()
-                .filter(|shown| told.stopped.contains(shown) && channel::is_newer(shown, VERSION));
+                .filter(|shown| told.stopped.contains(shown) && is_newer(shown, VERSION));
             let release = offer.and_then(|offer| {
                 let itself = offer.share >= kept.draw(&offer.version)
                     && went.as_ref() != Some(&offer.version);
