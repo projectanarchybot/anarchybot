@@ -10,7 +10,7 @@ use std::{
 use anarchy_platform::{env::inherited, process::Tree, program};
 use tokio::{
     io::AsyncReadExt,
-    process::{ChildStderr, ChildStdout, Command},
+    process::{ChildStderr, ChildStdin, ChildStdout, Command},
     task::JoinHandle,
     time::timeout,
 };
@@ -110,6 +110,21 @@ pub(crate) fn command<S: AsRef<OsStr>>(launch: &Launch, args: &[S]) -> io::Resul
     Ok(command)
 }
 
+/// Starts the program of `launch`, with all three of its pipes to be used.
+pub(crate) fn spawn_piped(
+    launch: &Launch,
+    args: &[&str],
+) -> Result<(Tree, ChildStdin, ChildStdout, ChildStderr), EngineError> {
+    let spawn_error = |source| launch.spawn_error(source);
+    let mut command = command(launch, args).map_err(spawn_error)?;
+    command.stdin(Stdio::piped());
+    let mut tree = Tree::spawn(command).map_err(spawn_error)?;
+    let (stdin, stdout, stderr) = tree
+        .take_pipes()
+        .ok_or_else(|| spawn_error(io::Error::other("a pipe is missing")))?;
+    Ok((tree, stdin, stdout, stderr))
+}
+
 /// A running engine program and everything it started.
 #[derive(Debug)]
 pub(crate) struct CliProcess {
@@ -123,14 +138,7 @@ pub(crate) struct CliProcess {
 
 impl CliProcess {
     pub(crate) fn spawn(launch: &Launch, args: &[&str]) -> Result<Self, EngineError> {
-        let spawn_error = |source| launch.spawn_error(source);
-        let mut command = command(launch, args).map_err(spawn_error)?;
-        command.stdin(Stdio::piped());
-        let mut tree = Tree::spawn(command).map_err(spawn_error)?;
-
-        let (stdin, stdout, stderr) = tree
-            .take_pipes()
-            .ok_or_else(|| spawn_error(io::Error::other("a pipe is missing")))?;
+        let (tree, stdin, stdout, stderr) = spawn_piped(launch, args)?;
         let bot = launch
             .env
             .iter()

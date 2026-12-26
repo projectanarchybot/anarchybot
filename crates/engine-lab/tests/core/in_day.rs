@@ -17,19 +17,23 @@ use tokio::time::sleep;
 
 use super::fake;
 
-const NEW: &str = "99.0.0";
+pub(super) const NEW: &str = "99.0.0";
 /// Time enough for a second notice to come, if there were one.
 const SETTLED: Duration = Duration::from_millis(500);
 /// What comes as the newer program, which starts nowhere.
-const BROKEN: &[u8] = b"not a program";
+pub(super) const BROKEN: &[u8] = b"not a program";
 
-/// The site of the makers, with a newer version of Claude Code that does not start. Returns it
-/// and how many times the program itself was asked for.
-async fn makers() -> Result<(Serving, Arc<AtomicUsize>)> {
+/// The site of the makers, with `latest` as the newest Claude Code, whose program is said to be
+/// `program` and comes as `sent`. Returns it and how many times the program was asked for.
+pub(super) async fn makers(
+    latest: &'static str,
+    program: &[u8],
+    sent: Vec<u8>,
+) -> Result<(Serving, Arc<AtomicUsize>)> {
     let asked_for = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&asked_for);
-    let sum = sha256_hex(BROKEN);
-    let build = format!(r#"{{"checksum":"{sum}","size":{}}}"#, BROKEN.len());
+    let sum = sha256_hex(program);
+    let build = format!(r#"{{"checksum":"{sum}","size":{}}}"#, program.len());
     let platforms: Vec<_> = ["linux", "darwin", "win32"]
         .iter()
         .flat_map(|system| {
@@ -40,21 +44,21 @@ async fn makers() -> Result<(Serving, Arc<AtomicUsize>)> {
     let manifest = format!(r#"{{"platforms":{{{}}}}}"#, platforms.join(","));
     let program = get(move || {
         counted.fetch_add(1, Ordering::Relaxed);
-        ready(BROKEN)
+        ready(sent.clone())
     });
     let router = Router::new()
-        .route("/claude/latest", get(|| ready(NEW)))
+        .route("/claude/latest", get(move || ready(latest)))
         .route(
-            &format!("/claude/{NEW}/manifest.json"),
+            &format!("/claude/{latest}/manifest.json"),
             get(move || ready(manifest.clone())),
         )
-        .route(&format!("/claude/{NEW}/{{platform}}/{{file}}"), program);
+        .route(&format!("/claude/{latest}/{{platform}}/{{file}}"), program);
     Ok((Serving::start(router).await?, asked_for))
 }
 
 #[tokio::test]
 async fn a_newer_version_that_does_not_start_is_told_once_and_not_tried_again() -> Result<()> {
-    let (site, asked_for) = makers().await?;
+    let (site, asked_for) = makers(NEW, BROKEN, BROKEN.to_vec()).await?;
     let away = FakeAway::start().await?;
     let team = Team::start_with(fake(), 4, |settings| {
         settings.tool_site = Some(site.origin.clone());

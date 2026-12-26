@@ -13,6 +13,8 @@ const OUTPUT_LIMIT: usize = 64 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolOutput {
     pub success: bool,
+    /// The code it ended with, absent when something else ended it.
+    pub code: Option<i32>,
     pub stdout: String,
 }
 
@@ -36,8 +38,13 @@ pub async fn run_tool(
                 stdout.push('\n');
             }
         }
-        let success = process.exit_info().await.code == Some(0);
-        Ok(ToolOutput { success, stdout })
+        let code = process.exit_info().await.code;
+        let success = code == Some(0);
+        Ok(ToolOutput {
+            success,
+            code,
+            stdout,
+        })
     });
     finished
         .await

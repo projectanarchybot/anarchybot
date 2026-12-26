@@ -1,6 +1,7 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
 mod access;
+mod account_entry;
 mod accounts;
 mod acp_tools;
 mod adjusting;
@@ -187,6 +188,7 @@ use tokio_util::{
     task::TaskTracker,
 };
 
+pub use account_entry::{AccountEntry, EntryFailure, EntryStep};
 pub use accounts::AccountStatus;
 pub use acp_tools::{
     AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
@@ -386,6 +388,8 @@ pub struct Settings {
     pub tool_bridge: Option<PathBuf>,
     /// Where the files of the other tools are asked for. Another than the makers only to test with.
     pub tool_site: Option<String>,
+    /// How long a person has to sign an account in from the app.
+    pub entry_time: Duration,
     pub call_times: CallTimes,
     /// The server is reached from the web, so the addresses people type may only be of the web.
     pub public_only: bool,
@@ -453,6 +457,7 @@ impl Settings {
             tool_runner: None,
             tool_bridge: None,
             tool_site: None,
+            entry_time: account_entry::ENTRY_TIME,
             call_times: CallTimes::default(),
             public_only: false,
             watched_origin: None,
@@ -531,6 +536,8 @@ struct Inner {
     notices: Notices,
     voice: voice::Voice,
     calls: calls::Calls,
+    /// See [`Settings::entry_time`].
+    entry_time: Duration,
     call_times: CallTimes,
     calendars: calendar::Calendars,
     google: google::Google,
@@ -665,6 +672,7 @@ impl Core {
             voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
             calls: calls::Calls::default(),
             driving: driving::Driving::default(),
+            entry_time: settings.entry_time,
             call_times: settings.call_times,
             mail: mail::Mail::new(
                 settings.mail_hold,

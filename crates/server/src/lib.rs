@@ -1,6 +1,7 @@
 //! Puts the team behind HTTP and a WebSocket.
 
 mod access;
+mod account_entry;
 mod anywhere;
 mod apps;
 mod attachments;

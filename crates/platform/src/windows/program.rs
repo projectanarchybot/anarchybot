@@ -132,6 +132,12 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
     })
 }
 
+/// Whether a window opened here reaches the eyes of someone: the program runs as the person.
+#[must_use]
+pub fn has_screen() -> bool {
+    true
+}
+
 /// Opens an address in the browser of the person. No shell reads it.
 ///
 /// # Errors

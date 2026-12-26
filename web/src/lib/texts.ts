@@ -4,6 +4,7 @@ import type { Words } from './words/pt'
 /** Product names, the same in every language. */
 export const engineNames: Record<CliEngine, string> = { claude: 'Claude', codex: 'Codex' }
 export const engineOptions = (['claude', 'codex'] as const).map((value) => ({ value, label: engineNames[value] }))
+export const isCliEngine = (id: string): id is CliEngine => Object.hasOwn(engineNames, id)
 /** The programs that run the models. */
 export const toolNames: Record<CliEngine, string> = { claude: 'Claude Code', codex: 'Codex' }
 /** What an agent runs on, by name: another tool goes by the name the person knows it by. */

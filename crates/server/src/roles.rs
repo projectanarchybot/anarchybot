@@ -396,6 +396,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetDailyBackup { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
+        | Command::Entry(_)
         | Command::ConnectTelegram { .. }
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }
@@ -520,7 +521,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 457);
+        assert_eq!(kinds.len(), 462);
         Ok(())
     }
 

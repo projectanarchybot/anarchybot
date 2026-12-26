@@ -1,5 +1,6 @@
-/** The other tools of the made-up computer, installed a step further each time it is asked. */
-import type { Installation, ToolInfo, ToolOffer, ToolQuestion, ToolsStatus, ToolTrial } from '../protocol'
+/** The tools of the made-up computer, installed a step further each time it is asked. */
+import type { CliEngine, Installation, ToolInfo, ToolOffer, ToolQuestion, ToolsStatus, ToolTrial } from '../protocol'
+import { isCliEngine, toolNames } from '../texts'
 import { replaced, without } from './settings'
 
 const MB = 1_000_000
@@ -34,6 +35,14 @@ export class DemoTools {
   #added = added
   #offers = offers
   #installing?: Installation
+  #programs: ToolsStatus['programs']
+  readonly #installed: (engine: CliEngine) => void
+
+  /** With `news`, a newer Claude Code is out. `installed` hears when a program of a maker is in. */
+  constructor(news: boolean, installed: (engine: CliEngine) => void) {
+    this.#programs = news ? [{ engine: 'claude', newer: '2.1.357' }] : []
+    this.#installed = installed
+  }
 
   answer(question: Exclude<ToolQuestion, { type: 'setNewBot' }>, ownAllowed: boolean): ToolsStatus | ToolTrial {
     switch (question.type) {
@@ -57,14 +66,15 @@ export class DemoTools {
         this.#added = replaced(this.#added, { id, name, command, signedIn: true })
       }
     }
-    return { added: this.#added, offers: this.#offers, installing: this.#installing, ownAllowed }
+    return { added: this.#added, offers: this.#offers, installing: this.#installing, ownAllowed, programs: this.#programs }
   }
 
   #start(id: string): void {
     const offer = this.#offers.find((one) => one.id === id)
     const tool = this.#added.find((one) => one.id === id)
-    const name = offer?.name ?? tool?.name
-    if (name) this.#installing = { id, name, done: 0, total: offer?.bytes ?? tool?.newer?.bytes, step: 'download' }
+    const name = isCliEngine(id) ? toolNames[id] : (offer?.name ?? tool?.name)
+    const total = isCliEngine(id) ? 200 * MB : (offer?.bytes ?? tool?.newer?.bytes)
+    if (name) this.#installing = { id, name, done: 0, total, step: 'download' }
   }
 
   /** Downloads in two steps, checks in two and is then there. */
@@ -78,6 +88,11 @@ export class DemoTools {
       return
     }
     this.#installing = undefined
+    if (isCliEngine(one.id)) {
+      this.#programs = this.#programs.filter(({ engine }) => engine !== one.id)
+      this.#installed(one.id)
+      return
+    }
     const tool = this.#added.find(({ id }) => id === one.id)
     if (tool) {
       this.#added = replaced(this.#added, { ...tool, version: tool.newer?.version, newer: undefined })

@@ -87,6 +87,64 @@ data class Connector(
     val name: String = "",
 )
 
+/** One of the accounts of Claude Code or Codex. `account`: how it answers, `login`, `key` or `included`. */
+@Serializable
+data class Account(
+    val id: String,
+    val engine: String,
+    val name: String = "",
+    val chosen: Boolean = false,
+    val account: String? = null,
+    val keyEnd: String? = null,
+    /** Absent where only API keys are taken. */
+    val command: String? = null,
+)
+
+/** How one of those programs stands. `broken`: it is there and does not open. */
+@Serializable
+data class Program(
+    val engine: String,
+    val installed: Boolean = false,
+    val version: String? = null,
+    val broken: Boolean = false,
+)
+
+/** How signing an account in goes. `step`: `starting`, `waiting`, `checking`, `done` or `failed`. */
+@Serializable
+data class AccountEntry(
+    val id: String,
+    val step: String,
+    /** The page of the maker where the person signs in. */
+    val address: String? = null,
+    /** What the person types on that page, of Codex. */
+    val code: String? = null,
+    val failure: String? = null,
+)
+
+/** The installation that runs. `step`: `download`, `wait` or `check`. */
+@Serializable
+data class Installation(
+    val id: String,
+    val done: Long = 0,
+    val total: Long? = null,
+    val step: String = "download",
+    val failed: String? = null,
+)
+
+/** A newer version of one of the two programs. */
+@Serializable
+data class NewerProgram(
+    val engine: String,
+    val newer: String,
+)
+
+/** The part of how the tools stand that the accounts show. */
+@Serializable
+data class ProgramNews(
+    val installing: Installation? = null,
+    val programs: List<NewerProgram> = emptyList(),
+)
+
 /** The part of the settings of the server these pages show. */
 @Serializable
 data class ServerSettings(
@@ -94,6 +152,8 @@ data class ServerSettings(
     val dayLimitUsd: Double? = null,
     val sessions: List<Device> = emptyList(),
     val connectors: List<Connector> = emptyList(),
+    val accounts: List<Account> = emptyList(),
+    val engines: List<Program> = emptyList(),
 )
 
 /** With `places` over one it is a link for several, `used` of which came in. */
@@ -139,6 +199,32 @@ object SettingsCommands {
     }
 
     fun useAccount(id: String) = plain("useAccount") { put("id", id) }
+
+    fun accountEnter(id: String) = plain("accountEnter") { put("id", id) }
+
+    fun accountEntry(id: String) = plain("accountEntry") { put("id", id) }
+
+    fun accountCode(
+        id: String,
+        code: String,
+    ) = plain("accountCode") {
+        put("id", id)
+        put("code", code)
+    }
+
+    fun accountStop(id: String) = plain("accountStop") { put("id", id) }
+
+    fun accountLeave(id: String) = plain("accountLeave") { put("id", id) }
+
+    /** How the tools stand. With `look`, newer versions are looked for. */
+    fun tools(look: Boolean) = plain("tools") { put("look", look) }
+
+    /** `id` is `claude` or `codex` here: the programs that run the models. */
+    fun installTool(id: String) = plain("installTool") { put("id", id) }
+
+    fun updateTool(id: String) = plain("updateTool") { put("id", id) }
+
+    fun stopInstalling() = plain("stopInstalling")
 
     fun settings() = plain("settings")
 

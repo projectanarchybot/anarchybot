@@ -16,7 +16,7 @@ use anarchy_engine::{
     acp::{AcpConversation, Greeting},
 };
 use anarchy_platform::{files, machine};
-use anarchy_store::{AcpRelease, ProviderId};
+use anarchy_store::{AcpRelease, ProviderId, remove_folder};
 use anarchy_tools::{DownloadError, Http, Wanted, archive, download, read};
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
@@ -26,7 +26,7 @@ use super::{
     list::{self, KIMI, Source},
     pinned,
 };
-use crate::{Core, CoreError, Event, Inner, engines::Access, log, now};
+use crate::{Core, CoreError, Event, Inner, engines::Access, in_day::program_of, log, now};
 
 /// Room left on the disk after it is downloaded and unpacked, in sizes of its file.
 const ROOM: u64 = 4;
@@ -37,6 +37,8 @@ const LONGEST_VERSION: usize = 40;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallStep {
     Download,
+    /// Downloaded, and kept from use until no bot is answering with it.
+    Wait,
     /// Unpacking it and opening it once.
     Check,
 }
@@ -51,7 +53,8 @@ pub enum InstallFailure {
     Broken,
 }
 
-/// How an installation goes, for the screens.
+/// How an installation goes, for the screens: of a tool of our list, or of the program of one with
+/// accounts. One runs at a time.
 #[derive(Debug, Clone, Copy)]
 pub struct Installation {
     pub id: &'static str,
@@ -65,7 +68,8 @@ pub struct Installation {
 
 #[derive(Debug)]
 pub(super) struct Installing {
-    listed: &'static Listed,
+    id: &'static str,
+    name: &'static str,
     done: Arc<AtomicU64>,
     total: Option<u64>,
     step: InstallStep,
@@ -75,20 +79,79 @@ pub(super) struct Installing {
 
 impl Installing {
     pub(super) fn of(&self, id: &ProviderId) -> bool {
-        self.failed.is_none() && self.listed.id == id.as_str()
+        self.failed.is_none() && self.id == id.as_str()
     }
 }
 
 impl Inner {
     pub(super) fn installation(&self) -> Option<Installation> {
         self.acp.installing().as_ref().map(|one| Installation {
-            id: one.listed.id,
-            name: one.listed.name,
+            id: one.id,
+            name: one.name,
             done: one.done.load(Ordering::Relaxed),
             total: one.total,
             step: one.step,
             failed: one.failed,
         })
+    }
+
+    /// Takes the one place there is for an installation, and gives how much of it came and what
+    /// stops it.
+    pub(crate) fn begin_install(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        total: Option<u64>,
+    ) -> Result<(Arc<AtomicU64>, CancellationToken), CoreError> {
+        let done = Arc::new(AtomicU64::new(0));
+        let cancel = self.stop.child_token();
+        let mut installing = self.acp.installing();
+        if installing.as_ref().is_some_and(|one| one.failed.is_none()) {
+            return Err(CoreError::Invalid("another one is being installed"));
+        }
+        *installing = Some(Installing {
+            id,
+            name,
+            done: Arc::clone(&done),
+            total,
+            step: InstallStep::Download,
+            failed: None,
+            cancel: cancel.clone(),
+        });
+        Ok((done, cancel))
+    }
+
+    pub(crate) fn installing_bytes(&self, total: u64) {
+        if let Some(one) = self.acp.installing().as_mut() {
+            one.total = Some(total);
+        }
+    }
+
+    pub(crate) fn installing_step(&self, step: InstallStep) {
+        if let Some(one) = self.acp.installing().as_mut() {
+            one.step = step;
+        }
+    }
+
+    /// Frees the place of the installation that ended, or leaves it to tell why it failed.
+    pub(crate) fn end_install(
+        &self,
+        ended: Result<(), InstallFailure>,
+        cancel: &CancellationToken,
+    ) {
+        {
+            let mut installing = self.acp.installing();
+            match ended {
+                // Stopped by the person, it is no failure.
+                Err(failed) if !cancel.is_cancelled() => {
+                    if let Some(one) = installing.as_mut() {
+                        one.failed = Some(failed);
+                    }
+                }
+                _ => *installing = None,
+            }
+        }
+        self.tell(Event::Workspace);
     }
 
     /// Where the file of a release is asked for.
@@ -122,9 +185,7 @@ impl Inner {
         download(&http, wanted, &file, done, cancel)
             .await
             .map_err(|error| failure_of(&error))?;
-        if let Some(one) = self.acp.installing().as_mut() {
-            one.step = InstallStep::Check;
-        }
+        self.installing_step(InstallStep::Check);
         let opened = async {
             let (from, into) = (file.clone(), folder.clone());
             tokio::task::spawn_blocking(move || put(listed, &from, &into))
@@ -248,8 +309,8 @@ impl Inner {
 }
 
 impl Core {
-    /// Starts to install a tool of our list, or the newer version of one installed, and goes on
-    /// by itself. The person said yes.
+    /// Starts to install a tool of our list, the newer version of one installed, or the program
+    /// of a tool with accounts, and goes on by itself. The person said yes.
     ///
     /// # Errors
     ///
@@ -260,44 +321,20 @@ impl Core {
         id: ProviderId,
         release: Option<AcpRelease>,
     ) -> Result<(), CoreError> {
+        if let Some(engine) = program_of(id.as_str()) {
+            return self.install_program(engine);
+        }
         let listed = list::find(id.as_str()).ok_or(CoreError::Invalid("no such tool"))?;
         let release = release
             .or_else(|| pinned(listed))
             .ok_or(CoreError::Invalid("it is not published for this computer"))?;
-        let done = Arc::new(AtomicU64::new(0));
-        let cancel = self.inner.stop.child_token();
-        {
-            let mut installing = self.inner.acp.installing();
-            if installing.as_ref().is_some_and(|one| one.failed.is_none()) {
-                return Err(CoreError::Invalid("another one is being installed"));
-            }
-            *installing = Some(Installing {
-                listed,
-                done: Arc::clone(&done),
-                total: release.bytes,
-                step: InstallStep::Download,
-                failed: None,
-                cancel: cancel.clone(),
-            });
-        }
         let inner = Arc::clone(&self.inner);
+        let (done, cancel) = inner.begin_install(listed.id, listed.name, release.bytes)?;
         self.inner.spawn(async move {
             let ended = inner
                 .install_release(listed, &release, &done, &cancel)
                 .await;
-            {
-                let mut installing = inner.acp.installing();
-                match ended {
-                    // Stopped by the person, it is no failure.
-                    Err(failed) if !cancel.is_cancelled() => {
-                        if let Some(one) = installing.as_mut() {
-                            one.failed = Some(failed);
-                        }
-                    }
-                    _ => *installing = None,
-                }
-            }
-            inner.tell(Event::Workspace);
+            inner.end_install(ended, &cancel);
         });
         Ok(())
     }
@@ -308,6 +345,9 @@ impl Core {
     ///
     /// Fails when there is none.
     pub async fn update_tool(&self, id: ProviderId) -> Result<(), CoreError> {
+        if let Some(engine) = program_of(id.as_str()) {
+            return self.install_program(engine);
+        }
         let tool = self.inner.store.acp_tool(id.clone()).await?;
         let newer = tool.and_then(|tool| tool.newer);
         let newer = newer.ok_or(CoreError::Invalid("there is no newer version"))?;
@@ -324,12 +364,16 @@ impl Core {
     }
 }
 
-fn make_room(tools: &Path, downloads: &Path, bytes: Option<u64>) -> Result<(), InstallFailure> {
+pub(crate) fn make_room(
+    tools: &Path,
+    downloads: &Path,
+    bytes: Option<u64>,
+) -> Result<(), InstallFailure> {
     fs::create_dir_all(downloads).map_err(|error| written(&error))?;
     // The folders are read by the user of the agents, where they run as another.
-    for folder in [Some(tools), downloads.parent(), Some(downloads)]
-        .into_iter()
-        .flatten()
+    for folder in downloads
+        .ancestors()
+        .take_while(|folder| folder.starts_with(tools))
     {
         files::set_mode(folder, 0o755).map_err(|error| written(&error))?;
     }
@@ -342,10 +386,7 @@ fn make_room(tools: &Path, downloads: &Path, bytes: Option<u64>) -> Result<(), I
 
 /// Puts what was downloaded in the folder of its version: unpacked, or as the program it is.
 fn put(listed: &Listed, file: &Path, into: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(into) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    remove_folder(into)?;
     let name = file.to_string_lossy().to_ascii_lowercase();
     if name.ends_with(".zip") || name.ends_with(".tar.gz") {
         archive::unpack(file, into)?;
@@ -376,7 +417,7 @@ fn remove_logged(path: &Path) {
     }
 }
 
-fn failure_of(error: &DownloadError) -> InstallFailure {
+pub(crate) fn failure_of(error: &DownloadError) -> InstallFailure {
     match error {
         DownloadError::Checksum => InstallFailure::Checksum,
         DownloadError::Write(error) => written(error),
@@ -386,7 +427,7 @@ fn failure_of(error: &DownloadError) -> InstallFailure {
     }
 }
 
-fn written(error: &io::Error) -> InstallFailure {
+pub(crate) fn written(error: &io::Error) -> InstallFailure {
     if error.kind() == io::ErrorKind::StorageFull {
         InstallFailure::Disk
     } else {

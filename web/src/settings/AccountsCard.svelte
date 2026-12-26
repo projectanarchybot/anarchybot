@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { computerSaid } from '../lib/computer'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { comingAt } from '../lib/format'
-  import type { AccountInfo, Settings } from '../lib/protocol'
+  import type { AccountInfo, CliEngine, Settings } from '../lib/protocol'
   import ToolsInDay from '../care/ToolsInDay.svelte'
   import { offersSignIn } from '../engines/signIn'
   import { modelGroups } from '../lib/page-agents'
@@ -36,10 +37,16 @@
   const connecting = new Asking()
   /** The id of the account on the dialog, which may be one still to be made. */
   let editing = $state<string>()
+  /** The id of the account being signed in. */
+  let entering = $state<string>()
+  /** The program whose installation is on screen. */
+  let watched = $state<CliEngine>()
 
   const accounts = $derived(settings.accounts)
   const choices = $derived(settings.choices)
   const signsIn = $derived(offersSignIn(settings))
+  const program = $derived(tools.program)
+  const newer = $derived(signsIn ? (tools.status?.programs ?? []).filter((one) => one.engine !== program?.id) : [])
   const several = $derived(accounts.length > new Set(accounts.map((one) => one.engine)).size)
 
   const groups = $derived(app.workspace ? modelGroups(app.workspace) : [])
@@ -59,17 +66,44 @@
     if (account === 'included') return `${engineNames[engine]}, ${t.accounts.included}`
     return name === '' ? toolNames[engine] : `${engineNames[engine]}, ${name}`
   }
-  const installed = ({ engine }: AccountInfo) => settings.engines.find((one) => one.engine === engine)?.installed ?? false
-  /** The first account signs in by itself, in the browser of the computer of the server. */
-  const connectable = (one: AccountInfo) => signsIn && one.chosen && !one.account && one.id === one.engine && installed(one)
+  const engineOf = (engine: CliEngine) => settings.engines.find((one) => one.engine === engine)
+  const installed = ({ engine }: AccountInfo) => engineOf(engine)?.installed ?? false
+  /** Where the tab is on the computer of the server, the first account signs in in its browser. */
+  const connectable = (one: AccountInfo) => one.window && one.chosen && !one.account && installed(one)
+  /** The installation shown in the row of the account in use of its tool. */
+  const installingOf = ({ engine, chosen }: AccountInfo) => (chosen && program?.id === engine ? program : undefined)
+  const broken = ({ engine, chosen }: AccountInfo) => signsIn && chosen && engineOf(engine)?.broken
+  const percent = () => (program?.total ? Math.floor((100 * program.done) / program.total) : 0)
+
+  function progress({ step, failed }: NonNullable<typeof program>): string {
+    if (failed) return t.otherTools.failed[failed]
+    if (step === 'download') return t.accounts.downloading(percent())
+    return step === 'wait' ? t.accounts.waitingBots : t.accounts.checking
+  }
 
   function detail(one: AccountInfo): string {
+    const installing = installingOf(one)
+    if (installing) return progress(installing)
     if (one.resetsAt !== undefined) return t.accounts.resets(comingAt(one.resetsAt, now()))
     if (one.account === 'included') return t.accounts.includedNote
     if (one.account === 'key') return t.models.keyEnding(one.keyEnd ?? '')
-    if (one.account === 'login') return one.id === one.engine ? t.models.login(computer.of) : t.accounts.ownLogin
-    return installed(one) ? (signsIn ? t.models.signedOut : t.models.noKey) : t.models.notInstalled
+    if (broken(one)) return t.accounts.broken
+    if (one.account === 'login') return t.accounts.login
+    if (!installed(one)) return signsIn ? t.accounts.notInstalled : t.models.notInstalled
+    return signsIn ? t.accounts.signedOut : t.models.noKey
   }
+
+  /** Installs, updates or repairs one of the two programs, and shows how it goes. */
+  const install = (engine: CliEngine, type: 'installTool' | 'updateTool' = 'installTool') =>
+    void asking.run(async () => {
+      await tools.ask(app, { type, id: engine })
+      watched = engine
+    })
+
+  const stop = () => void asking.run(() => tools.ask(app, { type: 'stopInstalling' }))
+
+  // How the programs stand, and whether newer ones are out.
+  if (untrack(() => signsIn)) void asking.run(() => tools.ask(app, { type: 'tools', look: true }))
 
   const use = (id: string) => void asking.inTurn(id, () => app.change({ type: 'useAccount', id }))
 
@@ -91,12 +125,31 @@
   {/snippet}
   {#if asking.failure || connecting.failure}<Alert>{asking.failure ?? connecting.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
+    {#snippet bar()}
+      <div class="h-1.5 overflow-hidden rounded-full bg-field" role="progressbar" aria-label={t.otherTools.installing(program?.name ?? '')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent()}>
+        <div class="h-full rounded-full bg-blue" style:width="{program?.step === 'download' ? percent() : 100}%"></div>
+      </div>
+    {/snippet}
     {#each accounts as account (account.id)}
-      <ItemRow title={titleOf(account)} detail={detail(account)} onopen={account.account === 'included' ? undefined : () => (editing = account.id)}>
+      {const installing = $derived(installingOf(account))}
+      <ItemRow
+        title={titleOf(account)}
+        detail={detail(account)}
+        below={installing && !installing.failed ? bar : undefined}
+        onopen={installing ? () => (watched = account.engine) : account.account === 'included' ? undefined : () => (editing = account.id)}
+      >
         {#snippet start()}<BrandMark src={markOf(account.engine)} />{/snippet}
         {#snippet end()}
-          {#if account.resetsAt !== undefined}
+          {#if installing?.failed}
+            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => (watched = account.engine)}>{t.otherTools.retry}</Button>
+          {:else if installing}
+            <Button look="quiet" class="h-9 px-3.5 max-mid:h-11" onclick={stop}>{t.otherTools.stop}</Button>
+          {:else if account.resetsAt !== undefined}
             <Tag tone="orange"><Icon name="clock" size={14} />{t.accounts.waiting}</Tag>
+          {:else if broken(account)}
+            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => install(account.engine)}>{t.accounts.repair}</Button>
+          {:else if signsIn && account.chosen && !account.account && !installed(account)}
+            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => install(account.engine)}>{t.otherTools.install}</Button>
           {:else if connectable(account) && !connecting.busy}
             <Button
               class="h-9 px-3.5 max-mid:h-11"
@@ -104,6 +157,10 @@
               onclick={() => void connecting.run(() => app.change({ type: 'connect', engine: account.engine }))}
             >
               {t.pill.connect}
+            </Button>
+          {:else if !account.account && !connectable(account) && account.command !== undefined && installed(account)}
+            <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.otherTools.enter}: ${titleOf(account)}`} onclick={() => (entering = account.id)}>
+              {t.otherTools.enter}
             </Button>
           {:else if !account.account}
             <Tag>{signsIn ? t.accounts.noLogin : t.accounts.noKey}</Tag>
@@ -117,6 +174,16 @@
           {:else}
             <Tag>{t.accounts.ready}</Tag>
           {/if}
+        {/snippet}
+      </ItemRow>
+    {/each}
+    {#each newer as one (one.engine)}
+      <ItemRow title={toolNames[one.engine]} detail={t.accounts.newer(engineOf(one.engine)?.version ?? '', one.newer)}>
+        {#snippet start()}<BrandMark src={markOf(one.engine)} />{/snippet}
+        {#snippet end()}
+          <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.otherTools.update}: ${toolNames[one.engine]}`} onclick={() => install(one.engine, 'updateTool')}>
+            {t.otherTools.update}
+          </Button>
         {/snippet}
       </ItemRow>
     {/each}
@@ -146,4 +213,4 @@
   <ToolsInDay />
 </SettingsCard>
 
-<AccountEditor {settings} bind:id={editing} />
+<AccountEditor {settings} bind:id={editing} bind:entering bind:watched />

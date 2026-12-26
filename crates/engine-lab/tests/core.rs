@@ -34,6 +34,8 @@ mod conversations;
 mod conversing;
 #[path = "core/cost.rs"]
 mod cost;
+#[path = "core/entering.rs"]
+mod entering;
 #[path = "core/events.rs"]
 mod events;
 #[path = "core/firm.rs"]

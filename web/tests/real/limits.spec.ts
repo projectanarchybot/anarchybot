@@ -17,17 +17,21 @@ async function addAccount(page: Page, server: RealServer) {
   const adding = page.getByRole('dialog', { name: 'Adicionar conta' })
   await adding.getByRole('textbox', { name: 'Nome' }).fill('Trabalho')
   await adding.getByRole('button', { name: 'Salvar' }).click()
-  // Shown again, with the command that signs it in: its folder is there by now.
+  // Shown again, with the way to sign it in.
   const added = page.getByRole('dialog', { name: 'Conta', exact: true })
-  await expect(added.getByRole('button', { name: 'Verificar' })).toBeVisible()
+  await added.getByRole('button', { name: 'Entrar', exact: true }).click()
+  const entering = page.getByRole('dialog', { name: 'Entrar no Claude' })
+  // The fake tool named its page, so it runs and its folder is there.
+  await expect(entering.getByRole('link', { name: 'Abrir claude.ai' })).toHaveAttribute('href', /^https:\/\/claude\.ai\//)
   const accounts = join(server.home, 'data/accounts')
   // The first account of each tool is under its own name, and the added one under an id.
   const id = (await readdir(accounts)).find((one) => one !== 'claude' && one !== 'codex') ?? ''
   await writeFile(join(accounts, id, 'limits.json'), ROOM)
-  await writeFile(join(accounts, id, 'signed-in'), '')
-  await added.getByRole('button', { name: 'Verificar' }).click()
-  await expect(added.getByText('Login feito')).toBeVisible()
-  await added.getByRole('button', { name: 'Fechar' }).click()
+  await entering.getByRole('textbox', { name: 'Cole aqui o código que o site mostrar' }).fill('the-code')
+  await entering.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(entering).toHaveCount(0)
+  const row = page.getByRole('region', { name: 'Contas' }).getByRole('listitem').filter({ hasText: 'Trabalho' })
+  await expect(row).toContainText('Entrou com a conta')
 }
 
 test('an account at its limit is seen, another is chosen, and what is kept is changed', async ({ page, server }) => {

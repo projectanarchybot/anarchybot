@@ -32,6 +32,11 @@ fn status(status: ToolsStatus) -> wire::Tools {
         offers: status.offers.into_iter().map(offer).collect(),
         installing: status.installing.map(installation),
         own_allowed: status.own_allowed,
+        programs: status
+            .newer_programs
+            .into_iter()
+            .map(|(engine, newer)| wire::ProgramNewer { engine, newer })
+            .collect(),
     }
 }
 
@@ -87,6 +92,7 @@ fn installation(one: Installation) -> InstallationInfo {
         done: one.done,
         total: one.total,
         step: match one.step {
+            InstallStep::Wait => "wait",
             InstallStep::Download => "download",
             InstallStep::Check => "check",
         },

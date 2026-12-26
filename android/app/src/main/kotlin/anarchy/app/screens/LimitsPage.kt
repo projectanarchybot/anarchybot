@@ -57,7 +57,7 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 
 /** The names of the programs that run the models, as web/src/lib/texts.ts writes them. */
-private val ENGINE_NAMES = mapOf("claude" to "Claude", "codex" to "Codex")
+internal val ENGINE_NAMES = mapOf("claude" to "Claude", "codex" to "Codex")
 
 @Composable
 fun LimitsScreen(

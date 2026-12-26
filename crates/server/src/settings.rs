@@ -10,8 +10,10 @@ use axum::{
 };
 
 use anarchy_core::{AccountStatus, BotStatus, CoreError, NoticeStatus, Who, now};
+use anarchy_platform::program;
 use anarchy_store::{
-    AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary, ServiceLevel,
+    AccountId, AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary,
+    ServiceLevel,
 };
 
 use crate::{
@@ -63,6 +65,7 @@ pub(crate) async fn read(
     let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let at = now();
+    let window = here && program::has_screen();
     let connectors = apps(app, who, connectors, &unused).await?;
     Ok(Settings {
         registrations,
@@ -70,7 +73,7 @@ pub(crate) async fn read(
         engines: engines.map(engine).collect(),
         accounts: accounts
             .into_iter()
-            .map(|status| account(status, at))
+            .map(|status| account(status, at, window))
             .collect(),
         providers: providers.into_iter().map(provider).collect(),
         choices: AccountChoices {
@@ -235,13 +238,18 @@ fn engine(status: &AccountStatus) -> EngineInfo {
         engine: status.account.engine,
         installed: status.installed,
         version: status.version.clone(),
+        broken: status.broken,
         account: way_in(status),
         key_end: key_end(status),
     }
 }
 
-fn account(status: AccountStatus, at: i64) -> AccountInfo {
+/// A window to sign in with is offered to the first account of each tool alone, which is the one
+/// its own command signs in.
+fn account(status: AccountStatus, at: i64, window: bool) -> AccountInfo {
+    let first = status.account.id == AccountId::first(status.account.engine);
     AccountInfo {
+        window: window && first && status.command.is_some(),
         account: way_in(&status),
         key_end: key_end(&status),
         resets_at: status.account.resets_at.filter(|resets_at| *resets_at > at),

@@ -47,7 +47,7 @@ export const demoSettings: Settings = {
     { engine: 'codex', installed: true, version: '0.72.0', account: 'key', keyEnd: '4f2a' },
   ],
   accounts: [
-    { id: 'claude', engine: 'claude', name: '', chosen: true, account: 'login', command: 'claude auth login' },
+    { id: 'claude', engine: 'claude', name: '', chosen: true, account: 'login', command: 'claude auth login', window: true },
     {
       id: 'trabalho',
       engine: 'claude',
@@ -56,7 +56,7 @@ export const demoSettings: Settings = {
       command: "CLAUDE_CONFIG_DIR=/dados/contas/trabalho claude auth login",
       resetsAt: at(-1, 18, 0),
     },
-    { id: 'codex', engine: 'codex', name: '', chosen: true, account: 'key', keyEnd: '4f2a', command: 'codex login' },
+    { id: 'codex', engine: 'codex', name: '', chosen: true, account: 'key', keyEnd: '4f2a', command: 'codex login', window: true },
   ],
   providers: [
     { id: 'llama', name: 'Llama local', address: 'http://localhost:11434/v1', models: ['llama4:8b'] },
@@ -95,8 +95,8 @@ export const emptySettings: Settings = {
     { engine: 'codex', installed: false },
   ],
   accounts: [
-    { id: 'claude', engine: 'claude', name: '', chosen: true, command: 'claude auth login' },
-    { id: 'codex', engine: 'codex', name: '', chosen: true, command: 'codex login' },
+    { id: 'claude', engine: 'claude', name: '', chosen: true, command: 'claude auth login', window: true },
+    { id: 'codex', engine: 'codex', name: '', chosen: true, command: 'codex login', window: true },
   ],
   providers: [],
   choices: demoSettings.choices,
@@ -126,7 +126,42 @@ export const toollessSettings: Settings = {
 /** The same, on a server that takes only API keys. */
 export const keysOnlySettings: Settings = {
   ...emptySettings,
-  accounts: emptySettings.accounts.map((one) => ({ ...one, command: undefined })),
+  accounts: emptySettings.accounts.map((one) => ({ ...one, command: undefined, window: undefined })),
+}
+
+/** A tab away from the computer of the server, with an account to sign in and a tool to install. */
+export const awaySettings: Settings = {
+  ...demoSettings,
+  engines: [{ engine: 'claude', installed: true, version: '2.1.354', account: 'login' }, { engine: 'codex', installed: false }],
+  accounts: [
+    { id: 'claude', engine: 'claude', name: '', chosen: true, account: 'login', command: 'claude auth login' },
+    { id: 'trabalho', engine: 'claude', name: 'Trabalho', command: 'claude auth login' },
+    { id: 'codex', engine: 'codex', name: '', chosen: true, command: 'codex login' },
+  ],
+}
+
+/** The same, with a program of the makers that no longer opens. */
+export const brokenSettings: Settings = {
+  ...awaySettings,
+  engines: [awaySettings.engines[0]!, { engine: 'codex', installed: false, broken: true }],
+}
+
+/** The settings with one tool there and opening. */
+export const toolInstalled = (settings: Settings, engine: CliEngine): Settings => ({
+  ...settings,
+  engines: settings.engines.map((one) => (one.engine === engine ? { ...one, installed: true, broken: undefined } : one)),
+})
+
+/** The settings with how one account stands, which its engine tells as its own while in use. */
+export function accountEntered(settings: Settings, id: string, account: AccountInfo['account']): Settings {
+  const entered = settings.accounts.find((one) => one.id === id)
+  if (!entered) return settings
+  const change = { account, keyEnd: undefined }
+  return {
+    ...settings,
+    accounts: settings.accounts.map((one) => (one.id === id ? { ...one, ...change } : one)),
+    engines: settings.engines.map((one) => (entered.chosen && one.engine === entered.engine ? { ...one, ...change } : one)),
+  }
 }
 
 /** As the drawings of the store have it: two services linked and one whose entry ended. */
@@ -320,6 +355,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       })
     case 'connect':
       return signedIn(settings, question.engine, { account: 'login' })
+    case 'accountLeave':
+      return accountEntered(settings, question.id, undefined)
     case 'putAccount': {
       const { id, engine, name, key } = question
       const before = settings.accounts.find((one) => one.id === id)

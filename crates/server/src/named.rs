@@ -436,6 +436,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ConfirmFact { .. }
         | Command::Computer
         | Command::Connect { .. }
+        | Command::Entry(_)
         | Command::ConnectTelegram { .. }
         | Command::ConnectWhatsapp { .. }
         | Command::CorrectFact { .. }
@@ -903,6 +904,11 @@ mod tests {
         "useAccount",
         "moveAccount",
         "removeAccount",
+        "accountEnter",
+        "accountEntry",
+        "accountCode",
+        "accountStop",
+        "accountLeave",
         "answerArrival",
         "putProvider",
         "removeProvider",
