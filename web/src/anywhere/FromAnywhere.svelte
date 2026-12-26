@@ -83,6 +83,8 @@
               label={t.places.end}
               title={t.access.endTitle(device.name)}
               text={t.places.comeBack}
+              look="quiet"
+              class="h-11 px-3"
               onremove={() => void ending.inTurn(device.id, () => app.change({ type: 'endSession', id: device.id }))}
             />
           {/if}
