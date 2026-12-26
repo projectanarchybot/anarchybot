@@ -320,6 +320,53 @@ async fn agents_read_the_files_that_are_new_to_them() -> Result<()> {
 }
 
 #[tokio::test]
+async fn the_files_of_a_message_are_saved_at_once_and_only_by_who_reaches_them() -> Result<()> {
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
+    let conversation = new_id();
+    for (name, words) in [("nota.txt", "first note"), ("Nota.txt", "second note")] {
+        running
+            .attached(&conversation, name, words.as_bytes())
+            .await?;
+    }
+    let first = create(&conversation, &nina, "files");
+    let message = first["message"]["id"].as_str().context("no id")?.to_owned();
+    let mut view = View::default();
+    heard(&mut tab, &conversation, &mut view, first).await?;
+
+    let path = format!("/files-of/{conversation}/{message}");
+    let cookie = [("Cookie", running.cookie.as_str())];
+    let saved = running.get(&path, &cookie).await?;
+    assert_eq!(saved.status, 200);
+    for expected in [
+        "content-type: application/zip",
+        "content-disposition: attachment",
+        "x-content-type-options: nosniff",
+    ] {
+        assert!(saved.head.contains(expected), "{}", saved.head);
+    }
+    // Stored as they are, so both the names and the words are read in it.
+    for expected in ["nota.txt", "first note", "Nota (2).txt", "second note"] {
+        assert!(saved.body.contains(expected), "{expected}");
+    }
+
+    assert_eq!(running.get(&path, &[]).await?.status, 401);
+    let elsewhere = format!("/files-of/{}/{message}", new_id());
+    for nothing in [elsewhere, format!("/files-of/{conversation}/{}", new_id())] {
+        assert_eq!(
+            running.get(&nothing, &cookie).await?.status,
+            404,
+            "{nothing}"
+        );
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn changes_reach_the_screen_and_open_whole() -> Result<()> {
     let folders = Folders::new()?;
     let project = folders.root.path().join("project");
