@@ -31,9 +31,7 @@ interface Vault {
 
 sealed interface Problem {
     class Failed(
-        val why: Why,
-        /** Seconds to wait, when there were too many tries. */
-        val wait: Long = 0,
+        val said: Said.Failed,
     ) : Problem
 
     /** On a device already in, the answer was that this was not the person. */
@@ -112,7 +110,7 @@ class SigningIn(
                     vault.sign(Signed(said.value, email.trim()))
                     look()
                 }
-                is Said.Failed -> mutable.value = Step.Form(email, Problem.Failed(said.why, said.wait))
+                is Said.Failed -> mutable.value = Step.Form(email, Problem.Failed(said))
             }
         }
     }
@@ -178,7 +176,7 @@ class SigningIn(
                 }
                 is Said.Failed -> {
                     if (said.why == Why.SignedOut) return signedOut()
-                    mutable.value = Step.Choose(computers, problem = Problem.Failed(said.why, said.wait))
+                    mutable.value = Step.Choose(computers, problem = Problem.Failed(said))
                 }
             }
             delay(pauses.list)
@@ -199,7 +197,7 @@ class SigningIn(
                 is Said.Got -> said.value
                 is Said.Failed -> {
                     if (said.why == Why.SignedOut) return signedOut()
-                    return back(Problem.Failed(said.why, said.wait))
+                    return back(Problem.Failed(said))
                 }
             }
         var standing = asked { door.arrive(server, ticket) }
@@ -211,7 +209,7 @@ class SigningIn(
                 Standing.Refused -> return back(Problem.Refused)
                 Standing.Over -> return back(Problem.Over)
                 // Before anything was heard from the home, there is no wait to go on with.
-                Standing.Unreachable -> return back(Problem.Failed(Why.Away))
+                Standing.Unreachable -> return back(Problem.Failed(Said.Failed(Why.Away)))
                 is Standing.Waits -> {
                     mutable.value = Step.Waiting(now.computer.ifEmpty { computer.label }, signed.email, now.byMail)
                     if (now.byMail && waited >= mailAt) {
@@ -254,6 +252,6 @@ class SigningIn(
     private fun signedOut() {
         val email = vault.signed()?.email.orEmpty()
         vault.sign(null)
-        mutable.value = Step.Form(email, Problem.Failed(Why.SignedOut))
+        mutable.value = Step.Form(email, Problem.Failed(Said.Failed(Why.SignedOut)))
     }
 }

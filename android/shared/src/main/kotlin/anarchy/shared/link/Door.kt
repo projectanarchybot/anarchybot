@@ -85,8 +85,7 @@ class Door(
                     socketFactory(it.sockets)
                     dns(it.dns)
                 }
-            }
-            .followRedirects(false)
+            }.followRedirects(false)
             .followSslRedirects(false)
             .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
             .addInterceptor { chain ->

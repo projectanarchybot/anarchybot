@@ -199,4 +199,3 @@ class Account(
 
     private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 }
-

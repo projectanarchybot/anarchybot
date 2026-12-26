@@ -168,7 +168,7 @@ class SigningInTest {
     fun aWrongPasswordIsSaidAndNothingIsKept() {
         signing.signIn("marina@exemplo.com", "errada")
         val form = reached<Step.Form> { it.problem != null }
-        assertEquals(Why.Wrong, (form.problem as Problem.Failed).why)
+        assertEquals(Why.Wrong, (form.problem as Problem.Failed).said.why)
         assertNull(safe.kept)
     }
 

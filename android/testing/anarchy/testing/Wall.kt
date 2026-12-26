@@ -65,7 +65,12 @@ class Wall(
                 if (byte < 0) return from.close()
                 head.append(byte.toChar())
             }
-            val length = Regex("(?i)content-length: *(\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+            val length =
+                Regex("(?i)content-length: *(\\d+)")
+                    .find(head)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.toInt() ?: 0
             val body = ByteArray(length)
             var got = 0
             while (got < length) {

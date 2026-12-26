@@ -265,10 +265,10 @@ private fun said(
         Problem.Refused -> pages.door_refused_ask
         Problem.Over -> w.app_account_over
         is Problem.Failed ->
-            when (problem.why) {
+            when (problem.said.why) {
                 Why.Wrong -> w.app_account_wrong
                 Why.Unverified -> w.app_account_unverified
-                Why.TooMany -> w.enter_tooMany(problem.wait.toInt())
+                Why.TooMany -> w.enter_tooMany(problem.said.wait.toInt())
                 Why.SignedOut -> w.app_account_again
                 Why.Away -> w.app_account_away
                 Why.Closed -> w.app_account_closed

@@ -123,7 +123,12 @@ class Alive : Service() {
         new.requests.filter { it.approval.id !in asked && it.conversationId in listed }.forEach {
             Notices.show(this, words, noticeOf(it, now.agent(it.agentId).name, words))
         }
-        val waiting = old.anywhere?.arrivals.orEmpty().map { it.id }.toSet()
+        val waiting =
+            old.anywhere
+                ?.arrivals
+                .orEmpty()
+                .map { it.id }
+                .toSet()
         new.anywhere?.arrivals.orEmpty().filter { it.id !in waiting }.takeIf { now.owns }?.forEach {
             val pages = pageWordsOf(words.language)
             Notices.show(this, words, Notice("door", pages.arrival_title, pages.deviceKind(it)))
