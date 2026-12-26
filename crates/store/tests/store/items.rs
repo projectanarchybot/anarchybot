@@ -58,7 +58,6 @@ pub(super) fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
         parent: None,
         waits_for: None,
         proposed: false,
-        paused: false,
     }
 }
 

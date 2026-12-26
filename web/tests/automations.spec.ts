@@ -147,7 +147,8 @@ test('on a phone an automation opens on a screen of its own', async ({ page }) =
 })
 
 async function quiet(page: Page) {
-  await open(page)
+  // A phone has no sidebar to go by.
+  await page.goto('/?scene=day#/automacoes')
   await inList(page, 'Chega e-mail da escola').click()
   await press(page, 'O que acontece: e-mail')
   await press(page, 'Uma conversa ficar quieta')
