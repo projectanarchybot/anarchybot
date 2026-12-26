@@ -69,6 +69,9 @@ pub struct Arrangement {
     /// The bots the person keeps in a folder.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shelved: Vec<Shelved>,
+    /// The models this person keeps out of the lists where one is chosen.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
 }
 
 /// One thing taken to another place.
@@ -110,6 +113,10 @@ impl Store {
             let mut query = connection.prepare_cached(sql)?;
             let hidden = query.query_map([&person], |row| row.get(0))?;
             arrangement.hidden = hidden.collect::<rusqlite::Result<_>>()?;
+            let sql = "SELECT model FROM hidden_models WHERE person = ?1 ORDER BY model";
+            let mut query = connection.prepare_cached(sql)?;
+            let models = query.query_map([&person], |row| row.get(0))?;
+            arrangement.models = models.collect::<rusqlite::Result<_>>()?;
             arrangement.muted = contacts::muted(connection, &person)?;
             arrangement.shelved = contacts::shelved(connection, &person)?;
             Ok(arrangement)

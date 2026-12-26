@@ -30,6 +30,7 @@ mod form_page;
 mod general;
 mod going_back;
 mod health;
+mod help;
 mod home;
 mod house;
 mod http;

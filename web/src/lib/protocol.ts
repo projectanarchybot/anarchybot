@@ -697,7 +697,21 @@ export type Home = {
   stopped?: StoppedApp
   /** What makes their week a good one. */
   week?: WeekNumber[]
+  /** The card of the first steps, while the person has it. */
+  firstSteps?: FirstSteps
 }
+
+/** What a person has done so far, whoever did it and wherever. */
+export type FirstSteps = {
+  /** The bot they first asked something that was answered. */
+  asked?: string
+  photo: boolean
+  routine: boolean
+  called: boolean
+}
+
+/** What happened in one month for one person. `tasks` and `noted` are their things done and kept. */
+export type Month = { bots: number; answers: number; tasks: number; routines: number; noted: number }
 
 /** One thing offered, with one button. */
 export type HelpOffer = { id: string; agentId: string; title: string; detail: string; button: string }
@@ -2167,7 +2181,14 @@ export type GoogleAccount = { id: string; name: string; signedIn: boolean }
 export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
 
 /** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
-export type ChatBot = { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+export type ChatBot = {
+  name: string
+  tied: boolean
+  code?: string
+  error?: 'offline' | 'refused'
+  /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
+  phone?: { open: string; side: number; path: string }
+}
 
 /** What is worth a notice. */
 export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
@@ -2719,6 +2740,8 @@ export type Arrangement = {
   muted?: { id: string; until?: number }[]
   /** The bots they keep in a folder. */
   shelved?: { id: string; folder: string }[]
+  /** The models they keep out of the lists where one is chosen, as `engine:model`. */
+  models?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -2827,6 +2850,10 @@ export type TeamCareQuestion =
   /** Answered with the bots left as they were, changed by somebody else meanwhile. */
   | { type: 'changeBots'; projectId: string; changes: BotChange[] }
   | { type: 'boardLine' }
+  | { type: 'closeFirstSteps' }
+  /** From `from` up to `to`, the month of the one who asks by their own clock. */
+  | { type: 'month'; from: number; to: number }
+  | { type: 'hideModel'; model: string; hidden: boolean }
 
 /** Notes of a meeting of people. The sound goes apart, by `Connection.notePiece`. */
 export type NotingQuestion =
@@ -3962,6 +3989,7 @@ type ReplyData = {
   retiring: Retiring
   unchanged: string[]
   boardLine: string[]
+  month: Month
   kept: Kept
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null

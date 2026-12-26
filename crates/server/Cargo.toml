@@ -40,6 +40,7 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["server", "service"] }
 instant-acme.workspace = true
 jiff.workspace = true
+qrcodegen.workspace = true
 rcgen.workspace = true
 rpassword.workspace = true
 ring.workspace = true

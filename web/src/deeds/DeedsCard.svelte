@@ -12,6 +12,7 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import RowMenu from '../ui/RowMenu.svelte'
+  import { marked } from '../settings/finding.svelte'
 
   /** What the bots did for the person, with what can be taken back. */
   type Props = { agentId?: string }
@@ -106,7 +107,7 @@
   }
 </script>
 
-<section class="card @container flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="deeds-title">
+<section class="card @container flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="deeds-title" tabindex="-1" {@attach marked('feitos')}>
   <div class="flex items-center gap-3">
     <IconTile icon={more.history} tone="violet" />
     <h2 class="flex-1 text-16 font-semibold" id="deeds-title">{t.deeds.title}</h2>

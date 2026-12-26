@@ -25,7 +25,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App,
     access::Place,
-    account_entry, errors, folders, general, http,
+    account_entry, errors, folders, general, help, http,
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
@@ -1225,6 +1225,7 @@ impl Session {
                 core.remove_agent(agent_id, self.who.person.clone()).await?;
             }
             Command::TeamCare(command) => return team_care::run(core, &self.who, command).await,
+            Command::Help(command) => return help::run(core, &self.who, command).await,
             command @ (Command::BotFile { .. }
             | Command::DuplicateBot { .. }
             | Command::ReadBots { .. }

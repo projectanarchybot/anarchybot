@@ -1187,8 +1187,39 @@ const learnedScreens = (): Screen[] => {
   ])
 }
 
+/** The first days, the month told at its end, the search of the settings, the help and a problem told. */
+function firstDaysScreens(): Screen[] {
+  const monthEnd = (page: Page) => page.clock.setFixedTime(new Date('2026-12-31T12:00:00-03:00'))
+  const asked = async (page: Page) => {
+    await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('gastar')
+  }
+  const help = async (page: Page) => {
+    await page.getByRole('button', { name: /^Ajuda/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  const answers = async (page: Page) => {
+    await help(page)
+    await page.getByRole('button', { name: /^Como fazer/ }).click()
+    await page.getByRole('dialog').getByText('Como crio um bot?').click()
+  }
+  const problem = async (page: Page) => {
+    await help(page)
+    await page.getByRole('button', { name: /^Contar um problema/ }).click()
+  }
+  const settings = '/?scene=still#/configuracoes'
+  return [
+    { name: 'primeiros-passos', path: '/?scene=days&voice=on', setup: atDrawingHour },
+    { name: 'seu-mes', path: '/?scene=days', setup: monthEnd },
+    { name: 'config-busca', path: settings, prepare: asked },
+    { name: 'ajuda', path: settings, prepare: help },
+    { name: 'ajuda-respostas', path: settings, prepare: answers },
+    { name: 'contar-problema', path: settings, prepare: problem },
+  ].flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }])
+}
+
 const screens: Screen[] = [
   ...learnedScreens(),
+  ...firstDaysScreens(),
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },

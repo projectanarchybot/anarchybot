@@ -76,8 +76,16 @@ impl Core {
             async { Ok::<_, CoreError>(home.await?) },
             self.inner.away_of(person_id.clone()),
         )?;
+        let first_steps = self.first_steps(person_id.clone()).await?;
         self.inner
-            .offers_at_home(person_id, Home { away, ..home })
+            .offers_at_home(
+                person_id,
+                Home {
+                    away,
+                    first_steps,
+                    ..home
+                },
+            )
             .await
     }
 

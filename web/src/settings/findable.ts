@@ -1,0 +1,90 @@
+/** What the search of the settings knows: every card, who has it and where it is. */
+import type { App } from '../lib/app.svelte'
+import { plain } from '../lib/mention'
+import { t } from '../lib/page-texts'
+import { SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
+import type { Findable } from './finding.svelte'
+import { ADVANCED_GROUPS, hasGroup } from './groups'
+
+type Card = {
+  /** The screen a phone shows it on, when it is not the list of the settings. */
+  screen?: SettingsGroup
+  has?: (app: App) => boolean
+}
+
+const group = (name: SettingsGroup, screen = name): Card => ({
+  screen,
+  has: (app) => hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name)),
+})
+const owner = (screen?: SettingsGroup): Card => ({ screen, has: (app) => app.owns })
+
+export const CARDS: Record<Findable, Card> = {
+  voce: {},
+  modo: {},
+  modelos: group('modelos'),
+  servicos: group('servicos'),
+  ferramentas: group('ferramentas'),
+  limite: group('limite'),
+  aperto: group('limite'),
+  avisos: { screen: 'avisos', has: (app) => app.owns },
+  oferecer: { screen: 'avisos', has: (app) => app.participates && app.assistantId !== undefined },
+  onde: { screen: 'avisos' },
+  instalar: { screen: 'avisos' },
+  conectores: group('conectores'),
+  cofre: group('cofre'),
+  senhas: group('senhas'),
+  navegador: { screen: 'senhas', has: (app) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas') },
+  dados: group('dados'),
+  backup: group('backup'),
+  antigas: { screen: 'backup', has: (app) => app.owns || app.participates },
+  fora: owner('backup'),
+  espaco: owner('backup'),
+  pessoas: { screen: 'pessoas', has: (app) => app.participates },
+  acesso: group('acesso'),
+  extensao: { screen: 'acesso', has: (app) => app.participates },
+  ligacao: { screen: 'acesso' },
+  outrosApps: owner('acesso'),
+  conta: { screen: 'acesso', has: (app) => !app.owns },
+  lugar: owner('lugar'),
+  servidores: { screen: 'lugar' },
+  certo: owner(),
+  denuncias: { has: (app) => app.manages },
+  tema: {},
+  fundo: {},
+  idioma: {},
+  voz: { has: (app) => app.voice },
+  nome: { has: (app) => app.manages },
+  programa: owner(),
+  rodando: owner(),
+  ritmo: owner(),
+  horario: owner(),
+  padrao: { has: (app) => app.owns && app.advanced },
+  regras: {},
+  feitos: {},
+  ajuda: {},
+}
+
+export function titleOf(name: Findable): string {
+  const own = { voce: t.youCard.title, modo: t.mode.title, regras: t.rules.title, feitos: t.deeds.title, ajuda: t.helpDesk.title }
+  return name in own ? own[name as keyof typeof own] : t.settingsPage.groups[name as keyof typeof t.settingsPage.groups]
+}
+
+/** The cards that have every word typed, in their name or in what people call what is in them. */
+export function findCards(app: App, typed: string): Findable[] {
+  const words = plain(typed).split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  return (Object.keys(CARDS) as Findable[]).filter((name) => {
+    const said = plain(`${titleOf(name)} ${t.finding.words[name]}`)
+    return (CARDS[name].has?.(app) ?? true) && words.every((word) => said.includes(word))
+  })
+}
+
+/** Where a card is: beside the others on a wide screen, and on the screen of its group on a phone. */
+export function addressOf(name: Findable, app: App, narrow: boolean): string {
+  // These two are pages of their own, and a row leads to them.
+  if (name === 'pessoas' || name === 'conectores') return settingsHref(name)
+  let screen = CARDS[name].screen
+  // Who does not own the server has the servers with the devices, and the old conversations in the list.
+  if (!app.owns) screen = name === 'servidores' ? 'acesso' : name === 'antigas' ? undefined : screen
+  return narrow && screen ? settingsHref(screen) : SETTINGS
+}

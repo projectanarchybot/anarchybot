@@ -1,0 +1,42 @@
+<script lang="ts">
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { t } from '../lib/page-texts'
+  import LinkRow from '../ui/LinkRow.svelte'
+  import SearchField from '../ui/SearchField.svelte'
+  import { addressOf, findCards, titleOf } from './findable'
+  import { sought, type Findable } from './finding.svelte'
+  import { groupLooks, type CardName, type Look } from './groups'
+
+  const app = useApp()
+  let typed = $state('')
+  const found = $derived(findCards(app, typed))
+
+  // The ones that have no card of a group to take their look from.
+  const OWN: Record<Exclude<Findable, CardName>, Look> = {
+    voce: { icon: 'users', tone: 'blue' },
+    modo: { icon: 'users', tone: 'violet' },
+    regras: groupLooks.acesso,
+    feitos: groupLooks.antigas,
+    ajuda: { icon: 'bookOpen', tone: 'blue' },
+  }
+  const lookOf = (name: Findable): Look => (name in OWN ? OWN[name as keyof typeof OWN] : groupLooks[name as CardName])
+
+  function go(name: Findable) {
+    typed = ''
+    sought.name = name
+    location.hash = addressOf(name, app, narrow.current)
+  }
+</script>
+
+<div class="flex flex-none flex-col gap-2 mid:mb-3.5">
+  <SearchField label={t.finding.label} bind:value={typed} />
+  {#if found.length > 0}
+    <ul class="flex flex-col rounded-3xl surface">
+      {#each found as name (name)}
+        <li><LinkRow onclick={() => go(name)} {...lookOf(name)} title={titleOf(name)} note={t.finding.words[name]} /></li>
+      {/each}
+    </ul>
+  {:else if typed.trim() !== ''}
+    <p class="text-13 text-muted" role="status">{t.finding.none}</p>
+  {/if}
+</div>

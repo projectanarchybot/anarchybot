@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { modelGroups, type ModelGroup } from '../lib/page-agents'
+  import { useApp } from '../lib/app.svelte'
+  import { modelGroups, unhidden, type ModelGroup } from '../lib/page-agents'
   import type { Engine, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { engineOptions } from '../lib/texts'
@@ -12,11 +13,12 @@
   type Props = { workspace: Workspace; engine: Engine; model: string }
   let { workspace, engine = $bindable(), model = $bindable() }: Props = $props()
 
+  const app = useApp()
   const tools = $derived(workspace.models.tools ?? [])
   /** Another tool is told by the id its models begin with. */
   const chosen = $derived(engine === 'acp' ? model.slice(0, model.indexOf(':')) : engine)
   const groups = $derived(
-    modelGroups(workspace).filter(({ options }) => options[0]?.engine === engine && (engine !== 'acp' || options[0].model.startsWith(`${chosen}:`))),
+    unhidden(modelGroups(workspace), app.order.models, { engine, model }).filter(({ options }) => options[0]?.engine === engine && (engine !== 'acp' || options[0].model.startsWith(`${chosen}:`))),
   )
   const listed = $derived(groups.some(({ options }) => options.some((one) => one.model === model)))
   /** Alone, a group needs no name over it. */

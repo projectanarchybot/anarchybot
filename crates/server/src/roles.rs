@@ -462,6 +462,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
+        // Each person's own card, numbers and lists.
+        Command::Help(_) => Role::Viewer,
         Command::Files(command) => command.role(),
     }
 }
@@ -543,7 +545,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 482);
+        assert_eq!(kinds.len(), 485);
         Ok(())
     }
 

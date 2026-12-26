@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { computerSaid } from '../lib/computer'
+  import HelpRow from '../help/HelpRow.svelte'
   import { untrack } from 'svelte'
   import AnywhereCard from '../anywhere/AnywhereCard.svelte'
   import ServersCard from '../anywhere/ServersCard.svelte'
@@ -52,6 +53,7 @@
   import ProfilesCard from './ProfilesCard.svelte'
   import ReportsCard from './ReportsCard.svelte'
   import RulesCard from './RulesCard.svelte'
+  import SettingsSearch from './SettingsSearch.svelte'
   import ServicesCard from './ServicesCard.svelte'
   import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
@@ -190,10 +192,12 @@
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
       <div class="flex flex-col gap-3">
+        <SettingsSearch />
         <YouCard /><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} />
         {#if app.manages}<ReportsCard />{/if}
       </div>
     {:else}
+      <SettingsSearch />
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
           <YouCard />
@@ -229,6 +233,7 @@
           {/if}
           {@render card('acesso')}
           {@render card('lugar')}
+          <HelpRow />
           {#if app.manages}<ReportsCard />{/if}
           {#if app.owns}<CheckupCard />{/if}
         </div>

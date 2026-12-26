@@ -8,7 +8,7 @@
   import type { AccountInfo, CliEngine, Settings } from '../lib/protocol'
   import ToolsInDay from '../care/ToolsInDay.svelte'
   import { offersSignIn } from '../engines/signIn'
-  import { modelGroups } from '../lib/page-agents'
+  import { modelGroups, unhidden } from '../lib/page-agents'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { engineNames, toolNames } from '../lib/texts'
@@ -53,8 +53,7 @@
   /** What a new bot answers with: what was chosen, or the first model of the account in use. */
   const newBot = $derived.by(() => {
     const engine = accounts.find((one) => one.chosen)?.engine ?? 'claude'
-    const picked = app.workspace?.models.newBot ?? { engine, model: app.workspace?.models[engine][0] ?? '' }
-    return `${picked.engine} ${picked.model}`
+    return app.workspace?.models.newBot ?? { engine, model: app.workspace?.models[engine][0] ?? '' }
   })
 
   function pickForNewBots(value: string) {
@@ -199,8 +198,8 @@
   {#if app.advanced}
     <Field label={t.otherTools.newBot}>
       {#snippet children(field)}
-        <Select {...field} class="w-full" value={newBot} onchoose={pickForNewBots}>
-          {#each groups as group (group.name)}
+        <Select {...field} class="w-full" value={`${newBot.engine} ${newBot.model}`} onchoose={pickForNewBots}>
+          {#each unhidden(groups, app.order.models, newBot) as group (group.name)}
             {#each group.options as one (one.model)}
               <option value="{one.engine} {one.model}">{group.name}, {one.label}</option>
             {/each}

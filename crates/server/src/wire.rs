@@ -33,8 +33,8 @@ use anarchy_store::{
     Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked, ListChange,
     LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
     MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend,
-    Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    Message, MessageId, Mode, ModelChange, Money, Month, MonthUsage, MutedKind, NamedRole, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
     PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
     Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
     ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
@@ -54,6 +54,7 @@ use crate::{
     checkup::Check,
     contract::{self, Numbers},
     flow_forms::ShownForm,
+    help::HelpCommand,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
     shelf::{FilesCommand, LinkState},
@@ -1658,6 +1659,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     TeamCare(TeamCareCommand),
     #[serde(untagged)]
+    Help(HelpCommand),
+    #[serde(untagged)]
     Inside(InsideCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
@@ -2228,6 +2231,7 @@ pub(crate) enum Payload {
     BoardLine(Vec<ItemId>),
     Performance(Box<Performance>),
     Care(Care),
+    Month(Month),
     Flows(Vec<Flow>),
     FlowSources(Sources),
     FlowVersions(Vec<FlowVersion>),
@@ -2592,8 +2596,19 @@ pub(crate) struct NoticeInfo {
 #[derive(Debug, Serialize)]
 pub(crate) struct BotInfo {
     pub(crate) name: String,
+    /// Of Telegram, while its chat is to be tied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) phone: Option<PhoneLink>,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
+}
+
+/// A link and the picture of it, drawn as a path over a square of `side` modules.
+#[derive(Debug, Serialize)]
+pub(crate) struct PhoneLink {
+    pub(crate) open: String,
+    pub(crate) side: i32,
+    pub(crate) path: String,
 }
 
 #[derive(Debug, Serialize)]

@@ -2,7 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import { comingAt } from '../lib/format'
   import { latest } from '../lib/latest.svelte'
-  import { effortName, modelGroups, offerOf, type ModelGroup } from '../lib/page-agents'
+  import { effortName, modelGroups, modelKey, offerOf, unhidden, type ModelGroup } from '../lib/page-agents'
   import { t } from '../lib/page-texts'
   import type { Engine, ModelOfRoutine } from '../lib/protocol'
   import { why } from '../lib/refusal'
@@ -12,6 +12,7 @@
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import Segmented from '../ui/Segmented.svelte'
+  import SwitchLine from '../ui/SwitchLine.svelte'
   import EffortRuler from './EffortRuler.svelte'
 
   /**
@@ -62,8 +63,10 @@
     return account.resetsAt === undefined ? undefined : { note: t.accounts.resets(comingAt(account.resetsAt, Date.now())), left: false }
   }
 
+  /** The list is being trimmed: every model is shown, each with a switch. */
+  let hiding = $state(false)
   // Only what is connected: an account that left stays in the list while the bot still answers with it.
-  const groups = $derived(
+  const connected = $derived(
     (app.workspace ? modelGroups(app.workspace) : []).flatMap((group) => {
       const engine = group.options[0]?.engine
       if (!engine) return []
@@ -74,6 +77,8 @@
       return stands?.left && engine !== agent.engine ? [] : [{ ...group, mark, note: stands?.note }]
     }),
   )
+
+  const groups = $derived(hiding ? connected : unhidden(connected, app.order.models, current ?? shown))
 
   /** What the names tell of their models, the ones for the hardest work first. */
   const NATURES = [
@@ -104,11 +109,11 @@
       groups.find((one) => one.options[0]?.engine === shown.engine) ??
       groups[0],
   )
-  const older = $derived(group?.options.filter((one) => one.older) ?? [])
+  const older = $derived(hiding ? [] : (group?.options.filter((one) => one.older) ?? []))
   // The one in use is always on screen, older as it may be.
   const today = $derived.by(() => {
     if (!group) return []
-    const listed = group.options.filter((one) => !one.older || (!others && isCurrent(one)))
+    const listed = group.options.filter((one) => hiding || !one.older || (!others && isCurrent(one)))
     // The services of models and the other tools keep their own order.
     return group.own ? listed.toSorted((a, b) => rank(a.label) - rank(b.label)) : listed
   })
@@ -130,6 +135,15 @@
     }
     // The server told how the bot stands before answering.
     if (picked === choice) picked = undefined
+  }
+
+  async function show(option: Option, on: boolean) {
+    failure = undefined
+    try {
+      await app.ask({ type: 'hideModel', model: modelKey(option), hidden: !on })
+    } catch (error) {
+      failure = why(error)
+    }
   }
 
   function pickModel({ engine, model }: Option) {
@@ -169,12 +183,21 @@
     <h3 class="flex items-center gap-2 px-2.5 pt-3 pb-1 text-13 font-medium text-muted"><BrandMark src={group.mark} size={18} />{group.name}</h3>
   {/if}
   {#if group?.note}<p class="px-3 pt-1.5 text-13 text-muted">{group.note}</p>{/if}
+  {#if hiding}
+    <p class="px-3 pt-1.5 text-13 text-muted">{t.hiding.note}</p>
+    <div class="flex flex-col px-3 pt-0.5">
+      {#each today as option (option.model)}
+        <SwitchLine name={option.label} get={() => !app.order.models?.includes(modelKey(option))} set={(on) => void show(option, on)} />
+      {/each}
+    </div>
+  {:else}
   <div class="flex flex-col pt-0.5" role="radiogroup" aria-label={t.inside.modelOf(agent.name)}>
     {#if own}{@render choice(t.inside.sameAsBot, undefined, own.model === undefined, () => own.onpick())}{/if}
     {#each today as option (option.model)}
       {@render choice(option.label, nature(option.label), isCurrent(option), () => pickModel(option))}
     {/each}
   </div>
+  {/if}
   {#if older.length > 0}
     <button type="button" class="flex h-11 items-center gap-3 rounded-2xl px-3 text-left font-medium hover:bg-field" aria-expanded={others} onclick={() => (others = !others)}>
       <span class="flex-1">{t.inside.otherModels}</span>
@@ -189,6 +212,11 @@
       </div>
     {/if}
   {/if}
+  {#if group}
+    <button type="button" class="flex h-11 flex-none items-center rounded-2xl px-3 text-left text-13 text-muted hover:bg-field" onclick={() => (hiding = !hiding)}>
+      {hiding ? t.hiding.done : t.hiding.start}
+    </button>
+  {/if}
   {#if offer?.efforts?.length}
     <hr class="mx-3 my-1.5 border-line" />
     <EffortRuler {offer} {level} disabled={locked} onpick={pickEffort} />
@@ -196,8 +224,8 @@
   {#if lost}<p class="px-3 pt-2 text-13 text-orange-ink" role="status">{lost}</p>{/if}
   {#if !own}
     <p class="px-3 pt-2 pb-1.5 text-13 text-muted">{t.inside.modelHolds(agent.name)}</p>
-    {#if profile.failure ?? failure}<Alert>{profile.failure ?? failure}</Alert>{/if}
   {/if}
+  {#if failure ?? (own ? undefined : profile.failure)}<Alert>{failure ?? profile.failure}</Alert>{/if}
 </div>
 
 {#snippet choice(label: string, sub: string | undefined, checked: boolean, chosen: () => void)}

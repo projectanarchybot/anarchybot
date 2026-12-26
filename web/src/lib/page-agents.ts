@@ -96,6 +96,19 @@ export function answersWith(agent: Pick<Agent, 'engine' | 'model' | 'effort'>, w
 
 export type ModelGroup = { id: string; name: string; own: boolean; options: { engine: Engine; model: string; label: string; older?: boolean }[] }
 
+/** How a model is named among the ones a person does not want to see. */
+export const modelKey = ({ engine, model }: { engine: Engine; model: string }): string => `${engine}:${model}`
+
+/** Without the models this person hid, but for the one already in use where the list is shown. */
+export function unhidden<G extends ModelGroup>(groups: G[], hidden: string[] = [], inUse?: { engine: Engine; model: string }): G[] {
+  if (hidden.length === 0) return groups
+  const kept = inUse && modelKey(inUse)
+  return groups.flatMap((group) => {
+    const options = group.options.filter((one) => !hidden.includes(modelKey(one)) || modelKey(one) === kept)
+    return options.length > 0 ? [{ ...group, options }] : []
+  })
+}
+
 /** Every model a bot may be given, by program, service of models and other tool. */
 export function modelGroups({ models }: Workspace): ModelGroup[] {
   const named = (engine: Engine, id: string, names: string[]) => names.map((one) => ({ engine, model: `@${id}:${one}`, label: one }))

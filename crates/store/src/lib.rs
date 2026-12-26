@@ -63,6 +63,7 @@ mod going_back;
 mod groups;
 mod guests;
 mod health;
+mod help;
 mod hidden_words;
 mod items;
 mod kept_servers;
@@ -227,6 +228,7 @@ pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, Since, earliest, go_back, go_back_damaged, go_back_to};
 pub use groups::Group;
+pub use help::{FirstSteps, Month};
 pub use hidden_words::{
     HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SHORTEST_HIDDEN, Stream as HiddenStream,
     can_hide,

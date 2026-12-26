@@ -5,8 +5,8 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, ConversationId, HelpOffer, PersonId, Project, ProjectId, Sight, Stopped, Store,
-    StoreError, WeekNumber, access::seen,
+    AgentId, ConversationId, FirstSteps, HelpOffer, PersonId, Project, ProjectId, Sight, Stopped,
+    Store, StoreError, WeekNumber, access::seen,
 };
 
 /// How many of each thing the first screen lists.
@@ -34,6 +34,9 @@ pub struct Home {
     /// What makes their week a good one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub week: Vec<WeekNumber>,
+    /// The card of the first steps, while the person has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_steps: Option<FirstSteps>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -167,6 +170,7 @@ impl Store {
                 help: None,
                 stopped: None,
                 week: Vec::new(),
+                first_steps: None,
             })
         })
         .await

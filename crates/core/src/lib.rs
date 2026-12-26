@@ -54,6 +54,7 @@ mod gate;
 mod general;
 mod google;
 mod groups;
+mod help;
 mod hiding;
 mod history;
 mod import;
