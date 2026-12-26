@@ -33,7 +33,7 @@ use anarchy_store::{
     InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked,
     ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
     MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview,
-    MemoryPage, Mend, Message, MessageId, Missed, Mode, ModelChange, Money, MonthUsage, MutedKind,
+    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind,
     NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft,
     PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData,
     Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet,
@@ -41,7 +41,7 @@ use anarchy_store::{
     RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange,
     ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
     SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
-    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    TidyEvery, Trip, Trust, Unseen, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -2086,7 +2086,7 @@ pub(crate) enum Notice<'a> {
     #[serde(rename_all = "camelCase")]
     Missed {
         conversation_id: ConversationId,
-        missed: Missed,
+        missed: Unseen,
     },
     /// How this person stands with being away, or answering for another, changed.
     Away,
@@ -3226,7 +3226,7 @@ pub(crate) struct Conversation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) group: Option<GroupPage>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) missed: Option<Missed>,
+    pub(crate) missed: Option<Unseen>,
 }
 
 /// A group an answer is sent on to, and the id of its copy there.

@@ -46,7 +46,7 @@ pub struct Standing {
 /// All of it that concerns one person.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Away {
+pub struct Absence {
     /// Their own, also once over, until they have seen what was answered for them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mine: Option<StandIn>,
@@ -63,7 +63,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn away_of(&self, person: PersonId, at: i64) -> Result<Away, StoreError> {
+    pub async fn away_of(&self, person: PersonId, at: i64) -> Result<Absence, StoreError> {
         let mask = self.mask();
         let mut away = self
             .read(move |connection| {
@@ -106,7 +106,7 @@ impl Store {
                     .prepare_cached(&sql)?
                     .query_map([&person], |row| row.get(0))?
                     .collect::<rusqlite::Result<_>>()?;
-                Ok(Away {
+                Ok(Absence {
                     mine,
                     answered,
                     asking,

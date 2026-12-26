@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, ApartAnswer, Attachment, Chosen, Conversation, ConversationId, GroupPage, MessageId,
-    Missed, ModelChange, NewMessage, PersonId, Scheduled, ServiceOffer, Store, StoreError, Trip,
+    ModelChange, NewMessage, PersonId, Scheduled, ServiceOffer, Store, StoreError, Trip, Unseen,
     apart_answers, attachments, conversations, conversing, favourites::favourites, group_pages,
     model_changes, pins, read_marks, scheduled::scheduled, service_offers, turns::enqueue,
 };
@@ -46,7 +46,7 @@ pub struct LongView {
     /// Present where there is more than one bot.
     pub group: Option<GroupPage>,
     /// What this person missed, offered for a while after they are back.
-    pub missed: Option<Missed>,
+    pub missed: Option<Unseen>,
 }
 
 /// A place of a conversation one can jump to: what the person wrote after a pause.

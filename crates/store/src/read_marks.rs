@@ -21,7 +21,7 @@ const OF_EACH: u32 = 600;
 /// What a person missed in one long absence from a group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Missed {
+pub struct Unseen {
     /// Messages others wrote meanwhile.
     pub count: u32,
     /// When they were last there.
@@ -46,7 +46,7 @@ impl Store {
         conversation_id: ConversationId,
         person: PersonId,
         at: i64,
-    ) -> Result<Option<Missed>, StoreError> {
+    ) -> Result<Option<Unseen>, StoreError> {
         self.read(move |connection| Ok(missed(connection, &conversation_id, &person, at)?))
             .await
     }
@@ -101,8 +101,6 @@ impl Store {
         .await
     }
 
-    /// Whether this person does not tell what they read.
-    ///
     /// The messages of a stretch, the oldest first, with words hidden.
     ///
     /// # Errors
@@ -111,7 +109,7 @@ impl Store {
     pub async fn missed_messages(
         &self,
         conversation_id: ConversationId,
-        missed: Missed,
+        missed: Unseen,
     ) -> Result<Vec<Summed>, StoreError> {
         let mask = self.mask();
         let mut messages = self
@@ -149,7 +147,7 @@ impl Store {
     pub async fn missed_summary(
         &self,
         conversation_id: ConversationId,
-        missed: Missed,
+        missed: Unseen,
     ) -> Result<Option<String>, StoreError> {
         let mask = self.mask();
         let mut summed: Option<String> = self
@@ -177,7 +175,7 @@ impl Store {
     pub async fn keep_missed_summary(
         &self,
         conversation_id: ConversationId,
-        missed: Missed,
+        missed: Unseen,
         lines: String,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -209,7 +207,7 @@ pub(crate) fn mark(
     conversation_id: &ConversationId,
     person: &PersonId,
     at: i64,
-) -> rusqlite::Result<Option<Missed>> {
+) -> rusqlite::Result<Option<Unseen>> {
     let sql = "SELECT (SELECT ifnull(max(seq), 0) FROM messages WHERE conversation_id = ?1)
         WHERE (SELECT count(*) FROM participants WHERE conversation_id = ?1) > 1";
     let latest: Option<i64> = connection
@@ -229,7 +227,7 @@ pub(crate) fn mark(
     let missed = match before.filter(|(_, seen_at)| at.saturating_sub(*seen_at) >= AWAY_MS) {
         Some((after_seq, since)) => {
             let count = said_by_others(connection, conversation_id, person, after_seq, latest)?;
-            (count >= LEAST_MISSED).then_some(Missed {
+            (count >= LEAST_MISSED).then_some(Unseen {
                 count,
                 since,
                 after_seq,
@@ -280,7 +278,7 @@ pub(crate) fn missed(
     conversation_id: &ConversationId,
     person: &PersonId,
     at: i64,
-) -> rusqlite::Result<Option<Missed>> {
+) -> rusqlite::Result<Option<Unseen>> {
     let sql = "SELECT missed_after, missed_upto, missed_since FROM read_marks
         WHERE conversation_id = ?1 AND person_id = ?2 AND returned_at > ?3";
     let gap: Option<(i64, i64, i64)> = connection
@@ -293,7 +291,7 @@ pub(crate) fn missed(
         return Ok(None);
     };
     let count = said_by_others(connection, conversation_id, person, after_seq, upto_seq)?;
-    Ok(Some(Missed {
+    Ok(Some(Unseen {
         count,
         since,
         after_seq,

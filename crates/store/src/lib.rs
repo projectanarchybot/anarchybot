@@ -281,7 +281,7 @@ pub use proposals::{
     ProposalAnswer, ProposedPage,
 };
 pub use queue::QueueChange;
-pub use read_marks::{Missed, Summed};
+pub use read_marks::{Summed, Unseen};
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use registrations::{GoogleLogin, Registration};
@@ -317,7 +317,7 @@ pub use skills::{
     SkillsOverview,
 };
 pub use spending::{AgentSpending, Over, Spending};
-pub use stand_ins::{Away, StandIn, Standing};
+pub use stand_ins::{Absence, StandIn, Standing};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use teams::{Linked, NewTeam, Team};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};

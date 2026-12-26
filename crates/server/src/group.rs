@@ -2,7 +2,7 @@
 //! of it, who read a message, what was missed and who answers for whoever is out.
 
 use anarchy_core::{CoreError, MissedLine};
-use anarchy_store::{AgentId, ApprovalId, Away, ConversationId, MessageId, PersonId};
+use anarchy_store::{Absence, AgentId, ApprovalId, ConversationId, MessageId, PersonId};
 use serde::{Deserialize, Serialize};
 
 use crate::{faces::sent_photo, session::Session, wire::Payload};
@@ -75,7 +75,7 @@ pub(crate) enum GroupCommand {
 pub(crate) enum Grouped {
     Readers(Vec<PersonId>),
     MissedLines(Vec<MissedLine>),
-    StandIns(Box<Away>),
+    StandIns(Box<Absence>),
 }
 
 impl Session {

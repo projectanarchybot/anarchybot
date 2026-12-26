@@ -1,8 +1,8 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, AnswerTimes, ApartAnswer, Approval, Arrangement, Attachment,
     Background, BrowserId, Call, Card, Chosen, ConversationId, Failure, FailureKind, Meeting,
-    Message, MessageId, Missed, ModelChange, PersonId, Reaction, Scheduled, ServiceOffer, Step,
-    StepKind, Trip, TurnState,
+    Message, MessageId, ModelChange, PersonId, Reaction, Scheduled, ServiceOffer, Step, StepKind,
+    Trip, TurnState, Unseen,
 };
 
 use crate::{AlarmAsked, Changes, Offer, Phone};
@@ -175,7 +175,7 @@ pub enum Event {
     Missed {
         person: PersonId,
         conversation_id: ConversationId,
-        missed: Missed,
+        missed: Unseen,
     },
     /// How a person stands with being away, or answering for who is, changed.
     Away { person: PersonId },

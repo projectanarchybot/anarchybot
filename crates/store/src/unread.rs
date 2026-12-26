@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, params};
 
-use crate::{AgentId, ConversationId, Missed, PersonId, Store, StoreError, read_marks};
+use crate::{AgentId, ConversationId, PersonId, Store, StoreError, Unseen, read_marks};
 
 /// An answer still not looked at when its reminder is due.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,7 +150,7 @@ impl Store {
         person: PersonId,
         conversation_id: ConversationId,
         at: i64,
-    ) -> Result<Option<Missed>, StoreError> {
+    ) -> Result<Option<Unseen>, StoreError> {
         let change = move |connection: &Connection| {
             for sql in [
                 "DELETE FROM unread_notices WHERE person = ?1 AND conversation_id = ?2",

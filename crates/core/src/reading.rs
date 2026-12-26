@@ -2,7 +2,7 @@
 //! made only when asked, by the cheapest model, once for each stretch and for all who missed it.
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{ConversationId, MessageId, Missed, PersonId, StoreError, Summed};
+use anarchy_store::{ConversationId, MessageId, PersonId, StoreError, Summed, Unseen};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
@@ -167,7 +167,7 @@ impl Inner {
     async fn summed(
         &self,
         conversation_id: ConversationId,
-        missed: Missed,
+        missed: Unseen,
         person: &PersonId,
     ) -> Result<Vec<MissedLine>, CoreError> {
         let _one = self.summing.lock().await;

@@ -2,7 +2,7 @@
 //! routines go on. Who answers may only say yes once or no, and only to what neither pays, takes a
 //! password, deletes nor publishes.
 
-use anarchy_store::{Answer, ApprovalId, Away, PersonId, StandIn};
+use anarchy_store::{Absence, Answer, ApprovalId, PersonId, StandIn};
 
 use crate::{Core, CoreError, Event, Inner, log, notices::Happened, now};
 
@@ -12,7 +12,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn away(&self, person: PersonId) -> Result<Away, CoreError> {
+    pub async fn away(&self, person: PersonId) -> Result<Absence, CoreError> {
         Ok(self.inner.store.away_of(person, now()).await?)
     }
 
@@ -40,7 +40,7 @@ impl Core {
         if let Some(delegate) = &delegate {
             self.inner.notices.happened(Happened::AskedToStandIn {
                 person: delegate.clone(),
-                name: self.inner.name_of(&person),
+                name: self.inner.written_name(&person),
             });
         }
         self.inner.tell_away_changed([Some(person), delegate]);
@@ -115,7 +115,7 @@ impl Inner {
             Ok(Some((delegate, person))) => {
                 self.notices.happened(Happened::StandingFor {
                     person: delegate.clone(),
-                    name: self.name_of(&person),
+                    name: self.written_name(&person),
                 });
                 self.tell(Event::Away { person: delegate });
             }
@@ -124,8 +124,8 @@ impl Inner {
         }
     }
 
-    /// The name of a person, or nothing while the owner has written none.
-    fn name_of(&self, person: &PersonId) -> String {
+    /// The name a person wrote, or nothing: a notice says it better than an id would.
+    fn written_name(&self, person: &PersonId) -> String {
         let names = self.people.read();
         let names = names.unwrap_or_else(std::sync::PoisonError::into_inner);
         names

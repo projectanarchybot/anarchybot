@@ -1284,6 +1284,10 @@ export class DemoServer implements Connection {
       case 'stopInGroup':
       case 'goAway':
       case 'comeBack':
+      case 'showApart':
+      case 'dropApart':
+      case 'answerStandIn':
+      case 'answerFor':
         return
       default:
         this.#settings = changeSettings(this.#settings, question)

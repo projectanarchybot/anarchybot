@@ -31,6 +31,11 @@
     else conversation.mending = messageId
   }
 
+  // Said of one's own message in a group of a house with more people, by who tells what they read too.
+  const readable = $derived(
+    !!conversation.group && !!message && wrote(app, message) && (app.workspace?.people?.length ?? 0) > 1 && !app.workspace?.modes?.find((one) => one.personId === app.person)?.hidesReading,
+  )
+
   const items = $derived([
     ...(mendable ? [{ name: t.said.edit, icon: 'pencil' as const, chosen: mend }] : []),
     { ...favouriteItem(app, conversation, messageId), icon: more.bookmark },
@@ -39,11 +44,6 @@
     ...linkItems(conversation.id, messageId, () => (copied = true)),
     ...(mayErase(app, conversation, message) ? [{ name: t.said.erase, icon: 'trash' as const, danger: true, chosen: () => (erasing = true) }] : []),
   ])
-
-  // Said of one's own message in a group of a house with more people, by who tells what they read too.
-  const readable = $derived(
-    !!conversation.group && !!message && wrote(app, message) && (app.workspace?.people?.length ?? 0) > 1 && !app.workspace?.modes?.find((one) => one.personId === app.person)?.hidesReading,
-  )
 
   async function whoRead() {
     conversation.notice = undefined
