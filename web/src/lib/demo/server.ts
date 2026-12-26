@@ -522,6 +522,10 @@ export class DemoServer implements Connection {
     // Any scene of a server a person named.
     const called = address?.get('called')
     if (called) this.#workspace = { ...this.#workspace, serverName: called, serverNamed: true }
+    // The program about to start again, or just back from being out, asked in the address.
+    const restart = address?.get('restart')
+    if (restart === 'soon') this.#workspace = { ...this.#workspace, restarting: { at: Date.now() + 2 * 60_000, update: true } }
+    if (restart === 'back') this.#workspace = { ...this.#workspace, wasOut: { from: Date.now() - 27 * 60_000, at: Date.now(), why: 'power' } }
     if (this.#voice) {
       const { state, parts } = this.#voice.ask('voice')
       const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
