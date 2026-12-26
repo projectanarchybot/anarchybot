@@ -6,8 +6,8 @@ const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click(
 const main = (page: Page) => page.getByRole('main')
 
 async function open(page: Page, app = 'Rotinas') {
-  await page.goto('/?scene=still#/conversas')
-  await page.getByRole('link', { name: app }).click()
+  // By its address: a phone has no sidebar to go by.
+  await page.goto(`/?scene=still#/${app === 'Rotinas' ? 'rotinas' : 'automacoes'}`)
   await expect(page.getByRole('heading', { level: 1, name: app })).toBeVisible()
 }
 
