@@ -279,6 +279,7 @@ impl Store {
                 user,
                 agent_ids,
                 second: _,
+                used: _,
             } = password;
             let sql = "SELECT EXISTS (SELECT 1 FROM site_passwords
                 WHERE owner = ?1 AND site = ?2 AND user = ?3 AND id <> ?4)";
