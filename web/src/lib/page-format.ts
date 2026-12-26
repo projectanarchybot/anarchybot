@@ -14,6 +14,9 @@ export const comingIn = (at: number, now: number): string => (daysBetween(at, no
 /** The day something happened: "today", "yesterday", or a date. */
 export const dayOf = (at: number, now: number): string => (daysBetween(at, now) === 0 ? t.today : since(at, now))
 
+/** The same at the start of a line: "Today, 9:12". */
+export const seenAt = (at: number, now: number): string => `${dayOf(at, now)}, ${timeOfDay(at)}`
+
 /** The day and the hour something happened: "today, 9:12". */
 export const dayAndTime = (at: number, now: number): string => `${dayOf(at, now).toLowerCase()}, ${timeOfDay(at)}`
 

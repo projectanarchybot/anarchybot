@@ -610,12 +610,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetLimit { .. }
         | Command::SetLinkCards { .. }
         | Command::SetMode { .. }
-        | Command::SetNetwork { .. }
         | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
         | Command::SetNotices { .. }
         | Command::SetPersona { .. }
-        | Command::SetPrivate { .. }
         | Command::SetRole { .. }
         | Command::SetShare { .. }
         | Command::SetSpare { .. }

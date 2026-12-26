@@ -1,10 +1,8 @@
 <script lang="ts">
-  import PairDialog from '../anywhere/PairDialog.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
-  import { timeOfDay } from '../lib/format'
-  import { dayOf } from '../lib/page-format'
+  import { seenAt } from '../lib/page-format'
   import type { Session, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
@@ -24,7 +22,6 @@
   const asking = new Asking()
 
   let confirming = $state(false)
-  let pairing = $state(false)
   /** Shown once, and gone with the screen. */
   let code = $state<string>()
 
@@ -42,7 +39,7 @@
       {const name = $derived(session.extension ? t.access.extensionOf(session.name) : session.name)}
       <ItemRow
         title={whose ? `${whose}, ${name}` : name}
-        detail={session.current ? t.access.now : `${dayOf(session.at, now())}, ${timeOfDay(session.at)}`}
+        detail={session.current ? t.access.now : seenAt(session.at, now())}
       >
         {#snippet end()}
           {#if session.current}
@@ -51,7 +48,7 @@
             <RemoveButton
               label={t.access.end}
               title={t.access.endTitle(name)}
-              text={t.access.endText}
+              text={session.anywhere ? t.places.comeBack : t.access.endText}
               onremove={() => void asking.inTurn(session.id, () => app.change({ type: 'endSession', id: session.id }))}
             />
           {/if}
@@ -74,14 +71,9 @@
       set={(on) => void asking.inTurn(on, () => app.change({ type: 'setLinkCards', on }))}
     />
     {#if app.advanced}<TerminalSwitch {terminal} />{/if}
-    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (pairing = true)}>{t.places.pair}</Button>
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
   {/if}
 </SettingsCard>
-
-{#if pairing}
-  <PairDialog onclose={() => (pairing = false)} />
-{/if}
 
 {#if confirming}
   <Confirm

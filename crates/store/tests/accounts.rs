@@ -14,6 +14,7 @@ async fn a_browser_not_seen_for_too_long_is_gone() -> Result<()> {
         seen_at,
         person_id: PersonId::owner(),
         extension: false,
+        anywhere: false,
     };
     let old = browser(100);
     store.add_browser([1; 32], old.clone(), 0).await?;

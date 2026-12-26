@@ -40,7 +40,7 @@ jobs:
       - run: npm run extension
         working-directory: web
       # The screen goes inside the program, as in what people install.
-      - run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice --bin fake-tailscale
+      - run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
         env:
           ANARCHY_WEB: ${{ github.workspace }}/web/dist
       # Starting with the computer is tried for real, which takes the systemd of the person.

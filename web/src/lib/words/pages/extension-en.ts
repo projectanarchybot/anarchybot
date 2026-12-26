@@ -2,14 +2,13 @@ import type { ExtensionWords } from './extension-pt'
 
 const en: ExtensionWords = {
   title: 'anarchy',
-  link: {
-    title: 'Link to anarchy',
-    how: 'In the program, open Settings and ask for a code for the extension.',
-    address: 'Address',
-    code: 'Code',
-    link: 'Link',
-    refused: 'The code no longer works. Ask for another in the program.',
-    badAddress: 'This address will not do.',
+  account: {
+    title: 'Your bots in this tab',
+    what: 'A bot works only in the tab you give it, and you take over whenever you like.',
+    enter: 'Sign in with my account',
+    elsewhere: 'Open your server in a tab and click the anarchy icon.',
+    offline: 'No internet. Trying again',
+    refused: 'It did not get in. Try again.',
   },
   unreachable: 'Could not reach anarchy. Trying again.',
   noBot: 'Make a bot in the program before giving it a tab.',
@@ -38,6 +37,7 @@ const en: ExtensionWords = {
     title: 'Learn from what you browse',
     how: 'Only on the sites you choose here. The title and the address of the pages are kept, never what is written in them. Never in a private window, on pages with a password, banks nor health.',
     site: 'Address of the site',
+    badAddress: 'This address will not do.',
     choose: 'Learn from this site',
     none: 'No site chosen.',
     drop: (site: string) => `Stop learning from ${site}`,

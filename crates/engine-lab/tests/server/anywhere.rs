@@ -857,10 +857,22 @@ async fn the_first_to_come_gets_in_once_and_the_devices_in_are_told() -> Result<
     let browser = world.browser(&name).await?;
 
     let held = browser.arrives(&world).await?;
-    browser.let_in(&held).await?;
+    let session = browser.let_in(&held).await?;
 
     fake.first_push("ok").await?;
     assert_eq!(fake.pushed("ok").len(), 1, "who got in is told");
+    // On the screen too, of every device but the one that got in, which is listed as of the account.
+    owner
+        .workspace_where(|it| it["anywhere"]["gotIn"]["device"].is_string())
+        .await?;
+    let mut its_own = browser.tab(&session).await?;
+    its_own
+        .workspace_where(|it| it["anywhere"]["joined"] == true && it["anywhere"]["gotIn"].is_null())
+        .await?;
+    let settings = owner.settings(json!({"type": "settings"})).await?;
+    let sessions = settings["sessions"].as_array().context("no sessions")?;
+    let by_account = sessions.iter().filter(|one| one["anywhere"] == true);
+    assert_eq!(by_account.count(), 1, "{sessions:?}");
     // Once: the next one is asked about.
     let ticket = world.bridge.ticket(&name)?;
     let held = browser.arrives_with(&ticket, LAPTOP).await?;

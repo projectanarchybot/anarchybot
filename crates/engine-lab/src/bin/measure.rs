@@ -429,7 +429,11 @@ fn config(folder: &Path) -> Result<Config> {
     let fake = fake_cli()?;
     Ok(Config {
         port: 0,
-        anywhere: AnywhereSetting::default(),
+        // Never the real service: who tries the accounts imitates one.
+        anywhere: AnywhereSetting {
+            off: true,
+            ..AnywhereSetting::default()
+        },
         usage_map: UsageMapSetting::default(),
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,
@@ -469,7 +473,6 @@ fn config(folder: &Path) -> Result<Config> {
         voice: None,
         updates: Updates::default(),
         https: None,
-        tailscale: None,
         autostart: None,
         awake: None,
         internet: Vec::new(),
