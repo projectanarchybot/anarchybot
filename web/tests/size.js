@@ -1,8 +1,11 @@
 // The page must open fast on a phone: what it needs before showing anything has a ceiling.
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 
 const LIMIT_KB = 100
+/** What comes later, when its file is opened, so that opening it is not waited for. */
+const LATER_KB = 60
+const LATER = ['Reader', 'Slides', 'Board']
 
 const html = readFileSync('dist/index.html', 'utf8')
 const needed = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css|woff2))"/g)].map((match) => match[1])
@@ -24,4 +27,13 @@ for (const file of new Set(needed)) {
 }
 
 console.log(`initial JavaScript: ${total.toFixed(1)} KB of ${LIMIT_KB} KB`)
-if (total > LIMIT_KB) process.exit(1)
+if (total > LIMIT_KB) process.exitCode = 1
+
+const built = readdirSync('dist/assets')
+for (const name of LATER) {
+  const file = built.find((one) => one.startsWith(`${name}-`) && one.endsWith('.js'))
+  if (!file) throw new Error(`${name} did not come as a file of its own`)
+  const size = gzipped(`assets/${file}`)
+  console.log(`opened later, ${name}: ${size.toFixed(1)} KB of ${LATER_KB} KB gzip`)
+  if (size > LATER_KB) process.exitCode = 1
+}

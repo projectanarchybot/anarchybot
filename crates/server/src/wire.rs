@@ -12,15 +12,15 @@ use crate::programs::ProgramsPlace;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
 use anarchy_core::{
-    AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
+    AccountLimit, Activity, ActivityState, Agenda, BoardView, BotDownload, BotSource, BotsRead,
+    Brought, ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
     FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
     RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode,
-    SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
-    TextView, VoiceStatus, Waiting,
+    SkillVerdict, SlidesView, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing,
+    TeamRequest, TextView, VoiceStatus, Waiting,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -2290,6 +2290,8 @@ pub(crate) enum Payload {
     CellSaved(CellSaved),
     TextFile(TextView),
     FileChanges(Vec<ShelfChange>),
+    Slides(SlidesView),
+    Board(BoardView),
     Imported(u32),
     Findings(Findings),
     Private(Vec<Summary>),

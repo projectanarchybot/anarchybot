@@ -109,6 +109,9 @@ DELETE FROM main.shelf_access;
 INSERT INTO main.shelf_access SELECT * FROM today.shelf_access;
 UPDATE main.shelf_folders SET owner = coalesce(n.owner, main.shelf_folders.owner)
     FROM today.shelf_folders n WHERE n.id = main.shelf_folders.id;
+-- Whoever left since approves nothing: who may change the document does.
+UPDATE main.file_approvals SET approver = NULL
+    WHERE approver IN (SELECT id FROM main.people WHERE removed_at IS NOT NULL);
 DELETE FROM main.common_files WHERE (folder_id, file_id) NOT IN
     (SELECT folder_id, file_id FROM today.common_files);
 DELETE FROM main.shelf_places WHERE folder_id IN (SELECT thing_id FROM main.shelf_access)

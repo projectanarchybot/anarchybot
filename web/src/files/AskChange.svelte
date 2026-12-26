@@ -14,7 +14,7 @@
   const app = useApp()
   let wish = $state('')
   let sent = $state(false)
-  const label = $derived(sortOf(file) === 'sheet' ? t.shelf.ask : t.shelf.askText)
+  const label = $derived({ sheet: t.shelf.ask, slides: t.shelf.askSlides }[sortOf(file) as string] ?? t.shelf.askText)
 
   function send() {
     const text = wish.trim()

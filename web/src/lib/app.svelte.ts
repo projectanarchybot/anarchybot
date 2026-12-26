@@ -582,6 +582,10 @@ export class App {
     return this.#connection.keepFile(file, following)
   }
 
+  keepPicture(file: File, conversationId?: string): Promise<string> {
+    return this.#connection.keepPicture(file, conversationId)
+  }
+
   keepSkillFile(file: File): Promise<SkillFile> {
     return this.#connection.keepSkillFile(file)
   }

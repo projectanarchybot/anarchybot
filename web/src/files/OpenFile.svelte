@@ -1,3 +1,11 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Each comes only when a file of its kind is opened.
+  const slideDeck = lazy(() => import('./slides/Slides.svelte'))
+  const whiteboard = lazy(() => import('./board/Board.svelte'))
+</script>
+
 <script lang="ts">
   import { tongueOf } from '../lib/tongue'
   import { useApp } from '../lib/app.svelte'
@@ -34,6 +42,9 @@
   let chosen = $state('')
   let history = $state<ShelfChange[]>()
   let viewing = $state(false)
+  let reading = $state(false)
+  /** The kinds whose changes are kept and can be gone back to. */
+  const versioned = $derived(sort === 'sheet' || sort === 'text' || sort === 'slides')
 
   const whoOf = (change: ShelfChange) => authorName(app, workspace, change.person, change.agent)
 
@@ -66,7 +77,8 @@
       <svelte:element this={alone ? 'h1' : 'h2'} class="truncate text-18 font-semibold">{titleOf(file.name)}</svelte:element>
       <p class="truncate text-13 leading-4.5 text-muted">{said}</p>
     </div>
-    {#if sort === 'sheet' || sort === 'text'}<IconButton icon={more.history} label={t.shelf.versions} size={44} onclick={() => void showHistory()} />{/if}
+    {#if sort === 'text'}<IconButton icon="bookOpen" label={t.approval.read} size={44} onclick={() => (reading = true)} />{/if}
+    {#if versioned}<IconButton icon={more.history} label={t.shelf.versions} size={44} onclick={() => void showHistory()} />{/if}
     <IconButton icon={more.download} label={t.shelf.download} size={44} href={address} />
     <IconButton icon="x" label={t.shelf.close} size={44} href={FILES} />
   </header>
@@ -75,7 +87,11 @@
   {#if sort === 'sheet'}
     <Sheet {file} {rev} onchange={(change) => (latestChange = change)} onchoose={(cells) => (chosen = cells)} oncopy={(id) => (location.hash = fileHref(id))} />
   {:else if sort === 'text'}
-    <TextFile {file} {rev} onchange={(change) => (latestChange = change)} />
+    <TextFile {workspace} {file} {rev} bind:reading onchange={(change) => (latestChange = change)} />
+  {:else if sort === 'slides'}
+    {#await slideDeck() then { default: Slides }}<Slides {workspace} {file} {rev} onchoose={(slide) => (chosen = slide)} />{/await}
+  {:else if sort === 'board'}
+    {#await whiteboard() then { default: Board }}<Board {workspace} {file} />{/await}
   {:else if sort === 'picture'}
     <div class="flex min-h-0 flex-1 p-4">
       <button type="button" class="flex size-full min-h-0 cursor-zoom-in items-center justify-center overflow-auto" aria-label={t.shelf.wholeScreen(titleOf(file.name))} onclick={() => (viewing = true)}>
@@ -89,7 +105,7 @@
     </div>
   {/if}
 
-  {#if (sort === 'sheet' || sort === 'text') && file.conversationId && app.participates}
+  {#if versioned && file.conversationId && app.participates}
     <AskChange {file} cells={chosen} conversationId={file.conversationId} />
   {/if}
 </div>

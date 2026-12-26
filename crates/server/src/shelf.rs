@@ -1,7 +1,8 @@
 //! The commands of the app of files. What each may reach is decided by the core.
 
 use anarchy_core::{
-    CellSaved, Content, Core, CoreError, Hand, Secret, SheetView, ShownLink, TextView, Who,
+    BoardView, CellSaved, Content, Core, CoreError, Hand, Piece, Secret, SheetView, ShownLink,
+    SlidesView, TextView, Who,
 };
 use anarchy_store::{
     FileId, FileList, FileSharing, FilesAsked, FolderId, Mark, ProjectId, Role, Shared,
@@ -73,6 +74,46 @@ pub(crate) enum FilesCommand {
     FileChanges {
         file_id: FileId,
     },
+    /// From now on what is written in a text waits for the yes of who asks.
+    AskApproval {
+        file_id: FileId,
+    },
+    /// Yes to the version whose latest change is `seq`, which was read.
+    ApproveFile {
+        file_id: FileId,
+        seq: i64,
+    },
+    AskAdjustment {
+        file_id: FileId,
+        note: String,
+    },
+    DropApproval {
+        file_id: FileId,
+    },
+    /// How far down a text the person was, from 0 to 1.
+    KeepPlace {
+        file_id: FileId,
+        place: f64,
+    },
+    /// A text as slides; `waiting`, the version that waits for a yes.
+    FileSlides {
+        file_id: FileId,
+        #[serde(default)]
+        waiting: bool,
+    },
+    /// A board, or what of it changed since a version. `at` is where the pointer is.
+    FileBoard {
+        file_id: FileId,
+        since: Option<u64>,
+        at: Option<(i32, i32)>,
+    },
+    ChangeBoard {
+        file_id: FileId,
+        #[serde(default)]
+        put: Vec<Piece>,
+        #[serde(default)]
+        removed: Vec<String>,
+    },
     /// The folder where every bot of a project puts and takes.
     MakeCommonFolder {
         project_id: ProjectId,
@@ -131,6 +172,9 @@ impl FilesCommand {
             | Self::Sheet { .. }
             | Self::FileText { .. }
             | Self::FileChanges { .. }
+            | Self::KeepPlace { .. }
+            | Self::FileSlides { .. }
+            | Self::FileBoard { .. }
             | Self::MarkFile { .. }
             | Self::OpenedFile { .. }
             | Self::FileAccess { .. } => Role::Viewer,
@@ -138,6 +182,11 @@ impl FilesCommand {
             | Self::UndoCell { .. }
             | Self::SaveText { .. }
             | Self::RestoreText { .. }
+            | Self::AskApproval { .. }
+            | Self::ApproveFile { .. }
+            | Self::AskAdjustment { .. }
+            | Self::DropApproval { .. }
+            | Self::ChangeBoard { .. }
             | Self::MakeCommonFolder { .. }
             | Self::TakeFromCommon { .. }
             | Self::SetFileAccess { .. }
@@ -193,6 +242,8 @@ pub(crate) enum Done {
     Cell(CellSaved),
     Text(TextView),
     Changes(Vec<ShelfChange>),
+    Slides(SlidesView),
+    Board(BoardView),
     Nothing,
 }
 
@@ -206,6 +257,8 @@ impl From<Done> for Option<Payload> {
             Done::Cell(saved) => Payload::CellSaved(saved),
             Done::Text(text) => Payload::TextFile(text),
             Done::Changes(changes) => Payload::FileChanges(changes),
+            Done::Slides(slides) => Payload::Slides(slides),
+            Done::Board(board) => Payload::Board(board),
             Done::Nothing => return None,
         })
     }
@@ -286,6 +339,41 @@ pub(crate) async fn run(
         }
         FilesCommand::FileChanges { file_id } => {
             Done::Changes(core.file_history(&person, sight, file_id).await?)
+        }
+        FilesCommand::AskApproval { file_id } => {
+            core.ask_approval(person, sight, file_id).await?;
+            Done::Nothing
+        }
+        FilesCommand::ApproveFile { file_id, seq } => {
+            core.approve_file(person, sight, file_id, seq).await?;
+            Done::Nothing
+        }
+        FilesCommand::AskAdjustment { file_id, note } => {
+            core.ask_adjustment(person, sight, file_id, &note).await?;
+            Done::Nothing
+        }
+        FilesCommand::DropApproval { file_id } => {
+            core.drop_approval(person, sight, file_id).await?;
+            Done::Nothing
+        }
+        FilesCommand::KeepPlace { file_id, place } => {
+            core.keep_place(person, sight, file_id, place).await?;
+            Done::Nothing
+        }
+        FilesCommand::FileSlides { file_id, waiting } => {
+            Done::Slides(core.slides(person, sight, file_id, waiting).await?)
+        }
+        FilesCommand::FileBoard { file_id, since, at } => {
+            Done::Board(core.board(person, sight, file_id, since, at).await?)
+        }
+        FilesCommand::ChangeBoard {
+            file_id,
+            put,
+            removed,
+        } => {
+            core.change_board(hand, sight, file_id, put, removed)
+                .await?;
+            Done::Nothing
         }
         FilesCommand::MakeCommonFolder { project_id } => {
             core.make_common_folder(person, project_id).await?;

@@ -312,6 +312,8 @@ export const ANSWERED_IN = {
   saveText: 'textFile',
   restoreText: 'textFile',
   fileChanges: 'fileChanges',
+  fileSlides: 'slides',
+  fileBoard: 'board',
   fileAccess: 'fileSharing',
   fileLink: 'fileLink',
   linkFile: 'fileLink',

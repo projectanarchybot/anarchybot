@@ -53,6 +53,7 @@ mod faces;
 mod facts;
 mod family_notes;
 mod favourites;
+mod file_approvals;
 mod files;
 mod flows;
 mod folders;
@@ -219,6 +220,7 @@ pub use explaining::MOST_EXPLAINED;
 pub use faces::{Face, Me, PhotoChange};
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
+pub use file_approvals::FileApproval;
 pub use files::{
     BIN_FILES, entries as folder_entries, files_in as files_under, make_folder, open_to_agents,
 };

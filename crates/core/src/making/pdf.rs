@@ -5,7 +5,7 @@
 use std::{fmt::Write as _, mem::take};
 
 use super::{Block, Cell};
-use crate::CoreError;
+use crate::{CoreError, pictures::plain_jpeg, shelf::Slide};
 
 /// A4, in points.
 const WIDTH: f32 = 595.0;
@@ -217,48 +217,189 @@ impl Pages {
     }
 }
 
+/// A JPEG drawn on a page, with its measures and the colours of each dot.
+struct Picture {
+    bytes: Vec<u8>,
+    size: (u32, u32),
+    colors: u8,
+}
+
+/// One page as it is written: what is drawn, and the picture it draws.
+struct Page {
+    content: String,
+    picture: Option<Picture>,
+}
+
 /// The objects of the file, and the table that says where each begins.
-fn file(pages: &[String]) -> Vec<u8> {
-    let kids: String = (0..pages.len())
-        .map(|page| format!("{} 0 R ", 5 + page * 2))
-        .collect();
+fn file(pages: &[Page], (width, height): (f32, f32)) -> Vec<u8> {
     let font = |name: &str| {
         format!("<</Type/Font/Subtype/Type1/BaseFont/{name}/Encoding/WinAnsiEncoding>>")
     };
-    let mut objects = vec![
-        "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
-        format!("<</Type/Pages/Kids[{kids}]/Count {}>>", pages.len()),
-        font("Helvetica"),
-        font("Helvetica-Bold"),
-    ];
-    for (number, page) in pages.iter().enumerate() {
-        let content = 6 + number * 2;
-        objects.push(format!(
-            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 {WIDTH} {HEIGHT}]\
-             /Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents {content} 0 R>>"
-        ));
-        objects.push(format!(
-            "<</Length {}>>\nstream\n{page}endstream",
-            page.len()
-        ));
+    // The catalogue, the tree of pages and the two fonts come first.
+    let mut objects: Vec<Vec<u8>> = vec![Vec::new(), Vec::new()];
+    objects.push(font("Helvetica").into_bytes());
+    objects.push(font("Helvetica-Bold").into_bytes());
+    let mut kids = String::new();
+    for page in pages {
+        let own = objects.len() + 1;
+        let content = own + 1;
+        let _ = write!(kids, "{own} 0 R ");
+        let picture = match page.picture {
+            Some(_) => format!("/XObject<</Im {} 0 R>>", content + 1),
+            None => String::new(),
+        };
+        objects.push(
+            format!(
+                "<</Type/Page/Parent 2 0 R/MediaBox[0 0 {width} {height}]\
+                 /Resources<</Font<</F1 3 0 R/F2 4 0 R>>{picture}>>/Contents {content} 0 R>>"
+            )
+            .into_bytes(),
+        );
+        let drawn = &page.content;
+        objects.push(format!("<</Length {}>>\nstream\n{drawn}endstream", drawn.len()).into_bytes());
+        if let Some(Picture {
+            bytes,
+            size: (across, down),
+            colors,
+        }) = &page.picture
+        {
+            let space = match colors {
+                1 => "DeviceGray",
+                4 => "DeviceCMYK",
+                _ => "DeviceRGB",
+            };
+            let mut object = format!(
+                "<</Type/XObject/Subtype/Image/Width {across}/Height {down}/ColorSpace/{space}\
+                 /BitsPerComponent 8/Filter/DCTDecode/Length {}>>\nstream\n",
+                bytes.len()
+            )
+            .into_bytes();
+            object.extend_from_slice(bytes);
+            object.extend_from_slice(b"\nendstream");
+            objects.push(object);
+        }
     }
-    let mut written = String::from("%PDF-1.7\n");
+    objects[0] = b"<</Type/Catalog/Pages 2 0 R>>".to_vec();
+    objects[1] = format!("<</Type/Pages/Kids[{kids}]/Count {}>>", pages.len()).into_bytes();
+
+    let mut written = b"%PDF-1.7\n".to_vec();
     let mut starts = Vec::with_capacity(objects.len());
     for (number, object) in (1..).zip(&objects) {
         starts.push(written.len());
-        let _ = write!(written, "{number} 0 obj\n{object}\nendobj\n");
+        written.extend_from_slice(format!("{number} 0 obj\n").as_bytes());
+        written.extend_from_slice(object);
+        written.extend_from_slice(b"\nendobj\n");
     }
     let table = written.len();
     let count = objects.len() + 1;
-    let _ = write!(written, "xref\n0 {count}\n0000000000 65535 f \n");
+    let mut end = format!("xref\n0 {count}\n0000000000 65535 f \n");
     for start in starts {
-        let _ = writeln!(written, "{start:010} 00000 n ");
+        // Writing to a string never fails.
+        let _ = writeln!(end, "{start:010} 00000 n ");
     }
     let _ = write!(
-        written,
+        end,
         "trailer\n<</Size {count}/Root 1 0 R>>\nstartxref\n{table}\n%%EOF\n"
     );
-    written.into_bytes()
+    written.extend_from_slice(end.as_bytes());
+    written
+}
+
+/// A slide, 16 by 9, in points.
+const SLIDE: (f32, f32) = (960.0, 540.0);
+const SLIDE_MARGIN: f32 = 56.0;
+/// Where the picture of a slide goes, from its left edge; the words keep left of it.
+const PICTURE_LEFT: f32 = 540.0;
+/// The soft violet behind a slide and the ink written on it, as the screen has them.
+const SLIDE_PAPER: &str = "0.925 0.91 0.996 rg";
+const SLIDE_INK: &str = "0.329 0.22 0.784 rg";
+
+/// Where a picture fits inside a room, keeping its shape: its place and size.
+fn fitted((across, down): (u32, u32), (x, y, wide, tall): (f32, f32, f32, f32)) -> [f32; 4] {
+    // Measures of a JPEG fit in 16 bits.
+    let side = |one: u32| f32::from(u16::try_from(one.max(1)).unwrap_or(u16::MAX));
+    let scale = (wide / side(across)).min(tall / side(down));
+    let (width, height) = (side(across) * scale, side(down) * scale);
+    [
+        x + (wide - width) / 2.0,
+        y + (tall - height) / 2.0,
+        width,
+        height,
+    ]
+}
+
+/// The slides as pages: the title, what is said and the picture. What does not fit a page is left
+/// out, and what is for the presenter is not written. A picture that is no JPEG is named.
+pub(crate) fn slides(slides: &[(Slide, Option<Vec<u8>>)]) -> Vec<u8> {
+    let pages: Vec<Page> = slides
+        .iter()
+        .map(|(slide, bytes)| {
+            let picture = bytes
+                .as_deref()
+                .and_then(plain_jpeg)
+                .map(|(bytes, size, colors)| Picture {
+                    bytes,
+                    size,
+                    colors,
+                });
+            let named = slide.picture.as_ref().filter(|_| picture.is_none());
+            let mut left_out = 0;
+            let wide = match picture {
+                Some(_) => PICTURE_LEFT - SLIDE_MARGIN - 24.0,
+                None => SLIDE.0 - 2.0 * SLIDE_MARGIN,
+            };
+            let mut pages = Pages {
+                done: Vec::new(),
+                page: String::new(),
+                y: SLIDE.1 - SLIDE_MARGIN,
+            };
+            let _ = write!(
+                pages.page,
+                "{SLIDE_PAPER} 0 0 {} {} re f\n{SLIDE_INK}\n",
+                SLIDE.0, SLIDE.1
+            );
+            let mut write = |pages: &mut Pages, text: &str, size: f32, bold: bool, marker: bool| {
+                let indent = if marker { 22.0 } else { 0.0 };
+                let lines = wrapped(&kept(text, &mut left_out), size, bold, wide - indent);
+                for (at, line) in lines.iter().enumerate() {
+                    pages.y -= size * 1.4;
+                    if pages.y < SLIDE_MARGIN {
+                        return;
+                    }
+                    if marker && at == 0 {
+                        pages.write(SLIDE_MARGIN + 2.0, "•", size, bold);
+                    }
+                    pages.write(SLIDE_MARGIN + indent, line, size, bold);
+                }
+                pages.y -= size * 0.5;
+            };
+            write(&mut pages, &slide.title, 34.0, true, false);
+            for line in &slide.lines {
+                write(&mut pages, &line.text, 19.0, false, line.item);
+            }
+            if let Some(named) = named {
+                write(&mut pages, &format!("[{}]", named.name), 13.0, false, false);
+            }
+            if let Some(picture) = &picture {
+                let room = (
+                    PICTURE_LEFT,
+                    SLIDE_MARGIN,
+                    SLIDE.0 - PICTURE_LEFT - SLIDE_MARGIN,
+                    SLIDE.1 - 2.0 * SLIDE_MARGIN,
+                );
+                let [x, y, width, height] = fitted(picture.size, room);
+                let _ = writeln!(
+                    pages.page,
+                    "q {width:.1} 0 0 {height:.1} {x:.1} {y:.1} cm /Im Do Q"
+                );
+            }
+            Page {
+                content: pages.page,
+                picture,
+            }
+        })
+        .collect();
+    file(&pages, SLIDE)
 }
 
 /// The file, and how many characters were left out of it.
@@ -298,7 +439,15 @@ pub(super) fn pdf(blocks: &[Block]) -> Result<(Vec<u8>, usize), CoreError> {
         }
     }
     pages.done.push(take(&mut pages.page));
-    Ok((file(&pages.done), left_out))
+    let pages: Vec<Page> = pages
+        .done
+        .into_iter()
+        .map(|content| Page {
+            content,
+            picture: None,
+        })
+        .collect();
+    Ok((file(&pages, (WIDTH, HEIGHT)), left_out))
 }
 
 #[cfg(test)]
@@ -324,6 +473,27 @@ mod tests {
             let width: f32 = line.chars().map(|one| width_of(one, TEXT, false)).sum();
             assert!(width <= INSIDE, "{width}");
         }
+        Ok(())
+    }
+
+    /// A slide per page, its title written, and a JPEG drawn where it fits.
+    #[test]
+    fn each_slide_is_a_page_and_its_picture_is_drawn() -> Result<()> {
+        let slide = |title: &str| Slide {
+            title: title.to_owned(),
+            ..Slide::default()
+        };
+        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 4, 0, 8, 1, 1, 0x11, 0];
+        jpeg.extend_from_slice(&[0xff, 0xda, 0, 2, 7, 0xff, 0xd9]);
+        let file = slides(&[(slide("Um"), Some(jpeg)), (slide("Dois"), None)]);
+
+        let file = String::from_utf8_lossy(&file);
+        assert_eq!(file.matches("/Type/Page/").count(), 2);
+        assert!(
+            file.contains("/Width 8/Height 4/ColorSpace/DeviceGray"),
+            "{file}"
+        );
+        assert!(file.contains("/Im Do"));
         Ok(())
     }
 

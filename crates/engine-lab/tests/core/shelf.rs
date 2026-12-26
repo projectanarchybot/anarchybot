@@ -8,16 +8,16 @@ use anarchy_store::{FileId, FileList, FilesAsked, FolderId, PersonId, Sight};
 
 use super::*;
 
-fn me() -> PersonId {
+pub(super) fn me() -> PersonId {
     PersonId::owner()
 }
 
-fn mine() -> Sight {
+pub(super) fn mine() -> Sight {
     Some(me())
 }
 
 /// A file given to a conversation.
-async fn brought(
+pub(super) async fn brought(
     team: &Team,
     conversation: &ConversationId,
     name: &str,
@@ -29,7 +29,10 @@ async fn brought(
     Ok(attached.id.as_str().parse()?)
 }
 
-async fn a_file(name: &str, content: &[u8]) -> Result<(Team, AgentId, ConversationId, FileId)> {
+pub(super) async fn a_file(
+    name: &str,
+    content: &[u8],
+) -> Result<(Team, AgentId, ConversationId, FileId)> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let conversation = converse_and_wait(&team, &nina, "echo ok").await?;
     let id = brought(&team, &conversation, name, content).await?;

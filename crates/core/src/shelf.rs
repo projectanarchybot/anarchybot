@@ -5,6 +5,8 @@
 //! beside itself before taking its place, so that two who save at the same moment both stay. Who
 //! may see a file is decided in one place, [`Core::file_of`].
 
+mod approval;
+mod board;
 mod calc;
 pub(crate) mod cloud;
 mod csv;
@@ -12,6 +14,7 @@ mod grid;
 mod merge;
 mod sharing;
 mod sheets;
+mod slides;
 pub(crate) mod tools;
 mod xlsx;
 mod xml;
@@ -26,11 +29,15 @@ use anarchy_store::{
 };
 use serde::Serialize;
 
+pub use approval::ApprovalView;
+pub use board::{BoardPicture, BoardView, Piece, PieceKind, Present, Tone};
+pub(crate) use board::{Boards, is_named as is_board, of_notes as board_of_notes};
 pub use grid::Merge;
 pub(crate) use grid::column_name;
 pub use sharing::ShownLink;
 pub(crate) use sheets::Cache;
 pub use sheets::{CellSaved, CellView, Content, SheetView};
+pub use slides::{Slide, SlideLine, SlidePicture, SlidesView};
 pub(crate) use zipped::is_zip;
 
 use crate::{Core, CoreError, Event, Inner, items::ItemInput, now};
@@ -85,8 +92,8 @@ impl Hand {
     }
 }
 
-/// A text as it is now.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A text as it is now. Where it has to be approved, `text` is the approved one.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextView {
     pub id: FileId,
@@ -97,6 +104,11 @@ pub struct TextView {
     /// What another wrote meanwhile is in it too.
     pub merged: bool,
     pub history: Vec<ShelfChange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval: Option<ApprovalView>,
+    /// How far down the person was, from 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<f64>,
 }
 
 /// The content of a file as it is changed.
@@ -239,7 +251,7 @@ impl Core {
     ) -> Result<TextView, CoreError> {
         let opened = self.file_of(person, sight, id, None).await?;
         let _order = self.inner.shelf.lock().await;
-        self.inner.text_view(&opened, false).await
+        self.inner.text_view(&opened, person, false).await
     }
 
     /// Saves a text written over `base`. What another saved meanwhile stays, joined to it.
@@ -258,11 +270,21 @@ impl Core {
         let agent = hand.agent.as_ref();
         let opened = self.file_of(&hand.person, sight, id, agent).await?;
         opened.writable()?;
+        // A whole text would take the place of what others drew meanwhile.
+        if board::is_named(&opened.kept.name) {
+            return Err(CoreError::Invalid("a board is changed piece by piece"));
+        }
         if text.len() as u64 > LONGEST_TEXT {
             return Err(CoreError::TooBig);
         }
         let _order = self.inner.shelf.lock().await;
-        let current = read_text(&opened).await?;
+        let filed = read_text(&opened).await?;
+        let store = &self.inner.store;
+        let approval = store.file_approval(opened.kept.id.clone()).await?;
+        let waiting = approval
+            .as_ref()
+            .and_then(|approval| approval.draft.clone());
+        let current = waiting.unwrap_or_else(|| filed.clone());
         let history = self
             .inner
             .store
@@ -282,12 +304,22 @@ impl Core {
         };
         if saved != current {
             let change = hand.change(opened.kept.id.clone(), current, saved.clone());
-            let words = saved.chars().take(INDEXED).collect();
-            self.inner
-                .rewrite(&opened, saved.as_bytes(), change, Some(words))
-                .await?;
+            if approval.is_some() {
+                // The file keeps what was approved until someone approves this.
+                let draft = (saved != filed).then(|| saved.clone());
+                store.keep_draft(opened.kept.id.clone(), draft).await?;
+                store.list_change(change, now()).await?;
+                self.inner
+                    .told_file(opened.kept.conversation_id.clone())
+                    .await?;
+            } else {
+                let words = saved.chars().take(INDEXED).collect();
+                self.inner
+                    .rewrite(&opened, saved.as_bytes(), change, Some(words))
+                    .await?;
+            }
         }
-        self.inner.text_view(&opened, merged).await
+        self.inner.text_view(&opened, &hand.person, merged).await
     }
 
     /// Puts a text back as it was after one of its changes.
@@ -330,8 +362,12 @@ impl Core {
         sight: Sight,
         id: FileId,
     ) -> Result<Vec<ShelfChange>, CoreError> {
-        self.file_of(person, sight, id.clone(), None).await?;
-        Ok(self.inner.store.shelf_changes(id).await?)
+        let opened = self.file_of(person, sight, id.clone(), None).await?;
+        let mut history = self.inner.store.shelf_changes(id).await?;
+        self.inner
+            .approval_view(&opened, person, &mut history)
+            .await?;
+        Ok(history)
     }
 }
 
@@ -364,15 +400,25 @@ impl Inner {
         })
     }
 
-    async fn text_view(&self, opened: &Opened, merged: bool) -> Result<TextView, CoreError> {
-        let history = self.store.shelf_changes(opened.kept.id.clone()).await?;
+    async fn text_view(
+        &self,
+        opened: &Opened,
+        person: &PersonId,
+        merged: bool,
+    ) -> Result<TextView, CoreError> {
+        let id = opened.kept.id.clone();
+        let mut history = self.store.shelf_changes(id.clone()).await?;
+        let version = history.first().map_or(0, |change| change.seq);
+        let approval = self.approval_view(opened, person, &mut history).await?;
         Ok(TextView {
-            id: opened.kept.id.clone(),
             name: opened.kept.name.clone(),
             text: read_text(opened).await?,
-            version: history.first().map_or(0, |change| change.seq),
+            place: self.store.place_of(person.clone(), id.clone()).await?,
+            id,
+            version,
             merged,
             history,
+            approval,
         })
     }
 

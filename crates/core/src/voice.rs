@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use anarchy_store::{Attachment, MessageId, PersonId};
+use anarchy_store::{Attachment, FileId, MessageId, PersonId, Sight};
 use anarchy_voice::{
     Client, ClientError, Failure, Language, PartKind, Speech, State, Status, spoken,
 };
@@ -263,6 +263,25 @@ impl Core {
         self.inner.want_voice_of(&text).await;
         let client = self.inner.voice_client()?;
         Ok(client.speak(text, language, voice.as_str()).await?)
+    }
+
+    /// The sound of a text file the person reads, in the usual voice.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such text for that person or the voice cannot be run.
+    pub async fn speak_file(
+        &self,
+        person: PersonId,
+        sight: Sight,
+        id: FileId,
+        language: Language,
+    ) -> Result<Speech, CoreError> {
+        let text = self.file_text(&person, sight, id).await?.text;
+        self.inner.want_voice_of(&text).await;
+        let client = self.inner.voice_client()?;
+        let voice = anarchy_store::Voice::Eve.as_str();
+        Ok(client.speak(text, language, voice).await?)
     }
 
     /// A short sentence in one voice of the list, so that it can be chosen by ear.

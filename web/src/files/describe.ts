@@ -8,7 +8,7 @@ import { namesOf } from '../things/me'
 import type { IconName } from '../ui/icons'
 import { more } from '../ui/moreIcons'
 
-export type FileSort = 'sheet' | 'text' | 'pdf' | 'picture' | 'other'
+export type FileSort = 'sheet' | 'text' | 'slides' | 'board' | 'pdf' | 'picture' | 'other'
 
 const SHEETS = /\.(xlsx|xlsm|csv|tsv)$/i
 const TEXTS = /\.(txt|md|markdown|json|log|xml|yaml|yml|toml|ini)$/i
@@ -17,12 +17,16 @@ export function sortOf({ name, kind, extension }: Pick<FileEntry, 'name' | 'kind
   if (kind === 'image') return 'picture'
   if (SHEETS.test(name)) return 'sheet'
   if (extension === 'pdf') return 'pdf'
+  // Ours, told by their ending: both are plain text underneath.
+  if (extension === 'slides' || extension === 'board') return extension
   return TEXTS.test(name) ? 'text' : 'other'
 }
 
 export const ICONS = {
   sheet: { icon: more.fileText, tone: 'green' },
   text: { icon: more.fileText, tone: 'blue' },
+  slides: { icon: more.monitor, tone: 'violet' },
+  board: { icon: 'pencil' satisfies IconName, tone: 'yellow' },
   pdf: { icon: more.fileText, tone: 'red' },
   picture: { icon: 'image' satisfies IconName, tone: 'orange' },
   other: { icon: more.fileText, tone: 'field' },

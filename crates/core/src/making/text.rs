@@ -36,6 +36,33 @@ pub(super) fn plain(blocks: &[Block]) -> String {
     parts.join("\n\n") + "\n"
 }
 
+/// The text of slides: a heading begins one, and what follows is said on it as it is written.
+pub(super) fn slides(blocks: &[Block]) -> String {
+    let parts: Vec<String> = blocks
+        .iter()
+        .map(|block| match block {
+            Block::Heading(heading) => format!("# {}", heading.replace('\n', " ")),
+            _ => plain(std::slice::from_ref(block)).trim_end().to_owned(),
+        })
+        .collect();
+    parts.join("\n") + "\n"
+}
+
+/// Each thing said, one by one.
+pub(super) fn words(blocks: &[Block]) -> Vec<String> {
+    blocks
+        .iter()
+        .flat_map(|block| match block {
+            Block::Heading(text) | Block::Text(text) => vec![text.clone()],
+            Block::List { items, .. } => items.clone(),
+            Block::Table(rows) => rows
+                .iter()
+                .map(|row| row_of(row, ", ", |cell| cell))
+                .collect(),
+        })
+        .collect()
+}
+
 /// Markdown with no more than `rows` of each list and table.
 fn marked(blocks: &[Block], mut rows: usize) -> String {
     let mut text = String::new();

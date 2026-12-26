@@ -11,6 +11,8 @@ const OPEN_MS = process.platform === 'win32' ? 600 : 300
 const SWITCH_MS = 50
 /** What `paceOf` takes on the usual machine with Linux of CI. */
 const USUAL_PACE_MS = 18
+/** A screen that moves 60 times a second shows a frame each 16.7 ms: with room for one of them to come late. */
+const FRAME_MS = 20
 
 /** The target of a switch on a machine of this pace. The ones with Linux are up to half as slow again as
  *  the usual one, and the same code goes from 31 to 61 ms with them; on the usual one the target is whole. */
@@ -432,4 +434,72 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
   console.log(`opening: ready to the whole app, median ${median(times).toFixed(0)} ms (${show(times)}); frames drawn ${show(drawn)}; dropped ${show(dropped)}`)
   // It takes 360 ms; what is over that is the machine.
   expect(median(times)).toBeLessThan(900)
+})
+
+/** The time between one frame and the next while `move` is done. */
+async function framesDuring(page: Page, move: () => Promise<void>): Promise<number[]> {
+  await page.evaluate(() => {
+    const at: number[] = []
+    Object.assign(window, { at })
+    const next = (now: number) => {
+      at.push(now)
+      if ((window as unknown as { at?: number[] }).at === at) requestAnimationFrame(next)
+    }
+    requestAnimationFrame(next)
+  })
+  await move()
+  return page.evaluate(() => {
+    const { at } = window as unknown as { at: number[] }
+    Object.assign(window, { at: undefined })
+    return at.slice(1).map((now, index) => now - at[index]!)
+  })
+}
+
+test('a board of 2,000 pieces opens and moves at 60 frames a second', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.goto('/?scene=documents#/arquivos')
+  await expect(page.getByRole('link', { name: /^Mural grande/ })).toBeVisible()
+  const opened = await page.evaluate(async () => {
+    const start = performance.now()
+    location.hash = '#/arquivos/mural'
+    while (document.querySelectorAll('[role=application] [data-id]').length < 2000) await new Promise((done) => setTimeout(done))
+    await new Promise(requestAnimationFrame)
+    await new Promise((done) => setTimeout(done))
+    return performance.now() - start
+  })
+  const board = page.getByRole('application')
+  const area = (await board.boundingBox())!
+  const piece = board.locator('[data-id="p1"]')
+  const drag = (x: number, y: number) => async () => {
+    const before = await piece.boundingBox()
+    await page.mouse.move(area.x + x, area.y + y)
+    await page.mouse.down()
+    for (let step = 1; step <= 90; step++) await page.mouse.move(area.x + x + step * 2, area.y + y + step)
+    await page.mouse.up()
+    expect(await piece.boundingBox(), 'the drag moved what it should').not.toEqual(before)
+  }
+  // Between four notes there is nothing: the drag takes the board.
+  const panned = await framesDuring(page, drag(124, 92))
+  await board.focus()
+  await page.keyboard.press('0')
+  const carried = await framesDuring(page, drag(132 + 58, 42))
+  // As far as it goes, held by the corner, so that all of them come into sight above this point.
+  await page.keyboard.press('0')
+  await page.mouse.move(area.x + 30, area.y + 30)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, 600)
+  await page.keyboard.up('Control')
+  await expect.poll(async () => (await piece.boundingBox())!.width).toBeLessThan(12)
+  const whole = await framesDuring(page, drag(20, 460))
+
+  const pace = await paceOf(page)
+  const target = FRAME_MS * (switchTarget(pace) / SWITCH_MS)
+  console.log(`pace of the machine: ${pace.toFixed(1)} ms, so a frame takes at most ${target.toFixed(1)} ms; a board of 2000 pieces opens in ${opened.toFixed(0)} ms`)
+  for (const [name, frames] of [['moving the board', panned], ['carrying a piece', carried], ['moving it all in sight', whole]] as const) {
+    const late = frames.filter((frame) => frame > 2 * target).length
+    console.log(`2000 pieces, ${name}: median ${median(frames).toFixed(1)} ms a frame, worst ${Math.max(...frames).toFixed(1)} ms, ${late} of ${frames.length} late`)
+    expect(median(frames), name).toBeLessThan(target)
+    expect(late / frames.length, name).toBeLessThan(0.1)
+  }
+  expect(opened).toBeLessThan(20 * switchTarget(pace))
 })

@@ -284,7 +284,9 @@ pub use routines::{
 };
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
-    CellSaved, CellView, Content, Hand, Merge, SheetView, ShownLink, TextView,
+    ApprovalView, BoardPicture, BoardView, CellSaved, CellView, Content, Hand, Merge, Piece,
+    PieceKind, Present, SheetView, ShownLink, Slide, SlideLine, SlidePicture, SlidesView, TextView,
+    Tone,
     cloud::{CloudFile, CloudFiles, PictureMaker},
 };
 pub use signin::{
@@ -612,6 +614,8 @@ struct Inner {
     documents: PathBuf,
     /// The sheet open at the side, and the order of the saves of files.
     shelf: Arc<shelf::Lock>,
+    /// The whiteboards somebody has open.
+    boards: shelf::Boards,
     /// The uploads a piece is being written to right now.
     sending: uploads::Busy,
     /// Where the program keeps what is its own, which no bot changes.
@@ -770,6 +774,7 @@ impl Core {
             assistant_folder: std::path::absolute(settings.assistant)?,
             documents: std::path::absolute(settings.data.join("documents"))?,
             shelf: shelf::lock(),
+            boards: shelf::Boards::default(),
             sending: uploads::Busy::default(),
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,

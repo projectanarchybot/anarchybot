@@ -30,6 +30,7 @@ const ROUTES: [(&str, Option<(&str, &str)>); 55] = [
     ("SESSION", None),
     ("FILES", Some(("POST", "/files"))),
     (r#""/files/{id}""#, Some(("GET", "/files/a"))),
+    (r#""/files/{id}/pdf""#, Some(("GET", "/files/a/pdf"))),
     (r#""/transcripts/{id}""#, Some(("GET", "/transcripts/a"))),
     (
         r#""/approvals/{id}/picture""#,
@@ -52,6 +53,7 @@ const ROUTES: [(&str, Option<(&str, &str)>); 55] = [
     ("HEAR", Some(("POST", "/hear"))),
     (r#""/noting/{id}/{number}""#, Some(("POST", "/noting/a/1"))),
     (r#""/speak/{id}""#, Some(("GET", "/speak/a"))),
+    (r#""/speak/file/{id}""#, Some(("GET", "/speak/file/a"))),
     (r#""/listen/{id}""#, Some(("GET", "/listen/a"))),
     (r#""/speak/voice/{voice}""#, Some(("GET", "/speak/voice/a"))),
     (r#""/call/{id}""#, None),

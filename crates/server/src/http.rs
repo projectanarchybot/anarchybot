@@ -121,6 +121,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        .route("/files/{id}/pdf", get(attachments::slides))
         .route("/transcripts/{id}", get(attachments::transcript))
         .route("/approvals/{id}/picture", get(attachments::page_of_request))
         .route(DOCUMENTS, post(attachments::keep_document))
@@ -148,6 +149,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(HEAR, post(voice::hear))
         .route("/noting/{id}/{number}", post(noting::piece))
         .route("/speak/{id}", get(voice::speak))
+        .route("/speak/file/{id}", get(voice::speak_file))
         .route("/listen/{id}", get(voice::listen))
         .route("/speak/voice/{voice}", get(voice::sample))
         .route("/call/{id}", post(calls::call))

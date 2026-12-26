@@ -65,14 +65,15 @@ fn webp_measures(bytes: &[u8]) -> Option<(u32, u32)> {
     Some(canvas.unwrap_or(picture))
 }
 
-/// A whole jpeg without the segments a camera writes in, and its width and height.
-fn plain_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, (u32, u32))> {
+/// A whole jpeg without the segments a camera writes in, its width and height, and how many
+/// colours each dot has.
+pub(crate) fn plain_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, (u32, u32), u8)> {
     let mut rest = bytes.strip_prefix(&[0xff, 0xd8])?;
     if !rest.ends_with(&[0xff, 0xd9]) {
         return None;
     }
     let mut plain = vec![0xff, 0xd8];
-    let mut measures = None;
+    let mut measures: Option<((u32, u32), u8)> = None;
     loop {
         let &[0xff, marker, high, low, ..] = rest else {
             return None;
@@ -80,7 +81,7 @@ fn plain_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, (u32, u32))> {
         // What follows the start of a scan is the picture itself, to the end.
         if marker == 0xda {
             plain.extend_from_slice(rest);
-            return measures.map(|measures| (plain, measures));
+            return measures.map(|(measures, colors)| (plain, measures, colors));
         }
         let length = usize::from(u16::from_be_bytes([high, low]));
         if length < 2 {
@@ -90,9 +91,9 @@ fn plain_jpeg(bytes: &[u8]) -> Option<(Vec<u8>, (u32, u32))> {
         rest = after;
         // The frames of every way of writing one. The others of this range are tables.
         if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
-            let [_, _, _, _, _, a, b, c, d] = *segment.first_chunk::<9>()?;
+            let [_, _, _, _, _, a, b, c, d, colors] = *segment.first_chunk::<10>()?;
             let side = |high, low| u32::from(u16::from_be_bytes([high, low]));
-            measures = Some((side(c, d), side(a, b)));
+            measures = Some(((side(c, d), side(a, b)), colors));
         }
         // Where and when, the notes of the maker and of whoever edited, and comments.
         if !matches!(marker, 0xe1 | 0xed | 0xfe) {
@@ -107,7 +108,8 @@ pub(crate) fn plain_square(bytes: Vec<u8>, longest: u32) -> Option<Vec<u8>> {
         let measures = webp_measures(&bytes).filter(|_| is_plain_webp(&bytes))?;
         (bytes, measures)
     } else {
-        plain_jpeg(&bytes)?
+        let (bytes, measures, _) = plain_jpeg(&bytes)?;
+        (bytes, measures)
     };
     (width == height && (1..=longest).contains(&width)).then_some(bytes)
 }

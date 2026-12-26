@@ -24,15 +24,18 @@ pub(crate) fn file_tool() -> OfferedTool {
     OfferedTool::new(
         MAKE,
         "Makes a file and delivers it in the conversation: a letter or résumé (docx, pdf), a \
-         sheet (xlsx, csv), plain text (txt, md). The content is a list of parts, each one of \
-         {\"heading\"}, {\"text\"}, {\"list\", \"numbered\"} or {\"table\"}: rows of cells, the \
-         first one naming the columns. A cell is a text, a number or {\"formula\": \
-         \"SUM(B2:B9)\"}.",
+         sheet (xlsx, csv), plain text (txt, md), slides, or a whiteboard (board). The content \
+         is a list of parts, each one of {\"heading\"}, {\"text\"}, {\"list\", \"numbered\"} or \
+         {\"table\"}: rows of cells, the first one naming the columns. A cell is a text, a \
+         number or {\"formula\": \"SUM(B2:B9)\"}. In slides a heading begins one, and a text line \
+         may be \"photo: <picture of this conversation>\" or \"notes: ...\" for who presents. \
+         On a board each part is a note.",
         &[
             ("name", text_property("The name of the file")),
             (
                 "format",
-                json!({"type": "string", "enum": ["docx", "pdf", "xlsx", "csv", "txt", "md"]}),
+                json!({"type": "string",
+                    "enum": ["docx", "pdf", "xlsx", "csv", "txt", "md", "slides", "board"]}),
             ),
             (
                 "about",
@@ -115,7 +118,7 @@ impl Delivery {
         file: Delivered,
     ) -> Result<Option<String>, CoreError> {
         let kind = match file.extension {
-            "md" | "csv" | "txt" => AttachmentKind::Text,
+            "md" | "csv" | "txt" | "slides" | "board" => AttachmentKind::Text,
             _ => AttachmentKind::Other,
         };
         let content = file.written.content;

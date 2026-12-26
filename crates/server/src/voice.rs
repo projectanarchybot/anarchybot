@@ -4,7 +4,7 @@
 use std::{io, sync::Arc};
 
 use anarchy_core::{CoreError, SAMPLE_RATE, Speech, SpokenLanguage, Who};
-use anarchy_store::{Attachment, ConversationId, MessageId, Voice};
+use anarchy_store::{Attachment, ConversationId, FileId, MessageId, Voice};
 use axum::{
     Extension,
     body::Body,
@@ -86,6 +86,21 @@ pub(crate) async fn speak(
 ) -> Response {
     let Spoken { language, piece } = spoken;
     sounded(app.core.speak(who.person, id, language, piece).await).await
+}
+
+/// The same, of a text of the app of files.
+pub(crate) async fn speak_file(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<FileId>,
+    Query(spoken): Query<Spoken>,
+) -> Response {
+    let sight = who.sight();
+    let speech = app
+        .core
+        .speak_file(who.person, sight, id, spoken.language)
+        .await;
+    sounded(speech).await
 }
 
 /// The same, of the sample of one voice of the list. Any other name is refused.

@@ -1419,6 +1419,34 @@ const screens: Screen[] = [
       prepare: appears('heading', 'Viagem'),
     },
   ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
+  // A document that waits for a yes, read on the whole screen, slides and a board.
+  ...[
+    { name: 'documento-aprovar', file: 'regras', prepare: appears('button', 'Aprovar') },
+    {
+      name: 'documento-aprovado',
+      file: 'regras',
+      prepare: async (page: Page) => {
+        await press(page, 'Aprovar')
+        await expect(page.getByText('Versão 3, aprovada')).toBeVisible()
+      },
+    },
+    {
+      name: 'documento-leitura',
+      file: 'regras',
+      prepare: async (page: Page) => {
+        // The card of the approval has its own "Ler": the one of the header comes first.
+        await page.getByRole('button', { name: 'Ler', exact: true }).first().click()
+        await expect(page.getByRole('dialog')).toContainText('1 min de leitura')
+      },
+    },
+    { name: 'slides', file: 'recife', prepare: appears('button', 'Apresentar') },
+    { name: 'slides-apresentando', file: 'recife', prepare: opening('Apresentar') },
+    { name: 'quadro', file: 'festa', prepare: appears('button', 'Papel: Quem leva o bolo?') },
+    { name: 'quadro-tarefas', file: 'festa', prepare: opening('Virar tarefas') },
+  ].flatMap(({ name, file, prepare }): Screen[] => {
+    const screen = { name, path: `/?scene=documents#/arquivos/${file}`, setup: atDrawingHour, prepare }
+    return [screen, { ...screen, name: `celular-${name}`, size: phone }]
+  }),
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
   ...[
