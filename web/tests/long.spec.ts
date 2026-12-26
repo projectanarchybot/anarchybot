@@ -86,7 +86,7 @@ test('of a long conversation only what is near is drawn, and the rest is still f
   const server = await open(page, { ...trip(), recap: undefined, messages: many(200) })
   const far = page.locator('#message-m0')
   await expect(scroller(page)).toHaveAttribute('data-long', '')
-  expect(await far.evaluate((row) => getComputedStyle(row).contentVisibility)).toBe('auto')
+  await expect.poll(() => far.evaluate((row) => row.checkVisibility({ contentVisibilityAuto: true }))).toBe(false)
   // As the search of the browser does.
   expect(await page.evaluate(() => (window as unknown as { find(text: string): boolean }).find('Recado número 3.'))).toBe(true)
 

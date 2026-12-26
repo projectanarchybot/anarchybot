@@ -17,7 +17,7 @@
 
 {#each groups as group, at (group.id)}
   <!-- Until it is drawn, a box takes the room its rows usually do. -->
-  <div class="thread-group contents" data-end={at === groups.length - 1 ? '' : undefined} style:contain-intrinsic-size="auto {group.rows.length * 96}px">
+  <div class="thread-group contents" data-end={at >= groups.length - 2 ? '' : undefined} style:contain-intrinsic-size="auto {group.rows.length * 96}px">
     {#each group.rows as one (keyOf(one))}
       {@render row(one)}
     {/each}

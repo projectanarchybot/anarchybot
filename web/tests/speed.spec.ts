@@ -9,6 +9,8 @@ import { composer } from './steer'
 // its disk: there the first number only catches what became much slower.
 const OPEN_MS = process.platform === 'win32' ? 600 : 300
 const SWITCH_MS = 50
+/** A key in a very long conversation that is being answered. */
+const KEY_MS = 35
 /** What `paceOf` takes on the usual machine with Linux of CI. */
 const USUAL_PACE_MS = 18
 
@@ -289,7 +291,7 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
   const typed = await typingOf(page)
   console.log(`5000 messages, a new one being written: ${holds.length} tasks over 50 ms (${show(holds)}); typing median ${median(typed).toFixed(1)} ms`)
   expect(holds.filter((hold) => hold > 100)).toEqual([])
-  expect(median(typed)).toBeLessThan(SWITCH_MS)
+  expect(median(typed)).toBeLessThan(KEY_MS)
 })
 
 /** What the shadows that turn behind sixty bots of the menu cost while the person types. */
