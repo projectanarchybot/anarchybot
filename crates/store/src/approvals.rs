@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, Origin, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, asker,
-    board, conversations::listed, flows, team,
+    MessageId, PersonId, RequestOrigin, Sight, StepKind, Store, StoreError, TurnId, access::seen,
+    asker, board, conversations::listed, flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -843,17 +843,17 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
 
 /// What a request came from: a flow before the routine that may have begun it, and else whom the
 /// turn answered.
-fn origin_of(row: &Row<'_>) -> rusqlite::Result<Option<Origin>> {
+fn origin_of(row: &Row<'_>) -> rusqlite::Result<Option<RequestOrigin>> {
     let routine: Option<String> = row.get(22)?;
     let flow: Option<String> = row.get(23)?;
     if let Some(name) = flow {
-        return Ok(Some(Origin::Flow { name }));
+        return Ok(Some(RequestOrigin::Flow { name }));
     }
     if let Some(name) = routine {
-        return Ok(Some(Origin::Routine { name }));
+        return Ok(Some(RequestOrigin::Routine { name }));
     }
     let asker: Option<String> = row.get(24)?;
     let at = row.get(5)?;
     let person = asker.and_then(|asker| asker.parse::<PersonId>().ok());
-    Ok(person.map(|person| Origin::Person { person, at }))
+    Ok(person.map(|person| RequestOrigin::Person { person, at }))
 }

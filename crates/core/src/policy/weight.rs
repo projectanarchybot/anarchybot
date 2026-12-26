@@ -5,7 +5,10 @@ use anarchy_engine::{Action, Needs, SiteDeed};
 use anarchy_store::Weight;
 use serde_json::Value;
 
-use super::{Doing, apps};
+use super::{
+    Doing,
+    apps::{self, any_of, words},
+};
 use crate::{adjusting, planning};
 
 /// Words of a last button that spends money.
@@ -93,8 +96,8 @@ fn of_action(doing: &Doing<'_>, input: &Value, known: bool) -> Weight {
                 .as_ref()
                 .is_some_and(|last| last.bill.is_some() || last.total.is_some());
             let words = words(on);
-            let erases_all = has(&words, &ERASE) && has(&words, &ALL);
-            if spends || has(&words, &PAY) || has(&words, &PUBLISH) || erases_all {
+            let erases_all = any_of(&words, &ERASE) && any_of(&words, &ALL);
+            if spends || any_of(&words, &PAY) || any_of(&words, &PUBLISH) || erases_all {
                 Weight::Hold
             } else {
                 Weight::Alone
@@ -132,7 +135,10 @@ fn of_app(doing: &Doing<'_>, input: &Value) -> Weight {
         return Weight::Alone;
     };
     let words = words(app.tool);
-    if doing.pays() || apps::pays(app.tool, false) || has(&words, &PUBLISH) || apps::wipes(app.tool)
+    if doing.pays()
+        || apps::pays(app.tool, false)
+        || any_of(&words, &PUBLISH)
+        || apps::wipes(app.tool)
     {
         return Weight::Hold;
     }
@@ -167,7 +173,11 @@ fn of_command(command: &str) -> Weight {
 }
 
 fn publishes_or_erases_all(command: &str) -> bool {
-    let words: Vec<&str> = command.split_whitespace().collect();
+    // A statement inside quotes is read as well: `psql -c 'drop table x'`.
+    let words: Vec<&str> = command
+        .split(|c: char| c.is_whitespace() || c == '\'' || c == '"')
+        .filter(|one| !one.is_empty())
+        .collect();
     let word = |one: &str| words.contains(&one);
     let flag = |letter: char| {
         words.iter().any(|one| {
@@ -191,19 +201,6 @@ fn publishes_or_erases_all(command: &str) -> bool {
     let drops =
         word("drop") && (word("table") || word("database") || word("schema")) || word("truncate");
     publishes || forced || removes || drops
-}
-
-/// The words of a label or a name, in lowercase.
-fn words(text: &str) -> Vec<String> {
-    text.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-fn has(words: &[String], list: &[&str]) -> bool {
-    words.iter().any(|word| list.contains(&word.as_str()))
 }
 
 /// How many of the texts in `value` are one of `said`.
@@ -362,6 +359,7 @@ mod tests {
         };
         assert_eq!(weight("create_order", false, json!({})), Weight::Hold);
         assert_eq!(weight("publish_page", false, json!({})), Weight::Hold);
+        assert_eq!(weight("publishPage", false, json!({})), Weight::Hold);
         assert_eq!(weight("delete_row", false, json!({})), Weight::Alone);
         assert_eq!(weight("send_message", false, json!({})), Weight::Alone);
         assert_eq!(weight("create_task", false, json!({})), Weight::Light);

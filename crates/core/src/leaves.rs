@@ -44,8 +44,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when there is no such leave, or it cannot be saved.
-    pub async fn take_back(&self, person: PersonId, key: Option<String>) -> Result<(), CoreError> {
-        self.inner.store.take_back(person, key).await?;
+    pub async fn take_back_leave(
+        &self,
+        person: PersonId,
+        key: Option<String>,
+    ) -> Result<(), CoreError> {
+        self.inner.store.take_back_leave(person, key).await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }

@@ -669,13 +669,13 @@ export type Approval = Doing & {
   why?: string
   /** Whether what was allowed worked, once it ended. */
   worked?: boolean
-  origin?: Origin
+  origin?: RequestOrigin
   /** A serious one while a chat is tied to the server: there is a code to show for it. */
   coded?: true
 }
 
 /** What a request came from: a routine or a flow running by itself, or whoever asked. */
-export type Origin = { from: 'routine' | 'flow'; name: string } | { from: 'person'; person: string; at: number }
+export type RequestOrigin = { from: 'routine' | 'flow'; name: string } | { from: 'person'; person: string; at: number }
 
 /** One thing that goes without asking. `since` and `uses` are absent where they were not counted. */
 export type Leave = { key: string; agentId: string; since?: number; uses?: number } & (

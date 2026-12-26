@@ -695,7 +695,7 @@ impl Session {
                 let leaves = core.standing(person).await?;
                 return Ok(Some(Payload::Standing { leaves }));
             }
-            Command::TakeBack { key } => core.take_back(person, key).await?,
+            Command::TakeBack { key } => core.take_back_leave(person, key).await?,
             Command::RequestWaits => {
                 let waits = core.waiting_of_person(person).await?;
                 return Ok(Some(Payload::RequestWaits(waits)));

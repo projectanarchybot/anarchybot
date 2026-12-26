@@ -145,9 +145,15 @@ async fn every_leave_is_listed_and_taking_all_back_leaves_none() -> Result<()> {
     let stranger = PersonId::random();
     assert!(fixture.store.standing(stranger.clone()).await?.is_empty());
     let key = held.first().context("nothing held")?.key.clone();
-    assert!(fixture.store.take_back(stranger, Some(key)).await.is_err());
+    assert!(
+        fixture
+            .store
+            .take_back_leave(stranger, Some(key))
+            .await
+            .is_err()
+    );
 
-    fixture.store.take_back(owner.clone(), None).await?;
+    fixture.store.take_back_leave(owner.clone(), None).await?;
 
     assert!(fixture.store.standing(owner.clone()).await?.is_empty());
     assert!(!fixture.allowed("make").await?);
@@ -187,7 +193,7 @@ async fn one_leave_taken_back_leaves_the_others() -> Result<()> {
 
     fixture
         .store
-        .take_back(owner.clone(), Some(yes.key.clone()))
+        .take_back_leave(owner.clone(), Some(yes.key.clone()))
         .await?;
 
     assert!(!fixture.allowed("make").await?);

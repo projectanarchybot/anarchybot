@@ -1295,7 +1295,7 @@ pub struct Approval {
     pub worked: Option<bool>,
     /// Where it came from: who asked, or what was running by itself.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub origin: Option<Origin>,
+    pub origin: Option<RequestOrigin>,
     /// A serious one, and a chat is tied to the server: the program has a code to show for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub coded: bool,
@@ -1308,7 +1308,7 @@ fn is_light(weight: &Weight) -> bool {
 /// What a request came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "from", rename_all = "camelCase")]
-pub enum Origin {
+pub enum RequestOrigin {
     Routine { name: String },
     Flow { name: String },
     Person { person: PersonId, at: i64 },

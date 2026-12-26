@@ -133,7 +133,7 @@ const AREAS: [(Area, &[&str]); 5] = [
 ];
 
 /// The words of a name, however they are joined.
-fn words(name: &str) -> Vec<String> {
+pub(crate) fn words(name: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut lower = false;
@@ -151,7 +151,7 @@ fn words(name: &str) -> Vec<String> {
     words
 }
 
-fn any_of(words: &[String], list: &[&str]) -> bool {
+pub(crate) fn any_of(words: &[String], list: &[&str]) -> bool {
     words.iter().any(|word| list.contains(&word.as_str()))
 }
 

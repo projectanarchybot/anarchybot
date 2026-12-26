@@ -45,8 +45,8 @@ pub enum Leave {
     /// Purchases up to a limit.
     #[serde(rename_all = "camelCase")]
     Pays {
-        each_limit: u64,
-        day_limit: u64,
+        each_limit: i64,
+        day_limit: i64,
         currency: String,
     },
     /// Signing in on a site with a password kept.
@@ -95,7 +95,11 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such leave, or the database cannot be written.
-    pub async fn take_back(&self, person: PersonId, key: Option<String>) -> Result<(), StoreError> {
+    pub async fn take_back_leave(
+        &self,
+        person: PersonId,
+        key: Option<String>,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let mut held = list(connection, &person)?;
             if let Some(key) = &key {
