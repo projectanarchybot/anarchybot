@@ -53,7 +53,7 @@ object Watch {
         context: Context,
         server: Server,
     ) {
-        val told = Invitation(server.origin, computer = computer, label = server.label, house = server.house)
+        val told = Invitation(server.origin, computer = server.computer, label = server.label, house = server.house)
         Paired.send(context, Paired.MOVED, Wire.encodeToString(Invitation.serializer(), told).encodeToByteArray())
     }
 
