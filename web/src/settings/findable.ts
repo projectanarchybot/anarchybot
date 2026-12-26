@@ -35,6 +35,9 @@ export const CARDS: Record<Findable, Card> = {
   senhas: group('senhas'),
   navegador: { screen: 'senhas', has: (app) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas') },
   dados: group('dados'),
+  notas: { screen: 'dados', has: (app) => app.owns },
+  sistema: { screen: 'avisos', has: (app) => app.participates },
+  confianca: group('confianca'),
   backup: group('backup'),
   antigas: { screen: 'backup', has: (app) => app.owns || app.participates },
   fora: owner('backup'),
@@ -83,6 +86,9 @@ export function noteOf(name: Findable, app: App): string | undefined {
     lugar: t.places.note,
     regras: t.rules.help,
     ajuda: t.helpDesk.note,
+    confianca: t.standing.note,
+    notas: t.ties.notes.help,
+    sistema: t.ties.tell.help,
   }
   return notes[name]
 }

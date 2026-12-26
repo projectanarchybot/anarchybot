@@ -1281,6 +1281,16 @@ function firstDaysScreens(): Screen[] {
     { name: 'primeiros-passos', path: '/?scene=days&voice=on', setup: atDrawingHour, prepare: card('Primeiros passos') },
     { name: 'seu-mes', path: '/?scene=days', setup: monthEnd, prepare: card('Seu dezembro') },
     { name: 'telegram-desenho', path: '/?scene=still#/configuracoes/avisos', prepare: drawing },
+    // The same first days, read in Spanish.
+    {
+      name: 'espanhol-primeiros-passos',
+      path: '/?scene=days&voice=on',
+      setup: async (page: Page) => {
+        await atDrawingHour(page)
+        await page.addInitScript(() => localStorage.setItem('language', 'es'))
+      },
+      prepare: card('Primeros pasos'),
+    },
     { name: 'config-busca', path: settings, prepare: asked },
     { name: 'ajuda', path: settings, prepare: help },
     { name: 'ajuda-respostas', path: settings, prepare: answers },
