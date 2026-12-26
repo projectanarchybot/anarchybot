@@ -632,6 +632,15 @@ mod tests {
         Mask::new(["Banana", "maçã", "cofre"].map(str::to_owned))
     }
 
+    /// What is shown of a text that arrives in two pieces.
+    fn told_in_two(mask: &Mask, text: &str, cut: usize) -> String {
+        let mut stream = Stream::default();
+        let mut told = stream.push(mask, &text[..cut]);
+        told.push_str(&stream.push(mask, &text[cut..]));
+        told.push_str(&stream.end(mask));
+        told
+    }
+
     /// Catches a key or a kept password shown, whole or cut in two pieces.
     #[test]
     fn keys_and_kept_passwords_are_hidden_however_they_arrive() {
@@ -645,11 +654,7 @@ mod tests {
         assert_eq!(mask.apply(&text), shown);
         let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
         for cut in cuts {
-            let mut stream = Stream::default();
-            let mut told = stream.push(&mask, &text[..cut]);
-            told.push_str(&stream.push(&mask, &text[cut..]));
-            told.push_str(&stream.end(&mask));
-            assert_eq!(told, shown, "cut at {cut}");
+            assert_eq!(told_in_two(&mask, &text, cut), shown, "cut at {cut}");
         }
     }
 
@@ -698,11 +703,11 @@ mod tests {
             let whole = mask.apply(text);
             let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
             for cut in cuts {
-                let mut stream = Stream::default();
-                let mut shown = stream.push(&mask, &text[..cut]);
-                shown.push_str(&stream.push(&mask, &text[cut..]));
-                shown.push_str(&stream.end(&mask));
-                assert_eq!(shown, whole, "{text:?} cut at {cut}");
+                assert_eq!(
+                    told_in_two(&mask, text, cut),
+                    whole,
+                    "{text:?} cut at {cut}"
+                );
             }
             let mut stream = Stream::default();
             let mut shown: String = text

@@ -116,6 +116,7 @@ export const sitesWorkspace: Workspace = {
   project: { id: 'casa', name: 'assistant', path: '~/assistant' },
   projects: workspace.projects,
   models,
+  browser: true,
   agents: [
     { id: 'tobias', name: 'Tobias', role: 'Cuida das contas', engine: 'claude', model: 'Sonnet 5.6', shape: 'clover', color: 'blue', browses: true },
     { id: 'rui', name: 'Rui', role: 'Pesquisas e viagens', engine: 'claude', model: 'Sonnet 5.6', shape: 'burst', color: 'yellow', browses: true },
@@ -137,7 +138,6 @@ export const nearbyWorkspace: Workspace = {
   ...sitesWorkspace,
   agents: [...sitesWorkspace.agents, { id: 'ivo', name: 'Ivo', role: 'Trabalho', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green' }],
   requests: [asked('farmacia', 'Farmácia perto', 'dora', whereabouts)],
-  browser: true,
   conversations: nearbyConversations.map(({ id, title, agentIds }) => ({ id, title, agentIds, latest: title })),
 }
 
