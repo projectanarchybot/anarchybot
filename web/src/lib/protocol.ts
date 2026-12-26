@@ -476,6 +476,10 @@ export type Workspace = {
   botsPaused?: true
   /** For owners: the server is being removed. */
   removal?: Removal
+  /** The program is about to start again, at `at`; `update`: as a newer version. */
+  restarting?: { at: number; update?: true }
+  /** The server was out from `from` to `at`. Without `why` it came back as another version. */
+  wasOut?: { from: number; at: number; why?: WhyOut }
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -3624,6 +3628,8 @@ export type GeneralQuestion =
   | { type: 'setTimeZone'; zone: string | null }
   | { type: 'lookProgram' }
   | { type: 'updateProgram' }
+  /** Ten minutes more before a restart that was warned about, asked by anyone who is there. */
+  | { type: 'postponeRestart' }
   | { type: 'setSelfUpdate'; on: boolean }
   | { type: 'setUpdates'; atNight: boolean; test: boolean }
   | { type: 'setUsageMap'; on: boolean }

@@ -66,6 +66,7 @@ export const ANSWERED_IN = {
   setServerName: 'general',
   setBotsPaused: 'general',
   restart: 'general',
+  postponeRestart: 'general',
   stopProgram: 'general',
   setBotDefault: 'general',
   undoBotDefault: 'general',

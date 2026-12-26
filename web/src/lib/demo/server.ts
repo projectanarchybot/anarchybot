@@ -585,6 +585,11 @@ export class DemoServer implements Connection {
       case 'giveUpRemoval':
         this.#setWorkspace({ removal: undefined })
         return {}
+      case 'postponeRestart': {
+        const coming = this.#workspace.restarting
+        if (coming) this.#setWorkspace({ restarting: { ...coming, at: coming.at + 10 * 60_000 } })
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      }
       case 'setBotsPaused':
         this.#setWorkspace({ botsPaused: question.paused || undefined })
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')

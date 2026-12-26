@@ -35,6 +35,7 @@
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in the conversation of a routine.
   const learnedNotice = lazy(() => import('../routines/LearnedNotice.svelte'))
+  const pausedNotice = lazy(() => import('./PausedNotice.svelte'))
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
@@ -386,6 +387,9 @@
         </div>
       {/if}
       <Ongoing conversationId={conversation.id} />
+      {#if app.participates && app.workspace?.botsPaused}
+        {#await pausedNotice() then { default: PausedNotice }}<PausedNotice />{/await}
+      {/if}
       {#if app.participates && conversation.waiting.length > 0}
         {#await loadConversing() then { Queue }}<Queue {conversation} />{/await}
       {/if}
