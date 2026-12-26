@@ -51,6 +51,15 @@ test('held for a second it is allowed, and let go before it is not', async ({ pa
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'once' })
 })
 
+// What it says while held is shorter: a button that shrank would leave the pointer outside and pay nothing.
+test('held by its far edge, the button does not shrink from under the pointer', async ({ page }) => {
+  const server = await home(page, command('a1', { kind: 'confirm', target: 'Pagar', command: 'Valor: R$ 320', weight: 'hold' }))
+  const hold = page.getByRole('button', { name: 'Segure para pagar' })
+  const { width, height } = (await hold.boundingBox())!
+  await hold.click({ position: { x: width - 8, y: height / 2 }, delay: 1300 })
+  expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'once' })
+})
+
 test('a serious request answered outside the program shows its code', async ({ page }) => {
   const server = await home(page, command('a1', { weight: 'hold', coded: true }))
   await page.getByRole('button', { name: 'Mostrar o código' }).click()

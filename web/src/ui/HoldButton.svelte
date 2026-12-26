@@ -76,8 +76,11 @@
   onclick={click}
 >
   {#if holding}<span class="fill" aria-hidden="true"></span>{/if}
-  <span class="relative flex items-center justify-center px-4">
-    {#if phase === 'busy'}<Spinner size={18} />{:else if phase === 'done'}<Icon name="check" size={20} />{:else}{shown}{/if}
+  <!-- Never narrower than at rest: shrinking, it would slip from under the pointer and let go of itself. -->
+  <span class="said relative grid place-items-center px-4" data-label={label}>
+    <span class="flex">
+      {#if phase === 'busy'}<Spinner size={18} />{:else if phase === 'done'}<Icon name="check" size={20} />{:else}{shown}{/if}
+    </span>
   </span>
 </button>
 <span class="sr-only" id="{id}-how">{t.hold.how}</span>
@@ -100,6 +103,16 @@
   .done {
     background: var(--green);
     color: white;
+  }
+
+  .said::before {
+    content: attr(data-label);
+    visibility: hidden;
+  }
+
+  .said::before,
+  .said > span {
+    grid-area: 1 / 1;
   }
 
   .fill {
