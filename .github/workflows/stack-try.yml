@@ -1,0 +1,62 @@
+name: Stack try
+
+# Thrown away: how much stack one test needs, at some commits.
+on:
+  push:
+    branches: [medir-pilha]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.ref }} ${{ matrix.profile }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        ref: ['76cfa0994df5db7bb59feba60616a6fe381d6533', 'e5a72289', 'e93e0f15']
+        profile: [dev]
+        include:
+          - { os: windows-2025, ref: '76cfa0994df5db7bb59feba60616a6fe381d6533', profile: release }
+          - { os: ubuntu-24.04, ref: '76cfa0994df5db7bb59feba60616a6fe381d6533', profile: release }
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git checkout --quiet "$REF"
+        shell: bash
+        env:
+          REF: ${{ matrix.ref }}
+      - if: runner.os == 'Windows'
+        run: |
+          fsutil 8dot3name set C: 0
+          "PATH=$env:PATH;C:\Program Files\Git\usr\bin" >> $env:GITHUB_ENV
+      - name: Measure
+        shell: bash
+        run: |
+          tests() { cargo test --locked --profile "$PROFILE_NAME" -p engine-lab --test server "$@"; }
+          tests --no-run
+          runs() { tests -- --exact "$1" >said 2>&1; }
+          for test in notices::muted_routines_are_not_reminded_of notices::a_muted_bot_is_not_reminded_of; do
+            failed=0
+            for _ in $(seq 20); do runs "$test" || { failed=$((failed + 1)); tail -15 said; }; done
+            echo "RESULT $test: $failed of 20 failed with the usual stack"
+            # The least that passes three times in a row, to within 32 KiB.
+            low=64 high=16384
+            while [ $((high - low)) -gt 32 ]; do
+              middle=$(((low + high) / 2))
+              export RUST_MIN_STACK=$((middle * 1024))
+              if runs "$test" && runs "$test" && runs "$test"; then high=$middle; else low=$middle; fi
+              unset RUST_MIN_STACK
+            done
+            echo "RESULT $test: least stack $high KiB"
+          done
+        env:
+          PROFILE_NAME: ${{ matrix.profile }}
