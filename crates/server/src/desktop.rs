@@ -45,7 +45,7 @@ const PATHS: [&str; 11] = [
     "--accounts",
     "--included-ai-token",
 ];
-const PROGRAMS: [&str; 8] = [
+const PROGRAMS: [&str; 7] = [
     "--browser",
     "--voice",
     "--run-tools-with",

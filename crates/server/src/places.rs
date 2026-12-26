@@ -6,7 +6,6 @@ use std::{sync::Arc, time::Instant};
 use serde::Serialize;
 
 use crate::{
-    App,
     access::{PAIR_LASTS, host_of},
     anywhere::{self, AccountPlace, Sensitive},
     desk::Refused,
