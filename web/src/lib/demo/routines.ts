@@ -1,7 +1,7 @@
 /** The routines of the approved drawing, and what asking about them does in the demo. */
 import { runsOn } from '../../routines/day'
 import { dateOf } from '../page-format'
-import type { Agenda, AgendaEntry, Home, Routine, RoutineCall, RoutineQuestion, Run } from '../protocol'
+import type { RoutineAgenda, RoutineEntry, Home, Routine, RoutineCall, RoutineQuestion, Run } from '../protocol'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
@@ -59,9 +59,9 @@ export const comingAfter = (list: Routine[]): Home['coming'] =>
     .slice(0, 3)
 
 /** The days asked for, with the routines of the demo on their hours: done when past. */
-export function calendarOf(list: Routine[], { first, days, chosen }: Extract<RoutineQuestion, { type: 'routineCalendar' }>, now: number): Agenda {
+export function calendarOf(list: Routine[], { first, days, chosen }: Extract<RoutineQuestion, { type: 'routineCalendar' }>, now: number): RoutineAgenda {
   const [year = 0, month = 1, day = 1] = first.split('-').map(Number)
-  const entries: AgendaEntry[] = []
+  const entries: RoutineEntry[] = []
   const shown = Array.from({ length: days }, (_, ahead) => {
     const date = new Date(year, month - 1, day + ahead)
     const key = dateOf(date.getTime())

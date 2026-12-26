@@ -78,6 +78,7 @@ impl Core {
         }
         let held = self.inner.store.pause(agents, until).await?;
         self.inner.carry_out(held).await;
+        self.inner.rescheduled.notify_one();
         Ok(())
     }
 

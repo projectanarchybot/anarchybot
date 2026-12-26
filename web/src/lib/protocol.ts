@@ -1304,10 +1304,10 @@ export type FolderChange =
   | { do: 'file'; item: string; folder?: string; before?: string }
 
 /** What a day of the calendar holds. */
-export type AgendaDay = { date: string; agentIds: string[] }
+export type RoutineDay = { date: string; agentIds: string[] }
 
 /** A run of the chosen day, or one still to come, which has no `status`. */
-export type AgendaEntry = {
+export type RoutineEntry = {
   kind: 'routine' | 'automation'
   id: string
   name: string
@@ -1323,7 +1323,7 @@ export type AgendaEntry = {
   repeats?: true
 }
 
-export type Agenda = { days: AgendaDay[]; entries: AgendaEntry[] }
+export type RoutineAgenda = { days: RoutineDay[]; entries: RoutineEntry[] }
 
 export type CallOutcome = 'ran' | 'repeated' | 'noProof' | 'wrongSecret' | 'off' | 'busy' | 'skipped' | 'flowPaused' | 'full' | 'held'
 
@@ -3788,7 +3788,7 @@ type ReplyData = {
   flowVersions: FlowVersion[]
   flowForm: FlowForm
   routines: Routines
-  routineCalendar: Agenda
+  routineCalendar: RoutineAgenda
   routineCalls: RoutineCall[]
   livePages: LivePageLine[]
   livePage: LivePage

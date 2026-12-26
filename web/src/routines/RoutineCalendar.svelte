@@ -8,7 +8,7 @@
   import { latest } from '../lib/latest.svelte'
   import { dateOf, minutesUntil, monthTitle } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import type { AgendaDay, AgendaEntry, Workspace } from '../lib/protocol'
+  import type { RoutineDay, RoutineEntry, Workspace } from '../lib/protocol'
   import { automationHref, conversationHref, routineHref } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
@@ -29,7 +29,9 @@
   let picked = $state<number>()
 
   const month = $derived(monthStart(roughNow(), view === 'month' ? turned : 0))
-  const days = $derived(view === 'month' ? monthDays(month) : weekDays(mondayOf(roughNow(), turned)))
+  // A number, so that the days are made again, and asked for, only when another week comes.
+  const monday = $derived(mondayOf(roughNow(), turned))
+  const days = $derived(view === 'month' ? monthDays(month) : weekDays(monday))
   const today = $derived(startOfDay(roughNow()))
   const chosen = $derived(picked !== undefined && days.includes(picked) ? picked : turned === 0 ? today : view === 'month' ? month : days[0]!)
   const steps = $derived(view === 'month' ? [t.agendaPage.previousMonth, t.agendaPage.nextMonth] : [t.agendaPage.previousWeek, t.agendaPage.nextWeek])
@@ -46,7 +48,7 @@
     }
     return () => app.ask(question)
   })
-  const byDate = $derived(new Map<string, AgendaDay['agentIds']>((answer.value?.days ?? []).map((day) => [day.date, day.agentIds])))
+  const byDate = $derived(new Map<string, RoutineDay['agentIds']>((answer.value?.days ?? []).map((day) => [day.date, day.agentIds])))
 
   function turn(by: number) {
     turned += by
@@ -56,7 +58,7 @@
   const nameOf = (day: number, agentIds: string[]): string =>
     agentIds.length > 0 ? t.routinesPage.calendar.day(dayTitle(day), list(agentIds.map((id) => app.agent(id).name))) : dayTitle(day)
 
-  function said({ status, at, tookMs, gave, repeats }: AgendaEntry): string {
+  function said({ status, at, tookMs, gave, repeats }: RoutineEntry): string {
     if (repeats) return t.routinesPage.calendar.repeats
     if (status !== undefined) return [timeOfDay(at), tookMs === undefined ? '' : duration(tookMs), gave ?? ''].filter(Boolean).join(', ')
     const minutes = minutesUntil(at, roughNow())
@@ -64,7 +66,7 @@
     return minutes < 60 ? t.routinesPage.calendar.minutesAway(minutes) : t.routinesPage.calendar.hoursAway(Math.floor(minutes / 60))
   }
 
-  function tag({ kind, status, at }: AgendaEntry): { tone?: 'green' | 'red'; text: string } {
+  function tag({ kind, status, at }: RoutineEntry): { tone?: 'green' | 'red'; text: string } {
     if (status === undefined) return { text: timeOfDay(at) }
     if (status === 'done') return { tone: 'green', text: t.routinesPage.calendar.made }
     if (status === 'failed') return { tone: 'red', text: t.routinesPage.calendar.failed }
@@ -72,7 +74,7 @@
     return { text: words[status] ?? status }
   }
 
-  const hrefOf = ({ kind, id, conversationId }: AgendaEntry): string =>
+  const hrefOf = ({ kind, id, conversationId }: RoutineEntry): string =>
     conversationId ? conversationHref(conversationId) : kind === 'routine' ? routineHref(id) : automationHref(id)
 </script>
 
@@ -113,7 +115,7 @@
         >
           {new Date(day).getDate()}
         </span>
-        <span class={['flex items-center justify-center gap-0.5', view === 'week' && 'flex-col']} aria-hidden="true">
+        <span class={['flex items-center justify-center gap-0.5', view === 'week' ? 'flex-col' : 'flex-wrap']} aria-hidden="true">
           {#each agents.slice(0, FACES[view]) as id (id)}<Bot agent={app.agent(id)} size={view === 'week' ? 28 : 18} still />{/each}
           {#if agents.length > FACES[view]}<span class="text-12 text-muted">+{agents.length - FACES[view]}</span>{/if}
         </span>

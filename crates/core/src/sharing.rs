@@ -586,6 +586,7 @@ fn arriving(
                     missed: routine.missed,
                     remember: routine.remember,
                     per_day: routine.per_day,
+                    overlap: None,
                 },
             };
             routines.push(routines::checked(plan)?.0);

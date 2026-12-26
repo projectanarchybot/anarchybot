@@ -30,15 +30,15 @@ pub struct Span {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Agenda {
-    pub days: Vec<AgendaDay>,
+pub struct RoutineAgenda {
+    pub days: Vec<RoutineDay>,
     /// What ran on the chosen day and what is to come on it, the earliest first.
-    pub entries: Vec<AgendaEntry>,
+    pub entries: Vec<RoutineEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AgendaDay {
+pub struct RoutineDay {
     pub date: String,
     /// The bots with something on it, each once.
     pub agent_ids: Vec<AgentId>,
@@ -46,15 +46,15 @@ pub struct AgendaDay {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum AgendaKind {
+pub enum RoutineEntryKind {
     Routine,
     Automation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AgendaEntry {
-    pub kind: AgendaKind,
+pub struct RoutineEntry {
+    pub kind: RoutineEntryKind,
     pub id: String,
     pub name: String,
     pub agent_id: AgentId,
@@ -135,7 +135,7 @@ impl Days {
 struct Filling {
     days: Days,
     bots: Vec<Vec<AgentId>>,
-    entries: Vec<AgendaEntry>,
+    entries: Vec<RoutineEntry>,
 }
 
 impl Filling {
@@ -150,25 +150,25 @@ impl Filling {
         }
     }
 
-    fn list(&mut self, at: i64, entry: impl FnOnce() -> AgendaEntry) {
+    fn list(&mut self, at: i64, entry: impl FnOnce() -> RoutineEntry) {
         if self.days.day_of(at) == self.days.chosen {
             self.entries.push(entry());
         }
     }
 
-    fn done(mut self) -> Agenda {
+    fn done(mut self) -> RoutineAgenda {
         self.entries.sort_by_key(|entry| entry.at);
         let days = self
             .days
             .dates
             .iter()
             .zip(self.bots)
-            .map(|(date, agent_ids)| AgendaDay {
+            .map(|(date, agent_ids)| RoutineDay {
                 date: date.to_string(),
                 agent_ids,
             })
             .collect();
-        Agenda {
+        RoutineAgenda {
             days,
             entries: self.entries,
         }
@@ -176,8 +176,14 @@ impl Filling {
 }
 
 /// One still to come.
-fn coming(kind: AgendaKind, id: String, name: &str, agent_id: &AgentId, at: i64) -> AgendaEntry {
-    AgendaEntry {
+fn coming(
+    kind: RoutineEntryKind,
+    id: String,
+    name: &str,
+    agent_id: &AgentId,
+    at: i64,
+) -> RoutineEntry {
+    RoutineEntry {
         kind,
         id,
         name: name.to_owned(),
@@ -205,7 +211,7 @@ impl Core {
         person: PersonId,
         span: Span,
         now: i64,
-    ) -> Result<Agenda, CoreError> {
+    ) -> Result<RoutineAgenda, CoreError> {
         let days = Days::of(&span)?;
         let store = &self.inner.store;
         let sight = Some(person.clone());
@@ -250,14 +256,14 @@ impl Core {
                     mask.hide(&mut line);
                     Some(line)
                 });
-                AgendaEntry {
+                RoutineEntry {
                     status: Some(run.status.as_str()),
                     took_ms: run.took_ms,
                     gave,
                     conversation_id: Some(run.conversation_id.clone()),
                     quiet: run.quiet,
                     ..coming(
-                        AgendaKind::Routine,
+                        RoutineEntryKind::Routine,
                         routine.id.to_string(),
                         &routine.name,
                         bot,
@@ -302,11 +308,11 @@ impl Core {
             for run in one.runs.iter().filter(|run| (begin..end).contains(&run.at)) {
                 let day = filling.days.day_of(run.at);
                 filling.mark(day, std::slice::from_ref(bot));
-                filling.list(run.at, || AgendaEntry {
+                filling.list(run.at, || RoutineEntry {
                     status: Some(run.state.as_str()),
                     conversation_id: run.conversation_id.clone(),
                     ..coming(
-                        AgendaKind::Automation,
+                        RoutineEntryKind::Automation,
                         id.to_string(),
                         &one.plan.name,
                         bot,
@@ -324,7 +330,7 @@ impl Core {
                 filling.mark(day, std::slice::from_ref(bot));
                 filling.list(at, || {
                     coming(
-                        AgendaKind::Automation,
+                        RoutineEntryKind::Automation,
                         id.to_string(),
                         &one.plan.name,
                         bot,
@@ -395,10 +401,10 @@ fn fill_ahead(
         let Some(bot) = free(one).into_iter().next() else {
             continue;
         };
-        filling.entries.push(AgendaEntry {
+        filling.entries.push(RoutineEntry {
             repeats,
             ..coming(
-                AgendaKind::Routine,
+                RoutineEntryKind::Routine,
                 routine.id.to_string(),
                 &routine.name,
                 &bot,

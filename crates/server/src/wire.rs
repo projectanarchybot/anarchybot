@@ -18,8 +18,8 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Span, Spoken,
-    SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
+    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources,
+    Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -2147,7 +2147,7 @@ pub(crate) enum Payload {
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),
-    RoutineCalendar(Box<Agenda>),
+    RoutineCalendar(Box<RoutineAgenda>),
     RoutineCalls(Vec<RoutineCall>),
     Automations(Box<AutomationsShown>),
     AutomationPast(Box<Tally>),

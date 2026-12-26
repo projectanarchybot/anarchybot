@@ -412,6 +412,10 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn next_routine_at(&self) -> Result<Option<i64>, StoreError> {
         self.read(|connection| {
+            // A time that waited and may begin is due at once.
+            if !ready_waiting(connection)?.is_empty() {
+                return Ok(Some(0));
+            }
             let sql = format!(
                 "SELECT min(next_at) FROM routines WHERE next_at IS NOT NULL AND {SOME_BOT_WORKS}"
             );
@@ -560,13 +564,10 @@ impl Store {
     ///
     /// Fails when the database cannot be written.
     pub async fn take_waiting(&self) -> Result<Vec<(Routine, Vec<AgentId>)>, StoreError> {
-        let any = self
-            .read(|connection| {
-                let sql = "SELECT EXISTS (SELECT 1 FROM routine_waiting)";
-                Ok(connection.query_row(sql, [], |row| row.get::<_, bool>(0))?)
-            })
+        let ready = self
+            .read(|connection| Ok(!ready_waiting(connection)?.is_empty()))
             .await?;
-        if !any {
+        if !ready {
             return Ok(Vec::new());
         }
         self.writer.write(take_waiting).await
@@ -886,7 +887,9 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
     Ok(fired)
 }
 
-fn take_waiting(connection: &Connection) -> Result<Vec<(Routine, Vec<AgentId>)>, StoreError> {
+/// The times that wait and could begin now, the longest waiting first. Those of a flow that was
+/// paused are among them, to be let go.
+fn ready_waiting(connection: &Connection) -> Result<Vec<(Routine, AgentId)>, StoreError> {
     let sql = "SELECT w.routine_id, w.agent_id FROM routine_waiting w
         JOIN routines o ON o.id = w.routine_id
         WHERE o.enabled AND w.agent_id NOT IN
@@ -896,25 +899,45 @@ fn take_waiting(connection: &Connection) -> Result<Vec<(Routine, Vec<AgentId>)>,
         .prepare_cached(sql)?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(RoutineId, AgentId)>>>()?;
-    let mut taken: Vec<(Routine, Vec<AgentId>)> = Vec::new();
+    let mut ready = Vec::new();
     for (id, bot) in waiting {
         let routine = one(connection, &id)?;
         let of = (!routine.plan.rules.also.is_empty()).then_some(&bot);
-        if !routine.flow_paused && going(connection, &routine, of)? >= at_once(&routine.plan) {
-            continue;
+        let held = going(connection, &routine, of)? >= at_once(&routine.plan)
+            || flow_going(connection, routine.plan.flow_id.as_ref())?;
+        if routine.flow_paused || !held {
+            ready.push((routine, bot));
         }
+    }
+    Ok(ready)
+}
+
+fn take_waiting(connection: &Connection) -> Result<Vec<(Routine, Vec<AgentId>)>, StoreError> {
+    let mut taken: Vec<(Routine, Vec<AgentId>)> = Vec::new();
+    for (routine, bot) in ready_waiting(connection)? {
         let sql = "DELETE FROM routine_waiting WHERE routine_id = ?1 AND agent_id = ?2";
-        connection.execute(sql, params![id, bot])?;
+        connection.execute(sql, params![routine.plan.id, bot])?;
         // Its flow waits: the time goes by, as those of the clock do.
         if routine.flow_paused {
             continue;
         }
-        match taken.iter_mut().find(|(one, _)| one.plan.id == id) {
+        match taken
+            .iter_mut()
+            .find(|(one, _)| one.plan.id == routine.plan.id)
+        {
             Some((_, bots)) => bots.push(bot),
             None => taken.push((routine, vec![bot])),
         }
     }
     Ok(taken)
+}
+
+/// Whether a routine has this flow running: one run of a flow at a time by a routine, whichever
+/// routine it is.
+fn flow_going(connection: &Connection, flow_id: Option<&FlowId>) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM flow_runs
+        WHERE flow_id = ?1 AND state = 'running' AND routine_id IS NOT NULL)";
+    connection.query_row(sql, [flow_id], |row| row.get(0))
 }
 
 /// How many runs of a routine may be going at once.
@@ -1049,12 +1072,9 @@ fn fire(connection: &Connection, routine: &Routine, firing: &Firing) -> Result<F
     } = firing;
     let plan = &routine.plan;
     let flow_id = plan.flow_id.as_ref();
-    // One run of a flow at a time by a routine, whichever routine it is.
-    let sql = "SELECT EXISTS (SELECT 1 FROM flow_runs
-        WHERE flow_id = ?1 AND state = 'running' AND routine_id IS NOT NULL)";
     // Each bot of several waits for its own run, not for those of the others.
     let going = going(connection, routine, bot.as_ref())?;
-    if going >= at_once(plan) || connection.query_row(sql, [flow_id], |row| row.get(0))? {
+    if going >= at_once(plan) || flow_going(connection, flow_id)? {
         return Ok(Fired::Busy);
     }
     let agent_id = bot.as_ref().unwrap_or(&plan.agent_id);

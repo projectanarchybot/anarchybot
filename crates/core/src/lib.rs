@@ -266,7 +266,7 @@ pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use registrations::{Provider, Registering, RegistrationStatus};
 pub use routines::{
     Proof,
-    agenda::{Agenda, AgendaDay, AgendaEntry, AgendaKind, Span},
+    agenda::{RoutineAgenda, RoutineDay, RoutineEntry, RoutineEntryKind, Span},
 };
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{

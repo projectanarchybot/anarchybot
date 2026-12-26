@@ -98,8 +98,10 @@ async fn a_time_that_finds_it_busy_waits_for_its_turn() -> Result<()> {
     assert_eq!(due(&team, second).await?.len(), 1);
     assert!(following(&team).await? > second);
 
+    // Nothing else is due until tomorrow: the end of the run is what begins the one that waited.
+    let mut events = team.core.watch();
     stop(&team, &nina, runs.first().context("no run")?).await?;
-    assert_eq!(due(&team, second + MINUTE).await?.len(), 2);
+    until_routine(&team, &mut events, |routine| routine.runs.len() == 2).await?;
     Ok(())
 }
 
