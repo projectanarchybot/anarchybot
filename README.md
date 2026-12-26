@@ -22,7 +22,7 @@ Um comando. Ele diz o que vai fazer e espera o Enter; `M` muda algo. Não pergun
 | **Linux**, computador ou servidor | `curl -fsSL https://github.com/projectanarchybot/anarchybot/releases/latest/download/install.sh \| sh` | ainda não há |
 | **Windows**, computador ou servidor | `irm https://github.com/projectanarchybot/anarchybot/releases/latest/download/install.ps1 \| iex` (num servidor, PowerShell como administrador) | [`anarchy-bot-setup-x64.exe`](https://github.com/projectanarchybot/anarchybot/releases/latest/download/anarchy-bot-setup-x64.exe), só para computador |
 
-Num computador (com tela), ele instala na sua pasta, sem senha, com ícone no menu. Num servidor (sem tela), fica sempre ligado, com HTTPS no endereço da própria máquina (portas 80 e 443), e termina mostrando o link para entrar. Quem tem domínio aponta-o para o servidor (registro A) e junta `--domain time.exemplo.com` (pelo `curl`: `... \| sh -s -- --domain time.exemplo.com`).
+Num computador (com tela), ele instala na sua pasta, sem senha, com ícone no menu. Num servidor (sem tela), fica sempre ligado, com HTTPS no endereço da própria máquina (portas 80 e 443), e termina mostrando onde entrar na sua conta. Quem tem domínio aponta-o para o servidor (registro A) e junta `--domain time.exemplo.com` (pelo `curl`: `... \| sh -s -- --domain time.exemplo.com`).
 
 O Claude Code e o Codex são postos pelos instaladores oficiais deles. Depois, `anarchy-bot account` entra na sua conta por um link e um desenho para a câmera.
 
@@ -31,7 +31,7 @@ Depois de instalado, pelo terminal:
 | Comando | Faz |
 |---|---|
 | `anarchy-bot` | diz como está e lista os comandos |
-| `anarchy-bot setup` | conserta ou muda a instalação |
+| `anarchy-bot setup` | conserta ou muda a instalação e mostra onde entrar na conta |
 | `anarchy-bot link` | entrar em outro aparelho |
 | `anarchy-bot account` | entrar no Claude ou no Codex |
 | `anarchy-bot update` | atualiza, com backup antes; se a nova não ficar bem, volta sozinho |
@@ -42,7 +42,7 @@ Depois de instalado, pelo terminal:
 
 Feito para Debian 12 e 13 e Ubuntu 22.04, 24.04 e 26.04, x64 ou arm64, a partir de 1 GB de memória; em outro sistema com systemd e `apt` ele avisa que não foi testado e continua se você quiser. O servidor roda pelo systemd como o usuário `anarchy`; os bots, como `anarchy-bots`, que não lê as conversas, os backups nem o cofre, não vira outro usuário e não alcança a própria máquina, as redes dela nem o endereço em que a hospedagem responde sobre ela. O programa fica em `/opt/anarchy-bot`, os dados em `/var/lib/anarchy-bot`. O servidor precisa poder trocar de usuário para rodar os bots; por isso uma falha no próprio servidor seria séria, e o systemd o fecha no que é dele.
 
-Com o Docker já instalado, o `M` oferece usá-lo, e `--docker` pede direto. Uma instalação com Docker feita antes continua como está; nela, os comandos são os de `sh install-server.sh` (`update`, `status`, `link`, `uninstall`), com o arquivo da versão publicada. Usar o certificado do Let's Encrypt é aceitar os [termos dele](https://letsencrypt.org/repository/).
+Com o Docker já instalado, o `M` oferece usá-lo, e `--docker` pede direto. Uma instalação com Docker feita antes continua como está; nela, os comandos são os de `sh install.sh` (`update`, `status`, `link`, `uninstall`), com o arquivo da versão publicada. Usar o certificado do Let's Encrypt é aceitar os [termos dele](https://letsencrypt.org/repository/).
 
 ### Num servidor Windows
 
@@ -56,7 +56,7 @@ anarchy-bot --project ~/projetos/minha-loja
 
 Sem instalar, o programa sozinho também serve: abra o link que ele mostra. Só este computador consegue acessar. Para usar de outros aparelhos, veja [De onde usar](#de-onde-usar). Precisa do Claude Code ou do Codex, com login feito ou uma chave de API.
 
-O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso](docs/mapa-de-uso.md).
+O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso](docs/mapa-de-uso.md) e [Denúncias](docs/denuncias.md).
 
 | Opção | Para quê | Se não disser |
 |---|---|---|
@@ -70,7 +70,6 @@ O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
 | `--domain` | Nome na internet, ou o IP público, em que o próprio programa atende por HTTPS | sem HTTPS |
 | `--certificate`, `--certificate-key` | Certificado e chave seus para o endereço de `--domain` | o programa pede um ao Let's Encrypt |
-| `--tailscale` | Programa do Tailscale | o instalado no computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
 | `--browser` | Chrome, Chromium ou Edge que os bots usam | o primeiro que achar |
@@ -82,23 +81,17 @@ O backup também pode ser guardado fora daqui (em **Configurações › Backup**
 
 ## De onde usar
 
-Os três jeitos valem juntos: cada endereço entra e é conferido por si, e qualquer outro é recusado. Em **Configurações › Usar de qualquer lugar** a tela mostra os que valem. Para pôr outro aparelho para dentro, use **Entrar em outro aparelho**: um desenho para a câmera (e um código para digitar) que vale por cinco minutos, uma vez só.
+Em **Configurações › Usar de qualquer lugar**, entre na sua conta: daí em diante o servidor se abre em qualquer aparelho em que você entrar com ela, sem instalar mais nada. A senha é digitada só no site das contas, e cada aparelho que entra pode ser tirado na mesma tela.
+
+O serviço das contas fica em `anarchybot.click`, e o programa só fala com ele depois que alguém pede para entrar. Quem hospeda e não quer o serviço inicia o programa com `ANARCHY_NO_ACCOUNTS=1` no ambiente (no instalador, `ANARCHY_NO_ACCOUNTS=1 sh install.sh`; no `docker run`, `-e ANARCHY_NO_ACCOUNTS=1`).
 
 ### Neste computador
 
 - **Custa:** nada além das contas do Claude ou do Codex.
 - **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
-- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo). Vale também para a rede particular.
+- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo).
 
 No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. Quando a tela pedir o código da janela e não houver janela, `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
-
-### De qualquer lugar, pela rede particular
-
-Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular, na mesma conta, e os [certificados HTTPS](https://tailscale.com/kb/1153/enabling-https) ligados na sua rede, o botão **Ligar** da tela dá um endereço `https://nome.sua-rede.ts.net`. Ele pede o código da janela do programa; sem janela, o de `anarchy-bot code`.
-
-- **Custa:** o Tailscale é grátis para uso pessoal.
-- **Abre:** só para os aparelhos da sua rede particular. O anarchy usa apenas o `tailscale serve`, na porta 443 da rede particular; nunca o `funnel`, que abriria para a internet, e não instala nada.
-- No Linux, se o Tailscale disser que não há permissão, rode uma vez `sudo tailscale set --operator=$USER`.
 
 ### Num servidor seu
 

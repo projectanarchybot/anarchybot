@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { openNewConversation } from '../organize'
-import { makeBot, toStep } from '../preparing'
+import { makeBot, pastAccount } from '../preparing'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
@@ -41,8 +41,6 @@ export class RealServer {
   #web: string | undefined
   /** The program that hears and speaks, when the test is of it. */
   #voice: string | undefined
-  /** The program of the private network, when the test is of it. */
-  #tailscale: string | undefined
   /** Where people reach the server, when the test is of what a link opens. */
   #address: string | undefined
   /** Keeps the home folder of who runs the test, where the computer looks for what starts with it. */
@@ -52,7 +50,7 @@ export class RealServer {
     this.home = home
   }
 
-  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false, address = '' } = {}): Promise<RealServer> {
+  static async start(web?: string, { voice = false, tools = true, ownHome = false, address = '' } = {}): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
     server.#web = web
     server.#ownHome = ownHome
@@ -64,11 +62,6 @@ export class RealServer {
       await install(server.home, tool)
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
-    }
-    if (tailscale) {
-      server.#tailscale = join(server.home, 'tailscale')
-      await install(server.home, 'tailscale', 'fake-tailscale')
-      await writeFile(join(server.home, 'tailscale.json'), JSON.stringify({ name: 'casa.exemplo.ts.net' }))
     }
     // Where the sign-in of Codex cannot be shared, the server has one of its own.
     if (tools && process.platform === 'win32') {
@@ -84,7 +77,7 @@ export class RealServer {
     const at = (name: string) => join(this.home, name)
     // With an address of the web, the printed link does not say where this machine answers.
     if (this.#address && this.#port === '0') this.#port = await freePort()
-    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }), ...(this.#address && { address: this.#address }) }
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#address && { address: this.#address }) }
     const args = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])
     // What starts with Windows runs only a short line: the rest is written where the server reads
     // it every time, as a person with much of it would.
@@ -95,7 +88,8 @@ export class RealServer {
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       args,
-      { env: { ...process.env, ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
+      // A test never talks to the real service of accounts.
+      { env: { ...process.env, ANARCHY_NO_ACCOUNTS: '1', ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     this.code = ''
@@ -200,7 +194,7 @@ export async function turnVoiceOn(page: Page, button: string): Promise<void> {
 /** The preparing of a new server, up to its first bot, `Lia`, which is the main one. */
 export async function meetAssistant(page: Page, server: RealServer): Promise<void> {
   await page.goto(server.link)
-  await toStep(page, 7)
+  await pastAccount(page)
   await makeBot(page, 'Lia')
   await expect(composer(page)).toBeVisible()
 }

@@ -84,7 +84,12 @@ val WATCHED =
 private fun whenOf(at: When): JsonObject =
     buildJsonObject {
         put("kind", at.kind)
-        if (at.kind == "every") put("minutes", at.minutes)
+        if (at.kind == "every") {
+            put("minutes", at.minutes)
+            at.from?.let { put("from", it) }
+            at.to?.let { put("to", it) }
+            if (at.days.isNotEmpty()) put("days", JsonArray(at.days.map(::JsonPrimitive)))
+        }
         if (at.kind != "clock") return@buildJsonObject
         put("days", JsonArray(at.days.map(::JsonPrimitive)))
         put("at", at.at)
@@ -107,6 +112,10 @@ fun planOf(routine: Routine): JsonObject =
         routine.until?.let { put("until", it) }
         if (routine.onlyNews) put("onlyNews", true)
         if (routine.ring) put("ring", true)
+        if (routine.also.isNotEmpty()) put("also", JsonArray(routine.also.map(::JsonPrimitive)))
+        routine.missed?.let { put("missed", it) }
+        if (routine.remember) put("remember", true)
+        routine.perDay?.let { put("perDay", it) }
         routine.check?.let {
             putJsonObject("check") {
                 put("when", it.`when`)

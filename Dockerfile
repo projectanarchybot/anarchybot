@@ -55,7 +55,7 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/run \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
-# What `install-server.sh` gives instead of the stage above: a folder with the program already
+# What the installer of a server gives instead of the stage above: a folder with the program already
 # packed, so that a small server compiles nothing.
 COPY --from=program /anarchy-bot /anarchy-voice /usr/local/bin/
 COPY LICENSE.md /usr/share/doc/anarchy-bot/

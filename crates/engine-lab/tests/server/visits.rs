@@ -124,6 +124,10 @@ async fn a_visit_reads_nothing_and_asks_only_what_was_decided() -> Result<()> {
     // What the bot asks to run is something of the house too.
     let asks = |it: &Value| it["requests"][0]["approval"]["command"] == "make for Marina";
     owner.workspace_where(asks).await?;
+    // What the server is called is of the house, and a visit is not told.
+    owner
+        .done(json!({"type": "setServerName", "name": "Casa"}))
+        .await?;
 
     let cookie = entered(&running.host, &link_to(&running)?).await?;
     let mut helper = running.connect_as(&cookie).await?;
@@ -133,7 +137,9 @@ async fn a_visit_reads_nothing_and_asks_only_what_was_decided() -> Result<()> {
         .await?;
     let welcome = helper.next().await?;
     assert_eq!(welcome["me"], json!({"id": "visitor", "role": "viewer"}));
+    assert!(welcome["name"].is_null(), "{welcome}");
     helper.workspace_where(helped).await?;
+    assert!(helper.workspace["serverName"].is_null());
     owner.workspace_where(helped).await?;
     for empty in ["conversations", "agents", "requests", "live"] {
         assert_eq!(helper.workspace[empty], json!([]), "{empty}");

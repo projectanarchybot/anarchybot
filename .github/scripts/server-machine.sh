@@ -24,7 +24,8 @@ refused() {
     grep -q -- "$says" "$work/said"
 }
 
-# `machine <memory> <packages>`
+# `machine <memory> <packages>`. A test never talks to the real service of accounts, nor to who
+# makes anarchy.
 machine() {
     printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv iproute2 openssl %s\nCMD ["/sbin/init"]\n' "$system" "$2" |
         docker build --quiet --tag machine -
@@ -33,6 +34,7 @@ machine() {
     docker run --detach --name machine --hostname server --privileged --cgroupns private \
         --tmpfs /run --tmpfs /run/lock --volume machine-docker:/var/lib/docker \
         --volume machine-containerd:/var/lib/containerd --memory "$1" --memory-swap "$1" \
+        --env ANARCHY_NO_ACCOUNTS=1 --env ANARCHY_NO_REPORTS=1 --env ANARCHY_NO_MAP=1 \
         --network outside --ip "$address" --add-host "$name:$address" machine >/dev/null
     booted
     # This runner is the computer of the person, which knows the name.

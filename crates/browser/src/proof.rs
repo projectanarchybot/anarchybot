@@ -22,7 +22,7 @@ pub(crate) struct Look {
     /// Whether it finished loading.
     done: bool,
     /// Whether something of a proof is on it.
-    asked: bool,
+    pub(crate) asked: bool,
     /// The places where a widget leaves what was proven, and those of them that hold it.
     answers: u32,
     answered: u32,

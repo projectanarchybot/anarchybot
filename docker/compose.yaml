@@ -16,6 +16,10 @@ services:
     environment:
       # Set before the first start, the server never says that it exists.
       ANARCHY_NO_MAP: ${ANARCHY_NO_MAP:-}
+      # Keeps the server out of the service of accounts.
+      ANARCHY_NO_ACCOUNTS: ${ANARCHY_NO_ACCOUNTS:-}
+      # `ANARCHY_NO_REPORTS=1` keeps the reports of answers in this server.
+      ANARCHY_NO_REPORTS: ${ANARCHY_NO_REPORTS:-}
     volumes: ["data:/data", "projects:/projects", "home:/home/node"]
     networks: [team]
     # What it takes to become the two users of the image, and nothing else.

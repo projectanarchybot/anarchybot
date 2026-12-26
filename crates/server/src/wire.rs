@@ -1,6 +1,6 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 use anarchy_core::{
     Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
@@ -48,7 +48,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::inside::{Inside, InsideCommand};
 use crate::{
-    Plan, anywhere,
+    Plan,
+    anywhere::{self, Sensitive},
     care::Care,
     checkup::Check,
     contract::{self, Numbers},
@@ -731,18 +732,6 @@ pub(crate) enum Command {
     NewCode,
     /// Where the server is reached from.
     Places,
-    /// Turns the address in the network of the house on or off.
-    SetNetwork {
-        on: bool,
-        /// The code in the window of the program.
-        code: Option<String>,
-    },
-    /// Turns the address of the private network on or off.
-    SetPrivate {
-        on: bool,
-        /// The code in the window of the program.
-        code: Option<String>,
-    },
     /// A code and a link that bring another device in, once.
     Pair,
     /// Asks for the code that links the extension of the browser of whoever asks.
@@ -1109,6 +1098,11 @@ pub(crate) enum Command {
     },
     RemoveFlow {
         id: FlowId,
+    },
+    /// Has a flow wait, so that nothing begins it by itself, or go on. The answer is the flows.
+    PauseFlow {
+        id: FlowId,
+        paused: bool,
     },
     /// Runs a flow with what is asked, in a conversation made for it.
     RunFlow {
@@ -1588,13 +1582,19 @@ pub(crate) enum Command {
     RemovePerson {
         id: PersonId,
     },
-    /// Reports an answer of a bot to who takes care of this server.
+    /// Reports an answer of a bot to who takes care of this server and, when there is where, to
+    /// who makes anarchy.
     ReportAnswer {
         conversation_id: ConversationId,
         message_id: MessageId,
         reason: ReportReason,
         note: String,
+        /// The answer of the bot goes to who makes anarchy too.
+        #[serde(default)]
+        answer: bool,
     },
+    /// Whether a report also reaches who makes anarchy.
+    ReportsOnward,
     /// The answers that were reported.
     AnswerReports,
     CloseAnswerReport {
@@ -1609,6 +1609,9 @@ pub(crate) enum Command {
     /// Reaching this computer with an account of the service.
     #[serde(untagged)]
     Account(AccountCommand),
+    /// Signing the accounts of Claude Code and Codex in and out.
+    #[serde(untagged)]
+    Entry(EntryCommand),
     /// The general settings, apart so that they are one everywhere else.
     #[serde(untagged)]
     General(GeneralCommand),
@@ -1628,6 +1631,26 @@ pub(crate) enum Command {
     Files(FilesCommand),
     #[serde(untagged)]
     Call(CallCommand),
+}
+
+/// What a tab asks of the signing in of an account.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type")]
+pub(crate) enum EntryCommand {
+    /// Signs an account in from the app, or gives how the sign-in that runs stands.
+    #[serde(rename = "accountEnter")]
+    Start { id: AccountId },
+    #[serde(rename = "accountEntry")]
+    Look { id: AccountId },
+    /// The code the page of the maker showed.
+    #[serde(rename = "accountCode")]
+    Code { id: AccountId, code: Secret },
+    /// Ends the sign-in of an account, or puts away one that ended.
+    #[serde(rename = "accountStop")]
+    Stop { id: AccountId },
+    /// Signs an account out by its tool's own command.
+    #[serde(rename = "accountLeave")]
+    Leave { id: AccountId },
 }
 
 /// What a tab asks of a call with a bot. The sound goes in binary frames.
@@ -1737,14 +1760,28 @@ pub(crate) enum NotingCommand {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum AccountCommand {
-    /// Makes the code that puts this computer in an account, to be compared on the site.
+    /// Has this page go to the site to put this computer in an account.
     JoinAccount {
         /// The code in the window of the program.
         code: Option<String>,
     },
+    /// What the site gave the page that asked to join.
+    JoinedAccount {
+        grant: String,
+    },
     CancelJoin,
     LeaveAccount {
-        /// The code in the window of the program.
+        /// The code in the window of the program, or a confirmation of the site.
+        code: Option<String>,
+    },
+    /// Has this page go to the site for the person to say they are there.
+    ConfirmPerson {
+        action: Sensitive,
+    },
+    /// Whether who the person confirms by e-mail gets in without being asked about.
+    SetAccountSure {
+        on: bool,
+        /// The code in the window of the program, or a confirmation of the site.
         code: Option<String>,
     },
     /// What the person says of who waits at the door of the account.
@@ -1828,6 +1865,10 @@ pub(crate) enum CareCommand {
 pub(crate) enum GeneralCommand {
     #[serde(rename = "general")]
     Read,
+    /// Names the server. With nothing written, it goes back to the name of its computer.
+    SetServerName {
+        name: String,
+    },
     SetPace {
         pace: Pace,
     },
@@ -1927,8 +1968,8 @@ pub(crate) enum Notice<'a> {
         version: &'static str,
         #[serde(flatten)]
         numbers: Numbers,
-        /// What the person calls this computer, when they gave it a name, for an app too new to
-        /// speak with it to say which one is to be updated.
+        /// What the server is called, for an app too new to speak with it to say which one is to
+        /// be updated.
         #[serde(skip_serializing_if = "Option::is_none")]
         name: Option<&'a str>,
         /// Who the tab is, when it is not the owner.
@@ -2041,6 +2082,8 @@ pub(crate) struct Findings {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
+    /// Nothing when no sign-in of the account is kept, as after the server started again.
+    Entry(Option<EntryInfo>),
     Older(Older),
     /// The id of the notes that began.
     NotingId(MeetingId),
@@ -2071,6 +2114,7 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Leaving(Leaving),
     AnswerReports(Vec<AnswerReport>),
+    ReportsOnward(bool),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
     ReadyTeams(&'static [ReadyTeam]),
@@ -2535,6 +2579,9 @@ pub(crate) struct EngineInfo {
     pub(crate) installed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) version: Option<String>,
+    /// Its program is there and does not open.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) broken: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) account: Option<Account>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2567,6 +2614,9 @@ pub(crate) struct AccountInfo {
     /// What the person types to sign it in. Absent where only API keys are taken.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) command: Option<String>,
+    /// It may also sign in in a window on this computer, which is where the tab is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) window: bool,
     /// When a limit it reached comes back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) resets_at: Option<i64>,
@@ -2699,6 +2749,9 @@ pub(crate) struct BrowserSession {
     /// The extension of a browser.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) extension: bool,
+    /// Came in through the account.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) anywhere: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -2756,6 +2809,12 @@ pub(crate) struct Workspace<'a> {
     /// The step the preparing of the server is at, while it is not over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preparing: Option<u8>,
+    /// What the server is called: chosen, or the name of its computer.
+    #[serde(rename = "serverName", skip_serializing_if = "Option::is_none")]
+    pub(crate) server_name: Option<&'a str>,
+    /// The name is one a person chose.
+    #[serde(rename = "serverNamed", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) server_named: bool,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,
@@ -3785,6 +3844,7 @@ pub(crate) struct Tools {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) installing: Option<InstallationInfo>,
     pub(crate) own_allowed: bool,
+    pub(crate) programs: Vec<ProgramNewer>,
 }
 
 #[derive(Debug, Serialize)]
@@ -3843,6 +3903,32 @@ pub(crate) struct InstallationInfo {
     pub(crate) step: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) failed: Option<&'static str>,
+}
+
+/// How signing an account in goes. Nothing of it is written down.
+#[derive(Serialize)]
+pub(crate) struct EntryInfo {
+    pub(crate) id: AccountId,
+    pub(crate) engine: Engine,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) address: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
+    pub(crate) step: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failure: Option<&'static str>,
+}
+
+impl fmt::Debug for EntryInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("EntryInfo")
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ProgramNewer {
+    pub(crate) engine: Engine,
+    pub(crate) newer: String,
 }
 
 #[derive(Debug, Serialize)]

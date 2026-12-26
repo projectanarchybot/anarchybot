@@ -6,7 +6,7 @@ use crate::{
     Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
     Tools, TurnId,
     access::{owner_of_new, used},
-    approvals, board, items, preferences,
+    approvals, board, items, preferences, routines,
 };
 
 /// Every agent, or only one.
@@ -142,6 +142,7 @@ impl Store {
             let mut query = connection.prepare(sql)?;
             let waiting = query.query_map([&id], |row| row.get(0))?;
             let left_line = waiting.collect::<Result<_, _>>()?;
+            routines::leave_shared(connection, &id)?;
             for sql in [
                 "DELETE FROM participants WHERE agent_id = ?1",
                 "DELETE FROM group_agents WHERE agent_id = ?1",

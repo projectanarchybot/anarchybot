@@ -1419,6 +1419,8 @@ pub struct StartedTurn {
     pub wake: Option<String>,
     /// A routine that says nothing when there is no news.
     pub only_news: bool,
+    /// What its routine told the last time, when it remembers it.
+    pub told_before: Option<String>,
     /// The turns answered in the same request as this one, each in its own conversation.
     pub joined: Vec<StartedTurn>,
 }

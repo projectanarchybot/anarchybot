@@ -172,7 +172,7 @@ class Choices(
 
 class Graph(
     private val context: Context,
-) : Joined(context, DEVICE) {
+) : Joined(context, DEVICE, "Android phone") {
     val choices = Choices(context)
     val shelf = Shelf(context)
     val updating = Updating(context, scope)
@@ -318,6 +318,8 @@ class Graph(
         super.enter(server)
         follow()
     }
+
+    override fun moved(server: Server) = Watch.moved(context, server)
 
     fun leave() {
         if (session == null) return

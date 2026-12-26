@@ -5,6 +5,10 @@
 # root of the project.
 param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Zip)
 $ErrorActionPreference = 'Stop'
+# A test never talks to the real service of accounts, nor to who makes anarchy.
+$env:ANARCHY_NO_ACCOUNTS = '1'
+$env:ANARCHY_NO_REPORTS = '1'
+$env:ANARCHY_NO_MAP = '1'
 
 $name = 'team.localhost'
 $work = Join-Path ([IO.Path]::GetTempPath()) "try-$([guid]::NewGuid())"
@@ -56,6 +60,9 @@ Copy-Item "$work\install.ps1" "$mine\install.ps1" -Force
 Check ((Get-Content "$mine\install.env") -contains 'KIND=computer') 'it knows how it was installed'
 $said = "$(& "$mine\anarchy-bot.exe")"
 Check ($said -match '127\.0\.0\.1') 'anarchy-bot says how it stands'
+$said = "$(& "$mine\anarchy-bot.exe" setup --yes --no-tools 6>&1)"
+Write-Host $said
+Check ($said -match 'enter\?once=') 'setup puts right what is not and ends saying how to get in'
 & "$mine\anarchy-bot.exe" update --from $fromSetup | Out-Host
 Check ($LASTEXITCODE -eq 0) 'updated by its own command'
 & "$mine\anarchy-bot.exe" health
@@ -102,6 +109,8 @@ $process = Get-CimInstance Win32_Process -Filter "ProcessId=$($service.ProcessId
 Check ($process.SessionId -eq 0) 'and runs with nobody signed in'
 $owner = Invoke-CimMethod $process -MethodName GetOwner
 Check ($owner.User -eq 'anarchy-bot') "as that account, not $($owner.Domain)\$($owner.User)"
+$told = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\anarchy-bot' Environment).Environment
+Check ($told -contains 'ANARCHY_NO_ACCOUNTS=1') 'what was asked to stay off is kept for the server'
 $privileges = "$(sc.exe qprivs anarchy-bot)"
 Check ($privileges -notmatch 'SeImpersonatePrivilege') 'which has none of the powers of a service'
 $who = (Get-Acl "$state\data").Access.IdentityReference.Value

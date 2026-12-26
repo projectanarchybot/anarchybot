@@ -1,19 +1,26 @@
 //! `anarchy-bot status`, and with nothing where it is installed: whether it runs, where it is
 //! opened and what can be asked of it. `welcome` says how to get in, and `logs` what happened.
 
-use std::{ffi::OsString, fs, path::PathBuf, time::Duration};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
-use anarchy_server::{check, link, running_since};
+use anarchy_server::{Setup, check, link, running_since, set_up};
 use anyhow::{Context, Result};
 
 use super::{
-    installed::{Note, place},
+    installed::{self, Note, place},
     words::{self, Words},
 };
 use crate::desktop;
 
 /// The last lines of the log that `logs` shows.
 const LINES: usize = 200;
+/// For the server to reach the service of accounts and answer.
+const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 
 pub(super) fn show(note: Option<&Note>) -> Result<()> {
     let note = Some(note.context(words::here().not_installed)?);
@@ -57,18 +64,42 @@ fn long(words: &Words, time: Duration) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 
+/// Asks the server running on `data` how it joins an account, and says where to sign in. `false`,
+/// with nothing said, for a server started without accounts.
+pub(crate) async fn sign_in_page(data: &Path) -> Result<bool> {
+    let words = words::here();
+    match set_up(data, &crate::account_service(), ANSWER_WITHIN).await? {
+        Some(Setup::Join { url, code }) => println!(
+            "{}\n  {url}\n{} {code}.",
+            words.sign_in_at, words.shows_code
+        ),
+        Some(Setup::Joined { label, site }) => {
+            println!("{} {label}: {site}", words.in_an_account);
+        }
+        None => return Ok(false),
+    }
+    Ok(true)
+}
+
 /// `welcome [--data <folder>] [--address <address>]`: the one place that says how the person gets
-/// in, for the installers to end with. With the accounts, it is the page where one signs in.
-pub(super) fn welcome(note: Option<&Note>, rest: &[OsString]) -> Result<()> {
+/// in, for the installers to end with. That is the page where one signs in to the account, or,
+/// without accounts or while their service is not reached, a link of the server itself.
+pub(crate) async fn welcome(rest: &[OsString]) -> Result<()> {
     let [data, address] = crate::options(["--data", "--address"], rest.iter().cloned())?;
     let (data, address) = match (data, address.and_then(|address| address.into_string().ok())) {
         (Some(data), Some(address)) => (PathBuf::from(data), address),
         _ => {
-            let place = place(note)?;
+            let place = place(installed::note().as_ref())?;
             (place.data, place.address)
         }
     };
     let words = words::here();
+    match sign_in_page(&data).await {
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+        // Said, and not a failure: the server is installed and the link gets in.
+        Err(error) => eprintln!("{} ({error:#})", words.not_joined),
+    }
     println!("{}\n  {}", words.open_to_get_in, link(&data, &address)?);
     if address.starts_with("https:") {
         println!("{}", words.another_device);

@@ -7,16 +7,19 @@ mod list;
 mod trial;
 
 use std::{
+    collections::BTreeMap,
     env,
     ffi::OsString,
     path::{Path, PathBuf},
     sync::{self, Arc, MutexGuard, PoisonError, atomic::AtomicBool, atomic::Ordering},
+    time::Instant,
 };
 
 use anarchy_platform::{env::moved_home, program};
 use anarchy_store::{AcpRelease, AcpTool, Engine, ProviderId, Via};
 
 pub use install::{InstallFailure, InstallStep, Installation};
+pub(crate) use install::{failure_of, make_room, written};
 pub use trial::ToolTrial;
 pub(crate) use trial::words;
 
@@ -42,6 +45,9 @@ pub(crate) struct AcpTools {
     tried: sync::Mutex<Option<(Vec<String>, ToolTrial)>>,
     /// Whether they are being asked how they stand.
     looking: AtomicBool,
+    /// When a newer version of a program of a tool with accounts was last looked for, and the one
+    /// found.
+    news: sync::Mutex<BTreeMap<Engine, (Instant, Option<String>)>>,
 }
 
 impl AcpTools {
@@ -52,7 +58,13 @@ impl AcpTools {
             installing: sync::Mutex::default(),
             tried: sync::Mutex::default(),
             looking: AtomicBool::new(false),
+            news: sync::Mutex::default(),
         }
+    }
+
+    pub(crate) fn news(&self) -> MutexGuard<'_, BTreeMap<Engine, (Instant, Option<String>)>> {
+        // Nothing done under this lock can panic.
+        self.news.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn installing(&self) -> MutexGuard<'_, Option<install::Installing>> {
@@ -104,6 +116,8 @@ pub struct ToolsStatus {
     /// Whether the person may add one of their own, which is not so where only keys are taken:
     /// there the computer is not theirs.
     pub own_allowed: bool,
+    /// The newer versions of the programs of the tools with accounts.
+    pub newer_programs: Vec<(Engine, String)>,
 }
 
 /// How a tool of the person is started, from its program and words.
@@ -291,6 +305,9 @@ impl Core {
         if look && !tools.is_empty() {
             inner.spawn(Arc::clone(inner).look_at_tools());
         }
+        if look && !inner.accounts.keys_only() {
+            inner.spawn(Arc::clone(inner).look_for_program_news());
+        }
         let node = program::find(Path::new("node")).is_some();
         let offers = list::LIST
             .iter()
@@ -311,6 +328,7 @@ impl Core {
             offers,
             installing: inner.installation(),
             own_allowed: !inner.accounts.keys_only(),
+            newer_programs: inner.program_news(),
         })
     }
 

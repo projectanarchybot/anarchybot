@@ -291,7 +291,12 @@ fn bytes_in(folder: &Path) -> io::Result<u64> {
     Ok(bytes)
 }
 
-fn remove_folder(folder: &Path) -> io::Result<()> {
+/// Takes away a folder and all in it, when it is there.
+///
+/// # Errors
+///
+/// Fails when it is there and cannot be taken away.
+pub fn remove_folder(folder: &Path) -> io::Result<()> {
     match fs::remove_dir_all(folder) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),

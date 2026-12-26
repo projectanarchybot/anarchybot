@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -16,6 +17,7 @@
   let { provider, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const id = untrack(() => provider?.id) ?? newId()
 
@@ -71,7 +73,7 @@
   <div class="flex items-center gap-3">
     <Button class="h-9 px-3.5 max-mid:h-11" aria-busy={asking.busy} onclick={() => void test()}>{t.services.test}</Button>
     <p class={['min-w-0 flex-1 text-13', report?.problem ? 'text-red-ink' : 'text-muted']} role="status">
-      {report ? (report.problem ? t.services.problems[report.problem] : t.services.works(report.models.length)) : ''}
+      {report ? (report.problem === 'address' ? t.services.badAddress(computer.in) : report.problem ? t.services.problems[report.problem] : t.services.works(report.models.length)) : ''}
     </p>
   </div>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}

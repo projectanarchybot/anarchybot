@@ -12,6 +12,8 @@ own=$HOME/.local/lib/anarchy-bot
 data=$HOME/.local/share/anarchy-bot
 program=$HOME/.local/bin/anarchy-bot
 
+# A test never talks to the real service of accounts, nor to who makes anarchy.
+export ANARCHY_NO_ACCOUNTS=1 ANARCHY_NO_REPORTS=1 ANARCHY_NO_MAP=1
 check() { echo "ok: $1"; }
 on_failure() {
     cat "$data/server.log" || true
@@ -47,6 +49,11 @@ test -f "$HOME/.local/share/applications/anarchy-bot.desktop"
 test -f "$HOME/.local/share/icons/hicolor/scalable/apps/anarchy-bot.svg"
 systemctl --user is-enabled --quiet anarchy-bot.service
 check 'installed with no password, in the menu, starting with the computer'
+
+"$program" setup --yes --no-tools | tee "$work/said"
+grep -q 'enter?once=' "$work/said"
+"$program" health
+check 'setup puts right what is not and ends saying how to get in'
 
 "$program" update --from "$work/second/$packed" | tee "$work/said"
 grep -q '^Updated.' "$work/said"

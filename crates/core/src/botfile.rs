@@ -8,7 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anarchy_store::{
-    AskBefore, Color, Condition, Gather, Missing, Place, Shape, SkillFileId, SkillIcon, When,
+    AskBefore, Color, Condition, Gather, Missed, Missing, Place, Shape, SkillFileId, SkillIcon,
+    When,
 };
 use anarchy_tools::text::{clean, is_hidden};
 use serde::{Deserialize, Serialize};
@@ -109,6 +110,12 @@ pub(crate) struct FileRoutine {
     pub(crate) until: Option<String>,
     #[serde(default)]
     pub(crate) only_news: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) missed: Option<Missed>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) remember: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) per_day: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

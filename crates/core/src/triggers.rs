@@ -4,7 +4,8 @@
 use anarchy_store::{
     AFTER, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, EVENT_CHANGED, EVENT_SOON,
     FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, MAIL_ARRIVED, MAIL_FROM, MAIL_SUBJECT,
-    MEETING_ENDED, OVER, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER, SPENT_OVER, TELEGRAM, UNDER,
+    MEETING_ENDED, OVER, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER, QUIET, SPENT_OVER, TELEGRAM,
+    UNDER,
 };
 use serde_json::{Map, Value};
 
@@ -79,6 +80,11 @@ pub(crate) const TRIGGERS: &[Trigger] = &[
     },
     Trigger {
         name: BOT_WAITS,
+        fields: &["bot", AFTER],
+        example: AN_ANSWER,
+    },
+    Trigger {
+        name: QUIET,
         fields: &["bot", AFTER],
         example: AN_ANSWER,
     },

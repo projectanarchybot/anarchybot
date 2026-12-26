@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { narrow } from '../lib/app.svelte'
+  import { computerSaid } from '../lib/computer'
+  import { narrow, useApp } from '../lib/app.svelte'
   import type { ProviderInfo } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import BrandMark from '../ui/BrandMark.svelte'
@@ -12,6 +13,9 @@
 
   type Props = { providers: ProviderInfo[]; wanted: boolean }
   let { providers, wanted }: Props = $props()
+
+  const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
 
   /** `new` adds one; a service changes it. */
   let editing = $state.raw<ProviderInfo | 'new'>()
@@ -38,7 +42,7 @@
       </ItemRow>
     {/each}
   </ul>
-  <p class="text-13 text-muted">{t.services.note}</p>
+  <p class="text-13 text-muted">{t.services.note(computer.of)}</p>
 </SettingsCard>
 
 {#if editing}

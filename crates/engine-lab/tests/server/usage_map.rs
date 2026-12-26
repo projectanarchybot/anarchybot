@@ -32,17 +32,17 @@ enum Heard {
 }
 
 /// Where the signals go to, on this machine.
-struct Receiver {
-    address: String,
+pub(super) struct Receiver {
+    pub(super) address: String,
     heard: mpsc::UnboundedReceiver<Heard>,
     /// The status it answers with.
     answer: Arc<AtomicU16>,
 }
 
 impl Receiver {
-    async fn listening() -> Result<Self> {
+    pub(super) async fn listening() -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-        let address = format!("http://{}/map", listener.local_addr()?);
+        let address = format!("http://{}", listener.local_addr()?);
         let (told, heard) = mpsc::unbounded_channel();
         let answer = Arc::new(AtomicU16::new(200));
         let status = Arc::clone(&answer);
@@ -74,11 +74,11 @@ impl Receiver {
         })
     }
 
-    fn answers(&self, status: u16) {
+    pub(super) fn answers(&self, status: u16) {
         self.answer.store(status, Ordering::Relaxed);
     }
 
-    async fn asked(&mut self) -> Result<String> {
+    pub(super) async fn asked(&mut self) -> Result<String> {
         match timeout(PATIENCE, self.heard.recv())
             .await?
             .context("gone")?
@@ -94,7 +94,7 @@ impl Receiver {
         Ok(())
     }
 
-    async fn quiet(&mut self) -> Result<()> {
+    pub(super) async fn quiet(&mut self) -> Result<()> {
         ensure!(
             timeout(QUIET, self.heard.recv()).await.is_err(),
             "something was sent"
@@ -103,7 +103,7 @@ impl Receiver {
     }
 
     /// Forgets what came while the answer was being changed.
-    fn forget(&mut self) {
+    pub(super) fn forget(&mut self) {
         while self.heard.try_recv().is_ok() {}
     }
 }
@@ -136,8 +136,8 @@ fn told_to(receiver: &Receiver, off: bool) -> impl Fn(&Folders) -> Config {
         let mut config = folders.config(PING_EVERY);
         // The same look finds newer versions, which must not leave this machine either.
         config.updates.releases = Some("http://127.0.0.1:1/latest".to_owned());
+        config.maker = Some(address.clone());
         config.usage_map = UsageMapSetting {
-            address: Some(address.clone()),
             off,
             look_every: Some(LOOK_EVERY),
         };
@@ -155,10 +155,15 @@ async fn on_the_map(receiver: &Receiver) -> Result<(Running, Tab)> {
 }
 
 impl Folders {
-    fn settings(&self, sql: &str, value: i64) -> Result<()> {
+    pub(super) fn settings(&self, sql: &str, value: i64) -> Result<()> {
         let database = Connection::open(self.root.path().join("data/anarchy.db"))?;
         database.execute(sql, [value])?;
         Ok(())
+    }
+
+    /// A day since this server first started, which is what it waits before saying anything.
+    fn a_day_passed(&self) -> Result<()> {
+        self.settings("UPDATE settings SET map_since = ?1", now() - DAY)
     }
 }
 
@@ -168,7 +173,7 @@ async fn shown(tab: &mut Tab, command: Value) -> Result<Value> {
     Ok(frames.last().context("no reply")?["general"]["map"].clone())
 }
 
-fn body_of(asked: &str) -> Result<Value> {
+pub(super) fn body_of(asked: &str) -> Result<Value> {
     let (_, body) = asked.split_once("\r\n\r\n").context("no body")?;
     Ok(serde_json::from_str(body)?)
 }
@@ -178,14 +183,15 @@ fn firsts(day: bool, week: bool, month: bool, ever: bool) -> Value {
 }
 
 #[tokio::test]
-async fn once_the_line_was_seen_exactly_this_is_sent_once_a_day() -> Result<()> {
+async fn after_the_first_day_exactly_this_is_sent_once_a_day() -> Result<()> {
     let mut receiver = Receiver::listening().await?;
     let (running, mut tab) = on_the_map(&receiver).await?;
     receiver.quiet().await?;
-    // The step that shows the line is not the end of it.
-    tab.done(json!({"type": "prepare", "step": 4})).await?;
+    // Ending the first time does not cut the day short.
+    tab.done(json!({"type": "prepare", "step": 2})).await?;
+    tab.done(json!({"type": "botLater"})).await?;
     receiver.quiet().await?;
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
 
     let asked = receiver.asked().await?;
 
@@ -194,7 +200,7 @@ async fn once_the_line_was_seen_exactly_this_is_sent_once_a_day() -> Result<()> 
     let request = lines.remove(0);
     lines.sort_unstable();
     let host = receiver.address.trim_start_matches("http://");
-    let host = format!("host: {}", host.trim_end_matches("/map"));
+    let host = format!("host: {host}");
     let length = format!("content-length: {}", body.len());
     assert_eq!(request, "POST /map HTTP/1.1");
     assert_eq!(
@@ -233,7 +239,7 @@ async fn once_the_line_was_seen_exactly_this_is_sent_once_a_day() -> Result<()> 
 }
 
 #[tokio::test]
-async fn a_server_prepared_without_the_screen_waits_a_day() -> Result<()> {
+async fn a_new_server_waits_a_whole_day() -> Result<()> {
     let mut receiver = Receiver::listening().await?;
     let (running, _tab) = on_the_map(&receiver).await?;
     let started = "UPDATE settings SET map_since = ?1";
@@ -253,7 +259,7 @@ async fn what_was_not_taken_is_sent_again_and_noted_only_then() -> Result<()> {
     let mut receiver = Receiver::listening().await?;
     receiver.answers(500);
     let (running, mut tab) = on_the_map(&receiver).await?;
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
 
     receiver.asked().await?;
     receiver.asked().await?;
@@ -275,7 +281,7 @@ async fn turning_it_off_holds_at_once_from_the_screen_and_from_a_terminal() -> R
     let mut receiver = Receiver::listening().await?;
     receiver.answers(HELD);
     let (running, mut tab) = on_the_map(&receiver).await?;
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
     let data = running.folders.root.path().join("data");
 
     receiver.asked().await?;
@@ -301,9 +307,8 @@ async fn who_asks_at_the_start_to_stay_off_never_sends() -> Result<()> {
     let folders = Folders::new()?;
     let config = told_to(&receiver, true)(&folders);
     let running = Running::configured(folders, config).await?;
-    let mut tab = running.tab().await?;
     assert_eq!(running.server.usage_map_notice(), None);
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
     receiver.quiet().await?;
     running.server.shutdown().await;
 
@@ -323,7 +328,7 @@ async fn a_terminal_is_told_once_and_turns_it_off_with_the_server_stopped() -> R
     let (running, mut tab) = on_the_map(&receiver).await?;
     let told = running.server.usage_map_notice().context("not told")?;
     assert!(told[1].starts_with("To turn it off: anarchy-bot") || told[1].starts_with("Para"));
-    tab.done(json!({"type": "prepare", "step": 3})).await?;
+    tab.done(json!({"type": "prepare", "step": 2})).await?;
     running.server.shutdown().await;
 
     usage_map_choice(&running.folders.root.path().join("data"), Some(false))?;
@@ -331,11 +336,7 @@ async fn a_terminal_is_told_once_and_turns_it_off_with_the_server_stopped() -> R
     let config = told_to(&receiver, false)(&running.folders);
     let again = Running::configured(running.folders, config).await?;
     assert_eq!(again.server.usage_map_notice(), None);
-    again
-        .tab()
-        .await?
-        .done(json!({"type": "prepare", "step": 5}))
-        .await?;
+    again.folders.a_day_passed()?;
     receiver.quiet().await?;
     again.server.shutdown().await;
     Ok(())

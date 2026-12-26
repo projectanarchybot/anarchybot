@@ -28,7 +28,7 @@ use rustls::{
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
-use super::{CertificateSource, Https, authority, numbers, record};
+use super::{CertificateSource, Dns, Https, authority, numbers, record};
 
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 pub(crate) const FOLDER: &str = "tls";
@@ -102,6 +102,8 @@ pub(crate) struct Certificates {
     account: RwLock<Option<String>>,
     /// Where every key asked for is written down, when someone watches.
     record: Option<PathBuf>,
+    /// When the name is checked by the DNS.
+    pub(super) dns: Option<Dns>,
 }
 
 /// What is read or written under these locks is whole at every moment.
@@ -171,6 +173,9 @@ impl Certificates {
 
     pub(super) fn proven(&self) {
         write(&self.proving, None);
+        if let Some(dns) = &self.dns {
+            dns.over();
+        }
     }
 
     /// Serves this one from now on. `pem` holds the chain, and `key` its key.
@@ -251,6 +256,7 @@ pub(crate) fn current(
         problem: RwLock::default(),
         account: RwLock::default(),
         record: https.record.clone(),
+        dns: https.dns.clone(),
     });
     let authority = match &https.certificate {
         CertificateSource::Files { chain, key } => {

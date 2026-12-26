@@ -4,11 +4,12 @@
 use std::{
     net::{SocketAddr, TcpListener as StdListener},
     process::Stdio,
-    sync::Arc,
+    sync::{Arc, PoisonError},
 };
 
 use anarchy_server::{CertificateSource, Https, export};
 use anarchy_tools::provider;
+use engine_lab::bridge::Records;
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, date_time_ymd};
 use tokio::{
     net::{TcpListener, UdpSocket},
@@ -68,7 +69,7 @@ impl Signer {
 }
 
 pub(super) struct Leaf {
-    der: CertificateDer<'static>,
+    pub(super) der: CertificateDer<'static>,
     pub(super) certificate: String,
     pub(super) key: String,
 }
@@ -398,25 +399,26 @@ async fn files_that_change_are_read_again() -> Result<()> {
     Ok(())
 }
 
-/// Starts the name server Pebble asks, where every name is this computer. Its address answers over
-/// both transports, as a name server has to: Pebble asks over TCP.
-async fn name_server() -> Result<SocketAddr> {
+/// Starts the name server Pebble asks, where every name is this computer and `records` are its
+/// texts. Its address answers over both transports, as a name server has to: Pebble asks over TCP.
+async fn name_server(records: Records) -> Result<SocketAddr> {
     // A port free for one of them may be kept by Windows for the other, which keeps them by the
     // hundred: the ports are given one after the other, so the tries have to go past such a range.
     for _ in 0..500 {
         let asked = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = asked.local_addr()?;
         if let Ok(datagrams) = UdpSocket::bind(address).await {
-            tokio::spawn(names_over_tcp(asked));
-            tokio::spawn(names_over_udp(datagrams));
+            tokio::spawn(names_over_tcp(asked, Arc::clone(&records)));
+            tokio::spawn(names_over_udp(datagrams, records));
             return Ok(address);
         }
     }
     bail!("no port is free for both")
 }
 
-async fn names_over_tcp(listener: TcpListener) {
+async fn names_over_tcp(listener: TcpListener, records: Records) {
     while let Ok((mut stream, _)) = listener.accept().await {
+        let records = Arc::clone(&records);
         tokio::spawn(async move {
             // Each message goes after its length.
             while let Ok(length) = stream.read_u16().await {
@@ -424,7 +426,7 @@ async fn names_over_tcp(listener: TcpListener) {
                 if stream.read_exact(&mut query).await.is_err() {
                     break;
                 }
-                let Some(answer) = answered(&query) else {
+                let Some(answer) = answered(&query, &records) else {
                     break;
                 };
                 let Ok(length) = u16::try_from(answer.len()) else {
@@ -439,30 +441,52 @@ async fn names_over_tcp(listener: TcpListener) {
     }
 }
 
-async fn names_over_udp(socket: UdpSocket) {
+async fn names_over_udp(socket: UdpSocket, records: Records) {
     let mut query = [0; 512];
     while let Ok((length, from)) = socket.recv_from(&mut query).await {
-        if let Some(answer) = answered(&query[..length]) {
+        if let Some(answer) = answered(&query[..length], &records) {
             // Whoever asked and left loses nothing.
             let _ = socket.send_to(&answer, from).await;
         }
     }
 }
 
-/// The answer to a query: this computer for an address of IPv4, and nothing for anything else.
-fn answered(query: &[u8]) -> Option<Vec<u8>> {
+/// The answer to a query: this computer for an address of IPv4, the text of a name that has one,
+/// and nothing for anything else.
+fn answered(query: &[u8], records: &Records) -> Option<Vec<u8>> {
     let mut end = 12;
+    let mut name = String::new();
     while *query.get(end)? != 0 {
-        end += usize::from(query[end]) + 1;
+        let label = query.get(end + 1..=end + usize::from(query[end]))?;
+        if !name.is_empty() {
+            name.push('.');
+        }
+        name.push_str(&std::str::from_utf8(label).ok()?.to_ascii_lowercase());
+        end += label.len() + 1;
     }
     // The end of the name, the type and the class.
     let question = query.get(12..end + 5)?;
-    let address = question[question.len() - 4..question.len() - 2] == [0, 1];
+    let kind = &question[question.len() - 4..question.len() - 2];
+    let data = if kind == [0, 1] {
+        Some(vec![127, 0, 0, 1])
+    } else if kind == [0, 16] {
+        let records = records.lock().unwrap_or_else(PoisonError::into_inner);
+        records.get(&name).and_then(|value| {
+            let mut text = vec![u8::try_from(value.len()).ok()?];
+            text.extend_from_slice(value.as_bytes());
+            Some(text)
+        })
+    } else {
+        None
+    };
     let mut answer = query.get(..2)?.to_vec();
-    answer.extend([0x81, 0x80, 0, 1, 0, u8::from(address), 0, 0, 0, 0]);
+    answer.extend([0x81, 0x80, 0, 1, 0, u8::from(data.is_some()), 0, 0, 0, 0]);
     answer.extend_from_slice(question);
-    if address {
-        answer.extend([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4, 127, 0, 0, 1]);
+    if let Some(data) = data {
+        // The name of the question, the type asked, of the internet, not to be kept.
+        answer.extend([0xc0, 0x0c, kind[0], kind[1], 0, 1, 0, 0, 0, 0]);
+        answer.extend(u16::try_from(data.len()).ok()?.to_be_bytes());
+        answer.extend(data);
     }
     Some(answer)
 }
@@ -475,6 +499,8 @@ pub(super) struct Authority {
     management: u16,
     /// The kinds of certificates it gives, by name. With none, all are alike.
     profiles: Value,
+    /// The texts of the names, which its name server answers with.
+    pub(super) records: Records,
 }
 
 impl Authority {
@@ -491,6 +517,7 @@ impl Authority {
             api: free_port()?,
             management: free_port()?,
             profiles: Value::Null,
+            records: Records::default(),
         })
     }
 
@@ -519,7 +546,7 @@ impl Authority {
             "retryAfter": {"authz": 1, "order": 1},
         }});
         fs::write(path("pebble.json"), config.to_string())?;
-        let server = name_server().await?.to_string();
+        let server = name_server(Arc::clone(&self.records)).await?.to_string();
         let running = Command::new(program)
             .arg("-config")
             .arg(path("pebble.json"))

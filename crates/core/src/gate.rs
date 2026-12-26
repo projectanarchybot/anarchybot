@@ -59,6 +59,12 @@ const REFUSED: &str = "The person said no. Do not try to do this another way: do
     or say what you need.";
 const LATER: &str = "The person has not answered yet. Do not try to do this another way. Say what \
     you are waiting for and end your answer: you will be told when they answer.";
+const THIS_STEP_WAITS: &str = "The person has not answered yet: this step waits for them, and you \
+    will be told when they answer. Do not ask for it again, do it another way or do what depends \
+    on it. Go on with everything else you were asked. Once nothing else can be done, say what you \
+    are waiting for and end your answer.";
+const STILL_WAITS: &str = "This already waits for the person, so it is not asked again. Go on \
+    with what does not depend on it.";
 const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be done.";
 const SILENT: &str = "This took too long with nothing said, so it was stopped.";
 const PROOF_AGAIN: &str = "This site asked for a proof of being human three times in this run, \
@@ -83,6 +89,7 @@ struct Open<'a> {
     id: ApprovalId,
     wanted: Wanted,
     step: String,
+    exact: Exact,
     answer: oneshot::Receiver<Answer>,
     until: Instant,
 }
@@ -124,6 +131,8 @@ async fn hear(open: Option<&mut Open<'_>>) -> Option<Answer> {
 enum Put {
     /// How the answer arrives, and until when it is waited.
     Open(ApprovalId, oneshot::Receiver<Answer>, Instant),
+    /// It was put to them without anyone waiting for it: the answer finds them whenever it comes.
+    Left,
     /// The person already has it to answer, of another conversation.
     Waits,
     Failed,
@@ -435,7 +444,7 @@ pub(crate) async fn converse(
                     Some(Answer::Refuse) => Decision::Deny(REFUSED.to_owned()),
                     Some(Answer::Expired) | None => {
                         draft.gave_up = true;
-                        Decision::Deny(LATER.to_owned())
+                        Decision::Deny(draft.leave(asked.exact.clone()).to_owned())
                     }
                 };
                 if decision != Decision::Allow {
@@ -829,9 +838,19 @@ impl<'a> Draft<'a> {
                         wanted.approved = Some(approved);
                         return Decided::Now(wanted, Decision::Allow);
                     }
-                    Ok(None) if self.gave_up => LATER,
+                    // Where the run of the bot is all one step, nothing else goes on.
+                    Ok(None) if self.gave_up && !self.goes_on() => LATER,
+                    Ok(None) if self.already_left(&exact) => STILL_WAITS,
+                    // Once the person showed they are away, what comes after is left for them too.
                     Ok(None) => match self
-                        .ask(&call, exact, each_time, cost, wanted.calls.as_ref())
+                        .ask(
+                            &call,
+                            exact.clone(),
+                            each_time,
+                            cost,
+                            wanted.calls.as_ref(),
+                            !self.gave_up,
+                        )
                         .await
                     {
                         Put::Open(id, answer, until) => {
@@ -840,10 +859,12 @@ impl<'a> Draft<'a> {
                                 id,
                                 wanted,
                                 step: call.id,
+                                exact,
                                 answer,
                                 until,
                             });
                         }
+                        Put::Left => self.leave(exact),
                         Put::Waits => WAITS,
                         Put::Failed => COULD_NOT_ASK,
                     },
@@ -1022,7 +1043,34 @@ impl<'a> Draft<'a> {
         }
     }
 
-    /// Puts a request to the person.
+    /// Whether what does not depend on a request goes on while the person has not answered it: a
+    /// step of a flow, what a teammate asked and a meeting are all one thing, and end with it.
+    fn goes_on(&self) -> bool {
+        self.turn.step.is_none()
+            && self.turn.errand.is_none()
+            && self.turn.meeting.is_none()
+            && self.together.is_none()
+    }
+
+    /// Whether this is what the person already has to answer. A browser is in one person's hands at
+    /// a time, so any call for them waits behind the one that stands.
+    fn already_left(&self, exact: &Exact) -> bool {
+        self.left
+            .iter()
+            .any(|one| one == exact || one.tool == HAND_OVER && exact.tool == HAND_OVER)
+    }
+
+    /// Notes what is left for the person, and returns what the bot is told of it.
+    fn leave(&mut self, exact: Exact) -> &'static str {
+        self.left.push(exact);
+        if self.goes_on() {
+            THIS_STEP_WAITS
+        } else {
+            LATER
+        }
+    }
+
+    /// Puts a request to the person, to be waited for or not.
     async fn ask(
         &mut self,
         call: &ToolCall,
@@ -1030,6 +1078,7 @@ impl<'a> Draft<'a> {
         each_time: bool,
         cost: Option<String>,
         calls: Option<&SitePasswordId>,
+        wait: bool,
     ) -> Put {
         let inner = self.inner;
         let at = now();
@@ -1056,9 +1105,12 @@ impl<'a> Draft<'a> {
         };
         let id = approval.id.clone();
         inner.calls.weigh(&id, call);
-        // Listening before it can be seen, so that no answer is lost.
+        // Listening before it can be seen, so that no answer is lost. Who is not waited for is
+        // not listened to either: the answer then puts the bot back in line.
         let (sender, answer) = oneshot::channel();
-        inner.listeners().insert(id.clone(), sender);
+        if wait {
+            inner.listeners().insert(id.clone(), sender);
+        }
         let asked = inner.store.ask(Ask {
             message_id: self.answer_id.clone(),
             conversation_id: self.turn.conversation_id.clone(),
@@ -1089,8 +1141,10 @@ impl<'a> Draft<'a> {
             }
         };
         // It no longer holds a place among the turns that run.
-        inner.waiting.fetch_add(1, Ordering::Relaxed);
-        inner.wake.notify_one();
+        if wait {
+            inner.waiting.fetch_add(1, Ordering::Relaxed);
+            inner.wake.notify_one();
+        }
         // Before it is told, so that it is told as a call to sign in.
         if let Some(password) = calls {
             let called = inner.store.call_for_site(password.clone(), id.clone());
@@ -1105,8 +1159,11 @@ impl<'a> Draft<'a> {
             inner.watch_proof(self.turn.conversation_id.clone(), id.clone(), lasts);
         }
         inner.tell_approval(asked).await;
-        let wait = inner.approval_wait.min(inner.approval_lifetime);
-        Put::Open(id, answer, Instant::now() + wait)
+        if !wait {
+            return Put::Left;
+        }
+        let patience = inner.approval_wait.min(inner.approval_lifetime);
+        Put::Open(id, answer, Instant::now() + patience)
     }
 }
 

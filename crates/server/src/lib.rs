@@ -1,6 +1,7 @@
 //! Puts the team behind HTTP and a WebSocket.
 
 mod access;
+mod account_entry;
 mod anywhere;
 mod apps;
 mod attachments;
@@ -39,6 +40,7 @@ mod listeners;
 mod live_pages;
 mod lockout;
 mod mail;
+mod maker;
 mod meetings;
 mod moving;
 mod named;
@@ -51,13 +53,14 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod reports_out;
 mod roles;
+mod server_name;
 mod session;
 mod settings;
 mod setup;
 mod shelf;
 mod space;
-mod tailnet;
 mod talking;
 mod team_care;
 mod terminal;
@@ -96,7 +99,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
-pub use anywhere::{AnywhereSetting, TestService};
+pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
@@ -105,6 +108,7 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
+pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
 pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
 pub use usage_map::UsageMapSetting;
@@ -115,11 +119,9 @@ use anywhere::Anywhere;
 use backups::Backups;
 use files::Screen;
 use home::Home;
-use house::House;
 use hub::Hub;
 use moving::{Moving, Source};
 use preview::Preview;
-use tailnet::Tailnet;
 use terminal::Terminals;
 
 pub const PING_EVERY: Duration = Duration::from_secs(20);
@@ -210,14 +212,16 @@ pub struct Config {
     pub updates: Updates,
     /// HTTPS by the program itself, for one name. Its origin is then the `address`.
     pub https: Option<Https>,
-    /// The program of the private network, when not the one found on this computer.
-    pub tailscale: Option<PathBuf>,
     /// The program as it starts with the computer, where it may be made to.
     pub autostart: Option<Autostart>,
     /// How the computer is kept from sleeping. `None` where it is not for the program to hold.
     pub awake: Option<Awake>,
     /// Saying once a day that the server exists.
     pub usage_map: UsageMapSetting,
+    /// Sending on to who makes the program what people report.
+    pub reports: ReportsSetting,
+    /// Another place of who makes the program, of this machine, to test with.
+    pub maker: Option<String>,
     /// Reaching this computer from anywhere with an account.
     pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
@@ -281,6 +285,7 @@ pub(crate) struct App {
     data: PathBuf,
     program: updating::Program,
     usage_map: usage_map::UsageMap,
+    reports_out: reports_out::ReportsOut,
     /// The one of the bots, when the machine has one.
     browser: Option<PathBuf>,
     autostart: Option<Autostart>,
@@ -288,6 +293,8 @@ pub(crate) struct App {
     internet: Vec<String>,
     /// Inside a container.
     contained: bool,
+    /// What its computer calls itself, when that means something.
+    computer_name: Option<String>,
     /// Whether programs of this computer may be added.
     programs: programs::ProgramsPlace,
     /// Pictures from outside are loaded without a touch.
@@ -295,13 +302,11 @@ pub(crate) struct App {
     seen: general::Seen,
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
-    tailnet: Tailnet,
     anywhere: Anywhere,
     /// What takes room on the disk.
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
-    house: House,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -370,21 +375,17 @@ impl Server {
         };
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
-        let tailnet = Tailnet::new(config.tailscale, port, &data);
-        let private = tailnet.kept();
         let contained = config.updates.contained;
-        let house = House::new(config.listen, port, &data, contained);
         let anywhere = Anywhere::new(&config.anywhere, &data)?;
         let name = anywhere.name().map(|name| format!("https://{name}"));
-        let closed_hosts = [&address, &preview_address, &private, &name]
+        let closed_hosts = [&address, &preview_address, &name]
             .into_iter()
             .flatten()
             .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
-            // Before it is turned on too, since that takes no new start.
+            // Where devices of the same network reach it straight.
             .chain(house::address().map(|at| at.to_string()))
             .collect();
         let access = Access::new(port, address, ports.is_some(), data.join(links::FOLDER))?;
-        access.set_private(private);
         let mut settings = Settings::new(config.programs, data.clone(), turns_at_once());
         if let Some(api) = config.telegram_api {
             settings.telegram_api = api;
@@ -469,7 +470,7 @@ impl Server {
             .flatten()
             .collect();
         own_ports.extend(ports.iter().flat_map(https::Ports::numbers));
-        own_ports.extend(anywhere.port());
+        own_ports.extend(anywhere.ports());
         settings.browsing.own_ports.clone_from(&own_ports);
         settings.browsing.closed_hosts = closed_hosts;
         let vault = Vault::open(&config.data.join(VAULT_KEY))
@@ -480,7 +481,13 @@ impl Server {
         let program =
             updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
         program.restore_store_list(&core);
-        let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
+        let maker = config.maker.as_deref();
+        let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
+        let reports_out = reports_out::ReportsOut::new(&config.reports, maker, contained)?;
+        // Nothing is kept to be sent later.
+        if !reports_out.on() {
+            core.forget_reports_out().await?;
+        }
         let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
         if first_start && usage_map.exists() && core.usage_map().await?.on {
             usage_map.notice = Some(usage_map::notice());
@@ -539,14 +546,13 @@ impl Server {
             data,
             program,
             usage_map,
+            reports_out,
             loads_outside,
             seen: general::Seen::default(),
             certificates,
-            tailnet,
             anywhere,
             folders,
             went,
-            house,
             pulse,
             figures,
             tested_origin: config.push_service,
@@ -555,6 +561,7 @@ impl Server {
             awake: config.awake.map(awake::Keeper::new),
             internet: config.internet,
             contained,
+            computer_name: server_name::of_computer(contained),
             programs,
         });
         let keeping = tokio::spawn(workspace::keep_current(
@@ -568,14 +575,14 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        if app.reports_out.on() {
+            app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
+        }
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
         app.spawn(awake::keep(Arc::clone(&app)));
         app.spawn(visits::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
         app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));
-        if !contained {
-            app.spawn(house::follow(Arc::clone(&app)));
-        }
         if app.anywhere.exists() {
             // Not given up halfway: it says goodbye by itself when the server stops.
             app.tasks

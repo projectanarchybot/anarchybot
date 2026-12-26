@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Flow, FlowForm, FlowFormPlan, FlowFormQuestion, FormQuestion, Workspace } from '../lib/protocol'
@@ -36,6 +37,7 @@
   const moved = dragged('application/x-anarchy-question')
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const titleId = $props.id()
 
@@ -134,7 +136,7 @@
         <CopyField value={shown.link.replace(/^https?:\/\//, '')} text={shown.link} label={t.flowForm.copyLink} aria-labelledby="{titleId}-link" />
       </div>
     {:else if !shown.linkable}
-      <p class="text-13 text-muted">{t.flowForm.onlyHere}</p>
+      <p class="text-13 text-muted">{t.flowForm.onlyHere(computer.in)}</p>
     {/if}
 
     {#if shown.form}

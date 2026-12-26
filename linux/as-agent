@@ -42,4 +42,8 @@ if [ "$tool" = codex ]; then
     # With these, an agent could leave word for the next one to do things without asking.
     $become rm -rf "$CODEX_HOME/config.toml" "$CODEX_HOME/hooks.json" "$CODEX_HOME/rules"
 fi
+# A newer claude or codex, which the server keeps in its tools folder and names here.
+case $tool in
+    claude | codex) tool=${ANARCHY_PROGRAM:-$tool} ;;
+esac
 exec $become "$tool" "$@"

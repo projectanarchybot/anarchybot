@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { duration, usd } from '../lib/format'
   import type { Run, RunStatus } from '../lib/protocol'
@@ -8,6 +9,8 @@
 
   type Props = { runs: Run[] }
   let { runs }: Props = $props()
+
+  const app = useApp()
 
   const DOTS: Record<RunStatus, string> = {
     queued: 'bg-outline',
@@ -33,7 +36,7 @@
       <!-- A quiet one left nothing to be opened. -->
       <svelte:element this={run.quiet ? 'p' : 'a'} class="flex min-h-9 items-center gap-2.5 text-13" href={run.quiet ? undefined : conversationHref(run.conversationId)}>
         <span class={['size-2 flex-none rounded-full', DOTS[run.status]]}></span>
-        <span class="flex-1">{moment(run.at, now())}</span>
+        <span class="flex-1">{moment(run.at, now())}{run.agentId ? `, ${app.agent(run.agentId).name}` : ''}</span>
         <span class="text-muted tabular-nums">{outcome(run)}</span>
       </svelte:element>
     </li>

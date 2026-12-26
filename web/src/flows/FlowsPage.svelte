@@ -190,7 +190,7 @@
 {/snippet}
 
 {#snippet actions(of: FlowDraft, saves: boolean)}
-  <FlowActions draft={of} {saves} onsave={() => void save()} onrun={() => void runNow()} onremove={() => void remove()} onaccept={() => void of.accept(app, latest)} />
+  <FlowActions draft={of} {saves} onsave={() => void save()} onrun={() => void runNow()} onremove={() => void remove()} onaccept={() => void of.accept(app, latest)} onpause={(paused) => void of.pause(app, paused, latest)} />
 {/snippet}
 
 {#snippet start()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -11,6 +12,7 @@
   import { more } from '../ui/moreIcons'
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   // Apart, so that an address typed while the ports are looked for is not dropped.
   const looking = new Asking()
@@ -108,7 +110,7 @@
   </header>
 
   <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-field">
-    {#if wrong}<Alert class="mx-4">{t.preview.wrong}</Alert>{/if}
+    {#if wrong}<Alert class="mx-4">{t.preview.wrong(computer.of)}</Alert>{/if}
     {#if asking.failure ?? looking.failure}<Alert class="mx-4">{asking.failure ?? looking.failure}</Alert>{/if}
     {#if !on}
       <p class="max-w-80 px-6 text-center text-muted">{t.preview.off}</p>

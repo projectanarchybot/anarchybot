@@ -86,6 +86,7 @@ const LEFT_HERE: &str = "
     DELETE FROM whatsapp;
     DELETE FROM chats;
     DELETE FROM chat_messages;
+    DELETE FROM chat_waiting;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
@@ -116,6 +117,8 @@ const LEFT_HERE: &str = "
     -- A send that waits is this program's too, and so is what its bots sent in the last hour.
     UPDATE mail_drafts SET send_at = NULL, leaving = 0;
     DELETE FROM mail_bot_sends;
+    DELETE FROM reports_out;
+    DELETE FROM reports_out_days;
     -- The same of what happened and set an automation off a moment ago.
     DELETE FROM automation_runs WHERE state = 'pending';
     -- Waits and returns go, and happen there once. The times of files change when they are

@@ -59,8 +59,9 @@ const SAID = [
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
-  'form.colors', 'apps', 'settingsPage.groups', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
+  'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
+  'otherTools.failed',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Set(['things.kinds'])
@@ -74,7 +75,9 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'browser.proof', 'sharing', 'trust', 'botUse', 'deeds', 'divides', 'adjust.names', 'livePages.tabs', 'livePages.made',
   'livePages.kinds', 'livePages.pin', 'livePages.unpin', 'livePages.nothingMade', 'skills.title', 'otherTools.ownChoice', 'namedRoles', 'meanwhile',
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
-  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account']
+  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
+  'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
+  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
@@ -304,6 +307,7 @@ export async function readWeb() {
     ...readColors(),
     icons: await readIcons(),
     contract: readContract(),
+    domain: (await load('service.ts')).SERVICE_DOMAIN,
     turning: readTurning(),
     bodies: BODIES,
     eyes: EYES,

@@ -57,11 +57,16 @@ async fn proofs() -> Result<Ground> {
     Ground::on(serve(router).await?).await
 }
 
+/// The program waiting for the person to pass the proof of the page.
+fn waiting_to_pass(ground: &Ground) -> JoinHandle<Option<String>> {
+    let browsers = Arc::clone(&ground.browsers);
+    tokio::spawn(async move { browsers.passed_proof("with-nina").await })
+}
+
 /// The bot at a proof, the program waiting for it and the person looking.
 async fn called(ground: &Ground, path: &str) -> Result<(JoinHandle<Option<String>>, Viewer)> {
     ground.open("nina", path).await?;
-    let browsers = Arc::clone(&ground.browsers);
-    let watching = tokio::spawn(async move { browsers.passed_proof("with-nina").await });
+    let watching = waiting_to_pass(ground);
     let mut viewer = ground.browsers.watch("with-nina", true, "ana");
     viewer.next().await;
     // The program sees the page as it is before anybody touches it.
@@ -167,8 +172,7 @@ async fn the_bot_cannot_touch_the_proof_it_asked_the_person_for() -> Result<()> 
         pressed.text
     );
 
-    let browsers = Arc::clone(&ground.browsers);
-    let watching = tokio::spawn(async move { browsers.passed_proof("with-nina").await });
+    let watching = waiting_to_pass(&ground);
     sleep(Duration::from_millis(500)).await;
     let away = Request::Open {
         url: ground.url("/in"),
@@ -187,6 +191,55 @@ async fn the_bot_cannot_touch_the_proof_it_asked_the_person_for() -> Result<()> 
     watching.abort();
     assert!(watching.await.is_err());
     assert!(ground.run("nina", away).await.ok, "held for ever");
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+/// Whether the page read is one that asks to look for another way first.
+async fn told_to_look_elsewhere(ground: &Ground) -> Result<bool> {
+    let done = ground.run("nina", Request::Read { part: 1 }).await;
+    ensure!(done.ok, "did not read: {}", done.text);
+    Ok(done.text.contains("another way"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_site_is_opened_beside_the_page_the_person_was_called_to() -> Result<()> {
+    let ground = proofs().await?;
+    ground.open("nina", "/waiting").await?;
+    assert!(told_to_look_elsewhere(&ground).await?);
+
+    let watching = waiting_to_pass(&ground);
+    sleep(Duration::from_millis(500)).await;
+    let elsewhere = |path: &str| Request::Open {
+        url: format!("http://localhost:{}{path}", ground.port),
+    };
+    let done = ground.run("nina", elsewhere("/in")).await;
+    assert!(done.ok, "{}", done.text);
+    assert!(ground.read("nina").await?.contains("Welcome"));
+    assert!(!told_to_look_elsewhere(&ground).await?);
+    let theirs = ground.browsers.window("with-nina").shown();
+    let theirs = theirs.context("no page")?.page.place().await?;
+    assert!(theirs.url.ends_with("/waiting"), "{}", theirs.url);
+
+    // Another way that asks for a proof too: nobody is called a second time.
+    assert!(ground.run("nina", elsewhere("/going")).await.ok);
+    assert!(told_to_look_elsewhere(&ground).await?);
+    let again = Request::HandOver {
+        task: "Mark the box".to_owned(),
+        proof: true,
+    };
+    let done = ground.run("nina", again).await;
+    assert!(!done.ok && done.text.contains("one call"), "{}", done.text);
+    // Nor is the same site reached by the address it already has.
+    let same = Request::Open {
+        url: ground.url("/in"),
+    };
+    assert!(!ground.run("nina", same).await.ok);
+
+    watching.abort();
+    assert!(watching.await.is_err());
+    // Proved or given up, the bot is back on the page it left.
+    assert!(ground.read("nina").await?.contains("Send"));
     ground.browsers.shutdown().await;
     Ok(())
 }

@@ -399,6 +399,14 @@ pub(crate) fn step(brief: &StepBrief) -> String {
     told
 }
 
+/// What a routine that remembers said the last time. With the message, and never in the briefing,
+/// which would start the session anew each time.
+pub(crate) fn told_before(told: &str) -> String {
+    let mark = MessageId::random().to_string();
+    let told = outside_data(&mark, told);
+    format!("\n\nWhat you told the last time: tell only what changed since.\n{told}")
+}
+
 /// Puts text that is not an order between marks it cannot guess, as `instructions` tells. What a
 /// person would not see of it does not go in, and after the marks that is said.
 pub(crate) fn outside_data(mark: &str, data: &str) -> String {

@@ -21,6 +21,7 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 | Command::Typing { .. }
                 | Command::Watching { .. }
                 | Command::ReportAnswer { .. }
+                | Command::ReportsOnward
                 | Command::EraseAccount
         ),
         // Looks after how the server works and reads nothing of anyone. What is not listed here
@@ -59,7 +60,7 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::PutAutomation { .. }
         | Command::SetAutomation { .. }
         | Command::RemoveAutomation { .. } => Setting::Automation.role(),
-        Command::RemoveFlow { .. } => Setting::Flow.role(),
+        Command::RemoveFlow { .. } | Command::PauseFlow { .. } => Setting::Flow.role(),
         Command::Inside(command) => inside(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
@@ -150,6 +151,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ForgetServer { .. }
         // Whoever reads an answer may say something is wrong with it, and anybody may leave.
         | Command::ReportAnswer { .. }
+        | Command::ReportsOnward
         | Command::EraseAccount => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
@@ -377,7 +379,8 @@ pub(crate) fn least(command: &Command) -> Role {
             GeneralCommand::SetPace { .. }
             | GeneralCommand::SetBotDefault { .. }
             | GeneralCommand::UndoBotDefault
-            | GeneralCommand::SetUsageMap { .. },
+            | GeneralCommand::SetUsageMap { .. }
+            | GeneralCommand::SetServerName { .. },
         ) => Role::Admin,
         // The accounts, the keys, the money and the computer.
         Command::AccountLimits
@@ -395,6 +398,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetDailyBackup { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
+        | Command::Entry(_)
         | Command::ConnectTelegram { .. }
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }
@@ -427,8 +431,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
         | Command::Places
-        | Command::SetPrivate { .. }
-        | Command::SetNetwork { .. }
         | Command::Pair
         | Command::SignIn { .. }
         | Command::SignOut { .. }
@@ -519,7 +521,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 452);
+        assert_eq!(kinds.len(), 461);
         Ok(())
     }
 

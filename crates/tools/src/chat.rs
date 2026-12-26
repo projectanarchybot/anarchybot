@@ -53,6 +53,16 @@ pub struct Button {
     pub data: String,
 }
 
+/// The buttons a row each for what they answer, when a message answers several requests of two
+/// buttons or more: a button says what to do, a colon, and what it is about.
+pub(crate) fn rows_by_request(buttons: &[Button]) -> Option<Vec<&[Button]>> {
+    let about = |one: &Button| one.data.split_once(':').map(|(_, about)| about.to_owned());
+    let rows: Vec<_> = buttons
+        .chunk_by(|one, other| about(one) == about(other))
+        .collect();
+    (rows.len() > 1 && rows.iter().all(|row| row.len() > 1)).then_some(rows)
+}
+
 /// Something that arrived in a chat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inbound {

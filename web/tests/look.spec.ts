@@ -18,8 +18,7 @@ import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { sharedScreen } from './sharedScreen'
 import { shareBill } from './sharing'
-import { keepServer } from './keptServers'
-import { connectAccount, toStep, turnOnHouse } from './preparing'
+import { ACCOUNT, connectAccount, pastAccount } from './preparing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
@@ -112,16 +111,14 @@ function careScreens(): Screen[] {
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
   const card = (page: Page) => page.getByRole('region', { name: 'Usar de qualquer lugar' })
-  const loaded = (page: Page) => expect(card(page)).toContainText('localhost:4317')
+  const says = (text: string) => (page: Page) => expect(card(page)).toContainText(text)
+  const loaded = says('localhost:4317')
   const press = (name: string) => async (page: Page) => {
     await card(page).getByRole('button', { name, exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
   }
-  const keeping = async (page: Page) => {
-    const servers = page.getByRole('region', { name: 'Seus servidores' })
-    await keepServer(page, 'Loja', 'loja.exemplo.com')
-    await expect(servers).toContainText('loja.exemplo.com')
-  }
+  // The one kept from before is on the card of the servers.
+  const kept = (page: Page) => expect(page.getByRole('region', { name: 'Seus servidores' })).toContainText('loja.exemplo.com')
   const team = async (page: Page) => {
     await page.getByRole('button', { name: 'Mais', exact: true }).click()
     await page.getByRole('button', { name: 'Mandar o time' }).click()
@@ -129,28 +126,32 @@ function anywhereScreens(): Screen[] {
   }
   const sent = '/?scene=still#/agentes/dora'
   return [
-    { name: 'config-servidores', path: at(''), prepare: (page) => keeping(page) },
-    { name: 'celular-config-servidores', path: at(''), size: phone, prepare: (page) => keeping(page) },
+    { name: 'config-servidores', path: at('&places=linked'), prepare: kept },
+    { name: 'celular-config-servidores', path: at('&places=linked'), size: phone, prepare: kept },
     { name: 'mandar-time', path: sent, prepare: team },
     { name: 'celular-mandar-time', path: sent, size: phone, prepare: team },
     { name: 'config-lugar', path: at(''), prepare: loaded },
-    { name: 'config-lugar-ligado', path: at('&places=on'), prepare: loaded },
-    { name: 'celular-config-lugar-ligado', path: at('&places=on'), size: phone, prepare: loaded },
     { name: 'config-lugar-falha', path: at('&places=failing'), prepare: loaded },
     { name: 'celular-config-lugar-falha', path: at('&places=failing'), size: phone, prepare: loaded },
-    { name: 'config-lugar-ligar', path: at(''), prepare: press('Ligar') },
-    { name: 'celular-config-lugar-ligar', path: at(''), size: phone, prepare: press('Ligar') },
-    { name: 'config-lugar-falta', path: at('&places=missing'), prepare: press('Ligar') },
-    { name: 'config-lugar-servidor', path: at(''), prepare: press('Como fazer') },
-    { name: 'config-lugar-par', path: at('&places=on'), prepare: press('Entrar em outro aparelho') },
-    { name: 'celular-config-lugar-par', path: at('&places=on'), size: phone, prepare: press('Entrar em outro aparelho') },
     ...[
-      { name: 'config-acesso-conta', path: at('&places=account'), prepare: loaded },
-      { name: 'config-acesso-conta-ligada', path: at('&places=linked'), prepare: loaded },
-      { name: 'config-acesso-conta-parada', path: at('&places=offline'), prepare: loaded },
-      { name: 'config-acesso-conta-e-rede', path: at('&places=both'), prepare: loaded },
-      { name: 'config-acesso-conta-ligar', path: at('&places=account'), prepare: press('Ligar') },
-      { name: 'config-acesso-conta-ligar-de-fora', path: at('&places=away'), prepare: press('Ligar') },
+      { name: 'config-acesso-conta', path: at('&places=account'), prepare: says('Com ela você abre') },
+      { name: 'config-acesso-conta-ligada', path: at('&places=linked'), prepare: says('Chrome · Android') },
+      { name: 'config-acesso-conta-parada', path: at('&places=offline'), prepare: says('Sem internet') },
+      {
+        name: 'config-acesso-conta-sem-internet',
+        path: at('&places=unreached'),
+        prepare: async (page: Page) => {
+          await card(page).getByRole('button', { name: 'Entrar', exact: true }).click()
+          await says('Sem internet')(page)
+        },
+      },
+      { name: 'config-acesso-conta-ligar-de-fora', path: at('&places=away'), prepare: press('Entrar') },
+      { name: 'primeira-conta', path: '/?scene=first&places=account#/', prepare: appears('heading', 'Entre na sua conta') },
+      { name: 'primeira-conta-sem-internet', path: '/?scene=first&places=unreached#/', prepare: async (page: Page) => {
+        await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+        await expect(page.getByRole('button', { name: 'Agora não' })).toBeVisible()
+      } },
+      { name: 'acesso-conta-entrou', path: '/?scene=still&places=entered#/', prepare: async (page: Page) => expect(page.getByText('Celular Android entrou')).toBeVisible() },
       { name: 'acesso-conta-chegada', path: '/?scene=still&places=arrival#/', prepare: appears('dialog', 'É você entrando?') },
     ].flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   ]
@@ -1027,49 +1028,52 @@ function contactScreens(): Screen[] {
   )
 }
 
-/** A new server step by step, as its drawings show it, then with larger letters and at twice the zoom. */
+/** A new server, its two questions and what they can say, then with larger letters and at twice the zoom. */
 function preparingScreens(): Screen[] {
-  const at = (step: number) => (page: Page) => toStep(page, step)
+  const first = '/?scene=first'
+  const account = appears('heading', ACCOUNT)
+  const bot = async (page: Page) => pastAccount(page)
+  const connected = async (page: Page) => connectAccount(page)
   const atBot = (button: string, dialog: string) => async (page: Page) => {
-    await toStep(page, 7)
+    await pastAccount(page)
     await press(page, button)
     await appears('dialog', dialog)(page)
   }
-  const part = (name: string, step: number, more: Partial<Screen> = {}): Screen => ({ name, path: '/?scene=first', prepare: at(step), ...more })
-  // The drawing of the second step has the account already connected.
-  const connected = async (page: Page) => {
-    await toStep(page, 2)
-    await connectAccount(page)
+  const card = async (page: Page) => {
+    const settings = page.getByRole('region', { name: 'Este servidor' })
+    await settings.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   }
-  // As drawn from the third step on: with the Wi-Fi at home marked, and then on.
-  const marked = async (page: Page) => {
-    await toStep(page, 3)
-    await page.getByRole('checkbox', { name: 'No Wi-Fi de casa' }).check()
+  const renaming = async (page: Page) => {
+    await card(page)
+    await press(page, 'Mudar nome do servidor')
+    await appears('dialog', 'Mudar nome do servidor')(page)
   }
-  const turnedOn = async (page: Page) => {
-    await marked(page)
-    await turnOnHouse(page)
-    await expect(page.getByText('Celular da Marina').first()).toBeVisible()
-  }
-  const readyOn = async (page: Page) => {
-    await turnedOn(page)
-    await press(page, 'Continuar')
-    await press(page, 'Terminar')
-    await appears('heading', 'Seu servidor está pronto')(page)
-  }
-  const drawn = { 'instalar2-conectado': [2, connected], 'instalar3-marcado': [3, marked], 'instalar4-ligado': [4, turnedOn], 'instalar-fim-ligado': [6, readyOn] } as const
   const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
   const zoomed = { width: 720, height: 450 }
+  const narrowest = { width: 320, height: 640 }
+  const settings = '/?scene=still&called=Casa#/configuracoes'
   return [
-    ...SIZES.flatMap(({ prefix, size }) => ['1', '2', '3', '4', '5', '-fim', '-bot'].map((name, index) => part(`${prefix}instalar${name}`, index + 1, { size }))),
-    ...SIZES.flatMap(({ prefix, size }) => Object.entries(drawn).map(([name, [step, prepare]]) => part(`${prefix}${name}`, step, { size, prepare }))),
-    ...[1, 3, 5, 7].flatMap((step) => [
-      part(`letras-larger-instalar${step}`, step, { setup: larger }),
-      part(`letras-larger-celular-instalar${step}`, step, { setup: larger, size: phone }),
-      part(`zoom-instalar${step}`, step, { size: zoomed }),
+    ...SIZES.flatMap(({ prefix, size }): Screen[] => [
+      { name: `${prefix}instalar1`, path: first, size, prepare: account },
+      { name: `${prefix}instalar1-conectado`, path: first, size, prepare: connected },
+      { name: `${prefix}instalar1-com-nome`, path: `${first}&called=Casa`, size, prepare: connected },
+      { name: `${prefix}instalar1-sem-internet`, path: `${first}&has=account&computer=offline`, size, prepare: account },
+      { name: `${prefix}instalar1-sem-programa`, path: `${first}&has=notool`, size, prepare: account },
+      { name: `${prefix}instalar2`, path: first, size, prepare: bot },
+      { name: `${prefix}servidor-nome`, path: settings, size, prepare: card },
+      { name: `${prefix}servidor-nome-janela`, path: settings, size, prepare: renaming },
     ]),
-    part('instalar-modelos', 7, { prepare: atBot('Ver modelos', 'Ver modelos') }),
-    part('celular-instalar-rosto', 7, { size: phone, prepare: atBot('Escolher o rosto', 'Rosto') }),
+    { name: 'estreito-instalar1', path: first, size: narrowest, prepare: account },
+    ...[
+      { number: 1, prepare: account },
+      { number: 2, prepare: bot },
+    ].flatMap(({ number, prepare }): Screen[] => [
+      { name: `letras-larger-instalar${number}`, path: first, setup: larger, prepare },
+      { name: `letras-larger-celular-instalar${number}`, path: first, setup: larger, size: phone, prepare },
+      { name: `zoom-instalar${number}`, path: first, size: zoomed, prepare },
+    ]),
+    { name: 'instalar-modelos', path: first, prepare: atBot('Ver modelos', 'Ver modelos') },
+    { name: 'celular-instalar-rosto', path: first, size: phone, prepare: atBot('Escolher o rosto', 'Rosto') },
   ]
 }
 
@@ -1123,7 +1127,7 @@ function awakeScreens(): Screen[] {
   ])
 }
 
-/** Where the server telling that it exists is seen: the last step, the settings and what goes. */
+/** Where the server telling that it exists is seen: the settings and what goes. */
 function mapScreens(): Screen[] {
   const rows = async (page: Page) => {
     const row = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
@@ -1136,8 +1140,6 @@ function mapScreens(): Screen[] {
   }
   const settings = '/?scene=still#/configuracoes'
   return [
-    { name: 'mapa-preparar', path: '/?scene=first', prepare: (page) => toStep(page, 5) },
-    { name: 'mapa-preparar-celular', path: '/?scene=first', size: phone, prepare: (page) => toStep(page, 5) },
     { name: 'mapa-config', path: settings, prepare: rows },
     { name: 'mapa-config-celular', path: settings, size: phone, prepare: rows },
     { name: 'mapa-janela', path: settings, prepare: whatGoes },
@@ -2124,7 +2126,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 // The panel of the extension beside "No seu Chrome" of the drawing, at the width of the drawing
-// and as wide as a tablet and a phone, then the code of it in Configurações.
+// and as wide as a tablet and a phone.
 for (const theme of ['light', 'dark'] as const) {
   for (const [prefix, size] of [['', { width: 420, height: 480 }], ['tablet-', tablet], ['celular-', phone]] as const) {
     for (const linked of [true, false]) {
@@ -2135,23 +2137,9 @@ for (const theme of ['light', 'dark'] as const) {
         await page.setViewportSize(size)
         await imitatedPanel(page, { linked })
         if (linked) await givenAsDrawn(page)
-        else await expect(page.getByRole('heading', { name: 'Ligar ao anarchy' })).toBeVisible()
+        else await expect(page.getByRole('button', { name: 'Entrar com a minha conta' })).toBeVisible()
         await looked(page, `${name}-${theme}`, problems)
       })
     }
-  }
-  for (const [prefix, size] of [['', undefined], ['tablet-', tablet], ['celular-', phone]] as const) {
-    const name = `${prefix}extensao-codigo`
-    test(`${name}, ${theme}`, async ({ page }) => {
-      const problems = problemsOf(page)
-      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-      if (size) await page.setViewportSize(size)
-      await page.goto('/?scene=still#/configuracoes/acesso')
-      const card = page.getByRole('region', { name: 'No seu Chrome' })
-      await card.getByRole('button', { name: 'Pedir um código' }).click()
-      await expect(card.getByText('482913')).toBeVisible()
-      await card.scrollIntoViewIfNeeded()
-      await looked(page, `${name}-${theme}`, problems)
-    })
   }
 }

@@ -63,6 +63,15 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
+/// Whether a window opened here reaches the eyes of someone.
+#[must_use]
+pub fn has_screen() -> bool {
+    cfg!(target_os = "macos")
+        || ["DISPLAY", "WAYLAND_DISPLAY"]
+            .iter()
+            .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
 /// Opens an address or a file as a click on it would.
 ///
 /// # Errors
@@ -84,14 +93,6 @@ pub fn open_in_browser(what: &str) -> io::Result<()> {
     } else {
         Err(io::Error::other(format!("{opener} could not open it")))
     }
-}
-
-/// The program of Tailscale: in `PATH`, or inside its app.
-#[must_use]
-pub fn tailscale() -> Option<PathBuf> {
-    let app = cfg!(target_os = "macos")
-        .then(|| PathBuf::from("/Applications/Tailscale.app/Contents/MacOS/Tailscale"));
-    find(Path::new("tailscale")).or_else(|| app.filter(|program| program.is_file()))
 }
 
 #[must_use]

@@ -5,6 +5,7 @@
   import { t } from '../lib/page-texts'
   import { routineHref } from '../lib/route'
   import Bot from '../ui/Bot.svelte'
+  import BotStack from '../ui/BotStack.svelte'
   import Icon from '../ui/Icon.svelte'
   import Tag from '../ui/Tag.svelte'
   import { stateOf } from './day'
@@ -22,6 +23,7 @@
     {#each routines as routine (routine.id)}
       {const agent = $derived(app.agent(routine.agentId))}
       {const said = $derived(cardStanding(routine, now()))}
+      {const others = $derived((routine.also ?? []).map((id) => app.agent(id)))}
       {const current = $derived(routine.id === selected)}
       <!-- What is off is greyed by its colours, so that its words stay readable. -->
       <li class="relative min-w-0">
@@ -31,9 +33,15 @@
           aria-current={current ? 'page' : undefined}
         >
           <span class="flex items-center gap-3 pr-14">
-            <span class={['flex-none', !routine.on && 'opacity-60']}><Bot {agent} size={44} state={routine.on ? stateOf(routine, now()) : undefined} still /></span>
+            <span class={['flex-none', !routine.on && 'opacity-60']}>
+              {#if others.length > 0}
+                <BotStack agents={[agent, ...others]} />
+              {:else}
+                <Bot {agent} size={44} state={routine.on ? stateOf(routine, now()) : undefined} still />
+              {/if}
+            </span>
             <span class="flex min-w-0 flex-col">
-              <span class="truncate text-13 leading-[18px] text-muted">{agent.name}</span>
+              <span class="truncate text-13 leading-[18px] text-muted">{[agent, ...others].map((one) => one.name).join(', ')}</span>
               <span class="truncate text-16 leading-[22px] font-semibold">{routine.name}</span>
             </span>
           </span>

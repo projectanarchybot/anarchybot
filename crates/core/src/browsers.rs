@@ -9,6 +9,15 @@ pub(crate) const IDLE_END: i64 = 60 * 24 * 60 * 60 * 1000;
 /// How often it is noted that a browser is in use.
 const SEEN_EVERY: i64 = 60 * 60 * 1000;
 
+/// What a new token was given to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Device {
+    Screen,
+    /// A screen that came in through the account.
+    ByAccount,
+    Extension,
+}
+
 /// The browser asking, whose it is and what they may do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Who {
@@ -73,7 +82,21 @@ impl Core {
         token_hash: [u8; 32],
         name: String,
     ) -> Result<BrowserId, CoreError> {
-        self.add_device(token_hash, name, PersonId::owner(), false)
+        self.add_device(token_hash, name, PersonId::owner(), Device::Screen)
+            .await
+    }
+
+    /// The same, of one that came in through the account.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn add_browser_by_account(
+        &self,
+        token_hash: [u8; 32],
+        name: String,
+    ) -> Result<BrowserId, CoreError> {
+        self.add_device(token_hash, name, PersonId::owner(), Device::ByAccount)
             .await
     }
 
@@ -88,7 +111,8 @@ impl Core {
         name: String,
         person: PersonId,
     ) -> Result<BrowserId, CoreError> {
-        self.add_device(token_hash, name, person, true).await
+        self.add_device(token_hash, name, person, Device::Extension)
+            .await
     }
 
     async fn add_device(
@@ -96,7 +120,7 @@ impl Core {
         token_hash: [u8; 32],
         name: String,
         person_id: PersonId,
-        extension: bool,
+        device: Device,
     ) -> Result<BrowserId, CoreError> {
         let id = BrowserId::random();
         let browser = Browser {
@@ -104,7 +128,8 @@ impl Core {
             name,
             seen_at: now(),
             person_id,
-            extension,
+            extension: device == Device::Extension,
+            anywhere: device == Device::ByAccount,
         };
         self.inner
             .store

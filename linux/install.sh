@@ -12,7 +12,9 @@
 # `--domain` is only for whoever has one: a server answers at its own address without it, and
 # `--certificate <file> --certificate-key <file>` are its own certificate. `--no-tools` and
 # `--no-browser` leave the bots without Claude Code and Codex, or without a browser.
-# `ANARCHY_NO_MAP=1` before it keeps a server from ever saying that it exists.
+# `ANARCHY_NO_MAP=1` before it keeps a server from ever saying that it exists, and
+# `ANARCHY_NO_ACCOUNTS=1` out of the service of accounts. `ANARCHY_NO_REPORTS=1` keeps what people
+# report of an answer from going any further than who takes care of the server.
 # `--version 1.2.0` takes that version instead of the last, and `--from <archive>` one already here,
 # with its `SHA256SUMS` and `SHA256SUMS.sig` beside it. Nothing is compiled: the program already
 # packed is checked by its sum, and the sums by who signed them where there is OpenSSL 3. This
@@ -77,6 +79,13 @@ put() {
     } >"$settings.new"
     chmod 644 "$settings.new"
     mv "$settings.new" "$settings"
+}
+# What was asked to stay off, kept among the settings of a server.
+keep_off() {
+    for asked in ANARCHY_NO_MAP ANARCHY_NO_ACCOUNTS ANARCHY_NO_REPORTS; do
+        value=$(printenv "$asked") || value=
+        [ -z "$value" ] || put "$asked" "$value"
+    done
 }
 in_numbers() {
     case $1 in
@@ -456,7 +465,7 @@ put_browser() {
 
 as_server() {
     setpriv --reuid anarchy --regid anarchy --clear-groups --inh-caps -all --no-new-privs -- \
-        env ANARCHY_INSTALL="$settings" "$@"
+        env ANARCHY_INSTALL="$settings" ANARCHY_NO_ACCOUNTS="$(setting ANARCHY_NO_ACCOUNTS)" "$@"
 }
 
 # Writes a unit when it is not as wanted, and says so to systemd.
@@ -501,7 +510,7 @@ Group=anarchy
 EnvironmentFile=$settings
 Environment=HOME=/nonexistent ANARCHY_AGENT=$home/agent ANARCHY_DATA=$data
 Environment=ANARCHY_PROJECTS=$state/projects ANARCHY_BOTS=$bots ANARCHY_LISTEN=127.0.0.1
-Environment=ANARCHY_PROGRAM=$home/current/anarchy-bot \"ANARCHY_SIGN_IN=sudo anarchy-bot as-bots\"
+Environment=ANARCHY_SERVER_PROGRAM=$home/current/anarchy-bot \"ANARCHY_SIGN_IN=sudo anarchy-bot as-bots\"
 ExecStart=$home/current/linux/start --port \${PORT} --domain \${ADDRESS} --managed$own_certificate
 Restart=on-failure
 RestartSec=2
@@ -614,7 +623,7 @@ install_server() {
     put INSTALLER "$home/current/linux/install.sh"
     [ -z "$certificate" ] || put CERTIFICATE "$certificate"
     [ -z "$certificate_key" ] || put CERTIFICATE_KEY "$certificate_key"
-    [ -z "${ANARCHY_NO_MAP:-}" ] || put ANARCHY_NO_MAP "$ANARCHY_NO_MAP"
+    keep_off
     fresh=
     [ -f "$data/private/anarchy.db" ] || fresh=1
     first_fetch "$home"
@@ -711,7 +720,7 @@ docker_link() {
     say "$(t 'Open this on your computer or phone. It enters once, within two minutes:' \
         'Abra no seu computador ou celular. Entra uma vez, em até dois minutos:')"
     say "  $url"
-    say "$(t 'For another one:' 'Para outro:') sh install-server.sh link"
+    say "$(t 'For another one:' 'Para outro:') sh $home/current/linux/install.sh link"
 }
 
 install_docker() {
@@ -747,11 +756,15 @@ install_docker() {
     [ "$cpus" -lt 2 ] || cpus=2
     grep -q '^CPUS=' "$settings" || put CPUS "$cpus"
     put SIGN_IN_WITH "sudo docker compose -p anarchy exec --user node team"
-    [ -z "${ANARCHY_NO_MAP:-}" ] || put ANARCHY_NO_MAP "$ANARCHY_NO_MAP"
+    keep_off
     docker_apply
     docker_start || stop "$(t 'it did not get well: see docker compose -p anarchy logs' \
         'não ficou de pé: veja docker compose -p anarchy logs')"
     docker_link
+    # Says where to sign in to reach it from anywhere, on a program that has accounts.
+    compose exec -T --user anarchy team anarchy-bot setup --data /data/private ||
+        warn "$(t "It was not joined to an account: run sh $home/current/linux/install.sh setup" \
+            "Não entrou numa conta: rode sh $home/current/linux/install.sh setup")"
     [ -z "$fresh" ] ||
         compose exec -T --user anarchy team anarchy-bot map --data /data/private
 }
@@ -803,6 +816,8 @@ install_computer() {
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         computer_program open
         step 'Open' 'Aberto'
+        # `setup` ends saying where to sign in, with a screen too.
+        [ "$command" != setup ] || computer_program welcome
     else
         computer_start && computer_program welcome
     fi
@@ -875,8 +890,8 @@ status() {
                     'O HTTPS não responde: veja docker compose -p anarchy logs')"
             fi
             systemctl is-active --quiet anarchy-bot-guard.service || warn "$(t \
-                'The bots are NOT kept away from what is near: run sh install-server.sh' \
-                'Os bots NÃO estão afastados do que está por perto: rode sh install-server.sh')"
+                "The bots are NOT kept away from what is near: run sh $home/current/linux/install.sh" \
+                "Os bots NÃO estão afastados do que está por perto: rode sh $home/current/linux/install.sh")"
             ;;
     esac
 }
@@ -1062,7 +1077,8 @@ as_root() {
             download "$script" "$releases/latest/download/install.sh"
             ;;
     esac
-    exec sudo --preserve-env=ANARCHY_NO_MAP,NO_COLOR,LANG,LC_ALL,LC_MESSAGES -- sh "$script" "$@"
+    exec sudo --preserve-env=ANARCHY_NO_MAP,ANARCHY_NO_ACCOUNTS,ANARCHY_NO_REPORTS,NO_COLOR,LANG,LC_ALL,LC_MESSAGES \
+        -- sh "$script" "$@"
 }
 
 main() {

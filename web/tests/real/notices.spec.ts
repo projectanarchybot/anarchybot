@@ -61,16 +61,23 @@ test('a pushed message becomes a notice, and clicking it opens its conversation'
   await expect.poll(() => registrationId).not.toBe('')
 
   const origin = new URL(page.url()).origin
-  const data = JSON.stringify({ title: 'Nina', body: 'Respondeu', tag: 'one', url: hash })
-  // The browser may drop a message that comes while it is still starting the worker, and says nothing of it.
-  await expect(async () => {
-    await session.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data })
-    const [worker] = context.serviceWorkers()
-    const shown = await worker?.evaluate(async () =>
-      (await (self as unknown as Scope).registration.getNotifications()).map((one) => one.title),
+  const titles = async () => {
+    const [running] = context.serviceWorkers()
+    return running?.evaluate(async () =>
+      (await (self as unknown as Scope).registration.getNotifications()).map((one) => one.title).sort(),
     )
-    expect(shown).toEqual(['Nina'])
-  }).toPass({ intervals: [500] })
+  }
+  // The browser may drop a message that comes while it is still starting the worker, and says nothing of it.
+  const push = (told: object, left: string[]) =>
+    expect(async () => {
+      await session.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data: JSON.stringify(told) })
+      expect(await titles()).toEqual(left)
+    }).toPass({ intervals: [500] })
+
+  await push({ title: 'Nina', body: 'Respondeu', tag: 'one', url: hash }, ['Nina'])
+  await push({ title: 'Tobias', body: 'Espera', tag: 'two', url: '#/' }, ['Nina', 'Tobias'])
+  // What was answered comes with its tag to be taken down, and leaves nothing of its own.
+  await push({ title: 'anarchy', body: 'Nada mais espera você.', tag: 'two', url: '#/', quiet: true, close: ['two'] }, ['Nina'])
 
   const [worker] = context.serviceWorkers()
   if (!worker) throw new Error('no service worker')

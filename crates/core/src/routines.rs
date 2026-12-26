@@ -4,7 +4,11 @@
 pub(crate) mod away;
 pub(crate) mod calendar;
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    sync::Arc,
+};
 
 use anarchy_store::{
     AgentId, AutomationId, ConversationId, Fired, Firing, LearnedState, MessageId, NewMessage,
@@ -27,6 +31,10 @@ use crate::{
 };
 
 const LONGEST_NAME: usize = 80;
+/// The most bots of one routine.
+pub(crate) const MOST_BOTS: usize = 6;
+/// The most runs a day a routine may be held to.
+pub(crate) const MOST_PER_DAY: u32 = 100;
 /// Shorter intervals would spend without anyone noticing.
 const SHORTEST_INTERVAL: u32 = 5;
 const LONGEST_INTERVAL: u32 = 31 * 24 * 60;
@@ -150,7 +158,7 @@ impl Core {
             .await?
         {
             Fired::Started { .. } => Ok(()),
-            Fired::Busy | Fired::Repeated => Err(CoreError::Busy),
+            _ => Err(CoreError::Busy),
         }
     }
 
@@ -245,8 +253,9 @@ impl Core {
             .await?
         {
             Fired::Started { .. } => self.inner.checked(&routine, seen).await,
-            Fired::Repeated => Ok(()),
-            Fired::Busy => Err(CoreError::Busy),
+            // Heard and noted: calling again would change nothing.
+            Fired::Repeated | Fired::Full => Ok(()),
+            Fired::Busy | Fired::Paused => Err(CoreError::Busy),
         }
     }
 
@@ -281,7 +290,8 @@ impl Inner {
                 self.store.set_next_run(id, None).await?;
                 continue;
             };
-            let (run, next) = calendar::overdue(&routine.plan.when, &zone, scheduled, at);
+            let missed = routine.plan.rules.missed;
+            let (run, next) = calendar::overdue(&routine.plan.when, &zone, scheduled, at, missed);
             let next = next.filter(|next| within(&routine.plan, &zone, *next));
             let over = routine.plan.rules.until.is_some() && next.is_none();
             if !run || !within(&routine.plan, &zone, at) {
@@ -290,6 +300,15 @@ impl Inner {
                     self.store.end_routine(id).await?;
                     self.tell(Event::Routines);
                 }
+                continue;
+            }
+            // Its flow waits: the time goes by, and nothing is looked at.
+            if routine.flow_paused {
+                self.store.set_next_run(id.clone(), next).await?;
+                if over {
+                    self.store.end_routine(id).await?;
+                }
+                self.tell(Event::Routines);
                 continue;
             }
             // The routine of a meeting begins it, and writes no task.
@@ -315,6 +334,9 @@ impl Inner {
                 && learned.is_none()
                 && routine.plan.rules.watch.is_none()
                 && routine.plan.flow_id.is_none()
+                && routine.plan.rules.also.is_empty()
+                && !routine.plan.rules.remember
+                && routine.plan.rules.per_day.is_none()
                 && routine.plan.place == Place::New;
             if shares {
                 let minute = scheduled / 60_000;
@@ -361,16 +383,17 @@ impl Inner {
     /// Fires routines that share a request. One that can no longer run turns itself off and
     /// takes none of the others with it.
     async fn run_together(self: &Arc<Self>, due: Vec<Due>) -> Result<(), CoreError> {
+        let at_now = now();
         let mut firings = Vec::with_capacity(due.len());
         let mut written = Vec::with_capacity(due.len());
         for one in &due {
             match self.check_still_possible(&one.routine).await {
-                Ok(()) => {}
+                Ok(_) => {}
                 Err(CoreError::Folder | CoreError::Store(StoreError::NotFound(_))) => continue,
                 Err(error) => return Err(error),
             }
             let task = one.routine.plan.task.clone();
-            let firing = firing(&one.routine, task, Some(one.next), None, None, None);
+            let firing = firing(&one.routine, task, Some(one.next), None, None, None, at_now);
             written.push((one.routine.plan.name.clone(), firing.message.clone()));
             firings.push(firing);
         }
@@ -546,6 +569,15 @@ impl Inner {
             let condition = Condition::named(&check.when)?;
             conditions::check_written(self, condition, &check.of)?;
         }
+        if rules.remember && !rules.only_news {
+            return Err(CoreError::Invalid(
+                "one that remembers only speaks of what changed",
+            ));
+        }
+        // What one looks at or walks through is of one bot.
+        if !rules.also.is_empty() && (rules.watch.is_some() || plan.flow_id.is_some()) {
+            return Err(CoreError::Invalid("a watch and a flow are of one bot"));
+        }
         Ok(())
     }
 
@@ -561,7 +593,7 @@ impl Inner {
         runner: Option<PersonId>,
     ) -> Result<Fired, CoreError> {
         let plan = &routine.plan;
-        self.check_still_possible(routine).await?;
+        let bots = self.check_still_possible(routine).await?;
         let mut task = match &found.data {
             Some(data) => with_data(&task, data.as_bytes()),
             None => task,
@@ -571,41 +603,94 @@ impl Inner {
         }
         // What was brought to a run is for a bot to read.
         let plain = task == plan.task && found.news.is_none() && delivery.is_none();
-        if plain && let Some(fired) = self.run_alone(routine, next, runner.clone()).await? {
+        let several = !plan.rules.also.is_empty();
+        let held = plan.rules.per_day.is_some() || routine.flow_paused;
+        if plain
+            && !several
+            && !held
+            && let Some(fired) = self.run_alone(routine, next, runner.clone()).await?
+        {
             self.tell(Event::Routines);
             return Ok(fired);
         }
-        let firing = firing(routine, task, next, delivery, runner, found.news);
-        let message = firing.message.clone();
-        let order = self.order.lock().await;
-        let fired = self.store.fire_routine(firing).await?;
-        let Fired::Started {
-            conversation_id,
-            team,
-        } = &fired
-        else {
-            return Ok(fired);
+        let firing = firing(routine, task, next, delivery, runner, found.news, now());
+        let firings: Vec<Firing> = if several {
+            // Each in a message and a conversation of its own.
+            let of = |bot: AgentId| Firing {
+                bot: Some(bot),
+                message: NewMessage {
+                    id: MessageId::random(),
+                    ..firing.message.clone()
+                },
+                conversation_id: ConversationId::random(),
+                ..firing.clone()
+            };
+            bots.into_iter().map(of).collect()
+        } else {
+            vec![firing]
         };
-        self.tell_message(
-            conversation_id,
-            message,
-            (Some(plan.name.clone()), None),
-            team.clone(),
-        );
-        drop(order);
-        if plan.flow_id.is_some() {
-            self.after_step(conversation_id).await;
+        let messages: Vec<NewMessage> = firings.iter().map(|one| one.message.clone()).collect();
+        let order = self.order.lock().await;
+        let fired = self.store.fire_routine_bots(firings).await?;
+        let mut started = Vec::new();
+        for (message, fired) in messages.into_iter().zip(&fired) {
+            if let Fired::Started {
+                conversation_id,
+                team,
+            } = fired
+            {
+                self.tell_message(
+                    conversation_id,
+                    message,
+                    (Some(plan.name.clone()), None),
+                    team.clone(),
+                );
+                started.push(conversation_id);
+            }
         }
-        self.follow_up(conversation_id).await;
+        drop(order);
+        for conversation_id in &started {
+            if plan.flow_id.is_some() {
+                self.after_step(conversation_id).await;
+            }
+            self.follow_up(conversation_id).await;
+        }
         self.tell(Event::Routines);
-        Ok(fired)
+        // What one of them did is what the run did.
+        let one = fired
+            .iter()
+            .find(|one| matches!(one, Fired::Started { .. }));
+        let fired = one.or_else(|| fired.first()).cloned();
+        Ok(fired.unwrap_or(Fired::Busy))
     }
 
-    /// One whose agent or folder is gone turns itself off and says why.
-    async fn check_still_possible(&self, routine: &Routine) -> Result<(), CoreError> {
-        let agents = [&routine.plan.agent_id];
-        let Some(reason) = self.gone(agents, &routine.project_id).await? else {
-            return Ok(());
+    /// The bots that can do a run of it now. One whose bots or folders are all gone turns itself
+    /// off and says why; of several, what one cannot do the others still do.
+    async fn check_still_possible(&self, routine: &Routine) -> Result<Vec<AgentId>, CoreError> {
+        let several = !routine.plan.rules.also.is_empty();
+        let agents = if several {
+            self.store.agents().await?
+        } else {
+            Vec::new()
+        };
+        let at = now();
+        // A paused bot takes no run, and one that failed too often waits for the routine to be
+        // saved again.
+        let waits = |id: &AgentId| {
+            let mut paused = agents.iter().filter(|agent| agent.id == *id);
+            routine.given_up.contains(id)
+                || paused.any(|agent| agent.paused_until.is_some_and(|until| until > at))
+        };
+        let (mut able, mut reason) = (Vec::new(), None);
+        for bot in routine.bots() {
+            match self.gone([bot], &routine.project_id).await? {
+                Some(gone) => reason = reason.or(Some(gone)),
+                None if several && waits(bot) => {}
+                None => able.push(bot.clone()),
+            }
+        }
+        let Some(reason) = reason.filter(|_| able.is_empty()) else {
+            return Ok(able);
         };
         self.store
             .turn_off_routine(routine.plan.id.clone(), reason)
@@ -700,12 +785,20 @@ pub(crate) fn firing(
     delivery: Option<String>,
     runner: Option<PersonId>,
     news: Option<News>,
+    at: i64,
 ) -> Firing {
+    // The runs of a day are counted by the day of the routine.
+    let day = TimeZone::get(&routine.plan.zone).ok().and_then(|zone| {
+        let at = Timestamp::from_millisecond(at).ok()?;
+        Some(at.to_zoned_datetime(zone).date().to_string())
+    });
     Firing {
+        bot: None,
+        day: day.unwrap_or_default(),
         routine_id: routine.plan.id.clone(),
         message: NewMessage {
             id: MessageId::random(),
-            at: now(),
+            at,
             text: task,
             answered: None,
             by: None,
@@ -723,8 +816,18 @@ pub(crate) fn firing(
 /// The plan as it is kept, with its time zone.
 pub(crate) fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
     plan.name = plan.name.trim().to_owned();
-    // A watch only ever speaks of what is new.
-    plan.rules.only_news |= plan.rules.watch.is_some();
+    // A watch only ever speaks of what is new, and one that remembers tells only what changed.
+    plan.rules.only_news |= plan.rules.watch.is_some() || plan.rules.remember;
+    let first = plan.agent_id.clone();
+    let mut bots = HashSet::from([first]);
+    plan.rules.also.retain(|bot| bots.insert(bot.clone()));
+    if bots.len() > MOST_BOTS {
+        return Err(CoreError::Invalid("a routine is of at most 6 bots"));
+    }
+    let most = plan.rules.per_day;
+    if most.is_some_and(|most| !(1..=MOST_PER_DAY).contains(&most)) {
+        return Err(CoreError::Invalid("from 1 to 100 runs a day"));
+    }
     if !(1..=LONGEST_NAME).contains(&plan.name.chars().count())
         || plan.name.contains(char::is_control)
     {
@@ -741,7 +844,25 @@ pub(crate) fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), 
     }
     let possible = match &mut plan.when {
         When::Call => true,
-        When::Every { minutes } => (SHORTEST_INTERVAL..=LONGEST_INTERVAL).contains(minutes),
+        When::Every {
+            minutes,
+            from,
+            to,
+            days,
+        } => {
+            days.sort_unstable();
+            days.dedup();
+            let time = |at: &Option<String>| at.as_deref().and_then(calendar::time_of_day);
+            let window = match (from.is_some(), to.is_some()) {
+                (false, false) => days.is_empty(),
+                _ => {
+                    time(from).is_some()
+                        && time(to).is_some()
+                        && days.iter().all(|day| (1..=7).contains(day))
+                }
+            };
+            window && (SHORTEST_INTERVAL..=LONGEST_INTERVAL).contains(minutes)
+        }
         When::Clock {
             days,
             at,
@@ -892,7 +1013,7 @@ mod tests {
             flow_id: None,
             task: "echo oi".to_owned(),
             on: true,
-            when: When::Every { minutes: 60 },
+            when: When::every(60),
             zone: "America/Sao_Paulo".to_owned(),
             place: Place::Same,
             rules: Rules::default(),

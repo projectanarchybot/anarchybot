@@ -18,9 +18,9 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check,
-    end_visits, export, guard, guard_if_watching, hand_over, link, restore, restore_elsewhere,
-    try_out, usage_map_choice, use_numbers, visit_link,
+    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates, UsageMapSetting,
+    back_up, check, end_visits, export, guard, guard_if_watching, hand_over, link, restore,
+    restore_elsewhere, try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -36,12 +36,14 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--included-ai <address> --included-ai-token <file>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
-                   [--voice <program>] [--tailscale <program>]
+                   [--voice <program>]
                    [--tools <folder>] [--run-tools-with <program>] [--managed]
                    [--domain team.example.com|203.0.113.5 [--certificate <file> --certificate-key <file>]]
        anarchy-bot start|open|stop|code [the options above]
+       anarchy-bot setup
+           where it was installed, changes the installation; everywhere, ends saying where to sign in
        anarchy-bot autostart on|off [the options above]
-       anarchy-bot status|welcome|logs|setup|update|uninstall      where it was installed
+       anarchy-bot status|welcome|logs|update|uninstall            where it was installed
        anarchy-bot account [claude|codex]
            signs in a tool of the bots, with a link and a drawing for the camera
        anarchy-bot service [the options above]                     on Windows, as a service
@@ -457,7 +459,6 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut domain = None;
     let mut certificate = None;
     let mut certificate_key = None;
-    let mut tailscale = None;
     let mut tools = None;
     let mut tool_runner = None;
     while let Some(option) = args.next() {
@@ -487,12 +488,13 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--browser") => browser = Some(named(value)?),
             Some("--browser-data") => browser_data = Some(path::absolute(value)?),
             Some("--voice") => voice = Some(named(value)?),
-            Some("--tailscale") => tailscale = Some(named(value)?),
             Some("--domain") => domain = Some(text("--domain", value)?),
             Some("--certificate") => certificate = Some(path::absolute(value)?),
             Some("--certificate-key") => certificate_key = Some(path::absolute(value)?),
             Some("--tools") => tools = Some(path::absolute(value)?),
             Some("--run-tools-with") => tool_runner = Some(named(value)?),
+            // Of before the accounts: what an older installation wrote down for every start.
+            Some("--tailscale") => {}
             Some("--port") => at = port(&value)?,
             Some("--listen") => {
                 let given = value.to_str().and_then(|value| value.parse().ok());
@@ -604,15 +606,31 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             managed,
             ..Updates::default()
         },
-        anywhere: AnywhereSetting::default(),
+        anywhere: account_service(),
         usage_map: UsageMapSetting {
-            off: env::var_os("ANARCHY_NO_MAP")
-                .is_some_and(|value| !value.is_empty() && value != "0"),
+            off: asked_off("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
+        reports: ReportsSetting {
+            off: asked_off("ANARCHY_NO_REPORTS"),
+            ..ReportsSetting::default()
+        },
+        maker: None,
         https,
-        tailscale,
     })
+}
+
+/// Whether whoever installs it asked, by this variable, for something to stay off.
+fn asked_off(variable: &str) -> bool {
+    env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+/// With the service of accounts, unless `ANARCHY_NO_ACCOUNTS` keeps the server out of it.
+fn account_service() -> AnywhereSetting {
+    AnywhereSetting {
+        off: asked_off("ANARCHY_NO_ACCOUNTS"),
+        ..AnywhereSetting::default()
+    }
 }
 
 /// The voice program that is shipped beside this one.
@@ -667,4 +685,20 @@ fn default_data() -> Result<PathBuf> {
         .and_then(|note| note.data)
         .or_else(program::default_data)
         .context("say where to keep the data with --data")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An installation of before wrote it down for every start, and has to open after an update.
+    #[test]
+    fn an_option_of_before_is_let_pass() -> Result<()> {
+        let written = ["--tailscale", "tailscale", "--data"].map(OsString::from);
+        let data = env::temp_dir().into_os_string();
+
+        config(written.into_iter().chain([data]))?;
+
+        Ok(())
+    }
 }

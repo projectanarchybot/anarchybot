@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Proof } from '../anywhere/proof.svelte'
+  import ProofNote from '../anywhere/ProofNote.svelte'
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -13,12 +16,19 @@
   let { terminal }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const id = $props.id()
 
   /** Away from the computer, turning it on waits for the code. */
   let confirming = $state(false)
   let code = $state('')
+  const proof = new Proof(app)
+
+  function confirm() {
+    if (proof.byAccount) void asking.run(() => proof.go({ type: 'setTerminal', on: true }))
+    else if (code.length === CODE_DIGITS) void change(true, code)
+  }
 
   async function change(on: boolean, proof?: string) {
     const done = await asking.run(() => app.change({ type: 'setTerminal', on, ...(proof !== undefined && { code: proof }) }))
@@ -41,7 +51,7 @@
 <div class="flex items-center gap-3">
   <label class="min-w-0 flex-1" for={id}>
     <span class="block font-medium">{t.terminal.setting}</span>
-    <span class="block text-13 text-muted">{t.terminal.settingNote}</span>
+    <span class="block text-13 text-muted">{t.terminal.settingNote(computer.in)}</span>
   </label>
   <Switch {id} checked={terminal.on} onclick={toggle} />
 </div>
@@ -50,14 +60,21 @@
 {#if confirming}
   <Dialog
     title={t.terminal.setting}
-    submitLabel={t.terminal.confirm}
-    busy={asking.busy}
-    onclose={() => (confirming = false)}
-    onsubmit={() => code.length === CODE_DIGITS && void change(true, code)}
+    submitLabel={proof.byAccount ? t.places.prove : t.terminal.confirm}
+    busy={asking.busy || proof.offline}
+    onclose={() => {
+      proof.stop()
+      confirming = false
+    }}
+    onsubmit={confirm}
   >
     <div class="flex flex-col gap-3">
-      <p class="text-muted">{t.terminal.askCode}</p>
-      <CodeField bind:code />
+      {#if proof.byAccount}
+        <ProofNote {proof} />
+      {:else}
+        <p class="text-muted">{t.terminal.askCode(computer.in)}</p>
+        <CodeField bind:code />
+      {/if}
       {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     </div>
   </Dialog>

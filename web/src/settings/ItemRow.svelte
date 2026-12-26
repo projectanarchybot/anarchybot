@@ -17,8 +17,10 @@
     /** A drawing of what it is, before the words. */
     start?: Snippet
     end: Snippet
+    /** Across the whole width, under all of it. */
+    below?: Snippet
   }
-  let { title, detail, wrong = false, wrap = false, wholeTitle = false, link, onopen, start, end }: Props = $props()
+  let { title, detail, wrong = false, wrap = false, wholeTitle = false, link, onopen, start, end, below }: Props = $props()
 </script>
 
 {#snippet words()}
@@ -27,7 +29,7 @@
   <span class={['block', wrap ? 'text-13 leading-[18px] [overflow-wrap:anywhere]' : 'truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
 {/snippet}
 
-<li class="flex min-h-12 items-center gap-2.5">
+<li class={['flex min-h-12 items-center gap-2.5', below && 'flex-wrap']}>
   {@render start?.()}
   {#if onopen}
     <button type="button" class="min-h-11 min-w-0 flex-1 rounded-lg text-left" onclick={onopen}>{@render words()}</button>
@@ -38,4 +40,5 @@
     </div>
   {/if}
   {@render end()}
+  {#if below}<div class="w-full">{@render below()}</div>{/if}
 </li>

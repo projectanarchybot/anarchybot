@@ -15,6 +15,7 @@
   const app = useApp()
   /** What a day is first asked for is this far ahead. */
   const AHEAD = 30 * 86_400_000
+  const MOSTS = [1, 2, 3, 5, 10, 20, 50]
 
   const watched = $derived(draft.check && WATCHED[draft.check.when])
   const tasks = latest(() => (watched === 'task' ? () => app.ask({ type: 'items', kind: 'task', done: false }) : undefined))
@@ -51,8 +52,21 @@
     help={t.routinesPage.onlyNewsHelp}
     largerHelp
     get={() => draft.onlyNews === true}
-    set={(on) => (draft.onlyNews = on || undefined)}
+    set={(on) => {
+      draft.onlyNews = on || undefined
+      // What is remembered is only for telling what changed.
+      if (!on) draft.remember = undefined
+    }}
   />
+  {#if draft.onlyNews}
+    <SwitchLine
+      name={t.routinesPage.remember}
+      help={t.routinesPage.rememberHelp}
+      largerHelp
+      get={() => draft.remember === true}
+      set={(on) => (draft.remember = on || undefined)}
+    />
+  {/if}
   {#if workspace.calls}
     <SwitchLine
       name={t.routinesPage.ringMe}
@@ -105,6 +119,31 @@
       <p class="text-13 text-muted">{t.routinesPage.checkHelp(byChange(draft.check.when))}</p>
     {/if}
   </div>
+{/if}
+
+<!-- A time of the clock or an interval can be lost; a call that arrives cannot. -->
+{#if draft.when.kind !== 'call'}
+  <label class="flex flex-col gap-2 font-medium">
+    {t.routinesPage.missed}
+    <Select class="font-normal" value={draft.missed ?? ''} onchoose={(missed) => (draft.missed = (missed || undefined) as RoutinePlan['missed'])}>
+      <option value="">{t.routinesPage.missedWhen.default}</option>
+      {#each ['always', 'recent', 'skip'] as const as choice (choice)}
+        <option value={choice}>{t.routinesPage.missedWhen[choice]}</option>
+      {/each}
+    </Select>
+  </label>
+{/if}
+<!-- One of the clock runs once a day already. -->
+{#if draft.when.kind !== 'clock' || draft.perDay !== undefined}
+  <label class="flex flex-col gap-2 font-medium">
+    {t.routinesPage.perDay}
+    <Select class="font-normal" value={String(draft.perDay ?? '')} onchoose={(most) => (draft.perDay = most === '' ? undefined : Number(most))}>
+      <option value="">{t.routinesPage.noMost}</option>
+      {#each [...new Set([...MOSTS, ...(draft.perDay === undefined ? [] : [draft.perDay])])].sort((a, b) => a - b) as most (most)}
+        <option value={String(most)}>{t.routinesPage.times(most)}</option>
+      {/each}
+    </Select>
+  </label>
 {/if}
 
 <div class="flex flex-col gap-2">

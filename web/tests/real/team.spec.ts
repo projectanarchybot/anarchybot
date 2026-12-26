@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { makeBot, toStep } from '../preparing'
+import { ACCOUNT, FIRST_BOT, heading, makeBot, pastAccount } from '../preparing'
 import { begin, composer, createAgent, enter, say, settled, slowly, test, type RealServer } from './server'
 
 test('from the link to a conversation that is still there after a reload', async ({ page, server }) => {
@@ -8,7 +8,7 @@ test('from the link to a conversation that is still there after a reload', async
 
   await enter(page, server)
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/#\/conversas$/)
-  await toStep(page, 7)
+  await pastAccount(page)
   await makeBot(page, 'Nina')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
   await begin(page, 'echo **Tudo** certo por aqui.')
@@ -152,5 +152,5 @@ test('only who has the link or the code gets in', async ({ page, server }) => {
   await expect(page.getByRole('heading', { name: 'Entrar no anarchy' })).toBeVisible()
   await page.keyboard.type(server.code)
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'Vamos preparar o seu servidor' })).toBeVisible()
+  await expect(heading(page, FIRST_BOT).or(heading(page, ACCOUNT))).toBeVisible()
 })

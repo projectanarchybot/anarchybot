@@ -93,9 +93,18 @@ inside anarchy-bot | tee "$work/said"
 grep -q "https://$name" "$work/said"
 inside anarchy-bot status
 check 'anarchy-bot says how it stands'
+inside grep -qx 'ANARCHY_NO_ACCOUNTS=1' /etc/anarchy-bot/server.env
+inside grep -qx 'ANARCHY_NO_REPORTS=1' /etc/anarchy-bot/server.env
+check 'what was asked to stay off is kept for the server'
+inside anarchy-bot setup --yes --no-tools --no-browser | tee "$work/said"
+grep -q "https://$name/enter?once=" "$work/said"
+talks
+check 'setup puts right what is not and ends saying how to get in'
 
 pid=$(inside systemctl show --property MainPID --value anarchy-bot)
 [[ $(inside ps -o user= -p "$pid") == anarchy ]]
+# What it starts gets its environment: a claude or a codex is named there by this, for a newer one.
+inside sh -c "! tr '\0' '\n' </proc/$pid/environ | grep -q '^ANARCHY_PROGRAM='"
 [[ $(bot id -un) == anarchy-bots ]]
 bot sh -c "! ls $state/data/private && ! cat $state/data/private/anarchy.db >/dev/null && ! touch $state/data/files/x"
 inside sh -c "mkdir $state/data/files/try && echo ok >$state/data/files/try/f && chown -R anarchy: $state/data/files/try"

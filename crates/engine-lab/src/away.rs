@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use axum::{
     Router,
     body::Bytes,
@@ -250,6 +250,17 @@ impl FakeAway {
     /// Fails when nothing is.
     pub async fn first_push(&self, way: &str) -> Result<Pushed> {
         awaited(|| self.pushed(way).into_iter().next()).await
+    }
+
+    /// Waits until so many were pushed there, and returns all of them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when they are not.
+    pub async fn pushes(&self, way: &str, times: usize) -> Result<Vec<Pushed>> {
+        awaited(|| Some(self.pushed(way)).filter(|all| all.len() >= times))
+            .await
+            .with_context(|| format!("{} of {times} pushed to {way}", self.pushed(way).len()))
     }
 }
 

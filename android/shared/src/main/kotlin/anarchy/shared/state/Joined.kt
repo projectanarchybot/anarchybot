@@ -4,8 +4,13 @@ package anarchy.shared.state
 
 import anarchy.shared.cache.Keeper
 import anarchy.shared.cache.SqliteStore
+import anarchy.shared.generated.Service
 import anarchy.shared.generated.Words
+import anarchy.shared.link.Account
 import anarchy.shared.link.Door
+import anarchy.shared.link.LinkState
+import anarchy.shared.link.Near
+import anarchy.shared.link.Said
 import anarchy.shared.link.Server
 import anarchy.shared.look.wordsOf
 import android.content.Context
@@ -16,14 +21,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URI
 import java.time.ZoneId
+import javax.net.ssl.SSLSocketFactory
 
-/** `device` is the name the server lists it by. What extends this calls [restore] once it is built. */
+/** Between two askings of where a computer of the account is, while it is not reached. */
+private const val SOUGHT_MS = 30_000L
+
+/**
+ * `device` is the name the server lists it by, and `kind` how the account lists it. What extends this calls [restore]
+ * once it is built.
+ */
 abstract class Joined(
     context: Context,
     private val device: String,
+    private val kind: String,
 ) {
     private val app = context.applicationContext
     val keeper = Keeper(app)
@@ -49,11 +68,91 @@ abstract class Joined(
 
     fun door(print: String? = null) = Door(device, print)
 
-    protected open fun open(server: Server): Session = Session(door(server.print), server, store, scope, ZoneId.systemDefault().id)
+    /** A door to this server, with the way to it at home when it came through the account. */
+    fun door(server: Server) =
+        Door(
+            device,
+            server.print,
+            server.computer?.let { Near(URI(server.origin).host, server.house, { SSLSocketFactory.getDefault() as SSLSocketFactory }) },
+        )
+
+    /** Where the accounts are, from the domain of the service. The walks of the tests put their own, or none. */
+    var site: String? = "https://${Service.DOMAIN}"
+        set(value) {
+            field = value
+            made = null
+        }
+
+    private var made: Pair<Account, SigningIn>? = null
+
+    private fun accounts(): Pair<Account, SigningIn>? {
+        val where = site ?: return null
+        made?.let { return it }
+        val account = Account(where, keeper.site, kind, { keeper.site = it })
+        return (account to SigningIn(account, keeper, { door(it) }, scope, ::enter)).also { made = it }
+    }
+
+    val account: Account? get() = accounts()?.first
+
+    /** Coming in through the account, while there is one. */
+    val signingIn: SigningIn? get() = accounts()?.second
+
+    private var watched: Job? = null
+    private var soughtAt = 0L
+
+    /** A computer of the account that is not reached may answer elsewhere now, at another port or at home. */
+    private fun watch(made: Session) {
+        watched?.cancel()
+        if (made.server.computer == null) return
+        watched =
+            scope.launch {
+                made.state
+                    .map { it.link is LinkState.Offline }
+                    .distinctUntilChanged()
+                    .filter { it }
+                    .collect { seek(made) }
+            }
+    }
+
+    private suspend fun seek(made: Session) {
+        val now = System.currentTimeMillis()
+        if (now - soughtAt < SOUGHT_MS) return
+        soughtAt = now
+        made.near?.forget()
+        val token = keeper.signed()?.token ?: return
+        val asked = account ?: return
+        val said = withContext(Dispatchers.IO) { asked.computers(token) }
+        val found = (said as? Said.Got)?.value?.firstOrNull { it.id == made.server.computer } ?: return
+        if (session !== made) return
+        val server = made.server.copy(origin = found.address, label = found.label, house = found.house)
+        if (server.origin == made.server.origin && server.house == made.server.house) return
+        movedTo(server)
+    }
+
+    /** The same server at another place: nothing of it is asked for again. */
+    fun movedTo(server: Server) {
+        val now = session ?: return
+        if (server.origin == now.server.origin) {
+            now.near?.house = server.house
+            keeper.keep(server)
+        } else {
+            enter(server)
+        }
+        moved(server)
+    }
+
+    /** What else learns where the server is now. */
+    protected open fun moved(server: Server) = Unit
+
+    protected open fun open(server: Server): Session = Session(door(server), server, store, scope, ZoneId.systemDefault().id)
 
     /** Goes back to the server the app was in. */
     protected fun restore() {
-        keeper.server()?.let { session = open(it) }
+        keeper.server()?.let {
+            val made = open(it)
+            session = made
+            watch(made)
+        }
     }
 
     /** Does something with the session, in its own thread. */
@@ -73,7 +172,10 @@ abstract class Joined(
         val network =
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    tell { retryNow() }
+                    tell {
+                        near?.forget()
+                        retryNow()
+                    }
                     back()
                 }
             }
@@ -91,6 +193,7 @@ abstract class Joined(
         keeper.keep(server)
         val made = open(server)
         session = made
+        watch(made)
         scope.launch {
             before?.stop()
             if (holds.any) made.start()
@@ -101,11 +204,17 @@ abstract class Joined(
     protected fun forget(last: Session.() -> Unit = {}) {
         val before = session ?: return
         session = null
+        watched?.cancel()
+        // The device leaves the account too: it is one of those the person sees there.
+        val token = keeper.signed()?.token
+        val asked = account
+        signingIn?.forget()
         keeper.forget()
         scope.launch {
             before.last()
             before.stop()
             store.erase()
+            withContext(Dispatchers.IO) { token?.let { asked?.signOut(it) } }
         }
     }
 }

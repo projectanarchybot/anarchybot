@@ -18,12 +18,14 @@ export class FlowDraft {
   /** It is not on the server yet. */
   fresh = $state(false)
   proposed = $state(false)
+  paused = $state(false)
   #saved = $state.raw('')
 
   constructor(flow: Flow, fresh: boolean) {
     this.id = flow.id
     this.fresh = fresh
     this.proposed = flow.proposed === true
+    this.paused = flow.paused === true
     this.name = flow.name
     this.steps = spelled(structuredClone(flow.steps))
     if (flow.onFail) this.onFail = { ...flow.onFail }
@@ -70,6 +72,11 @@ export class FlowDraft {
     // Nothing left to keep from being lost.
     if (done) this.#saved = keptAs(this.name, this.steps, this.onFail)
     return done
+  }
+
+  /** Has it wait, or go on. What was changed here and not saved stays as it is. */
+  async pause(app: App, paused: boolean, onchange: (flows: Flow[]) => void) {
+    if (await this.saving.run(async () => onchange(await app.ask({ type: 'pauseFlow', id: this.id, paused })))) this.paused = paused
   }
 
   async accept(app: App, onchange: (flows: Flow[]) => void) {

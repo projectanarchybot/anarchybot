@@ -2,11 +2,20 @@
 //! milliseconds, so that summer time, short months and a computer that slept are tested without
 //! waiting for them.
 
-use anarchy_store::When;
-use jiff::{Timestamp, ToSpan, civil::Time, tz::TimeZone};
+use anarchy_store::{Missed, When};
+use jiff::{
+    Timestamp, ToSpan,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 
-/// A time missed by this much or more, because the server was not running, is let go.
+/// A time missed by this much or more, because the server was not running, is let go, when the
+/// routine says nothing else of it.
 const TOO_LATE: i64 = 6 * 60 * 60 * 1000;
+/// How late one that is made only if recent may be.
+const RECENT: i64 = 2 * 60 * 60 * 1000;
+/// How late a time is still the time: the clock looks at least this often.
+const ON_TIME: i64 = 5 * MINUTE;
 const MINUTE: i64 = 60_000;
 /// Days looked ahead: more than the longest wait, which is for a day of the next year.
 const AHEAD: i32 = 400;
@@ -18,7 +27,22 @@ const AHEAD: i32 = 400;
 pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
     match when {
         When::Call => None,
-        When::Every { minutes } => Some(after + i64::from(*minutes) * MINUTE),
+        When::Every {
+            minutes,
+            from,
+            to,
+            days,
+        } => match (from, to) {
+            (Some(from), Some(to)) => {
+                let window = Window {
+                    from: time_of_day(from)?,
+                    to: time_of_day(to)?,
+                    days,
+                };
+                window.next(i64::from(*minutes).max(1) * MINUTE, zone, after)
+            }
+            _ => Some(after + i64::from(*minutes) * MINUTE),
+        },
         When::Clock {
             days,
             at,
@@ -26,10 +50,7 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
             month,
         } => {
             let at = time_of_day(at)?;
-            let today = Timestamp::from_millisecond(after)
-                .ok()?
-                .to_zoned_datetime(zone.clone())
-                .date();
+            let today = date_of(zone, after)?;
             (0..=AHEAD).find_map(|ahead| {
                 let date = today.checked_add(ahead.days()).ok()?;
                 let is_one = match month_day {
@@ -38,41 +59,103 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
                         i16::from(date.day()) == i16::from(*day).min(date.days_in_month().into())
                             && month.is_none_or(|month| i16::from(month) == i16::from(date.month()))
                     }
-                    None => days.iter().any(|day| {
-                        i16::from(*day) == i16::from(date.weekday().to_monday_one_offset())
-                    }),
+                    None => falls_on(days, date),
                 };
                 if !is_one {
                     return None;
                 }
-                let zoned = zone
-                    .to_ambiguous_zoned_datetime(date.to_datetime(at))
-                    .compatible();
-                let instant = zoned.ok()?.timestamp().as_millisecond();
-                (instant > after).then_some(instant)
+                instant(zone, date, at).filter(|instant| *instant > after)
             })
         }
     }
 }
 
+/// The hours of the chosen days in which a routine runs every so long.
+struct Window<'a> {
+    from: Time,
+    to: Time,
+    /// The days it begins on. None: every day.
+    days: &'a [u8],
+}
+
+impl Window<'_> {
+    /// Counted from where each window begins, by the time that really passes, so that a change of
+    /// the clocks neither repeats a run nor crowds two.
+    fn next(&self, every: i64, zone: &TimeZone, after: i64) -> Option<i64> {
+        // One that crosses midnight may still be on from yesterday.
+        let first = date_of(zone, after)?.yesterday().ok()?;
+        (0..=AHEAD).find_map(|ahead| {
+            let date = first.checked_add(ahead.days()).ok()?;
+            if !(self.days.is_empty() || falls_on(self.days, date)) {
+                return None;
+            }
+            let last = match self.to <= self.from {
+                true => date.tomorrow().ok()?,
+                false => date,
+            };
+            let start = instant(zone, date, self.from)?;
+            let end = instant(zone, last, self.to)?;
+            let found = match after < start {
+                true => start,
+                false => start + ((after - start) / every + 1) * every,
+            };
+            (found <= end).then_some(found)
+        })
+    }
+}
+
+fn date_of(zone: &TimeZone, at: i64) -> Option<Date> {
+    let at = Timestamp::from_millisecond(at).ok()?;
+    Some(at.to_zoned_datetime(zone.clone()).date())
+}
+
+fn falls_on(days: &[u8], date: Date) -> bool {
+    let weekday = i16::from(date.weekday().to_monday_one_offset());
+    days.iter().any(|day| i16::from(*day) == weekday)
+}
+
+/// A time of day on a date. One the clocks skip is as much later as was skipped, and one that
+/// happens twice is the first.
+fn instant(zone: &TimeZone, date: Date, at: Time) -> Option<i64> {
+    let zoned = zone.to_ambiguous_zoned_datetime(date.to_datetime(at));
+    Some(zoned.compatible().ok()?.timestamp().as_millisecond())
+}
+
 /// What to do when a routine that was to run at `scheduled` is looked at, now: whether it runs,
-/// and when it runs next. Whatever was missed runs at most once.
+/// and when it runs next. Whatever was missed runs at most once, and `missed` says how late.
 pub(crate) fn overdue(
     when: &When,
     zone: &TimeZone,
     scheduled: i64,
     now: i64,
+    missed: Option<Missed>,
 ) -> (bool, Option<i64>) {
     if scheduled > now {
         return (false, Some(scheduled));
     }
-    if let When::Every { minutes } = when {
+    let late = match missed {
+        None => TOO_LATE,
+        Some(Missed::Always) => i64::MAX,
+        Some(Missed::Recent) => RECENT,
+        Some(Missed::Skip) => ON_TIME,
+    };
+    if let When::Every {
+        minutes,
+        from: None,
+        ..
+    } = when
+    {
         // Kept in step with the times before, so that being late never moves them.
         let interval = i64::from(*minutes).max(1) * MINUTE;
         let latest = now - (now - scheduled) % interval;
-        return (now - latest < TOO_LATE, Some(latest + interval));
+        // Skipped, what counts is whether the time it was set for has just passed.
+        let since = match missed {
+            Some(Missed::Skip) => now - scheduled,
+            _ => now - latest,
+        };
+        return (since < late, Some(latest + interval));
     }
-    let recent = next(when, zone, (scheduled - 1).max(now - TOO_LATE));
+    let recent = next(when, zone, (scheduled - 1).max(now.saturating_sub(late)));
     (recent.is_some_and(|at| at <= now), next(when, zone, now))
 }
 
@@ -136,11 +219,26 @@ mod tests {
         }
     }
 
+    fn every(minutes: u32, between: Option<(&str, &str)>, days: &[u8]) -> When {
+        When::Every {
+            minutes,
+            from: between.map(|(from, _)| from.to_owned()),
+            to: between.map(|(_, to)| to.to_owned()),
+            days: days.to_vec(),
+        }
+    }
+
     /// Every run of a routine from one moment to another.
     fn runs(when: &When, zone: &TimeZone, from: i64, to: i64) -> Vec<i64> {
         std::iter::successors(next(when, zone, from), |one| next(when, zone, *one))
             .take_while(|one| *one < to)
             .collect()
+    }
+
+    /// [`runs`], each as it is read.
+    fn shown_runs(when: &When, zone: &TimeZone, from: i64, to: i64) -> Result<Vec<String>> {
+        let found = runs(when, zone, from, to).into_iter();
+        found.map(|one| shown(zone, Some(one))).collect()
     }
 
     #[test]
@@ -161,12 +259,8 @@ mod tests {
         let from = at(&zone, "2027-01-01T00:00")?;
         let to = at(&zone, "2027-05-02T00:00")?;
 
-        let found = runs(&clock(&[], "08:00", Some(31)), &zone, from, to);
+        let found = shown_runs(&clock(&[], "08:00", Some(31)), &zone, from, to)?;
 
-        let found = found
-            .into_iter()
-            .map(|one| shown(&zone, Some(one)))
-            .collect::<Result<Vec<_>>>()?;
         assert_eq!(
             found,
             [
@@ -294,27 +388,122 @@ mod tests {
             ("2027-03-09T08:00", true, "2027-03-10 07:00"),
             ("2027-03-09T23:00", false, "2027-03-10 07:00"),
         ] {
-            let (run, next) = overdue(&daily, &zone, scheduled, at(&zone, woke)?);
+            let (run, next) = overdue(&daily, &zone, scheduled, at(&zone, woke)?, None);
             assert_eq!((run, shown(&zone, next)?.as_str()), (runs, then), "{woke}");
         }
-        let early = overdue(&daily, &zone, scheduled, scheduled - 1);
+        let early = overdue(&daily, &zone, scheduled, scheduled - 1, None);
         assert_eq!(early, (false, Some(scheduled)));
         Ok(())
     }
 
     #[test]
     fn an_interval_keeps_its_step() {
-        let every = When::Every { minutes: 240 };
+        let every = every(240, None, &[]);
         let zone = TimeZone::UTC;
         for late in [0, 1, HOUR, 4 * HOUR - 1, 4 * HOUR, 25 * HOUR, 400 * DAY + 3] {
-            let (run, next) = overdue(&every, &zone, DAY, DAY + late);
+            let (run, next) = overdue(&every, &zone, DAY, DAY + late, None);
             assert!(run);
             let next = next.unwrap_or_default();
             assert_eq!((next - DAY) % (4 * HOUR), 0);
             assert!(next > DAY + late && next - (DAY + late) <= 4 * HOUR);
         }
-        let rare = When::Every { minutes: 24 * 60 };
-        assert!(!overdue(&rare, &zone, DAY, DAY + 7 * HOUR).0);
+        let rare = self::every(24 * 60, None, &[]);
+        assert!(!overdue(&rare, &zone, DAY, DAY + 7 * HOUR, None).0);
+    }
+
+    #[test]
+    fn what_was_missed_is_made_skipped_or_made_if_recent_as_the_routine_says() -> Result<()> {
+        let zone = zone("America/Sao_Paulo")?;
+        let daily = clock(&ALL_DAYS, "07:00", None);
+        let scheduled = at(&zone, "2027-03-01T07:00")?;
+        for (woke, always, recent, skip) in [
+            ("2027-03-01T07:01", true, true, true),
+            ("2027-03-01T08:59", true, true, false),
+            ("2027-03-01T09:00", true, false, false),
+            // Three days off: one run for all of them, or none.
+            ("2027-03-04T23:00", true, false, false),
+        ] {
+            let now = at(&zone, woke)?;
+            let made = |missed| overdue(&daily, &zone, scheduled, now, Some(missed)).0;
+            assert_eq!(
+                (
+                    made(Missed::Always),
+                    made(Missed::Recent),
+                    made(Missed::Skip)
+                ),
+                (always, recent, skip),
+                "{woke}"
+            );
+        }
+        Ok(())
+    }
+
+    /// Every two hours from 8:00 to 18:00 on weekdays.
+    #[test]
+    fn between_two_hours_runs_only_there_and_on_the_chosen_days() -> Result<()> {
+        let zone = zone("America/Sao_Paulo")?;
+        let when = every(120, Some(("8:00", "18:00")), &WEEKDAYS);
+        // A Friday afternoon.
+        let from = at(&zone, "2027-01-01T15:30")?;
+
+        let found = shown_runs(&when, &zone, from, at(&zone, "2027-01-04T11:00")?)?;
+
+        assert_eq!(
+            found,
+            [
+                "2027-01-01 16:00",
+                "2027-01-01 18:00",
+                "2027-01-04 08:00",
+                "2027-01-04 10:00",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_window_across_midnight_belongs_to_the_day_it_begins() -> Result<()> {
+        let zone = zone("Europe/Lisbon")?;
+        // Fridays only, from ten at night to two in the morning.
+        let when = every(120, Some(("22:00", "02:00")), &[5]);
+        let from = at(&zone, "2027-01-01T23:00")?;
+
+        let found = shown_runs(&when, &zone, from, at(&zone, "2027-01-09T00:00")?)?;
+
+        assert_eq!(
+            found,
+            ["2027-01-02 00:00", "2027-01-02 02:00", "2027-01-08 22:00"]
+        );
+        Ok(())
+    }
+
+    /// A whole year in every zone, across both changes of the clocks: never two runs closer than
+    /// asked, and every window begins at its hour.
+    #[test]
+    fn a_window_keeps_its_step_through_the_changes_of_the_clocks() -> Result<()> {
+        for name in ZONES {
+            let zone = zone(name)?;
+            let from = at(&zone, "2027-01-01T12:00")?;
+            let to = at(&zone, "2028-01-01T12:00")?;
+            for (start, end) in [("00:00", "04:00"), ("23:00", "03:00"), ("08:00", "18:00")] {
+                let when = every(60, Some((start, end)), &[]);
+                let found = runs(&when, &zone, from, to);
+
+                for pair in found.windows(2) {
+                    assert!(pair[1] - pair[0] >= HOUR, "{name} {start}: {pair:?}");
+                }
+                let begins = found
+                    .iter()
+                    .map(|one| local(&zone, *one))
+                    .collect::<Result<Vec<_>>>()?;
+                let begins = begins
+                    .iter()
+                    .filter(|one| one.strftime("%H:%M").to_string() == start)
+                    .count();
+                // The year, give or take the night the clocks skip the hour.
+                assert!((363..=367).contains(&begins), "{name} {start}: {begins}");
+            }
+        }
+        Ok(())
     }
 
     #[test]

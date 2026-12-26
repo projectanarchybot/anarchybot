@@ -132,6 +132,12 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
     })
 }
 
+/// Whether a window opened here reaches the eyes of someone: the program runs as the person.
+#[must_use]
+pub fn has_screen() -> bool {
+    true
+}
+
 /// Opens an address in the browser of the person. No shell reads it.
 ///
 /// # Errors
@@ -262,15 +268,6 @@ fn argument(word: &OsStr) -> String {
     quoted.extend(iter::repeat_n('\\', slashes));
     quoted.push('"');
     quoted
-}
-
-/// The program of Tailscale: in `PATH`, or where its installer puts it.
-#[must_use]
-pub fn tailscale() -> Option<PathBuf> {
-    find(Path::new("tailscale.exe")).or_else(|| {
-        let program = Path::new(&env::var_os("ProgramFiles")?).join(r"Tailscale\tailscale.exe");
-        program.is_file().then_some(program)
-    })
 }
 
 /// PowerShell, the newer one when installed.

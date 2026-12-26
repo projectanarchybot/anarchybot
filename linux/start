@@ -31,7 +31,7 @@ else
         break
     done
 fi
-[ "$(id -u)" = 0 ] || exec "${ANARCHY_PROGRAM:-anarchy-bot}" "$@"
+[ "$(id -u)" = 0 ] || exec "${ANARCHY_SERVER_PROGRAM:-anarchy-bot}" "$@"
 exec setpriv --reuid anarchy --regid anarchy --clear-groups \
     --inh-caps -all,+setuid,+setgid,+kill --ambient-caps -all,+setuid,+setgid,+kill \
     -- anarchy-bot "$@"

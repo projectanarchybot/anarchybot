@@ -38,16 +38,16 @@ const guides: Guides = {
   onepassword: [
     'No 1Password, crie um cofre só para os bots e ponha nele os logins, cada um com o endereço do site.',
     'Crie uma conta de serviço que só lê esse cofre e copie o token dela.',
-    'Instale neste computador o programa op, na versão 2.18 ou mais nova.',
+    'Instale {here} o programa op, na versão 2.18 ou mais nova.',
   ],
   bitwarden: [
     'No Bitwarden, crie uma organização gratuita e uma coleção só para os bots, e ponha nela os logins com o endereço do site.',
     'Em Configurações, Segurança, Chaves, veja a sua chave de API: client_id e client_secret.',
-    'Instale neste computador o programa bw e cole aqui o client_id, o client_secret e a sua senha mestra.',
+    'Instale {here} o programa bw e cole aqui o client_id, o client_secret e a sua senha mestra.',
   ],
   protonpass: [
     'No Proton Pass, crie um cofre só para os bots e ponha nele os logins com o endereço do site. O acesso para programas é dos planos pagos.',
-    'Instale neste computador o programa pass-cli.',
+    'Instale {here} o programa pass-cli.',
     'Crie um token que vence em um ano. Ele aparece uma vez só.',
     'Dê a ele acesso só de leitura ao cofre dos bots, trocando NOME pelo nome do cofre.',
   ],

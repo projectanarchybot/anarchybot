@@ -6,7 +6,7 @@ set -euo pipefail
 
 . "$(dirname "$0")/server-machine.sh"
 # The installer as it was before.
-before=ef4842a9047fbe839dcd0d665a16a1bf519fb747
+before=e3345b567013e1712673071609d5fddbf28516a6
 
 compose() {
     inside docker compose --env-file /etc/anarchy-bot/server.env \

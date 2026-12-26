@@ -14,7 +14,7 @@
   import NoBot from '../ui/NoBot.svelte'
   import DayLine from './DayLine.svelte'
   import { faceOf, fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES } from './examples'
-  import { handed, newWatch, planOf } from './plan'
+  import { copyOf, handed, newWatch, planOf } from './plan'
   import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
   import Waits from './Waits.svelte'
@@ -80,6 +80,8 @@
     location.hash = routineHref(NEW_ROUTINE_ID)
   }
 
+  const duplicate = (routine: Routine) => begin(copyOf(routine, newId(), t.routinesPage.copyName(routine.name)))
+
   const use = (key: string) => begin(fromExample(workspace, key as keyof typeof t.routinesPage.examples, newId()))
 </script>
 
@@ -130,6 +132,7 @@
       address={told?.id === id ? told?.address : undefined}
       onaddress={(of, address) => (told = { id: of, address })}
       onchange={(latest) => (routines = latest)}
+      onduplicate={duplicate}
     />
   {/key}
 {/if}

@@ -55,12 +55,16 @@ async function kept(request) {
   return response
 }
 
-self.addEventListener('push', (event) => {
-  const { title, body, tag, url } = event.data.json()
-  // One of the same conversation takes the place of the one before, and is told again.
-  const options = { body, tag, renotify: true, icon: '/icon-192.png', data: { url } }
-  event.waitUntil(self.registration.showNotification(title, options))
-})
+self.addEventListener('push', (event) => event.waitUntil(tell(event.data.json())))
+
+// One of the same tag takes the place of the one before, and is told again unless it is quiet. What
+// was answered is taken down: a push has to show something, so one that only takes down is shown
+// without a sound and closed at once.
+async function tell({ title, body, tag, url, quiet = false, close = [] }) {
+  const options = { body, tag, renotify: !quiet, silent: close.includes(tag), icon: '/icon-192.png', data: { url } }
+  await self.registration.showNotification(title, options)
+  for (const gone of close) for (const shown of await self.registration.getNotifications({ tag: gone })) shown.close()
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()

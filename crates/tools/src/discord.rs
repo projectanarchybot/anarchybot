@@ -12,7 +12,7 @@ use crate::{
     Http,
     chat::{
         Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, asked, downloaded,
-        exchange, form, given_id, keyed, of_the_service, waiting, within_limit,
+        exchange, form, given_id, keyed, of_the_service, rows_by_request, waiting, within_limit,
     },
     socket::Socket,
 };
@@ -144,8 +144,10 @@ impl Discord {
     }
 
     fn message(text: &str, buttons: &[Button]) -> Value {
-        let rows: Vec<_> = buttons
-            .chunks(ROW)
+        let rows: Vec<_> = rows_by_request(buttons)
+            .unwrap_or_else(|| vec![buttons])
+            .into_iter()
+            .flat_map(|row| row.chunks(ROW))
             .map(|row| {
                 let keys: Vec<_> = row
                     .iter()

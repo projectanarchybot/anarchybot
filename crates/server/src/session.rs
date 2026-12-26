@@ -14,9 +14,9 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
-    FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NoticeWay,
-    PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId,
-    PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
+    FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NewReport,
+    NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId,
+    ProviderId, PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -25,7 +25,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App,
     access::Place,
-    errors, folders, general, http,
+    account_entry, errors, folders, general, http,
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
@@ -36,8 +36,8 @@ use crate::{
     talking, team_care, tools,
     wire::{
         AutomationsShown, CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing,
-        Findings, GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap,
-        Refusal, Shown, Stamped, Topic, TriedRead, Written, frame,
+        EntryCommand, Findings, GeneralCommand, Listed, Notice, OfferingSet, Older, Payload,
+        Reason, Recap, Refusal, Shown, Stamped, Topic, TriedRead, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -420,6 +420,29 @@ impl Session {
                 let connected = async move { app.core.connect(engine).await };
                 return self.settings_later(request, true, connected);
             }
+            // The tool takes a while to say where to sign in.
+            Command::Entry(EntryCommand::Start { id }) => {
+                return self.later(request, |app, _| async move {
+                    app.core.enter_account(id).await.map(account_entry::told)
+                });
+            }
+            Command::Entry(EntryCommand::Look { id }) => Ok(Some(
+                core.account_entry(&id)
+                    .map_or(Payload::Entry(None), account_entry::told),
+            )),
+            Command::Entry(EntryCommand::Code { id, code }) => core
+                .type_account_code(&id, &code)
+                .map(|entry| Some(account_entry::told(entry))),
+            Command::Entry(EntryCommand::Stop { id }) => {
+                core.stop_entry(&id);
+                Ok(None)
+            }
+            // Waits for who is answering with the account.
+            Command::Entry(EntryCommand::Leave { id }) => {
+                let app = Arc::clone(&self.app);
+                let left = async move { app.core.leave_account(id).await };
+                return self.settings_later(request, true, left);
+            }
             Command::BackUp => {
                 let app = Arc::clone(&self.app);
                 let made = async move {
@@ -581,11 +604,7 @@ impl Session {
             } => return self.learn(request, conversation_id, message_id),
             Command::ProveSkill { proposal_id } => return self.try_change(request, proposal_id),
             Command::JoinSkills { id } => return self.join_skills(request, id),
-            command @ (Command::Account(_)
-            | Command::Places
-            | Command::SetPrivate { .. }
-            | Command::SetNetwork { .. }
-            | Command::Pair) => {
+            command @ (Command::Account(_) | Command::Places | Command::Pair) => {
                 return self.places(request, command);
             }
             Command::LinkExtension => return self.link_extension(request),
@@ -975,10 +994,27 @@ impl Session {
                 message_id,
                 reason,
                 note,
+                answer,
             } => {
-                let person = self.who.person.clone();
-                core.report_answer(conversation_id, message_id, person, reason, &note)
-                    .await?;
+                let out = &self.app.reports_out;
+                let onward = out.on().then(|| Onward {
+                    browser: self.who.browser.clone(),
+                    answer,
+                });
+                core.report_answer(NewReport {
+                    conversation_id,
+                    message_id,
+                    person: self.who.person.clone(),
+                    reason,
+                    note,
+                    onward,
+                })
+                .await?;
+                out.new.notify_one();
+            }
+            Command::ReportsOnward => {
+                let on = self.app.reports_out.on();
+                return Ok(Some(Payload::ReportsOnward(on)));
             }
             Command::AnswerReports => {
                 let reports = core.answer_reports().await?;
@@ -1398,6 +1434,10 @@ impl Session {
             }
             Command::RemoveFlow { id } => {
                 core.remove_flow(id).await?;
+                return self.flows().await;
+            }
+            Command::PauseFlow { id, paused } => {
+                core.pause_flow(id, paused).await?;
                 return self.flows().await;
             }
             Command::RunFlow {
@@ -1989,6 +2029,7 @@ impl Session {
             | Command::Inside(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
+            | Command::Entry(_)
             | Command::PutAccount { .. }
             | Command::UseAccount { .. }
             | Command::MoveAccount { .. }
@@ -2064,8 +2105,6 @@ impl Session {
             | Command::CloseTerminal { .. }
             | Command::SetTerminal { .. }
             | Command::Places
-            | Command::SetPrivate { .. }
-            | Command::SetNetwork { .. }
             | Command::Pair
             | Command::LinkExtension
             | Command::PreviewPorts
@@ -2196,7 +2235,7 @@ impl Session {
         let automations = AutomationsShown {
             listed: Listed {
                 list: core.automations(self.who.sight()).await?,
-                public: self.app.access.is_public(),
+                public: self.app.access.web_address().is_some(),
             },
             watches,
             places,
@@ -2246,7 +2285,7 @@ impl Session {
         }
         let routines = Listed {
             list,
-            public: self.app.access.is_public(),
+            public: self.app.access.web_address().is_some(),
         };
         Ok(Some(Payload::Routines(routines)))
     }

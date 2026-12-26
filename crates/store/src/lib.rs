@@ -101,6 +101,7 @@ mod readers;
 mod recall;
 mod recipes;
 mod registrations;
+mod reports_out;
 mod resting;
 mod results;
 mod room;
@@ -158,7 +159,7 @@ pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable, Under};
-pub use answer_reports::AnswerReport;
+pub use answer_reports::{AnswerReport, NewReport};
 pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
@@ -170,11 +171,11 @@ pub use automations::{
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, Expecting, FILE_ARRIVED, Gathering,
     HOURLY, Happening, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, MAIL_ARRIVED,
     MAIL_FROM, MAIL_SUBJECT, MEETING_ENDED, Missing, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED,
-    PRICE_UNDER, PastEntry, PastVerdict, Pending, RunBack, RunEntry, RunSpan, SPENT_OVER, TELEGRAM,
-    Taken, Tally, Timed, UNDER, item_data,
+    PRICE_UNDER, PastEntry, PastVerdict, Pending, QUIET, RunBack, RunEntry, RunSpan, SPENT_OVER,
+    TELEGRAM, Taken, Tally, Timed, UNDER, item_data,
 };
 pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
-pub use backup::{Backup, back_up, backups, readable, restore};
+pub use backup::{Backup, back_up, backups, readable, remove_folder, restore};
 pub use board::Start;
 pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
@@ -269,11 +270,12 @@ pub use queue::QueueChange;
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use registrations::{GoogleLogin, Registration};
+pub use reports_out::{Onward, OutgoingReport};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routines::{
-    Check, Fired, Firing, MOST_MINUTES, Routine, RoutineModel, RoutinePlan, RoutineRun, Rules,
-    Unattended, When,
+    Check, Fired, Firing, MOST_MINUTES, MOST_TOLD_BYTES, Missed, Routine, RoutineModel,
+    RoutinePlan, RoutineRun, Rules, Unattended, When,
 };
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Filters, Found, FoundKind, Transcript, Within};

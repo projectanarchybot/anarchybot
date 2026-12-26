@@ -108,9 +108,7 @@ impl WatchRequest {
 
     fn when(&self) -> When {
         match self.every_hours {
-            Some(hours) => When::Every {
-                minutes: hours.saturating_mul(60),
-            },
+            Some(hours) => When::every(hours.saturating_mul(60)),
             None => When::Clock {
                 days: (1..=7).collect(),
                 at: self.at.clone().unwrap_or_else(|| "09:00".to_owned()),
@@ -153,7 +151,7 @@ impl WatchRequest {
             let _ = write!(card, "\n{below} {}", money_of(&price, language));
         }
         let _ = match self.when() {
-            When::Every { minutes } => write!(card, "\n{every} {} h", minutes / 60),
+            When::Every { minutes, .. } => write!(card, "\n{every} {} h", minutes / 60),
             When::Clock { at, .. } => write!(card, "\n{daily} {at}"),
             When::Call => Ok(()),
         };
@@ -189,6 +187,7 @@ impl WatchRequest {
                     detail: self.detail.clone(),
                 }),
                 ring: false,
+                ..Rules::default()
             },
         }
     }

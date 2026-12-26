@@ -79,6 +79,7 @@ internal fun ServerCards(
     LaunchedEffect(Unit) { activity.graph.tell { read(PageQuestions.settings) } }
     val settings = state.readAs("settings", ServerSettings.serializer())
     if (settings != null) {
+        if (state.owns) AccountsCard(activity, settings)
         if (state.owns) LimitCard(activity, state, settings)
         DevicesCard(activity, state, settings.sessions)
     }

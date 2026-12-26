@@ -102,7 +102,7 @@ export type Deed = {
 
 /** The form of a new routine or automation, filled from a sentence. */
 export type FilledForm =
-  | { kind: 'routine'; name: string; agentId: string; task: string; when: When }
+  | ({ kind: 'routine'; name: string; agentId: string; task: string; when: When } & Pick<RoutinePlan, 'also' | 'missed' | 'remember' | 'perDay' | 'onlyNews'>)
   | { kind: 'automation'; plan: AutomationPlan }
 
 /** Whom an agent may ask to do a part of its work. */
@@ -284,6 +284,8 @@ export type Flow = {
   onFail?: OnFail
   /** A bot proposed it: it does not run until the person accepts it. */
   proposed?: true
+  /** Nothing begins it by itself. By hand it still runs. */
+  paused?: true
 }
 
 export type RunStep = Omit<PathStep, 'ways'> & {
@@ -462,10 +464,14 @@ export type Workspace = {
   /** Pictures from outside are loaded without a touch. */
   loadsOutside?: true
   /**
-   * The step the preparing of a new server is at: the five steps from 0, then the server ready and
-   * the first bot. Absent once it is over.
+   * Where the preparing of a new server is: 0 while nobody looked whether there is an account of
+   * the AI, 1 while one is asked for, 2 at the first bot. Absent once it is over.
    */
   preparing?: number
+  /** What the server is called: the name a person chose, or the one of its computer. Never told to a visit. */
+  serverName?: string
+  /** The name is one a person chose. */
+  serverNamed?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -490,8 +496,12 @@ export type Workspace = {
   anywhere?: {
     /** Another one means `places` is to be asked for again. */
     rev: number
+    /** This computer is of an account. */
+    joined?: boolean
     /** Who came with a ticket and waits to be let in, oldest first. */
     arrivals: Arrival[]
+    /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
+    gotIn?: { device: string; at: number }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -1094,7 +1104,8 @@ export type Older = { messages: Message[]; hasOlder: boolean }
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
 export type When =
   | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
-  | { kind: 'every'; minutes: number }
+  /** With `from` and `to`, `HH:MM`, only between them, on the `days` a window begins on; none, every day. */
+  | { kind: 'every'; minutes: number; from?: string; to?: string; days?: number[] }
   | { kind: 'call' }
 
 /** What a block of a page holds. Never markup, a style nor an address. */
@@ -1197,6 +1208,14 @@ export type RoutinePlan = {
   model?: ModelOfRoutine
   /** The most a run may take, in minutes; an hour without one. */
   maxMinutes?: number
+  /** The other bots that do it too, each in a conversation of its own. */
+  also?: string[]
+  /** What is done with a run lost while the server was off; without one, made if under six hours old. */
+  missed?: 'always' | 'recent' | 'skip'
+  /** Its bots are told what they said the last time, to tell only what changed. */
+  remember?: boolean
+  /** The most runs a day it makes by itself. */
+  perDay?: number
 }
 
 export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
@@ -1253,7 +1272,7 @@ export type Wait = {
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
 
 /** A `quiet` one found nothing to tell, and its messages are gone. */
-export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
+export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true; /** Whose, of a routine of several bots. */ agentId?: string }
 
 export type Routine = RoutinePlan & {
   learned?: RoutineLearned
@@ -1266,6 +1285,10 @@ export type Routine = RoutinePlan & {
   state?: WatchState
   /** The latest first. */
   runs: Run[]
+  /** Its flow waits, and nothing of it begins by itself. */
+  flowPaused?: true
+  /** The latest time a run was skipped for being over the runs of a day. */
+  skippedAt?: number
 }
 
 /** What an automation asks to be so. A sentence is judged by the first bot, a comparison by the server. */
@@ -1282,6 +1305,7 @@ export type AutomationEvent =
   | 'bot_done'
   | 'bot_failed'
   | 'bot_waits'
+  | 'quiet'
   | 'event_soon'
   | 'event_changed'
   | 'mail_arrived'
@@ -1851,7 +1875,14 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
-export type Door = { door: 'account'; arrival: 'none' | 'waiting' | 'refused'; computer: string; site: string }
+export type Door = {
+  door: 'account'
+  arrival: 'none' | 'waiting' | 'refused'
+  computer: string
+  site: string
+  /** Where on the site who waits asks for the e-mail, while the computer takes it. */
+  sure?: string
+}
 
 /** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
 export type Link =
@@ -1884,7 +1915,30 @@ export type EngineInfo = {
   account?: AccountInfo['account']
   /** The last characters of the key in use. */
   keyEnd?: string
+  /** Its program is there and does not open. */
+  broken?: true
 }
+
+/** How signing an account in goes. */
+export type AccountEntry = {
+  id: string
+  engine: CliEngine
+  /** The page of the maker where the person signs in. */
+  address?: string
+  /** What the person types on that page, of Codex. */
+  code?: string
+  step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
+  failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
+}
+
+/**
+ * Signing an account in from the app. All but `accountStop` are answered with how it goes, or with
+ * nothing when the server keeps none for that account.
+ */
+export type EntryQuestion =
+  | { type: 'accountEnter' | 'accountEntry' | 'accountStop'; id: string }
+  /** The code the page showed. */
+  | { type: 'accountCode'; id: string; code: string }
 
 /** One of the accounts of a tool. Only one of each tool is in use. */
 export type AccountInfo = {
@@ -1898,6 +1952,8 @@ export type AccountInfo = {
   keyEnd?: string
   /** What the person types in a terminal to sign it in. Absent where only API keys are taken. */
   command?: string
+  /** It may also sign in in a window on the computer of the server, which is where the tab is. */
+  window?: true
   /** When a limit it reached comes back. */
   resetsAt?: number
 }
@@ -2015,8 +2071,11 @@ export type Backup = {
   copies: { name: string; at: number; bytes: number }[]
 }
 
-/** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
-export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
+/**
+ * `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs.
+ * `anywhere` marks one that came in through the account.
+ */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true; anywhere?: true }
 
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp' | 'slack' | 'discord'
 
@@ -2188,12 +2247,6 @@ export type MovePlan = {
   needsCode: boolean
 }
 
-/** Why the private network is not as asked. */
-export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
-
-/** Why the network of the house does not reach the server. */
-export type HouseTrouble = 'noNetwork' | 'taken' | 'failed'
-
 /** Why the certificate of the server is not being replaced. */
 export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
 
@@ -2207,44 +2260,62 @@ export type AccountPlace = {
   /** There is no certificate for the name yet. */
   preparing: boolean
   trouble?: 'offline' | 'clock' | 'certificate' | 'refused'
-  /** A code to compare on the site of the account, at `url`. */
-  joining?: { code: string; url: string }
+  /**
+   * This page asked to join: it goes to `url`, on the site of the account, which brings it back to
+   * `#/joined/<grant>`. `code`, to be compared there, only in a server of before that way.
+   */
+  joining?: { url: string; code?: string }
+  /** The e-mail of the account, with its middle left out. */
+  account?: string
+  /** Who the person confirmed by e-mail gets in without being asked about. */
+  sure?: boolean
   /** There is a certificate of the name that this computer did not ask for. */
   strange?: boolean
   /** The public records of certificates could not be read for days. */
   unchecked?: boolean
-  /** Where the accounts are. */
-  site: string
+  /** Where the accounts are, once the computer ever reached them. */
+  site?: string
 }
 
 /** Where the server is reached from. */
 export type Places = {
   /** At its own computer. */
   local: string
-  /** `name`: the address in the private network, when it can be told. */
-  private: { on: boolean; name?: string; trouble?: NetworkTrouble }
-  /** In the network of the house, by the numbers of `address`. Absent where there is no such thing. */
-  network?: { on: boolean; address?: string; trouble?: HouseTrouble }
   /** The name given at the start, of a server of one's own. */
   own?: string
   /** Of the certificate the program takes care of. `days` until it ends. */
   certificate?: { days?: number; problem?: CertificateProblem }
   /** Absent while the program has no service of accounts. */
   account?: AccountPlace
-  /** Turning the private network or the one of the house off takes the code of the program. */
+  /** Joining an account from here takes the code of the program. */
   needsCode: boolean
 }
 
 /** What brings another device in, once. `url` only when it can reach the server. */
 export type Pairing = { code: string; seconds: number; url?: string }
 
-/** Turning the private network or the one of the house on takes the code of the program, always. */
+/** What asks whether the person is there: its command then takes the confirmation as `code`. */
+export type Sensitive =
+  | 'setTerminal'
+  | 'leaveAccount'
+  | 'setAutostart'
+  | 'setAwake'
+  | 'export'
+  | 'setAccountSure'
+
 export type PlacesQuestion =
   | { type: 'places' }
-  | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
-  /** Away from the computer of the server, both take the code of the program. */
+  /**
+   * Where the computer is open to others besides, `joinAccount` takes the code of the program.
+   * Away from it, `leaveAccount` and `setAccountSure` take that code or a confirmation of the site.
+   */
   | { type: 'joinAccount' | 'leaveAccount'; code?: string }
+  /** What the site gave the page that asked to join. */
+  | { type: 'joinedAccount'; grant: string }
   | { type: 'cancelJoin' }
+  /** The page goes to the address answered, and the site brings back `#/confirmed/<confirmation>`. */
+  | { type: 'confirmPerson'; action: Sensitive }
+  | { type: 'setAccountSure'; on: boolean; code?: string }
   /** Whether who waits at the door is the person. */
   | { type: 'answerArrival'; id: string; yes: boolean }
   | { type: 'pair' }
@@ -2300,7 +2371,7 @@ export type Moments = { points: { at: number; name: string }[]; earliest?: numbe
 
 export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
 
-export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail'
 
 /**
  * How the server is. `room`: what is left of the disk and all of it; `memory`: what is in use and all
@@ -2586,7 +2657,7 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
-  /** `name` is what the person calls the computer of the server, when they gave it one. */
+  /** `name` is what the server is called, when there is a name to say. */
   | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number; name?: string }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason; code?: string } & Partial<ReplyData>)
   | WorkspaceEvent
@@ -2649,8 +2720,12 @@ export type SaidQuestion =
   /** `months` absent keeps every conversation. */
   | { type: 'leaveOld'; months?: number }
   | { type: 'keepOld'; conversationId: string }
-  /** Goes to who takes care of this server and no further, unless they send it on. */
-  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string }
+  /**
+   * Goes to who takes care of this server and, when `reportsOnward` says there is where, the reason
+   * and the note also to who makes anarchy; the answer of the bot goes there only with `answer`.
+   */
+  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string; answer?: boolean }
+  | { type: 'reportsOnward' }
   | { type: 'answerReports' }
   | { type: 'closeAnswerReport'; id: number }
   /** Takes the person asking out of the server, which the owner cannot be. */
@@ -2806,6 +2881,7 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | EntryQuestion
   | PlacesQuestion
   | PreparingQuestion
   | CareQuestion
@@ -2917,7 +2993,8 @@ export type Installation = {
   name: string
   done: number
   total?: number
-  step: 'download' | 'check'
+  /** `wait` is for who is answering to end. */
+  step: 'download' | 'wait' | 'check'
   failed?: 'network' | 'checksum' | 'disk' | 'broken'
 }
 
@@ -2927,6 +3004,8 @@ export type ToolsStatus = {
   installing?: Installation
   /** The person may add one of their own. */
   ownAllowed: boolean
+  /** Claude Code and Codex, of which a newer version is out. */
+  programs: { engine: CliEngine; newer: string }[]
 }
 
 export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
@@ -2977,6 +3056,7 @@ export type FlowQuestion =
   | { type: 'putFlow'; id: string; name: string; steps: PathStep[]; onFail?: OnFail }
   | { type: 'acceptFlow'; id: string }
   | { type: 'removeFlow'; id: string }
+  | { type: 'pauseFlow'; id: string; paused: boolean }
   /** Saves again what a version held. */
   | { type: 'restoreFlow'; id: string; number: number }
 
@@ -3320,6 +3400,8 @@ export type GeneralQuestion =
   | { type: 'setSelfUpdate'; on: boolean }
   | { type: 'setUpdates'; atNight: boolean; test: boolean }
   | { type: 'setUsageMap'; on: boolean }
+  /** With nothing written, the server goes back to the name of its computer. */
+  | { type: 'setServerName'; name: string }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }
   | ({ type: 'setBotDefault'; agents: string[] } & BotWay)
@@ -3516,6 +3598,8 @@ export type SettingsQuestion =
   | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
   | { type: 'connect'; engine: CliEngine }
+  /** Signs an account out with its tool's own command, once who is answering with it ended. */
+  | { type: 'accountLeave'; id: string }
   /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
   | { type: 'putAccount'; id: string; engine: CliEngine; name: string; key?: string }
   | { type: 'useAccount'; id: string }
@@ -3735,6 +3819,7 @@ type ReplyData = {
   exportPlan: MovePlan
   voice: VoiceStatus
   tools: ToolsStatus
+  entry: AccountEntry | null
   toolTrial: ToolTrial
   callId: string
   notingId: string
@@ -3751,6 +3836,7 @@ type ReplyData = {
   linked: LinkedNext
   leaving: Leaving
   answerReports: AnswerReport[]
+  reportsOnward: boolean
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -3842,6 +3928,10 @@ export interface Connection {
   callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }
+
+/** What the extension and a page of the program say to each other in its tab, to enter by the account. */
+export const EXTENSION_ASKS = 'link-extension'
+export const EXTENSION_ANSWERS = 'extension-code'
 
 /** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
 export type ExtensionSaid =

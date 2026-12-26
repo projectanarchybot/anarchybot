@@ -286,10 +286,14 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             .iter_mut()
             .filter_map(|step| step.agent_id.as_mut().map(Bot))
             .collect(),
-        Command::PutRoutine { routine } => vec![
-            Made(Named::Routine(routine.id.clone())),
-            Bot(&mut routine.agent_id),
-        ],
+        Command::PutRoutine { routine } => {
+            let mut things = vec![
+                Made(Named::Routine(routine.id.clone())),
+                Bot(&mut routine.agent_id),
+            ];
+            things.extend(routine.rules.also.iter_mut().map(Bot));
+            things
+        }
         Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
         | Command::AnswerRecipe { id, .. }
@@ -432,6 +436,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ConfirmFact { .. }
         | Command::Computer
         | Command::Connect { .. }
+        | Command::Entry(_)
         | Command::ConnectTelegram { .. }
         | Command::ConnectWhatsapp { .. }
         | Command::CorrectFact { .. }
@@ -547,6 +552,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveCalendar { .. }
         | Command::RemoveConnector { .. }
         | Command::RemoveFlow { .. }
+        | Command::PauseFlow { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveInvite { .. }
         | Command::RemoveItem { .. }
@@ -556,6 +562,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemovePage { .. }
         | Command::RemovePerson { .. }
         | Command::AnswerReports
+        | Command::ReportsOnward
         | Command::CloseAnswerReport { .. }
         | Command::EraseAccount
         | Command::RemoveProvider { .. }
@@ -604,12 +611,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetLimit { .. }
         | Command::SetLinkCards { .. }
         | Command::SetMode { .. }
-        | Command::SetNetwork { .. }
         | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
         | Command::SetNotices { .. }
         | Command::SetPersona { .. }
-        | Command::SetPrivate { .. }
         | Command::SetRole { .. }
         | Command::SetShare { .. }
         | Command::SetSpare { .. }
@@ -701,6 +706,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::SetSelfUpdate { .. }
             | GeneralCommand::SetUpdates { .. }
             | GeneralCommand::SetUsageMap { .. }
+            | GeneralCommand::SetServerName { .. }
             | GeneralCommand::Restart { .. }
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
@@ -864,6 +870,7 @@ mod tests {
         "removeGroup",
         "acceptFlow",
         "removeFlow",
+        "pauseFlow",
         // Of a flow, which the session first finds among those the person is shown.
         "flowSources",
         "flowVersions",
@@ -897,6 +904,11 @@ mod tests {
         "useAccount",
         "moveAccount",
         "removeAccount",
+        "accountEnter",
+        "accountEntry",
+        "accountCode",
+        "accountStop",
+        "accountLeave",
         "answerArrival",
         "putProvider",
         "removeProvider",

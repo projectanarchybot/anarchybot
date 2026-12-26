@@ -1,8 +1,9 @@
-//! What a person does with a program left running with no window: `anarchy-bot start|open|stop|code`,
-//! with the options the server takes. Those the person wants every time, such as serving the
-//! other machines of the house, are written one on each line in `options.txt` in the data folder.
-//! `autostart on|off` starts it, or no longer does, when the person signs in. When the usual port is
-//! taken by something else, `start` takes another and writes it down among those options.
+//! What a person does with a program left running with no window:
+//! `anarchy-bot start|open|stop|code|setup`, with the options the server takes. Those the person
+//! wants every time, such as serving the other machines of the house, are written one on each line
+//! in `options.txt` in the data folder. `autostart on|off` starts it, or no longer does, when the
+//! person signs in. When the usual port is taken by something else, `start` takes another and
+//! writes it down among those options.
 
 use std::{
     env,
@@ -19,7 +20,7 @@ use anarchy_platform::{files::create_private_folder, program, signals, start_apa
 use anarchy_server::{Autostart, check, code, link, running_since};
 use anyhow::{Context, Result, bail};
 
-use crate::PORT;
+use crate::{PORT, cli};
 
 const OPTIONS: &str = "options.txt";
 /// What the server started without a window says went wrong.
@@ -52,10 +53,9 @@ const PATHS: [&str; 11] = [
     "--accounts",
     "--included-ai-token",
 ];
-const PROGRAMS: [&str; 8] = [
+const PROGRAMS: [&str; 7] = [
     "--browser",
     "--voice",
-    "--tailscale",
     "--run-tools-with",
     "--shell",
     "--find",
@@ -72,6 +72,8 @@ pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
         "open" => open(given).map(|()| ExitCode::SUCCESS),
         "stop" => stop(given).await,
         "code" => show_code(given).map(|()| ExitCode::SUCCESS),
+        "setup" => account(given).await.map(|()| ExitCode::SUCCESS),
+        "welcome" => cli::welcome(given).await.map(|()| ExitCode::SUCCESS),
         "autostart" => autostart(given).map(|()| ExitCode::SUCCESS),
         _ => return None,
     };
@@ -234,6 +236,15 @@ fn show_code(given: &[OsString]) -> Result<()> {
         println!("{}", words.to_string_lossy());
         std::io::stdin().read_line(&mut String::new())?;
     }
+    Ok(())
+}
+
+/// For a computer with no browser: starts the server when needed and says where to sign in, on
+/// the site of the accounts, to join it to one. Nothing on a server started without accounts.
+async fn account(given: &[OsString]) -> Result<()> {
+    let mut asked = asked(given)?;
+    start(&mut asked)?;
+    cli::sign_in_page(&asked.data).await?;
     Ok(())
 }
 

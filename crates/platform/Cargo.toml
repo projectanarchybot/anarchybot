@@ -10,7 +10,7 @@ publish.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "time"] }
 
 [target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["fs"] }
+nix = { workspace = true, features = ["fs", "hostname"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The memory of the machine, which there is no file to read from.

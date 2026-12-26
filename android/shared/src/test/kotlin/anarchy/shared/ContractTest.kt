@@ -36,7 +36,7 @@ class ContractTest {
             listOf("CallCommand", "MeetingCommand").flatMap { enum ->
                 Regex("rename = \"(\\w+)\"").findAll(body(enum)).map { it.groupValues[1] }
             }
-        val known = listOf("Command", "CareCommand", "TeamCareCommand", "FilesCommand").flatMap { variants(it) } + written
+        val known = listOf("Command", "CareCommand", "TeamCareCommand", "FilesCommand", "AccountCommand").flatMap { variants(it) } + written
         assertEquals(emptyList<String>(), COMMANDS_SENT - known)
     }
 

@@ -9,6 +9,8 @@ mod service;
 mod status;
 mod words;
 
+pub(crate) use status::{sign_in_page, welcome};
+
 use std::{ffi::OsString, fs::File, process::ExitCode};
 
 /// Runs `args` when they are one of these commands. With none at all, a program that was
@@ -24,9 +26,10 @@ pub(crate) fn run(args: &[OsString]) -> Option<ExitCode> {
     let rest = args.get(1..).unwrap_or_default();
     let done = match verb {
         "status" => status::show(note),
-        "welcome" => status::welcome(note, rest),
         "logs" => status::logs(note),
         "account" => account::sign_in(note, rest),
+        // Anywhere else, `setup` only joins an account, which the commands of the desktop do.
+        "setup" if note.is_none() => return None,
         "setup" | "update" | "uninstall" => installed::change(note, verb, rest),
         #[cfg(windows)]
         "service" => service::run(rest.to_vec()),

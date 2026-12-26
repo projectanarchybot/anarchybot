@@ -63,7 +63,7 @@ impl Room {
         }
     }
 
-    fn is_short(&self) -> bool {
+    pub(crate) fn is_short(&self) -> bool {
         (self.left)().is_some_and(|left| left < self.least)
     }
 }
@@ -197,6 +197,11 @@ impl Browsers {
     pub(crate) fn window(&self, conversation: &str) -> Arc<Window> {
         let mut windows = lock(&self.windows);
         Arc::clone(windows.entry(conversation.to_owned()).or_default())
+    }
+
+    /// Forgets the window of a conversation, and gives it back to be closed.
+    pub(crate) fn take_window(&self, conversation: &str) -> Option<Arc<Window>> {
+        lock(&self.windows).remove(conversation)
     }
 
     pub(crate) fn hush_of(&self, key: &str) -> Arc<Hush> {

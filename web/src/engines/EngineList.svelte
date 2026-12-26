@@ -2,9 +2,10 @@
   import PlaceRow from '../anywhere/PlaceRow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
+  import { computerSaid } from '../lib/computer'
   import type { CliEngine, EngineInfo, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { engineNames, installCommands } from '../lib/texts'
+  import { installCommands } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import BrandMark from '../ui/BrandMark.svelte'
   import { markOf } from '../ui/brands'
@@ -28,6 +29,7 @@
   const engines = $derived(settings.engines)
   const signsIn = $derived(offersSignIn(settings))
   const words = $derived(t.preparing.account)
+  const computer = $derived(computerSaid(app.workspace))
   lookForTools(app)
 
   function situation({ engine, installed, account, keyEnd }: EngineInfo): string {
@@ -41,7 +43,7 @@
 <ul class="flex flex-col gap-2.5 max-mid:gap-2">
   {#each engines as info (info.engine)}
     {const asking = $derived(connecting[info.engine])}
-    <PlaceRow tall title={engineNames[info.engine]} detail={situation(info)}>
+    <PlaceRow tall title={words.names[info.engine]} detail={situation(info)}>
       {#snippet start()}<BrandMark src={markOf(info.engine)} />{/snippet}
       {#snippet end()}
         {#if info.account}
@@ -49,7 +51,7 @@
         {:else if signsIn && info.installed && !asking.busy}
           <Button
             class="h-11 px-4"
-            aria-label={words.signInTo(engineNames[info.engine])}
+            aria-label={words.signInTo(words.names[info.engine])}
             onclick={() => void asking.run(() => app.change({ type: 'connect', engine: info.engine }))}
           >
             {words.signIn}
@@ -58,11 +60,11 @@
       {/snippet}
       {#snippet below()}
         {#if asking.busy}
-          <p class="flex items-center gap-2.5 text-13 text-muted" role="status"><Spinner size={16} />{t.models.finishLogin}</p>
+          <p class="flex items-center gap-2.5 text-13 text-muted" role="status"><Spinner size={16} />{t.models.finishLogin(computer.at)}</p>
         {/if}
         {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
         {#if !info.installed}
-          <p class="text-13 text-muted">{t.models.install}</p>
+          <p class="text-13 text-muted">{t.models.install(computer.in)}</p>
           <Command command={installCommands[info.engine]} raised />
         {/if}
       {/snippet}

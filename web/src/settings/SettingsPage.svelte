@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { untrack } from 'svelte'
   import AnywhereCard from '../anywhere/AnywhereCard.svelte'
   import ServersCard from '../anywhere/ServersCard.svelte'
@@ -34,6 +35,7 @@
   import PaceCard from './general/PaceCard.svelte'
   import ProgramCard from './general/ProgramCard.svelte'
   import RunningCard from './general/RunningCard.svelte'
+  import ServerNameCard from './general/ServerNameCard.svelte'
   import TimeCard from './general/TimeCard.svelte'
   import GroupList from './GroupList.svelte'
   import DataCard from '../sites/DataCard.svelte'
@@ -63,6 +65,7 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const loading = new Asking()
   const general = new GeneralSettings()
   // What changed in another tab since the last visit is seen too.
@@ -152,6 +155,7 @@
 {/snippet}
 
 {#snippet program()}
+  {#if app.manages}<ServerNameCard />{/if}
   {#if general.now?.program || general.now?.map}
     <ProgramCard {general} program={general.now.program} map={general.now.map} />
   {/if}
@@ -168,7 +172,7 @@
 {/snippet}
 
 {#snippet kept()}
-  {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere}</p>{/if}
+  {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere(computer.in)}</p>{/if}
 {/snippet}
 
 {#if group === 'pessoas' && app.participates}

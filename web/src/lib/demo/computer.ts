@@ -7,7 +7,19 @@ const GIGABYTE = 2 ** 30
 /** Another state of the sleep of the computer than the usual one, asked in the address. */
 const AWAKE = (address?.get('awake') ?? 'off') as Upkeep['awake']
 
-const COMPUTER: Computer = { system: 'linux', memory: 16 * GIGABYTE, free: 66 * GIGABYTE, internet: true, browser: 'Chrome', contained: false }
+/** What is missing of the computer, asked in the address: `offline` or `nobrowser`. */
+const MISSING = address?.get('computer')
+/** What it calls itself, which the server goes by while nobody names it. */
+export const COMPUTER_NAME = 'marina-pc'
+
+const COMPUTER: Computer = {
+  system: 'linux',
+  memory: 16 * GIGABYTE,
+  free: 66 * GIGABYTE,
+  internet: MISSING !== 'offline',
+  browser: MISSING === 'nobrowser' ? undefined : 'Chrome',
+  contained: false,
+}
 
 export class DemoComputer {
   #upkeep: Upkeep = { autostart: true, awake: AWAKE, folder: '~/anarchy-bot', needsCode: false }

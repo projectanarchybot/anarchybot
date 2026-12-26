@@ -1,20 +1,14 @@
-// Certificates: those of the system, and one of a server of one's own only once the person has
-// compared its print, which is then kept for that address.
+// Certificates: those of the system, and, for whoever came into a server of their own by comparing
+// its print, that one too.
 package anarchy.shared.link
 
 import okhttp3.OkHttpClient
-import java.io.IOException
-import java.net.InetSocketAddress
 import java.security.KeyStore
 import java.security.MessageDigest
-import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
-
-private const val PROBE_MS = 10_000
 
 fun printOf(certificate: X509Certificate): String =
     MessageDigest.getInstance("SHA-256").digest(certificate.encoded).joinToString(":") { "%02X".format(it) }
@@ -59,42 +53,4 @@ fun OkHttpClient.Builder.trusting(print: String?): OkHttpClient.Builder {
         (shown != null && printOf(shown) == print) || usual.verify(host, session)
     }
     return this
-}
-
-/** Looks at the certificate a server shows and never trusts it: nothing is sent. */
-@Suppress("CustomX509TrustManager")
-private class Looking : X509TrustManager {
-    var seen: X509Certificate? = null
-
-    override fun checkClientTrusted(
-        chain: Array<out X509Certificate>,
-        authType: String,
-    ): Unit = throw CertificateException("only looking")
-
-    override fun checkServerTrusted(
-        chain: Array<out X509Certificate>,
-        authType: String,
-    ) {
-        seen = chain.firstOrNull()
-        throw CertificateException("only looking")
-    }
-
-    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-}
-
-/** The print of what a server shows, for the person to compare. */
-fun certificatePrint(address: Address.Good): String? {
-    val looking = Looking()
-    val context = SSLContext.getInstance("TLS")
-    context.init(null, arrayOf(looking), null)
-    try {
-        (context.socketFactory.createSocket() as SSLSocket).use { socket ->
-            socket.soTimeout = PROBE_MS
-            socket.connect(InetSocketAddress(address.host, address.port), PROBE_MS)
-            socket.startHandshake()
-        }
-    } catch (_: IOException) {
-        // The handshake always fails: what is looked for was seen on the way.
-    }
-    return looking.seen?.let(::printOf)
 }

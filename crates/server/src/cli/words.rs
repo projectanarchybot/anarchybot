@@ -23,6 +23,10 @@ pub(super) struct Words {
     pub(super) say_which_account: &'static str,
     pub(super) or_the_camera: &'static str,
     pub(super) not_signed_in: &'static str,
+    pub(super) sign_in_at: &'static str,
+    pub(super) shows_code: &'static str,
+    pub(super) in_an_account: &'static str,
+    pub(super) not_joined: &'static str,
 }
 
 pub(super) const EN: Words = Words {
@@ -49,6 +53,10 @@ pub(super) const EN: Words = Words {
     say_which_account: "say which: anarchy-bot account claude, or anarchy-bot account codex",
     or_the_camera: "Or point the camera of your phone here:",
     not_signed_in: "it did not sign in: run it again",
+    sign_in_at: "Sign in at:",
+    shows_code: "and check that the page shows the code",
+    in_an_account: "This computer is in an account already, as",
+    not_joined: "It was not joined to an account: run anarchy-bot setup again",
 };
 
 pub(super) const PT: Words = Words {
@@ -75,6 +83,10 @@ pub(super) const PT: Words = Words {
     say_which_account: "diga qual: anarchy-bot account claude, ou anarchy-bot account codex",
     or_the_camera: "Ou aponte a câmera do celular:",
     not_signed_in: "não entrou na conta: rode de novo",
+    sign_in_at: "Entre na sua conta em:",
+    shows_code: "e confira se a página mostra o código",
+    in_an_account: "Este computador já está numa conta, como",
+    not_joined: "Não entrou numa conta: rode anarchy-bot setup de novo",
 };
 
 pub(super) fn here() -> &'static Words {

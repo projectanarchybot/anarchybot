@@ -31,11 +31,14 @@
     home?: { allow: string; refuse: string; other: Snippet }
     /** Only yes and no, side by side at any size, in the verbs of what is asked. */
     pair?: { allow: string; refuse: string }
+    /** On the card of a conversation, where a proof is done now or its step is left aside. */
+    card?: boolean
   }
-  let { approval, conversationId, refuseLook = 'quiet', more, home, pair }: Props = $props()
+  let { approval, conversationId, refuseLook = 'quiet', more, home, pair, card = false }: Props = $props()
 
   const app = useApp()
   const handover = $derived(approval.kind === 'handover')
+  const proving = $derived(card && approval.proof === true)
   /** A flow asking before its next step: it goes on or stops, and takes a word along. */
   const step = $derived(approval.kind === 'step')
   /** Nothing to allow for good: there is no identical request to come, or each use that spends is asked. */
@@ -71,7 +74,7 @@
 <!-- What only the person does is not authorized: they go and do it, and giving the browser back answers. -->
 {#snippet authorize(size: string)}
   {#if handover && !approval.answer}
-    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId ?? app.currentId ?? ''))}>{t.panelNames.browser}</Button>
+    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId ?? app.currentId ?? ''))}>{proving ? t.browser.markNow : t.panelNames.browser}</Button>
   {:else}
     <ActionButton label={allowing} busyLabel={t.sendingAnswer} doneLabel={other ? t.allowedBy(other) : step ? t.wentOn : t.answers.once} {phase} class={size} onclick={() => reply('once')} />
   {/if}
@@ -127,6 +130,11 @@
   </div>
   <Button look="quiet" class="h-10" data-safe inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   {@render more?.()}
+{:else if proving}
+  <div class="flex gap-2">
+    {@render authorize('h-12 flex-1 [--half:24px] mid:h-11 mid:[--half:22px]')}
+    <Button look="outline" class="h-12 flex-1 mid:h-11" inert={answer !== undefined} onclick={() => reply('refuse')}>{t.browser.setAside}</Button>
+  </div>
 {:else if home}
   {@render word()}
   <div class="flex gap-2">

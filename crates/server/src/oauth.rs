@@ -140,12 +140,12 @@ pub(crate) async fn returned(
 
 /// The metadata of this program as a client, where a server that takes one can read it.
 pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
-    let given = app.access.given();
-    let Some(address) = given.filter(|address| address.starts_with("https:")) else {
+    let web = app.access.web_address();
+    let Some(address) = web.filter(|address| address.starts_with("https:")) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let kind = [(header::CONTENT_TYPE, "application/json")];
-    (kind, client_document(address).to_string()).into_response()
+    (kind, client_document(&address).to_string()).into_response()
 }
 
 /// What the tab of the sign-in ends on.

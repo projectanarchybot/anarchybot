@@ -1,42 +1,26 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { connectAccount, heading, press, toFirstBot, toStep, turnOnHouse } from './preparing'
+import { ACCOUNT, connectAccount, FIRST_BOT, heading, press, toFirstBot } from './preparing'
 
 const main = (page: Page) => page.getByRole('main')
 
-test('a new server is prepared in five steps, and its first bot is made from nothing', async ({ page }) => {
-  await page.goto('/?scene=first')
-  await expect(heading(page, 'Vamos preparar o seu servidor')).toBeVisible()
-  await expect(main(page)).toContainText('Servidor, passo 1 de 5')
-  await expect(main(page)).toContainText('Linux, 16 GB de memória, 66 GB livres')
-  await expect(page.getByRole('button', { name: 'Instalar o Codex' })).toBeVisible()
-  await press(page, 'Continuar')
+const serverName = (page: Page) => page.getByRole('textbox', { name: 'Nome do servidor' })
+const goOn = (page: Page) => page.getByRole('button', { name: 'Continuar' })
 
-  await expect(heading(page, 'Conecte a conta da IA')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled()
+test('a new server is asked for the account and then for its first bot, made from nothing', async ({ page }) => {
+  await page.goto('/?scene=first')
+  await expect(heading(page, ACCOUNT)).toBeVisible()
+  await expect(main(page)).toContainText('Pergunta 1 de 2')
+  await expect(main(page)).toContainText('Já conferi tudo em “marina-pc”')
+  await expect(main(page)).toContainText('Linux, 66 GB livres, internet e navegador')
+  await expect(main(page)).toContainText('Só neste computador, cópia por dia. Mude em Configurações')
+  // Before a name is chosen, the card shows the one of the computer.
+  await expect(main(page)).not.toContainText('O nome que você escolheu')
+  await expect(serverName(page)).toHaveValue('')
+  await expect(goOn(page)).toBeDisabled()
   await connectAccount(page)
   await press(page, 'Continuar')
 
-  await expect(heading(page, 'De onde você vai usar?')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'No Wi-Fi de casa' }).check()
-  await expect(main(page)).toContainText('http://192.168.0.10:4317')
-  await turnOnHouse(page)
-
-  await expect(heading(page, 'Traga o seu celular')).toBeVisible()
-  await expect(main(page)).toContainText('Abra 192.168.0.10:4317 e ponha o código')
-  await expect(main(page)).toContainText('Celular da Marina')
-  await press(page, 'Continuar')
-
-  await expect(heading(page, 'Deixe ele se cuidar')).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Começar junto com o computador' })).toBeChecked()
-  await expect(page.getByRole('switch', { name: 'Guardar uma cópia por dia' })).toBeChecked()
-  await page.getByRole('switch', { name: 'Guardar uma cópia por dia' }).click()
-  await expect(page.getByRole('switch', { name: 'Guardar uma cópia por dia' })).not.toBeChecked()
-  await press(page, 'Terminar')
-
-  await expect(heading(page, 'Seu servidor está pronto')).toBeVisible()
-  await press(page, 'Criar meu primeiro bot')
-
-  await expect(heading(page, 'Crie o seu primeiro bot')).toBeVisible()
+  await expect(heading(page, FIRST_BOT)).toBeVisible()
   const name = page.getByRole('textbox', { name: 'Nome' })
   const make = page.getByRole('button', { name: 'Criar bot' })
   // Nothing is filled in nor chosen for the person.
@@ -69,20 +53,91 @@ test('a ready one only fills the form, which the person confirms', async ({ page
   await expect(page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: /Nina/ })).toBeVisible()
 })
 
+test('whoever has an account already is asked only for the bot, and can go back to the question', async ({ page }) => {
+  await page.goto('/?scene=first&has=account')
+  await expect(heading(page, FIRST_BOT)).toBeVisible()
+  await press(page, 'Voltar')
+  await expect(heading(page, ACCOUNT)).toBeVisible()
+  await expect(main(page)).toContainText('Conectado com a sua conta')
+  // Going back stays: what was skipped once is not skipped again.
+  await press(page, 'Continuar')
+  await expect(heading(page, FIRST_BOT)).toBeVisible()
+})
+
+test('what the computer lacks is said on the first question, with the way to look again', async ({ page }) => {
+  await page.goto('/?scene=first&has=account&computer=offline')
+  await expect(heading(page, ACCOUNT)).toBeVisible()
+  await expect(main(page)).toContainText('Sem conexão agora')
+  await expect(main(page)).not.toContainText('Já conferi tudo')
+  await press(page, 'Conferir de novo')
+  await expect(main(page)).toContainText('Sem conexão agora')
+
+  await page.goto('/?scene=first&computer=nobrowser')
+  await expect(main(page)).toContainText('Nenhum encontrado. Instale o Chrome ou o Edge')
+})
+
+test('with neither program of an account, the question says what is missing and does not go on', async ({ page }) => {
+  await page.goto('/?scene=first&has=notool')
+  await expect(page.getByRole('alert')).toHaveText('Para continuar, instale o Claude Code ou o Codex.')
+  await expect(goOn(page)).toBeDisabled()
+  await expect(main(page)).toContainText('npm install -g @anthropic-ai/claude-code')
+})
+
 test('going in without a bot ends the preparing', async ({ page }) => {
   await toFirstBot(page)
-  await press(page, 'Voltar')
-  await expect(heading(page, 'Seu servidor está pronto')).toBeVisible()
-  await press(page, 'Entrar sem criar')
+  await press(page, 'Fazer depois')
   // A home with no bot says so, and has no one to write to.
   await expect(page.getByText('Nenhum bot ainda').first()).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveCount(0)
-  await expect(heading(page, 'Vamos preparar o seu servidor')).toHaveCount(0)
+  await expect(heading(page, FIRST_BOT)).toHaveCount(0)
+})
+
+test('the server is called what the person writes, as plain text of up to 40 characters', async ({ page }) => {
+  await page.goto('/?scene=first')
+  const field = serverName(page)
+  const write = async (name: string) => {
+    await field.fill(name)
+    await field.press('Enter')
+  }
+  await write('Casa da Bia 🏡')
+  await expect(main(page)).toContainText('O nome que você escolheu')
+  await expect(main(page)).toContainText('Já conferi tudo em “Casa da Bia 🏡”')
+  await write('<b>Ivo</b>')
+  await expect(main(page)).toContainText('Já conferi tudo em “<b>Ivo</b>”')
+  await write('é'.repeat(45))
+  await expect(field).toHaveValue('é'.repeat(40))
+  await expect(main(page)).toContainText(`Já conferi tudo em “${'é'.repeat(40)}”`)
+  await write('   ')
+  await expect(main(page)).toContainText('Já conferi tudo em “marina-pc”')
+  await expect(main(page)).not.toContainText('O nome que você escolheu')
+
+  // Typed and left without Enter, it is kept before going on, and the settings change it.
+  await field.fill('Casa')
+  await connectAccount(page)
+  await press(page, 'Continuar')
+  await press(page, 'Fazer depois')
+  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  const card = page.getByRole('region', { name: 'Este servidor' })
+  await expect(card).toContainText('Casa')
+  await card.getByRole('button', { name: 'Mudar nome do servidor' }).click()
+  const asked = page.getByRole('dialog', { name: 'Mudar nome do servidor' })
+  await expect(asked.getByRole('textbox', { name: 'Nome do servidor' })).toHaveValue('Casa')
+  await asked.getByRole('textbox', { name: 'Nome do servidor' }).fill('')
+  await asked.getByRole('button', { name: 'Salvar' }).click()
+  await expect(asked).toHaveCount(0)
+  await expect(card).toContainText('marina-pc')
+})
+
+test('a computer reached from another is called by the name of the server', async ({ page, baseURL }) => {
+  const away = new URL(baseURL!)
+  away.hostname = 'casa.localhost'
+  await page.goto(`${away.origin}/?scene=first&called=Casa`)
+  await expect(main(page)).toContainText('Só no computador “Casa”, cópia por dia')
+  await expect(main(page)).not.toContainText('neste computador')
 })
 
 test('an API key connects the account too', async ({ page }) => {
   await page.goto('/?scene=first')
-  await press(page, 'Continuar')
   await press(page, 'Pôr chave')
   const form = page.getByRole('dialog', { name: 'Chave de API' })
   await form.getByLabel('Chave do Claude Code').fill('sk-test-abcd')
@@ -93,7 +148,6 @@ test('an API key connects the account too', async ({ page }) => {
 
 test('where only API keys are taken, no login is offered', async ({ page }) => {
   await page.goto('/?scene=keys')
-  await press(page, 'Continuar')
   await expect(main(page)).toContainText('Falta a chave de API')
   await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toHaveCount(0)
 
@@ -124,15 +178,10 @@ test('the whole of it is done with the keyboard alone', async ({ page }) => {
     await tabTo(page, page.getByRole('button', { name, exact: true }))
     await page.keyboard.press('Enter')
   }
-  await enter('Continuar')
+  await expect(heading(page, ACCOUNT)).toBeFocused()
   await enter('Entrar no Claude')
   await expect(page.getByRole('button', { name: 'Continuar' })).toBeEnabled()
   await enter('Continuar')
-  await expect(heading(page, 'De onde você vai usar?')).toBeFocused()
-  await enter('Continuar')
-  await enter('Fazer depois')
-  await enter('Terminar')
-  await enter('Criar meu primeiro bot')
 
   await expect(page.getByRole('textbox', { name: 'Nome' })).toBeFocused()
   await page.keyboard.type('Bia')
@@ -161,15 +210,14 @@ test('a phone prepares the server too', async ({ page }) => {
   await expect(page.getByRole('link', { name: /Bia/ }).first()).toBeVisible()
 })
 
-test('the last step of the preparing tells of the usage map, and turns it off there', async ({ page }) => {
-  await page.goto('/?scene=first')
-  await toStep(page, 5)
-  await expect(main(page)).toContainText('Avisa uma vez por dia que este servidor existe, sem dizer de quem é')
-  const map = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
-  await expect(map).toBeChecked()
-
-  await map.focus()
-  await page.keyboard.press('Space')
-
-  await expect(map).not.toBeChecked()
+test('on a narrow phone, light or dark, the question fits and its button stays in reach', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await page.goto('/?scene=first')
+    await expect(main(page)).toContainText('1 de 2')
+    await expect(serverName(page)).toBeAttached()
+    await expect(goOn(page)).toBeInViewport()
+    expect(await main(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+  }
 })

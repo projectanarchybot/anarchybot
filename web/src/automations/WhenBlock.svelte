@@ -53,6 +53,8 @@
   function choose(event: AutomationEvent) {
     draft.event = event
     delete draft.with
+    // A quiet is of some time: an hour until the person picks another.
+    if (event === 'quiet') draft.with = { after: '60' }
     if (!missable(event)) delete draft.missing
   }
 
@@ -80,7 +82,9 @@
                 ? own.places.map((one) => [one.name, one.name])
                 : field === 'moved'
                   ? Object.entries(words.moved)
-                  : undefined
+                  : field === 'after' && draft.event === 'quiet'
+                    ? Object.entries(words.quietFor)
+                    : undefined
     const value = draft.with?.[field]
     if (list && value && !list.some(([key]) => key === value)) list.push([value, field === 'bot' ? app.agent(value).name : value])
     return list

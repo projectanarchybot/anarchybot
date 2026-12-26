@@ -11,7 +11,7 @@ use anarchy_engine::{
     TurnStatus, acp::AUTH_REQUIRED,
 };
 use anarchy_store::{
-    Autonomy, Barred, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard,
+    Autonomy, Barred, ConversationId, CutBy, Down, Engine, Exact, Failure, FailureKind, Guard,
     Interrupted, KeptBriefing, MeetingPart, Message, MessageId, Next, StartedTurn, Step, StepKind,
     StepStatus, StoreError, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnResult,
     Usage, Via, is_not_so, model_of,
@@ -63,10 +63,15 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
         {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
+                    // Counted from the moment it leaves the queue, so that its account is not
+                    // left, nor its program changed, before it reaches the tool.
+                    let access = inner.access_of(&turn.via);
+                    let counted = access.map(|access| inner.engines.counted(&access));
                     let inner = Arc::clone(&inner);
                     let conversation = turn.conversation_id.to_string();
                     running.spawn(async move {
                         inner.run(turn).await;
+                        drop(counted);
                         inner.places.forget(&conversation);
                     });
                 }
@@ -126,6 +131,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) proofs: ProofsAsked,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
+    /// What was asked in this answer and left for them to answer whenever they can.
+    pub(crate) left: Vec<Exact>,
     /// What the engine was at when it was ended for saying nothing.
     pub(crate) silent: Option<String>,
     /// Another tool did without asking what it had to ask for, so it was stopped.
@@ -492,6 +499,7 @@ impl Inner {
             made: Vec::new(),
             proofs: ProofsAsked::default(),
             gave_up: false,
+            left: Vec::new(),
             silent: None,
             unasked: false,
             rounds: Rounds::default(),
@@ -1122,7 +1130,11 @@ impl Inner {
             + &day
             + &call
             + &prompt::beside(&turn.beside)
-            + &prompt::waiting(&turn.waiting);
+            + &prompt::waiting(&turn.waiting)
+            + &turn
+                .told_before
+                .as_deref()
+                .map_or_else(String::new, prompt::told_before);
         // What goes with the message of a person, never with an answer to another.
         let looks = !draft.toolbox.guested && draft.together.is_none();
         let holds = Holds {

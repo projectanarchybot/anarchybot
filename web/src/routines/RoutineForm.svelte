@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { accepted } from '../flows/flow'
@@ -8,14 +9,17 @@
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
   import WriteCard from '../automations/WriteCard.svelte'
+  import AgentToggles from '../ui/AgentToggles.svelte'
   import BotOptions from '../ui/BotOptions.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import SideForm from '../ui/SideForm.svelte'
+  import SwitchLine from '../ui/SwitchLine.svelte'
   import CallSecret from './CallSecret.svelte'
   import Learned from './Learned.svelte'
   import { newPlan, planOf, withRules } from './plan'
@@ -35,10 +39,15 @@
     address?: CallAddress
     onaddress: (id: string, address: CallAddress) => void
     onchange: (routines: Routines) => void
+    onduplicate: (routine: Routine) => void
   }
-  let { workspace, routine, example, public: reachable, address, onaddress, onchange }: Props = $props()
+  let { workspace, routine, example, public: reachable, address, onaddress, onchange, onduplicate }: Props = $props()
+
+  /** A routine is of this many bots at most: the first and these. */
+  const MOST_OTHERS = 5
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const saving = new Asking()
 
   /** As the server has it, or as a new one starts. The page makes another form for another routine. */
@@ -61,10 +70,16 @@
   function choose(target: 'agent' | 'flow') {
     if (target === 'flow') {
       draft.flowId = flows[0]?.id ?? ''
-      // A flow always tells how it ended.
+      // A flow always tells how it ended, and is of the bots of its steps.
       draft.onlyNews = undefined
+      draft.remember = undefined
+      draft.also = undefined
     } else delete draft.flowId
   }
+
+  /** Whether the choosing of other bots is open, with none chosen yet. */
+  // svelte-ignore state_referenced_locally
+  let several = $state(saved.also !== undefined)
 
   const agent = $derived(app.agent(draft.agentId))
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
@@ -90,16 +105,20 @@
 
   function fill(form: FilledForm) {
     if (form.kind !== 'routine') return
-    const { name, agentId, task, when } = form
+    const { name, agentId, task, when, also, missed, remember, perDay, onlyNews } = form
     delete draft.flowId
-    Object.assign(draft, { name, agentId, task, when })
+    Object.assign(draft, { name, agentId, task, when, also: also?.length ? also : undefined, missed, perDay, remember: remember || undefined, onlyNews: onlyNews || undefined })
+    several = draft.also !== undefined
   }
 
   async function save(): Promise<boolean> {
     const plan = $state.snapshot(draft)
     plan.name = plan.name.trim()
     // The switch of the list may have changed it meanwhile.
-    plan.on = routine?.on ?? true
+    // A copy begins off.
+    plan.on = routine?.on ?? example?.on ?? true
+    plan.also = plan.also?.filter((id) => id !== plan.agentId)
+    if (!plan.also?.length) delete plan.also
     const needsAddress = plan.when.kind === 'call' && (routine === undefined || saved.when.kind !== 'call')
     const done = await saving.run(async () => onchange(await app.ask({ type: 'putRoutine', routine: plan })))
     if (!done) return false
@@ -136,6 +155,7 @@
   onsave={() => void save()}
   run={routine && { label: t.routinesPage.runNow, chosen: () => void runNow() }}
   removal={routine && { name: saved.name, text: t.routinesPage.removeText, confirmed: () => void remove() }}
+  menu={routine && app.participates ? [{ name: t.routinesPage.duplicate, icon: more.copy, chosen: () => onduplicate(routine) }] : undefined}
 >
   {#if routine?.learned}<Learned {routine} {onchange} />{/if}
   {#if !routine && !draft.watch && app.participates}<WriteCard what="routine" onuse={fill} />{/if}
@@ -161,7 +181,7 @@
       {t.routinesPage.flow}
       <Select class="font-normal" value={draft.flowId ?? ''} onchoose={(id) => (draft.flowId = id)}>
         {#each flows as one (one.id)}
-          <option value={one.id}>{one.name}</option>
+          <option value={one.id}>{one.paused ? t.routinesPage.pausedFlow(one.name) : one.name}</option>
         {:else}
           <option value="">{t.routinesPage.noFlows}</option>
         {/each}
@@ -177,6 +197,27 @@
         </Select>
       </span>
     </div>
+    <!-- A watch is of one bot. -->
+    {#if !draft.watch}
+      <SwitchLine
+        name={t.routinesPage.several}
+        help={t.routinesPage.severalHelp}
+        largerHelp
+        get={() => several}
+        set={(on) => {
+          several = on
+          if (!on) draft.also = undefined
+        }}
+      />
+      {#if several}
+        <AgentToggles
+          label={t.routinesPage.others}
+          except={draft.agentId}
+          most={MOST_OTHERS}
+          bind:agentIds={() => draft.also ?? [], (ids) => (draft.also = ids.length ? ids : undefined)}
+        />
+      {/if}
+    {/if}
     {#if draft.agentId}
       <div class="flex flex-col gap-2">
         <span class="font-medium" aria-hidden="true">{t.inside.model}</span>
@@ -214,7 +255,7 @@
       {:else}
         <p class="text-13 text-muted">{t.routinesPage.saveFirst}</p>
       {/if}
-      {#if !reachable}<p class="text-13 text-orange-ink">{t.routinesPage.onlyHere}</p>{/if}
+      {#if !reachable}<p class="text-13 text-orange-ink">{t.routinesPage.onlyHereAt(computer.this)}</p>{/if}
     {/if}
   </section>
   <label class="flex flex-col gap-2 font-medium">

@@ -14,6 +14,7 @@ use crate::{
     hush::Known,
     last,
     page::Page,
+    proof::Looking,
     read, unseen, video,
 };
 
@@ -32,6 +33,8 @@ pub(crate) struct Reading {
     pub(crate) outline: Option<String>,
     /// Whether what is shown has a video.
     pub(crate) video: bool,
+    /// Whether what is shown asks the person to prove they are human.
+    pub(crate) proof: bool,
 }
 
 impl Surface<'_> {
@@ -92,12 +95,15 @@ impl Surface<'_> {
             Self::Own(page) => {
                 let place = page.place().await?;
                 let said = page.take_said();
-                let (outline, video) = match shows {
+                let (outline, video, proof) = match shows {
                     true => {
-                        let (outline, video) = page.shown().await?;
-                        (Some(outline), video)
+                        let looking = async { Looking::new(page).look().await };
+                        let (shown, look) = tokio::join!(page.shown(), looking);
+                        let (outline, video) = shown?;
+                        let proof = look.is_some_and(|look| look.asked);
+                        (Some(outline), video, proof)
                     }
-                    false => (None, false),
+                    false => (None, false, false),
                 };
                 Ok(Reading {
                     url: place.url,
@@ -105,6 +111,7 @@ impl Surface<'_> {
                     said,
                     outline,
                     video,
+                    proof,
                 })
             }
             Self::Given(tab) => {
@@ -120,6 +127,7 @@ impl Surface<'_> {
                     url: now.url,
                     said: Vec::new(),
                     video: shows && video::has_video(&now.dom),
+                    proof: false,
                     outline,
                 })
             }

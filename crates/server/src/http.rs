@@ -100,7 +100,7 @@ pub(crate) fn policies<'a>(
 pub(crate) fn router(app: Arc<App>) -> Router {
     let sign_in = post(entry::sign_in).layer(DefaultBodyLimit::max(LARGEST_BODY));
     Router::new()
-        .route(ENTER, get(entry::enter))
+        .route(ENTER, get(entry::enter).post(entry::enter_app))
         .route(LIVE, get(live))
         .route("/terminal/{id}", get(terminal))
         .route("/browser/{id}", get(browser_of))
@@ -252,6 +252,9 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
+    // An app says who it is by its ticket, and sends no `Origin` as pages do. A page of another
+    // site cannot send the type the handler asks for without being asked about first.
+    let arriving = path == ENTER && posting;
     let updating = path == updating::PATH && posting;
     let in_pieces = path
         .strip_prefix(UPLOADS)
@@ -282,7 +285,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     {
         return Ok(());
     }
-    if !(entering || uploading || updating || reading) {
+    if !(entering || arriving || uploading || updating || reading) {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
     // What changes or follows something must come from the page of the server.
@@ -405,11 +408,20 @@ async fn live(
             role => role,
         },
     });
+    // An app too new to speak with this server says by name which one is to be updated. Whoever
+    // visits is not told.
+    let name = match who.role {
+        Role::Visitor => None,
+        _ => {
+            let called = app.server_name().await.ok().flatten();
+            called.or_else(|| app.anywhere.greeting().map(|(name, _)| name))
+        }
+    };
     let welcome = frame(&Notice::Welcome {
         run: &app.run,
         version: env!("CARGO_PKG_VERSION"),
         numbers: contract::NUMBERS,
-        name: app.anywhere.greeting().map(|(name, _)| name).as_deref(),
+        name: name.as_deref(),
         me,
     });
     let Some((tab, inbox)) = app.hub.join(welcome, who.clone()) else {

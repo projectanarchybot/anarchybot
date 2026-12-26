@@ -209,7 +209,7 @@ impl Engines {
             Engine::Codex => "CODEX_HOME",
             Engine::Acp => return self.tool_launch(access, cwd.into()),
         };
-        let mut launch = Launch::new(self.program(access.engine), cwd);
+        let mut launch = self.start_of(access.engine, self.installed(access.engine), cwd);
         let folder = match &access.home {
             Home::Own(folder) => Some(folder),
             Home::Inherited => self.claude_home.as_ref(),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import MomentWindow from '../care/MomentWindow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -19,6 +20,7 @@
   let { backup, wanted }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const days = $derived(daysWithCopy(backup.days, now()))
   const run = $derived(streak(days))
@@ -47,7 +49,7 @@
   <ul>
     <SwitchRow
       title={t.preparing.care.copy.name}
-      help={t.preparing.care.copy.help}
+      help={t.preparing.care.copy.help(computer.in)}
       on={backup.daily}
       set={(on) => void asking.inTurn(on, () => app.change({ type: 'setDailyBackup', on }))}
     />
@@ -66,7 +68,7 @@
   {#if goingBack}<MomentWindow onclose={() => (goingBack = false)} />{/if}
   {#if restoring}
     <div class="flex flex-col gap-2 text-13">
-      <p>{t.backup.how}</p>
+      <p>{t.backup.how(computer.in)}</p>
       <Command command="anarchy-bot restore <{t.backup.file}>" />
       <p class="text-muted [overflow-wrap:anywhere]">{t.backup.keptIn(backup.folder)}</p>
       <ul class="flex max-h-40 flex-col gap-1 overflow-y-auto">

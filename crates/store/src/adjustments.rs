@@ -77,6 +77,7 @@ impl Removable {
                 ("routine_deliveries", "routine_id"),
                 ("quiet_runs", "routine_id"),
                 ("routine_recipes", "routine_id"),
+                ("routine_bots", "routine_id"),
             ],
             Self::Automation => &[("automations", "id"), ("automation_runs", "automation")],
             Self::Flow => &[

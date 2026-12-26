@@ -5,30 +5,22 @@ use std::{env, time::Duration};
 
 use anarchy_core::{CoreError, MapNote, now};
 use anarchy_tools::{Address, Http};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Serialize;
 
-use crate::App;
+use crate::{App, maker};
 
-/// Where it goes. While there is none, nothing is sent and nothing of it is shown.
-const ADDRESS: Option<&str> = None;
-const AGENT: &str = "anarchy-bot";
-/// How long the answer is waited for.
-const PATIENCE: Duration = Duration::from_secs(10);
 /// How often it is looked, while one is on its way, whether it was turned off.
 const HEED: Duration = Duration::from_millis(100);
-/// The step of the preparing that follows the one that tells of it.
-const SEEN_THE_LINE: u8 = 5;
-/// How long a server prepared without the screen waits, to be turned off before it says anything.
+/// How long a new server waits, to be turned off before it says anything: nothing on the screen
+/// of its first time tells of this.
 const WAITS: i64 = DAY;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
 /// What a start of the server is told about it.
 #[derive(Debug, Clone, Default)]
 pub struct UsageMapSetting {
-    /// Another place, of this machine, to test with.
-    pub address: Option<String>,
     /// Whoever installs it asked for it to stay off.
     pub off: bool,
     /// How often the server looks at what it does by itself, when a test cannot wait an hour.
@@ -74,21 +66,14 @@ impl UsageMap {
     /// # Errors
     ///
     /// Fails when another place is given that is not of this machine.
-    pub(crate) fn new(setting: &UsageMapSetting, contained: bool) -> Result<Self> {
-        let address = match &setting.address {
-            None => counted(),
-            Some(other) => {
-                other
-                    .strip_prefix("http://127.0.0.1:")
-                    .context("the usage map is only told from this machine")?;
-                Some(other.as_str())
-            }
-        };
-        let address = address.map(Address::parse).transpose()?;
-        let system = if contained { "docker" } else { env::consts::OS };
+    pub(crate) fn new(
+        other: Option<&str>,
+        setting: &UsageMapSetting,
+        contained: bool,
+    ) -> Result<Self> {
         Ok(Self {
-            address,
-            system,
+            address: maker::place(other, "/map")?,
+            system: maker::system(contained),
             look_every: setting.look_every,
             notice: None,
         })
@@ -123,11 +108,6 @@ impl UsageMap {
     }
 }
 
-/// The address that counts: never of a build of who writes the program, nor of its tests.
-fn counted() -> Option<&'static str> {
-    ADDRESS.filter(|_| !cfg!(debug_assertions) && env::var_os("CI").is_none())
-}
-
 /// The date of `at` in UTC.
 fn date(at: i64) -> Date {
     let at = Timestamp::from_millisecond(at).unwrap_or(Timestamp::UNIX_EPOCH);
@@ -160,14 +140,9 @@ fn first(sent_at: Option<i64>, at: i64) -> First {
 }
 
 /// Whether one is to go now.
-fn due(note: MapNote, preparing: Option<u8>, at: i64) -> bool {
-    let seen = match preparing {
-        None => true,
-        // Nobody went past the first screen of the preparing.
-        Some(0) => note.since.is_some_and(|since| at - since >= WAITS),
-        Some(step) => step >= SEEN_THE_LINE,
-    };
-    note.on && seen && !sent_on(note.sent_at, at)
+fn due(note: MapNote, at: i64) -> bool {
+    let waited = note.since.is_some_and(|since| at - since >= WAITS);
+    note.on && waited && !sent_on(note.sent_at, at)
 }
 
 /// Sends the signal of today when it is due. What does not go through is tried at the next look,
@@ -183,9 +158,8 @@ async fn told(app: &App) -> Result<(), CoreError> {
         return Ok(());
     };
     let note = app.core.usage_map().await?;
-    let preparing = app.core.preparing().await?;
     let at = now();
-    if !due(note, preparing, at) {
+    if !due(note, at) {
         return Ok(());
     }
     let signal = app.usage_map.signal(note.sent_at, at);
@@ -193,7 +167,7 @@ async fn told(app: &App) -> Result<(), CoreError> {
         return Ok(());
     };
     let taken = tokio::select! {
-        taken = http.tell(address, json, AGENT, PATIENCE) => taken,
+        taken = http.tell(address, json, maker::AGENT, maker::PATIENCE) => taken,
         () = turned_off(app) => false,
     };
     if taken {
@@ -222,7 +196,7 @@ fn portuguese() -> bool {
 
 /// What the command about the map says, asked to change it or not, once it is `kept` so.
 pub(crate) fn told_on_a_terminal(asked: Option<bool>, kept: bool) -> Vec<&'static str> {
-    if counted().is_none() {
+    if maker::counted().is_none() {
         return Vec::new();
     }
     match (asked, kept) {
@@ -311,39 +285,29 @@ mod tests {
     }
 
     #[test]
-    fn waits_for_the_line_to_be_seen_or_for_a_day() -> Result<()> {
+    fn waits_a_day_from_the_first_start() -> Result<()> {
         let start = at("2026-12-23T12:00:00Z")?;
         let fresh = MapNote {
             on: true,
             sent_at: None,
             since: Some(start),
         };
-        assert!(!due(fresh, Some(0), start + DAY - 1));
-        assert!(due(fresh, Some(0), start + DAY));
-        assert!(!due(fresh, Some(4), start + 2 * DAY));
-        assert!(due(fresh, Some(5), start));
-        assert!(due(fresh, None, start));
-        assert!(!due(MapNote { on: false, ..fresh }, None, start));
+        assert!(!due(fresh, start + DAY - 1));
+        assert!(due(fresh, start + DAY));
+        assert!(!due(MapNote { on: false, ..fresh }, start + DAY));
+        assert!(!due(
+            MapNote {
+                since: None,
+                ..fresh
+            },
+            start + DAY
+        ));
         let sent = MapNote {
-            sent_at: Some(start),
+            sent_at: Some(start + DAY),
             ..fresh
         };
-        assert!(!due(sent, None, start + 1));
-        assert!(due(sent, None, start + DAY));
+        assert!(!due(sent, start + DAY + 1));
+        assert!(due(sent, start + 2 * DAY));
         Ok(())
-    }
-
-    #[test]
-    fn only_a_place_of_this_machine_takes_the_place_of_ours() {
-        let given = |address: &str| {
-            let setting = UsageMapSetting {
-                address: Some(address.to_owned()),
-                ..UsageMapSetting::default()
-            };
-            UsageMap::new(&setting, false)
-        };
-
-        assert!(given("https://example.com/map").is_err());
-        assert!(given("http://127.0.0.1:1/map").is_ok_and(|map| map.exists()));
     }
 }

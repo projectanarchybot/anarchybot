@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { computerSaid } from '../../lib/computer'
   import { onMount } from 'svelte'
-  import BotsFolderDialog from '../../preparing/BotsFolderDialog.svelte'
-  import ComputerSwitch from '../../preparing/ComputerSwitch.svelte'
+  import BotsFolderDialog from './BotsFolderDialog.svelte'
+  import ComputerSwitch from './ComputerSwitch.svelte'
   import { useApp } from '../../lib/app.svelte'
   import { Asking } from '../../lib/asking.svelte'
   import { now as clock } from '../../lib/clock.svelte'
-  import { dayAndTime } from '../../lib/page-format'
+  import { capitalized, dayAndTime } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
   import type { ProgramState, Upkeep, UsageMap } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
@@ -26,6 +27,7 @@
   let { general, program, map }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const words = $derived(t.preparing.care)
 
   let asking = $state(false)
@@ -104,7 +106,7 @@
           </ItemRow>
         {/if}
         {#if known.awake}
-          <ItemRow title={words.awake.name} detail={words.awake[known.awake]} wrong={known.awake === 'refused'} wrap wholeTitle>
+          <ItemRow title={words.awake.name} detail={known.awake === 'refused' ? words.notTaken(capitalized(computer.this)) : words.awake[known.awake]} wrong={known.awake === 'refused'} wrap wholeTitle>
             {#snippet end()}<ComputerSwitch of="awake" upkeep={known} label={words.awake.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
           </ItemRow>
         {/if}

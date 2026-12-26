@@ -10,8 +10,10 @@
 #
 # `--domain` is only for whoever has one; `--certificate <file> --certificate-key <file>` are its
 # own certificate. `--no-tools` leaves the bots without Claude Code and Codex. `ANARCHY_NO_MAP=1`
-# keeps a server from ever saying that it exists. `--version 1.2.0` takes that version instead of
-# the last, and `--from <file>` one already here, with its SHA256SUMS beside it.
+# keeps a server from ever saying that it exists, `ANARCHY_NO_ACCOUNTS=1` keeps it out of the
+# service of accounts and `ANARCHY_NO_REPORTS=1` keeps what people report of an answer in it.
+# `--version 1.2.0` takes that version instead of the last, and `--from <file>` one already here,
+# with its SHA256SUMS beside it.
 #
 # Kept in plain ASCII: what comes by `irm` is read as Latin, so accents are written as entities.
 
@@ -413,8 +415,20 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             "USERPROFILE=$bots", "HOME=$bots", "APPDATA=$bots\AppData\Roaming",
             "LOCALAPPDATA=$bots\AppData\Local", "Path=$bots\.local\bin;$path"
         )
-        if ($env:ANARCHY_NO_MAP) { $environment += "ANARCHY_NO_MAP=$env:ANARCHY_NO_MAP" }
-        Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name" Environment ([string[]]$environment) -Type MultiString
+        # What was asked to stay off, now or a time before.
+        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+        $kept = (Get-ItemProperty $service).PSObject.Properties['Environment']
+        $before = if ($kept) { @($kept.Value) } else { @() }
+        foreach ($off in 'ANARCHY_NO_MAP', 'ANARCHY_NO_ACCOUNTS', 'ANARCHY_NO_REPORTS') {
+            $value = [Environment]::GetEnvironmentVariable($off)
+            if (-not $value) { $value = @($before -like "$off=*") -replace '^[^=]*=' | Select-Object -First 1 }
+            if ($value) {
+                $environment += "$off=$value"
+                # The commands run here ask the server, which has to be told the same.
+                Set-Item "env:$off" $value
+            }
+        }
+        Set-ItemProperty $service Environment ([string[]]$environment) -Type MultiString
         if (($path -split ';') -notcontains $programs) {
             [Environment]::SetEnvironmentVariable('Path', "$path;$programs", 'Machine')
         }
@@ -477,12 +491,15 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         PutTools $env:USERPROFILE
         Step 'Icon in the Start menu' '&Iacute;cone no menu Iniciar'
-        if ([Environment]::UserInteractive -and -not $options['yes']) {
+        $screen = [Environment]::UserInteractive -and -not $options['yes']
+        if ($screen) {
             Start-Process (Join-Path $mine "${name}w.exe") -ArgumentList 'open'
             Step 'Open' 'Aberto'
         } else {
             $null = RunToTheEnd (Join-Path $mine "${name}w.exe") @('start')
         }
+        # `setup` ends saying where to sign in, with a screen too.
+        if ($options.command -eq 'setup') { & (Join-Path $mine "$name.exe") welcome | Out-Host }
     }
 
     function UpdateComputer {

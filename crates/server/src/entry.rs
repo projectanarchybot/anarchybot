@@ -66,11 +66,44 @@ pub(crate) async fn enter(
         // Opening the link again adds nothing.
         Ok(Some(_)) => Redirect::to("/").into_response(),
         Ok(None) => match access::admit(&app, &headers, &at).await {
-            Ok(cookie) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
+            Ok((_, cookie)) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
             Err(error) => failed(error.as_ref()),
         },
         Err(error) => failed(&error),
     }
+}
+
+/// A page of another site cannot send this type without asking first, and is never allowed to.
+fn is_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok()?.split(';').next())
+        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"))
+}
+
+#[derive(Deserialize)]
+struct Brought {
+    ticket: String,
+}
+
+/// The ticket of the account as an app sends it, in the body and not in an address.
+pub(crate) async fn enter_app(
+    State(app): State<Arc<App>>,
+    Extension(at): Extension<Place>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if !at.anywhere {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if !is_json(&headers) {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let Ok(Brought { ticket }) = serde_json::from_slice(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    entering::arrive_app(&app, &at, &headers, peer.ip(), &ticket).await
 }
 
 /// Follows the link of a visit. Whoever is already in stays who they are, and nothing is spent.
@@ -114,12 +147,7 @@ pub(crate) async fn sign_in(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    // A page of another site cannot send this type without asking first, and is never allowed to.
-    let is_json = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok()?.split(';').next())
-        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"));
-    if !is_json {
+    if !is_json(&headers) {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     let code = match serde_json::from_slice(&body) {
@@ -139,9 +167,9 @@ pub(crate) async fn sign_in(
     };
     match app.access.try_code(&code, Instant::now(), at.anywhere) {
         Attempt::Accepted => match access::admit(&app, &headers, &at).await {
-            Ok(cookie) => {
+            Ok((browser, cookie)) => {
                 if let Some(key) = waiting {
-                    entering::got_in(&app, &key);
+                    entering::got_in(&app, &headers, &key, browser);
                 }
                 (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
             }

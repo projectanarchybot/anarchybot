@@ -34,6 +34,8 @@ mod conversations;
 mod conversing;
 #[path = "core/cost.rs"]
 mod cost;
+#[path = "core/entering.rs"]
+mod entering;
 #[path = "core/events.rs"]
 mod events;
 #[path = "core/firm.rs"]
@@ -80,6 +82,8 @@ mod noticing;
 mod oauth;
 #[path = "core/offering.rs"]
 mod offering;
+#[path = "core/parked.rs"]
+mod parked;
 #[path = "core/paths.rs"]
 mod paths;
 #[path = "core/paying.rs"]
@@ -96,6 +100,8 @@ mod recipes;
 mod registered;
 #[path = "core/routines.rs"]
 mod routines;
+#[path = "core/routines_more.rs"]
+mod routines_more;
 #[path = "core/service_offers.rs"]
 mod service_offers;
 #[path = "core/sharing.rs"]

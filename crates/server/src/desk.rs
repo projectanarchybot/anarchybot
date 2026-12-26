@@ -8,6 +8,7 @@ use anarchy_tools::listening;
 
 use crate::{
     access::Attempt,
+    anywhere::Sensitive,
     preview::Unshown,
     session::{Session, refused, reply},
     terminal::Unopened,
@@ -42,11 +43,16 @@ impl Session {
     }
 
     /// Turning on what opens the server more takes the code from anyone.
-    pub(crate) fn allowed_to_turn(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
+    pub(crate) fn allowed_to_turn(
+        &self,
+        on: bool,
+        code: Option<String>,
+        action: Sensitive,
+    ) -> Result<(), Refused> {
         if on {
-            self.proven(code)
+            self.proven(code, action)
         } else {
-            self.prove(code)
+            self.prove(code, action)
         }
     }
 
@@ -61,7 +67,7 @@ impl Session {
     async fn switch_terminal(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
         let outside = self.needs_code();
         if on {
-            self.prove(code)?;
+            self.prove(code, Sensitive::SetTerminal)?;
         }
         // On from its own computer is what there is without a choice, and says nothing of
         // whether it may be on from outside.
@@ -77,15 +83,29 @@ impl Session {
         self.app.access.is_public() || !self.at.here
     }
 
-    pub(crate) fn prove(&self, code: Option<String>) -> Result<(), Refused> {
+    pub(crate) fn prove(&self, code: Option<String>, action: Sensitive) -> Result<(), Refused> {
         if !self.needs_code() {
             return Ok(());
         }
-        self.proven(code)
+        self.proven(code, action)
     }
 
-    /// Takes the code of the window from anyone.
-    pub(crate) fn proven(&self, code: Option<String>) -> Result<(), Refused> {
+    /// Takes from anyone the code of the window, or what the site of the account confirmed for
+    /// this page and `action`.
+    fn proven(&self, code: Option<String>, action: Sensitive) -> Result<(), Refused> {
+        // A confirmation of the site has a dot, which no code of the window has.
+        if let Some(confirmation) = code.as_deref().filter(|code| code.contains('.')) {
+            let anywhere = &self.app.anywhere;
+            let good = anywhere.confirmed(&self.who.browser, action, confirmation);
+            return good
+                .then_some(())
+                .ok_or(Refused::As(Reason::WrongCode, "not confirmed"));
+        }
+        self.window_code(code)
+    }
+
+    /// Takes the code of the window, and nothing else.
+    pub(crate) fn window_code(&self, code: Option<String>) -> Result<(), Refused> {
         let code = code.unwrap_or_default();
         let (reason, why) = match self.app.access.prove(&code, Instant::now()) {
             Attempt::Accepted => return Ok(()),
@@ -175,7 +195,7 @@ impl Session {
                 Ok(Some(Payload::ExportPlan(plan)))
             }
             Command::Export { code } => {
-                self.prove(code)?;
+                self.prove(code, Sensitive::Export)?;
                 let address = self.app.moving.address(self.who.browser.clone())?;
                 Ok(Some(Payload::Link(address)))
             }

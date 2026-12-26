@@ -165,9 +165,7 @@ impl Core {
             (Some(before), _) => {
                 let plan = RoutinePlan {
                     on,
-                    when: When::Every {
-                        minutes: pace_of(reach).1,
-                    },
+                    when: When::every(pace_of(reach).1),
                     ..before.plan
                 };
                 let id = plan.id.clone();
@@ -205,9 +203,7 @@ impl Core {
             flow_id: None,
             task: task.to_owned(),
             on: true,
-            when: When::Every {
-                minutes: pace_of(reach).1,
-            },
+            when: When::every(pace_of(reach).1),
             zone,
             // One conversation of its own, where nothing stays: a new one each time would be one
             // request shared with the other routines of the minute.

@@ -15,19 +15,16 @@
   import PickToolDialog from './PickToolDialog.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import ToolDialog from './ToolDialog.svelte'
-  import { toolLead, tools } from './tools.svelte'
+  import { followInstall, toolLead, tools } from './tools.svelte'
 
   type Props = { wanted: boolean }
   let { wanted }: Props = $props()
-
-  /** How often the server is asked how an installation goes. */
-  const EVERY_MS = 700
 
   const app = useApp()
   const asking = new Asking()
   const words = $derived(t.otherTools)
   const status = $derived(tools.status)
-  const installing = $derived(status?.installing)
+  const installing = $derived(tools.program ? undefined : status?.installing)
 
   let picking = $state(false)
   /** What waits for a yes before it is downloaded: one of the list, new or newer. */
@@ -46,13 +43,7 @@
     untrack(look)
   })
 
-  $effect(() => {
-    if (!installing || installing.failed) return
-    // Each answer brings the next question.
-    void status
-    const timer = setTimeout(() => void tools.ask(app, { type: 'tools' }).catch(() => {}), EVERY_MS)
-    return () => clearTimeout(timer)
-  })
+  followInstall(app)
 
   function open(tool: ToolInfo) {
     if (tool.command === undefined) opened = tool.id
