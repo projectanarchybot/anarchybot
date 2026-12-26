@@ -205,7 +205,7 @@
       {:else if message.blocks.length > 0}
         <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} cards />
       {/if}
-      {#if !message.open && message.text.includes(SECRET_MARK)}
+      {#if !message.open && message.said.includes(SECRET_MARK)}
         {#await coveredRow() then { default: Covered }}<Covered conversationId={conversation.id} messageId={message.id} />{/await}
       {/if}
       {#if link}

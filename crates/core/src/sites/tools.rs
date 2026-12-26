@@ -178,7 +178,7 @@ impl SiteDesk {
     /// Notes on a password kept that this bot wrote it just now.
     pub(super) async fn used(&self, id: SitePasswordId) {
         let store = &self.inner.store;
-        let (agent, conversation) = (self.agent.clone(), Some(self.conversation));
+        let (agent, conversation) = (self.agent.clone(), Some(self.conversation.clone()));
         let noted = store.site_password_used(id, agent, conversation, crate::now());
         if let Err(error) = noted.await {
             log("could not keep when a password was used", &error);

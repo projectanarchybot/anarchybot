@@ -152,7 +152,7 @@ impl Inner {
             .await?;
         // The bot that asked had it written just now.
         let agent = form.asked.agent_id.clone();
-        let conversation = Some(form.asked.conversation_id);
+        let conversation = Some(form.asked.conversation_id.clone());
         store
             .site_password_used(id, agent, conversation, crate::now())
             .await?;
