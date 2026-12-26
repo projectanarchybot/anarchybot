@@ -10,12 +10,9 @@ extension FlowsTests {
     func testDThePagesAndTheCall() throws {
         continueAfterFailure = false
         let (port, code) = try server()
-        let wall = Wall(port: wallPort, to: port)
-        try wall.up()
-        defer { wall.shut() }
+        let wall = try wallUp(to: port)
         try turningTheVoiceOn(port: port, code: code)
-        start()
-        goingOut()
+        startOutside()
         try agenda()
         inOtherLooks { look in
             opening("agenda")
@@ -23,9 +20,8 @@ extension FlowsTests {
             picture("agenda\(look)")
         }
         // In again through the wall, to take the network away from the pages.
-        start()
-        goingOut()
-        enterThroughTheWall(code)
+        startOutside()
+        enter(wallPort, code)
         seen(element("ask"))
 
         try board(wall)
@@ -41,15 +37,6 @@ extension FlowsTests {
             hangUp()
         }
         XCTAssertEqual(nameless, [])
-    }
-
-    /// Out of the server the app is in, to the screen that asks for another.
-    private func goingOut() {
-        tap(tab("apps"))
-        tap(button(said.settings))
-        tap(element("leave"))
-        tap(element("leaveNow"))
-        seen(text(said.enter_title))
     }
 
     private func turningTheVoiceOn(port: UInt16, code: String) throws {
@@ -70,12 +57,11 @@ extension FlowsTests {
     /// On a server of its own, which no address of the web reaches.
     private func agenda() throws {
         let environment = ProcessInfo.processInfo.environment
-        let port = try XCTUnwrap(environment["ANARCHY_AGENDA_PORT"], "give the port of the server of the agenda")
+        let port = try XCTUnwrap(
+            environment["ANARCHY_AGENDA_PORT"].flatMap { UInt16($0) }, "give the port of the server of the agenda")
         let code = try XCTUnwrap(environment["ANARCHY_AGENDA_CODE"], "give its code")
         let address = try XCTUnwrap(environment["ANARCHY_CALENDAR"], "give the calendar")
-        write("http://127.0.0.1:\(port)", in: "address")
-        write(code, in: "code")
-        tap(element("enter"))
+        enter(port, code)
         opening("agenda")
         seen(element("calendarAddress"))
         picture("agenda-ligar")
@@ -99,7 +85,10 @@ extension FlowsTests {
         try everythingIsNamed()
         tap(labelled("Dentista"))
         picture("agenda-compromisso")
-        try everythingIsNamed()
+        seen(text(said.agendaPage_calendarNamed("Pessoal")))
+        seen(button(said.agendaPage_change))
+        seen(button(said.agendaPage_takeOut))
+        try everythingIsNamed(underASheet: true)
         tap(button(said.close))
         back()
     }
@@ -136,7 +125,8 @@ extension FlowsTests {
         tap(labelled("Regar as plantas"))
         seen(button(said.board_finish))
         picture("quadro-opcoes")
-        try everythingIsNamed()
+        seen(text("Regar as plantas"))
+        try everythingIsNamed(underASheet: true)
         tap(button(said.board_finish))
         gone(button(said.board_finish))
         tap(element("column-done"))

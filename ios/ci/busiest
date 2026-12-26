@@ -1,0 +1,10 @@
+#!/bin/bash
+# busiest <file>: once a minute, writes there how busy the machine is and what takes its processors. A simulator that
+# never settles, or a test that times out on one, says nothing of the reason otherwise.
+mkdir -p "$(dirname "$1")"
+while :; do
+  date +%T >> "$1"
+  # The first of the two samples of `top` has no share of a processor yet.
+  top -l 2 -s 3 -o cpu -n 12 -stats pid,cpu,command | awk '/^Processes:/ { sample++ } sample == 2' >> "$1"
+  sleep 60
+done

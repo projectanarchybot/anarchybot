@@ -1,6 +1,12 @@
 // A door between the app and the server that can be shut, to try falling and coming back.
 import Foundation
 import Network
+import os
+
+private struct PortTaken: Error, CustomStringConvertible {
+    let port: NWEndpoint.Port
+    var description: String { "the wall could not listen on \(port): is another still up there?" }
+}
 
 /// Listens at `port` and passes everything on to `target`, both of this machine. It has a queue of its own, where
 /// all it keeps is touched: the one of the main thread stands still while a test waits.
@@ -16,15 +22,36 @@ final class Wall: @unchecked Sendable {
         self.target = NWEndpoint.Port(integerLiteral: target)
     }
 
+    /// Comes back once it listens. A wall that could not would leave the door of another one standing, which
+    /// shutting this one does not close.
     func up() throws {
+        let answered = DispatchSemaphore(value: 0)
+        let listens = OSAllocatedUnfairLock(initialState: false)
         try turn.sync {
-            guard listener == nil else { return }
+            guard listener == nil else {
+                listens.withLock { $0 = true }
+                answered.signal()
+                return
+            }
             let parameters = NWParameters.tcp
             parameters.allowLocalEndpointReuse = true
             let made = try NWListener(using: parameters, on: port)
             made.newConnectionHandler = { self.join($0) }
+            made.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    listens.withLock { $0 = true }
+                    answered.signal()
+                case .failed: answered.signal()
+                default: break
+                }
+            }
             made.start(queue: turn)
             listener = made
+        }
+        guard answered.wait(timeout: .now() + patience) == .success, listens.withLock({ $0 }) else {
+            shut()
+            throw PortTaken(port: port)
         }
     }
 

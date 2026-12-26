@@ -164,26 +164,31 @@ jobs:
         timeout-minutes: 25
         # A keyboard never used shows a lesson over the screen.
         run: |
+          nohup ios/ci/busiest "$RUNNER_TEMP/standstill/busiest.txt" > /dev/null 2>&1 < /dev/null &
           xcrun simctl bootstatus "$DEVICE" -b
           for of in com.apple.keyboard.preferences com.apple.Preferences; do
             xcrun simctl spawn "$DEVICE" defaults write "$of" DidShowContinuousPathIntroduction -bool true
           done
       # A simulator that says it has started goes on with work of its own for minutes, and the first start of an app
       # then takes longer than the runner of the tests waits. The app is opened once and taken away again, and the
-      # tests begin when the machine has a processor to spare.
+      # tests begin when a quarter of the processors stands idle for a while. The load of this machine, which
+      # counts what waits for the disk too, stays far above its processors and tells nothing of that.
       - name: Let the simulator settle
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 25
         run: |
           xcrun simctl install "$DEVICE" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Anarchy.app"
           xcrun simctl launch "$DEVICE" anarchy.app
-          cores=$(sysctl -n hw.ncpu)
-          for _ in $(seq 60); do
-            sleep 15
-            load=$(sysctl -n vm.loadavg | awk '{ print $2 }')
-            echo "$(date +%T) load $load of $cores"
-            [ "${load%%[.,]*}" -lt "$cores" ] && break
+          calm=0
+          deadline=$((SECONDS + 900))
+          while [ "$SECONDS" -lt "$deadline" ] && [ "$calm" -lt 3 ]; do
+            sleep 10
+            idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage:/ { idle = $(NF - 1) } END { print int(idle) }')
+            echo "$(date +%T) idle $idle% load $(sysctl -n vm.loadavg | awk '{ print $2 }')"
+            if [ "$idle" -ge 25 ]; then calm=$((calm + 1)); else calm=0; fi
           done
+          if [ "$calm" -lt 3 ]; then echo "::warning::The simulator did not settle in 15 minutes"; fi
+          tail -n 60 "$RUNNER_TEMP/standstill/busiest.txt"
           xcrun simctl uninstall "$DEVICE" anarchy.app
       # A test that hangs is ended by the runner of the tests and not by the limit of the step, which would take with
       # it the pictures and all that was seen. What each test does is said as it goes.

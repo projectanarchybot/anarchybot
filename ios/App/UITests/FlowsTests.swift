@@ -34,10 +34,8 @@ final class FlowsTests: XCTestCase {
     func testAWalkThroughTheApp() throws {
         continueAfterFailure = false
         let (port, code) = try server()
-        let wall = Wall(port: wallPort, to: port)
-        try wall.up()
-        defer { wall.shut() }
-        start()
+        let wall = try wallUp(to: port)
+        startOutside()
 
         try comingIn(code)
         try makingABot()
@@ -49,7 +47,7 @@ final class FlowsTests: XCTestCase {
         inTheDark()
         try largeLetters()
         try answeringFromANotice(port: port, code: code)
-        try leaving()
+        leaving()
         XCTAssertEqual(nameless, [])
     }
 
@@ -69,10 +67,8 @@ final class FlowsTests: XCTestCase {
             }
             await other.stop()
         }
-        start()
-        write("http://127.0.0.1:\(port)", in: "address")
-        write(code, in: "code")
-        tap(element("enter"))
+        startOutside()
+        enter(port, code)
         tap(tab("conversas"))
         tap(contact("Nina"))
         // Said in a conversation that is longer than the screen, with the keyboard over it.
@@ -94,7 +90,12 @@ final class FlowsTests: XCTestCase {
 
     /// Cold, with what was seen kept on the device.
     func testCOpening() throws {
+        let (port, code) = try server()
+        // Home asks nothing while there is no bot, which this makes where the walk did not get that far.
+        let (other, _) = try another(port: port, code: code)
+        try finished { await other.stop() }
         start()
+        if atTheDoor() { enter(port, code) }
         seen(element("ask"))
         measure(metrics: [XCTApplicationLaunchMetric()]) {
             app.launch()
@@ -104,6 +105,42 @@ final class FlowsTests: XCTestCase {
     func start(_ more: [String] = []) {
         app.launchArguments = portuguese + more
         app.launch()
+    }
+
+    // A failed test ends where it stood, with no `defer` run. What the next one needs is made sure of as it
+    // begins, and what has to be let go of is let go of in a teardown.
+
+    /// Whether the app opened at the screen that asks for a server, rather than in one, where the tabs are.
+    func atTheDoor() -> Bool {
+        let either = NSPredicate(format: "identifier == 'address' OR label == %@", said.apps["apps"] ?? "apps")
+        return seen(app.descendants(matching: .any).matching(either).firstMatch).identifier == "address"
+    }
+
+    /// Launches at the screen that asks for a server, out of any the test before left the app in.
+    func startOutside() {
+        start()
+        if !atTheDoor() { goingOut() }
+    }
+
+    /// Out of the server the app is in, to the screen that asks for another.
+    func goingOut() {
+        tap(tab("apps"))
+        tap(button(said.settings))
+        leaving()
+    }
+
+    /// Into the server of this machine at `port`, from the screen that asks for one.
+    func enter(_ port: UInt16, _ code: String) {
+        write("http://127.0.0.1:\(port)", in: "address")
+        write(code, in: "code")
+        tap(element("enter"))
+    }
+
+    func wallUp(to port: UInt16) throws -> Wall {
+        let wall = Wall(port: wallPort, to: port)
+        addTeardownBlock { wall.shut() }
+        try wall.up()
+        return wall
     }
 
     func element(_ identifier: String) -> XCUIElement {
@@ -169,7 +206,11 @@ final class FlowsTests: XCTestCase {
 
     /// Whatever can be touched says what it is, and is large enough for a finger. What does not is kept for the end:
     /// a walk that ended at the first of them would tell nothing of the screens after it.
-    func everythingIsNamed(on screen: String = #function) throws {
+    ///
+    /// Behind a sheet the page shows dimmed and is rightly hidden from who listens to the screen, which the audit
+    /// takes for text with nothing to say it. There the page is audited on its own before, and what the sheet
+    /// says is asked for piece by piece.
+    func everythingIsNamed(on screen: String = #function, underASheet: Bool = false) throws {
         let keyboard = app.keyboards.firstMatch
         // The bar of suggestions stands on the keys, and it is of the system.
         let keys = keyboard.exists ? keyboard.frame.minY - 60 : .infinity
@@ -178,6 +219,7 @@ final class FlowsTests: XCTestCase {
             for: [.sufficientElementDescription, .elementDetection, .trait, .hitRegion]
         ) { issue in
             let element = issue.element
+            if underASheet && element == nil && issue.auditType == .elementDetection { return true }
             if let element, element.elementType == .other, element.frame.minY >= keys { return true }
             // An address is read as it is written.
             if element?.label == "http://127.0.0.1:\(wallPort)" { return true }
@@ -193,16 +235,9 @@ final class FlowsTests: XCTestCase {
         seen(text(said.enter_title))
         picture("entrar")
         try everythingIsNamed()
-        enterThroughTheWall(code)
+        enter(wallPort, code)
         seen(text(said.app_noBots))
         picture("inicio-sem-bots")
-    }
-
-    /// Through the wall, so that the test can take the network away.
-    func enterThroughTheWall(_ code: String) {
-        write("http://127.0.0.1:\(wallPort)", in: "address")
-        write(code, in: "code")
-        tap(element("enter"))
     }
 
     private func makingABot() throws {
@@ -292,6 +327,7 @@ final class FlowsTests: XCTestCase {
 
     private func turning() {
         write("rascunho", in: "ask")
+        addTeardownBlock { await MainActor.run { XCUIDevice.shared.orientation = .portrait } }
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
             XCUIDevice.shared.orientation = orientation
             seen(element("ask"))
@@ -394,9 +430,23 @@ final class FlowsTests: XCTestCase {
         return try XCTUnwrap(outcome.value.withLock { $0 }).get()
     }
 
+    /// The conversation of the walk, or one with a bot made now where the walk did not get that far.
     private nonisolated static func firstConversation(of session: Session) async throws -> String {
-        for await state in await session.states() {
-            if state.link == .online, let first = state.workspace?.conversations.first { return first.id }
+        var asked = false
+        for await state in await session.states() where state.link == .online {
+            guard let workspace = state.workspace else { continue }
+            if let first = workspace.conversations.first { return first.id }
+            if let bot = state.bots.first {
+                let talk = newId()
+                await session.create([bot.id], "echo bom dia", conversationId: talk)
+                try await Self.said("bom dia", in: talk, of: session)
+                return talk
+            }
+            if asked { continue }
+            asked = true
+            let refused = await session.addBot(
+                name: "Nina", does: "Ajuda no dia a dia", shape: "arch", color: "orange")
+            if refused != nil { break }
         }
         throw CancellationError()
     }
@@ -415,8 +465,8 @@ final class FlowsTests: XCTestCase {
         }
     }
 
-    func leaving() throws {
-        seen(element("leave"))
+    /// Out, from the settings.
+    func leaving() {
         tap(element("leave"))
         tap(element("leaveNow"))
         seen(text(said.enter_title))
