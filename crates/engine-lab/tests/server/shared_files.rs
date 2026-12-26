@@ -400,6 +400,9 @@ async fn favourites_and_what_was_opened_are_of_each_person() -> Result<()> {
         ..
     } = house(Running::start().await?).await?;
     let id = running.document(&running.cookie, "mapa.txt", "x").await?;
+    // Both see it, so that what each did with it is all that may differ.
+    let entries = json!([{"person": bia.id, "changes": false}]);
+    owner.done(access(&id, false, entries)).await?;
 
     let mark = json!({"type": "markFile", "id": id, "folder": false, "favourite": true});
     owner.done(mark).await?;
@@ -444,8 +447,9 @@ async fn a_bot_reaches_what_the_person_who_asks_does() -> Result<()> {
     let open = r#"tool file_open {"name":"plano.txt"}"#;
     let change = r#"tool file_change {"name":"plano.txt","text":"Porto","version":0}"#;
 
+    // Refused, and not only left unanswered: the tool did run.
     let shut = asks(&mut theo.tab, &nina, open).await?;
-    assert!(!shut.contains("Lisboa"), "{shut}");
+    assert!(shut.starts_with("error:"), "{shut}");
 
     let entries = json!([{"person": theo.id, "changes": false}]);
     bia.tab.done(access(&id, false, entries)).await?;
