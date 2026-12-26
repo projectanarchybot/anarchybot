@@ -114,6 +114,7 @@ impl WatchRequest {
                 at: self.at.clone().unwrap_or_else(|| "09:00".to_owned()),
                 month_day: None,
                 month: None,
+                also: Vec::new(),
             },
         }
     }

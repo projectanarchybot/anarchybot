@@ -15,6 +15,7 @@ pub(super) const ES: Words = Words {
     no_access: "Se detuvo: ya no usas uno de los bots",
     not_sent: "El mensaje programado no se envió: no hay un bot que responda. \
         El texto está guardado.",
+    visitor_waits: "Un visitante del sitio quiere hablar con una persona.",
     sign_in_ended: "Cerró tu sesión. Entra otra vez desde la Tienda.",
     flow: [
         "Un paso se atrasó",
@@ -87,6 +88,8 @@ pub(super) const ES: Words = Words {
         from: "Recado de",
         to: "Recado para",
         someone: "Recado",
+        create: "Crear la nota",
+        add_to: "Añadir a la nota",
     },
     away: "Hace tiempo que no apareces. ¿Mantener las rutinas activas?",
     away_title: "¿Mantener las rutinas activas?",
@@ -106,6 +109,15 @@ pub(super) const ES: Words = Words {
     listed: "Lo que falta. Toca para marcar.",
     all_marked: "Todo marcado.",
     needs_you: "Esto te necesita en la pantalla.",
+    code_first: "Para autorizarlo, responde con el código que aparece en el programa, en Inicio.",
+    code_wrong: "Código equivocado. Intentos que quedan:",
+    code_over: "Ese código ya no vale. Pide otro en el programa, en Inicio.",
+    code_right: "Listo.",
+    long_wait: [
+        "Un pedido te espera",
+        "espera tu respuesta sobre",
+        "Abre el programa para responder.",
+    ],
     proof: "Marca la casilla y el trabajo sigue.",
     wait_for_you: "cosas te esperan",
     sorts: [

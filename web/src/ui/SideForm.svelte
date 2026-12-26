@@ -63,7 +63,7 @@
         required
         bind:value={name}
       />
-      {#if menu}<RowMenu label={t.arrange.more(label)} size={44} items={menu} />{/if}
+      {#if menu?.length}<RowMenu label={t.arrange.more(label)} size={44} items={menu} />{/if}
       {#if !narrow.current}<IconButton icon="x" label={t.close} href={list} />{/if}
     </header>
 

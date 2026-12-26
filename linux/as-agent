@@ -1,22 +1,34 @@
 #!/bin/sh
 # Runs the tool this was called by the name of, as the user of the agents, who cannot read the data
-# of the server nor become anyone else.
-export HOME=/home/node USER=node LOGNAME=node
+# of the server nor become anyone else. The image of the server and a server installed on the
+# machine itself run the same file.
+#
+# `become` is a command and its words, said where one goes.
+# shellcheck disable=SC2086
+user=node home=/home/node tools=''
+# Only a server installed on the machine says otherwise, in a file of root: never by the
+# environment, which the server takes from whoever starts a program in it.
+# shellcheck source=/dev/null
+[ ! -r /etc/anarchy-bot/agent ] || . /etc/anarchy-bot/agent
+export HOME="$home" USER="$user" LOGNAME="$user"
 tool=$(basename "$0")
-become="setpriv --reuid node --regid node --clear-groups --inh-caps -all --ambient-caps -all --no-new-privs --"
+become="setpriv --reuid $user --regid $user --clear-groups --inh-caps -all --ambient-caps -all --no-new-privs --"
 # The folder of an account added by the person, which only this user can read.
 for folder in "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"; do
     case $folder in
         "$HOME"/.anarchy-accounts/*) $become mkdir -p -m 700 "$folder" ;;
     esac
 done
+# Where this user keeps the tools put for them alone: looked in only after the change of user, so
+# that nothing they can write is ever run by the server.
+[ -z "$tools" ] || become="$become env PATH=$tools:$PATH"
 # Another tool, started by the server with its whole command. One of our list keeps its things in
 # a folder of its own.
 if [ "$tool" = run ]; then
     case $ANARCHY_TOOL_HOME in
         "$HOME"/.anarchy-accounts/*)
             $become mkdir -p -m 700 "$ANARCHY_TOOL_HOME"
-            export HOME=$ANARCHY_TOOL_HOME
+            export HOME="$ANARCHY_TOOL_HOME"
             ;;
     esac
     exec $become "$@"
@@ -25,7 +37,7 @@ if [ "$tool" = codex ]; then
     # Otherwise the server points to a folder of its own, which this user cannot open.
     case $CODEX_HOME in
         "$HOME"/.anarchy-accounts/*) ;;
-        *) export CODEX_HOME=$HOME/.codex ;;
+        *) export CODEX_HOME="$HOME/.codex" ;;
     esac
     # With these, an agent could leave word for the next one to do things without asking.
     $become rm -rf "$CODEX_HOME/config.toml" "$CODEX_HOME/hooks.json" "$CODEX_HOME/rules"

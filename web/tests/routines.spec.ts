@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { opensWithSources } from './madeFile'
+import { inList, pick } from './listed'
 import { photographed } from './photos'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome da rotina' })
 const task = (page: Page) => page.getByRole('textbox', { name: 'O que fazer' })
 // The sidebar has conversations of the same names.
-const inList = (page: Page, routine: string) => page.getByRole('main').getByRole('link', { name: new RegExp(routine) })
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click()
 
 async function open(page: Page) {
@@ -38,7 +38,7 @@ test('a routine is made, changed, run and removed', async ({ page }) => {
 
 test('a routine takes a model of its own, and gives it back', async ({ page }) => {
   await open(page)
-  await inList(page, 'Conferir os testes da noite').click()
+  await pick(page, 'Conferir os testes da noite')
   const field = (chosen: string) => page.getByRole('button', { name: new RegExp(`^Modelo: ${chosen}`, 'i') })
   const pick = async (from: string, option: string) => {
     await field(from).click()
@@ -87,21 +87,21 @@ test('the line of the day shows each bot at its hour, and an example fills a new
 
 test('a new address is shown once, after the person agrees', async ({ page }) => {
   await open(page)
-  await inList(page, 'Erro novo no site').click()
+  await pick(page, 'Erro novo no site')
   await expect(page.getByText('Só este computador alcança o endereço')).toBeVisible()
   await page.getByRole('button', { name: 'Criar novo endereço' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
   await expect(page.getByText('Copie agora')).toBeVisible()
   await expect(page.getByText(/curl -X POST .*\/call\/site/)).toBeVisible()
 
-  await inList(page, 'Resumo do mês').click()
-  await inList(page, 'Erro novo no site').click()
+  await pick(page, 'Resumo do mês')
+  await pick(page, 'Erro novo no site')
   await expect(page.getByText('Copie agora')).toHaveCount(0)
 })
 
 test('what was not saved is only lost when the person says so', async ({ page }) => {
   await open(page)
-  await inList(page, 'Conferir os testes da noite').click()
+  await pick(page, 'Conferir os testes da noite')
   await task(page).fill('Outra coisa')
   await inList(page, 'Atualizar dependências').click()
   const question = page.getByRole('dialog', { name: 'Descartar as mudanças?' })
@@ -114,7 +114,7 @@ test('on a phone a routine opens on a screen of its own', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Apps' }).click()
   await page.getByRole('main').getByRole('link', { name: 'Rotinas' }).click()
-  await inList(page, 'Conferir os testes da noite').click()
+  await pick(page, 'Conferir os testes da noite')
   await expect(name(page)).toHaveValue('Conferir os testes da noite')
   await expect(page.getByRole('heading', { level: 1, name: 'Rotinas' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
@@ -166,7 +166,7 @@ test('what a routine learned is told once and undone with one touch', async ({ p
 
   await page.getByRole('link', { name: 'Rotinas' }).click()
   await expect(inList(page, 'Preço da passagem')).toContainText('Sem gastar')
-  await inList(page, 'Preço da passagem').click()
+  await pick(page, 'Preço da passagem')
   await page.getByRole('button', { name: 'Voltar a fazer com Rui' }).click()
   await expect(page.getByRole('region', { name: 'Faz sem gastar' })).toHaveCount(0)
   await expect(inList(page, 'Preço da passagem')).not.toContainText('Sem gastar')
@@ -176,7 +176,7 @@ test('what a routine learned is told once and undone with one touch', async ({ p
 async function hours(page: Page) {
   // A phone has no sidebar to go by.
   await page.goto('/?scene=still#/rotinas')
-  await inList(page, 'Conferir os testes da noite').click()
+  await pick(page, 'Conferir os testes da noite')
   await page.getByRole('radio', { name: 'Intervalo' }).check()
   await page.getByRole('switch', { name: 'Só em alguns horários' }).check()
   await page.getByRole('switch', { name: /Outros bots também/ }).check()

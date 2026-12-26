@@ -127,6 +127,7 @@ fn at_noon(agent: &AgentId, name: &str, task: &str) -> (RoutinePlan, PersonId) {
         at: "12:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     let plan = RoutinePlan {
         name: name.to_owned(),

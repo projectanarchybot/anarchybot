@@ -14,7 +14,7 @@ use anarchy_core::{
     Closed, CoreError, Filled, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT, Limit,
     MOST_PICTURES, OpenForm, Submitted, Who, Wrong,
 };
-use anarchy_store::{FlowId, FormPlan, ProjectId, Question, QuestionKind, StoreError};
+use anarchy_store::{FlowId, FormPlan, Language, ProjectId, Question, QuestionKind, StoreError};
 use axum::{
     Extension,
     body::{Body, to_bytes},
@@ -186,24 +186,26 @@ const EN: Words = Words {
 };
 
 /// The first of the three languages a browser asks for, else English.
-fn words(headers: &HeaderMap) -> &'static Words {
+pub(crate) fn preferred(headers: &HeaderMap) -> Language {
     let asked = headers
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
     let first = asked.split(',').find_map(|one| {
         let tag = one.trim().to_ascii_lowercase();
-        if tag.starts_with("pt") {
-            Some(&PT)
-        } else if tag.starts_with("es") {
-            Some(&ES)
-        } else if tag.starts_with("en") {
-            Some(&EN)
-        } else {
-            None
-        }
+        [
+            ("pt", Language::Pt),
+            ("es", Language::Es),
+            ("en", Language::En),
+        ]
+        .into_iter()
+        .find_map(|(spoken, language)| tag.starts_with(spoken).then_some(language))
     });
-    first.unwrap_or(&EN)
+    first.unwrap_or(Language::En)
+}
+
+fn words(headers: &HeaderMap) -> &'static Words {
+    preferred(headers).pick(&PT, &ES, &EN)
 }
 
 pub(crate) async fn show(
@@ -395,6 +397,17 @@ pub(crate) async fn script() -> Response {
 
 /// The style of the page: the colours of the design system, light and dark, and the rules.
 fn sheet(font: Option<&str>) -> String {
+    let face = font.map_or_else(String::new, |font| {
+        format!(
+            "@font-face{{font-family:Geist;src:url(/{font}) format('woff2');\
+             font-weight:100 900;font-display:swap}}\n"
+        )
+    });
+    format!("{face}{}{STYLE_RULES}", themed(&COLOURS))
+}
+
+/// The colours named, light and dark as the design system writes them, for a page of the server.
+pub(crate) fn themed(colours: &[&str]) -> String {
     let mut light = String::new();
     let mut dark = String::new();
     let block = TOKENS
@@ -409,26 +422,20 @@ fn sheet(font: Option<&str>) -> String {
             .strip_suffix(");")
             .and_then(|pair| pair.split_once(", "));
         if let (Some(name), Some((one, other))) = (name.strip_prefix("--"), pair)
-            && COLOURS.contains(&name)
+            && colours.contains(&name)
         {
             // Writing to a string cannot fail.
             let _ = write!(light, "--{name}:{one};");
             let _ = write!(dark, "--{name}:{other};");
         }
     }
-    let face = font.map_or_else(String::new, |font| {
-        format!(
-            "@font-face{{font-family:Geist;src:url(/{font}) format('woff2');\
-             font-weight:100 900;font-display:swap}}\n"
-        )
-    });
     format!(
-        "{face}:root{{color-scheme:light dark;{light}}}\n\
-         @media (prefers-color-scheme:dark){{:root{{{dark}}}}}\n{STYLE_RULES}"
+        ":root{{color-scheme:light dark;{light}}}\n\
+         @media (prefers-color-scheme:dark){{:root{{{dark}}}}}\n"
     )
 }
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     text.chars().fold(String::new(), |mut all, one| {
         match one {
             '&' => all.push_str("&amp;"),
@@ -635,7 +642,7 @@ fn sent(status: StatusCode, html: String) -> Response {
 
 /// Who sends, as far as the server knows: what stands in front of it on this machine says whom it
 /// carries.
-fn address(peer: Option<SocketAddr>, headers: &HeaderMap) -> String {
+pub(crate) fn address(peer: Option<SocketAddr>, headers: &HeaderMap) -> String {
     let peer = peer.map(|peer| peer.ip().to_canonical());
     let carried = peer
         .filter(IpAddr::is_loopback)
@@ -655,7 +662,7 @@ fn address(peer: Option<SocketAddr>, headers: &HeaderMap) -> String {
     }
 }
 
-fn boundary(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn boundary(headers: &HeaderMap) -> Option<String> {
     let kind = headers.get(header::CONTENT_TYPE)?.to_str().ok()?;
     let rest = kind.strip_prefix("multipart/form-data;")?;
     let boundary = rest
@@ -682,7 +689,7 @@ fn find(all: &[u8], wanted: &[u8]) -> Option<usize> {
 
 /// The parts of what a browser sends of a form, each with its name and its bytes. `None` for what
 /// is not one, cut short or made of too many.
-fn parts<'a>(body: &'a [u8], boundary: &str) -> Option<Vec<(String, &'a [u8])>> {
+pub(crate) fn parts<'a>(body: &'a [u8], boundary: &str) -> Option<Vec<(String, &'a [u8])>> {
     let mark = format!("\r\n--{boundary}");
     let mark = mark.as_bytes();
     // The first mark has no line before it.

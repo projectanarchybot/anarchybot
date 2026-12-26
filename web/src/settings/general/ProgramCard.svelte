@@ -51,7 +51,7 @@
     if (!program) return { text: '', wrong: false }
     const said = (text: string, wrong = false) => ({ text, wrong })
     if (program.problem) return said(t.general.problems[program.problem], true)
-    if (program.contained) return said(t.general.contained)
+    if (program.contained) return said(program.managed ? t.general.managed : t.general.contained)
     if (news) return said(t.general.ready(news))
     if (wentBack) {
       const { version, apartSince } = wentBack

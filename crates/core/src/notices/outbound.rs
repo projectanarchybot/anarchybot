@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_store::{
     Answer, ApprovalId, Asked, Awaiting, Chat, ChatMessage, ConnectorError, ConversationId,
-    Language, NoticeWay, PersonId, Voice,
+    Language, NoticeWay, PersonId, Voice, Weight,
 };
 use anarchy_tools::{Button, ChatError, Messenger, OutFile, fits, pieces, within_limit};
 use anarchy_voice::{SAMPLE_RATE, spoken, wav_file};
@@ -161,12 +161,16 @@ impl Inner {
                 Answer::Refuse => words.refused,
                 Answer::Expired => words.expired,
             });
-            let screen = (verdict.is_none() && super::by_hand(asked)).then(|| {
+            let screen = (verdict.is_none() && asked.approval.kind.by_hand()).then(|| {
                 let screen = screen_of(asked.approval.proof);
                 self.how_to_reach(screen, &asked.conversation_id, words)
             });
             let who = self.agent_name(&asked.agent_id).await?;
-            let what = about_of(asked, words);
+            let coded = asked.approval.weight == Weight::Hold && !asked.approval.kind.by_hand();
+            let mut what = about_of(asked, words);
+            if coded && verdict.is_none() {
+                what = format!("{what}\n\n{}", words.code_first);
+            }
             let limit = service.limit();
             let (mut text, whole) = request_text(&who, &what, words, screen.as_deref(), limit);
             if several && !whole {
@@ -177,16 +181,14 @@ impl Inner {
             } else if *pressable {
                 let id = &asked.approval.id;
                 let ways = self.store.ways_asked(id.clone()).await?;
-                buttons.extend(
-                    request_buttons(id, &ways, words)
-                        .into_iter()
-                        .map(|mut one| {
-                            if several {
-                                one.label = format!("{number}. {}", one.label).into();
-                            }
-                            one
-                        }),
-                );
+                buttons.extend(request_buttons(id, &ways, words, coded).into_iter().map(
+                    |mut one| {
+                        if several {
+                            one.label = format!("{number}. {}", one.label).into();
+                        }
+                        one
+                    },
+                ));
             }
             texts.push(if several {
                 format!("{number}. {text}")
@@ -243,16 +245,21 @@ impl Inner {
         language: Language,
         (id, conversation_id): (&ApprovalId, &ConversationId),
         (who, about): (&str, &str),
-        // Where it is done, when only the person at the screen does it.
-        by_hand: Option<&str>,
+        // Where it is done, when only the person at the screen does it, and whether it is serious.
+        (by_hand, held): (Option<&str>, bool),
         may: bool,
     ) -> Result<(String, Vec<Button>), CoreError> {
         let words = words::of(language);
         let screen = by_hand.map(|screen| self.how_to_reach(screen, conversation_id, words));
-        let (text, whole) = request_text(who, about, words, screen.as_deref(), service.limit());
+        let coded = held && by_hand.is_none();
+        let about = match coded {
+            true => format!("{about}\n\n{}", words.code_first),
+            false => about.to_owned(),
+        };
+        let (text, whole) = request_text(who, &about, words, screen.as_deref(), service.limit());
         let buttons = if whole && by_hand.is_none() && may {
             let ways = self.store.ways_asked(id.clone()).await?;
-            request_buttons(id, &ways, words)
+            request_buttons(id, &ways, words, coded)
         } else {
             Vec::new()
         };
@@ -283,7 +290,8 @@ impl Inner {
                 let about = notice.about_in(words);
                 let said = (notice.who.as_str(), about.as_ref());
                 let by_hand = notice.by_hand.then(|| screen_of(notice.proof));
-                self.request_message(&service, chat.language, ids, said, by_hand, may)
+                let how = (by_hand, notice.held);
+                self.request_message(&service, chat.language, ids, said, how, may)
                     .await?
             }
             None => {
@@ -365,11 +373,22 @@ impl Inner {
             }
             let who = self.agent_name(&asked.agent_id).await?;
             let ids = (id, &asked.conversation_id);
-            let by_hand = super::by_hand(&asked).then(|| screen_of(asked.approval.proof));
+            let by_hand = asked
+                .approval
+                .kind
+                .by_hand()
+                .then(|| screen_of(asked.approval.proof));
             let what = about_of(&asked, words);
             let said = (who.as_str(), what.as_str());
             let (text, buttons) = self
-                .request_message(service, chat.language, ids, said, by_hand, may)
+                .request_message(
+                    service,
+                    chat.language,
+                    ids,
+                    said,
+                    (by_hand, asked.approval.weight == Weight::Hold),
+                    may,
+                )
                 .await?;
             let about = About {
                 conversation_id: Some(&asked.conversation_id),

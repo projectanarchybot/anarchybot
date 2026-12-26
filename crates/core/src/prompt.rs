@@ -5,8 +5,8 @@ use std::{
 
 use crate::next_ask::HOW_TO_SUGGEST;
 use anarchy_store::{
-    Agent, AnswerLength, Answered, Autonomy, Briefing, CutBy, Guard, Interrupted, Line, Manner,
-    MessageId, NOT_SO, Persona, Profile, Recalled, StepBrief, StepKind, Subject,
+    Agent, Answer, AnswerLength, Answered, Autonomy, Briefing, CutBy, Guard, Interrupted, Line,
+    Manner, MessageId, NOT_SO, Persona, Profile, Recalled, StepBrief, StepKind, Subject,
 };
 use anarchy_tools::text::{LEFT_OUT, seen};
 
@@ -526,13 +526,22 @@ pub(crate) fn with_answers(mut prompt: String, answered: &[Answered]) -> String 
     for Answered {
         tool,
         target,
-        allowed,
+        answer,
+        why,
     } in answered
     {
-        let answer = if *allowed {
-            "allowed. You may do it now, with exactly the same input"
-        } else {
-            "refused. Do not try to do it another way"
+        let answer = match (answer, why) {
+            (Answer::Once | Answer::Always | Answer::Turn, _) => {
+                "allowed. You may do it now, with exactly the same input".to_owned()
+            }
+            (Answer::Refuse, Some(why)) => format!(
+                "refused, and they wrote why, in their words: \"{why}\". Try another way that \
+                 takes this into account, and never ask for the same thing again"
+            ),
+            (Answer::Refuse, None) => "refused. Do not try to do it another way".to_owned(),
+            (Answer::Expired, _) => {
+                "not answered in time, so the answer is no. Do not do it".to_owned()
+            }
         };
         // Writing to a string never fails.
         let _ = write!(

@@ -31,11 +31,13 @@ impl Inner {
             .cheaper_model(&agent)
             .unwrap_or_else(|| agent.profile.model.clone());
         self.ask_once(None, engine, &model, system, tool, goal, taker)
-            .await
+            .await?;
+        Ok(())
     }
 
     /// Asks `model` once, outside any conversation, with `tool` as all it has, and counts what it
-    /// cost, as of `of` when it was asked for one bot, whose limit then holds too.
+    /// cost, as of `of` when it was asked for one bot, whose limit then holds too. Gives back the
+    /// cost, when the tool said.
     #[expect(clippy::too_many_arguments, reason = "one request, each part its own")]
     pub(crate) async fn ask_once(
         &self,
@@ -46,7 +48,7 @@ impl Inner {
         tool: OfferedTool,
         goal: &str,
         taker: &mut impl Taker,
-    ) -> Result<(), CoreError> {
+    ) -> Result<Option<f64>, CoreError> {
         let spent = match &of {
             Some(agent) => self.store.is_spent_by(agent.clone(), now()).await?,
             None => self.store.is_spent(now()).await?,
@@ -80,7 +82,7 @@ impl Inner {
         self.tell(Event::Workspace);
         match outcome.status {
             TurnStatus::Failed(_) => Err(CoreError::Unanswered),
-            _ => Ok(()),
+            _ => Ok(usage.cost_usd),
         }
     }
 

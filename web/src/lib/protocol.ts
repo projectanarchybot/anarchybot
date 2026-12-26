@@ -665,7 +665,35 @@ export type Approval = Doing & {
   proof?: true
   /** What the bot said in other words, each time the person did not understand it. */
   explained?: string[]
+  /** How much care a yes takes: absent, it may be given with others; `hold`, only by holding the button. */
+  weight?: 'alone' | 'hold'
+  /** What the person wrote with their no. */
+  why?: string
+  /** Whether what was allowed worked, once it ended. */
+  worked?: boolean
+  origin?: RequestOrigin
+  /** A serious one while a chat is tied to the server: there is a code to show for it. */
+  coded?: true
 }
+
+/** What a request came from: a routine or a flow running by itself, or whoever asked. */
+export type RequestOrigin = { from: 'routine' | 'flow'; name: string } | { from: 'person'; person: string; at: number }
+
+/** One thing that goes without asking. `since` and `uses` are absent where they were not counted. */
+export type Leave = { key: string; agentId: string; since?: number; uses?: number } & (
+  | { kind: 'yes'; what: string }
+  | { kind: 'alone' }
+  | { kind: 'area'; area: Area }
+  | { kind: 'app'; name: string }
+  | { kind: 'spends'; name: string; tool: string }
+  | { kind: 'pays'; eachLimit: number; dayLimit: number; currency: string }
+  | { kind: 'site'; site: string }
+)
+
+/** How long what is asked waits, in milliseconds, and the e-mail about a long wait. */
+export type RequestWaits = { lasts: number; mail: boolean; mailAccount: boolean }
+
+export type ShownCode = { code: string; expiresAt: number }
 
 /** A request, with where it was made. */
 export type Request = {
@@ -1129,7 +1157,8 @@ export type Older = { messages: Message[]; hasOlder: boolean }
 
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
 export type When =
-  | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
+  /** `also` are its other times of the day, `HH:MM`, later than `at`. */
+  | { kind: 'clock'; days: number[]; at: string; monthDay?: number; also?: string[] }
   /** With `from` and `to`, `HH:MM`, only between them, on the `days` a window begins on; none, every day. */
   | { kind: 'every'; minutes: number; from?: string; to?: string; days?: number[] }
   | { kind: 'call' }
@@ -1242,6 +1271,8 @@ export type RoutinePlan = {
   remember?: boolean
   /** The most runs a day it makes by itself. */
   perDay?: number
+  /** What a time of the clock does when the run before has not ended; without one, it waits. */
+  overlap?: 'skip' | 'together'
 }
 
 export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
@@ -1313,9 +1344,47 @@ export type Routine = RoutinePlan & {
   runs: Run[]
   /** Its flow waits, and nothing of it begins by itself. */
   flowPaused?: true
-  /** The latest time a run was skipped for being over the runs of a day. */
+  /** The latest time a run of it was skipped. */
   skippedAt?: number
+  /** That one was skipped for the run before still going, not for the runs of a day. */
+  skippedBusy?: true
 }
+
+/** A folder of the person, with the ids of what it holds, in their order. */
+export type ListFolder = { id: string; name: string; items: string[] }
+
+export type FolderChange =
+  | { do: 'save'; id: string; name: string }
+  | { do: 'remove'; id: string }
+  | { do: 'move'; id: string; before?: string }
+  | { do: 'file'; item: string; folder?: string; before?: string }
+
+/** What a day of the calendar holds. */
+export type RoutineDay = { date: string; agentIds: string[] }
+
+/** A run of the chosen day, or one still to come, which has no `status`. */
+export type RoutineEntry = {
+  kind: 'routine' | 'automation'
+  id: string
+  name: string
+  agentId: string
+  at: number
+  status?: RunStatus | 'pending' | 'skipped' | 'joined'
+  tookMs?: number
+  /** The first line of what it answered. */
+  gave?: string
+  conversationId?: string
+  quiet?: true
+  /** Too many times on the day to list: this is the first of them. */
+  repeats?: true
+}
+
+export type RoutineAgenda = { days: RoutineDay[]; entries: RoutineEntry[] }
+
+export type CallOutcome = 'ran' | 'repeated' | 'noProof' | 'wrongSecret' | 'off' | 'busy' | 'skipped' | 'flowPaused' | 'full' | 'held'
+
+/** One call to the address of a routine; `delivery` is the id its caller gave it. */
+export type RoutineCall = { at: number; outcome: CallOutcome; delivery?: string }
 
 /** What an automation asks to be so. A sentence is judged by the first bot, a comparison by the server. */
 export type Condition =
@@ -1713,10 +1782,11 @@ export type Findings = { list: Finding[]; every: TidyEvery }
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
 
 /** `public`: services outside the computer of the server can reach it. */
-export type Routines = { list: Routine[]; public: boolean }
+export type Routines = { list: Routine[]; public: boolean; folders?: ListFolder[] }
 export type Automations = {
   list: Automation[]
   public: boolean
+  folders?: ListFolder[]
   /** The pages and prices the person watches. */
   watches: { id: string; name: string; kind: 'price' | 'page' | 'news' }[]
   /** The places the person marked. Without any, nothing is set off by one. */
@@ -2975,7 +3045,14 @@ export type Question =
   | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
-  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
+  /** `why` goes with a no. A yes said `together` counts only for a request that may be answered so. */
+  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number; why?: string; together?: true }
+  | { type: 'standing' }
+  /** Without `key`, all of them. */
+  | { type: 'takeBack'; key?: string }
+  | { type: 'requestWaits' }
+  | { type: 'setRequestWaits'; lasts: number; mail: boolean }
+  | { type: 'answerCode'; approvalId: string }
   /** Where the person is, told by their browser to the request that asked. */
   | { type: 'shareLocation'; approvalId: string; latitude: number; longitude: number }
   /** The latest requests already answered or expired, newest first. */
@@ -3075,6 +3152,79 @@ export type Question =
   | DeskQuestion
   | FilesQuestion
   | NoticeQuestion
+  | TiesQuestion
+
+/** Ties with other systems. Each is answered with how things stand after it. */
+export type TiesQuestion =
+  /** The bot at a site. */
+  | { type: 'siteDesk' | 'siteVisitors'; agentId: string }
+  | {
+      type: 'putSiteDesk'
+      agentId: string
+      live: boolean
+      site: string
+      document?: string
+      dailyUsd: number
+    }
+  | { type: 'siteVisit'; agentId: string; visit: string }
+  | { type: 'answerVisitor'; agentId: string; visit: string; text: string }
+  | { type: 'telegramGroups' | 'tell' | 'removeTell' | 'localAi' | 'notesFolder' }
+  | { type: 'allowTelegramGroup'; chat: string; allowed: boolean }
+  /** Without a link, the one kept stays. */
+  | { type: 'putTell'; link?: string; routines: boolean; flows: boolean; requests: boolean; newKey?: boolean }
+  | { type: 'sendTellAgain'; id: string }
+  | { type: 'whyNotConnected'; id: string; address?: string }
+  | { type: 'dismissLocalAi'; address: string }
+  | { type: 'setNotesFolder'; folder?: string }
+
+export type SiteDesk = {
+  desk: { live: boolean; site: string; document: string | null; dailyUsd: number } | null
+  /** The address of the window. Absent until the server is reached from the web. */
+  window: string | null
+  /** Whether the engine of the bot lets it face strangers. */
+  able: boolean
+}
+export type Visiting = {
+  id: string
+  startedAt: number
+  saidAt: number
+  wantsPerson: boolean
+  /** The last thing the visitor wrote. */
+  last: string
+  answered: boolean
+}
+export type SiteLine = { who: 'visitor' | 'bot' | 'person'; text: string; at: number }
+export type TelegramGroup = { chat: string; title: string; allowed: boolean }
+export type TellCall = {
+  id: string
+  kind: 'routine' | 'flow' | 'request'
+  name: string
+  result: 'done' | 'failed' | 'allowed' | 'refused'
+  at: number
+  state: 'waiting' | 'sent' | 'failed'
+  tries: number
+}
+export type Tell = {
+  telling: { host: string; routines: boolean; flows: boolean; requests: boolean } | null
+  calls: TellCall[]
+  /** The key that signs the calls, shown this once. */
+  key: string | null
+}
+export type LocalAi = { name: string; address: string; models: string[] }
+export type WhyNot =
+  | 'working'
+  | 'noName'
+  | 'closed'
+  | 'slow'
+  | 'certificate'
+  | 'unreachable'
+  | 'key'
+  | 'signIn'
+  | 'missing'
+  | 'failing'
+  | 'notAnApp'
+  | 'program'
+export type NotesFolder = { folder: string | null; readable: boolean; notes: number; found: string[] }
 
 /** What is inside a conversation, and what a bot keeps of itself there. */
 export type InsideQuestion =
@@ -3497,6 +3647,8 @@ export type ProgramState = {
   selfUpdate: boolean
   /** Changed with the image of its container, not by itself. */
   contained: boolean
+  /** With `contained`, changed by the command that installed it on a server, not by itself. */
+  managed?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
   problem?: 'unreachable' | 'checksum' | 'start' | 'write'
   /** Taken only between 2:00 and 5:00 of the house. */
@@ -3574,6 +3726,10 @@ export type RoutineQuestion =
   | { type: 'runRoutine'; id: string }
   /** What the person says of what a routine learned: with `keep` that they saw it, without that its bot is to do it again. */
   | { type: 'answerRecipe'; id: string; keep: boolean }
+  /** `first` and `chosen` are `YYYY-MM-DD`, days cut by `zone`; at most 62 `days`. */
+  | { type: 'routineCalendar'; first: string; days: number; chosen: string; zone: string }
+  | { type: 'routineCalls'; id: string }
+  | { type: 'routineFolders'; change: FolderChange }
 
 /** What the bots left for later, and the answer to whether to keep the routines on. */
 export type WaitQuestion =
@@ -3584,6 +3740,7 @@ export type WaitQuestion =
 /** Each of these but the test is answered with the automations as they stand after it. */
 export type AutomationQuestion =
   | { type: 'automations' }
+  | { type: 'automationFolders'; change: FolderChange }
   | { type: 'putAutomation'; automation: AutomationPlan }
   | { type: 'setAutomation'; id: string; on: boolean }
   | { type: 'removeAutomation'; id: string }
@@ -3861,6 +4018,14 @@ type ReplyData = {
   pins: Pin[]
   aside: { agentId: string; text: string }
   botRules: BotRules
+  desk: SiteDesk
+  visitors: Visiting[]
+  visit: SiteLine[]
+  telegramGroups: TelegramGroup[]
+  tell: Tell
+  localAi: LocalAi[]
+  whyNot: WhyNot
+  notesFolder: NotesFolder
   tables: BotTable[]
   table: { table: BotTable; rows: TableRow[] }
   csv: { name: string; text: string }
@@ -3870,6 +4035,9 @@ type ReplyData = {
   profile: Profile
   lines: DiffLine[]
   answered: AnsweredRequest[]
+  standing: { leaves: Leave[] }
+  requestWaits: RequestWaits
+  answerCode: { code?: ShownCode }
   home: Home
   persona: Persona
   readyBots: ReadyBot[]
@@ -3899,6 +4067,8 @@ type ReplyData = {
   flowVersions: FlowVersion[]
   flowForm: FlowForm
   routines: Routines
+  routineCalendar: RoutineAgenda
+  routineCalls: RoutineCall[]
   livePages: LivePageLine[]
   livePage: LivePage
   made: Made[]

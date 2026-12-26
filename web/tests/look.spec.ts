@@ -656,6 +656,62 @@ function trustScreens(): Screen[] {
   ].flatMap(atEverySize)
 }
 
+/** What the bots ask, by the pieces of its board: several at once, the held button, the no with its
+ * reason, the answered ones and what stands without asking. */
+function requestScreens(): Screen[] {
+  let server: Server
+  let greeted: Promise<unknown>
+  // No chat is tied in the demo: the server imitated has the code to show, in place of the drawn hour.
+  const coded: Screen = {
+    name: 'f451-codigo',
+    path: '/',
+    // Greeted as the page connects, which is what puts the screen up.
+    setup: async (page: Page) => {
+      server = await Server.on(page)
+      greeted = server.welcome({ ...workspace, requests: [{ conversationId: 'c1', projectId: 'loja', title: 'Viagem', messageId: 'r1', agentId: 'nina', at: Date.now(), approval: { id: 'publicar', kind: 'tool', target: 'Publicar a página do bazar', expiresAt: Date.now() + 600_000, weight: 'hold', coded: true } }] })
+    },
+    prepare: async (page: Page) => {
+      await greeted
+      await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
+      await press(page, 'Mostrar o código')
+      await server.reply('answerCode', { answerCode: { code: { code: '482913', expiresAt: Date.now() + 300_000 } } })
+      await expect(page.getByText('482 913')).toBeVisible()
+    },
+  }
+  const paid = (page: Page) => expect(page.getByRole('button', { name: 'Segure para pagar' })).toBeVisible()
+  const drawn: Screen[] = [
+    { name: 'f443-grupo', path: '/?scene=asks', prepare: paid },
+    {
+      name: 'f445-segurando',
+      path: '/?scene=asks',
+      prepare: async (page: Page) => {
+        await paid(page)
+        // The second of the hold never ends, so the picture is of it filling. A faked clock would
+        // jump from the hour of the drawings, move the cards and take the button from the pointer.
+        await page.evaluate(() => {
+          const wait = window.setTimeout.bind(window)
+          Object.assign(window, { setTimeout: (run: () => void, ms?: number) => (ms === 1000 ? 0 : wait(run, ms)) })
+        })
+        await page.getByRole('button', { name: 'Segure para pagar' }).hover()
+        await page.mouse.down()
+        await expect(page.getByText('Pagando…')).toBeVisible()
+      },
+    },
+    {
+      name: 'f444-motivo',
+      path: '/?scene=still#/conversa/pix',
+      prepare: async (page: Page) => {
+        await press(page, 'Dizer por que não')
+        await page.getByRole('radio', { name: 'Está errado' }).check()
+        await page.getByRole('textbox', { name: 'motivo' }).fill('O nome da professora é Clara')
+      },
+    },
+    { name: 'f446-curto', path: '/?scene=asks#/conversa/escola', prepare: joinedRequests },
+    { name: 'f449-confianca', path: '/?scene=still#/configuracoes/confianca', prepare: showing('Sempre permitido') },
+  ]
+  return [...drawn.flatMap(atEverySize), ...atEverySize(coded).map((one) => ({ ...one, setup: coded.setup }))]
+}
+
 /** Paying alone, as its drawing has it: the row off and on, its dialog and what comes after a purchase. */
 function payingScreens(): Screen[] {
   const path = '/?scene=paid#/agentes/rui'
@@ -1276,6 +1332,7 @@ const screens: Screen[] = [
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
   ...trustScreens(),
+  ...requestScreens(),
   ...['dinheiro', 'listas', 'saude'].flatMap((app): Screen[] => [
     { name: app, path: `/?scene=things#/${app}`, setup: atDrawingHour, prepare: appLoaded(app) },
     { name: `tablet-${app}`, path: `/?scene=things#/${app}`, size: tablet, setup: atDrawingHour, prepare: appLoaded(app) },

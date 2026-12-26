@@ -16,7 +16,7 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, Language, PersonId, Rule,
-    SitePasswordId, StepKind, StepStatus, StoreError, Tools, Trust, Via,
+    SitePasswordId, StepKind, StepStatus, StoreError, Tools, Trust, Via, Weight,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -33,7 +33,7 @@ use crate::{
     pay_alone::what_is_bought,
     policy::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
-        within_seen,
+        weigh, within_seen,
     },
     prompt,
     proofs::asks_a_proof,
@@ -57,6 +57,10 @@ const NOT_FOR_APPS: &str = "Another program asked: it may not change anything.";
 const STOPPED: &str = "The person stopped you.";
 const REFUSED: &str = "The person said no. Do not try to do this another way: do something else, \
     or say what you need.";
+const EXPIRED: &str = "Nobody answered in time, so the answer is no. Do not do it, and do not \
+    try another way. Say what you could not do.";
+const REFUSED_ALREADY: &str = "The person already said no to exactly this, and why. Do not ask \
+    for it again: try another way that takes what they wrote into account, or say what you need.";
 const LATER: &str = "The person has not answered yet. Do not try to do this another way. Say what \
     you are waiting for and end your answer: you will be told when they answer.";
 const THIS_STEP_WAITS: &str = "The person has not answered yet: this step waits for them, and you \
@@ -72,6 +76,17 @@ const PROOF_AGAIN: &str = "This site asked for a proof of being human three time
     what needs it and say so once in your answer.";
 const UNASKED: &str = "You acted without asking first, so you were stopped.";
 const REPEATED: &str = "You kept doing the same thing, so you were stopped.";
+
+/// What was judged of a use.
+struct Judged {
+    verdict: Verdict,
+    /// The sites the bot is kept to.
+    sites: Option<Vec<String>>,
+    /// Whether it spends credits.
+    spends: bool,
+    /// The leaves of the person by which it goes by itself.
+    leaves: Vec<String>,
+}
 
 /// What a bot may do right now.
 struct May {
@@ -441,8 +456,12 @@ pub(crate) async fn converse(
                 quiet.heard();
                 let decision = match answer {
                     Some(Answer::Once | Answer::Always | Answer::Turn) => Decision::Allow,
-                    Some(Answer::Refuse) => Decision::Deny(REFUSED.to_owned()),
-                    Some(Answer::Expired) | None => {
+                    Some(Answer::Refuse) => Decision::Deny(inner.refusal_of(&asked.id).await),
+                    Some(Answer::Expired) => {
+                        inner.store.expiry_heard(asked.id.clone());
+                        Decision::Deny(EXPIRED.to_owned())
+                    }
+                    None => {
                         draft.gave_up = true;
                         Decision::Deny(draft.leave(asked.exact.clone()).to_owned())
                     }
@@ -480,7 +499,7 @@ pub(crate) async fn converse(
                     inner.keep_deed(turn, agent, kind, title, cause, None).await;
                 }
                 if let Some(approved) = approved {
-                    inner.store.action_ended(approved);
+                    inner.action_ended(approved, reply.ok).await;
                 }
                 running.requests.retain(|waiting| *waiting != request);
                 // What it says after a teammate answered goes below that answer.
@@ -529,7 +548,7 @@ pub(crate) async fn converse(
             })) => {
                 quiet.heard();
                 if let Some(approved) = running.allowed.remove(&id) {
-                    inner.store.action_ended(approved);
+                    inner.action_ended(approved, ok).await;
                 }
                 draft.end_step(&id, ok, changes).await;
                 let steps = &draft.steps;
@@ -739,7 +758,12 @@ impl<'a> Draft<'a> {
             folder: self.folder(),
             watched: watched.as_deref(),
         };
-        let (verdict, sites, spends) = self.judged(&toolbox, &doing).await;
+        let Judged {
+            verdict,
+            sites,
+            spends,
+            leaves,
+        } = self.judged(&toolbox, &doing).await;
         if let Some(Use::Browse(browse)) = &mut wanted.run {
             browse.sites = sites;
         }
@@ -779,12 +803,21 @@ impl<'a> Draft<'a> {
             }
             _ => verdict,
         };
+        let mut warned = false;
         let verdict = match guarded(guard, changes, verdict) {
-            Verdict::Allow if doing.risky() && self.second_look(&call, stop).await => Verdict::Ask,
+            Verdict::Allow if doing.risky() && self.second_look(&call, stop).await => {
+                warned = true;
+                Verdict::Ask
+            }
             verdict => verdict,
         };
         let refusal = match verdict {
-            Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
+            Verdict::Allow => {
+                if !leaves.is_empty() {
+                    self.inner.store.leaves_used(leaves);
+                }
+                return Decided::Now(wanted, Decision::Allow);
+            }
             Verdict::Refuse(why) => why,
             Verdict::Ask if self.proofs.too_many(&call) => PROOF_AGAIN,
             Verdict::Ask if self.paid_alone(&call, wanted.run.as_mut(), stop).await => {
@@ -806,6 +839,12 @@ impl<'a> Draft<'a> {
                         }
                 ) || spends
                     || doing.pays();
+                let known = toolbox.mail_to_known(&call).await;
+                let weight = match weigh(&doing, &call.input, warned, known) {
+                    // What spends is never one of several.
+                    weight if spends => weight.max(Weight::Alone),
+                    weight => weight,
+                };
                 // What the card says of the cost: nothing when nothing is spent.
                 let cost = (spends || doing.pays() && doing.app.is_some())
                     .then(|| doing.charges.unwrap_or_default().to_owned());
@@ -838,6 +877,7 @@ impl<'a> Draft<'a> {
                         wanted.approved = Some(approved);
                         return Decided::Now(wanted, Decision::Allow);
                     }
+                    Ok(None) if self.said_no(&exact).await => REFUSED_ALREADY,
                     // Where the run of the bot is all one step, nothing else goes on.
                     Ok(None) if self.gave_up && !self.goes_on() => LATER,
                     Ok(None) if self.already_left(&exact) => STILL_WAITS,
@@ -846,7 +886,7 @@ impl<'a> Draft<'a> {
                         .ask(
                             &call,
                             exact.clone(),
-                            each_time,
+                            (each_time, weight),
                             cost,
                             wanted.calls.as_ref(),
                             !self.gave_up,
@@ -881,11 +921,7 @@ impl<'a> Draft<'a> {
 
     /// The verdict of the level of the bot and of what was chosen of it, both as they are at this
     /// very moment, and the sites it is kept to.
-    async fn judged(
-        &self,
-        toolbox: &Toolbox,
-        doing: &Doing<'_>,
-    ) -> (Verdict, Option<Vec<String>>, bool) {
+    async fn judged(&self, toolbox: &Toolbox, doing: &Doing<'_>) -> Judged {
         let Some(May {
             autonomy,
             tools,
@@ -893,7 +929,12 @@ impl<'a> Draft<'a> {
             seen,
         }) = self.may().await
         else {
-            return (Verdict::Refuse(TOOL_OFF), None, false);
+            return Judged {
+                verdict: Verdict::Refuse(TOOL_OFF),
+                sites: None,
+                spends: false,
+                leaves: Vec::new(),
+            };
         };
         let attached = self.inner.files.of(&self.turn.conversation_id);
         let ground = Ground {
@@ -914,7 +955,41 @@ impl<'a> Draft<'a> {
             })
         };
         let spends = autonomy != Autonomy::Act && trusts.iter().any(|trust| doing.spends(trust));
-        (verdict, kept_to(&trusts), spends)
+        // Counted when a leave is what lets it go: with none, it would have been asked.
+        let less = autonomy.min(Autonomy::Ask);
+        let leaves = match trusts.first() {
+            Some(own)
+                if verdict == Verdict::Allow
+                    && doing.changes()
+                    && judge(less, &tools, self.folder(), &attached, doing.action)
+                        != Verdict::Allow =>
+            {
+                doing.leaves(&self.turn.agent.id, autonomy, own)
+            }
+            _ => Vec::new(),
+        };
+        Judged {
+            verdict,
+            sites: kept_to(&trusts),
+            spends,
+            leaves,
+        }
+    }
+
+    /// Whether the person said no to exactly this, and why, and wrote nothing since.
+    async fn said_no(&self, exact: &Exact) -> bool {
+        let asked = self.inner.store.refused_with_why(
+            self.turn.conversation_id.clone(),
+            self.turn.agent.id.clone(),
+            exact.clone(),
+        );
+        match asked.await {
+            Ok(refused) => refused,
+            Err(error) => {
+                log("could not look up what was refused", &error);
+                false
+            }
+        }
     }
 
     /// Whether a press that pays goes with no yes, by what the person chose of the bot: it is
@@ -1075,17 +1150,26 @@ impl<'a> Draft<'a> {
         &mut self,
         call: &ToolCall,
         exact: Exact,
-        each_time: bool,
+        (each_time, weight): (bool, Weight),
         cost: Option<String>,
         calls: Option<&SitePasswordId>,
         wait: bool,
     ) -> Put {
         let inner = self.inner;
         let at = now();
+        // As long as whom the turn answers chose to have to answer.
+        let chosen = match inner.store.request_lasts(self.turn.id).await {
+            Ok(chosen) => chosen.and_then(|ms| u64::try_from(ms).ok()),
+            Err(error) => {
+                log("could not read how long a request waits", &error);
+                None
+            }
+        };
+        let usual = chosen.map_or(inner.approval_lifetime, Duration::from_millis);
         // A call to sign in stays open for days, so that it is told once and not at each run.
         let lasts = match calls {
-            Some(_) => inner.approval_lifetime.max(CALL_LASTS),
-            None => inner.approval_lifetime,
+            Some(_) => usual.max(CALL_LASTS),
+            None => usual,
         };
         let lifetime = i64::try_from(lasts.as_millis()).unwrap_or(i64::MAX);
         let approval = Approval {
@@ -1102,6 +1186,11 @@ impl<'a> Draft<'a> {
             cost,
             proof: asks_a_proof(call),
             explained: Vec::new(),
+            weight,
+            why: None,
+            worked: None,
+            origin: None,
+            coded: false,
         };
         let id = approval.id.clone();
         inner.calls.weigh(&id, call);
@@ -1159,15 +1248,35 @@ impl<'a> Draft<'a> {
             inner.watch_proof(self.turn.conversation_id.clone(), id.clone(), lasts);
         }
         inner.tell_approval(asked).await;
+        // The e-mail about a long wait is timed by the clock of the turns.
+        inner.wake.notify_one();
         if !wait {
             return Put::Left;
         }
-        let patience = inner.approval_wait.min(inner.approval_lifetime);
+        let patience = inner.approval_wait.min(lasts);
         Put::Open(id, answer, Instant::now() + patience)
     }
 }
 
 impl Inner {
+    /// What the bot is told of a no: with the words of the person, when they wrote why.
+    async fn refusal_of(&self, id: &ApprovalId) -> String {
+        let why = match self.store.request(id.clone()).await {
+            Ok(asked) => asked.approval.why,
+            Err(error) => {
+                log("could not read why it was refused", &error);
+                None
+            }
+        };
+        let Some(why) = why else {
+            return REFUSED.to_owned();
+        };
+        format!(
+            "The person said no, and wrote why, in their words: \"{why}\". Try another way that \
+             takes this into account, and never ask for the same thing again."
+        )
+    }
+
     /// Who listens for each request still open in a running turn.
     pub(crate) fn listeners(&self) -> MutexGuard<'_, HashMap<ApprovalId, oneshot::Sender<Answer>>> {
         // Nothing done under this lock can panic.

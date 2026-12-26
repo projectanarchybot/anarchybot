@@ -11,6 +11,7 @@ use anarchy_store::{
 use crate::{
     inside::InsideCommand,
     team_care::TeamCareCommand,
+    ties::TiesCommand,
     wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
 };
 
@@ -183,6 +184,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         // Of whoever asks, and of nothing that has an id.
         Command::Help(_) => Vec::new(),
         Command::Inside(command) => of_inside(command),
+        Command::Ties(command) => of_ties(command),
         Command::Watching {
             conversation_id, ..
         } => {
@@ -304,7 +306,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             things.extend(routine.rules.also.iter_mut().map(Bot));
             things
         }
-        Command::RemoveRoutine { id }
+        Command::RoutineCalls { id }
+        | Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
         | Command::AnswerRecipe { id, .. }
         | Command::NewCallAddress { id } => vec![Routine(id)],
@@ -314,7 +317,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Call(CallCommand::CardShown { approval_id, .. })
         | Command::ShareLocation { approval_id, .. }
         | Command::WriteSignIn { approval_id, .. }
-        | Command::WritePayment { approval_id, .. } => {
+        | Command::WritePayment { approval_id, .. }
+        | Command::AnswerCode { approval_id } => {
             vec![Approval(approval_id)]
         }
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
@@ -421,6 +425,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerImports { .. }
         | Command::AnswerProposal { .. }
         | Command::Answered
+        | Command::Standing
+        | Command::TakeBack { .. }
+        | Command::RequestWaits
+        | Command::SetRequestWaits { .. }
         | Command::Arrange { .. }
         | Command::AutomationRuns { .. }
         | Command::MarkPlace { .. }
@@ -602,6 +610,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RestoreSkillVersion { .. }
         | Command::RevealItemField { .. }
         | Command::Routines
+        | Command::RoutineCalendar(_)
+        // The folders are the person's own, and what they do not see is put in none of them.
+        | Command::RoutineFolders { .. }
+        | Command::AutomationFolders { .. }
         | Command::Rules
         | Command::KeptServers
         | Command::EndVisit
@@ -734,6 +746,28 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
     }
 }
 
+/// The bot at a site is changed by whoever may change the bot; the rest is of whoever asks.
+fn of_ties(command: &mut TiesCommand) -> Vec<Thing<'_>> {
+    match command {
+        TiesCommand::SiteDesk { agent_id }
+        | TiesCommand::PutSiteDesk { agent_id, .. }
+        | TiesCommand::SiteVisitors { agent_id }
+        | TiesCommand::SiteVisit { agent_id, .. }
+        | TiesCommand::AnswerVisitor { agent_id, .. } => vec![Thing::ChangedBot(agent_id)],
+        TiesCommand::TelegramGroups
+        | TiesCommand::AllowTelegramGroup { .. }
+        | TiesCommand::Tell
+        | TiesCommand::PutTell { .. }
+        | TiesCommand::RemoveTell
+        | TiesCommand::SendTellAgain { .. }
+        | TiesCommand::LocalAi
+        | TiesCommand::DismissLocalAi { .. }
+        | TiesCommand::WhyNotConnected { .. }
+        | TiesCommand::NotesFolder
+        | TiesCommand::SetNotesFolder { .. } => Vec::new(),
+    }
+}
+
 /// What is inside a conversation is of who sees it, and what a bot keeps of who uses the bot.
 fn of_inside(command: &mut InsideCommand) -> Vec<Thing<'_>> {
     use Thing::{Bot, Bots, ChangedBot, Conversation, Made, Table};
@@ -812,6 +846,9 @@ mod tests {
     const ELSEWHERE: &[&str] = &[
         // Of whoever asks, and of nothing anyone else has.
         "linkExtension",
+        // A notice and a connector of whoever asks, looked for among that person's.
+        "sendTellAgain",
+        "whyNotConnected",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",
@@ -881,6 +918,9 @@ mod tests {
         "removeBrowserProfile",
         // Notes of whoever asks: the core looks for them among that person's.
         "notingFinish",
+        // Folders of whoever asks, holding what that person arranged and is shown.
+        "routineFolders",
+        "automationFolders",
         // Of everybody.
         "project",
         "skill",

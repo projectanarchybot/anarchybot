@@ -93,6 +93,7 @@ private fun whenOf(at: When): JsonObject =
         if (at.kind != "clock") return@buildJsonObject
         put("days", JsonArray(at.days.map(::JsonPrimitive)))
         put("at", at.at)
+        if (at.also.isNotEmpty()) put("also", JsonArray(at.also.map(::JsonPrimitive)))
         at.monthDay?.let { put("monthDay", it) }
         at.month?.let { put("month", it) }
     }
@@ -116,6 +117,7 @@ fun planOf(routine: Routine): JsonObject =
         routine.missed?.let { put("missed", it) }
         if (routine.remember) put("remember", true)
         routine.perDay?.let { put("perDay", it) }
+        routine.overlap?.let { put("overlap", it) }
         routine.check?.let {
             putJsonObject("check") {
                 put("when", it.`when`)

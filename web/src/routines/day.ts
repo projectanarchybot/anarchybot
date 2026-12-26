@@ -15,7 +15,10 @@ const NARROWEST = 640
 
 export const minutesOf = (at: number): number => new Date(at).getHours() * 60 + new Date(at).getMinutes()
 
-function runsOn(when: When, date: Date): boolean {
+/** The hours of a routine that runs by the clock, the first and the others. */
+export const timesOf = ({ at, also = [] }: Extract<When, { kind: 'clock' }>): string[] => [at, ...also]
+
+export function runsOn(when: When, date: Date): boolean {
   if (when.kind !== 'clock') return false
   if (when.monthDay === undefined) return when.days.includes(((date.getDay() + 6) % 7) + 1)
   // Past the end of the month means its last day.
@@ -35,8 +38,10 @@ export function today(routines: Routine[], now: number): Moment[] {
     .flatMap((routine) => {
       const { id, name, agentId, when, on } = routine
       if (!on || when.kind !== 'clock' || !runsOn(when, date)) return []
-      const [hours = 0, minutes = 0] = when.at.split(':').map(Number)
-      return [{ id, name, agentId, minutes: hours * 60 + minutes, state: stateOf(routine, now) }]
+      return timesOf(when).map((time) => {
+        const [hours = 0, minutes = 0] = time.split(':').map(Number)
+        return { id, name, agentId, minutes: hours * 60 + minutes, state: stateOf(routine, now) }
+      })
     })
     .toSorted((a, b) => a.minutes - b.minutes)
 }

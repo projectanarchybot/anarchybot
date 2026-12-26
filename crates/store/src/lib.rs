@@ -70,6 +70,7 @@ mod kept_servers;
 mod leaving;
 mod limits;
 mod line;
+mod list_folders;
 mod listening;
 mod live_pages;
 mod logins;
@@ -84,6 +85,7 @@ mod model_changes;
 mod moments;
 mod moving;
 mod named_roles;
+mod notes;
 mod notices;
 mod noticing;
 mod off;
@@ -104,9 +106,12 @@ mod recall;
 mod recipes;
 mod registrations;
 mod reports_out;
+mod request_waits;
 mod resting;
 mod results;
 mod room;
+mod routine_agenda;
+mod routine_calls;
 mod routines;
 mod scheduled;
 mod schema;
@@ -122,16 +127,20 @@ mod shelf;
 mod shelf_common;
 mod shelf_links;
 mod shelf_sharing;
+mod site_desks;
 mod sites;
 mod skill_examples;
 mod skill_files;
 mod skill_tidying;
 mod skills;
 mod spending;
+mod standing;
 mod steering;
 mod steps;
 mod team;
 mod teams;
+mod telegram_groups;
+mod tells;
 mod tidying;
 mod together;
 mod transcript;
@@ -240,6 +249,7 @@ pub use items::{
 pub use kept_servers::KeptServer;
 pub use leaving::{Leaving, LeavingOne, Swept};
 pub use limits::{LimitChoices, Spare, Spent};
+pub use list_folders::{FolderChange, ListFolder};
 pub use listening::Hearable;
 pub use live_pages::{
     Block, Body, CheckLine, Dated, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine,
@@ -262,6 +272,7 @@ pub use model_changes::ModelChange;
 pub use moments::{filled, moments_folder};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
+pub use notes::IndexedNote;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Typed, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
@@ -281,10 +292,13 @@ pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use registrations::{GoogleLogin, Registration};
 pub use reports_out::{Onward, OutgoingReport};
+pub use request_waits::{CodeTried, RequestWaits};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
+pub use routine_agenda::{Planned, Ran};
+pub use routine_calls::RoutineCall;
 pub use routines::{
-    Check, Fired, Firing, MOST_MINUTES, MOST_TOLD_BYTES, Missed, Routine, RoutineModel,
+    Check, Fired, Firing, MOST_MINUTES, MOST_TOLD_BYTES, Missed, Overlap, Routine, RoutineModel,
     RoutinePlan, RoutineRun, Rules, Unattended, When,
 };
 pub use schema::VERSION as SCHEMA_VERSION;
@@ -301,6 +315,7 @@ pub use shelf::{
 pub use shelf_common::BotFiles;
 pub use shelf_links::{KeptLink, LinkOpened, LinkedFile, NewLink};
 pub use shelf_sharing::{FileSharing, HousePerson, Mark, Shared, Thing};
+pub use site_desks::{Desk, SiteLine, Speaker, Visiting};
 pub use sites::{
     CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
 };
@@ -312,8 +327,11 @@ pub use skills::{
     SkillsOverview,
 };
 pub use spending::{AgentSpending, Over, Spending};
+pub use standing::{Leave, Standing};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use teams::{Linked, NewTeam, Team};
+pub use telegram_groups::TelegramGroup;
+pub use tells::{TellCall, Told};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
 pub use transcript::Written;
 pub use transcripts::EngineRecord;
@@ -324,20 +342,20 @@ pub use types::{
     Approval, ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId,
     AttachmentKind, Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId,
     BatchState, Before, BinId, BinKind, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
-    Card, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
-    ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact,
-    ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
+    CallOutcome, Card, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
+    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
+    Exact, ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
     FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId,
-    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile,
-    MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState, Message,
-    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona,
-    Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId,
-    Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason, Role, RoleId,
-    RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site,
-    SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind,
-    Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId,
-    Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Versions, Voice, WaitId,
-    Why,
+    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing, LivePageId,
+    MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState,
+    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
+    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
+    ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason,
+    RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
+    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
+    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
+    Usage, Versions, Voice, WaitId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

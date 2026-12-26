@@ -114,6 +114,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/095_bin.sql"),
     include_str!("../migrations/098_notice_measure.sql"),
     include_str!("../migrations/101_files.sql"),
+    include_str!("../migrations/097_routines_calendar.sql"),
+    include_str!("../migrations/100_requests.sql"),
+    include_str!("../migrations/104_ties.sql"),
     include_str!("../migrations/102_help.sql"),
 ];
 

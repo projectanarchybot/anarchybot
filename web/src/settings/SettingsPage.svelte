@@ -50,6 +50,8 @@
   import NoticesCard from './NoticesCard.svelte'
   import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
+  import NotesCard from '../ties/NotesCard.svelte'
+  import TellCard from '../ties/TellCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
   import ReportsCard from './ReportsCard.svelte'
   import RulesCard from './RulesCard.svelte'
@@ -57,10 +59,12 @@
   import ServicesCard from './ServicesCard.svelte'
   import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
+  import StandingCard from './StandingCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
+  import WaitCard from './WaitCard.svelte'
   import YouCard from './YouCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -106,6 +110,7 @@
       <!-- With no bot there is nobody to offer anything. -->
       {#if app.participates && app.assistantId}<OfferCard />{/if}
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
+      {#if app.participates}<TellCard />{/if}
       <InstallCard />
     {:else if name === 'conectores'}
       <!-- The connectors are kept in the store: this leads there. -->
@@ -120,11 +125,15 @@
       {#if workspace.browser}<ProfilesCard />{/if}
     {:else if name === 'dados'}
       <DataCard wanted={group === name} />
+      {#if app.owns}<NotesCard />{/if}
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
       <LeavingCard />
       {#if app.owns}<CopiesCard />{/if}
       <SpaceCard />
+    {:else if name === 'confianca'}
+      <StandingCard wanted={group === name} />
+      <WaitCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
       <ServersCard />
@@ -232,6 +241,7 @@
             </div>
           {/if}
           {@render card('acesso')}
+          {@render card('confianca')}
           {@render card('lugar')}
           <HelpRow />
           {#if app.manages}<ReportsCard />{/if}

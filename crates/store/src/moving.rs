@@ -85,11 +85,24 @@ const LEFT_HERE: &str = "
     DELETE FROM telegram;
     DELETE FROM whatsapp;
     DELETE FROM chats;
+    -- A window at a site answers at this server's address, and its code is put again.
+    UPDATE site_desks SET live = 0, token = lower(hex(randomblob(16)));
+    DELETE FROM telegram_groups;
+    -- The other system was told by this server, with a key sealed here.
+    DELETE FROM tell_calls;
+    DELETE FROM tells;
+    -- The folder of notes and the programs of AI are of this machine.
+    DELETE FROM note_words;
+    DELETE FROM note_links;
+    DELETE FROM note_files;
+    DELETE FROM note_folders;
+    DELETE FROM local_ai_dismissed;
     DELETE FROM chat_messages;
     DELETE FROM chat_waiting;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
     DELETE FROM unread_notices;
+    DELETE FROM chat_codes;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
@@ -339,7 +352,12 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 55] = [
+    const LEFT: [&str; 59] = [
+        // Another system is told by this server alone.
+        "tells.key",
+        "tells.key_nonce",
+        "tells.link",
+        "tells.link_nonce",
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",

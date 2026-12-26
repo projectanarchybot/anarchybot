@@ -45,14 +45,14 @@ mail-parser = "1"
 memchr = "2"
 # The answers of calendar servers. It reads no document type and expands no entity of its own.
 quick-xml = "0.42"
+# The drawing a camera reads, in a terminal and to open a chat. It depends on nothing.
+qrcodegen = "1.8"
 # The key of a certificate, what asks for it and what answers the check of its name.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 # Already under rustls: the encryption and signature of Web Push.
 ring = "0.17"
 nix = { version = "0.31", default-features = false, features = ["signal"] }
 pty-process = { version = "0.5", features = ["async"] }
-# Draws the picture a phone reads to open a chat. No dependencies.
-qrcodegen = "1.8"
 rusqlite = { version = "0.44", features = ["backup", "bundled", "hooks"] }
 # What is typed of a key stays off the screen, on the three systems.
 rpassword = "7"

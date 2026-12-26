@@ -65,13 +65,16 @@ mod kept_servers;
 mod keyed;
 mod later;
 mod learning;
+mod leaves;
 mod leaving;
 mod limit;
 mod limits;
 mod link_password;
 mod linking;
+mod list_folders;
 mod listening;
 mod live_pages;
+mod local_ai;
 mod local_programs;
 mod locating;
 mod logins;
@@ -86,6 +89,7 @@ mod mention;
 mod model_changes;
 mod models;
 mod next_ask;
+mod notes;
 mod notices;
 mod noticing;
 mod noting;
@@ -130,6 +134,7 @@ mod sharing;
 mod shelf;
 mod shortcuts;
 mod signin;
+mod site_desk;
 mod site_icons;
 mod sites;
 mod sized;
@@ -139,10 +144,12 @@ mod sources;
 mod spent;
 mod steering;
 mod steps;
+mod stranger;
 mod sure_forms;
 mod tables;
 mod team;
 mod teams;
+mod tells;
 mod tidying;
 mod together;
 mod toolbox;
@@ -160,6 +167,7 @@ mod waiting;
 mod warm;
 mod watches;
 mod why;
+mod why_not;
 mod writing;
 
 use std::{
@@ -243,16 +251,19 @@ pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
+pub use leaves::{ShownCode, Waiting};
 pub use limit::Limit;
 pub use linking::{Changer, LinkOutcome};
 pub use listening::{ListenKind, Listened, ListenedGroup};
 pub use live_pages::Visit;
+pub use local_ai::LocalAi;
 pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailFile, MailFolder, MailFolders, MailHead, MailList,
     MailMessage, NewMailAccount, RuleInput, RuleShown,
 };
 pub use models::{Models, Offers};
+pub use notes::NotesFolder;
 pub use notices::{BotStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus, WhyNotice};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
@@ -267,7 +278,10 @@ pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use registrations::{Provider, Registering, RegistrationStatus};
-pub use routines::Proof;
+pub use routines::{
+    Proof,
+    agenda::{RoutineAgenda, RoutineDay, RoutineEntry, RoutineEntryKind, Span},
+};
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
     CellSaved, CellView, Content, Hand, Merge, SheetView, ShownLink, TextView,
@@ -276,16 +290,19 @@ pub use shelf::{
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
+pub use site_desk::{DeskPlan, Heard, LONGEST_SAID, Window};
 pub use sites::{Brought, Kept, PutPassword};
 pub use skill_tidying::{JoinedText, SkillVerdict};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use skills::proof::{ProofCost, Proved};
 pub use teams::{TeamMember, TeamRequest};
+pub use tells::{TellOf, Telling};
 pub use transcript::Transcript;
 pub use trusting::AppTool;
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
+pub use why_not::WhyNot;
 pub use writing::{FilledForm, Make};
 
 use accounts::Accounts;
@@ -405,6 +422,8 @@ pub struct Settings {
     pub store_address: Option<String>,
     /// The server runs on the person's own computer, where programs of theirs may be added.
     pub programs_here: bool,
+    /// The programs of AI looked for on this machine, by name and address. Others only to test.
+    pub local_ai: Vec<(String, String)>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -468,6 +487,9 @@ impl Settings {
             keyed_origin: None,
             store_address: None,
             programs_here: false,
+            local_ai: local_ai::KNOWN
+                .map(|(name, address)| (name.to_owned(), address.to_owned()))
+                .to_vec(),
         }
     }
 }
@@ -553,6 +575,8 @@ struct Inner {
     hiding: hiding::Hiding,
     /// See [`Settings::watched_origin`].
     watched_origin: Option<String>,
+    /// See [`Settings::local_ai`].
+    local_ai: Vec<(String, String)>,
     /// See [`Settings::store_address`].
     store_address: Option<String>,
     /// The services of the store, which a list of the releases may change while it runs.
@@ -601,6 +625,8 @@ struct Inner {
     /// The open conversations that keep nothing.
     unkept: unkept::Unkept,
     driving: driving::Driving,
+    /// The visitors of the sites being answered.
+    desks: site_desk::Desks,
     /// How each browser with the app open looks, and where each conversation was spoken from.
     devices: adjusting::Devices,
     /// What was last seen of the usage limits of each account.
@@ -676,6 +702,7 @@ impl Core {
             voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
             calls: calls::Calls::default(),
             driving: driving::Driving::default(),
+            desks: site_desk::Desks::default(),
             entry_time: settings.entry_time,
             call_times: settings.call_times,
             mail: mail::Mail::new(
@@ -692,6 +719,7 @@ impl Core {
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
             server_id,
             watched_origin: settings.watched_origin,
+            local_ai: settings.local_ai,
             store_address: settings.store_address,
             catalogue: catalogue::Catalogue::default(),
             programs_here: settings.programs_here,
@@ -788,6 +816,7 @@ impl Core {
         inner.spawn(history::index_older(Arc::clone(&inner)));
         inner.spawn(items::keep_time(Arc::clone(&inner)));
         inner.spawn(bin::keep_bin(Arc::clone(&inner)));
+        inner.spawn(tells::keep_telling(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
         for way in [NoticeWay::Slack, NoticeWay::Discord] {

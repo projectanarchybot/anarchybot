@@ -33,6 +33,8 @@
     /** While saving, the button also looks it. */
     dimmed?: boolean
     onback?: () => void
+    /** When the server did not take what was to be saved. */
+    onrefused?: (error: unknown) => void
     /** Who asks, so that a step that is left behind takes what it was asking with it. */
     asking?: Asking
   }
@@ -50,6 +52,7 @@
     submitLabel,
     dimmed,
     onback,
+    onrefused,
     asking = new Asking(),
   }: Props = $props()
 
@@ -60,7 +63,10 @@
     const worked = await asking.run(async () => {
       const asked = await question()
       if (!asked) return
-      await app.change(asked)
+      await app.change(asked).catch((error: unknown) => {
+        onrefused?.(error)
+        throw error
+      })
       changed = true
     })
     if (worked && changed) onclose()
