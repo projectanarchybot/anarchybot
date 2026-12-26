@@ -8,6 +8,7 @@
   import Field from '../ui/Field.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
+  import TelegramGroups from '../ties/TelegramGroups.svelte'
   import ChatTie from './ChatTie.svelte'
 
   type Props = { bot: Notices['bot']; onclose: () => void }
@@ -48,6 +49,7 @@
         sending={t.notices.sendCode(bot.name)}
         change={(question) => void change(question)}
       />
+      <TelegramGroups bot={bot.name} />
     {/if}
     <p class="text-13 text-muted">{t.notices.shown}</p>
     {#if bot && app.owns}

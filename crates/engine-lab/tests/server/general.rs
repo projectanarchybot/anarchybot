@@ -300,6 +300,7 @@ async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running
         keys: Some(releases.keys.clone()),
         list_keys: Some(public(&releases.list)),
         contained: false,
+        managed: false,
     };
     let running = Running::configured(folders, config).await?;
     let tab = running.tab().await?;

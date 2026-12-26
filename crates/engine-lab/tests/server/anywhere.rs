@@ -565,7 +565,8 @@ async fn the_person_says_who_gets_in_and_a_ticket_is_good_once() -> Result<()> {
     let ticket = world.bridge.ticket(&name)?;
     let path = format!("/enter?ticket={ticket}");
     assert!(browser.get(&path, "").await?.head.contains("set-cookie"));
-    let late = world.bridge.ticket_until(&name, world.bridge.time() - 1)?;
+    // The clock of the home is behind by what the word of the bridge took to arrive.
+    let late = world.bridge.ticket_until(&name, world.bridge.time() - 30)?;
     let long = world
         .bridge
         .ticket_until(&name, world.bridge.time() + 3600)?;
@@ -1000,6 +1001,9 @@ async fn the_site_says_the_person_is_there_for_one_thing_of_one_page_once() -> R
         "{url}"
     );
     assert!(url.ends_with(&format!(".{name}")), "{url}");
+    // As when the welcome took seconds to arrive, and this home takes the service for earlier
+    // than it is: what was signed for a minute is still good.
+    world.bridge.set_clock(-3600 + 3);
     let confirmation = world.bridge.confirmation(url)?;
 
     // For another thing, from another page, or made as a ticket, it is nothing.

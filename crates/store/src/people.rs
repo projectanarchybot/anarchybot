@@ -465,6 +465,7 @@ pub(crate) fn held_to(
         for sql in [
             "UPDATE automations SET enabled = 0 WHERE person_id = ?1",
             "UPDATE routines SET enabled = 0, next_at = NULL WHERE person_id = ?1",
+            "UPDATE site_desks SET live = 0 WHERE person = ?1",
         ] {
             connection.execute(sql, [id])?;
         }
@@ -485,6 +486,7 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM places WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM list_folders WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM event_log WHERE owner = ?1", [id])?;
     let sql = "UPDATE routines SET enabled = 0, next_at = NULL WHERE person_id = ?1";
     connection.execute(sql, [id])?;
@@ -509,6 +511,15 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM unread_notices WHERE person = ?1", [id])?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
+    for sql in [
+        "DELETE FROM site_desks WHERE person = ?1",
+        "DELETE FROM telegram_groups WHERE person = ?1",
+        "DELETE FROM tells WHERE person = ?1",
+        "DELETE FROM note_words WHERE rowid IN (SELECT id FROM note_files WHERE person = ?1)",
+        "DELETE FROM note_folders WHERE person = ?1",
+    ] {
+        connection.execute(sql, [id])?;
+    }
     reports_out::forget_of(connection, id)?;
     // What is theirs in the bin does not wait there: it goes now.
     binned::forget_person(connection, id)?;

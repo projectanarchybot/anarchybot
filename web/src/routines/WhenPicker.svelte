@@ -1,16 +1,22 @@
 <script lang="ts">
   import type { When } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import Button from '../ui/Button.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
+  import { timesOf } from './day'
   import { clockWhen } from './plan'
-  import { dayLetter, dayName, intervalName } from './words'
+  import { clockTime, dayLetter, dayName, intervalName } from './words'
 
   type Props = { when: When }
   let { when = $bindable() }: Props = $props()
 
   const DAYS = [1, 2, 3, 4, 5, 6, 7]
+  /** The hours of one routine, at most: as the server holds it to. */
+  const MOST_TIMES = 12
   const INTERVALS = [15, 30, 60, 120, 240, 360, 720, 1440]
   /** The hours a window begins with, those of a working day. */
   const HOURS = { from: '08:00', to: '18:00' }
@@ -18,6 +24,22 @@
     clock: clockWhen,
     every: () => ({ kind: 'every', minutes: 240 }),
     call: () => ({ kind: 'call' }),
+  }
+
+  type Clock = Extract<When, { kind: 'clock' }>
+
+  function setTimes(clock: Clock, [at = clock.at, ...also]: string[]) {
+    when = { ...clock, at, also: also.length > 0 ? also : undefined }
+  }
+
+  /** The next whole hour after the last one that is not taken yet. */
+  function addTime(clock: Clock) {
+    const times = timesOf(clock)
+    const taken = new Set(times.map((time) => Number(time.split(':')[0])))
+    let hour = Number(times.at(-1)!.split(':')[0])
+    do hour = (hour + 1) % 24
+    while (taken.has(hour))
+    setTimes(clock, [...times, `${String(hour).padStart(2, '0')}:00`])
   }
 </script>
 
@@ -42,10 +64,10 @@
   </fieldset>
 {/snippet}
 
-{#snippet time(label: string, value: string, choose: (value: string) => void)}
+{#snippet time(label: string, value: string, choose: (value: string) => void, wide = false)}
   <input
     type="time"
-    class="control h-10 w-auto! tabular-nums max-mid:h-11"
+    class={['control h-10 tabular-nums max-mid:h-11', wide ? 'min-w-0 flex-1' : 'w-auto!']}
     aria-label={label}
     required
     value={value.padStart(5, '0')}
@@ -61,10 +83,26 @@
 />
 
 {#if when.kind === 'clock'}
+  {const clock = $derived(when)}
+  {const times = $derived(timesOf(clock))}
   <div class="flex flex-wrap items-center gap-x-1 gap-y-3">
-    {@render weekdays(when.days, (days) => when.kind === 'clock' && (when = { ...when, days }), when.monthDay !== undefined)}
-    {@render time(t.routinesPage.time, when.at, (at) => when.kind === 'clock' && (when = { ...when, at }))}
+    {@render weekdays(clock.days, (days) => (when = { ...clock, days }), clock.monthDay !== undefined)}
+    {#if times.length === 1}{@render time(t.routinesPage.time, clock.at, (at) => (when = { ...clock, at }))}{/if}
   </div>
+  {#if times.length > 1}
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-2 font-medium">{t.routinesPage.time}</legend>
+      {#each times as value, index (index)}
+        <div class="flex items-center gap-2">
+          {@render time(t.routinesPage.nthTime(index + 1), value, (next) => setTimes(clock, times.with(index, next)), true)}
+          <IconButton icon="x" label={t.routinesPage.takeTime(clockTime(value))} size={44} onclick={() => setTimes(clock, times.toSpliced(index, 1))} />
+        </div>
+      {/each}
+    </fieldset>
+  {/if}
+  {#if times.length < MOST_TIMES}
+    <Button class="flex h-11 items-center gap-2 self-start px-4" onclick={() => addTime(clock)}><Icon name="plus" size={16} />{t.routinesPage.anotherTime}</Button>
+  {/if}
   <Select
     aria-label={t.routinesPage.monthDay}
     value={String(when.monthDay ?? '')}

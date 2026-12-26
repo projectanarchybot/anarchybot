@@ -62,10 +62,12 @@ mod session;
 mod settings;
 mod setup;
 mod shelf;
+mod site_window;
 mod space;
 mod talking;
 mod team_care;
 mod terminal;
+mod ties;
 mod tools;
 mod updating;
 mod usage_map;
@@ -115,7 +117,7 @@ pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
 pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
-pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over};
+pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
 pub use usage_map::UsageMapSetting;
 pub use visits::{end_visits, visit_link};
 
@@ -253,6 +255,8 @@ pub struct Updates {
     pub list_keys: Option<String>,
     /// Inside a container the program is changed with its image.
     pub contained: bool,
+    /// The program belongs to whoever installed it on the server, who changes it there.
+    pub managed: bool,
 }
 
 /// What the parts of a running server share.
@@ -270,6 +274,7 @@ pub(crate) struct App {
     guesses: public::Guesses,
     downloads: public::Downloads,
     letterbox: form_page::Letterbox,
+    visitors: site_window::Visitors,
     home: Home,
     screen: Screen,
     terminals: Arc<Terminals>,
@@ -409,6 +414,12 @@ impl Server {
         }
         settings.vault_programs = config.vault_programs;
         settings.push_service.clone_from(&config.push_service);
+        // In the tests, the same imitation stands for another system told of what ends and for an
+        // AI of this machine.
+        if let Some(origin) = &config.push_service {
+            settings.watched_origin = Some(origin.clone());
+            settings.local_ai = vec![("Ollama".to_owned(), format!("{origin}/local-ai/v1"))];
+        }
         settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {
             settings.files = files;
@@ -483,19 +494,8 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program = match config.updates.program {
-            Some(program) => program,
-            None => std::env::current_exe()?,
-        };
-        let program = updating::Program::new(
-            program,
-            config.updates.releases,
-            config.updates.keys,
-            config.updates.list_keys,
-            config.updates.contained,
-            data.join(updating::FOLDER),
-            attachments,
-        )?;
+        let program =
+            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
         program.restore_store_list(&core);
         let maker = config.maker.as_deref();
         let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
@@ -554,6 +554,7 @@ impl Server {
             guesses: public::Guesses::default(),
             downloads: public::downloads(),
             letterbox: form_page::Letterbox::default(),
+            visitors: site_window::Visitors::default(),
             home: Home::new(config.home),
             screen,
             run: uuid::Uuid::new_v4().simple().to_string(),

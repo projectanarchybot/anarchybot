@@ -45,6 +45,8 @@ mail-parser = "1"
 memchr = "2"
 # The answers of calendar servers. It reads no document type and expands no entity of its own.
 quick-xml = "0.42"
+# The drawing a camera reads, in a terminal. It depends on nothing.
+qrcodegen = "1.8"
 # The key of a certificate, what asks for it and what answers the check of its name.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 # Already under rustls: the encryption and signature of Web Push.

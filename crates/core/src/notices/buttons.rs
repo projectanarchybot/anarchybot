@@ -100,13 +100,20 @@ fn button(label: &str, data: String) -> Button {
 }
 
 /// The buttons of a request: yes and no, or, where the person has to say which way the flow
-/// goes, one for each way and no.
-pub(super) fn request_buttons(id: &ApprovalId, ways: &[Way], words: &Words) -> Vec<Button> {
+/// goes, one for each way and no. A serious one, `coded`, has no yes to press: it takes the code
+/// of the program.
+pub(super) fn request_buttons(
+    id: &ApprovalId,
+    ways: &[Way],
+    words: &Words,
+    coded: bool,
+) -> Vec<Button> {
     let way = |way: &Way| {
         let when = way.when.as_deref().unwrap_or_default();
         button(when, format!("{}:{id}", way.to))
     };
     let mut buttons = match ways {
+        _ if coded => Vec::new(),
         [] => vec![button(words.allow, format!("a:{id}"))],
         ways => ways.iter().map(way).collect(),
     };
@@ -145,7 +152,7 @@ mod tests {
         let id = ApprovalId::random();
         let words = words::of(Language::En);
 
-        let buttons = request_buttons(&id, &[], words);
+        let buttons = request_buttons(&id, &[], words, false);
         let answers: Vec<_> = buttons.iter().map(|one| meant(&one.data)).collect();
         assert_eq!(
             answers,
@@ -158,7 +165,7 @@ mod tests {
             to: 11,
             when: Some("Se couber".to_owned()),
         };
-        let buttons = request_buttons(&id, &[way], words);
+        let buttons = request_buttons(&id, &[way], words, false);
         assert!(buttons[0].data.len() <= 64, "{}", buttons[0].data);
         let chosen = Some(Meant::Request(id, Answer::Once, Some(11)));
         assert_eq!(meant(&buttons[0].data), chosen);

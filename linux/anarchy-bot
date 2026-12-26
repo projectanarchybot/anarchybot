@@ -1,0 +1,47 @@
+#!/bin/sh
+# What `anarchy-bot` is on a server installed on the machine. What changes the installation is the
+# installer's, as root; the rest runs as the user of the server or, to sign its tools in, as the
+# user of the bots, who cannot read what the server keeps.
+set -eu
+current=/opt/anarchy-bot/current
+[ "$(id -u)" = 0 ] || exec sudo -- "$0" "$@"
+# shellcheck source=/dev/null
+. /etc/anarchy-bot/agent
+
+# `become <user> <home> <path> <command>...`, with no power kept.
+become() {
+    who=$1 folder=$2 path=$3
+    shift 3
+    set -- setpriv --reuid "$who" --regid "$who" --clear-groups --inh-caps -all --ambient-caps -all \
+        --no-new-privs -- env HOME="$folder" USER="$who" LOGNAME="$who" PATH="$path" \
+        ANARCHY_INSTALL=/etc/anarchy-bot/server.env "$@"
+    exec "$@"
+}
+# What the bots run is theirs to change, so it never holds the terminal of who takes care of the
+# machine, where it could type as root: it gets a terminal of its own, or none.
+# shellcheck disable=SC2154
+as_bots() {
+    cd "$home"
+    if [ -t 0 ] || [ -t 1 ] || [ -t 2 ]; then
+        exec runuser --pty -u "$user" -- setpriv --no-new-privs -- \
+            env HOME="$home" USER="$user" LOGNAME="$user" PATH="$tools:$PATH" \
+            ANARCHY_INSTALL=/etc/anarchy-bot/server.env "$@"
+    fi
+    become "$user" "$home" "$tools:$PATH" setsid --wait "$@"
+}
+
+case ${1:-} in
+    setup | update | uninstall) exec sh "$current/linux/install.sh" "$@" ;;
+    start | stop | restart) exec systemctl "$1" anarchy-bot ;;
+    logs)
+        shift
+        exec journalctl --unit anarchy-bot "$@"
+        ;;
+    account) as_bots "$current/anarchy-bot" "$@" ;;
+    # For the command the screen shows to sign an account of the bots in.
+    as-bots)
+        shift
+        as_bots "$@"
+        ;;
+    *) become anarchy /nonexistent "$PATH" "$current/anarchy-bot" "$@" ;;
+esac

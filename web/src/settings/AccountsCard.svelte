@@ -24,6 +24,7 @@
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import AccountEditor from './AccountEditor.svelte'
+  import LocalAiOffer from '../ties/LocalAiOffer.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import { tools } from './tools.svelte'
@@ -192,6 +193,7 @@
     <p class="flex items-center gap-2.5 text-13 text-muted" role="status"><Spinner size={16} />{t.models.finishLogin(computer.at)}</p>
   {/if}
   {#if several}<p class="text-13 text-muted">{t.accounts.oneAtATime}</p>{/if}
+  {#if app.owns}<LocalAiOffer />{/if}
   <ul class="flex flex-col gap-2 border-t border-line pt-3">
     {@render toggle(t.accounts.autoSwitch, t.accounts.autoSwitchNote, choices.autoSwitch, (autoSwitch) => choose({ autoSwitch }))}
     {@render toggle(t.accounts.autoWait, t.accounts.autoWaitNote, choices.autoWait, (autoWait) => choose({ autoWait }))}

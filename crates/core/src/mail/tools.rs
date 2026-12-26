@@ -5,7 +5,8 @@ use std::{fmt::Write, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    AgentId, Cause, ConversationId, MailDraft, MailDraftId, PersonId, StoreError, TurnId,
+    AgentId, Cause, ConversationId, ItemFilter, MailDraft, MailDraftId, PersonId, StoreError,
+    TurnId,
 };
 use anarchy_tools::text::LEFT_OUT;
 use jiff::{Timestamp, tz::TimeZone};
@@ -16,7 +17,7 @@ use super::{
     DraftInput,
     drafts::{MOST_DAYS, letter},
     outbox::Gone,
-    reading::{MailHead, MailList, MailMessage, Place, Query},
+    reading::{MailHead, MailList, MailMessage, Place, Query, Reference},
     sorting::ARCHIVE,
 };
 use crate::{
@@ -246,6 +247,45 @@ impl PostOffice {
             }
             _ => None,
         }
+    }
+
+    /// Whether all whom a draft goes to are known to the person: in their contacts, their own
+    /// addresses, or who wrote what it answers. In doubt, not.
+    pub(crate) async fn known_recipients(&self, id: &MailDraftId) -> bool {
+        self.all_known(id).await.unwrap_or(false)
+    }
+
+    async fn all_known(&self, id: &MailDraftId) -> Result<bool, CoreError> {
+        let inner = &self.inner;
+        let person = self.person().await?;
+        let draft = inner.store.mail_draft(person.clone(), id.clone()).await?;
+        let account = inner
+            .mail_account(person.clone(), &draft.account_id)
+            .await?;
+        let recipients = letter(&account, &draft)?.recipients();
+        let mut known = Vec::new();
+        if let Some(answers) = &draft.answers {
+            let reference = Reference::parse(answers)?;
+            let (_, answered) = inner.mail_headers(person.clone(), &reference).await?;
+            // Not where it asks to be answered, which may be somewhere else altogether.
+            known.push(answered.from.address);
+        }
+        for own in inner.store.mail_accounts(Some(person.clone())).await? {
+            known.extend([own.address, own.other_address]);
+        }
+        let contacts = ItemFilter {
+            kind: Some("contact".to_owned()),
+            limit: u32::MAX,
+            ..ItemFilter::default()
+        };
+        for contact in inner.store.items(Some(person), contacts).await? {
+            let mails = contact.data.get("mails").and_then(Value::as_array);
+            let mails = mails.into_iter().flatten().filter_map(Value::as_str);
+            known.extend(mails.map(str::to_owned));
+        }
+        Ok(recipients
+            .iter()
+            .all(|one| known.iter().any(|known| known.eq_ignore_ascii_case(one))))
     }
 
     /// `agreed` is what the person was shown and said yes to, without which nothing goes.

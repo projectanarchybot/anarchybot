@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
+import { inList, pick } from './listed'
 import { photographed } from './photos'
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
-const inList = (page: Page, name: string) => page.getByRole('main').getByRole('link', { name: new RegExp(name) })
 const title = (page: Page) => page.getByRole('textbox', { name: 'Nome da automação' })
 
 async function open(page: Page) {
@@ -34,13 +34,13 @@ test('an automation is made from an example, saved, tested and removed', async (
 
 test('the words of the sentence are changed and kept', async ({ page }) => {
   await open(page)
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await page.getByRole('textbox', { name: 'De quem' }).fill('Direção')
   await press(page, 'Outro bot')
   await page.getByRole('textbox', { name: 'O que o bot faz' }).nth(1).fill('anota na agenda')
   await press(page, 'Salvar')
-  await inList(page, 'Mando foto de um recibo').click()
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Mando foto de um recibo')
+  await pick(page, 'Chega e-mail da escola')
   await expect(page.getByRole('textbox', { name: 'De quem' })).toHaveValue('Direção')
   await expect(page.getByRole('textbox', { name: 'O que o bot faz' }).nth(1)).toHaveValue('anota na agenda')
 })
@@ -51,7 +51,7 @@ test('an automation is turned off in the list, and a proposal is accepted', asyn
   await on.click()
   await expect(on).not.toBeChecked()
 
-  await inList(page, 'Lembrar do que atrasou').click()
+  await pick(page, 'Lembrar do que atrasou')
   await expect(page.getByText('Ao ligar, a rotina “Contas que vencem” para.')).toBeVisible()
   await press(page, 'Ligar')
   await expect(page.getByRole('switch', { name: 'Ligar Lembrar do que atrasou' })).toBeChecked()
@@ -59,14 +59,14 @@ test('an automation is turned off in the list, and a proposal is accepted', asyn
 
 test('why the last time did not work is said', async ({ page }) => {
   await open(page)
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await page.getByRole('button', { name: /Funcionou 12 vezes/ }).click()
   await expect(page.getByRole('dialog', { name: 'Últimas vezes' })).toContainText('O limite de uso acabou')
 })
 
 test('what sets it off is chosen among many, and one run can stand for many', async ({ page }) => {
   await open(page)
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await press(page, 'O que acontece: e-mail')
   await press(page, 'Uma página mudar')
   await expect(page.getByRole('combobox', { name: 'O que é vigiado' })).toBeVisible()
@@ -74,21 +74,21 @@ test('what sets it off is chosen among many, and one run can stand for many', as
   await press(page, 'Juntar vários em um')
   await page.getByRole('combobox', { name: 'Esperar' }).selectOption('day')
   await press(page, 'Salvar')
-  await inList(page, 'Mando foto de um recibo').click()
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Mando foto de um recibo')
+  await pick(page, 'Chega e-mail da escola')
   await expect(page.getByRole('combobox', { name: 'Esperar' })).toHaveValue('day')
   await press(page, 'Mais sobre Juntar')
   await press(page, 'Não juntar')
   await press(page, 'Salvar')
-  await inList(page, 'Mando foto de um recibo').click()
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Mando foto de um recibo')
+  await pick(page, 'Chega e-mail da escola')
   await expect(page.getByRole('combobox', { name: 'O que é vigiado' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: 'Esperar' })).toHaveCount(0)
 })
 
 test('what did not happen is waited for by a day', async ({ page }) => {
   await open(page)
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await press(page, 'Mais sobre Quando')
   await press(page, 'Se não acontecer')
   const until = page.getByRole('combobox', { name: 'Até quando' })
@@ -99,7 +99,7 @@ test('what did not happen is waited for by a day', async ({ page }) => {
 
 test('what it would have done with what already happened is shown', async ({ page }) => {
   await open(page)
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await press(page, 'Ver com o que já passou')
   const past = page.getByRole('dialog', { name: 'Nos últimos 30 dias' })
   await expect(past).toContainText('Teria funcionado 14 vezes')
@@ -112,7 +112,7 @@ test('what it would have done with what already happened is shown', async ({ pag
 
 test('one time is taken back, after what does not come back is said', async ({ page }) => {
   await open(page)
-  await inList(page, 'Mando foto de um recibo').click()
+  await pick(page, 'Mando foto de um recibo')
   await page.getByRole('button', { name: /Funcionou 3 vezes/ }).click()
   const runs = page.getByRole('dialog', { name: 'Últimas vezes' })
   await expect(runs).toContainText('Anotou R$ 84,90')
@@ -128,7 +128,7 @@ test('one time is taken back, after what does not come back is said', async ({ p
 
 test('what was not saved is only lost when the person says so', async ({ page }) => {
   await open(page)
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await title(page).fill('Outro nome')
   await inList(page, 'Mando foto de um recibo').click()
   const question = page.getByRole('dialog', { name: 'Descartar as mudanças?' })
@@ -139,7 +139,7 @@ test('what was not saved is only lost when the person says so', async ({ page })
 test('on a phone an automation opens on a screen of its own', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=day#/automacoes')
-  await inList(page, 'Chove na hora de sair').click()
+  await pick(page, 'Chove na hora de sair')
   await expect(title(page)).toHaveValue('Chove na hora de sair')
   await expect(page.getByRole('heading', { level: 1, name: 'Automações' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
@@ -149,7 +149,7 @@ test('on a phone an automation opens on a screen of its own', async ({ page }) =
 async function quiet(page: Page) {
   // A phone has no sidebar to go by.
   await page.goto('/?scene=day#/automacoes')
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Chega e-mail da escola')
   await press(page, 'O que acontece: e-mail')
   await press(page, 'Uma conversa ficar quieta')
 }
@@ -160,8 +160,8 @@ test('a conversation gone quiet is waited for, an hour unless another time is pi
   await expect(after).toHaveValue('60')
   await after.selectOption('15')
   await press(page, 'Salvar')
-  await inList(page, 'Mando foto de um recibo').click()
-  await inList(page, 'Chega e-mail da escola').click()
+  await pick(page, 'Mando foto de um recibo')
+  await pick(page, 'Chega e-mail da escola')
   await expect(after).toHaveValue('15')
 })
 

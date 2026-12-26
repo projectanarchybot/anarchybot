@@ -155,6 +155,7 @@ async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
         at: "07:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     save(
         &team,
@@ -230,6 +231,7 @@ async fn a_routine_follows_the_time_zone_a_person_picks() -> Result<()> {
         at: "08:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     let (team, _, _) = with_routine("echo oi", morning).await?;
     let before = kept(&team).await?.next.context("never")?;

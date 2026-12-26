@@ -18,8 +18,9 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SignedSite, SkillVerdict, Sources,
-    Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
+    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SignedSite,
+    SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
+    TextView, VoiceStatus, Waiting,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -29,19 +30,20 @@ use anarchy_store::{
     CalendarId, Call, CallId, Card, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
     FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
-    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor, InvitationId,
-    Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked, ListChange,
-    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend,
-    Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
-    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
-    Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
-    ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
-    Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
-    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
-    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor,
+    InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked,
+    ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
+    MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
+    MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
+    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
+    PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona,
+    PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
+    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
+    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
+    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
+    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
+    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict,
+    Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,7 @@ use crate::{
     setup::{Computer, Upkeep},
     shelf::{FilesCommand, LinkState},
     team_care::TeamCareCommand,
+    ties::{Ties, TiesCommand},
 };
 
 /// What `offering` sets.
@@ -285,6 +288,27 @@ pub(crate) enum Command {
         text: Option<String>,
         /// The step of the flow they choose to go to, where there is more than one.
         way: Option<u32>,
+        /// What the person writes with a no, which the bot is told.
+        why: Option<String>,
+        /// Given to several at once: a yes counts only for one that may be.
+        #[serde(default)]
+        together: bool,
+    },
+    /// All that may be done without asking.
+    Standing,
+    /// Takes back one of those, or all of them.
+    TakeBack {
+        key: Option<String>,
+    },
+    /// How long what is asked of one waits, and the e-mail about a long wait.
+    RequestWaits,
+    SetRequestWaits {
+        lasts: i64,
+        mail: bool,
+    },
+    /// The code by which a serious request is answered from a chat.
+    AnswerCode {
+        approval_id: ApprovalId,
     },
     /// The requests already answered or expired.
     Answered,
@@ -1073,6 +1097,20 @@ pub(crate) enum Command {
     },
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
+    /// What the bots did and are going to do on some days.
+    RoutineCalendar(Span),
+    /// Who called the address of a routine in the last days.
+    RoutineCalls {
+        id: RoutineId,
+    },
+    /// What the person does with their folders of routines. Answered with the routines.
+    RoutineFolders {
+        change: FolderChange,
+    },
+    /// The same of automations, answered with them.
+    AutomationFolders {
+        change: FolderChange,
+    },
     Terminals,
     OpenTerminal {
         cols: u16,
@@ -1675,6 +1713,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     Inside(InsideCommand),
     #[serde(untagged)]
+    Ties(TiesCommand),
+    #[serde(untagged)]
     Meeting(MeetingCommand),
     #[serde(untagged)]
     Noting(NotingCommand),
@@ -2201,6 +2241,8 @@ pub(crate) enum Payload {
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),
+    RoutineCalendar(Box<RoutineAgenda>),
+    RoutineCalls(Vec<RoutineCall>),
     Automations(Box<AutomationsShown>),
     Bin(Vec<BinEntry>),
     BroughtBack(BroughtBack),
@@ -2295,6 +2337,14 @@ pub(crate) enum Payload {
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
+    Standing {
+        leaves: Vec<Standing>,
+    },
+    RequestWaits(Waiting),
+    AnswerCode {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<ShownCode>,
+    },
     PayAlone {
         choice: Option<PayChoice>,
     },
@@ -2305,6 +2355,8 @@ pub(crate) enum Payload {
     FilledForm(FilledForm),
     #[serde(untagged)]
     Inside(Inside),
+    #[serde(untagged)]
+    Ties(Ties),
 }
 
 #[derive(Debug, Serialize)]
@@ -2411,6 +2463,9 @@ pub(crate) struct Listed<T> {
     pub(crate) list: Vec<T>,
     /// Services outside this machine can reach the server.
     pub(crate) public: bool,
+    /// The folders the person keeps some of them in.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) folders: Vec<ListFolder>,
 }
 
 /// The automations, with what else one of the person's may be set off by.
@@ -2541,6 +2596,9 @@ pub(crate) struct ProgramState {
     pub(crate) at_night: bool,
     pub(crate) test: bool,
     pub(crate) contained: bool,
+    /// With `contained`, when a server installed by command is changed by that command.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) managed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) busy: Option<Busy>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3525,7 +3583,8 @@ pub(crate) enum Change {
     Approval {
         conversation_id: ConversationId,
         message_id: MessageId,
-        approval: Approval,
+        /// Boxed, as a message is.
+        approval: Box<Approval>,
     },
     Activities {
         conversation_id: ConversationId,
@@ -3838,7 +3897,7 @@ impl Change {
                 Self::Approval {
                     conversation_id,
                     message_id,
-                    approval,
+                    approval: Box::new(approval),
                 },
             ),
             Event::Activities {

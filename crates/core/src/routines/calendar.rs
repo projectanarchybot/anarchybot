@@ -48,8 +48,12 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
             at,
             month_day,
             month,
+            also,
         } => {
             let at = time_of_day(at)?;
+            let times: Vec<Time> = std::iter::once(at)
+                .chain(also.iter().filter_map(|one| time_of_day(one)))
+                .collect();
             let today = date_of(zone, after)?;
             (0..=AHEAD).find_map(|ahead| {
                 let date = today.checked_add(ahead.days()).ok()?;
@@ -64,7 +68,12 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
                 if !is_one {
                     return None;
                 }
-                instant(zone, date, at).filter(|instant| *instant > after)
+                // The earliest still ahead: one the clocks skip may come after a later one.
+                times
+                    .iter()
+                    .filter_map(|at| instant(zone, date, *at))
+                    .filter(|instant| *instant > after)
+                    .min()
             })
         }
     }
@@ -139,15 +148,9 @@ pub(crate) fn overdue(
         Some(Missed::Recent) => RECENT,
         Some(Missed::Skip) => ON_TIME,
     };
-    if let When::Every {
-        minutes,
-        from: None,
-        ..
-    } = when
-    {
+    if let Some(interval) = steady(when) {
         // Kept in step with the times before, so that being late never moves them.
-        let interval = i64::from(*minutes).max(1) * MINUTE;
-        let latest = now - (now - scheduled) % interval;
+        let latest = step_after(scheduled, interval, now) - interval;
         // Skipped, what counts is whether the time it was set for has just passed.
         let since = match missed {
             Some(Missed::Skip) => now - scheduled,
@@ -157,6 +160,35 @@ pub(crate) fn overdue(
     }
     let recent = next(when, zone, (scheduled - 1).max(now.saturating_sub(late)));
     (recent.is_some_and(|at| at <= now), next(when, zone, now))
+}
+
+/// The first time from `from` on of a routine that next runs at `due`, as the clock will run it:
+/// those of one that runs every so long all the time are counted from `due`.
+pub(crate) fn from_then(when: &When, zone: &TimeZone, due: i64, from: i64) -> Option<i64> {
+    if due >= from {
+        return Some(due);
+    }
+    match steady(when) {
+        Some(interval) => Some(step_after(due, interval, from - 1)),
+        None => next(when, zone, from - 1),
+    }
+}
+
+/// How often one runs that runs every so long all the time.
+fn steady(when: &When) -> Option<i64> {
+    match when {
+        When::Every {
+            minutes,
+            from: None,
+            ..
+        } => Some(i64::from(*minutes).max(1) * MINUTE),
+        _ => None,
+    }
+}
+
+/// The first step of `interval` counted from `due` that is after `now`, which is not before `due`.
+fn step_after(due: i64, interval: i64, now: i64) -> i64 {
+    now - (now - due) % interval + interval
 }
 
 /// `HH:MM`, the hour with one digit or two.
@@ -216,6 +248,7 @@ mod tests {
             at: time.to_owned(),
             month_day,
             month: None,
+            also: Vec::new(),
         }
     }
 
@@ -287,6 +320,7 @@ mod tests {
                     at: "00:00".to_owned(),
                     month_day: Some(day),
                     month: Some(month),
+                    also: Vec::new(),
                 };
                 let from = at(&zone, "2027-01-01T12:00")?;
                 let to = at(&zone, "2037-01-01T12:00")?;
@@ -501,6 +535,77 @@ mod tests {
                     .count();
                 // The year, give or take the night the clocks skip the hour.
                 assert!((363..=367).contains(&begins), "{name} {start}: {begins}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn each_of_several_times_runs_once_on_its_day() -> Result<()> {
+        let zone = zone("America/New_York")?;
+        let when = When::Clock {
+            days: ALL_DAYS.to_vec(),
+            at: "08:00".to_owned(),
+            month_day: None,
+            month: None,
+            also: vec!["13:00".to_owned(), "20:30".to_owned()],
+        };
+        let from = at(&zone, "2027-03-13T12:00")?;
+
+        let found = shown_runs(&when, &zone, from, at(&zone, "2027-03-14T21:00")?)?;
+
+        assert_eq!(
+            found,
+            [
+                "2027-03-13 13:00",
+                "2027-03-13 20:30",
+                "2027-03-14 08:00",
+                "2027-03-14 13:00",
+                "2027-03-14 20:30",
+            ]
+        );
+        Ok(())
+    }
+
+    /// The hour the clocks skip lands on one that is asked for too: it runs once there.
+    #[test]
+    fn two_times_the_clocks_bring_together_run_once() -> Result<()> {
+        let zone = zone("America/New_York")?;
+        let when = When::Clock {
+            days: ALL_DAYS.to_vec(),
+            at: "02:30".to_owned(),
+            month_day: None,
+            month: None,
+            also: vec!["03:30".to_owned()],
+        };
+        let from = at(&zone, "2027-03-14T00:00")?;
+
+        let found = shown_runs(&when, &zone, from, from + 20 * HOUR)?;
+
+        assert_eq!(found, ["2027-03-14 03:30"]);
+        Ok(())
+    }
+
+    #[test]
+    fn what_is_asked_from_any_moment_is_what_the_clock_runs() -> Result<()> {
+        let zone = zone("Europe/Lisbon")?;
+        let due = at(&zone, "2027-01-01T08:10")?;
+        for when in [
+            clock(&ALL_DAYS, "08:10", None),
+            every(95, None, &[]),
+            every(60, Some(("08:10", "18:00")), &[]),
+        ] {
+            let ran = std::iter::successors(Some(due), |one| next(&when, &zone, *one));
+            let ran: Vec<i64> = ran.take_while(|one| *one < due + 40 * DAY).collect();
+            let mut from = due;
+            while from < due + 39 * DAY {
+                let found = from_then(&when, &zone, due, from);
+                assert_eq!(
+                    found,
+                    ran.iter().copied().find(|one| *one >= from),
+                    "{when:?}"
+                );
+                from += 17 * HOUR + 1;
             }
         }
         Ok(())

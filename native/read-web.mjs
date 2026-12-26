@@ -1,6 +1,6 @@
 // Reads the sources of the web into a shape that says nothing of any system.
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
 import { constant } from '../.github/scripts/contract.mjs'
 
@@ -286,6 +286,13 @@ async function readKinds(said) {
   return { kinds, ready: READY_KINDS, categories }
 }
 
+/** The marks of companies, by the names of their files, and whose a program and an address are. */
+async function readBrands() {
+  const { ALSO, HOSTS } = await load('src/ui/brandNames.ts')
+  const names = readdirSync(new URL('src/brands/', WEB)).filter((file) => file.endsWith('.webp'))
+  return { names: names.map((file) => file.slice(0, -'.webp'.length)).sort(), aliases: ALSO, hosts: HOSTS }
+}
+
 /** The contract the apps speak with the server, the same the screen of the web speaks. */
 function readContract() {
   const source = read('src/lib/protocol.ts')
@@ -307,6 +314,7 @@ export async function readWeb() {
     ...readColors(),
     icons: await readIcons(),
     contract: readContract(),
+    brands: await readBrands(),
     domain: (await load('service.ts')).SERVICE_DOMAIN,
     turning: readTurning(),
     bodies: BODIES,

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
@@ -49,9 +50,10 @@ private const val MOST_BARS = 14
 fun Tile(
     art: Art,
     tone: String,
+    size: Dp = 36.dp,
 ) {
     val colors = LocalColors.current
-    Icon(art, if (tone == "field") colors.muted else colors.named(tone), size = 36.dp, lit = true)
+    Icon(art, if (tone == "field") colors.muted else colors.named(tone), size = size, lit = true)
 }
 
 /** A box to mark, round and green once marked. */

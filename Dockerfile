@@ -8,6 +8,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web .
 # The services of the store, which the screen and the program read from one list.
 COPY crates/core/src/services.json /crates/core/src/
+COPY crates/store/src/shapes.json crates/store/src/said.json /crates/store/src/
 RUN npm run build
 
 # The program, with the screen inside
@@ -22,6 +23,8 @@ RUN --mount=type=bind,from=web,source=/web/node_modules,target=/modules docker/n
 COPY web/content-security-policy.txt web/
 # The page of a form is drawn with the colours of the screen.
 COPY web/src/app.css web/src/
+# The window of a site draws the bot with the shapes of the screen.
+COPY web/src/ui/Bot.svelte web/src/ui/
 # The skills of the store are tried against the server's own rules.
 COPY web/src/lib/words/pages/store-skills-pt.json web/src/lib/words/pages/
 COPY web/src/lib/words/pages/store-skills-en.json web/src/lib/words/pages/
@@ -47,7 +50,7 @@ RUN apt-get update \
     && install -d -o anarchy -g anarchy -m 700 /data/private \
     && install -d -o anarchy -g anarchy -m 711 /data/files \
     && install -d -o node -g node /projects
-COPY docker/start docker/as-agent /usr/local/bin/
+COPY linux/start linux/as-agent /usr/local/bin/
 RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/claude \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \
@@ -55,7 +58,7 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/run \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
-# What `install-server.sh` gives instead of the stage above: a folder with the program already
+# What the installer of a server gives instead of the stage above: a folder with the program already
 # packed, so that a small server compiles nothing.
 COPY --from=program /anarchy-bot /anarchy-voice /usr/local/bin/
 COPY LICENSE.md /usr/share/doc/anarchy-bot/

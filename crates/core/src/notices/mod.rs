@@ -5,7 +5,9 @@
 
 mod buttons;
 mod chats;
+mod groups;
 mod inbound;
+mod long_wait;
 mod outbound;
 mod presence;
 mod trial;
@@ -25,7 +27,7 @@ use std::{
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
     ItemId, Language, LeftWaiting, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId,
-    Proposed, PushSubscription, Receipt, RoutineId, Sealed, StepKind,
+    Proposed, PushSubscription, Receipt, RoutineId, Sealed, StepKind, Weight,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -107,6 +109,12 @@ pub(crate) enum Happened {
     /// A message kept for later could not go: no bot is there to answer it.
     NotSent {
         conversation_id: ConversationId,
+        person: PersonId,
+    },
+    /// A visitor of a site asked for a person.
+    VisitorWaits {
+        agent_id: AgentId,
+        name: String,
         person: PersonId,
     },
     /// A path stopped because who it runs for no longer uses one of its bots.
@@ -220,6 +228,7 @@ enum Kind {
     TooOften,
     NoAccess,
     NotSent,
+    VisitorWaits,
     SignInEnded,
     Flow(FlowNews),
     GaveUp(FailureKind),
@@ -260,7 +269,9 @@ enum Kind {
 impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
-            Self::Request | Self::SignInCall | Self::AtTheDoor(_) => kinds.requests,
+            Self::Request | Self::SignInCall | Self::AtTheDoor(_) | Self::VisitorWaits => {
+                kinds.requests
+            }
             Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
@@ -330,6 +341,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// A serious request, whose yes from a chat takes a code of the program.
+    held: bool,
     /// A call to prove they are human, which leads straight to the browser.
     proof: bool,
     /// A request that cannot wait, which is told with a sound whatever else waits.
@@ -356,19 +369,6 @@ fn held_as(notice: &Notice) -> Option<String> {
     };
     let agent = notice.agent_id.as_ref()?;
     Some(format!("{word} {agent}"))
-}
-
-/// Whether only the person at the screen does what is asked: a password, a code, a payment or a
-/// new account, and a last button, whose page they see before they say yes.
-fn by_hand(asked: &Asked) -> bool {
-    matches!(
-        asked.approval.kind,
-        StepKind::Handover
-            | StepKind::Location
-            | StepKind::SignIn
-            | StepKind::Pay
-            | StepKind::Confirm
-    )
 }
 
 /// The part of the program where a notice about a conversation is answered.
@@ -405,6 +405,7 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            held: false,
             proof: false,
             rings: false,
             at_once: false,
@@ -439,6 +440,13 @@ impl Notice {
             }
             (None, Kind::AutomationOff | Kind::TooOften) => {
                 ("automations".to_owned(), "#/automacoes".to_owned())
+            }
+            (None, Kind::VisitorWaits) => {
+                let agent = self.agent_id.as_ref().map_or("", AgentId::as_str);
+                (
+                    "visitor".to_owned(),
+                    format!("#/agentes/{agent}?parte=visitantes"),
+                )
             }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
@@ -526,6 +534,7 @@ pub(crate) struct Notices {
     chats: Mutex<chats::State>,
     /// How much each person wrote in the chats lately.
     heard: Limit,
+    groups: groups::Groups,
     /// How much someone at the door was told of lately.
     door: Limit,
     /// Held while what WhatsApp sent is done.
@@ -560,6 +569,7 @@ impl Notices {
             up: Mutex::default(),
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
+            groups: groups::Groups::default(),
             door: Limit::new(DOOR_A_MINUTE),
             incoming: tokio::sync::Mutex::default(),
             settling: tokio::sync::Mutex::default(),
@@ -729,6 +739,15 @@ impl Inner {
                 conversation_id: Some(conversation_id),
                 person: Some(person),
                 ..Notice::of(Kind::NotSent, PROGRAM)
+            },
+            Happened::VisitorWaits {
+                agent_id,
+                name,
+                person,
+            } => Notice {
+                agent_id: Some(agent_id),
+                person: Some(person),
+                ..Notice::of(Kind::VisitorWaits, name)
             },
             Happened::NoAccess {
                 name,
@@ -944,7 +963,8 @@ impl Inner {
         let mut notice = Notice {
             about,
             person: called,
-            by_hand: by_hand(&asked),
+            by_hand: asked.approval.kind.by_hand(),
+            held: asked.approval.weight == Weight::Hold,
             proof: asked.approval.proof,
             rings: waiting::rings(&asked),
             at_once: waiting::rings(&asked) || waiting::ends_soon(&asked, now()),
@@ -1426,6 +1446,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::TooOften => words.too_often,
         Kind::NoAccess => words.no_access,
         Kind::NotSent => words.not_sent,
+        Kind::VisitorWaits => words.visitor_waits,
         Kind::SignInEnded => words.sign_in_ended,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),

@@ -38,6 +38,8 @@ mod parts;
 mod pay_alone;
 #[path = "store/sources.rs"]
 mod sources;
+#[path = "store/standing.rs"]
+mod standing;
 #[path = "store/team.rs"]
 mod team;
 #[path = "store/transcript.rs"]
@@ -52,7 +54,7 @@ use anarchy_store::{
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
     StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, backups, restore,
+    TurnState, Usage, Weight, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -669,6 +671,17 @@ impl Fixture {
         command: &str,
         expires_at: i64,
     ) -> Result<Option<Asked>> {
+        self.asking_weighed(turn, command, expires_at, Weight::default())
+            .await
+    }
+
+    async fn asking_weighed(
+        &self,
+        turn: &StartedTurn,
+        command: &str,
+        expires_at: i64,
+        weight: Weight,
+    ) -> Result<Option<Asked>> {
         let approval = Approval {
             change: None,
             id: ApprovalId::random(),
@@ -683,6 +696,11 @@ impl Fixture {
             each_time: false,
             cost: None,
             proof: false,
+            weight,
+            why: None,
+            worked: None,
+            origin: None,
+            coded: false,
         };
         Ok(self
             .store
@@ -730,7 +748,7 @@ async fn a_yes_after_a_restart_lets_only_that_pass_and_once() -> Result<()> {
     assert_eq!(again.asked.approval.answer, Some(Answer::Once));
     let turn = fixture.started().await?;
     assert_eq!(turn.answered.len(), 1);
-    assert!(turn.answered[0].allowed);
+    assert_eq!(turn.answered[0].answer, Answer::Once);
     assert!(!fixture.allowed("make install").await?);
     assert!(fixture.allowed("make").await?);
     assert!(!fixture.allowed("make").await?);

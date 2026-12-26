@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Grip } from '../folders/ListFolders.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { appOf } from '../lib/apps'
   import { now } from '../lib/clock.svelte'
@@ -11,8 +12,8 @@
   import { describeWhen, standing } from './words'
 
   /** `byApp` on the page of a bot, where who does them is already said. */
-  type Props = { routines: Routine[]; selected?: string; byApp?: boolean; onturn: (routine: Routine, on: boolean) => void }
-  let { routines, selected, byApp = false, onturn }: Props = $props()
+  type Props = { routines: Routine[]; selected?: string; byApp?: boolean; grip?: Grip; onturn: (routine: Routine, on: boolean) => void }
+  let { routines, selected, byApp = false, grip, onturn }: Props = $props()
 
   const app = useApp()
 </script>
@@ -21,8 +22,9 @@
   {#each routines as routine (routine.id)}
     {const current = $derived(routine.id === selected)}
     <li
+      {@attach grip?.(routine.id)}
       class={[
-        'flex min-h-18 items-center gap-3 rounded-[20px] max-mid:surface max-mid:pr-3.5',
+        'flex min-h-18 items-center gap-3 rounded-[20px] data-dropping:bg-blue-soft max-mid:surface max-mid:pr-3.5',
         // On the page of a bot the list is inside a card, whose padding it lines up with.
         !byApp && 'mid:pr-3.5',
         current ? 'bg-field' : 'mid:hover:bg-field/60',

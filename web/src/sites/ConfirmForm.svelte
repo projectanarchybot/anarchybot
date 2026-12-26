@@ -7,6 +7,7 @@
   import ActionButton from '../ui/ActionButton.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import HoldButton from '../ui/HoldButton.svelte'
   import PageDialog from './PageDialog.svelte'
 
   /** The last button of something: what was filled in is read before it is pressed. */
@@ -29,6 +30,8 @@
   )
   const answered = $derived(approval.answer !== undefined || sent !== undefined)
   const phase = $derived(approval.answer === 'once' ? 'done' : sent === 'once' ? 'busy' : 'idle')
+  /** Only for the words shown while the button is held: what it takes is told by the server. */
+  const pays = $derived(/^(pag|pay|compr|buy)/i.test(approval.target))
 
   async function reply(answer: Answer) {
     if (answered) return
@@ -49,7 +52,11 @@
   </dl>
 {/if}
 <div class="flex flex-wrap items-center gap-2">
-  <ActionButton label={approval.target} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class="h-11 px-4.5" onclick={() => reply('once')} />
+  {#if approval.weight === 'hold'}
+    <HoldButton label={t.hold.button(approval.target.toLocaleLowerCase(t.language))} working={pays ? t.hold.paying : t.hold.authorizing} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class="h-11 px-1" onheld={() => reply('once')} />
+  {:else}
+    <ActionButton label={approval.target} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class="h-11 px-4.5" onclick={() => reply('once')} />
+  {/if}
   <Button class="h-11 px-4.5" onclick={() => (looking = true)}>{t.confirm.see}</Button>
   <span class="flex-1"></span>
   <Button look="quiet" class="h-11 px-2.5" data-safe inert={answered} onclick={() => reply('refuse')}>

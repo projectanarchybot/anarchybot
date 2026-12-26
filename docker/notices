@@ -41,6 +41,9 @@ SCREEN = [
     "svelte",
 ]
 
+# Published with the text of their licence only at the head of this file of theirs.
+AT_THE_HEAD = {"qrcodegen": "src/lib.rs"}
+
 # What the library of `docker/sherpa-lib` was linked with, in the versions its build names.
 HEARING = {
     "ONNX Runtime 1.28.2": [
@@ -122,6 +125,15 @@ def texts_in(folder):
     ]
 
 
+def at_the_head(name, file):
+    """The comment that opens a source file, which has to be the text of a licence."""
+    head = file.read_text(encoding="utf-8").partition("*/")[0]
+    text = re.sub(r"(?m)^\s*/?\* ?", "", head).strip()
+    if "Permission is hereby granted" not in text:
+        sys.exit(f"{name}: the text of its licence is not where it was")
+    return text
+
+
 def crates():
     """What the programs are linked with on each system, without what only builds or tests them."""
     found = {}
@@ -193,6 +205,9 @@ def main():
         name = f"{package['name']} {package['version']}"
         check(name, package["license"])
         texts = texts_in(folders[package["id"]])
+        if not texts and package["name"] in AT_THE_HEAD:
+            file = folders[package["id"]] / AT_THE_HEAD[package["name"]]
+            texts = [at_the_head(name, file)]
         if not texts:
             # Published without the text of the licence it names.
             if not all("Apache-2.0" in part for part in choices(package["license"])):
