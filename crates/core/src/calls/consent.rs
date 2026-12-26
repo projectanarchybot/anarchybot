@@ -31,6 +31,7 @@ pub(super) fn may_be_spoken(call: &ToolCall) -> bool {
 pub(super) fn is_yes(said: &str, language: Language) -> bool {
     let yes: &[&str] = match language {
         Language::Pt => &["pode", "sim", "pode sim"],
+        Language::Es => &["sí", "si", "adelante", "puedes"],
         Language::En => &["yes", "go ahead"],
     };
     yes.contains(&spoken_alone(said).as_str())
@@ -40,6 +41,7 @@ pub(super) fn is_yes(said: &str, language: Language) -> bool {
 pub(super) fn is_no(said: &str, language: Language) -> bool {
     let no: &[&str] = match language {
         Language::Pt => &["não", "nao", "não pode"],
+        Language::Es => &["no", "no puedes"],
         Language::En => &["no", "don t"],
     };
     no.contains(&spoken_alone(said).as_str())
@@ -49,6 +51,7 @@ pub(super) fn is_no(said: &str, language: Language) -> bool {
 pub(super) fn is_pass(said: &str, language: Language) -> bool {
     let pass: &[&str] = match language {
         Language::Pt => &["passa", "passa a vez", "passar a vez", "próximo", "próxima"],
+        Language::Es => &["paso", "pasa", "siguiente"],
         Language::En => &["pass", "next"],
     };
     pass.contains(&spoken_alone(said).as_str())

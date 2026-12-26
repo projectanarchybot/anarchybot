@@ -100,6 +100,7 @@ impl Inner {
     pub(crate) async fn place_included(&self) -> Result<(), CoreError> {
         let name = match self.language_of(PersonId::owner()).await? {
             Language::Pt => "IA inclusa",
+            Language::Es => "IA incluida",
             Language::En => "Included AI",
         };
         let kept = self.store.accounts().await?;

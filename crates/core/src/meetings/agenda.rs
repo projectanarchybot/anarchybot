@@ -57,9 +57,26 @@ const EN: Words = Words {
     ],
 };
 
+const ES: Words = Words {
+    recap: "Lo que acordamos la última vez",
+    next: "Próximos pasos",
+    news: |name| format!("Novedades de {name}"),
+    daily: "Reunión diaria",
+    week: [
+        "Reunión del lunes",
+        "Reunión del martes",
+        "Reunión del miércoles",
+        "Reunión del jueves",
+        "Reunión del viernes",
+        "Reunión del sábado",
+        "Reunión del domingo",
+    ],
+};
+
 fn words(language: Language) -> &'static Words {
     match language {
         Language::Pt => &PT,
+        Language::Es => &ES,
         Language::En => &EN,
     }
 }

@@ -235,6 +235,7 @@ pub(crate) fn shown(column: &Column, value: &Value, language: Language) -> Strin
         (ColumnKind::YesNo, Value::Bool(yes)) => match (language, yes) {
             (Language::Pt, true) => "sim".to_owned(),
             (Language::Pt, false) => "não".to_owned(),
+            (Language::Es, true) => "sí".to_owned(),
             (_, true) => "yes".to_owned(),
             (_, false) => "no".to_owned(),
         },

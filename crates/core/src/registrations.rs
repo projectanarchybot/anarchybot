@@ -362,6 +362,7 @@ impl Core {
             let language = match language {
                 Language::En => "en",
                 Language::Pt => "pt",
+                Language::Es => "es",
             };
             values.insert("language".to_owned(), Zeroizing::new(language.to_owned()));
         }

@@ -8,10 +8,15 @@ const LONGEST_SENTENCE: usize = 240;
 /// Digits in a row beyond this, or after a zero, are a code, said one by one.
 const MOST_DIGITS_OF_A_NUMBER: usize = 12;
 
-/// Words frequent in one language and not found in the other.
+/// Words frequent in one language and not found in the others, but for the few that Portuguese
+/// and Spanish share: there the articles and the "and" of Spanish outnumber them.
 const PORTUGUESE: &[&str] = &[
     "o", "que", "não", "de", "uma", "um", "para", "com", "você", "é", "em", "os", "mais", "por",
     "seu", "sua", "já", "foi", "está", "isso", "às", "da", "na",
+];
+const SPANISH: &[&str] = &[
+    "el", "la", "los", "las", "y", "es", "una", "del", "con", "pero", "muy", "también", "hay",
+    "lo", "fue", "eso", "su", "al",
 ];
 const ENGLISH: &[&str] = &[
     "the", "and", "to", "of", "is", "it", "you", "that", "was", "for", "on", "are", "with", "this",
@@ -21,19 +26,29 @@ const ENGLISH: &[&str] = &[
 /// The language a text is written in, when it shows: the one that reads it.
 #[must_use]
 pub fn language_of(text: &str) -> Option<Language> {
-    let (mut pt, mut en) = (0, 0);
+    let lists = [
+        (Language::Pt, PORTUGUESE),
+        (Language::Es, SPANISH),
+        (Language::En, ENGLISH),
+    ];
+    let mut found = [0_usize; 3];
     for word in text.split(|letter: char| !letter.is_alphabetic()) {
         if word.is_empty() {
             continue;
         }
         let word = word.to_lowercase();
-        pt += usize::from(PORTUGUESE.contains(&word.as_str()));
-        en += usize::from(ENGLISH.contains(&word.as_str()));
+        for (count, (_, list)) in found.iter_mut().zip(lists) {
+            *count += usize::from(list.contains(&word.as_str()));
+        }
     }
-    match pt.cmp(&en) {
-        std::cmp::Ordering::Greater => Some(Language::Pt),
-        std::cmp::Ordering::Less => Some(Language::En),
-        std::cmp::Ordering::Equal => None,
+    let most = found.into_iter().max().filter(|most| *most > 0)?;
+    let mut with_most = lists
+        .into_iter()
+        .zip(found)
+        .filter(|(_, count)| *count == most);
+    match (with_most.next(), with_most.next()) {
+        (Some(((language, _), _)), None) => Some(language),
+        _ => None,
     }
 }
 
@@ -42,7 +57,12 @@ pub fn language_of(text: &str) -> Option<Language> {
 pub fn sentences(text: &str, language: Language) -> Vec<String> {
     let mut sentences = Vec::new();
     for line in said(text) {
-        let words = in_words(&line, language);
+        // There is no voice of Spanish yet, and no rules to say its numbers in words: they go as
+        // written, which is why the arms of English below also take it and are never reached.
+        let words = match language {
+            Language::Es => line,
+            Language::Pt | Language::En => in_words(&line, language),
+        };
         split(&words, &mut sentences);
     }
     sentences
@@ -332,7 +352,7 @@ fn read(text: &str, language: Language) -> Option<(String, &str)> {
     let minus = match (negative.is_some(), language) {
         (false, _) => "",
         (true, Language::Pt) => "menos ",
-        (true, Language::En) => "minus ",
+        (true, Language::En | Language::Es) => "minus ",
     };
     let (words, rest) = measured(&number, rest, language);
     Some((format!("{minus}{words}"), rest))
@@ -347,7 +367,7 @@ struct Number {
 fn number(text: &str, language: Language) -> Option<(Number, &str)> {
     let (thousands, decimal) = match language {
         Language::Pt => ('.', ','),
-        Language::En => (',', '.'),
+        Language::En | Language::Es => (',', '.'),
     };
     let mut whole = leading_digits(text).to_owned();
     if whole.is_empty() {
@@ -408,7 +428,7 @@ fn plain_number(number: &Number, language: Language, feminine: bool) -> String {
     if !number.decimals.is_empty() {
         let point = match language {
             Language::Pt => " vírgula ",
-            Language::En => " point ",
+            Language::En | Language::Es => " point ",
         };
         words.push_str(point);
         let decimals = &number.decimals;
@@ -470,7 +490,7 @@ fn ends_word(after: &str) -> bool {
 fn amount(number: &Number, money: Money, language: Language) -> String {
     let and = match language {
         Language::Pt => "e",
-        Language::En => "and",
+        Language::En | Language::Es => "and",
     };
     let whole = value(&number.whole);
     let cents = match number.decimals.len() {
@@ -556,7 +576,7 @@ fn hour(text: &str, language: Language) -> Option<(String, &str)> {
             };
             (words, rest)
         }
-        Language::En => {
+        Language::En | Language::Es => {
             let spaced = rest.trim_start();
             let half = ["am", "pm", "AM", "PM", "a.m.", "p.m."]
                 .into_iter()
@@ -638,12 +658,12 @@ fn date(text: &str, language: Language) -> Option<(String, &str)> {
             };
             format!("{day} de {in_pt}")
         }
-        Language::En => format!("{in_en} {}", ordinal(day, language, false)?),
+        Language::En | Language::Es => format!("{in_en} {}", ordinal(day, language, false)?),
     };
     if let Some(year) = year {
         let of = match language {
             Language::Pt => " de ",
-            Language::En => ", ",
+            Language::En | Language::Es => ", ",
         };
         words.push_str(of);
         words.push_str(&cardinal(year, language, false));
@@ -861,6 +881,10 @@ mod tests {
         for (text, language) in [
             ("A conta de luz já foi paga.", Some(Language::Pt)),
             ("The bill is paid and it was cheap.", Some(Language::En)),
+            (
+                "La cuenta de la luz ya está pagada y es barata.",
+                Some(Language::Es),
+            ),
             ("Ok, 214!", None),
         ] {
             assert_eq!(language_of(text), language, "{text}");

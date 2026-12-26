@@ -292,6 +292,7 @@ impl Browse {
             let person = person.unwrap_or_else(PersonId::owner);
             *language = match self.of.inner.language_of(person).await {
                 Ok(Language::En) => "en".to_owned(),
+                Ok(Language::Es) => "es".to_owned(),
                 _ => "pt".to_owned(),
             };
         }

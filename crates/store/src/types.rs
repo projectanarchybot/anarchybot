@@ -690,7 +690,7 @@ text_enums! {
     /// How long an automation waits for what comes, to do it all at once.
     Gather { TenMinutes = "tenMinutes", Hour = "hour", Day = "day" }
     /// The language of who reads what the server writes by itself.
-    Language { Pt = "pt", En = "en" }
+    Language { Pt = "pt", En = "en", Es = "es" }
     /// How the person is told of things while away.
     NoticeWay {
         Push = "push",
@@ -701,6 +701,17 @@ text_enums! {
     }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
+}
+
+impl Language {
+    /// Of one sentence written in the three, the one of this language.
+    pub fn pick<T>(self, pt: T, es: T, en: T) -> T {
+        match self {
+            Self::Pt => pt,
+            Self::Es => es,
+            Self::En => en,
+        }
+    }
 }
 
 impl FailureKind {

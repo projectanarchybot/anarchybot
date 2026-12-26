@@ -88,28 +88,37 @@ fn reason(routine: &Routine, language: Language) -> (String, String) {
     let subject = watch.and_then(|watch| watch.subject.as_deref().filter(|one| !one.is_empty()));
     let of = subject.unwrap_or(name);
     let kind = watch.map(|watch| (watch.kind, watch.below.is_some()));
-    let pt = matches!(language, Language::Pt);
     let line = match kind {
-        Some((WatchKind::Price, true)) if pt => {
-            format!("{of}: avisei porque o preço ficou abaixo do que você pediu.")
-        }
-        Some((WatchKind::Price, true)) => {
-            format!("{of}: I told you because the price fell below what you asked.")
-        }
-        Some((WatchKind::Price, false)) if pt => format!("{of}: avisei porque o preço mudou."),
-        Some((WatchKind::Price, false)) => format!("{of}: I told you because the price changed."),
-        Some((WatchKind::Page, _)) if pt => format!("{of}: avisei porque a página mudou."),
-        Some((WatchKind::Page, _)) => format!("{of}: I told you because the page changed."),
-        Some((WatchKind::News, _)) if pt => format!("{of}: avisei porque saiu novidade."),
-        Some((WatchKind::News, _)) => format!("{of}: I told you because there is news."),
-        None if routine.plan.rules.check.is_some() && pt => {
-            format!("Avisei porque aconteceu o que a rotina “{name}” esperava.")
-        }
-        None if routine.plan.rules.check.is_some() => {
-            format!("I told you because what the routine “{name}” waited for happened.")
-        }
-        None if pt => format!("Avisei porque você pediu na rotina “{name}”."),
-        None => format!("I told you because you asked for it in the routine “{name}”."),
+        Some((WatchKind::Price, true)) => language.pick(
+            format!("{of}: avisei porque o preço ficou abaixo do que você pediu."),
+            format!("{of}: te avisé porque el precio bajó de lo que pediste."),
+            format!("{of}: I told you because the price fell below what you asked."),
+        ),
+        Some((WatchKind::Price, false)) => language.pick(
+            format!("{of}: avisei porque o preço mudou."),
+            format!("{of}: te avisé porque el precio cambió."),
+            format!("{of}: I told you because the price changed."),
+        ),
+        Some((WatchKind::Page, _)) => language.pick(
+            format!("{of}: avisei porque a página mudou."),
+            format!("{of}: te avisé porque la página cambió."),
+            format!("{of}: I told you because the page changed."),
+        ),
+        Some((WatchKind::News, _)) => language.pick(
+            format!("{of}: avisei porque saiu novidade."),
+            format!("{of}: te avisé porque hay novedades."),
+            format!("{of}: I told you because there is news."),
+        ),
+        None if routine.plan.rules.check.is_some() => language.pick(
+            format!("Avisei porque aconteceu o que a rotina “{name}” esperava."),
+            format!("Te avisé porque pasó lo que la rutina “{name}” esperaba."),
+            format!("I told you because what the routine “{name}” waited for happened."),
+        ),
+        None => language.pick(
+            format!("Avisei porque você pediu na rotina “{name}”."),
+            format!("Te avisé porque lo pediste en la rutina “{name}”."),
+            format!("I told you because you asked for it in the routine “{name}”."),
+        ),
     };
     (line, name.clone())
 }

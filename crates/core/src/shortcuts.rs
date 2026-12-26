@@ -175,6 +175,7 @@ impl Inner {
             .and_then(|browser| self.devices.look(&browser));
         match look {
             Some(look) if look.language == "en" => Ok(Language::En),
+            Some(look) if look.language == "es" => Ok(Language::Es),
             Some(_) => Ok(Language::Pt),
             None => self.language_of(person.clone()).await,
         }
@@ -187,21 +188,20 @@ impl Inner {
         sure: Sure,
         language: Language,
     ) -> Result<Option<Done>, CoreError> {
-        let english = language == Language::En;
         match sure {
-            Sure::Put { title, list } => self.put_on_list(person, &title, list, english).await,
-            Sure::Tick { title } => self.tick_off(person, &title, english).await,
+            Sure::Put { title, list } => self.put_on_list(person, &title, list, language).await,
+            Sure::Tick { title } => self.tick_off(person, &title, language).await,
             Sure::Remind {
                 title,
                 hour,
                 minute,
                 tomorrow,
             } => {
-                self.remind_of(person, &title, (hour, minute), tomorrow, english)
+                self.remind_of(person, &title, (hour, minute), tomorrow, language)
                     .await
             }
-            Sure::Today => Ok(Some(self.told_today(person, english).await?)),
-            Sure::When { what } => self.told_when(person, &what, english).await,
+            Sure::Today => Ok(Some(self.told_today(person, language).await?)),
+            Sure::When { what } => self.told_when(person, &what, language).await,
         }
     }
 
@@ -220,7 +220,7 @@ impl Inner {
         person: &PersonId,
         title: &str,
         named: Option<String>,
-        english: bool,
+        language: Language,
     ) -> Result<Option<Done>, CoreError> {
         let entries = self.entries(person).await?;
         let lists: BTreeSet<&str> = entries.iter().map(|one| one.list.as_str()).collect();
@@ -234,7 +234,7 @@ impl Inner {
         let list = match list {
             Some(list) => (*list).to_owned(),
             None if named.is_none() && lists.is_empty() => {
-                if english { "Shopping" } else { "Compras" }.to_owned()
+                language.pick("Compras", "Compras", "Shopping").to_owned()
             }
             None => return Ok(None),
         };
@@ -252,11 +252,11 @@ impl Inner {
             ..ItemInput::default()
         };
         let saved = self.as_core().save_item(person.clone(), input).await?;
-        let answer = if english {
-            format!("Added {title} to the list {list}.")
-        } else {
-            format!("Anotado: {title} está na lista {list}.")
-        };
+        let answer = language.pick(
+            format!("Anotado: {title} está na lista {list}."),
+            format!("Anotado: {title} está en la lista {list}."),
+            format!("Added {title} to the list {list}."),
+        );
         Ok(Some(Done {
             answer,
             row: Some((Setting::Listed, saved.id, saved.version, saved.title)),
@@ -267,7 +267,7 @@ impl Inner {
         self: &Arc<Self>,
         person: &PersonId,
         title: &str,
-        english: bool,
+        language: Language,
     ) -> Result<Option<Done>, CoreError> {
         let entries = self.entries(person).await?;
         let mut found = entries
@@ -283,11 +283,11 @@ impl Inner {
             .store
             .item(Some(person.clone()), one.id.clone())
             .await?;
-        let answer = if english {
-            format!("Done: {} is ticked off.", now.title)
-        } else {
-            format!("Feito: risquei {}.", now.title)
-        };
+        let answer = language.pick(
+            format!("Feito: risquei {}.", now.title),
+            format!("Hecho: taché {}.", now.title),
+            format!("Done: {} is ticked off.", now.title),
+        );
         Ok(Some(Done {
             answer,
             row: Some((Setting::Ticked, now.id, now.version, now.title)),
@@ -300,7 +300,7 @@ impl Inner {
         title: &str,
         (hour, minute): (u8, u8),
         tomorrow: bool,
-        english: bool,
+        language: Language,
     ) -> Result<Option<Done>, CoreError> {
         let (zone, today) = self.zone_and_today(person).await?;
         let day = if tomorrow {
@@ -325,12 +325,16 @@ impl Inner {
         };
         let saved = self.as_core().save_item(person.clone(), input).await?;
         let at = format!("{hour:02}:{minute:02}");
-        let answer = match (english, tomorrow) {
-            (true, false) => format!("Done: I will remind you of “{title}” today at {at}."),
-            (true, true) => format!("Done: I will remind you of “{title}” tomorrow at {at}."),
-            (false, false) => format!("Combinado: lembro você de “{title}” hoje às {at}."),
-            (false, true) => format!("Combinado: lembro você de “{title}” amanhã às {at}."),
+        let said = if tomorrow {
+            language.pick("amanhã", "mañana", "tomorrow")
+        } else {
+            language.pick("hoje", "hoy", "today")
         };
+        let answer = language.pick(
+            format!("Combinado: lembro você de “{title}” {said} às {at}."),
+            format!("Listo: te recuerdo “{title}” {said} a las {at}."),
+            format!("Done: I will remind you of “{title}” {said} at {at}."),
+        );
         Ok(Some(Done {
             answer,
             row: Some((Setting::Reminded, saved.id, saved.version, saved.title)),
@@ -381,7 +385,7 @@ impl Inner {
         Ok(found)
     }
 
-    async fn told_today(&self, person: &PersonId, english: bool) -> Result<Done, CoreError> {
+    async fn told_today(&self, person: &PersonId, language: Language) -> Result<Done, CoreError> {
         let (zone, today) = self.zone_and_today(person).await?;
         let found = self.on_calendar(person, &zone, today, today).await?;
         let lines: Vec<_> = found
@@ -391,11 +395,17 @@ impl Inner {
                 None => title,
             })
             .collect();
-        let answer = match (lines.is_empty(), english) {
-            (true, true) => "Nothing on the calendar today.".to_owned(),
-            (true, false) => "Nada na agenda hoje.".to_owned(),
-            (false, true) => format!("Today: {}.", lines.join("; ")),
-            (false, false) => format!("Hoje: {}.", lines.join("; ")),
+        let answer = if lines.is_empty() {
+            language
+                .pick(
+                    "Nada na agenda hoje.",
+                    "Nada en la agenda hoy.",
+                    "Nothing on the calendar today.",
+                )
+                .to_owned()
+        } else {
+            let today = language.pick("Hoje", "Hoy", "Today");
+            format!("{today}: {}.", lines.join("; "))
         };
         Ok(Done::told(answer))
     }
@@ -405,7 +415,7 @@ impl Inner {
         &self,
         person: &PersonId,
         what: &str,
-        english: bool,
+        language: Language,
     ) -> Result<Option<Done>, CoreError> {
         let (zone, today) = self.zone_and_today(person).await?;
         let last = today
@@ -429,17 +439,17 @@ impl Inner {
             .parse()
             .map_err(|_| CoreError::Invalid("there is no such day"))?;
         let date = if day == today {
-            if english { "today" } else { "hoje" }.to_owned()
+            language.pick("hoje", "hoy", "today").to_owned()
         } else if Some(day) == today.tomorrow().ok() {
-            if english { "tomorrow" } else { "amanhã" }.to_owned()
+            language.pick("amanhã", "mañana", "tomorrow").to_owned()
         } else {
-            let format = if english { "%m/%d" } else { "%d/%m" };
+            let format = language.pick("%d/%m", "%d/%m", "%m/%d");
             day.strftime(format).to_string()
         };
         let answer = match at {
             Some(at) => {
                 let at = clock(&zone, at);
-                let joined = if english { "at" } else { "às" };
+                let joined = language.pick("às", "a las", "at");
                 format!("{title}: {date} {joined} {at}.")
             }
             None => format!("{title}: {date}."),

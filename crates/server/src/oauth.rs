@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anarchy_core::{
     CoreError, Holder, LinkOutcome, Returned, SignInStep, TypedClient, Who, client_document,
 };
-use anarchy_store::{BrowserId, ConnectorId};
+use anarchy_store::{BrowserId, ConnectorId, Language};
 use axum::{
     Extension,
     extract::{Query, State},
@@ -150,23 +150,40 @@ pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
 
 /// What the tab of the sign-in ends on.
 fn page(headers: &HeaderMap, done: bool) -> Response {
-    let portuguese = headers
+    let asked = headers
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("pt"));
-    let (title, text) = match (portuguese, done) {
-        (true, true) => ("Conectado", "Pode fechar esta aba."),
-        (true, false) => (
-            "A entrada não terminou",
-            "Feche esta aba e tente de novo nas configurações.",
-        ),
-        (false, true) => ("Signed in", "You may close this tab."),
-        (false, false) => (
-            "The sign-in did not finish",
-            "Close this tab and try again in the settings.",
-        ),
+        .unwrap_or_default();
+    let language = if asked.starts_with("pt") {
+        Language::Pt
+    } else if asked.starts_with("es") {
+        Language::Es
+    } else {
+        Language::En
     };
-    let language = if portuguese { "pt-BR" } else { "en" };
+    let (title, text) = if done {
+        language.pick(
+            ("Conectado", "Pode fechar esta aba."),
+            ("Conectado", "Puedes cerrar esta pestaña."),
+            ("Signed in", "You may close this tab."),
+        )
+    } else {
+        language.pick(
+            (
+                "A entrada não terminou",
+                "Feche esta aba e tente de novo nas configurações.",
+            ),
+            (
+                "No se terminó de entrar",
+                "Cierra esta pestaña e inténtalo otra vez en los ajustes.",
+            ),
+            (
+                "The sign-in did not finish",
+                "Close this tab and try again in the settings.",
+            ),
+        )
+    };
+    let language = language.pick("pt-BR", "es", "en");
     let body = format!(
         "<!doctype html><html lang=\"{language}\"><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title>\

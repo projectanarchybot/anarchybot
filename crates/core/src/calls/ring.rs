@@ -40,11 +40,13 @@ impl Ring {
         match &self.of {
             Of::Thing { item, .. } => vec![match language {
                 Language::Pt => format!("Estou ligando para lembrar: {}.", item.title),
+                Language::Es => format!("Te llamo para recordarte: {}.", item.title),
                 Language::En => format!("I am calling to remind you: {}.", item.title),
             }],
             Of::Run { name, happened } => {
                 let mut sentences = vec![match language {
                     Language::Pt => format!("{name} terminou."),
+                    Language::Es => format!("{name} terminó."),
                     Language::En => format!("{name} is done."),
                 }];
                 if let Happened::Ended { text, .. } = happened.as_ref() {
@@ -65,6 +67,7 @@ impl Ring {
         };
         Some(match language {
             anarchy_store::Language::Pt => format!("Liguei para lembrar: {}", item.title),
+            anarchy_store::Language::Es => format!("Te llamé para recordarte: {}", item.title),
             anarchy_store::Language::En => format!("I called to remind you: {}", item.title),
         })
     }
@@ -85,6 +88,7 @@ impl Core {
         let ring = inner.take_ring(&caller.person, id)?;
         let language = match caller.language {
             Language::Pt => anarchy_store::Language::Pt,
+            Language::Es => anarchy_store::Language::Es,
             Language::En => anarchy_store::Language::En,
         };
         // Ahead of the call, so that the call does not take it for an answer to say.

@@ -5,6 +5,8 @@ use anarchy_store::{FailureKind, Language, News, Price, Proposed, Receipt};
 
 use crate::watches::money_of;
 
+mod es;
+
 /// What a note from one person of the house to another is said with.
 pub(crate) struct NoteWords {
     /// Before who sent it.
@@ -659,6 +661,7 @@ pub(super) fn paid(language: Language, receipt: &Receipt) -> String {
 pub(super) const fn of(language: Language) -> &'static Words {
     match language {
         Language::Pt => &PT,
+        Language::Es => &es::ES,
         Language::En => &EN,
     }
 }

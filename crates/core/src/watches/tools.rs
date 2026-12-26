@@ -129,6 +129,14 @@ impl WatchRequest {
                 "A cada",
                 "Todo dia às",
             ],
+            Language::Es => [
+                "Vigilar",
+                "Página",
+                "Buscar",
+                "Avisar por debajo de",
+                "Cada",
+                "Todos los días a las",
+            ],
             Language::En => [
                 "Watch",
                 "Page",

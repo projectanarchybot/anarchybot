@@ -140,6 +140,7 @@ impl Live {
         let language = match language {
             Language::Pt => "pt",
             Language::En => "en",
+            Language::Es => "es",
         };
         stream.set_option("language", language);
         stream

@@ -178,7 +178,10 @@ impl Setting {
                 "light|dark|system",
                 "tema theme escuro claro dark light cor",
             ),
-            Self::Language => device("pt|en", "idioma language português english inglês"),
+            Self::Language => device(
+                "pt|en|es",
+                "idioma language português english inglês español espanhol spanish",
+            ),
             Self::Letters => device(
                 "normal|large|larger",
                 "letra letras fonte texto font letters size tamanho",

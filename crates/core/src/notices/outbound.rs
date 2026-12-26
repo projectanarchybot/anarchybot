@@ -562,6 +562,7 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let language = spoken::language_of(&text).unwrap_or(match chat.language {
             Language::Pt => anarchy_voice::Language::Pt,
+            Language::Es => anarchy_voice::Language::Es,
             Language::En => anarchy_voice::Language::En,
         });
         let client = self.voice_client()?;
