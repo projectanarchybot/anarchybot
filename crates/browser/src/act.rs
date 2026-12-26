@@ -34,7 +34,16 @@ const NO_MARK: &str = "There is no such mark on the page now. Read it again.";
 pub(crate) const PERSONS: &str = "Nothing was done: passwords, codes and payments are typed by the \
     person, never by you. Hand the browser over to them.";
 const PROOF: &str = "Nothing was done: a proof of being human is the person's to do, never \
-    yours. Hand the browser over to them with `proof` true.";
+    yours. Look for the same thing another way first; failing that, hand the browser over to them \
+    with `proof` true.";
+/// Said where a page asks for a proof, and nowhere else: what every turn carries does not grow.
+const ANOTHER_WAY: &str = " This page asks for a proof of being human. Before you call the \
+    person, get the same information another way, in this order: a service already linked, or \
+    one of the store that is open or that offer_service can offer; the tab the person gave from \
+    their own browser; another site that has it. Never this same site by another address. Call \
+    the person at once (browser_hand_over with proof) only if the task can be done nowhere else, \
+    such as their account or their booking here, or once the other ways failed. Say in your \
+    answer where you got it.";
 const COVERED: &str = "Nothing was pressed: something else is over it. Read the page again.";
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
 const NOT_A_LIST: &str = "This is not a list: press on it instead.";
@@ -538,6 +547,9 @@ pub(crate) async fn at_now(
     let mut ours = ours.to_owned();
     if seen.video {
         ours.push_str(HAS_VIDEO);
+    }
+    if seen.proof {
+        ours.push_str(ANOTHER_WAY);
     }
     Ok(Done {
         page: Some(outside),

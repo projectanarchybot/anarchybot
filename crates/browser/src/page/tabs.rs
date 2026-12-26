@@ -154,9 +154,14 @@ impl Page {
         }
     }
 
+    /// Whether the browser of this page may hold one more tab.
+    pub(crate) fn may_open(&self) -> bool {
+        self.running.tabs.load(Ordering::Relaxed) < MOST_TABS
+    }
+
     /// Another, empty, which is shown. False when the browser holds as many as it may.
     pub(crate) async fn new_tab(&self) -> Result<bool, BrowserError> {
-        if self.running.tabs.load(Ordering::Relaxed) >= MOST_TABS {
+        if !self.may_open() {
             return Ok(false);
         }
         self.state().by_person = true;

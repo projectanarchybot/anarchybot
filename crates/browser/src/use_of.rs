@@ -17,7 +17,7 @@ use crate::{
     page::{Page, Size},
     pool::{Browsers, key_of},
     profile::Profile,
-    sites::allows_site,
+    sites::{allows_site, same_site},
     surface::Surface,
     teach::{self, Target},
     tools::Request,
@@ -41,6 +41,14 @@ const CHANGED: &str =
 const CHANGED_SINCE: &str = "What the page holds changed since the person said yes, so nothing \
     was pressed. Read it again and press the button again, which asks them again.";
 const TAKEN_AND_SEEN: &str = "The person took the browser over and did things in it before this.";
+/// What is added to the name of a conversation for the window beside the one a person is called
+/// to.
+const BESIDE: &str = "/beside";
+const ONE_CALL: &str = "Nothing was done: one call for the person already waits on your browser, \
+    and they are not called again for this page. Get it another way, or say what you are waiting \
+    for.";
+const NO_ROOM: &str = "Nothing was opened: the page the person was called to stays as it is, and \
+    there is no room for another now. Use a service, or wait for the person.";
 const OUTSIDE_SITES: &str = "The person lets you open only some sites, and this is not one of them. \
     Do not try to reach it another way: say what you need.";
 
@@ -98,7 +106,7 @@ impl Browsers {
             }
             return found;
         }
-        let window = self.window(&using.conversation);
+        let (window, waiting) = self.window_for(using).await;
         let mut shown = window.shown_to(using);
         if shown.is_none() && using.request.deed() != Deed::Open {
             // It cannot be judged without the page: one closed to make room is opened again.
@@ -119,7 +127,61 @@ impl Browsers {
             Ok(found) => found,
             Err(_) => unread(using).await,
         };
-        window.needs(found)
+        let mut found = window.needs(found);
+        // What is beside the page the person has is never handed over, so nobody is asked.
+        if waiting.is_some() && found.deed == Deed::HandOver {
+            found.needs = Needs::Nothing;
+        }
+        found
+    }
+
+    /// Where the tools of a bot act: the window of the conversation, or the one beside it once
+    /// there is a page there and the other waits for the person to prove they are human.
+    pub(crate) fn bots_window(&self, conversation: &str, agent: &str) -> Arc<Window> {
+        let main = self.window(conversation);
+        if main.proving(agent).is_none() {
+            return main;
+        }
+        let beside = self.window(&format!("{conversation}{BESIDE}"));
+        match beside.shown_of(agent) {
+            Some(_) => beside,
+            None => main,
+        }
+    }
+
+    /// The window a use acts on, and the page it acts beside, if it does. While the person is
+    /// called to prove they are human, another site is opened in a page of the bot's own: the
+    /// one they have in their hands stays as it is.
+    async fn window_for(&self, using: &Use) -> (Arc<Window>, Option<Shown>) {
+        let main = self.window(&using.conversation);
+        let beside = format!("{}{BESIDE}", using.conversation);
+        let Some(waiting) = main.proving(&using.agent) else {
+            // Proved or given up: what was opened beside it has nothing left to do.
+            if let Some(beside) = self.take_window(&beside) {
+                main.learn(&beside);
+                if let Some(shown) = beside.shown() {
+                    shown.page.close().await;
+                }
+            }
+            return (main, None);
+        };
+        let beside = match &using.request {
+            // The same site by another address is the page the person is called to.
+            Request::Open { url } => {
+                let place = waiting.page.place().await;
+                let another = place.is_ok_and(|place| !same_site(url, &place.url));
+                another.then(|| self.window(&beside))
+            }
+            _ => Some(self.bots_window(&using.conversation, &using.agent))
+                .filter(|window| !Arc::ptr_eq(window, &main)),
+        };
+        match beside {
+            Some(beside) => {
+                beside.learn(&main);
+                (beside, Some(waiting))
+            }
+            None => (main, None),
+        }
     }
 
     /// Does it, having been allowed what `needs` says for what is at `at`, and, of a last
@@ -129,7 +191,16 @@ impl Browsers {
         if let Some(tab) = self.tab_of(&using) {
             return on_tab(&tab, &using, allowed).await;
         }
-        let window = self.window(&using.conversation);
+        let (window, waiting) = self.window_for(&using).await;
+        if let Some(waiting) = waiting {
+            if using.request.deed() == Deed::HandOver {
+                return Done::failed(ONE_CALL);
+            }
+            let room = !self.setup.room.is_short() && waiting.page.may_open();
+            if window.shown_to(&using).is_none() && !room {
+                return Done::failed(NO_ROOM);
+            }
+        }
         let mut held = window.held.subscribe();
         // The tools wait while the person has the browser.
         if held.wait_for(|held| !held).await.is_err() {
@@ -204,7 +275,8 @@ impl Browsers {
         if self.tab_of(using).is_some() {
             return Ok(None);
         }
-        let Some(shown) = self.window(&using.conversation).shown_to(using) else {
+        let window = self.bots_window(&using.conversation, &using.agent);
+        let Some(shown) = window.shown_to(using) else {
             return Ok(None);
         };
         let _busy = shown.running.busy();

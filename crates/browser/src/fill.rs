@@ -272,7 +272,7 @@ impl Browsers {
     /// The site of the page the agent has open in a conversation, when something may be written
     /// there.
     pub async fn site_shown(&self, conversation: &str, agent: &str) -> Option<String> {
-        let shown = self.window(conversation).shown_of(agent)?;
+        let shown = self.bots_window(conversation, agent).shown_of(agent)?;
         let place = shown.page.place().await.ok()?;
         site_of_address(&place.url)
     }
@@ -338,7 +338,7 @@ impl Browsers {
         conversation: &str,
         agent: &str,
     ) -> Result<(std::sync::Arc<Window>, Shown), Unfilled> {
-        let window = self.window(conversation);
+        let window = self.bots_window(conversation, agent);
         if *window.held.borrow() {
             return Err(Unfilled::Held);
         }
