@@ -1,11 +1,12 @@
 <script lang="ts">
   import { chooseLanguage, type Language } from '../lib/preferences'
   import { t } from '../lib/page-texts'
+  import { tongueOf } from '../lib/tongue'
   import { languageNames } from '../lib/texts'
   import Select from '../ui/Select.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
-  const current: Language = t.language.startsWith('pt') ? 'pt' : 'en'
+  const current = tongueOf(t.language)
 </script>
 
 <SettingsCard group="idioma">

@@ -4,8 +4,7 @@
  */
 import type { Category } from './categories'
 import { cents, homeCurrency } from './money'
-
-export type Language = 'pt' | 'en'
+import type { Language } from '../lib/preferences'
 
 export type Understood =
   | { kind: 'expense' | 'bill'; title: string; cents: number; currency: string; day?: string; category?: Category }
@@ -84,6 +83,30 @@ const RULES: Record<Language, Rules> = {
       health: word('pharmacy|medicine|doctor|dentist|exam'),
     },
   },
+  es: {
+    spent: word('pagué|pague|gasté|gaste|compré|compre|gasto'),
+    bill: word('cuenta|factura|recibo|boleta|vence|vencimiento|pagar'),
+    currencyWords: word('pesos?|euros?|dólares|dolares|dólar|dolar'),
+    today: word('hoy'),
+    tomorrow: word('mañana'),
+    yesterday: word('ayer'),
+    beforeYesterday: word('anteayer|antier'),
+    inDays: /(?<!\p{L})en (\d{1,2}) d[ií]as?(?!\p{L})/iu,
+    dayOfMonth: /(?<!\p{L})(?:el )?d[ií]a (\d{1,2})(?!\p{L}|\d)/iu,
+    weekdays: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'],
+    filler: word('pagué|pague|gasté|gaste|compré|compre|gasto|vence|vencimiento|de|del|en|con|para|el|la|los|las|un|una'),
+    remind: /^(?:recu[eé]rdame|recordarme|recordar|acu[eé]rdame)(?: de| que)? /iu,
+    buy: /^(?:comprar|compra) /iu,
+    toList: /[\s,]+(?:en|a) la lista(?: de)?\s*([\p{L}\d ]*)$/iu,
+    and: / y /iu,
+    categories: {
+      market: word('súper|super|supermercado|mercado|panadería|panaderia|carnicería|carniceria'),
+      home: word('alquiler|renta|luz|agua|internet|gas'),
+      transport: word('combustible|gasolina|uber|taxi|autobús|autobus|camión|metro|estacionamiento|peaje'),
+      eating: word('restaurante|almuerzo|comida|cena|pizza|café|cafe|bar'),
+      health: word('farmacia|medicina|remedio|médico|medico|dentista|examen'),
+    },
+  },
 }
 
 const CURRENCIES: [RegExp, string][] = [
@@ -159,7 +182,7 @@ export function splitMany(text: string, language: Language): string[] {
 
 /** "2 pacotes de café": how much, and of what. */
 export function quantityOf(text: string): { title: string; quantity?: string } {
-  const found = /^(\d+(?:[.,]\d+)?\s*(?:pacotes?|packs?|litros?|l|kg|g|un|unidades?|caixas?|boxes?|latas?|cans?|garrafas?|bottles?|dúzias?|dozen)?)\s+(?:de |of )?(.+)$/iu.exec(text)
+  const found = /^(\d+(?:[.,]\d+)?\s*(?:pacotes?|packs?|paquetes?|cajas?|botellas?|docenas?|litros?|l|kg|g|un|unidades?|caixas?|boxes?|latas?|cans?|garrafas?|bottles?|dúzias?|dozen)?)\s+(?:de |of )?(.+)$/iu.exec(text)
   return found ? { title: capitalized(found[2]!), quantity: found[1]!.trim() } : { title: capitalized(text) }
 }
 
@@ -176,7 +199,7 @@ export function understand(typed: string, language: Language, now: Date, lists: 
   const toList = rules.toList.exec(text)
   const bought = rules.buy.exec(text)
   if (toList || bought) {
-    const without = text.replace(rules.toList, '').replace(rules.buy, '').replace(/^(?:add|adicionar|põe|pôr|anotar) /iu, '')
+    const without = text.replace(rules.toList, '').replace(rules.buy, '').replace(/^(?:add|adicionar|põe|pôr|anotar|agrega|agregar|añade|añadir|anota) /iu, '')
     const titles = splitMany(without, language).map(capitalized)
     if (titles.length > 0) return { kind: 'entry', titles, list: toList ? listNamed(toList[1]!, lists) : undefined }
   }

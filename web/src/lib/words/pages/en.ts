@@ -2791,7 +2791,7 @@ const en: PageWords = {
     values: {
       on: 'on', off: 'off', removed: 'deleted', light: 'light', dark: 'dark', system: 'as the device', normal: 'normal', large: 'large',
       larger: 'larger', simple: 'simple', complete: 'complete', direct: 'direct', close: 'close', formal: 'formal', short: 'short', medium: 'medium',
-      pt: 'Portuguese', en: 'English', kept: 'kept', paused: 'paused', last: 'last', auto: 'automatic',
+      pt: 'Portuguese', en: 'English', es: 'Spanish', kept: 'kept', paused: 'paused', last: 'last', auto: 'automatic',
     } as Record<string, string>,
     /** What is done once, said under what it was done to. */
     done: { new_bot: 'Made', listed: 'On the list', ticked: 'Ticked', reminded: 'Reminder set', many: 'Done' } as Record<string, string>,

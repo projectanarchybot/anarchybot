@@ -2,6 +2,7 @@
  * What it takes to register a service of the store: the words of its steps, loaded only where they
  * are shown, and what each step has to be copied to the other side.
  */
+import { tongueOf } from '../lib/tongue'
 import table from '../../../crates/core/src/services.json' with { type: 'json' }
 import { t } from '../lib/texts'
 import type { Registrable } from '../lib/protocol'
@@ -82,7 +83,13 @@ export const stepsOf = (words: RegistrationWords, provider: Registrable): Step[]
 let loading: Promise<RegistrationWords> | undefined
 
 export function registrationWords(): Promise<RegistrationWords> {
-  return (loading ??= (t.language.startsWith('pt') ? import('../lib/words/pages/registrations-pt') : import('../lib/words/pages/registrations-en')).then((found) => found.default))
+  return (loading ??= {
+    pt: () => import('../lib/words/pages/registrations-pt'),
+    en: () => import('../lib/words/pages/registrations-en'),
+    es: () => import('../lib/words/pages/registrations-es'),
+  }
+    [tongueOf(t.language)]()
+    .then((found) => found.default))
 }
 
 /** The same scopes the server asks for, so that the app made by the manifest allows them. */

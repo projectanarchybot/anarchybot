@@ -3,7 +3,7 @@ import { mount } from 'svelte'
 import { speakPages } from '../lib/page-texts'
 import { speak } from '../lib/texts'
 
-const words = window.language === 'pt' ? import('../lib/words/pt') : import('../lib/words/en')
+const words = { pt: () => import('../lib/words/pt'), en: () => import('../lib/words/en'), es: () => import('../lib/words/es') }[window.language]()
 speak((await words).default)
 await speakPages()
 // After the words, which some modules read as they load.

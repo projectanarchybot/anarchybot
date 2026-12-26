@@ -69,7 +69,7 @@ const together: Plugin = {
       add(chunkOf('/src/start.ts'))
       const missing = (file: string) => !html.includes(`"/${file}"`)
       const link = (rel: string, file: string) => ({ tag: 'link', attrs: { rel, crossorigin: true, href: `/${file}` } })
-      const words = (['pt', 'en'] as const).map((name) => `data-${name}="/${chunkOf(`/src/lib/words/${name}.ts`).fileName}"`)
+      const words = (['pt', 'en', 'es'] as const).map((name) => `data-${name}="/${chunkOf(`/src/lib/words/${name}.ts`).fileName}"`)
       return {
         html: html.replace('src="/theme.js"', `$& ${words.join(' ')}`),
         tags: [

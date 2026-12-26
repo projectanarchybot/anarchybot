@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tongueOf } from '../lib/tongue'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
@@ -54,7 +55,7 @@
     if (await doing.run(work)) history = undefined
   }
 
-  const undo = () => change(() => app.ask({ type: 'undoCell', fileId: file.id, comma: t.language.startsWith('pt') }))
+  const undo = () => change(() => app.ask({ type: 'undoCell', fileId: file.id, comma: tongueOf(t.language) !== 'en' }))
   const restore = (seq: number) => change(() => app.ask({ type: 'restoreText', fileId: file.id, seq }))
 </script>
 

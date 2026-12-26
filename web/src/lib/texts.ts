@@ -17,7 +17,7 @@ export const installCommands: Record<CliEngine, string> = {
   codex: 'npm install -g @openai/codex',
 }
 /** Each written in itself. */
-export const languageNames = { pt: 'Português do Brasil', en: 'English' }
+export const languageNames = { pt: 'Português do Brasil', en: 'English', es: 'Español' }
 
 /** Every word the person reads, in their language: only that one is downloaded. */
 export let t: Words

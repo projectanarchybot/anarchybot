@@ -2806,7 +2806,7 @@ const pt = {
     values: {
       on: 'ligado', off: 'desligado', removed: 'apagado', light: 'claro', dark: 'escuro', system: 'do aparelho', normal: 'normais', large: 'grandes',
       larger: 'maiores', simple: 'simples', complete: 'completo', direct: 'direto', close: 'próximo', formal: 'formal', short: 'curtas', medium: 'médias',
-      pt: 'português', en: 'inglês', kept: 'guardado', paused: 'pausado', last: 'por último', auto: 'automático',
+      pt: 'português', en: 'inglês', es: 'espanhol', kept: 'guardado', paused: 'pausado', last: 'por último', auto: 'automático',
     } as Record<string, string>,
     /** What is done once, said under what it was done to. */
     done: { new_bot: 'Criado', listed: 'Na lista', ticked: 'Riscado', reminded: 'Lembrete marcado', many: 'Feito' } as Record<string, string>,

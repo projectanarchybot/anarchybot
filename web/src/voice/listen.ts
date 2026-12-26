@@ -1,3 +1,5 @@
+import type { Language } from '../lib/preferences'
+import { tongueOf } from '../lib/tongue'
 import type { App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
 import type { Voice } from '../lib/protocol'
@@ -5,7 +7,7 @@ import { player } from './player.svelte'
 import { SPOKEN_RATE } from './sound'
 
 /** The one of the two languages that are spoken which the page is in. */
-export const spokenLanguage = (): 'pt' | 'en' => (t.language.startsWith('pt') ? 'pt' : 'en')
+export const spokenLanguage = (): Language => tongueOf(t.language)
 
 /** Starts what a bot wrote sounding, or pauses it. With a `piece` of it selected, only that is read. */
 export function listenTo(app: App, messageId: string, piece?: string): void {

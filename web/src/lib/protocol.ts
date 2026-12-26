@@ -1123,7 +1123,7 @@ export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 export type Keep = { conversationId: string; messageId?: string }
 
 /** What is played: a message spoken, or a recording kept. */
-export type Sound = { messageId: string; language: 'pt' | 'en'; piece?: string } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
+export type Sound = { messageId: string; language: Language; piece?: string } | { voice: Voice; language: Language } | { attachmentId: string }
 
 export type Older = { messages: Message[]; hasOlder: boolean }
 
@@ -2929,21 +2929,21 @@ export type Question =
   | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
   /** `english`: the voice of English too. */
   | { type: 'voiceInstall'; english: boolean }
-  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callStart'; conversationId: string; language: Language; phone: boolean }
   /** Takes the call that rings. */
-  | { type: 'callAnswer'; ringId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callAnswer'; ringId: string; language: Language; phone: boolean }
   | { type: 'callDecline'; ringId: string }
   /** Takes to this tab the call the person has on another device. */
-  | { type: 'callTake'; callId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callTake'; callId: string; language: Language; phone: boolean }
   | { type: 'callBack' | 'callHangUp'; callId: string }
   /** The latest sentence that began to sound, and whether all the sound has played. */
   | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
   /** The card of a request is on the screen. */
   | { type: 'callCardShown'; callId: string; approvalId: string }
   /** A yes or a no said to a request, by the rule of the yes of a call. */
-  | { type: 'answerSaid'; approvalId: string; said: string; language: 'pt' | 'en' }
+  | { type: 'answerSaid'; approvalId: string; said: string; language: Language }
   /** What the bots made that may be heard. Each piece is spoken at `/listen/{id}`. */
-  | { type: 'listening'; language: 'pt' | 'en' }
+  | { type: 'listening'; language: Language }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }

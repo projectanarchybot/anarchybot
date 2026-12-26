@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tongueOf } from '../lib/tongue'
   import { useApp } from '../lib/app.svelte'
   import { plain } from '../lib/mention'
   import { t } from '../lib/page-texts'
@@ -20,7 +21,11 @@
 
   const app = useApp()
   const titleId = $props.id()
-  const load = t.language.startsWith('pt') ? () => import('../lib/words/pages/help-pt') : () => import('../lib/words/pages/help-en')
+  const load = {
+    pt: () => import('../lib/words/pages/help-pt'),
+    en: () => import('../lib/words/pages/help-en'),
+    es: () => import('../lib/words/pages/help-es'),
+  }[tongueOf(t.language)]
 
   let view = $state<'first' | 'answers' | 'tell'>('first')
   let asked = $state('')

@@ -16,11 +16,11 @@ const CATEGORY_LOOKS: Record<Category, { icon: IconSource; tone: Tone }> = {
 
 /** The names each one is written under, in the languages of the screen. */
 const NAMES: Record<Category, string[]> = {
-  market: ['mercado', 'groceries'],
-  home: ['casa', 'home'],
+  market: ['mercado', 'groceries', 'súper', 'super', 'supermercado'],
+  home: ['casa', 'home', 'hogar'],
   transport: ['transporte', 'transport'],
-  eating: ['comer fora', 'eating out'],
-  health: ['saúde', 'saude', 'health'],
+  eating: ['comer fora', 'eating out', 'comer fuera'],
+  health: ['saúde', 'saude', 'health', 'salud'],
 }
 
 export const categoryOf = (written: string): Category | undefined =>

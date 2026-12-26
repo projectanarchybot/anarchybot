@@ -1,3 +1,4 @@
+import { tongueOf } from '../lib/tongue'
 import { t } from '../lib/texts'
 import type services from '../lib/words/pages/services-pt'
 import type shop from '../lib/words/pages/shop-pt'
@@ -11,9 +12,11 @@ export let s: ShopWords
 export let said: Record<string, string[]>
 
 export async function speakShop(): Promise<void> {
-  const [words, of] = t.language.startsWith('pt')
-    ? await Promise.all([import('../lib/words/pages/shop-pt'), import('../lib/words/pages/services-pt')])
-    : await Promise.all([import('../lib/words/pages/shop-en'), import('../lib/words/pages/services-en')])
+  const [words, of] = await {
+    pt: () => Promise.all([import('../lib/words/pages/shop-pt'), import('../lib/words/pages/services-pt')]),
+    en: () => Promise.all([import('../lib/words/pages/shop-en'), import('../lib/words/pages/services-en')]),
+    es: () => Promise.all([import('../lib/words/pages/shop-es'), import('../lib/words/pages/services-es')]),
+  }[tongueOf(t.language)]()
   s = words.default
   said = of.default
 }

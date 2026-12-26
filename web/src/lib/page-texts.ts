@@ -1,3 +1,4 @@
+import { tongueOf } from './tongue'
 import { t as first } from './texts'
 import type { Words } from './words/pt'
 import type { PageWords } from './words/pages/pt'
@@ -16,6 +17,6 @@ export function speakPages(): Promise<void> {
 }
 
 async function load(): Promise<void> {
-  const later = first.language.startsWith('pt') ? await import('./words/pages/pt') : await import('./words/pages/en')
+  const later = await { pt: () => import('./words/pages/pt'), en: () => import('./words/pages/en'), es: () => import('./words/pages/es') }[tongueOf(first.language)]()
   t = { ...first, ...later.default }
 }
