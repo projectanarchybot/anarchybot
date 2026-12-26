@@ -47,11 +47,13 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: $(WHY_CAMERA)
         NSLocalNetworkUsageDescription: $(WHY_LOCAL_NETWORK)
+        NSMicrophoneUsageDescription: $(WHY_MICROPHONE)
         # Closed, except to what is at home.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         BGTaskSchedulerPermittedIdentifiers: [anarchy.look]
-        UIBackgroundModes: [fetch]
+        # A call goes on with the screen off.
+        UIBackgroundModes: [fetch, audio, voip]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: anarchy.app

@@ -48,7 +48,7 @@ jobs:
       - name: Unit tests, and the client against the real server
         if: ${{ !cancelled() }}
         run: |
-          code=$(android/ci/serve 4201)
+          code=$(android/ci/serve 4201 --voice "$PWD/target/debug/fake-voice")
           docker run --rm --network host -v "$PWD:$PWD" -w "$PWD/ios/Shared" \
             -e ANARCHY_ORIGIN=http://127.0.0.1:4201 -e ANARCHY_CODE="$code" "$SWIFT" bash -c \
             'apt-get update -qq && apt-get install -qq -y libsqlite3-dev > /dev/null && swift test -Xswiftc -warnings-as-errors'
@@ -115,13 +115,25 @@ jobs:
         run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
       - name: Start the servers of the tests
         run: |
-          echo "SHARED_CODE=$(android/ci/serve 4201)" >> "$GITHUB_ENV"
+          voice=$PWD/target/debug/fake-voice
+          echo "SHARED_CODE=$(android/ci/serve 4201 --voice "$voice")" >> "$GITHUB_ENV"
           # The walk makes the first bot, so it has a server of its own, which is also reached through the wall
           # of the tests, at a port it would not know.
           {
             echo "TEST_RUNNER_ANARCHY_PORT=4211"
-            echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211 --address http://127.0.0.1:4299)"
+            echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211 --address http://127.0.0.1:4299 --voice "$voice")"
+            # That address makes it one of the web, which fetches nothing of this machine. The walk links the
+            # calendar on a server with no address.
+            echo "TEST_RUNNER_ANARCHY_AGENDA_PORT=4231"
+            echo "TEST_RUNNER_ANARCHY_AGENDA_CODE=$(android/ci/serve 4231)"
           } >> "$GITHUB_ENV"
+          # The calendar the walk links, which says where it is once it listens.
+          nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            grep -q '^calendar ' "$RUNNER_TEMP/fakes" && break
+            sleep 0.2
+          done
+          echo "TEST_RUNNER_ANARCHY_CALENDAR=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
           # A certificate of the server's own, tried by this machine's address and by its address at home.
           nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &
           for _ in $(seq 50); do
@@ -152,26 +164,42 @@ jobs:
         timeout-minutes: 25
         # A keyboard never used shows a lesson over the screen.
         run: |
+          nohup ios/ci/busiest "$RUNNER_TEMP/standstill/busiest.txt" > /dev/null 2>&1 < /dev/null &
           xcrun simctl bootstatus "$DEVICE" -b
           for of in com.apple.keyboard.preferences com.apple.Preferences; do
             xcrun simctl spawn "$DEVICE" defaults write "$of" DidShowContinuousPathIntroduction -bool true
           done
+          # What has nothing to do with the app and took the processors of this machine, as busiest.txt showed:
+          # the log told to whoever listens, push, the analysis of pictures and what the system learns of its owner.
+          # What the log keeps, which `log show` reads, is written by another.
+          unrelated='diagnosticd|apsd|mediaanalysisd|intelligenceplatformd|amsengagementd'
+          for service in ${unrelated//|/ }; do
+            xcrun simctl spawn "$DEVICE" launchctl disable "system/com.apple.$service" || true
+            xcrun simctl spawn "$DEVICE" launchctl bootout "system/com.apple.$service" || true
+          done
+          sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist || true
+          echo "Of those, still there:"
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -E "$unrelated" || true
       # A simulator that says it has started goes on with work of its own for minutes, and the first start of an app
       # then takes longer than the runner of the tests waits. The app is opened once and taken away again, and the
-      # tests begin when the machine has a processor to spare.
+      # tests begin when a quarter of the processors stands idle for a while. The load of this machine, which
+      # counts what waits for the disk too, stays far above its processors and tells nothing of that.
       - name: Let the simulator settle
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 25
         run: |
           xcrun simctl install "$DEVICE" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Anarchy.app"
           xcrun simctl launch "$DEVICE" anarchy.app
-          cores=$(sysctl -n hw.ncpu)
-          for _ in $(seq 60); do
-            sleep 15
-            load=$(sysctl -n vm.loadavg | awk '{ print $2 }')
-            echo "$(date +%T) load $load of $cores"
-            [ "${load%%[.,]*}" -lt "$cores" ] && break
+          calm=0
+          deadline=$((SECONDS + 900))
+          while [ "$SECONDS" -lt "$deadline" ] && [ "$calm" -lt 3 ]; do
+            sleep 10
+            idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage:/ { idle = $(NF - 1) } END { print int(idle) }')
+            echo "$(date +%T) idle $idle% load $(sysctl -n vm.loadavg | awk '{ print $2 }')"
+            if [ "$idle" -ge 25 ]; then calm=$((calm + 1)); else calm=0; fi
           done
+          if [ "$calm" -lt 3 ]; then echo "::warning::The simulator did not settle in 15 minutes"; fi
+          tail -n 60 "$RUNNER_TEMP/standstill/busiest.txt"
           xcrun simctl uninstall "$DEVICE" anarchy.app
       # A test that hangs is ended by the runner of the tests and not by the limit of the step, which would take with
       # it the pictures and all that was seen. What each test does is said as it goes.
@@ -206,6 +234,15 @@ jobs:
           xcrun simctl launch "$DEVICE" anarchy.app
           sleep 10
           xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/pictures/system-dark.png"
+      # What ends a call or an app is often said only in the log of the simulator.
+      - name: What the simulator said
+        if: ${{ failure() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/standstill"
+          xcrun simctl spawn "$DEVICE" log show --last 15m --style compact \
+            --predicate 'process == "Anarchy" OR process == "callservicesd"' |
+            tail -n 20000 > "$RUNNER_TEMP/standstill/simulator.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

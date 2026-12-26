@@ -53,6 +53,13 @@ struct Chat: View {
                     let label = "\(words.conversationMenu_attachments), \(attachments.count)"
                     IconButton(art: Icons.paperclip, label: label) { listing.toggle() }
                 }
+                if team.workspace?.calls == true && !team.watches && agents.count == 1, let id, let only = agents.first
+                {
+                    IconButton(art: Icons.phone, label: words.call_phone) {
+                        Task { await graph.ring(id, only.id, from: .new) }
+                    }
+                    .accessibilityIdentifier("call")
+                }
                 if let working, let id {
                     PillButton(text: words.stopHere, height: 40) {
                         graph.tell { $0.stopAnswer(id, agentId: working.agentId) }
@@ -157,6 +164,9 @@ struct Chat: View {
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(team.sending.filter { $0.conversationId == id }, id: \.self) { file in
                 sending(file)
+            }
+            if let problem = graph.callProblem, problem.conversationId == id {
+                Failure(text: problem.text)
             }
             if let refused = id.flatMap({ team.refused[$0] }) {
                 Failure(text: words.unsent_said(words.refusal[refused.reason] ?? refused.reason))

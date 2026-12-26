@@ -16,8 +16,10 @@ extension Session {
 private let turn = 2.4
 
 /// The light that turns around who is working, of which only the rim shows (web/src/ui/Light.svelte).
-private struct Lit: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var still
+struct Lit: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) var still
+    /// Without one, the ends are round.
+    var radius: Double?
 
     func body(content: Content) -> some View {
         content
@@ -25,8 +27,8 @@ private struct Lit: ViewModifier {
             .background {
                 TimelineView(.animation(paused: still)) { time in
                     let part = (time.date.timeIntervalSinceReferenceDate / turn).truncatingRemainder(dividingBy: 1)
-                    Capsule().fill(
-                        AngularGradient(stops: turningStops, center: .center, angle: .degrees(part * 360)))
+                    (radius.map { AnyShape(RoundedRectangle(cornerRadius: $0)) } ?? AnyShape(Capsule()))
+                        .fill(AngularGradient(stops: turningStops, center: .center, angle: .degrees(part * 360)))
                 }
                 .shadow(color: turningStops[turningStops.count / 2].color.opacity(0.4), radius: 8)
                 .accessibilityHidden(true)
@@ -94,7 +96,7 @@ struct Pill: View {
     private var actions: some View {
         switch activity.state {
         case "working":
-            if let since = activity.since { Watch(since: since) }
+            if let since = activity.since { Watch(since: since).letters(Letters.s16).foregroundStyle(Tint.pillGreen) }
             stop
         case "queued": stop
         case "stopped": PillButton(text: words.pill_resume, fill: .strong, height: 40, action: act)
@@ -120,15 +122,12 @@ struct Pill: View {
 }
 
 /// Since when, counting.
-private struct Watch: View {
+struct Watch: View {
     let since: Int64
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let seconds = max(0, (now() - since) / 1000)
-            Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
-                .letters(Letters.s16)
-                .foregroundStyle(Tint.pillGreen)
+            Text(stopwatch(now() - since))
         }
     }
 }

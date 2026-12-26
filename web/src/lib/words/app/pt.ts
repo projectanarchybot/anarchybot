@@ -18,6 +18,7 @@ const pt = {
   notices: 'Avisos',
   noticesBy: (name: string) => `Chegam pelo ${name}`,
   whyCamera: 'Para ler o código de entrada e tirar fotos para uma conversa.',
+  whyMicrophone: 'Para a ligação com um bot.',
   whyLocalNetwork: 'Para falar com o anarchy que roda na sua casa.',
   noticesWhenAllowed: 'Chegam com o app aberto e quando o aparelho deixa.',
   noticesNone: 'Sem um entregador de avisos neste aparelho, só chegam com a conexão aberta.',

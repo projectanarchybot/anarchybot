@@ -8,6 +8,7 @@ import Foundation
 #endif
 
 private let conversationKey = "conversation:"
+private let pageKey = "page:"
 /// Tells SQLite to copy what it is given, as it does not outlive the call.
 private let copied = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -87,6 +88,14 @@ public final class SqliteStore: Store {
         write(conversationKey + conversation.id, conversation)
     }
 
+    public func keep(_ name: String, _ json: String) {
+        run("INSERT OR REPLACE INTO seen (name, json) VALUES (?, ?)", [pageKey + name, json])
+    }
+
+    public func kept(_ name: String) -> String? {
+        rows("SELECT json FROM seen WHERE name = ?", [pageKey + name]).first?.first
+    }
+
     public func keepOnly(_ conversationIds: Set<String>) {
         for row in rows("SELECT name FROM seen WHERE name LIKE ?", ["\(conversationKey)%"]) {
             if !conversationIds.contains(String(row[0].dropFirst(conversationKey.count))) {
@@ -96,22 +105,25 @@ public final class SqliteStore: Store {
     }
 
     public func waiting() -> [Command] {
-        rows("SELECT type, fields FROM outbox ORDER BY rowid").compactMap { row in
+        rows("SELECT type, fields, message FROM outbox ORDER BY rowid").compactMap { row in
             (try? JSONDecoder().decode([String: Value].self, from: Data(row[1].utf8))).map {
-                Command(type: row[0], fields: $0)
+                // The column named `message` holds the key: a message is told by its own id.
+                var command = Command(type: row[0], fields: $0)
+                if command.messageId == nil { command.written = row[2] }
+                return command
             }
         }
     }
 
     public func hold(_ command: Command) {
-        guard let message = command.messageId else { return }
+        guard let key = command.key else { return }
         run(
             "INSERT OR IGNORE INTO outbox (message, type, fields) VALUES (?, ?, ?)",
-            [message, command.type, json(command.fields)])
+            [key, command.type, json(command.fields)])
     }
 
     public func release(_ command: Command) {
-        run("DELETE FROM outbox WHERE message = ?", [command.messageId ?? ""])
+        run("DELETE FROM outbox WHERE message = ?", [command.key ?? ""])
     }
 
     public func erase() {

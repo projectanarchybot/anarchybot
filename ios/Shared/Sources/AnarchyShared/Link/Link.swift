@@ -33,13 +33,15 @@ public enum LinkState: Sendable, Equatable {
 protocol Listener: AnyObject {
     func linked(_ state: LinkState)
     func frame(_ frame: Frame)
-    /// A message of the person got there.
+    /// What the person wrote got there.
     func taken(_ command: Command)
     /// The server did not take it: the screen already showed it.
     func refused(_ command: Command, reason: String)
+    /// What the bot says in a call.
+    func sound(_ samples: Data)
 }
 
-/// Where messages wait that have not been taken by the server, to outlive the app.
+/// Where what the person wrote waits until the server takes it, to outlive the app.
 @TeamActor
 public protocol Outbox: AnyObject {
     func waiting() -> [Command]
@@ -115,8 +117,8 @@ final class Link {
         if command.type == "open", let conversationId, shown[conversationId] == nil {
             shown.updateValue(nil, forKey: conversationId)
         }
+        if command.key != nil { outbox.hold(command) }
         if command.isMessage {
-            outbox.hold(command)
             if command.type == "create", let conversationId { shown.updateValue(nil, forKey: conversationId) }
             if let conversationId, held[conversationId] != nil {
                 held[conversationId]?.commands.append(command)
@@ -141,6 +143,13 @@ final class Link {
             held[conversationId] = nil
             for command in commands { tell(command) }
         }
+    }
+
+    /// What the microphone takes in a call. It is of now: without a connection nothing keeps it.
+    func sound(_ samples: Data) {
+        var frame = Data([microphoneFrame])
+        frame.append(samples)
+        socket?.send(.data(frame)) { _ in }
     }
 
     func watching(_ conversationId: String?) {
@@ -204,8 +213,13 @@ final class Link {
         guard task === socket else { return }
         switch result {
         case .success(let message):
-            if case .string(let text) = message, let frame = decodeFrame(Data(text.utf8)) {
-                receive(frame)
+            switch message {
+            case .string(let text):
+                if let frame = decodeFrame(Data(text.utf8)) { receive(frame) }
+            case .data(let data):
+                if data.first == speechFrame { listener?.sound(Data(data.dropFirst())) }
+            @unknown default:
+                break
             }
             listen(task)
         case .failure:
@@ -254,7 +268,7 @@ final class Link {
             } else if let seq {
                 shown.updateValue(seq, forKey: conversationId)
             }
-        case .look:
+        case .look, .call, .phone:
             break
         }
         listener?.frame(frame)
@@ -262,7 +276,7 @@ final class Link {
 
     private func settle(_ reply: Reply) {
         guard let one = waiting.removeValue(forKey: reply.request) else { return }
-        if one.command.isMessage {
+        if one.command.key != nil {
             outbox.release(one.command)
             if reply.error == nil { listener?.taken(one.command) }
         }

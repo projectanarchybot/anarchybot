@@ -2,7 +2,9 @@
 import AnarchyShared
 import SwiftUI
 
-private let tabs: [(key: String, tab: Tab)] = [("inicio", .home), ("conversas", .chats), ("apps", .apps)]
+private let tabs: [(key: String, tab: Tab)] = [
+    ("inicio", .home), ("conversas", .chats), ("quadro", .board), ("apps", .apps),
+]
 
 struct Tabs: View {
     @Environment(\.words) var words
@@ -15,6 +17,8 @@ struct Tabs: View {
                 button(key, tab, count: tab == .home ? waiting : 0)
             }
         }
+        // Four side by side have no room for larger letters: as the bar of the system, a long press shows them.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(7)
         .boxed(radius: 100)
         .padding(.horizontal, 12)
@@ -46,6 +50,7 @@ struct Tabs: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer()
         // The number is said as the value, with what it counts.
         .accessibilityLabel(words.apps[key] ?? "")
         .accessibilityValue(count > 0 ? "\(count) \(words.waitingForYou)" : "")

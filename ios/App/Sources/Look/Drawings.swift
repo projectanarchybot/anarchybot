@@ -83,7 +83,7 @@ struct BotFace: View {
 
     var body: some View {
         ZStack {
-            Drawn(path: path(botBodies[shape] ?? botBodies["petals"] ?? "")).fill(tone)
+            BotBody(shape: shape, tone: tone, size: size)
             RoundedRectangle(cornerRadius: 7.2 * size / grid)
                 .fill(darkPiece)
                 .frame(width: 26.4 * size / grid, height: 14.4 * size / grid)
@@ -94,6 +94,20 @@ struct BotFace: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// The shape of a bot alone, without its face.
+struct BotBody: View {
+    let shape: String
+    let tone: Color
+    let size: Double
+
+    var body: some View {
+        Drawn(path: path(botBodies[shape] ?? botBodies["petals"] ?? ""))
+            .fill(tone)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
