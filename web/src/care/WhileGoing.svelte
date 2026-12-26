@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { t } from '../lib/i18n'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
 
   let {
