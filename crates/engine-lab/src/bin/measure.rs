@@ -74,7 +74,7 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_server::{
-    AnywhereSetting, Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, Figures, PING_EVERY, ReportsSetting, Server, Updates, UsageMapSetting,
 };
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
@@ -432,8 +432,14 @@ fn config(folder: &Path) -> Result<Config> {
     let fake = fake_cli()?;
     Ok(Config {
         port: 0,
-        anywhere: AnywhereSetting::default(),
+        // Never the real service: who tries the accounts imitates one.
+        anywhere: AnywhereSetting {
+            off: true,
+            ..AnywhereSetting::default()
+        },
         usage_map: UsageMapSetting::default(),
+        reports: ReportsSetting::default(),
+        maker: None,
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,
         preview_port: None,
@@ -472,7 +478,6 @@ fn config(folder: &Path) -> Result<Config> {
         voice: None,
         updates: Updates::default(),
         https: None,
-        tailscale: None,
         autostart: None,
         awake: None,
         internet: Vec::new(),

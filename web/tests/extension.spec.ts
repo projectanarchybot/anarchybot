@@ -13,16 +13,29 @@ test('the extension refuses the same addresses as the server', () => {
   expect(secretWords('', 'Opinião')).toBe(false)
 })
 
-test('links with a code, and asks again when it is refused', async ({ page }) => {
-  const server = await imitatedPanel(page, { linked: false })
-  await page.getByRole('textbox', { name: 'Endereço' }).fill(new URL(page.url()).host)
-  await page.getByRole('textbox', { name: 'Código' }).fill('111111')
-  await page.getByRole('button', { name: 'Ligar' }).click()
-  await expect(page.getByRole('alert')).toContainText('O código não vale mais')
-  await page.getByRole('textbox', { name: 'Código' }).fill('482913')
-  await page.getByRole('button', { name: 'Ligar' }).click()
+test('with a service of accounts, enters by the server in the tab, and nothing is typed', async ({ page }) => {
+  const server = await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', url: 'https://casa-marina.exemplo.com/', code: '482913' })
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
   await expect(page.getByRole('button', { name: 'Resumir esta página' })).toBeEnabled()
-  expect(server.said.map((one) => one.type)).toEqual(['link', 'link'])
+  expect(server.said).toMatchObject([{ type: 'link', code: '482913' }])
+})
+
+test('says so when the way in is refused', async ({ page }) => {
+  await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', url: 'https://casa-marina.exemplo.com/', code: '111111' })
+  await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Não deu para entrar. Tente de novo.')
+  await expect(page.getByRole('button', { name: 'Entrar com a minha conta' })).toBeEnabled()
+})
+
+test('on another site, the extension asks nothing of the page and opens the site of the account', async ({ page }) => {
+  await page.route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
+  // The tab is of a site that is not under the domain of the accounts.
+  const server = await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', url: 'https://cinema.exemplo.org/horarios', code: '482913' })
+  await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
+  await expect(page.getByText('Abra o seu servidor numa aba')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-opened', 'https://exemplo.com/')
+  expect(server.said).toEqual([])
 })
 
 test('gives the tab, shows the bot in it and takes it back', async ({ page }) => {

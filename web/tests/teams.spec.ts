@@ -95,6 +95,11 @@ test('someone from outside has the group they were invited to, and nothing aroun
   await page.keyboard.press('Enter')
   await expect(page.locator('article').filter({ hasText: 'Posso ajudar no tema?' })).toBeVisible()
   await clean(page)
+  // With no Configurações, their own account is erased from the group.
+  await page.getByRole('button', { name: 'Apagar a conta' }).click()
+  await expect(page.getByRole('dialog', { name: 'Apagar a sua conta?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(problems).toEqual([])
 })
 

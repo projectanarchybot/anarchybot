@@ -21,6 +21,7 @@ mod automations;
 mod away;
 mod backgrounds;
 mod backup;
+mod binned;
 mod board;
 mod bot_browser;
 mod bot_tables;
@@ -102,6 +103,7 @@ mod readers;
 mod recall;
 mod recipes;
 mod registrations;
+mod reports_out;
 mod resting;
 mod results;
 mod room;
@@ -119,6 +121,9 @@ mod service_offers;
 mod shares;
 mod sharing;
 mod shelf;
+mod shelf_common;
+mod shelf_links;
+mod shelf_sharing;
 mod sites;
 mod skill_examples;
 mod skill_files;
@@ -137,6 +142,7 @@ mod trust;
 mod turns;
 mod types;
 mod unkept;
+mod unread;
 mod uploads;
 mod usage;
 mod usage_map;
@@ -155,13 +161,13 @@ use std::{
 };
 
 use anarchy_platform::files::private_options;
-use rusqlite::{Connection, types::FromSql};
+use rusqlite::{Connection, Params, Row, types::FromSql};
 
 pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable, Under};
-pub use answer_reports::AnswerReport;
+pub use answer_reports::{AnswerReport, NewReport};
 pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
@@ -178,6 +184,7 @@ pub use automations::{
 };
 pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
 pub use backup::{Backup, back_up, backups, readable, remove_folder, restore};
+pub use binned::{BinEntry, BinMissing, BroughtBack, Filed};
 pub use board::Start;
 pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
@@ -205,7 +212,9 @@ pub use explaining::MOST_EXPLAINED;
 pub use faces::{Face, Me, PhotoChange};
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
-pub use files::{make_folder, open_to_agents};
+pub use files::{
+    BIN_FILES, entries as folder_entries, files_in as files_under, make_folder, open_to_agents,
+};
 pub use flows::{
     Batch, BatchItem, BatchNews, Deadline, Flow, FlowRun, FlowStep, FlowVersion, ItemToDo,
     MOST_AT_ONCE, MOST_ITEMS, Mend, NOT_SO, NewBatch, OnFail, Overdue, PathStep, Plan, Returned,
@@ -219,7 +228,7 @@ pub use forms::{
 };
 pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
-pub use going_back::{RestorePoint, earliest, go_back};
+pub use going_back::{RestorePoint, Since, earliest, go_back, go_back_damaged, go_back_to};
 pub use groups::Group;
 pub use hidden_words::{
     HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SHORTEST_HIDDEN, Stream as HiddenStream,
@@ -252,7 +261,7 @@ pub use meetings::{
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use mending::Mended;
 pub use model_changes::ModelChange;
-pub use moments::moments_folder;
+pub use moments::{filled, moments_folder};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
@@ -273,6 +282,7 @@ pub use queue::QueueChange;
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use registrations::{GoogleLogin, Registration};
+pub use reports_out::{Onward, OutgoingReport};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routine_agenda::{Planned, Ran};
@@ -289,9 +299,12 @@ pub use service_offers::{NewServiceOffer, Resumed, ServiceKept, ServiceLinked, S
 pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
 pub use shelf::{
-    ChangedBy, FileList, FilesAsked, Kept as KeptFile, NewChange, ShelfChange, ShelfFile,
+    ChangedBy, FileList, FilesAsked, Kept as KeptFile, Marks, NewChange, ShelfChange, ShelfFile,
     ShelfFolder,
 };
+pub use shelf_common::BotFiles;
+pub use shelf_links::{KeptLink, LinkOpened, LinkedFile, NewLink};
+pub use shelf_sharing::{FileSharing, HousePerson, Mark, Shared, Thing};
 pub use sites::{
     CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
 };
@@ -314,10 +327,10 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, AlarmAskId, Answer, AnswerLength, AnswerTimes, Answered,
     Approval, ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId,
     AttachmentKind, Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId,
-    BatchState, Before, BotTableId, BrowserId, CalendarId, CalendarKind, CallId, CallOutcome, Card,
-    Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
-    ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact,
-    ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
+    BatchState, Before, BinId, BinKind, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
+    CallOutcome, Card, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
+    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
+    Exact, ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
     FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId,
     InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing, LivePageId,
     MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState,
@@ -330,6 +343,7 @@ pub use types::{
     Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
     Versions, Voice, WaitId, Why,
 };
+pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use usage_map::{MapNote, choose_usage_map};
@@ -427,6 +441,19 @@ impl Store {
 
 /// A turn runs more statements than the sixteen a connection keeps unless told, and one that is
 /// dropped is read and planned again, its triggers with it.
+/// Every row of a query kept prepared, as `read` reads it.
+pub(crate) fn list<T>(
+    connection: &Connection,
+    sql: &str,
+    params: impl Params,
+    read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+) -> rusqlite::Result<Vec<T>> {
+    connection
+        .prepare_cached(sql)?
+        .query_map(params, read)?
+        .collect()
+}
+
 fn keep_prepared(connection: &Connection) {
     connection.set_prepared_statement_cache_capacity(128);
 }

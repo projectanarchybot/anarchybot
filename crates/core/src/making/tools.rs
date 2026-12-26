@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::{Format, Part, Written, blocks, file_name, written};
 use crate::{
-    CoreError, Inner,
+    CoreError, Event, Inner,
     reports::{Source, sites},
     toolbox::{asker_of, own_reply, own_use},
 };
@@ -107,7 +107,13 @@ impl Delivery {
         asker_of(&self.inner, self.turn, "nobody is known to have asked").await
     }
 
-    pub(crate) async fn keep(&self, by: PersonId, file: Delivered) -> Result<(), CoreError> {
+    /// Keeps a file under the answer, and with those like it in the folders of the person,
+    /// whose name is given.
+    pub(crate) async fn keep(
+        &self,
+        by: PersonId,
+        file: Delivered,
+    ) -> Result<Option<String>, CoreError> {
         let kind = match file.extension {
             "md" | "csv" | "txt" => AttachmentKind::Text,
             _ => AttachmentKind::Other,
@@ -131,9 +137,22 @@ impl Delivery {
         };
         let conversation = self.conversation_id.clone();
         let preview = file.written.preview;
+        let id = attachment
+            .id
+            .as_str()
+            .parse()
+            .map_err(|_| crate::shelf::unreadable())?;
+        let (name, extension) = (attachment.name.clone(), attachment.extension.clone());
+        let content = (content.as_slice(), preview.as_deref());
         self.inner
-            .keep_made(conversation, attachment, (&content, preview.as_deref()), by)
-            .await
+            .keep_made(conversation, attachment, content, by.clone())
+            .await?;
+        let store = &self.inner.store;
+        let folder = store.place_like(by, id, name, extension).await?;
+        if folder.is_some() {
+            self.inner.tell(Event::Files);
+        }
+        Ok(folder)
     }
 
     pub(crate) async fn run(&self, request: FileRequest) -> ToolReply {
@@ -161,8 +180,13 @@ impl Delivery {
             sources,
         };
         let person = self.person().await?;
-        self.keep(person, file).await?;
-        let mut said = format!("\"{name}\" is under your answer. Say in a line what it is.");
+        let mut said = match self.keep(person, file).await? {
+            Some(folder) => format!(
+                "\"{name}\" is under your answer, and kept in the folder \"{folder}\". Say in a \
+                 line what it is and where it is."
+            ),
+            None => format!("\"{name}\" is under your answer. Say in a line what it is."),
+        };
         if left_out > 0 {
             said.push_str(&format!(
                 " {left_out} characters that a PDF here cannot show (emoji, other alphabets) were \

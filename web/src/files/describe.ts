@@ -60,3 +60,7 @@ export function lineOf(app: App, workspace: Workspace, file: FileEntry, now: num
 /** Where its bytes are served. */
 export const addressOf = (file: Pick<FileEntry, 'id' | 'conversationId'>): string =>
   `${file.conversationId ? '/files' : '/documents'}/${encodeURIComponent(file.id)}`
+
+/** A picture at the size of this screen, which the server makes: the whole one is only for looking near. */
+export const screenAddressOf = (file: Pick<FileEntry, 'id' | 'conversationId'>): string =>
+  `${addressOf(file)}?side=${Math.ceil(Math.max(innerWidth, innerHeight) * devicePixelRatio)}`

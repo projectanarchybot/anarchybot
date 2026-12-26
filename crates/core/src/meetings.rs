@@ -151,7 +151,9 @@ impl Core {
     ) -> Result<(), CoreError> {
         if let Some(routine) = routine {
             self.inner.store.bind_meeting(id.clone(), None).await?;
-            self.remove_routine(routine).await?;
+            // The routine of a meeting is its clock, not a thing of its own.
+            self.inner.store.remove_routine(routine, None).await?;
+            self.inner.tell(Event::Routines);
         }
         Ok(())
     }
@@ -371,7 +373,7 @@ impl Inner {
             && let Some(routine) = self.store.routine_of_meeting(meeting.id.clone()).await?
         {
             self.store.bind_meeting(meeting.id.clone(), None).await?;
-            self.store.remove_routine(routine).await?;
+            self.store.remove_routine(routine, None).await?;
             self.tell(Event::Routines);
         }
         self.moved(&meeting.conversation_id, stopped).await;

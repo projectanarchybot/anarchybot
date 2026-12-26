@@ -23,6 +23,8 @@
   // Only in a group, which is where meetings are held.
   const meetingButton = lazy(() => import('../meetings/MeetingButton.svelte'))
   const moreMenu = lazy(() => import('./MoreMenu.svelte'))
+  // Who is of one group has no Configurações, and erases their account from here.
+  const eraseAccount = lazy(() => import('../settings/EraseAccount.svelte'))
   // Only once what was said is scrolled away from.
   const toEnd = later(() => import('./ToEnd.svelte'))
   // Only while a bot answers and something is being written.
@@ -293,6 +295,8 @@
       {/if}
       {#if !app.guest}
         {#await moreMenu() then { default: MoreMenu }}<MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />{/await}
+      {:else}
+        {#await eraseAccount() then { default: EraseAccount }}<EraseAccount look="quiet" class="h-11 flex-none px-3" />{/await}
       {/if}
       </div>
       {#if team && narrow.current}<div class="flex justify-center pb-2">{@render tabs()}</div>{/if}

@@ -14,9 +14,9 @@ const workspace: Workspace = {
 }
 
 /** A program that lets no one in until its code is typed. `tries` answers each attempt in turn. */
-export async function signedOut(page: Page, tries: { status: number; headers?: Record<string, string> }[] = [], arrival?: Door['arrival']) {
+export async function signedOut(page: Page, tries: { status: number; headers?: Record<string, string> }[] = [], arrival?: Door['arrival'], sure?: string) {
   /** How the door of the account answers, when the program is reached through one. */
-  let door: Door | undefined = arrival && { door: 'account', arrival, computer: 'Casa', site: 'https://exemplo.com/' }
+  let door: Door | undefined = arrival && { door: 'account', arrival, computer: 'Casa', site: 'https://exemplo.com/', sure }
   const seen: string[] = []
   let inside = false
   let open: WebSocketRoute | undefined

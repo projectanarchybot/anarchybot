@@ -51,7 +51,7 @@ use crate::{
     recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
     service_offers::{OFFER_SERVICE, ServiceOfferer, ServiceWanted, offer_service_tool},
-    shelf::tools::{Bench, ShelfRequest, shelf_tools},
+    shelf::tools::{Bench, ShelfRequest, folder_tool, reach_of, shelf_tools},
     sites::{
         entering::PersonCall,
         tools::{self as site_tools, SiteDesk, SiteRequest},
@@ -1620,10 +1620,15 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             answer: answer.clone(),
         };
-        // A conversation without files pays nothing for the tools that open them.
+        // A conversation that reaches no files pays nothing for the tools that open them.
         let files = self.store.attachments(conversation_id.clone()).await;
-        if files.is_ok_and(|files| !files.is_empty()) {
+        let sight = whose_bots.clone();
+        let shared = reach_of(self, sight, agent.id.clone(), conversation_id.clone()).await;
+        if files.is_ok_and(|files| !files.is_empty()) || !shared.files.is_empty() {
             offered.extend(shelf_tools().into_iter().map(OfferedTool::rare));
+        }
+        if shared.common.is_some() || !shared.files.is_empty() {
+            offered.push(folder_tool().rare());
         }
         let bench = Bench {
             inner: Arc::clone(self),

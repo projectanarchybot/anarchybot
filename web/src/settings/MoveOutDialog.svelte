@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { Proof } from '../anywhere/proof.svelte'
+  import ProofNote from '../anywhere/ProofNote.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { list, plain } from '../lib/format'
@@ -19,6 +21,9 @@
 
   let plan = $state.raw<MovePlan>()
   let code = $state('')
+  const proof = new Proof(app)
+  /** Away from the computer, the file takes a yes before it comes: by the account, or by the code. */
+  const byAccount = $derived(plan?.needsCode === true && proof.byAccount)
 
   onMount(() => void asking.run(async () => (plan = await app.ask({ type: 'exportPlan' }))))
 
@@ -45,15 +50,16 @@
   const typedAgain = $derived(plan === undefined ? [] : groups(plan.typedAgain).filter(([, names]) => names.length > 0))
 
   async function download() {
+    if (byAccount) return void asking.run(() => proof.go({ type: 'export' }))
     if (plan === undefined || (plan.needsCode && code.length !== CODE_DIGITS)) return
-    const proof = plan.needsCode ? { code } : {}
+    const typed = plan.needsCode ? { code } : {}
     // The browser takes it from there: the answer is a file, and the page stays.
-    const done = await asking.run(async () => location.assign(await app.ask({ type: 'export', ...proof })))
+    const done = await asking.run(async () => location.assign(await app.ask({ type: 'export', ...typed })))
     if (done) onclose()
   }
 </script>
 
-<Dialog title={t.move.title} submitLabel={t.move.download} busy={asking.busy} {onclose} onsubmit={() => void download()}>
+<Dialog title={t.move.title} submitLabel={byAccount ? t.places.prove : t.move.download} busy={asking.busy || proof.offline} {onclose} onsubmit={() => void download()}>
   <div class="flex flex-col gap-4 text-13">
     {#if plan}
       <p class="text-16 font-semibold">{t.move.size(plain(plan.files), fileSize(plan.bytes))}</p>
@@ -77,7 +83,9 @@
         </div>
       {/if}
       <p>{t.move.careful}</p>
-      {#if plan.needsCode}
+      {#if byAccount}
+        <ProofNote {proof} />
+      {:else if plan.needsCode}
         <p class="text-muted">{t.move.askCode}</p>
         <CodeField bind:code />
       {/if}

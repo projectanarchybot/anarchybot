@@ -91,7 +91,9 @@ async fn a_deleted_conversation_gives_way_to_another() -> Result<()> {
     let (team, _, plan) = with_routine("echo Nada de novo.", When::Call).await?;
     let first = run_and_wait(&team, &plan).await?;
 
-    team.core.remove_conversation(first.clone()).await?;
+    team.core
+        .remove_conversation(first.clone(), PersonId::owner())
+        .await?;
 
     let routine = kept(&team).await?;
     assert_eq!((routine.conversation_id, routine.runs.len()), (None, 0));
@@ -199,7 +201,7 @@ async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()
 
     save(&team, &plan).await?;
     assert_eq!(kept(&team).await?.off, None);
-    team.core.remove_agent(nina).await?;
+    team.core.remove_agent(nina, PersonId::owner()).await?;
     let routine = kept(&team).await?;
     assert_eq!(routine.off, Some(OffReason::Agent));
     assert!(!routine.plan.on);
@@ -284,7 +286,9 @@ async fn a_routine_with_a_model_of_its_own_runs_on_it_while_it_exists() -> Resul
     assert_eq!(kept(&team).await?.plan.rules.model, plan.rules.model);
 
     // One of a service that is no more, in a routine with a conversation of its own.
-    team.core.remove_routine(plan.id.clone()).await?;
+    team.core
+        .remove_routine(plan.id.clone(), PersonId::owner())
+        .await?;
     plan.id = RoutineId::random();
     plan.rules.model = Some(RoutineModel {
         engine: Engine::Codex,

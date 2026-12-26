@@ -365,7 +365,7 @@ async fn changes_reach_the_screen_and_open_whole() -> Result<()> {
 const PIECES: usize = 8 * 1024 * 1024;
 
 impl Running {
-    async fn changing(&self, method: &str, path: &str, bytes: &[u8]) -> Result<Answer> {
+    pub(super) async fn changing(&self, method: &str, path: &str, bytes: &[u8]) -> Result<Answer> {
         let origin = self.origin();
         let headers = [
             ("Origin", origin.as_str()),

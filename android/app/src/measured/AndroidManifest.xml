@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Started by the shell that measures. -->
+        <activity android:name="anarchy.app.ComeByCode" android:exported="true" />
+    </application>
+</manifest>

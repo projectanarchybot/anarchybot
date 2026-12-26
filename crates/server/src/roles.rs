@@ -1,7 +1,7 @@
 //! What each role may ask. The screen hides what it cannot do; this is what refuses.
 
 use anarchy_core::Setting;
-use anarchy_store::Role;
+use anarchy_store::{BinKind, Role};
 
 use crate::{
     inside::InsideCommand,
@@ -21,6 +21,7 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 | Command::Typing { .. }
                 | Command::Watching { .. }
                 | Command::ReportAnswer { .. }
+                | Command::ReportsOnward
                 | Command::EraseAccount
         ),
         // Looks after how the server works and reads nothing of anyone. What is not listed here
@@ -53,7 +54,9 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::SetMode { .. } => Setting::Mode.role(),
         Command::Quiet { .. } => Setting::Quiet.role(),
         Command::SetNotices { .. } => Setting::Notices.role(),
-        Command::SetNoticeText { .. } => Setting::NoticeText.role(),
+        Command::SetNoticeText { .. } | Command::SetRemindUnread { .. } => {
+            Setting::NoticeText.role()
+        }
         Command::SetPersona { .. } => Setting::Manner.role(),
         Command::PutRoutine { .. } | Command::RemoveRoutine { .. } => Setting::Routine.role(),
         Command::PutAutomation { .. }
@@ -129,6 +132,10 @@ pub(crate) fn least(command: &Command) -> Role {
         // arranges theirs too.
         | Command::Arrange { .. }
         | Command::Mute { .. }
+        // Each person's own places and their own silence.
+        | Command::TestNotices { .. }
+        | Command::WhyNotice { .. }
+        | Command::QuietNotice { .. }
         | Command::Shelve { .. }
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
@@ -155,7 +162,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ForgetServer { .. }
         // Whoever reads an answer may say something is wrong with it, and anybody may leave.
         | Command::ReportAnswer { .. }
-        | Command::EraseAccount => Role::Viewer,
+        | Command::ReportsOnward
+        | Command::EraseAccount
+        // Of each person's own: what comes back is checked by what it is.
+        | Command::Bin
+        | Command::BinBack { .. }
+        | Command::BinErase { .. }
+        | Command::BinEmpty => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -434,8 +447,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
         | Command::Places
-        | Command::SetPrivate { .. }
-        | Command::SetNetwork { .. }
         | Command::Pair
         | Command::SignIn { .. }
         | Command::SignOut { .. }
@@ -457,6 +468,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
         Command::Files(command) => command.role(),
+    }
+}
+
+/// Whether a role may have this back from its bin: what it may not make, it does not get to
+/// run again.
+pub(crate) fn may_bring_back(role: Role, kind: BinKind) -> bool {
+    role >= match kind {
+        BinKind::Routine => Setting::Routine.role(),
+        BinKind::Automation => Setting::Automation.role(),
+        BinKind::Flow => Setting::Flow.role(),
+        _ => Role::Viewer,
     }
 }
 
@@ -526,7 +548,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 466);
+        assert_eq!(kinds.len(), 486);
         Ok(())
     }
 

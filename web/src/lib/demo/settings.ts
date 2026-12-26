@@ -35,6 +35,7 @@ const demoNotices: Notices = {
   slack: every,
   discord: every,
   withText: false,
+  remindUnread: false,
   pushKey: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
   subscribed: true,
   bot: { name: 'seu_time_bot', tied: true },
@@ -451,6 +452,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       return withNotices(settings, { subscribed: question.type === 'subscribe' })
     case 'setNotices':
       return withNotices(settings, { [question.way]: question.kinds })
+    case 'setRemindUnread':
+      return withNotices(settings, { remindUnread: question.on })
     case 'setNoticeText':
       return withNotices(settings, { withText: question.on })
     case 'connectTelegram':

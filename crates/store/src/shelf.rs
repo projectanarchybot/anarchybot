@@ -10,8 +10,11 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, AttachmentKind, ConversationId, FileId, FolderId, PersonId, Sight, Store, StoreError,
-    access::{SEEN, seen},
+    AgentId, AttachmentKind, ConversationId, FileId, FolderId, May, PersonId, ProjectId, Sight,
+    Store, StoreError,
+    access::{self, SEEN, seen},
+    binned::{self, Gone},
+    people::guest_of,
     search,
 };
 
@@ -52,6 +55,22 @@ pub struct ShelfFile {
     /// The folder the person put it in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<FolderId>,
+    /// The shared and common folders it is in, as others keep it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<FolderId>,
+    #[serde(flatten)]
+    pub marks: Marks,
+}
+
+/// What a person keeps of a file or of a folder for themself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Marks {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub favourite: bool,
+    /// When they last opened it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opened_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -72,6 +91,14 @@ pub struct ShelfFolder {
     pub parent: Option<FolderId>,
     /// The files directly in it.
     pub count: u32,
+    /// Whose it is, when another shares it with the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub of: Option<PersonId>,
+    /// The project whose bots all put and take in it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub common: Option<ProjectId>,
+    #[serde(flatten)]
+    pub marks: Marks,
 }
 
 /// The folders of a person and the files they asked for.
@@ -135,7 +162,8 @@ pub struct Kept {
     pub made: bool,
 }
 
-/// The files of the conversations `?1` reaches that are kept, and of none that keeps nothing.
+/// The files of the conversations `?1` reaches, or lent to them (`?2`, a list of ids), that are
+/// kept, and of none that keeps nothing.
 fn of_conversations() -> String {
     format!(
         "SELECT a.id, a.name, a.extension, a.kind, a.bytes, a.at, a.pages,
@@ -145,16 +173,19 @@ fn of_conversations() -> String {
             (SELECT m.agent_id FROM messages m WHERE m.conversation_id = a.conversation_id
                 AND m.agent_id IS NOT NULL ORDER BY m.seq DESC LIMIT 1))
     FROM attachments a JOIN conversations c ON c.id = a.conversation_id
-    WHERE c.removed_at IS NULL AND c.unkept_of IS NULL AND a.said_in IS NULL AND {}",
+    WHERE c.removed_at IS NULL AND c.unkept_of IS NULL AND a.said_in IS NULL
+        AND ({} OR a.id IN (SELECT value FROM json_each(?2)))",
         seen("c", 1)
     )
 }
 
-/// The documents of the things `?1` sees that are not copies of a file still listed.
+/// The documents of the things `?1` sees, or lent to the person (`?3`), that are not copies of a
+/// file still listed to `?2`.
 fn of_documents() -> String {
     format!(
         "SELECT d.item_id, d.name, d.extension, d.kind, d.bytes, d.at, NULL, NULL, 0, NULL
-        FROM documents d JOIN items i ON i.id = d.item_id WHERE {SEEN}
+        FROM documents d JOIN items i ON i.id = d.item_id
+        WHERE ({SEEN} OR d.item_id IN (SELECT value FROM json_each(?3)))
         AND NOT EXISTS (SELECT 1 FROM shelf_copies s JOIN attachments a ON a.id = s.file_id
             JOIN conversations c ON c.id = a.conversation_id
             WHERE s.item_id = d.item_id AND c.removed_at IS NULL AND c.unkept_of IS NULL
@@ -177,22 +208,68 @@ fn read_file(row: &Row<'_>) -> rusqlite::Result<ShelfFile> {
         agent_id: row.get(9)?,
         changed_by: None,
         folder: None,
+        shared: Vec::new(),
+        marks: Marks::default(),
     })
 }
 
-/// Every file `sight` reaches, newest first, with the folder `person` put it in.
+/// The shared and common folders each file is in, for a person they are not of.
+fn shared_in(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<HashMap<FileId, Vec<FolderId>>> {
+    let mut shared: HashMap<FileId, Vec<FolderId>> = HashMap::new();
+    if guest_of(connection, person)?.is_some() {
+        return Ok(shared);
+    }
+    let sql = format!(
+        "{} SELECT p.file_id, g.folder_id FROM given g JOIN shelf_places p
+            ON p.folder_id = g.folder_id AND p.person_id = g.giver WHERE {}
+        UNION SELECT c.file_id, c.folder_id FROM common_files c
+            JOIN shelf_folders f ON f.id = c.folder_id WHERE f.owner IS NULL OR f.owner = ?1",
+        access::given_folders("person_id"),
+        access::holds("p.file_id", "g.giver")
+    );
+    let mut query = connection.prepare_cached(&sql)?;
+    let mut rows = query.query([person])?;
+    while let Some(row) = rows.next()? {
+        shared.entry(row.get(0)?).or_default().push(row.get(1)?);
+    }
+    Ok(shared)
+}
+
+/// What a person marked, by the file or the folder.
+fn marks(connection: &Connection, person: &PersonId) -> rusqlite::Result<HashMap<String, Marks>> {
+    connection
+        .prepare_cached(
+            "SELECT thing_id, favourite_at IS NOT NULL, opened_at FROM shelf_marks
+                WHERE person_id = ?1",
+        )?
+        .query_map([person], |row| {
+            let marks = Marks {
+                favourite: row.get(1)?,
+                opened_at: row.get(2)?,
+            };
+            Ok((row.get(0)?, marks))
+        })?
+        .collect()
+}
+
+/// Every file `person` reaches, newest first, with the folder they put it in.
 fn listed(
     connection: &Connection,
     person: &PersonId,
     sight: &Sight,
 ) -> Result<Vec<ShelfFile>, StoreError> {
+    let lent: Vec<FileId> = access::lent(connection, person)?.into_keys().collect();
+    let lent = serde_json::to_string(&lent).map_err(|_| StoreError::Stopped)?;
     let mut files: Vec<ShelfFile> = connection
         .prepare_cached(&of_conversations())?
-        .query_map([person], read_file)?
+        .query_map(params![person, lent], read_file)?
         .collect::<rusqlite::Result<_>>()?;
     let documents = connection
         .prepare_cached(&of_documents())?
-        .query_map(params![sight, person], read_file)?
+        .query_map(params![sight, person, lent], read_file)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     files.extend(documents);
 
@@ -216,8 +293,12 @@ fn listed(
             Ok((row.get(0)?, (row.get(1)?, by)))
         })?
         .collect::<rusqlite::Result<_>>()?;
+    let mut shared = shared_in(connection, person)?;
+    let mut marked = marks(connection, person)?;
     for file in &mut files {
         file.folder = places.remove(&file.id);
+        file.shared = shared.remove(&file.id).unwrap_or_default();
+        file.marks = marked.remove(file.id.as_str()).unwrap_or_default();
         if let Some((at, by)) = changes.remove(&file.id) {
             file.at = at;
             file.agent_id = by.agent.clone().or_else(|| file.agent_id.take());
@@ -243,20 +324,71 @@ fn found(connection: &Connection, text: &str) -> Result<HashSet<FileId>, StoreEr
     Ok(found)
 }
 
-fn folders(connection: &Connection, person: &PersonId) -> rusqlite::Result<Vec<ShelfFolder>> {
+/// Folders read from a query of `id, name, parent, of, common`.
+fn read_folders(
+    connection: &Connection,
+    sql: &str,
+    person: &PersonId,
+) -> rusqlite::Result<Vec<ShelfFolder>> {
     connection
-        .prepare_cached(
-            "SELECT id, name, parent FROM shelf_folders WHERE person_id = ?1 ORDER BY at, rowid",
-        )?
+        .prepare_cached(sql)?
         .query_map([person], |row| {
             Ok(ShelfFolder {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 parent: row.get(2)?,
                 count: 0,
+                of: row.get(3)?,
+                common: row.get(4)?,
+                marks: Marks::default(),
             })
         })?
         .collect()
+}
+
+/// The folders a person made, which only they arrange.
+fn own_folders(connection: &Connection, person: &PersonId) -> rusqlite::Result<Vec<ShelfFolder>> {
+    let sql = "SELECT id, name, parent, NULL, NULL FROM shelf_folders
+        WHERE person_id = ?1 AND project_id IS NULL ORDER BY at, rowid";
+    read_folders(connection, sql, person)
+}
+
+/// The common folders of the projects a person sees.
+fn common_folders(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<Vec<ShelfFolder>> {
+    let sql = "SELECT id, name, NULL, NULL, project_id FROM shelf_folders
+        WHERE project_id IS NOT NULL AND (owner IS NULL OR owner = ?1) ORDER BY at, rowid";
+    read_folders(connection, sql, person)
+}
+
+/// The folders others share with a person, each inside the other as long as both are shared.
+fn shared_folders(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<Vec<ShelfFolder>> {
+    let sql = format!(
+        "{} SELECT DISTINCT f.id, f.name,
+            iif(f.parent IN (SELECT folder_id FROM given), f.parent, NULL), f.person_id, NULL
+            FROM given g JOIN shelf_folders f ON f.id = g.folder_id ORDER BY f.at, f.id",
+        access::given_folders("person_id")
+    );
+    read_folders(connection, &sql, person)
+}
+
+/// Every folder a person sees: theirs, those shared with them and the common ones.
+pub(crate) fn folders(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<Vec<ShelfFolder>> {
+    let mut folders = own_folders(connection, person)?;
+    // A guest has no folder of the others.
+    if guest_of(connection, person)?.is_none() {
+        folders.extend(shared_folders(connection, person)?);
+        folders.extend(common_folders(connection, person)?);
+    }
+    Ok(folders)
 }
 
 /// The folder and the ones above it, up to the top. A folder of another person is none.
@@ -330,19 +462,24 @@ impl Store {
             let mut files = listed(connection, &person, &sight)?;
             let total = u32::try_from(files.len()).unwrap_or(u32::MAX);
             let mut folders = folders(connection, &person)?;
+            let marked = marks(connection, &person)?;
             for folder in &mut folders {
-                let inside = files
-                    .iter()
-                    .filter(|file| file.folder.as_ref() == Some(&folder.id));
+                let inside = files.iter().filter(|file| is_in(file, &folder.id));
                 folder.count = u32::try_from(inside.count()).unwrap_or(u32::MAX);
+                folder.marks = marked.get(folder.id.as_str()).copied().unwrap_or_default();
             }
             if let Some(text) = asked.search.as_deref() {
                 let found = found(connection, text)?;
                 files.retain(|file| found.contains(&file.id));
             } else if let Some(folder) = &asked.folder {
-                files.retain(|file| file.folder.as_ref() == Some(folder));
+                files.retain(|file| is_in(file, folder));
             }
-            files.truncate(MOST_LISTED);
+            // Past the most shown, what was marked stays: it is listed at the top.
+            let mut shown = 0;
+            files.retain(|file| {
+                shown += 1;
+                shown <= MOST_LISTED || file.marks != Marks::default()
+            });
             Ok(FileList {
                 folders,
                 total,
@@ -352,41 +489,42 @@ impl Store {
         .await
     }
 
-    /// Where a file the person sees is.
+    /// Where a file the person sees is, and what they, or a bot acting for them, may do with it.
     ///
     /// # Errors
     ///
     /// Fails when the person sees no such file.
-    pub async fn shelf_file(&self, sight: Sight, id: FileId) -> Result<Kept, StoreError> {
+    pub async fn shelf_file(
+        &self,
+        person: PersonId,
+        sight: Sight,
+        id: FileId,
+        agent: Option<AgentId>,
+    ) -> Result<(Kept, May), StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT a.name, a.extension, a.kind, a.conversation_id, a.made IS NOT NULL
-                FROM attachments a WHERE a.id = ?1";
-            let read = |row: &Row<'_>| {
-                Ok(Kept {
-                    id: id.clone(),
-                    name: row.get(0)?,
-                    extension: row.get(1)?,
-                    kind: row.get(2)?,
-                    conversation_id: row.get(3)?,
-                    made: row.get(4)?,
-                })
-            };
-            if let Some(kept) = connection
-                .prepare_cached(sql)?
-                .query_row([&id], read)
-                .optional()?
-            {
-                return Ok(kept);
+            let may = access::may_file(connection, &person, &sight, &id, agent.as_ref())?;
+            if may == May::Nothing {
+                return Err(StoreError::NotFound("file"));
             }
-            let sql = format!(
-                "SELECT d.name, d.extension, d.kind, NULL, 0 FROM documents d
-                JOIN items i ON i.id = d.item_id WHERE {SEEN} AND d.item_id = ?2"
-            );
-            connection
-                .prepare_cached(&sql)?
-                .query_row(params![sight, id], read)
+            let sql = "SELECT name, extension, kind, conversation_id, made IS NOT NULL
+                    FROM attachments WHERE id = ?1
+                UNION ALL
+                SELECT name, extension, kind, NULL, 0 FROM documents WHERE item_id = ?1";
+            let kept = connection
+                .prepare_cached(sql)?
+                .query_row([&id], |row| {
+                    Ok(Kept {
+                        id: id.clone(),
+                        name: row.get(0)?,
+                        extension: row.get(1)?,
+                        kind: row.get(2)?,
+                        conversation_id: row.get(3)?,
+                        made: row.get(4)?,
+                    })
+                })
                 .optional()?
-                .ok_or(StoreError::NotFound("file"))
+                .ok_or(StoreError::NotFound("file"))?;
+            Ok((kept, may))
         })
         .await
     }
@@ -405,7 +543,7 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let all = folders(connection, &person)?;
+            let all = own_folders(connection, &person)?;
             if let Some(parent) = &parent {
                 allowed_parent(&all, &id, parent)?;
             }
@@ -428,7 +566,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Removes a folder of a person with the ones inside it. The files stay.
+    /// Removes a folder of a person with the ones inside it, or the common folder everybody has.
+    /// The files stay.
     ///
     /// # Errors
     ///
@@ -439,23 +578,29 @@ impl Store {
         id: FolderId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "DELETE FROM shelf_folders WHERE id = ?1 AND person_id = ?2";
-            connection.execute(sql, params![id, person])?;
-            Ok(())
+            binned::keeping(connection, Gone::Folder(&id), &person, |connection| {
+                let sql = "DELETE FROM shelf_folders WHERE id = ?1 AND (person_id = ?2
+                    OR (project_id IS NOT NULL AND owner IS NULL AND EXISTS (SELECT 1 FROM people
+                        WHERE id = ?2 AND role <> 'viewer' AND guest_of IS NULL)))";
+                connection.execute(sql, params![id, person])?;
+                Ok(())
+            })
         };
         self.writer.write(change).await
     }
 
-    /// Puts a file in a folder of a person, or in none. The file itself does not move.
+    /// Puts a file in a folder of a person, or in none; or into a common folder, which gives it
+    /// to everyone who sees that one. The file itself does not move.
     ///
     /// # Errors
     ///
-    /// Fails when the folder is not the person's.
+    /// Fails when the folder is neither, or the file is not the person's to give.
     pub async fn place_file(
         &self,
         person: PersonId,
         file_id: FileId,
         folder: Option<FolderId>,
+        at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let Some(folder) = folder else {
@@ -463,11 +608,11 @@ impl Store {
                 connection.execute(sql, params![person, file_id])?;
                 return Ok(());
             };
-            if !folders(connection, &person)?
+            if !own_folders(connection, &person)?
                 .iter()
                 .any(|one| one.id == folder)
             {
-                return Err(missing());
+                return put_common(connection, &person, &file_id, &folder, at);
             }
             let sql = "INSERT OR REPLACE INTO shelf_places (person_id, file_id, folder_id)
                 VALUES (?1, ?2, ?3)";
@@ -576,6 +721,38 @@ impl Store {
     }
 }
 
+fn is_in(file: &ShelfFile, folder: &FolderId) -> bool {
+    file.folder.as_ref() == Some(folder) || file.shared.contains(folder)
+}
+
+/// Puts a file into a common folder the person sees, which only takes what is theirs to give.
+pub(crate) fn put_common(
+    connection: &Connection,
+    person: &PersonId,
+    file_id: &FileId,
+    folder: &FolderId,
+    at: i64,
+) -> Result<(), StoreError> {
+    if !folders(connection, person)?
+        .iter()
+        .any(|one| &one.id == folder && one.common.is_some())
+    {
+        return Err(missing());
+    }
+    let sql = format!("SELECT {}", access::holds("?1", "?2"));
+    let holds: bool = connection
+        .prepare_cached(&sql)?
+        .query_row(params![file_id, person], |row| row.get(0))?;
+    if !holds {
+        return Err(StoreError::Refused(
+            "only what is yours goes into the common folder".to_owned(),
+        ));
+    }
+    let sql = "INSERT OR IGNORE INTO common_files (folder_id, file_id, at) VALUES (?1, ?2, ?3)";
+    connection.execute(sql, params![folder, file_id, at])?;
+    Ok(())
+}
+
 fn resized(
     connection: &Connection,
     file_id: &FileId,
@@ -615,6 +792,9 @@ mod tests {
             name: id.to_owned(),
             parent: parent.map(str::parse).transpose()?,
             count: 0,
+            of: None,
+            common: None,
+            marks: Marks::default(),
         })
     }
 

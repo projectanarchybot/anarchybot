@@ -35,10 +35,6 @@ impl Made {
         Ok(made)
     }
 
-    pub(super) fn id(&self) -> &str {
-        &self.id
-    }
-
     /// Has the fake tool use one of the tools of the server, and waits for the answer.
     async fn says(&mut self, tool: &str, input: &Value) -> Result<()> {
         let id = new_id();

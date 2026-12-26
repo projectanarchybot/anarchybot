@@ -40,7 +40,24 @@ Decisão do usuário em 25/12/2026. Vale para todas as telas, apps, instalação
 6. **Nomes que explicam** e arquivos com um assunto só. Comentário diz o porquê, não o quê.
 7. O GitHub Actions reprova trecho copiado (`jscpd`, limite zero).
 
-Skills para isso: `clean-code` e `dry-refactoring` ao escrever e revisar código; `ux-heuristics`, `refactoring-ui` e `accessibility` ao desenhar e revisar telas. Se uma skill contrariar este arquivo, vale este arquivo: desempenho vem primeiro, e em Rust os erros são `Result`.
+## Skills obrigatórias
+
+Decisão do usuário em 26/12/2026. Ler a skill antes da etapa, não depois. Quem entrega diz quais usou e mostra a prova.
+
+| Etapa | Skill |
+|---|---|
+| Antes de escrever função nova ou conserto | `test-driven-development` |
+| Escrever Rust | `rust-best-practices`, `rust-testing` |
+| Escrever tela | `svelte5-best-practices`, `unhappy-paths` |
+| Teste de navegador | `playwright-best-practices` |
+| Desenhar e revisar tela | `ux-heuristics`, `refactoring-ui`, `accessibility` |
+| Reler antes de enviar | `clean-code`, `dry-refactoring` |
+| Um teste falhou | `systematic-debugging`; achada a causa, `variant-analysis` |
+| Antes de dizer que está pronto | `verification-before-completion` |
+
+- **Vale este arquivo** quando uma skill o contrariar: desempenho vem primeiro, em Rust os erros são `Result`, e compilar e testar é só no GitHub.
+- **Teste antes do código, aqui:** o teste é escrito primeiro e diz que defeito ele pega. Vê-lo falhar no GitHub só é preciso no conserto de um defeito. Código já escrito não se apaga para recomeçar.
+- **Prova, aqui:** o resultado do GitHub no commit exato que se entrega. O que ainda está na fila é dito como não verificado.
 
 ## Design: sempre pelo OpenPencil local
 

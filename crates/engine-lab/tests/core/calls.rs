@@ -435,7 +435,7 @@ async fn a_call_ends_when_its_person_loses_the_bot_or_leaves() -> Result<()> {
                 core.set_bot_users(nina, PersonId::owner(), Audience::Mine, Vec::new())
                     .await?;
             }
-            "bot removed" => core.remove_agent(nina).await?,
+            "bot removed" => core.remove_agent(nina, PersonId::owner()).await?,
             _ => {
                 core.remove_person(bia).await?;
             }

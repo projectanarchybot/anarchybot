@@ -53,7 +53,7 @@ fun CoroutineScope.follow(
     session: Session,
 ) = launch {
     launch {
-        session.state.collect { Working.follow(context, session.server.origin, it) }
+        session.state.collect { Working.follow(context, session.server.key, it) }
     }
     var revisions: Pair<Long, Long>? = null
     session.state

@@ -40,8 +40,9 @@ fn end_of_day(now: i64, zone: TimeZone) -> Option<i64> {
 }
 
 impl Core {
-    /// Turns the notices of a bot or a group off for a person, or without a span back on. A
-    /// request waiting for their yes goes on reaching them.
+    /// Turns the notices of a bot or a group off for a person, or without a span back on. With
+    /// `routines`, only what their routines tell. A request waiting for their yes goes on
+    /// reaching them.
     ///
     /// # Errors
     ///
@@ -52,6 +53,7 @@ impl Core {
         kind: MutedKind,
         id: String,
         span: Option<MuteSpan>,
+        routines: bool,
     ) -> Result<(), CoreError> {
         let _arranging = self.inner.arranging.lock().await;
         let off = match span {
@@ -61,7 +63,11 @@ impl Core {
             }
             None => None,
         };
-        let changed = self.inner.store.mute(person.clone(), kind, id, off).await?;
+        let store = &self.inner.store;
+        let changed = match off {
+            Some(until) if routines => store.mute_routines(person.clone(), kind, id, until).await?,
+            off => store.mute(person.clone(), kind, id, off).await?,
+        };
         self.tell_arranged(person, changed).await
     }
 

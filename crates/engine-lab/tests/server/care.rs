@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::time::sleep;
 
-use super::*;
+use super::{moving::download, *};
 
 /// What a tab is told in answer to a question about the care of the server.
 pub(super) async fn care(tab: &mut Tab, question: Value) -> Result<Value> {
@@ -161,26 +161,15 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
         mut tab,
         nina,
     } = team;
-    let asked = running.server.restart_asked();
-    tab.done(json!({"type": "goBack", "at": moment})).await?;
-    timeout(PATIENCE, asked).await?;
     let old = running.cookie.clone();
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    let running = Running::over(folders, PING_EVERY).await?;
+    let back = json!({"type": "goBack", "at": moment});
+    let running = started_again(running, &mut tab, back).await?;
 
     // All enter again.
     let session = running.get("/session", &[("Cookie", &old)]).await?;
     assert_eq!(session.status, 401);
     let mut tab = running.tab().await?;
-    let workspace = tab
-        .workspace_where(|it| it["conversations"].is_array())
-        .await?;
-    let titles = workspace["conversations"].to_string();
-    assert!(titles.contains("echo Antes"), "{titles}");
-    assert!(!titles.contains("echo Depois"), "{titles}");
+    only_what_was_said_before(&mut tab).await?;
     // What was taken from a bot after that moment is not given back.
     let kept = tab
         .reply_to(json!({"type": "trust", "agentId": nina}), "trust")
@@ -192,6 +181,62 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
     assert_eq!(moments["went"]["failed"], false, "{moments}");
     let (status, ..) = ask(&running, &key, "Nina", "echo oi").await?;
     assert_eq!(status, 401, "a key taken away came back");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// Asks what makes the server start again, and gives the one that started.
+async fn started_again(running: Running, tab: &mut Tab, command: Value) -> Result<Running> {
+    let asked = running.server.restart_asked();
+    tab.done(command).await?;
+    timeout(PATIENCE, asked).await?;
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    Running::over(folders, PING_EVERY).await
+}
+
+/// Of the two said, the one before the point gone back to is there, and the one after is not.
+async fn only_what_was_said_before(tab: &mut Tab) -> Result<()> {
+    let workspace = tab
+        .workspace_where(|it| it["conversations"].is_array())
+        .await?;
+    let titles = workspace["conversations"].to_string();
+    assert!(titles.contains("echo Antes"), "{titles}");
+    assert!(!titles.contains("echo Depois"), "{titles}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_locked_copy_is_taken_out_brought_back_and_gone_back_to() -> Result<()> {
+    let mut team = Team::start().await?;
+    team.answered("echo Antes").await?;
+    let password = "uma senha guardada";
+    let question = json!({"type": "downloadCopy", "password": password});
+    let given = care(&mut team.tab, question).await?;
+    let address = given["address"].as_str().context("no address")?;
+    let (status, head, copy) = download(&team.running, address).await?;
+    assert_eq!(status, 200, "{head}");
+    assert!(head.contains(".anbcopy\""), "{head}");
+    team.answered("echo Depois").await?;
+
+    let sent = team.running.changing("POST", "/own-copy", &copy).await?;
+    assert_eq!(sent.status, 201);
+    let wrong = json!({"type": "openCopy", "password": "outra"});
+    let shut = care(&mut team.tab, wrong).await?;
+    assert_eq!(shut["why"], "wrongPassword", "{shut}");
+    let right = json!({"type": "openCopy", "password": password});
+    let ahead = care(&mut team.tab, right).await?;
+    assert!(ahead["messages"].as_i64() > Some(0), "{ahead}");
+
+    let Team {
+        running, mut tab, ..
+    } = team;
+    let back = json!({"type": "goBackOpened"});
+    let running = started_again(running, &mut tab, back).await?;
+    let mut tab = running.tab().await?;
+    only_what_was_said_before(&mut tab).await?;
     running.server.shutdown().await;
     Ok(())
 }

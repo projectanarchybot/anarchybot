@@ -272,7 +272,9 @@ async fn folders_are_of_one_person_and_let_go_of_what_is_removed() -> Result<()>
     let others = team.core.list_folders(owner.clone(), Listing::Automations);
     assert!(others.await?.is_empty());
 
-    team.core.remove_routine(two.id.clone()).await?;
+    team.core
+        .remove_routine(two.id.clone(), owner.clone())
+        .await?;
     assert_eq!(held().await?, [[one.id.to_string()]]);
     arrange(FolderChange::Remove { id: folder.clone() }).await?;
     assert!(held().await?.is_empty());

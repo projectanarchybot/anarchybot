@@ -251,6 +251,18 @@ impl Inner {
         {
             return Ok(None);
         }
+        let id = conversation_id.clone();
+        let behind = self.store.routine_behind(id.clone(), None).await?;
+        let muted = self.store.is_routine_muted(
+            person.clone(),
+            behind,
+            Some(agent_id.clone()),
+            Some(id),
+            now(),
+        );
+        if muted.await? {
+            return Ok(None);
+        }
         Ok(Some((
             person,
             name,

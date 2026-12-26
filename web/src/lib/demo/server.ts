@@ -50,6 +50,7 @@ import {
   type MeetingQuestion,
   type NotingQuestion,
   type ListFolder,
+  type WhyNotice,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -85,6 +86,7 @@ import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWor
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
+import { DemoBin } from './bin'
 import { type CopiesStart, DemoCare } from './care'
 import { COMPUTER_NAME, DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
@@ -172,9 +174,6 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** How long the person takes to confirm the code on the site of the account. */
-const CONFIRMED_AFTER_MS = 3000
-
 /** `together` has a flow with steps at once and its versions, `trouble` flows with a step that failed, one past its deadline and one done for each item of a list, `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is a new server, before any choice, `keys` the same where only API keys are taken, `nobody` one prepared and with no bot yet, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `talk` as what is done with a message, `nearby` as those of the browser that ask where the person is and list its profiles, `care` as looking after the bots, `booking` as a page filled in up to its last button, `meet` as the meeting of a group, `sources` as an answer that says where it came from, `remembered` as one that says what of the memory went with it, `quote` as a skill with files, examples and a change to try, `house` with the people of the drawings, who divide things and use a bot, `life` with a calendar and e-mail linked, as those of Agenda and E-mail, `teams` with the team of the drawing of the panel, `guest` as someone from outside sees its group, `offers` as `day` with something offered, an app that stopped and the numbers of a week, and `contacts` with bots kept by subject and conversations left to read, `parts` as the drawing of a task in parts, and `offering` with a bot that offers to link a service. */
 export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'nearby' | 'house' | 'care' | 'talk' | 'booking' | 'inside' | 'contacts' | 'meet' | 'teams' | 'guest' | 'offers' | 'learned' | 'together' | 'trouble' | 'parts' | 'form' | 'tidy' | 'remembered' | 'quote' | 'proof' | 'store' | 'more' | 'offering' | 'registered' | 'listed' | 'paid' | 'signin' | 'broken'
 
@@ -183,6 +182,9 @@ type Turn = { conversationId: string; agentId: string; text: string }
 /** A tool takes a moment to read what it is told. */
 const READ_AFTER_MS = 600
 const COORDINATOR_MS = 800
+
+/** What the server says of an answer the routine of the bills brought. */
+const DEMO_WHY: WhyNotice = { line: 'Avisei porque você pediu na rotina “Contas da semana”.', subject: 'Contas da semana', off: false }
 
 /** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
@@ -214,8 +216,9 @@ export class DemoServer implements Connection {
   #entries = new DemoEntries()
   #care: DemoCare
   #computer = new DemoComputer()
+  #bin = new DemoBin()
   #trust: DemoTrust
-  #keptServers = new DemoKeptServers()
+  #keptServers: DemoKeptServers
   #life: DemoLife
   /** There is e-mail not seen yet, as the dot on its way in shows. */
   #newMail: boolean
@@ -251,7 +254,6 @@ export class DemoServer implements Connection {
   #kept = new Map<string, Attachment[]>()
 
   #places: DemoPlaces
-  #confirming: ReturnType<typeof setTimeout> | undefined
   #call: DemoCall | undefined
 
   constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart, copies?: CopiesStart, newMail?: boolean) {
@@ -260,6 +262,9 @@ export class DemoServer implements Connection {
     this.#offers = new DemoOffers(scene === 'offers')
     this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
+    this.#keptServers = new DemoKeptServers(places === 'linked')
+    const devices = this.#places.sessions
+    if (devices.length > 0) this.#settings = { ...demoSettings, sessions: [demoSettings.sessions[0]!, ...devices] }
     this.#care = new DemoCare(copies)
     this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
@@ -557,28 +562,19 @@ export class DemoServer implements Connection {
   #respond(question: Question): unknown {
     switch (question.type) {
       case 'places':
-      case 'setPrivate':
-      case 'setNetwork':
-      case 'cancelJoin':
-      case 'leaveAccount':
-      case 'joinedAccount':
       case 'confirmPerson':
       case 'setAccountSure':
       case 'linkExtension':
-      case 'pair':
         return this.#places.ask(question)
-      case 'joinAccount': {
+      case 'joinAccount':
+      case 'cancelJoin':
+      case 'joinedAccount':
+      case 'leaveAccount':
+      case 'answerArrival': {
         const places = this.#places.ask(question)
-        clearTimeout(this.#confirming)
-        this.#confirming = setTimeout(() => {
-          this.#places.confirm()
-          this.#setWorkspace({ anywhere: this.#places.anywhere })
-        }, CONFIRMED_AFTER_MS)
+        this.#setWorkspace({ anywhere: this.#places.anywhere })
         return places
       }
-      case 'answerArrival':
-        this.#places.ask(question)
-        return this.#setWorkspace({ anywhere: this.#places.anywhere })
       case 'setServerName':
         this.#name(question.name)
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
@@ -600,6 +596,10 @@ export class DemoServer implements Connection {
       case 'cleanSpace':
       case 'moments':
       case 'goBack':
+      case 'ahead':
+      case 'downloadCopy':
+      case 'openCopy':
+      case 'goBackOpened':
       case 'toolsInDay':
       case 'setToolsInDay':
       case 'checkup':
@@ -618,6 +618,11 @@ export class DemoServer implements Connection {
       case 'stopCopies':
       case 'acceptCopies':
         return this.#care.answer(question)
+      case 'bin':
+      case 'binBack':
+      case 'binErase':
+      case 'binEmpty':
+        return this.#bin.answer(question)
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':
@@ -639,9 +644,10 @@ export class DemoServer implements Connection {
       case 'callPlayed':
       case 'callCardShown':
         return this.#call?.ask(question.type)
-      // Asked only by the app in a car.
+      // Asked only by the apps: in a car, and to bring another phone in.
       case 'answerSaid':
       case 'listening':
+      case 'pair':
         throw new Refusal('invalid')
       case 'sources':
         return this.#scene === 'remembered' ? this.#remembered() : rentSources
@@ -715,6 +721,8 @@ export class DemoServer implements Connection {
       case 'answerReports':
       case 'closeAnswerReport':
         return []
+      case 'reportsOnward':
+        return false
       case 'leaving':
       case 'leaveOld':
       case 'keepOld':
@@ -1026,6 +1034,9 @@ export class DemoServer implements Connection {
       case 'sheet':
       case 'fileText':
       case 'fileChanges':
+      case 'fileAccess':
+      case 'fileLink':
+      case 'openedFile':
         return this.#files.answer(question)
       case 'putFileFolder':
       case 'removeFileFolder':
@@ -1033,7 +1044,13 @@ export class DemoServer implements Connection {
       case 'setCell':
       case 'undoCell':
       case 'saveText':
-      case 'restoreText': {
+      case 'restoreText':
+      case 'makeCommonFolder':
+      case 'takeFromCommon':
+      case 'markFile':
+      case 'setFileAccess':
+      case 'linkFile':
+      case 'unlinkFile': {
         const answer = this.#files.answer(question)
         this.#filesChanged()
         return answer
@@ -1262,6 +1279,12 @@ export class DemoServer implements Connection {
         this.#away = undefined
         if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))
         return this.#setWorkspace({ routinesRev: (this.#workspace.routinesRev ?? 0) + 1 })
+      case 'testNotices':
+        return [{ way: 'push', here: true }, { way: 'telegram' }]
+      case 'whyNotice':
+        return DEMO_WHY
+      case 'quietNotice':
+        return
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

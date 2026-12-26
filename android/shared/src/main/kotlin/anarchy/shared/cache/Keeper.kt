@@ -1,7 +1,9 @@
-// The server the app is in and the cookie of the entry, under a key that never leaves the Keystore of the device.
+// The server the app is in, the cookie of the entry and the token of the account, under a key that never leaves the
+// Keystore of the device.
 package anarchy.shared.cache
 
 import anarchy.shared.link.Server
+import anarchy.shared.state.Vault
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -20,15 +22,28 @@ private const val SCHEME = "AES/GCM/NoPadding"
 private const val TAG_BITS = 128
 private const val IV_BYTES = 12
 
+/** The account the app is signed in to: the token, never the password. */
+class Signed(
+    val token: String,
+    val email: String,
+)
+
 class Keeper(
     context: Context,
-) {
+) : Vault {
     private val kept = context.getSharedPreferences("entry", Context.MODE_PRIVATE)
 
     fun server(): Server? {
         val origin = kept.getString("origin", null) ?: return null
         val cookie = kept.getString("cookie", null)?.let(::open) ?: return null
-        return Server(origin, cookie, kept.getString("print", null))
+        return Server(
+            origin,
+            cookie,
+            kept.getString("print", null),
+            kept.getLong("computer", 0).takeIf { it > 0 },
+            kept.getString("label", "").orEmpty(),
+            kept.getString("house", null),
+        )
     }
 
     fun keep(server: Server) =
@@ -36,7 +51,26 @@ class Keeper(
             putString("origin", server.origin)
             putString("cookie", seal(server.cookie))
             putString("print", server.print)
+            putLong("computer", server.computer ?: 0)
+            putString("label", server.label)
+            putString("house", server.house)
         }
+
+    override fun signed(): Signed? {
+        val token = kept.getString("token", null)?.let(::open) ?: return null
+        return Signed(token, kept.getString("email", null)?.let(::open).orEmpty())
+    }
+
+    override fun sign(signed: Signed?) =
+        kept.edit {
+            putString("token", signed?.token?.let(::seal))
+            putString("email", signed?.email?.let(::seal))
+        }
+
+    /** Where the site of the accounts last answered. */
+    var site: String?
+        get() = kept.getString("site", null)
+        set(value) = kept.edit { putString("site", value) }
 
     fun forget() = kept.edit { clear() }
 
