@@ -131,10 +131,13 @@ impl Core {
             let used = inner.engines.program(engine);
             let versions = inner.acp.folder.join("engines").join(engine.name());
             let entries = fs::read_dir(versions).into_iter().flatten().flatten();
+            let arriving = inner.installs_now();
             old.extend(
                 entries
                     .map(|entry| entry.path())
-                    .filter(|version| !used.starts_with(version)),
+                    .filter(|version| !used.starts_with(version))
+                    // A download going on is not one left half done.
+                    .filter(|version| !(arriving && version.ends_with("download"))),
             );
         }
         old

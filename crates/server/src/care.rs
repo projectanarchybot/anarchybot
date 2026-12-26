@@ -1,11 +1,12 @@
 //! What keeps the server well: what the owner asks about it, and what it looks at by itself.
 
 use std::{
+    path::PathBuf,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
 
-use anarchy_core::{CopiesState, CoreError, ToolState, Who};
+use anarchy_core::{CopiesState, CoreError, ToolState, VoiceState, Who};
 use anarchy_store::{
     AgentId, AppAsk, AppKey, ConnectorId, ConnectorUse, Engine, RestorePoint, StoreError, earliest,
 };
@@ -388,8 +389,22 @@ async fn checked(app: &App, who: &Who) -> Result<Care, CoreError> {
     Ok(Care::Checkup(checkup::look(app, who, now()).await?))
 }
 
+/// What may be removed besides the caches of the browsers: each one named, and only what is
+/// downloaded or made again. A file, a conversation, a copy, a memory or a sign-in of anyone is
+/// never among them.
+pub(crate) async fn left_over(app: &App) -> Result<Vec<PathBuf>, CoreError> {
+    let mut old = app.core.old_tool_versions();
+    old.extend(app.core.removed_tool_folders().await?);
+    old.extend(app.program.leftovers());
+    let voice = app.core.voice_status().await;
+    if !matches!(voice, Ok(status) if matches!(status.state, VoiceState::Installing { .. })) {
+        old.extend(space::halves(&app.folders.voice));
+    }
+    Ok(old)
+}
+
 async fn space_of(app: &App) -> Result<Care, CoreError> {
-    let (folders, old) = (app.folders.clone(), app.core.old_tool_versions());
+    let (folders, old) = (app.folders.clone(), left_over(app).await?);
     let said = app.core.said_by_bot().await?;
     let measured = tokio::task::spawn_blocking(move || folders.measure(&old, &said)).await;
     let measured = measured.map_err(|_| StoreError::Stopped)?;

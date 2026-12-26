@@ -8,7 +8,7 @@ use anarchy_platform::machine;
 use anarchy_store::{Engine, StoreError};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, going_back, pulse::Fall, space};
+use crate::{App, care, going_back, pulse::Fall, space};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Without a copy for longer than this, something is wrong: one is made every day.
@@ -200,7 +200,7 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
             app.copies.wake();
         }
         Check::Disk => {
-            let (folders, old) = (app.folders.clone(), core.old_tool_versions());
+            let (folders, old) = (app.folders.clone(), care::left_over(app).await?);
             let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;
             cleaned
                 .map_err(|_| StoreError::Stopped)?

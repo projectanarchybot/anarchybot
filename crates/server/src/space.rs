@@ -177,6 +177,24 @@ impl Folders {
     }
 }
 
+/// The downloads left half done in `folder` and below, which are begun again when asked for.
+pub(crate) fn halves(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        // Of the entry itself: a link is never followed.
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if kind.is_dir() {
+            found.extend(halves(&path));
+        } else if kind.is_file() && path.extension().is_some_and(|end| end == "part") {
+            found.push(path);
+        }
+    }
+    found
+}
+
 /// A folder that is itself one, and not a link to another.
 fn is_folder(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|found| found.is_dir())
@@ -186,6 +204,13 @@ fn is_folder(path: &Path) -> bool {
 /// what is in the folders of `left_out`. What cannot be read is left out too: a number a little
 /// short is better than none.
 fn size(folder: &Path, left_out: &[PathBuf], seen: &mut HashSet<files::Identity>) -> u64 {
+    // One of what may be removed is a file by itself.
+    if let Ok(found) = folder.symlink_metadata()
+        && found.is_file()
+    {
+        let new = first_time(folder, &found, seen);
+        return if new { found.len() } else { 0 };
+    }
     let mut bytes = 0;
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
@@ -199,7 +224,10 @@ fn size(folder: &Path, left_out: &[PathBuf], seen: &mut HashSet<files::Identity>
                 if !left_out.contains(&inner) {
                     folders.push(inner);
                 }
-            } else if found.is_file() && first_time(&entry.path(), &found, seen) {
+            } else if found.is_file()
+                && !left_out.contains(&entry.path())
+                && first_time(&entry.path(), &found, seen)
+            {
                 bytes += found.len();
             }
         }
@@ -216,21 +244,20 @@ fn first_time(path: &Path, found: &fs::Metadata, seen: &mut HashSet<files::Ident
     files::identity(path, found).is_none_or(|identity| seen.insert(identity))
 }
 
-/// Removes a folder with all in it, stopping at a link or anything else that is neither a file
-/// nor a folder.
-fn remove(folder: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            remove(&entry.path())?;
-        } else if kind.is_file() {
-            fs::remove_file(entry.path())?;
-        } else {
-            return Err(io::Error::other("found what this program did not make"));
-        }
+/// Removes a file, or a folder with all in it, stopping at a link or anything else that is
+/// neither a file nor a folder.
+pub(crate) fn remove(found: &Path) -> io::Result<()> {
+    let kind = found.symlink_metadata()?.file_type();
+    if kind.is_file() {
+        return fs::remove_file(found);
     }
-    fs::remove_dir(folder)
+    if !kind.is_dir() {
+        return Err(io::Error::other("found what this program did not make"));
+    }
+    for entry in fs::read_dir(found)? {
+        remove(&entry?.path())?;
+    }
+    fs::remove_dir(found)
 }
 
 #[cfg(test)]
@@ -295,6 +322,44 @@ mod tests {
             .map(|bot| (bot.agent_id.as_str(), bot.bytes))
             .collect();
         ensure!(told == [("bia", 101), ("ana", 15)], "{told:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn only_what_is_named_leaves_and_nothing_of_a_person() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let kept = folders(root.path());
+        let theirs = [
+            "anarchy.db",
+            "vault.key",
+            "files/c1/photo.jpg",
+            "documents/d1/contrato.pdf",
+            "backups/1000.db",
+            "moments/changes",
+            "browser/ana/Default/Cookies",
+            "browser/ana/Default/Login Data",
+            "browser/ana/Downloads/recibo.pdf",
+            "accounts/claude/credentials.json",
+            "voice/voice.yaml",
+            "tools/mine/bin",
+        ];
+        for one in theirs {
+            put(&root.path().join(one), 5)?;
+        }
+        let old = root.path().join("tools/engines/claude/1.0.0");
+        put(&old.join("claude"), 11)?;
+        put(&root.path().join("voice/ears.onnx.part"), 13)?;
+        put(&root.path().join("voice/english/eve.part"), 17)?;
+        let mut named = vec![old.clone()];
+        named.extend(halves(&kept.voice));
+
+        ensure!(kept.measure(&named, &[])?.cleanable == 41);
+        ensure!(kept.clean(&named)? == 41);
+
+        ensure!(!old.exists() && halves(&kept.voice).is_empty());
+        for one in theirs {
+            ensure!(root.path().join(one).is_file(), "{one} was removed");
+        }
         Ok(())
     }
 

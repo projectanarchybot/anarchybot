@@ -241,6 +241,27 @@ impl Program {
         })
     }
 
+    /// What a change of the program left half done or has no use for, while none is going on.
+    /// The program of before, which is the one to go back to, is not among them.
+    pub(crate) fn leftovers(&self) -> Vec<PathBuf> {
+        if self.state().busy.is_some() {
+            return Vec::new();
+        }
+        let mut left = vec![self.folder.join("try"), self.folder.join("new")];
+        let name = package();
+        if !name.is_empty() {
+            left.push(self.folder.join(name));
+            left.push(self.folder.join(format!("{name}.part")));
+        }
+        if let Ok(places) = places(&self.path) {
+            for (_, place) in places {
+                left.extend([".new", ".bad"].map(|end| with_end(&place, end)));
+            }
+        }
+        left.retain(|path| path.symlink_metadata().is_ok());
+        left
+    }
+
     /// Whether the program is changed from outside, and not by itself.
     fn changed_outside(&self) -> bool {
         self.contained || self.managed

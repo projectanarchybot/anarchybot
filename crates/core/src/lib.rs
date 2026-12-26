@@ -207,7 +207,7 @@ pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
-    Status as VoiceStatus,
+    State as VoiceState, Status as VoiceStatus,
 };
 pub use apart::Aside;
 pub use apps::AskedForApp;
