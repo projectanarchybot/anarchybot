@@ -115,7 +115,7 @@ pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
 pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
-pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over};
+pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
 pub use usage_map::UsageMapSetting;
 pub use visits::{end_visits, visit_link};
 
@@ -253,6 +253,8 @@ pub struct Updates {
     pub list_keys: Option<String>,
     /// Inside a container the program is changed with its image.
     pub contained: bool,
+    /// The program belongs to whoever installed it on the server, who changes it there.
+    pub managed: bool,
 }
 
 /// What the parts of a running server share.
@@ -483,19 +485,8 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program = match config.updates.program {
-            Some(program) => program,
-            None => std::env::current_exe()?,
-        };
-        let program = updating::Program::new(
-            program,
-            config.updates.releases,
-            config.updates.keys,
-            config.updates.list_keys,
-            config.updates.contained,
-            data.join(updating::FOLDER),
-            attachments,
-        )?;
+        let program =
+            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
         program.restore_store_list(&core);
         let maker = config.maker.as_deref();
         let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;

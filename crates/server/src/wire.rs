@@ -2543,6 +2543,9 @@ pub(crate) struct ProgramState {
     pub(crate) at_night: bool,
     pub(crate) test: bool,
     pub(crate) contained: bool,
+    /// With `contained`, when a server installed by command is changed by that command.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) managed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) busy: Option<Busy>,
     #[serde(skip_serializing_if = "Option::is_none")]

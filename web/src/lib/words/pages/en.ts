@@ -2004,6 +2004,7 @@ const en: PageWords = {
     look: 'Look',
     update: 'Update',
     contained: 'Installed in a container: update by changing the image',
+    managed: 'Installed on the server: update it there, with the command anarchy-bot update',
     updates: {
       row: 'Time and kind of version',
       change: 'Change the time and kind of version',

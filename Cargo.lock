@@ -162,6 +162,7 @@ dependencies = [
  "nix 0.31.4",
  "portable-pty",
  "pty-process",
+ "qrcodegen",
  "rcgen",
  "ring",
  "rpassword",
@@ -180,6 +181,7 @@ dependencies = [
  "uuid",
  "webpki-roots 1.0.12",
  "win32job",
+ "windows-services",
  "zeroize",
 ]
 
@@ -2339,6 +2341,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26c301690eb006f320690710c034b16ae9951e083276b5c0adc6dce26be3d1ae"
 
 [[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3732,6 +3740,15 @@ name = "windows-result"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a02baed928b12dbc90e3a37d1504af179d275e13427510f6bcded0607c9251a7"
+dependencies = [
+ "windows-link 0.101.0",
+]
+
+[[package]]
+name = "windows-services"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c11b8cd9d8a81a6de02eb504bc58edf3c870f0bb171dc12552863f2f8cfcf7bd"
 dependencies = [
  "windows-link 0.101.0",
 ]

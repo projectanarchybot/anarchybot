@@ -2018,6 +2018,7 @@ const pt = {
     look: 'Procurar',
     update: 'Atualizar',
     contained: 'Instalado em contêiner: atualize trocando a imagem',
+    managed: 'Instalado no servidor: atualize lá, com o comando anarchy-bot update',
     updates: {
       row: 'Horário e tipo de versão',
       change: 'Mudar horário e tipo de versão',

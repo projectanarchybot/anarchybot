@@ -49,6 +49,11 @@ Source: "{#Build}\anarchy-botw.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-voice.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+; The installer of the terminal, which `anarchy-bot update` and `uninstall` run.
+Source: "install.ps1"; DestDir: "{app}"; Flags: ignoreversion
+
+[UninstallDelete]
+Type: files; Name: "{app}\install.env"
 
 [InstallDelete]
 ; The icon is inside the programs now.
@@ -128,6 +133,20 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Running := StopWhatRuns();
   Result := '';
+end;
+
+{ How the program was put here, for its commands of the terminal. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Lines: TArrayOfString;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    SetArrayLength(Lines, 2);
+    Lines[0] := 'KIND=computer';
+    Lines[1] := 'INSTALLER=' + ExpandConstant('{app}\install.ps1');
+    SaveStringsToUTF8File(ExpandConstant('{app}\install.env'), Lines, False);
+  end;
 end;
 
 { Installed before, it is as it is now, not as it was at the last install. }

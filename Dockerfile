@@ -47,7 +47,7 @@ RUN apt-get update \
     && install -d -o anarchy -g anarchy -m 700 /data/private \
     && install -d -o anarchy -g anarchy -m 711 /data/files \
     && install -d -o node -g node /projects
-COPY docker/start docker/as-agent /usr/local/bin/
+COPY linux/start linux/as-agent /usr/local/bin/
 RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/claude \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \
@@ -55,7 +55,7 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/run \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
-# What `install-server.sh` gives instead of the stage above: a folder with the program already
+# What the installer of a server gives instead of the stage above: a folder with the program already
 # packed, so that a small server compiles nothing.
 COPY --from=program /anarchy-bot /anarchy-voice /usr/local/bin/
 COPY LICENSE.md /usr/share/doc/anarchy-bot/
