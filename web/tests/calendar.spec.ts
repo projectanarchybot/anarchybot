@@ -92,22 +92,47 @@ test('who called a routine is told, and an automation is filed too', async ({ pa
   await expect(main(page).getByRole('region', { name: 'Escola' }).getByRole('listitem')).toHaveCount(1)
 })
 
-/** A day of the week with routines on it, so that the pictures show what a day lists. */
-async function friday(page: Page) {
-  await page.getByRole('group', { name: 'Dias' }).getByRole('button').nth(4).click()
-  await expect(main(page).getByRole('listitem').filter({ hasText: 'Conferir os testes da noite' })).toBeVisible()
-}
+/** A Wednesday at noon: some of the day has run and some is still to come. */
+const noon = (page: Page) => page.clock.setFixedTime(new Date('2027-01-06T12:00:00'))
 
-photographed('the week of the routines', 'f506', async (page) => {
+const onTheDay = (page: Page, said: string) => main(page).getByRole('listitem').filter({ hasText: said })
+
+test('routines of an interval are on the calendar, and a day says how many faces it does not show', async ({ page }) => {
+  await noon(page)
   await open(page)
   await page.getByRole('radio', { name: 'Semana' }).check()
-  await friday(page)
+  await expect(onTheDay(page, 'Daqui a 4 horas')).toContainText('Ler os erros do sistema')
+  await page.getByRole('radio', { name: 'Mês' }).check()
+  const days = page.getByRole('group', { name: 'Dias' }).getByRole('button')
+  // What a screen reader says holds what is written on the day.
+  await expect(days.filter({ hasText: '+1' }).first()).toHaveAccessibleName(/^\d+ \+1, segunda-feira/)
+})
+
+test('an automation waited for by a day is on the calendar', async ({ page }) => {
+  await noon(page)
+  await open(page, 'Automações')
+  await main(page).getByRole('link', { name: /Chega e-mail da escola/ }).click()
+  await page.getByRole('button', { name: 'Mais sobre Quando', exact: true }).click()
+  await page.getByRole('button', { name: 'Se não acontecer', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Até quando' }).selectOption('week:3')
+  await save(page)
+  await page.getByRole('link', { name: 'Rotinas', exact: true }).click()
+  await page.getByRole('radio', { name: 'Semana' }).check()
+  await expect(onTheDay(page, 'Daqui a 11 horas')).toContainText('Chega e-mail da escola')
+})
+
+photographed('the week of the routines', 'f506', async (page) => {
+  await noon(page)
+  await open(page)
+  await page.getByRole('radio', { name: 'Semana' }).check()
+  await expect(onTheDay(page, 'Daqui a 4 horas')).toContainText('Ler os erros do sistema')
 })
 
 photographed('the month of the routines', 'f506-mes', async (page) => {
+  await noon(page)
   await open(page)
   await page.getByRole('radio', { name: 'Mês' }).check()
-  await friday(page)
+  await expect(onTheDay(page, 'Daqui a 4 horas')).toContainText('Ler os erros do sistema')
 })
 
 photographed('the folders of the routines', 'f397', async (page) => {

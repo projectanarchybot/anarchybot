@@ -837,8 +837,10 @@ impl Inner {
             outcome,
             delivery,
         };
-        self.store.note_call(id, call).await?;
-        self.tell(Event::Routines);
+        // What was not noted changes nothing on any screen.
+        if self.store.note_call(id, call).await? {
+            self.tell(Event::Routines);
+        }
         Ok(())
     }
 

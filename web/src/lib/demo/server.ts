@@ -993,7 +993,7 @@ export class DemoServer implements Connection {
         this.#routines = changeRoutines(this.#routines, question)
         return { list: this.#routines, public: false, folders: this.#listFolders.routines }
       case 'routineCalendar':
-        return calendarOf(this.#routines, question, Date.now())
+        return calendarOf(this.#routines, this.#automations, question, Date.now())
       case 'routineCalls':
         return demoCalls(Date.now())
       case 'routineFolders':

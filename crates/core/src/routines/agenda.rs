@@ -14,6 +14,7 @@ use crate::{Core, CoreError, automations::missing, items::schedule};
 
 /// The most days asked at once.
 const MOST_DAYS: u32 = 62;
+const MINUTE: i64 = 60 * 1000;
 /// The most times of one day listed of one routine; past them it says it goes on.
 const MOST_TIMES: usize = 12;
 
@@ -324,8 +325,11 @@ impl Core {
                 continue;
             }
             let from = now.max(begin);
+            // With no hour said the whole day is waited, which ends as the next one begins.
+            let before = if missing.hour.is_none() { MINUTE } else { 0 };
             let mut next = missing::deadlines(missing, &zone, from).map(|(_, next)| next);
-            while let Some(at) = next.filter(|at| *at < end) {
+            while let Some(deadline) = next.filter(|next| *next - before < end) {
+                let at = deadline - before;
                 let day = filling.days.day_of(at);
                 filling.mark(day, std::slice::from_ref(bot));
                 filling.list(at, || {
@@ -337,7 +341,7 @@ impl Core {
                         at,
                     )
                 });
-                next = missing::deadlines(missing, &zone, at).map(|(_, next)| next);
+                next = missing::deadlines(missing, &zone, deadline).map(|(_, next)| next);
             }
         }
         Ok(())

@@ -58,7 +58,10 @@
   function nameOf(day: number, agentIds: string[]): string {
     const said = agentIds.length > 0 ? t.routinesPage.calendar.day(dayTitle(day), list(agentIds.map((id) => app.agent(id).name))) : dayTitle(day)
     // Who speaks to the screen says what is written on it: the name holds it.
-    return view === 'week' ? `${shortWeekday(day)} ${new Date(day).getDate()}, ${said}` : said
+    const weekday = view === 'week' ? `${shortWeekday(day)} ` : ''
+    const rest = agentIds.length - FACES[view]
+    const written = `${weekday}${new Date(day).getDate()}${rest > 0 ? ` +${rest}` : ''}`
+    return view === 'week' || rest > 0 ? `${written}, ${said}` : said
   }
 
   function said({ status, at, tookMs, gave, repeats }: RoutineEntry): string {

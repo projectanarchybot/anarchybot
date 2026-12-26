@@ -1,15 +1,17 @@
 //! A routine of several hours, what it does while the run before is still going, who called its
 //! address, the calendar of the routines and the folders of a person.
 
-use anarchy_core::{Proof, Span};
+use anarchy_core::{Proof, RoutineEntryKind, Span};
 use anarchy_store::{
-    CallOutcome, FolderChange, FolderId, Listing, Overlap, PersonId, RoutineId, RoutinePlan,
-    RoutineRun, TurnState, When,
+    CallOutcome, FolderChange, FolderId, Listing, Missing, Overlap, Period, PersonId, RoutineId,
+    RoutinePlan, RoutineRun, TurnState, When,
 };
 use anyhow::Context;
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{Timestamp, ToSpan, ZonedDateTime, civil::Weekday, tz::TimeZone};
 
 use super::{
+    automations,
+    flows::step,
     routines::{kept, plan, save},
     waits::until_routine,
     *,
@@ -278,5 +280,138 @@ async fn folders_are_of_one_person_and_let_go_of_what_is_removed() -> Result<()>
     assert_eq!(held().await?, [[one.id.to_string()]]);
     arrange(FolderChange::Remove { id: folder.clone() }).await?;
     assert!(held().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_routine_takes_twelve_hours_at_most() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let hours: Vec<String> = (0..13).map(|hour| format!("{hour:02}:00")).collect();
+    let mut hours: Vec<&str> = hours.iter().map(String::as_str).collect();
+    let save_with = async |times: &[&str]| {
+        let one = plan(&nina, "echo oi", at(times));
+        let project = team.project_id.clone();
+        team.core
+            .save_routine(project, one, PersonId::owner())
+            .await
+    };
+
+    let refused = save_with(&hours).await;
+    assert!(matches!(refused, Err(CoreError::Invalid(_))), "{refused:?}");
+    // A repeated one does not count.
+    hours.pop();
+    hours.push("00:00");
+    save_with(&hours).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_routine_that_comes_back_returns_to_its_folder_and_waits_for_nothing() -> Result<()> {
+    let (team, nina, one, first) = with_hours("slow", &["07:00", "08:00"], None).await?;
+    let owner = PersonId::owner();
+    let folder = FolderId::random();
+    team.core
+        .new_call_secret(one.id.clone(), owner.clone())
+        .await?;
+    team.core.called_without_proof(one.id.clone()).await?;
+    let change = FolderChange::Save {
+        id: folder.clone(),
+        name: "Casa".to_owned(),
+    };
+    team.core
+        .arrange_folders(owner.clone(), Listing::Routines, change)
+        .await?;
+    let change = FolderChange::File {
+        item: one.id.to_string(),
+        folder: Some(folder.clone()),
+        before: None,
+    };
+    team.core
+        .arrange_folders(owner.clone(), Listing::Routines, change)
+        .await?;
+    // A time is left waiting for the run that is going.
+    let (_, second) = find_it_busy(&team, first).await?;
+    let held = async || {
+        let folders = team.core.list_folders(owner.clone(), Listing::Routines);
+        Ok::<_, CoreError>(
+            folders
+                .await?
+                .into_iter()
+                .map(|one| one.items)
+                .collect::<Vec<_>>(),
+        )
+    };
+    let remove_and_bring_back = async || -> Result<()> {
+        team.core
+            .remove_routine(one.id.clone(), owner.clone())
+            .await?;
+        let entry = one.id.to_string().parse()?;
+        team.core.restore_from_bin(owner.clone(), entry).await?;
+        Ok(())
+    };
+
+    remove_and_bring_back().await?;
+    assert_eq!(held().await?, [[one.id.to_string()]]);
+    assert_eq!(team.core.routine_calls(one.id.clone()).await?.len(), 1);
+    // The time that waited does not come back with it: the end of the run begins nothing.
+    let going = kept(&team).await?.runs;
+    stop(&team, &nina, going.first().context("no run")?).await?;
+    assert_eq!(due(&team, second + MINUTE).await?.len(), going.len());
+
+    // With the folder gone meanwhile, it comes back out of any.
+    team.core
+        .remove_routine(one.id.clone(), owner.clone())
+        .await?;
+    let gone = FolderChange::Remove { id: folder.clone() };
+    team.core
+        .arrange_folders(owner.clone(), Listing::Routines, gone)
+        .await?;
+    let entry = one.id.to_string().parse()?;
+    team.core.restore_from_bin(owner.clone(), entry).await?;
+    assert!(held().await?.is_empty());
+    assert_eq!(kept(&team).await?.plan.id, one.id);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_automation_waited_for_by_a_day_is_on_that_day_of_the_calendar() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let mut waited = automations::plan("file_arrived", vec![step(&nina, "echo oi")]);
+    waited.missing = Some(Missing {
+        every: Period::Week,
+        day: 3,
+        hour: None,
+    });
+    automations::save(&team, &waited).await?;
+    let now = ZonedDateTime::now().with_time_zone(TimeZone::UTC);
+    let mut wednesday = now.date();
+    while wednesday.weekday() != Weekday::Wednesday {
+        wednesday = wednesday.checked_add(1.days())?;
+    }
+    let chosen = wednesday.to_string();
+    let days = Span {
+        first: chosen.clone(),
+        days: 1,
+        chosen,
+        zone: "UTC".to_owned(),
+    };
+
+    let project = team.project_id.clone();
+    let at = now.timestamp().as_millisecond();
+    let shown = team
+        .core
+        .routine_calendar(project, PersonId::owner(), days, at)
+        .await?;
+
+    assert!(shown.days.iter().all(|day| day.agent_ids == [nina.clone()]));
+    let told = shown.entries.first().context("not on the calendar")?;
+    let time = Timestamp::from_millisecond(told.at)?.to_zoned_datetime(TimeZone::UTC);
+    assert_eq!(told.kind, RoutineEntryKind::Automation);
+    assert_eq!(told.id, waited.id.to_string());
+    // The whole of the day is waited: it is told on that day, not at the next one's midnight.
+    assert_eq!(
+        (time.date(), time.hour(), time.minute()),
+        (wednesday, 23, 59)
+    );
     Ok(())
 }
