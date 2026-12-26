@@ -99,7 +99,7 @@ if status["state"] != "on":
 missed = total = 0
 for number, (text, language, expected) in enumerate(SENTENCES, 1):
     started = time.monotonic()
-    request = ask(ask="speak", text=text, language=language)
+    request = ask(ask="speak", text=text, language=language, voice="eve")
     first, samples = None, bytearray()
     while True:
         reply, sound = answer(request)
@@ -155,7 +155,7 @@ def call(number, spoken):
             if reply["tell"] == "said":
                 came["said"], came["text"] = time.monotonic(), reply["text"]
                 break
-        speaking = ask(ask="speak", text="Pronto, anotei.", language="pt")
+        speaking = ask(ask="speak", text="Pronto, anotei.", language="pt", voice="eve")
         answer(speaking)
         came["sound"] = time.monotonic()
         while answer(speaking)[0]["tell"] != "done":
@@ -199,7 +199,7 @@ def audible(samples):
 ANSWER = ["Pronto, anotei.", "Amanhã de manhã eu aviso.", "A conta de luz vence na sexta.", "Mais alguma coisa?"]
 plays_until, silences, tail = None, [], 0.0
 for sentence in ANSWER:
-    request = ask(ask="speak", text=sentence, language="pt")
+    request = ask(ask="speak", text=sentence, language="pt", voice="eve")
     pieces = []
     while True:
         reply, sound = answer(request)
