@@ -36,10 +36,11 @@
   onMount(async () => {
     if ((remembered.read(KEY) ?? messageId) !== messageId) return
     if (pushSupport() !== 'ready' || Notification.permission !== 'default') return
+    // Claimed before anything is waited for, so that two answers that end together make one offer.
+    remembered.write(KEY, messageId)
     // Fetched before the button is pressed, so that asking the browser still counts as a press.
     await asking.run(() => app.change({ type: 'settings' }))
     if (!app.settings || app.settings.notices.subscribed) return
-    remembered.write(KEY, messageId)
     shown = true
   })
 </script>

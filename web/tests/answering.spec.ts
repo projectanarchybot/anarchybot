@@ -151,6 +151,9 @@ test('notices are offered under the first task that ended, and not again once an
   await server.reply('settings', { settings: emptySettings })
   const offer = page.getByRole('region', { name: 'Avisar neste navegador' })
   await expect(offer).toContainText('Quer um aviso quando uma tarefa terminar?')
+  // It stays after the face stops saying it is done.
+  await expect(face(page)).not.toHaveClass(/done/, { timeout: 6000 })
+  await expect(offer).toBeVisible()
 
   await offer.getByRole('button', { name: 'Agora não' }).click()
   await expect(offer).toHaveCount(0)

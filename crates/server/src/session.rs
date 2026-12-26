@@ -497,24 +497,6 @@ impl Session {
                     tried.await.map(Payload::Trials)
                 });
             }
-            Command::WhyNotice {
-                conversation_id,
-                message_id,
-                language,
-            } => {
-                let person = self.who.person.clone();
-                let why = core.why_notice(person, conversation_id, message_id, language);
-                return Ok(Some(Payload::WhyNotice(why.await?)));
-            }
-            Command::QuietNotice {
-                conversation_id,
-                message_id,
-                quiet,
-            } => {
-                let person = self.who.person.clone();
-                core.quiet_notice(person, conversation_id, message_id, quiet)
-                    .await?;
-            }
             // Telegram may take a while to answer.
             Command::ConnectTelegram { token, language } => {
                 let app = Arc::clone(&self.app);
@@ -1247,6 +1229,24 @@ impl Session {
                     before,
                 };
                 core.arrange(self.who.person.clone(), moved).await?;
+            }
+            Command::WhyNotice {
+                conversation_id,
+                message_id,
+                language,
+            } => {
+                let person = self.who.person.clone();
+                let why = core.why_notice(person, conversation_id, message_id, language);
+                return Ok(Some(Payload::WhyNotice(why.await?)));
+            }
+            Command::QuietNotice {
+                conversation_id,
+                message_id,
+                quiet,
+            } => {
+                let person = self.who.person.clone();
+                core.quiet_notice(person, conversation_id, message_id, quiet)
+                    .await?;
             }
             Command::Mute {
                 kind,

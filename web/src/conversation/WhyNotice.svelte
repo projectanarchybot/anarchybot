@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -31,6 +31,7 @@
 
   onMount(async () => {
     await asking.run(async () => (why = await app.ask({ type: 'whyNotice', conversationId, messageId, language: window.language })))
+    await tick()
     box?.focus()
   })
 </script>
@@ -41,7 +42,7 @@
       <p class="leading-[21px]" role="status">{why.off ? t.notices.stopped(why.subject) : why.line}</p>
       <div class="flex flex-wrap gap-1">
         {#if !why.off}
-          <Button class="min-h-9 px-3.5 py-1.5 text-13 pointer-coarse:min-h-11" onclick={() => void quiet(true)}>{t.notices.stopAbout(why.subject)}</Button>
+          <Button class="min-h-9 max-w-full px-3.5 py-1.5 text-13 [overflow-wrap:anywhere] pointer-coarse:min-h-11" onclick={() => void quiet(true)}>{t.notices.stopAbout(why.subject)}</Button>
         {/if}
         <Button look="quiet" class="min-h-9 px-3.5 py-1.5 text-13 pointer-coarse:min-h-11" onclick={() => void allow()}>{t.notices.mayTell}</Button>
       </div>

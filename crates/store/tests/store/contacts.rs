@@ -143,3 +143,28 @@ async fn what_another_keeps_to_themselves_is_not_muted() -> Result<()> {
     assert!(mute(&bia).await?);
     Ok(())
 }
+
+/// Catches a mute of the routines alone that silences everything, or nothing.
+#[tokio::test]
+async fn a_bot_muted_for_its_routines_alone_still_tells_the_rest() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let (store, nina) = (&fixture.store, &fixture.nina);
+    let owner = PersonId::owner();
+    let all = || store.is_muted(owner.clone(), Some(nina.clone()), None, true, NOW);
+    let routines = || store.is_routine_muted(owner.clone(), None, Some(nina.clone()), None, NOW);
+
+    let (kind, id) = (MutedKind::Bot, nina.to_string());
+    assert!(
+        store
+            .mute_routines(owner.clone(), kind, id.clone(), None)
+            .await?
+    );
+    assert!(routines().await?);
+    assert!(!all().await?);
+
+    // Muted whole afterwards, it is no longer of the routines alone.
+    assert!(store.mute(owner.clone(), kind, id, Some(None)).await?);
+    assert!(all().await?);
+    assert!(!routines().await?);
+    Ok(())
+}
