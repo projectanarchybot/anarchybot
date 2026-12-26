@@ -153,6 +153,7 @@ async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
         at: "07:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     save(
         &team,

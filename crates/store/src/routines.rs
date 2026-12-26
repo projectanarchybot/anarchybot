@@ -52,6 +52,9 @@ pub enum When {
         /// With `month_day`, once a year, in this month.
         #[serde(skip_serializing_if = "Option::is_none")]
         month: Option<u8>,
+        /// The other times of the day it runs at besides `at`, each `HH:MM`, later than it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
     },
     /// Every so long: all the time, or between two hours of the chosen days.
     Every {
@@ -113,7 +116,20 @@ impl When {
     }
 }
 
-json_columns!(When, Check, Watch, WatchState, News, MadeFile, Missed);
+/// What a time of the clock does when the run before has not ended. Without one, it waits and runs
+/// when that one ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Overlap {
+    /// Let go, and noted as skipped.
+    Skip,
+    /// Run beside it, at most two at once.
+    Together,
+}
+
+json_columns!(
+    When, Check, Watch, WatchState, News, MadeFile, Missed, Overlap
+);
 
 /// A model a routine runs on, in place of the one of its bot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +178,8 @@ pub struct Rules {
     /// The most runs a day it makes by itself. A run of the person does not count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub per_day: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<Overlap>,
 }
 
 /// What a run may take when its routine says nothing of it: one that is stuck must not hold the
@@ -215,9 +233,12 @@ pub struct Routine {
     /// Its flow waits, and nothing of it begins by itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flow_paused: bool,
-    /// The latest time a run of it was skipped for being over the runs of a day.
+    /// The latest time a run of it was skipped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skipped_at: Option<i64>,
+    /// That one was skipped for the run before still going, not for the runs of a day.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skipped_busy: bool,
     /// The bots that failed too often to be asked again until it is saved.
     #[serde(skip)]
     pub given_up: Vec<AgentId>,
@@ -237,12 +258,14 @@ impl Routine {
 }
 
 fn busy(runs: &[RoutineRun]) -> bool {
-    runs.first().is_some_and(|run| {
-        matches!(
-            run.status,
-            TurnState::Queued | TurnState::Running | TurnState::Waiting | TurnState::Paused
-        )
-    })
+    runs.first().is_some_and(|run| unfinished(run.status))
+}
+
+fn unfinished(status: TurnState) -> bool {
+    matches!(
+        status,
+        TurnState::Queued | TurnState::Running | TurnState::Waiting | TurnState::Paused
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -290,6 +313,8 @@ pub struct Firing {
     pub bot: Option<AgentId>,
     /// The day it is in the zone of the routine, `YYYY-MM-DD`, by which the runs are counted.
     pub day: String,
+    /// A time of the clock came: when the run before has not ended, it waits or is skipped.
+    pub clock: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -526,6 +551,25 @@ impl Store {
             Ok(found)
         })
         .await
+    }
+
+    /// The routines with a time that waits and whose bot is free now, with those bots. What is
+    /// taken waits no more: a run that cannot begin yet waits again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn take_waiting(&self) -> Result<Vec<(Routine, Vec<AgentId>)>, StoreError> {
+        let any = self
+            .read(|connection| {
+                let sql = "SELECT EXISTS (SELECT 1 FROM routine_waiting)";
+                Ok(connection.query_row(sql, [], |row| row.get::<_, bool>(0))?)
+            })
+            .await?;
+        if !any {
+            return Ok(Vec::new());
+        }
+        self.writer.write(take_waiting).await
     }
 
     /// Keeps what the check before a run saw.
@@ -842,6 +886,73 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
     Ok(fired)
 }
 
+fn take_waiting(connection: &Connection) -> Result<Vec<(Routine, Vec<AgentId>)>, StoreError> {
+    let sql = "SELECT w.routine_id, w.agent_id FROM routine_waiting w
+        JOIN routines o ON o.id = w.routine_id
+        WHERE o.enabled AND w.agent_id NOT IN
+            (SELECT id FROM agents WHERE paused_until IS NOT NULL)
+        ORDER BY w.at";
+    let waiting = connection
+        .prepare_cached(sql)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(RoutineId, AgentId)>>>()?;
+    let mut taken: Vec<(Routine, Vec<AgentId>)> = Vec::new();
+    for (id, bot) in waiting {
+        let routine = one(connection, &id)?;
+        let of = (!routine.plan.rules.also.is_empty()).then_some(&bot);
+        if !routine.flow_paused && going(connection, &routine, of)? >= at_once(&routine.plan) {
+            continue;
+        }
+        let sql = "DELETE FROM routine_waiting WHERE routine_id = ?1 AND agent_id = ?2";
+        connection.execute(sql, params![id, bot])?;
+        // Its flow waits: the time goes by, as those of the clock do.
+        if routine.flow_paused {
+            continue;
+        }
+        match taken.iter_mut().find(|(one, _)| one.plan.id == id) {
+            Some((_, bots)) => bots.push(bot),
+            None => taken.push((routine, vec![bot])),
+        }
+    }
+    Ok(taken)
+}
+
+/// How many runs of a routine may be going at once.
+fn at_once(plan: &RoutinePlan) -> usize {
+    match plan.rules.overlap {
+        Some(Overlap::Together) => 2,
+        _ => 1,
+    }
+}
+
+/// How many of its runs have not ended: of one bot, when it has several.
+fn going(
+    connection: &Connection,
+    routine: &Routine,
+    bot: Option<&AgentId>,
+) -> rusqlite::Result<usize> {
+    let runs = match bot {
+        Some(bot) => &runs(connection, &routine.plan.id, Some(bot), false)?,
+        None => &routine.runs,
+    };
+    Ok(runs.iter().filter(|run| unfinished(run.status)).count())
+}
+
+/// What a time of the clock that found its bot at work does.
+fn hold_back(connection: &Connection, routine: &Routine, firing: &Firing) -> rusqlite::Result<()> {
+    let bot = firing.bot.as_ref().unwrap_or(&routine.plan.agent_id);
+    let at = firing.message.at;
+    if routine.plan.rules.overlap == Some(Overlap::Skip) {
+        let sql = "UPDATE routines SET skipped_at = ?2, skipped_busy = 1 WHERE id = ?1";
+        connection.execute(sql, params![firing.routine_id, at])?;
+    } else {
+        let sql = "INSERT OR IGNORE INTO routine_waiting (routine_id, agent_id, at)
+            VALUES (?1, ?2, ?3)";
+        connection.execute(sql, params![firing.routine_id, bot, at])?;
+    }
+    Ok(())
+}
+
 fn fire_one(connection: &Connection, firing: Firing) -> Result<Fired, StoreError> {
     let fired = fire_all(connection, std::slice::from_ref(&firing))?;
     fired
@@ -886,7 +997,7 @@ fn fire_all(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fired>, S
         let sql = "SELECT iif(ran_day IS ?2, ran, 0) FROM routines WHERE id = ?1";
         let ran: u32 = connection.query_row(sql, params![routine_id, day], |row| row.get(0))?;
         if ran >= most {
-            let sql = "UPDATE routines SET skipped_day = ?2, skipped_at = ?3
+            let sql = "UPDATE routines SET skipped_day = ?2, skipped_at = ?3, skipped_busy = 0
                 WHERE id = ?1 AND skipped_day IS NOT ?2";
             connection.execute(sql, params![routine_id, day, message.at])?;
             return held(Fired::Full);
@@ -894,7 +1005,11 @@ fn fire_all(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fired>, S
     }
     let mut fired = Vec::with_capacity(firings.len());
     for firing in firings {
-        fired.push(fire(connection, &routine, firing)?);
+        let one = fire(connection, &routine, firing)?;
+        if firing.clock && one == Fired::Busy {
+            hold_back(connection, &routine, firing)?;
+        }
+        fired.push(one);
     }
     if !fired.iter().any(|one| matches!(one, Fired::Started { .. })) {
         return Ok(fired);
@@ -938,11 +1053,8 @@ fn fire(connection: &Connection, routine: &Routine, firing: &Firing) -> Result<F
     let sql = "SELECT EXISTS (SELECT 1 FROM flow_runs
         WHERE flow_id = ?1 AND state = 'running' AND routine_id IS NOT NULL)";
     // Each bot of several waits for its own run, not for those of the others.
-    let waits = match bot {
-        Some(bot) => busy(&runs(connection, routine_id, Some(bot), false)?),
-        None => routine.is_busy(),
-    };
-    if waits || connection.query_row(sql, [flow_id], |row| row.get(0))? {
+    let going = going(connection, routine, bot.as_ref())?;
+    if going >= at_once(plan) || connection.query_row(sql, [flow_id], |row| row.get(0))? {
         return Ok(Fired::Busy);
     }
     let agent_id = bot.as_ref().unwrap_or(&plan.agent_id);
@@ -957,7 +1069,8 @@ fn fire(connection: &Connection, routine: &Routine, firing: &Firing) -> Result<F
     } else {
         routine.conversation_id.clone()
     };
-    let conversation_id = match kept.filter(|_| plan.place == Place::Same) {
+    // One run beside another goes to a conversation of its own, and leaves the usual one as is.
+    let conversation_id = match kept.filter(|_| plan.place == Place::Same && going == 0) {
         Some(kept) => kept,
         None => {
             let sql = "SELECT owner FROM routines WHERE id = ?1";
@@ -977,7 +1090,9 @@ fn fire(connection: &Connection, routine: &Routine, firing: &Firing) -> Result<F
             } else {
                 "UPDATE routines SET conversation_id = ?2 WHERE id = ?1 AND agent_id = ?3"
             };
-            connection.execute(sql, params![routine_id, conversation_id, agent_id])?;
+            if going == 0 {
+                connection.execute(sql, params![routine_id, conversation_id, agent_id])?;
+            }
             conversation_id.clone()
         }
     };
@@ -1092,7 +1207,8 @@ fn select(
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
             check_seen, watch, ring, model_engine, model, max_minutes, model_effort, missed,
             remember, per_day, skipped_at,
-            (SELECT paused FROM flows f WHERE f.id = routines.flow_id), failures >= {FAILURES}
+            (SELECT paused FROM flows f WHERE f.id = routines.flow_id), failures >= {FAILURES},
+            overlap, skipped_busy
         FROM routines WHERE {filter}"
     );
     connection
@@ -1125,6 +1241,7 @@ fn select(
                 runs: runs(connection, &id, None, !also.is_empty())?,
                 flow_paused: row.get::<_, Option<bool>>(27)?.unwrap_or_default(),
                 skipped_at: row.get(26)?,
+                skipped_busy: row.get(30)?,
                 given_up,
                 learned: recipes::learned(connection, &id)?,
                 plan: RoutinePlan {
@@ -1149,6 +1266,7 @@ fn select(
                         missed: row.get(23)?,
                         remember: row.get(24)?,
                         per_day: row.get(25)?,
+                        overlap: row.get(29)?,
                     },
                 },
                 project_id: row.get(8)?,
@@ -1161,6 +1279,32 @@ fn select(
         })?
         .collect()
 }
+
+/// How each run went, which [`read_run`] reads, in the columns of [`RUN_COLUMNS`]. The routine is
+/// `r.routine_id`, and `t` the turn that answered it.
+pub(crate) const RUN_COLUMNS: &str = "SELECT r.at,
+            CASE WHEN f.state = 'running' AND EXISTS (
+                    SELECT 1 FROM turns s JOIN approvals a ON a.turn = s.id
+                    WHERE s.run = f.id AND a.answer IS NULL) THEN 'waiting'
+                WHEN f.id IS NOT NULL THEN f.state
+                WHEN t.id IS NULL THEN 'stopped'
+                WHEN t.state = 'running' AND EXISTS (
+                    SELECT 1 FROM approvals WHERE turn = t.id AND answer IS NULL) THEN 'waiting'
+                ELSE t.state END,
+            CASE WHEN f.id IS NULL THEN t.ended_at - t.started_at
+                ELSE f.ended_at - f.started_at END,
+            CASE WHEN f.id IS NULL THEN t.cost_usd
+                ELSE (SELECT sum(cost_usd) FROM turns WHERE run = f.id) END,
+            m.conversation_id, m.id, 0, r.agent_id";
+pub(crate) const RUN_TABLES: &str = "FROM routine_runs r JOIN messages m ON m.seq = r.message
+        LEFT JOIN flow_runs f ON f.id = r.run
+        LEFT JOIN turns t ON t.id = (
+            SELECT max(x.id) FROM turns x
+            WHERE x.conversation_id = m.conversation_id AND x.agent_id = r.agent_id
+                AND (x.id = r.turn OR (x.id > r.turn AND NOT EXISTS (
+                    SELECT 1 FROM messages p
+                    WHERE p.conversation_id = x.conversation_id AND p.agent_id IS NULL
+                        AND p.seq > r.message AND p.seq <= ifnull(x.seen, 9223372036854775807)))))";
 
 /// How a run went is how the last turn that answered its message went: the one that was in line
 /// for it, or a later try of it, before the person or the routine said anything else.
@@ -1176,33 +1320,12 @@ fn runs(
         true => SHOWN_RUNS * 3,
         false => SHOWN_RUNS,
     };
-    let sql = "SELECT r.at,
-            CASE WHEN f.state = 'running' AND EXISTS (
-                    SELECT 1 FROM turns s JOIN approvals a ON a.turn = s.id
-                    WHERE s.run = f.id AND a.answer IS NULL) THEN 'waiting'
-                WHEN f.id IS NOT NULL THEN f.state
-                WHEN t.id IS NULL THEN 'stopped'
-                WHEN t.state = 'running' AND EXISTS (
-                    SELECT 1 FROM approvals WHERE turn = t.id AND answer IS NULL) THEN 'waiting'
-                ELSE t.state END,
-            CASE WHEN f.id IS NULL THEN t.ended_at - t.started_at
-                ELSE f.ended_at - f.started_at END,
-            CASE WHEN f.id IS NULL THEN t.cost_usd
-                ELSE (SELECT sum(cost_usd) FROM turns WHERE run = f.id) END,
-            m.conversation_id, m.id, 0, r.agent_id
-        FROM routine_runs r JOIN messages m ON m.seq = r.message
-        LEFT JOIN flow_runs f ON f.id = r.run
-        LEFT JOIN turns t ON t.id = (
-            SELECT max(x.id) FROM turns x
-            WHERE x.conversation_id = m.conversation_id AND x.agent_id = r.agent_id
-                AND (x.id = r.turn OR (x.id > r.turn AND NOT EXISTS (
-                    SELECT 1 FROM messages p
-                    WHERE p.conversation_id = x.conversation_id AND p.agent_id IS NULL
-                        AND p.seq > r.message AND p.seq <= ifnull(x.seen, 9223372036854775807)))))
-        WHERE r.routine_id = ?1 AND (?3 IS NULL OR r.agent_id = ?3)
-        ORDER BY r.rowid DESC LIMIT ?2";
+    let sql = format!(
+        "{RUN_COLUMNS} {RUN_TABLES} WHERE r.routine_id = ?1 AND (?3 IS NULL OR r.agent_id = ?3)
+        ORDER BY r.rowid DESC LIMIT ?2"
+    );
     let mut shown = connection
-        .prepare_cached(sql)?
+        .prepare_cached(&sql)?
         .query_map(params![id, shown_runs, of], read_run)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let sql = "SELECT at, 'done', took_ms, cost_usd, conversation_id, message_id, 1, agent_id
@@ -1245,7 +1368,7 @@ pub(crate) fn leave_quietly(connection: &Connection, turn: TurnId) -> rusqlite::
     Ok(())
 }
 
-fn read_run(row: &Row<'_>) -> rusqlite::Result<RoutineRun> {
+pub(crate) fn read_run(row: &Row<'_>) -> rusqlite::Result<RoutineRun> {
     Ok(RoutineRun {
         at: row.get(0)?,
         status: row.get(1)?,
@@ -1374,9 +1497,9 @@ pub(crate) fn write_routine(
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
             only_news, check_first, watch, owner, ring, model_engine, model, max_minutes,
-            model_effort, missed, remember, per_day)
+            model_effort, missed, remember, per_day, overlap)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
+            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)
         ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                 person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
             off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
@@ -1384,6 +1507,7 @@ pub(crate) fn write_routine(
             check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
             check_first = ?16, watch = ?17, ring = ?19, model_engine = ?20, model = ?21,
             max_minutes = ?22, model_effort = ?23, missed = ?24, remember = ?25, per_day = ?26,
+            overlap = ?27,
             last_told = iif(?25 AND task = ?5 AND agent_id = ?3, last_told, NULL)";
     connection.execute(
         sql,
@@ -1419,10 +1543,16 @@ pub(crate) fn write_routine(
                 .missed
                 .and_then(|missed| serde_json::to_string(&missed).ok()),
             plan.rules.remember,
-            plan.rules.per_day
+            plan.rules.per_day,
+            plan.rules
+                .overlap
+                .and_then(|overlap| serde_json::to_string(&overlap).ok())
         ],
     )?;
     write_bots(connection, &plan)?;
+    // A time that waited was of the routine as it was.
+    let sql = "DELETE FROM routine_waiting WHERE routine_id = ?1";
+    connection.execute(sql, [&plan.id])?;
     // Whoever saves a routine is there: nothing is left to be answered.
     connection.execute("DELETE FROM away WHERE person_id = ?1", params![by])?;
     Ok(())

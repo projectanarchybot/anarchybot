@@ -5,10 +5,11 @@
   import { accepted } from '../flows/flow'
   import ModelDialog from '../inside/ModelDialog.svelte'
   import { effortName, modelGroups } from '../lib/page-agents'
-  import type { CallAddress, FilledForm, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
+  import type { CallAddress, FilledForm, Flow, FolderChange, ListFolder, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
   import WriteCard from '../automations/WriteCard.svelte'
+  import Filing, { filingItems, type Asked } from '../folders/Filing.svelte'
   import AgentToggles from '../ui/AgentToggles.svelte'
   import BotOptions from '../ui/BotOptions.svelte'
   import Bot from '../ui/Bot.svelte'
@@ -23,6 +24,7 @@
   import CallSecret from './CallSecret.svelte'
   import Learned from './Learned.svelte'
   import { newPlan, planOf, withRules } from './plan'
+  import RoutineCalls from './RoutineCalls.svelte'
   import RoutineRules from './RoutineRules.svelte'
   import RunList from './RunList.svelte'
   import WatchFields from './WatchFields.svelte'
@@ -40,13 +42,19 @@
     onaddress: (id: string, address: CallAddress) => void
     onchange: (routines: Routines) => void
     onduplicate: (routine: Routine) => void
+    folders: ListFolder[]
+    onfolders: (change: FolderChange) => void
   }
-  let { workspace, routine, example, public: reachable, address, onaddress, onchange, onduplicate }: Props = $props()
+  let { workspace, routine, example, public: reachable, address, onaddress, onchange, onduplicate, folders, onfolders }: Props = $props()
 
   /** A routine is of this many bots at most: the first and these. */
   const MOST_OTHERS = 5
 
+  /** What to do when the run before is still going; waiting is what is not said. */
+  const OVERLAPS = ['wait', 'skip', 'together'] as const
+
   const app = useApp()
+  let filing = $state<Asked>()
   const computer = $derived(computerSaid(app.workspace))
   const saving = new Asking()
 
@@ -155,7 +163,11 @@
   onsave={() => void save()}
   run={routine && { label: t.routinesPage.runNow, chosen: () => void runNow() }}
   removal={routine && { name: saved.name, text: t.routinesPage.removeText, confirmed: () => void remove() }}
-  menu={routine && app.participates ? [{ name: t.routinesPage.duplicate, icon: more.copy, chosen: () => onduplicate(routine) }] : undefined}
+  menu={routine && [
+    ...(app.participates ? [{ name: t.routinesPage.duplicate, icon: more.copy, chosen: () => onduplicate(routine) }] : []),
+    // What is watched has a card of its own, outside the folders.
+    ...(routine.watch ? [] : filingItems(folders, routine.id, onfolders, (what) => (filing = what))),
+  ]}
 >
   {#if routine?.learned}<Learned {routine} {onchange} />{/if}
   {#if !routine && !draft.watch && app.participates}<WriteCard what="routine" onuse={fill} />{/if}
@@ -267,7 +279,34 @@
     </Select>
   </label>
   <RoutineRules {workspace} bind:draft />
+  <details open={saved.overlap !== undefined}>
+    <summary class="flex h-11 cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
+      <span class="flex-1">{t.routinesPage.moreOptions}</span>
+      <Icon name="chevronDown" class="text-muted" />
+    </summary>
+    <fieldset class="flex flex-col gap-2">
+      <legend class="mb-2 font-medium">{t.routinesPage.overlap}</legend>
+      {#each OVERLAPS as way (way)}
+        {const chosen = $derived((draft.overlap ?? 'wait') === way)}
+        <label class={['relative flex items-center gap-3 rounded-2xl border bg-field p-3', chosen ? 'border-blue' : 'border-transparent']}>
+          <input
+            type="radio"
+            class="absolute inset-0 cursor-pointer appearance-none rounded-2xl"
+            name="overlap"
+            checked={chosen}
+            onchange={() => (draft.overlap = way === 'wait' ? undefined : way)}
+          />
+          <span class="pointer-events-none relative flex min-w-0 flex-1 flex-col">
+            <span class="font-medium">{t.routinesPage.overlapWays[way].name}</span>
+            <span class="text-13 text-muted">{t.routinesPage.overlapWays[way].help}</span>
+          </span>
+          {#if chosen}<Icon name="check" size={18} class="relative flex-none text-blue-ink" />{/if}
+        </label>
+      {/each}
+    </fieldset>
+  </details>
   {#snippet after()}
+    {#if callable && routine}<RoutineCalls {workspace} id={routine.id} />{/if}
     {#if routine && routine.runs.length > 0}
       <section class="flex flex-col gap-1">
         <h2 class="font-medium">{t.routinesPage.latest}</h2>
@@ -304,3 +343,5 @@
     oncancel={() => (replacing = false)}
   />
 {/if}
+
+{#if routine}<Filing bind:asked={filing} {folders} id={routine.id} onchange={onfolders} />{/if}

@@ -9,13 +9,13 @@ use crate::{CoreError, Inner, items::schedule, log};
 
 /// One of the days by which it has to happen, with the one before it, where its period began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Deadline {
+pub(crate) struct Deadline {
     pub(super) began: i64,
     pub(super) at: i64,
 }
 
 /// The latest day that is over at `now`, and the next one.
-pub(super) fn deadlines(missing: Missing, zone: &TimeZone, now: i64) -> Option<(Deadline, i64)> {
+pub(crate) fn deadlines(missing: Missing, zone: &TimeZone, now: i64) -> Option<(Deadline, i64)> {
     let today = schedule::local(zone, now)?.date();
     let days: Vec<i64> = (-3..=2)
         .filter_map(|ahead| moment(missing, zone, day_of(missing, today, ahead)?))

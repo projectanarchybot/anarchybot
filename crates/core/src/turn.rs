@@ -956,6 +956,8 @@ impl Inner {
         if !(turn.routine && ended) {
             return None;
         }
+        // A time of it may be waiting for this run to end.
+        self.rescheduled.notify_one();
         match self.store.count_run(turn.id).await {
             Ok(Some((name, failure))) => {
                 self.tell(Event::Routines);

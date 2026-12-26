@@ -125,6 +125,7 @@ impl Core {
                 at,
                 month_day: None,
                 month: None,
+                also: Vec::new(),
             },
             zone: meeting.zone.clone(),
             place: Place::Same,

@@ -2,6 +2,7 @@
 import { daysBetween } from '../lib/format'
 import type { Routine, When } from '../lib/protocol'
 import type { BotState } from '../lib/state'
+import { timesOf } from './words'
 
 export type Moment = { id: string; name: string; agentId: string; minutes: number; state: BotState }
 
@@ -15,7 +16,7 @@ const NARROWEST = 640
 
 export const minutesOf = (at: number): number => new Date(at).getHours() * 60 + new Date(at).getMinutes()
 
-function runsOn(when: When, date: Date): boolean {
+export function runsOn(when: When, date: Date): boolean {
   if (when.kind !== 'clock') return false
   if (when.monthDay === undefined) return when.days.includes(((date.getDay() + 6) % 7) + 1)
   // Past the end of the month means its last day.
@@ -35,8 +36,10 @@ export function today(routines: Routine[], now: number): Moment[] {
     .flatMap((routine) => {
       const { id, name, agentId, when, on } = routine
       if (!on || when.kind !== 'clock' || !runsOn(when, date)) return []
-      const [hours = 0, minutes = 0] = when.at.split(':').map(Number)
-      return [{ id, name, agentId, minutes: hours * 60 + minutes, state: stateOf(routine, now) }]
+      return timesOf(when).map((time) => {
+        const [hours = 0, minutes = 0] = time.split(':').map(Number)
+        return { id, name, agentId, minutes: hours * 60 + minutes, state: stateOf(routine, now) }
+      })
     })
     .toSorted((a, b) => a.minutes - b.minutes)
 }

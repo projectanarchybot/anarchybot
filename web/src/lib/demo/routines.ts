@@ -1,5 +1,7 @@
 /** The routines of the approved drawing, and what asking about them does in the demo. */
-import type { Home, Routine, RoutineQuestion, Run } from '../protocol'
+import { runsOn } from '../../routines/day'
+import { dateOf } from '../page-format'
+import type { Agenda, AgendaEntry, Home, Routine, RoutineCall, RoutineQuestion, Run } from '../protocol'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
@@ -56,7 +58,40 @@ export const comingAfter = (list: Routine[]): Home['coming'] =>
     .toSorted((a, b) => a.at - b.at)
     .slice(0, 3)
 
-export function changeRoutines(list: Routine[], question: RoutineQuestion): Routine[] {
+/** The days asked for, with the routines of the demo on their hours: done when past. */
+export function calendarOf(list: Routine[], { first, days, chosen }: Extract<RoutineQuestion, { type: 'routineCalendar' }>, now: number): Agenda {
+  const [year = 0, month = 1, day = 1] = first.split('-').map(Number)
+  const entries: AgendaEntry[] = []
+  const shown = Array.from({ length: days }, (_, ahead) => {
+    const date = new Date(year, month - 1, day + ahead)
+    const key = dateOf(date.getTime())
+    const running = list.filter((one) => one.on && runsOn(one.when, date))
+    if (key === chosen) {
+      for (const { id, name, agentId, when } of running) {
+        if (when.kind !== 'clock') continue
+        for (const time of [when.at, ...(when.also ?? [])]) {
+          const [hours = 0, minutes = 0] = time.split(':').map(Number)
+          const at = new Date(date).setHours(hours, minutes)
+          const past = at <= now
+          entries.push({ kind: 'routine', id, name, agentId, at, ...(past && { status: 'done', tookMs: 12_000, conversationId: 'agenda' }) })
+        }
+      }
+    }
+    return { date: key, agentIds: [...new Set(running.map((one) => one.agentId))] }
+  })
+  return { days: shown, entries: entries.toSorted((a, b) => a.at - b.at) }
+}
+
+export const demoCalls = (now: number): RoutineCall[] => [
+  { at: now - 3_600_000, outcome: 'ran', delivery: '4821' },
+  { at: now - 7_200_000, outcome: 'repeated' },
+  { at: now - DAY, outcome: 'wrongSecret' },
+  { at: now - 2 * DAY, outcome: 'skipped' },
+]
+
+export type ChangingRoutines = Exclude<RoutineQuestion, { type: 'routineCalendar' | 'routineCalls' | 'routineFolders' }>
+
+export function changeRoutines(list: Routine[], question: ChangingRoutines): Routine[] {
   if (question.type === 'routines') return list
   if (question.type === 'removeRoutine') return without(list, question.id)
   if (question.type === 'answerRecipe') return answered(list, question.id, question.keep)

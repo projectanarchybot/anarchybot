@@ -5,7 +5,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
-  import type { Automation, AutomationPlan, Automations, CallAddress, Workspace } from '../lib/protocol'
+  import type { Automation, AutomationPlan, Automations, CallAddress, FolderChange, Workspace } from '../lib/protocol'
   import { automationHref, NEW_AUTOMATION_ID, newId } from '../lib/route'
   import Tabs from '../shell/Tabs.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -59,6 +59,10 @@
     location.assign(automationHref(NEW_AUTOMATION_ID))
   }
 
+  function arrange(change: FolderChange) {
+    void changing.inTurn(change, async () => (changed = await app.ask({ type: 'automationFolders', change })))
+  }
+
   function turn(automation: Automation, on: boolean) {
     void changing.inTurn([automation.id, on], async () => (changed = await app.ask({ type: 'setAutomation', id: automation.id, on })))
   }
@@ -67,7 +71,7 @@
 {#if !narrow.current || !open}
   <div class="flex min-h-0 min-w-0 flex-col max-mid:h-full max-mid:flex-1 mid:w-88 mid:flex-none wide:w-107">
     {#if asked.failure || changing.failure}<Alert>{asked.failure ?? changing.failure}</Alert>{/if}
-    <AutomationList {workspace} {automations} selected={current} onturn={turn} onexample={use} />
+    <AutomationList {workspace} {automations} selected={current} folders={shown?.folders ?? []} onfolders={arrange} onturn={turn} onexample={use} />
     {#if narrow.current}<Tabs />{/if}
   </div>
 {/if}
@@ -79,6 +83,8 @@
       automation={selected}
       start={start ?? newPlan('', '')}
       {own}
+      folders={shown?.folders ?? []}
+      onfolders={arrange}
       address={told?.id === current ? told?.address : undefined}
       onaddress={(of, address) => (told = { id: of, address })}
       onchange={(next) => (changed = next)}

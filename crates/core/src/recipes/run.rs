@@ -133,8 +133,7 @@ impl Inner {
     pub(crate) async fn run_alone(
         self: &Arc<Self>,
         routine: &Routine,
-        next: Option<Option<i64>>,
-        runner: Option<PersonId>,
+        cause: routines::Cause,
     ) -> Result<Option<Fired>, CoreError> {
         let active = |learned: &RoutineLearned| learned.state == LearnedState::Active;
         // One still at work is not run again, and a try that comes to nothing teaches nothing.
@@ -173,7 +172,7 @@ impl Inner {
             Outcome::Nothing | Outcome::Call => None,
         };
         let task = routine.plan.task.clone();
-        let firing = routines::firing(routine, task, next, None, runner, None, at);
+        let firing = routines::firing(routine, task, cause, None, at);
         let message = firing.message.clone();
         let order = self.order.lock().await;
         let done = self

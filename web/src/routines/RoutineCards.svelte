@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Grip } from '../folders/ListFolders.svelte'
   import { useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import type { Routine } from '../lib/protocol'
@@ -12,8 +13,8 @@
   import RoutineSwitch from './RoutineSwitch.svelte'
   import { briefWhen, cardStanding } from './words'
 
-  type Props = { routines: Routine[]; selected?: string; onturn: (routine: Routine, on: boolean) => void }
-  let { routines, selected, onturn }: Props = $props()
+  type Props = { routines: Routine[]; selected?: string; grip?: Grip; onturn: (routine: Routine, on: boolean) => void }
+  let { routines, selected, grip, onturn }: Props = $props()
 
   const app = useApp()
 </script>
@@ -26,7 +27,7 @@
       {const others = $derived((routine.also ?? []).map((id) => app.agent(id)))}
       {const current = $derived(routine.id === selected)}
       <!-- What is off is greyed by its colours, so that its words stay readable. -->
-      <li class="relative min-w-0">
+      <li class="relative min-w-0 rounded-3xl data-dropping:bg-blue-soft" {@attach grip?.(routine.id)}>
         <a
           href={routineHref(routine.id)}
           class={['flex h-full flex-col gap-3 rounded-3xl border bg-card p-4.5', current ? 'border-blue' : 'border-line', !routine.on && 'text-muted']}

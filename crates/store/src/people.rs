@@ -485,6 +485,7 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM places WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM list_folders WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM event_log WHERE owner = ?1", [id])?;
     let sql = "UPDATE routines SET enabled = 0, next_at = NULL WHERE person_id = ?1";
     connection.execute(sql, [id])?;

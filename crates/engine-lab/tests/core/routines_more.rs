@@ -23,6 +23,7 @@ fn daily(at: &str) -> When {
         at: at.to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     }
 }
 

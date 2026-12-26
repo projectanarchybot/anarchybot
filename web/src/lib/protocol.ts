@@ -1101,7 +1101,8 @@ export type Older = { messages: Message[]; hasOlder: boolean }
 
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
 export type When =
-  | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
+  /** `also` are its other times of the day, `HH:MM`, later than `at`. */
+  | { kind: 'clock'; days: number[]; at: string; monthDay?: number; also?: string[] }
   /** With `from` and `to`, `HH:MM`, only between them, on the `days` a window begins on; none, every day. */
   | { kind: 'every'; minutes: number; from?: string; to?: string; days?: number[] }
   | { kind: 'call' }
@@ -1214,6 +1215,8 @@ export type RoutinePlan = {
   remember?: boolean
   /** The most runs a day it makes by itself. */
   perDay?: number
+  /** What a time of the clock does when the run before has not ended; without one, it waits. */
+  overlap?: 'skip' | 'together'
 }
 
 export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
@@ -1285,9 +1288,47 @@ export type Routine = RoutinePlan & {
   runs: Run[]
   /** Its flow waits, and nothing of it begins by itself. */
   flowPaused?: true
-  /** The latest time a run was skipped for being over the runs of a day. */
+  /** The latest time a run of it was skipped. */
   skippedAt?: number
+  /** That one was skipped for the run before still going, not for the runs of a day. */
+  skippedBusy?: true
 }
+
+/** A folder of the person, with the ids of what it holds, in their order. */
+export type ListFolder = { id: string; name: string; items: string[] }
+
+export type FolderChange =
+  | { do: 'save'; id: string; name: string }
+  | { do: 'remove'; id: string }
+  | { do: 'move'; id: string; before?: string }
+  | { do: 'file'; item: string; folder?: string; before?: string }
+
+/** What a day of the calendar holds. */
+export type AgendaDay = { date: string; agentIds: string[] }
+
+/** A run of the chosen day, or one still to come, which has no `status`. */
+export type AgendaEntry = {
+  kind: 'routine' | 'automation'
+  id: string
+  name: string
+  agentId: string
+  at: number
+  status?: RunStatus | 'pending' | 'skipped' | 'joined'
+  tookMs?: number
+  /** The first line of what it answered. */
+  gave?: string
+  conversationId?: string
+  quiet?: true
+  /** Too many times on the day to list: this is the first of them. */
+  repeats?: true
+}
+
+export type Agenda = { days: AgendaDay[]; entries: AgendaEntry[] }
+
+export type CallOutcome = 'ran' | 'repeated' | 'noProof' | 'wrongSecret' | 'off' | 'busy' | 'skipped' | 'flowPaused' | 'full' | 'held'
+
+/** One call to the address of a routine; `delivery` is the id its caller gave it. */
+export type RoutineCall = { at: number; outcome: CallOutcome; delivery?: string }
 
 /** What an automation asks to be so. A sentence is judged by the first bot, a comparison by the server. */
 export type Condition =
@@ -1624,10 +1665,11 @@ export type Findings = { list: Finding[]; every: TidyEvery }
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
 
 /** `public`: services outside the computer of the server can reach it. */
-export type Routines = { list: Routine[]; public: boolean }
+export type Routines = { list: Routine[]; public: boolean; folders?: ListFolder[] }
 export type Automations = {
   list: Automation[]
   public: boolean
+  folders?: ListFolder[]
   /** The pages and prices the person watches. */
   watches: { id: string; name: string; kind: 'price' | 'page' | 'news' }[]
   /** The places the person marked. Without any, nothing is set off by one. */
@@ -3418,6 +3460,10 @@ export type RoutineQuestion =
   | { type: 'runRoutine'; id: string }
   /** What the person says of what a routine learned: with `keep` that they saw it, without that its bot is to do it again. */
   | { type: 'answerRecipe'; id: string; keep: boolean }
+  /** `first` and `chosen` are `YYYY-MM-DD`, days cut by `zone`; at most 62 `days`. */
+  | { type: 'routineCalendar'; first: string; days: number; chosen: string; zone: string }
+  | { type: 'routineCalls'; id: string }
+  | { type: 'routineFolders'; change: FolderChange }
 
 /** What the bots left for later, and the answer to whether to keep the routines on. */
 export type WaitQuestion =
@@ -3428,6 +3474,7 @@ export type WaitQuestion =
 /** Each of these but the test is answered with the automations as they stand after it. */
 export type AutomationQuestion =
   | { type: 'automations' }
+  | { type: 'automationFolders'; change: FolderChange }
   | { type: 'putAutomation'; automation: AutomationPlan }
   | { type: 'setAutomation'; id: string; on: boolean }
   | { type: 'removeAutomation'; id: string }
@@ -3741,6 +3788,8 @@ type ReplyData = {
   flowVersions: FlowVersion[]
   flowForm: FlowForm
   routines: Routines
+  routineCalendar: Agenda
+  routineCalls: RoutineCall[]
   livePages: LivePageLine[]
   livePage: LivePage
   made: Made[]

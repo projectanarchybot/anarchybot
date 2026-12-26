@@ -18,7 +18,7 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Spoken,
+    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Span, Spoken,
     SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
@@ -28,20 +28,20 @@ use anarchy_store::{
     BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card,
     Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document,
     Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList, Filters, Finding, FindingId,
-    Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group,
-    GroupId, Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer,
-    KindCount, Language, Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
-    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
-    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
-    ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
-    Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
-    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
-    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderChange, FolderId, FormPlan, Former, Found,
+    Group, GroupId, Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId,
+    KeptServer, KindCount, Language, Leaving, Linked, ListChange, ListFolder, LivePage, LivePageId,
+    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId,
+    MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
+    ReportReason, Role, RoleId, Routine, RoutineCall, RoutineId, RoutinePlan, Rule, RunBack,
+    RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
+    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1033,6 +1033,20 @@ pub(crate) enum Command {
     },
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
+    /// What the bots did and are going to do on some days.
+    RoutineCalendar(Span),
+    /// Who called the address of a routine in the last days.
+    RoutineCalls {
+        id: RoutineId,
+    },
+    /// What the person does with their folders of routines. Answered with the routines.
+    RoutineFolders {
+        change: FolderChange,
+    },
+    /// The same of automations, answered with them.
+    AutomationFolders {
+        change: FolderChange,
+    },
     Terminals,
     OpenTerminal {
         cols: u16,
@@ -2133,6 +2147,8 @@ pub(crate) enum Payload {
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),
+    RoutineCalendar(Box<Agenda>),
+    RoutineCalls(Vec<RoutineCall>),
     Automations(Box<AutomationsShown>),
     AutomationPast(Box<Tally>),
     AutomationRuns(Vec<RunBack>),
@@ -2337,6 +2353,9 @@ pub(crate) struct Listed<T> {
     pub(crate) list: Vec<T>,
     /// Services outside this machine can reach the server.
     pub(crate) public: bool,
+    /// The folders the person keeps some of them in.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) folders: Vec<ListFolder>,
 }
 
 /// The automations, with what else one of the person's may be set off by.

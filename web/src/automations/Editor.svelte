@@ -3,7 +3,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
-  import type { Automation, AutomationPlan, Automations, CallAddress, FilledForm, Workspace } from '../lib/protocol'
+  import type { Automation, AutomationPlan, Automations, CallAddress, FilledForm, Workspace, FolderChange, ListFolder } from '../lib/protocol'
   import { AUTOMATIONS, automationHref, conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { engineName } from '../lib/texts'
@@ -26,6 +26,8 @@
   import WhenBlock from './WhenBlock.svelte'
   import WriteCard from './WriteCard.svelte'
   import { moment, reasonOf } from './words'
+  import Filing, { filingItems, type Asked } from '../folders/Filing.svelte'
+  import RowMenu from '../ui/RowMenu.svelte'
 
   type Props = {
     workspace: Workspace
@@ -38,8 +40,10 @@
     address?: CallAddress
     onaddress: (id: string, address: CallAddress) => void
     onchange: (automations: Automations) => void
+    folders: ListFolder[]
+    onfolders: (change: FolderChange) => void
   }
-  let { workspace, automation, start, own, address, onaddress, onchange }: Props = $props()
+  let { workspace, automation, start, own, address, onaddress, onchange, folders, onfolders }: Props = $props()
 
   const app = useApp()
   const saving = new Asking()
@@ -51,6 +55,7 @@
   // svelte-ignore state_referenced_locally
   let draft = $state<AutomationPlan>(structuredClone(saved))
   let removing = $state(false)
+  let filing = $state<Asked>()
   let showing = $state(false)
   /** The plan being looked at with what already happened. */
   let looked = $state.raw<AutomationPlan>()
@@ -148,6 +153,9 @@
         {/if}
         {#if latest?.state === 'failed'}<p class="text-13 text-red-ink">{words.failedLast(reasonOf(latest, engineName(first, app.workspace)))}</p>{/if}
       </div>
+      {#if automation && !automation.proposed}
+        <RowMenu label={t.arrange.more(saved.name)} size={44} items={filingItems(folders, automation.id, onfolders, (what) => (filing = what))} />
+      {/if}
       {#if app.participates}
         {#if automation?.proposed}
           <Button class="h-10 px-4.5 max-mid:h-11" onclick={() => void remove()}>{words.refuse}</Button>
@@ -245,3 +253,5 @@
     oncancel={() => (removing = false)}
   />
 {/if}
+
+{#if automation}<Filing bind:asked={filing} {folders} id={automation.id} onchange={onfolders} />{/if}

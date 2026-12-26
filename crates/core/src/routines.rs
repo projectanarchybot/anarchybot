@@ -1,6 +1,7 @@
 //! What the team does without being asked. A run is a message like any other, written in place of
 //! the person, so that the queue, the permissions, the limits and stopping work as they always do.
 
+pub(crate) mod agenda;
 pub(crate) mod away;
 pub(crate) mod calendar;
 
@@ -11,9 +12,9 @@ use std::{
 };
 
 use anarchy_store::{
-    AgentId, AutomationId, ConversationId, Fired, Firing, LearnedState, MessageId, NewMessage,
-    News, OffReason, PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, Sight,
-    StoreError, When,
+    AgentId, AutomationId, CallOutcome, ConversationId, Fired, Firing, LearnedState, MessageId,
+    NewMessage, News, OffReason, Overlap, PersonId, Place, ProjectId, Routine, RoutineCall,
+    RoutineId, RoutinePlan, Sight, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -41,6 +42,10 @@ const LONGEST_INTERVAL: u32 = 31 * 24 * 60;
 /// The most minutes a routine may give a run of it.
 pub(crate) const LONGEST_RUN: u32 = 600;
 const LONGEST_DELIVERY: usize = 200;
+/// The most times of the day one routine runs at.
+const MOST_TIMES: usize = 12;
+/// What is kept of the id a caller gave a call, to be shown with it.
+const LONGEST_SHOWN_DELIVERY: usize = 40;
 /// Stands in for the secret of a routine that does not exist, so that the answer takes as long.
 const NOBODY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -152,11 +157,11 @@ impl Core {
         let routine = self.inner.store.routine(id).await?;
         let task = routine.plan.task.clone();
         let found = Found::default();
-        match self
-            .inner
-            .fire(&routine, task, found, None, None, Some(by))
-            .await?
-        {
+        let cause = Cause {
+            runner: Some(by),
+            ..Cause::default()
+        };
+        match self.inner.fire(&routine, task, found, cause).await? {
             Fired::Started { .. } => Ok(()),
             _ => Err(CoreError::Busy),
         }
@@ -223,40 +228,56 @@ impl Core {
         };
         let known = secret.as_ref().map_or(NOBODY, Secret::expose);
         let proven = proves(proof, known, body)?;
-        let (true, Some(id), Some((owner, _)), Some(_)) = (proven, id, kept, secret) else {
+        let (Some(id), Some((owner, _))) = (id, kept) else {
             return Err(CoreError::Denied);
         };
+        if !proven || secret.is_none() {
+            if owner == "routine" {
+                self.inner
+                    .note_call(id, CallOutcome::WrongSecret, None)
+                    .await?;
+            }
+            return Err(CoreError::Denied);
+        }
         let delivery: Option<String> =
             delivery.map(|id| id.chars().take(LONGEST_DELIVERY).collect());
         if owner == "automation" {
             return self.inner.called(&id.to_string(), body, delivery).await;
         }
-        let routine = self.inner.store.routine(id.clone()).await?;
-        if !routine.plan.on {
-            return Err(CoreError::Busy);
+        // A caller that puts the secret in its id must not have it kept.
+        let shown = delivery
+            .as_deref()
+            .filter(|id| !id.contains(known))
+            .map(|id| {
+                let mut id: String = id.chars().take(LONGEST_SHOWN_DELIVERY).collect();
+                self.inner.store.mask().hide(&mut id);
+                id
+            });
+        let (outcome, answer) = self.inner.take_call(id.clone(), body, delivery).await?;
+        self.inner.note_call(id, outcome, shown).await?;
+        answer
+    }
+
+    /// Notes a call to the address of a routine that showed no secret at all. What is not the
+    /// address of a routine leaves no trace.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or written.
+    pub async fn called_without_proof(&self, id: RoutineId) -> Result<(), CoreError> {
+        if self.inner.store.call_secret(id.clone()).await?.is_some() {
+            self.inner.note_call(id, CallOutcome::NoProof, None).await?;
         }
-        let zone = TimeZone::get(&routine.plan.zone);
-        if zone.is_ok_and(|zone| !within(&routine.plan, &zone, now())) {
-            self.inner.store.end_routine(id).await?;
-            self.inner.tell(Event::Routines);
-            return Err(CoreError::Busy);
-        }
-        // What is checked first may spare the run, which the caller need not know.
-        let Some(mut found) = self.inner.check_first(&routine, now()).await? else {
-            return Ok(());
-        };
-        let seen = found.seen.take();
-        let task = with_data(&routine.plan.task, body);
-        match self
-            .inner
-            .fire(&routine, task, found, None, delivery, None)
-            .await?
-        {
-            Fired::Started { .. } => self.inner.checked(&routine, seen).await,
-            // Heard and noted: calling again would change nothing.
-            Fired::Repeated | Fired::Full => Ok(()),
-            Fired::Busy | Fired::Paused => Err(CoreError::Busy),
-        }
+        Ok(())
+    }
+
+    /// Who called the address of a routine in the last days, the latest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn routine_calls(&self, id: RoutineId) -> Result<Vec<RoutineCall>, CoreError> {
+        Ok(self.inner.store.routine_calls(id, now()).await?)
     }
 
     /// Runs what the clock says is due at a time. The server does it by itself.
@@ -280,6 +301,12 @@ impl Inner {
         looks: &mut JoinSet<()>,
     ) -> Result<(), CoreError> {
         self.run_away(at).await?;
+        // Ahead of what is due now, so that none of them is overtaken.
+        for (routine, only) in self.store.take_waiting().await? {
+            if let Err(error) = self.run_by_clock(routine, at, None, false, only).await {
+                log("could not run a routine", &error);
+            }
+        }
         // Those of one agent due in the same minute that may share a request.
         let mut together: HashMap<(AgentId, i64), Vec<Due>> = HashMap::new();
         for routine in self.store.due_routines(at).await? {
@@ -355,7 +382,8 @@ impl Inner {
                 });
             let inner = Arc::clone(self);
             let running = async move {
-                if let Err(error) = inner.run_by_clock(routine, at, with_run, over).await {
+                let ran = inner.run_by_clock(routine, at, with_run, over, Vec::new());
+                if let Err(error) = ran.await {
                     log("could not run a routine", &error);
                 }
             };
@@ -368,7 +396,8 @@ impl Inner {
         for group in together.into_values() {
             let ran = match <[Due; 1]>::try_from(group) {
                 Ok([one]) => {
-                    self.run_by_clock(one.routine, at, Some(one.next), one.over)
+                    let next = Some(one.next);
+                    self.run_by_clock(one.routine, at, next, one.over, Vec::new())
                         .await
                 }
                 Err(several) => self.run_together(several).await,
@@ -393,7 +422,12 @@ impl Inner {
                 Err(error) => return Err(error),
             }
             let task = one.routine.plan.task.clone();
-            let firing = firing(&one.routine, task, Some(one.next), None, None, None, at_now);
+            let cause = Cause {
+                next: Some(one.next),
+                clock: true,
+                ..Cause::default()
+            };
+            let firing = firing(&one.routine, task, cause, None, at_now);
             written.push((one.routine.plan.name.clone(), firing.message.clone()));
             firings.push(firing);
         }
@@ -429,12 +463,19 @@ impl Inner {
         at: i64,
         next: Option<Option<i64>>,
         over: bool,
+        only: Vec<AgentId>,
     ) -> Result<(), CoreError> {
         let id = routine.plan.id.clone();
         if let Some(mut found) = self.check_first(&routine, at).await? {
             let seen = found.seen.take();
             let task = routine.plan.task.clone();
-            match self.fire(&routine, task, found, next, None, None).await {
+            let cause = Cause {
+                next,
+                clock: true,
+                only,
+                ..Cause::default()
+            };
+            match self.fire(&routine, task, found, cause).await {
                 Ok(Fired::Started { .. }) => self.checked(&routine, seen).await?,
                 // Or it turned itself off, which the list tells.
                 Ok(_) | Err(CoreError::Folder | CoreError::Store(StoreError::NotFound(_))) => {}
@@ -588,12 +629,13 @@ impl Inner {
         routine: &Routine,
         task: String,
         found: Found,
-        next: Option<Option<i64>>,
-        delivery: Option<String>,
-        runner: Option<PersonId>,
+        cause: Cause,
     ) -> Result<Fired, CoreError> {
         let plan = &routine.plan;
-        let bots = self.check_still_possible(routine).await?;
+        let mut bots = self.check_still_possible(routine).await?;
+        if !cause.only.is_empty() {
+            bots.retain(|bot| cause.only.contains(bot));
+        }
         let mut task = match &found.data {
             Some(data) => with_data(&task, data.as_bytes()),
             None => task,
@@ -602,18 +644,18 @@ impl Inner {
             task.push_str(&opening);
         }
         // What was brought to a run is for a bot to read.
-        let plain = task == plan.task && found.news.is_none() && delivery.is_none();
+        let plain = task == plan.task && found.news.is_none() && cause.delivery.is_none();
         let several = !plan.rules.also.is_empty();
         let held = plan.rules.per_day.is_some() || routine.flow_paused;
         if plain
             && !several
             && !held
-            && let Some(fired) = self.run_alone(routine, next, runner.clone()).await?
+            && let Some(fired) = self.run_alone(routine, cause.clone()).await?
         {
             self.tell(Event::Routines);
             return Ok(fired);
         }
-        let firing = firing(routine, task, next, delivery, runner, found.news, now());
+        let firing = firing(routine, task, cause, found.news, now());
         let firings: Vec<Firing> = if several {
             // Each in a message and a conversation of its own.
             let of = |bot: AgentId| Firing {
@@ -740,6 +782,66 @@ impl Inner {
         Ok(None)
     }
 
+    /// A call to a routine that proved who it was: what was done with it, and what the caller is
+    /// answered.
+    async fn take_call(
+        self: &Arc<Self>,
+        id: RoutineId,
+        body: &[u8],
+        delivery: Option<String>,
+    ) -> Result<(CallOutcome, Result<(), CoreError>), CoreError> {
+        let busy = |outcome| Ok((outcome, Err(CoreError::Busy)));
+        let routine = self.store.routine(id.clone()).await?;
+        if !routine.plan.on {
+            return busy(CallOutcome::Off);
+        }
+        let zone = TimeZone::get(&routine.plan.zone);
+        if zone.is_ok_and(|zone| !within(&routine.plan, &zone, now())) {
+            self.store.end_routine(id).await?;
+            self.tell(Event::Routines);
+            return busy(CallOutcome::Off);
+        }
+        // What is checked first may spare the run, which the caller need not know.
+        let Some(mut found) = self.check_first(&routine, now()).await? else {
+            return Ok((CallOutcome::Held, Ok(())));
+        };
+        let seen = found.seen.take();
+        let task = with_data(&routine.plan.task, body);
+        let cause = Cause {
+            delivery,
+            ..Cause::default()
+        };
+        let skips = routine.plan.rules.overlap == Some(Overlap::Skip);
+        Ok(match self.fire(&routine, task, found, cause).await? {
+            Fired::Started { .. } => {
+                self.checked(&routine, seen).await?;
+                (CallOutcome::Ran, Ok(()))
+            }
+            // Heard and noted: calling again would change nothing.
+            Fired::Repeated => (CallOutcome::Repeated, Ok(())),
+            Fired::Full => (CallOutcome::Full, Ok(())),
+            Fired::Busy if skips => (CallOutcome::Skipped, Ok(())),
+            Fired::Busy => (CallOutcome::Busy, Err(CoreError::Busy)),
+            Fired::Paused => (CallOutcome::FlowPaused, Err(CoreError::Busy)),
+        })
+    }
+
+    async fn note_call(
+        &self,
+        id: RoutineId,
+        outcome: CallOutcome,
+        delivery: Option<String>,
+    ) -> Result<(), CoreError> {
+        let call = RoutineCall {
+            at: now(),
+            outcome,
+            delivery,
+        };
+        self.store.note_call(id, call).await?;
+        self.tell(Event::Routines);
+        Ok(())
+    }
+
     /// A call to the address of an automation, with what it brought.
     async fn called(
         &self,
@@ -759,6 +861,21 @@ impl Inner {
         self.automations_changed();
         Ok(())
     }
+}
+
+/// What brought a run about.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Cause {
+    /// When it runs again by the clock, if that is still to be kept.
+    next: Option<Option<i64>>,
+    /// The id the caller gave the call.
+    delivery: Option<String>,
+    /// Who asked for it by hand.
+    runner: Option<PersonId>,
+    /// A time of the clock came.
+    clock: bool,
+    /// The bots of the routine that run; empty for all of them.
+    only: Vec<AgentId>,
 }
 
 /// What the check before a run found: what to keep as seen, the change to show under the answer
@@ -781,12 +898,17 @@ struct Due {
 pub(crate) fn firing(
     routine: &Routine,
     task: String,
-    next: Option<Option<i64>>,
-    delivery: Option<String>,
-    runner: Option<PersonId>,
+    cause: Cause,
     news: Option<News>,
     at: i64,
 ) -> Firing {
+    let Cause {
+        next,
+        delivery,
+        runner,
+        clock,
+        ..
+    } = cause;
     // The runs of a day are counted by the day of the routine.
     let day = TimeZone::get(&routine.plan.zone).ok().and_then(|zone| {
         let at = Timestamp::from_millisecond(at).ok()?;
@@ -810,6 +932,7 @@ pub(crate) fn firing(
         delivery,
         runner,
         news,
+        clock,
     }
 }
 
@@ -868,21 +991,39 @@ pub(crate) fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), 
             at,
             month_day,
             month,
+            also,
         } => {
             days.sort_unstable();
             days.dedup();
+            let times = in_order(at, also);
             let on_some_day = match month_day {
                 Some(day) => (1..=31).contains(day),
                 None => !days.is_empty() && days.iter().all(|day| (1..=7).contains(day)),
             };
             // A year between runs is for the things, not for a routine.
-            month.is_none() && on_some_day && calendar::time_of_day(at).is_some()
+            month.is_none() && on_some_day && times
         }
     };
     match TimeZone::get(&plan.zone) {
         Ok(zone) if possible => Ok((plan, zone)),
         _ => Err(CoreError::Invalid("this time cannot be used")),
     }
+}
+
+/// Puts the times of a day in order, the earliest first and none twice. Says whether all can be
+/// read and there are no more than a routine may have.
+fn in_order(at: &mut String, also: &mut Vec<String>) -> bool {
+    let mut times: Vec<String> = std::iter::once(at.clone()).chain(also.drain(..)).collect();
+    if !times.iter().all(|one| calendar::time_of_day(one).is_some()) {
+        return false;
+    }
+    times.sort_by_key(|one| calendar::time_of_day(one));
+    times.dedup_by_key(|one| calendar::time_of_day(one));
+    let fits = times.len() <= MOST_TIMES;
+    let mut times = times.into_iter();
+    *at = times.next().unwrap_or_default();
+    *also = times.collect();
+    fits
 }
 
 /// When a routine that was to run at `due` runs in another zone. One whose time has come still

@@ -163,6 +163,7 @@ async fn pausing_is_at_once_turning_on_is_shown_and_what_is_removed_comes_back()
         at: "08:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     let routine = plan(&at.lia, "echo aviso", daily);
     save(&at.team, &routine).await?;
@@ -838,6 +839,7 @@ async fn holidays_skip_the_routines_and_hold_the_notices_until_the_day() -> Resu
         at: "08:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     let routine = plan(&at.lia, "echo aviso", daily);
     save(&at.team, &routine).await?;
