@@ -58,6 +58,8 @@ data class AccountLimit(
     val id: String,
     val engine: String? = null,
     val name: String = "",
+    /** Where a service of models answers, which tells whose it is. */
+    val address: String? = null,
     val plan: String? = null,
     val inUse: Boolean = false,
     val included: Boolean = false,

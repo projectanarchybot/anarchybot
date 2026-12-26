@@ -29,9 +29,11 @@ import anarchy.shared.generated.PageWords
 import anarchy.shared.generated.Words
 import anarchy.shared.glance.locale
 import anarchy.shared.look.BotFace
+import anarchy.shared.look.BrandMark
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.brandOf
 import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
@@ -78,7 +80,7 @@ private const val WEEK_DAYS = 7L
 private const val INDENT = 16
 
 /** The places outside the web offers to link, by the names of their makers. */
-private val ELSEWHERE = listOf("Google Drive", "OneDrive")
+private val ELSEWHERE = listOf("google-drive" to "Google Drive", "onedrive" to "OneDrive")
 
 private val SHEETS = Regex("\\.(xlsx|xlsm|csv|tsv)$", RegexOption.IGNORE_CASE)
 private val TEXTS = Regex("\\.(txt|md|markdown|json|log|xml|yaml|yml|toml|ini)$", RegexOption.IGNORE_CASE)
@@ -243,7 +245,9 @@ fun FilesScreen(
             }
         }
         item { Box(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 4.dp)) { Heading(pages.shelf_elsewhere) } }
-        items(ELSEWHERE, key = { "elsewhere-$it" }) { place -> ElsewhereLine(place, pages.shelf_link) { elsewhere = place } }
+        items(ELSEWHERE, key = { "elsewhere-${it.first}" }) { (known, place) ->
+            ElsewhereLine(known, place, pages.shelf_link) { elsewhere = place }
+        }
         if (all != null && shown.isEmpty() && (search.isEmpty() || found != null)) {
             item {
                 Say(
@@ -353,7 +357,8 @@ private fun FolderLine(
 
 /** A place outside to link, which says what is missing for it. */
 @Composable
-private fun ElsewhereLine(
+internal fun ElsewhereLine(
+    known: String,
     place: String,
     link: String,
     choose: () -> Unit,
@@ -368,7 +373,7 @@ private fun ElsewhereLine(
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Icon(Icons.folder, colors.muted, size = 19.dp)
+        BrandMark(brandOf(known), 24.dp) { Icon(Icons.folder, colors.muted, size = 19.dp) }
         Say(place, Modifier.weight(1f), LetterSizes.s16, weight = FontWeight.Medium, lines = 2)
         Say(link, size = LetterSizes.s13, color = colors.muted)
     }
