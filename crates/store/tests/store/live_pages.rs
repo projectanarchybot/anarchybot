@@ -171,7 +171,7 @@ async fn what_was_shown_is_ticked_then_kept_and_goes_with_its_conversation() -> 
         .await?;
     assert_eq!((kept.kept, kept.title.as_str()), (true, "Compras"));
     let conversation = fixture.conversation.id.clone();
-    store.remove_conversation(conversation, 40).await?;
+    store.remove_conversation(conversation, None, 40).await?;
     let owner = Some(PersonId::owner());
     assert!(store.live_page(owner.clone(), passing.id).await.is_err());
     assert!(store.live_page(owner, shown.id).await.is_ok());

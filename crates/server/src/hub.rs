@@ -360,6 +360,22 @@ impl Hub {
             | Event::Approval { .. }
             | Event::Adjusted { .. }
             | Event::Sourced { .. } => {}
+            Event::Looked {
+                person,
+                conversation_id,
+                viewer,
+            } => {
+                let told = frame(&Notice::Looked {
+                    conversation_id: conversation_id.clone(),
+                });
+                let others = state
+                    .tabs
+                    .iter()
+                    .filter(|(id, tab)| tab.who.person == *person && **id != *viewer);
+                for (_, tab) in others {
+                    tab.push(told.clone());
+                }
+            }
             Event::Arranged {
                 person,
                 arrangement,

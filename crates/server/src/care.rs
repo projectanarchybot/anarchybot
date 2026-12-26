@@ -16,8 +16,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    App, apps, checkup,
-    elsewhere::CopyKey,
+    App, apps, carrying, checkup,
+    elsewhere::{CopyKey, carried::Shut},
     errors, going_back, now, pulse,
     session::Session,
     space,
@@ -36,6 +36,23 @@ const SETTLED: Duration = Duration::from_secs(10 * 60);
 pub(crate) enum Care {
     Space(space::Space),
     Moments(Moments),
+    /// What going back to a moment leaves out, and who is using the server now.
+    Ahead {
+        /// The moment, or when the copy opened was made.
+        at: i64,
+        messages: i64,
+        files: i64,
+        /// When the first of what leaves was.
+        first: Option<i64>,
+        people: usize,
+    },
+    /// Why the file brought does not open.
+    Shut {
+        why: Shut,
+    },
+    Download {
+        address: String,
+    },
     ToolsInDay(ToolsInDay),
     Checkup(checkup::Checkup),
     Apps(Apps),
@@ -221,6 +238,22 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             app.restart(true);
             moments(app).await
         }
+        CareCommand::Ahead { at } => ahead(app, at).await,
+        CareCommand::DownloadCopy { password } => Ok(Care::Download {
+            address: app.carrying.address(who.browser.clone(), password)?,
+        }),
+        CareCommand::OpenCopy { password } => match carrying::open(app, password).await? {
+            Ok(at) => ahead(app, at).await,
+            Err(why) => Ok(Care::Shut { why }),
+        },
+        CareCommand::GoBackOpened => {
+            if !app.data.join(going_back::OPENED).is_dir() {
+                return Err(CoreError::Invalid("open the copy first"));
+            }
+            going_back::ask_for_opened(&app.data).map_err(StoreError::from)?;
+            app.restart(true);
+            moments(app).await
+        }
         CareCommand::ToolsInDay => tools(app).await,
         CareCommand::SetToolsInDay { on } => {
             core.set_tools_in_day(on).await?;
@@ -350,6 +383,17 @@ async fn space_of(app: &App) -> Result<Care, CoreError> {
     let measured = tokio::task::spawn_blocking(move || folders.measure(&old, &said)).await;
     let measured = measured.map_err(|_| StoreError::Stopped)?;
     Ok(Care::Space(measured.map_err(StoreError::from)?))
+}
+
+async fn ahead(app: &App, at: i64) -> Result<Care, CoreError> {
+    let since = app.core.said_since(at).await?;
+    Ok(Care::Ahead {
+        at,
+        messages: since.messages,
+        files: since.files,
+        first: since.first,
+        people: app.hub.present().len(),
+    })
 }
 
 async fn moments(app: &App) -> Result<Care, CoreError> {

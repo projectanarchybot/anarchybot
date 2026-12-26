@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, fmt};
 use anarchy_core::{
     Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
     GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring,
-    SendCopies, Way, now,
+    SendCopies, Trial, Way, WhyNotice, now,
 };
 
 use crate::programs::ProgramsPlace;
@@ -25,18 +25,18 @@ use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
     AnswerTimes, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId,
     Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch,
-    BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card,
-    Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document,
-    Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList, Filters, Finding, FindingId,
-    Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group,
-    GroupId, Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer,
-    KindCount, Language, Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
-    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
-    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
+    BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
+    CalendarId, Call, CallId, Card, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
+    ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
+    FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
+    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor, InvitationId,
+    Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked, ListChange,
+    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend,
+    Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
     ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
     Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign,
     SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
@@ -56,7 +56,7 @@ use crate::{
     flow_forms::ShownForm,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
-    shelf::FilesCommand,
+    shelf::{FilesCommand, LinkState},
     team_care::TeamCareCommand,
 };
 
@@ -766,6 +766,9 @@ pub(crate) enum Command {
     /// The conversation a visible tab shows. None while the tab is out of sight.
     Watching {
         conversation_id: Option<ConversationId>,
+        /// The tab is in sight and was just touched, or went out of sight.
+        #[serde(default)]
+        here: Option<bool>,
     },
     /// Tells this browser through its push service from now on.
     Subscribe {
@@ -792,6 +795,26 @@ pub(crate) enum Command {
     },
     SetNoticeText {
         on: bool,
+    },
+    /// Whether what was not read after a while is reminded in Telegram.
+    SetRemindUnread {
+        on: bool,
+    },
+    /// Sends a notice to every place of whoever asks, and says how each went.
+    TestNotices {
+        language: Language,
+    },
+    /// Why an answer was brought to whoever asks.
+    WhyNotice {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        language: Language,
+    },
+    /// Turns off what the routine behind an answer tells whoever asks, or back on.
+    QuietNotice {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        quiet: bool,
     },
     ConnectTelegram {
         token: Secret,
@@ -821,6 +844,17 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         id: AttachmentId,
     },
+    /// What the person removed or was theirs, and can still be brought back.
+    Bin,
+    /// Brings back an entry of the bin, named by its id or by what it was.
+    BinBack {
+        id: BinId,
+    },
+    /// Deletes an entry of the bin for good.
+    BinErase {
+        id: BinId,
+    },
+    BinEmpty,
     WholeFile {
         conversation_id: ConversationId,
         path: String,
@@ -971,10 +1005,13 @@ pub(crate) enum Command {
         before: Option<String>,
     },
     /// Turns the notices of a bot or a group off for whoever asks, or without `lasting` back on.
+    /// With `routines`, only what their routines tell.
     Mute {
         kind: MutedKind,
         id: String,
         lasting: Option<MuteSpan>,
+        #[serde(default)]
+        routines: bool,
     },
     /// Keeps a bot of whoever asks in a folder, or without one out of every folder.
     Shelve {
@@ -1582,13 +1619,19 @@ pub(crate) enum Command {
     RemovePerson {
         id: PersonId,
     },
-    /// Reports an answer of a bot to who takes care of this server.
+    /// Reports an answer of a bot to who takes care of this server and, when there is where, to
+    /// who makes anarchy.
     ReportAnswer {
         conversation_id: ConversationId,
         message_id: MessageId,
         reason: ReportReason,
         note: String,
+        /// The answer of the bot goes to who makes anarchy too.
+        #[serde(default)]
+        answer: bool,
     },
+    /// Whether a report also reaches who makes anarchy.
+    ReportsOnward,
     /// The answers that were reported.
     AnswerReports,
     CloseAnswerReport {
@@ -1801,6 +1844,20 @@ pub(crate) enum CareCommand {
     GoBack {
         at: i64,
     },
+    /// What going back to `at` would leave out.
+    Ahead {
+        at: i64,
+    },
+    /// The address that downloads a copy of now, locked with a password when one is given.
+    DownloadCopy {
+        password: Option<Secret>,
+    },
+    /// Opens the file brought, and tells what going back to it would leave out.
+    OpenCopy {
+        password: Option<Secret>,
+    },
+    /// Puts everything back as the file opened has it, and starts again.
+    GoBackOpened,
     ToolsInDay,
     SetToolsInDay {
         on: bool,
@@ -1980,6 +2037,10 @@ pub(crate) enum Notice<'a> {
     Workspace {
         workspace: Workspace<'a>,
     },
+    /// Another tab of this person looked at a conversation.
+    Looked {
+        conversation_id: ConversationId,
+    },
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
     Arranged {
         order: &'a Arrangement,
@@ -2108,6 +2169,7 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Leaving(Leaving),
     AnswerReports(Vec<AnswerReport>),
+    ReportsOnward(bool),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
     ReadyTeams(&'static [ReadyTeam]),
@@ -2122,6 +2184,8 @@ pub(crate) enum Payload {
     Usage(MonthUsage),
     Routines(Listed<Routine>),
     Automations(Box<AutomationsShown>),
+    Bin(Vec<BinEntry>),
+    BroughtBack(BroughtBack),
     AutomationPast(Box<Tally>),
     AutomationRuns(Vec<RunBack>),
     /// What a run that was taken back left as it was.
@@ -2155,6 +2219,8 @@ pub(crate) enum Payload {
     Revealed(String),
     Quiet(Option<Quiet>),
     Offering(OfferingState),
+    WhyNotice(WhyNotice),
+    Trials(Vec<Trial>),
     General(General),
     Retiring(Retiring),
     /// The bots a change of several left as they were.
@@ -2172,6 +2238,8 @@ pub(crate) enum Payload {
     Former(Vec<Former>),
     DocumentFiles(Vec<Document>),
     FileList(FileList),
+    FileSharing(FileSharing),
+    FileLink(LinkState),
     Sheet(SheetView),
     CellSaved(CellSaved),
     TextFile(TextView),
@@ -2724,6 +2792,9 @@ pub(crate) struct Copy {
     pub(crate) name: String,
     pub(crate) at: i64,
     pub(crate) bytes: u64,
+    /// Made just before going back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) before: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -3514,6 +3585,7 @@ impl Change {
             | Event::Connectors
             | Event::Tables
             | Event::Arranged { .. }
+            | Event::Looked { .. }
             // The hub has the conversation read anew, which is no change of it.
             | Event::Rewritten { .. }
             | Event::Background { .. }

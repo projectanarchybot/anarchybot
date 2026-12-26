@@ -32,6 +32,8 @@ pub struct NoticePreferences {
     pub discord: NoticeKinds,
     /// Whether a notice carries the beginning of what was said.
     pub with_text: bool,
+    /// Whether what was not read after a while is reminded in Telegram.
+    pub remind_unread: bool,
 }
 
 impl NoticePreferences {
@@ -76,14 +78,17 @@ impl Store {
                     })
                 })
             };
-            let sql = "SELECT notice_text FROM settings";
+            let sql = "SELECT notice_text, remind_unread FROM settings";
+            let (with_text, remind_unread) =
+                connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
             Ok(NoticePreferences {
                 push: kinds(NoticeWay::Push)?,
                 telegram: kinds(NoticeWay::Telegram)?,
                 whatsapp: kinds(NoticeWay::Whatsapp)?,
                 slack: kinds(NoticeWay::Slack)?,
                 discord: kinds(NoticeWay::Discord)?,
-                with_text: connection.query_row(sql, [], |row| row.get(0))?,
+                with_text,
+                remind_unread,
             })
         })
         .await
@@ -121,6 +126,17 @@ impl Store {
     pub async fn set_notice_text(&self, with_text: bool) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             connection.execute("UPDATE settings SET notice_text = ?1", [with_text])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_remind_unread(&self, remind: bool) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            connection.execute("UPDATE settings SET remind_unread = ?1", [remind])?;
             Ok(())
         };
         self.writer.write(change).await

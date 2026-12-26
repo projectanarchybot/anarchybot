@@ -16,9 +16,9 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check,
-    end_visits, export, guard, guard_if_watching, hand_over, link, restore, restore_elsewhere,
-    try_out, usage_map_choice, use_numbers, visit_link,
+    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates, UsageMapSetting,
+    back_up, check, end_visits, export, guard, guard_if_watching, hand_over, link,
+    restore_elsewhere, restore_taken_out, try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -48,7 +48,8 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
            the messages sent in each of the last 35 days, in numbers alone
        anarchy-bot map [on|off] [--data <folder>]
        anarchy-bot backup [--data <folder>] [--files <folder>]
-       anarchy-bot restore <backup or address of the copies> [--data <folder>] [--files <folder>]
+       anarchy-bot restore <backup, copy taken out or address of the copies> [--data <folder>]
+                           [--files <folder>]
        anarchy-bot export <file> [--data <folder>] [--files <folder>] [--project <folder>]
        anarchy-bot schema
        anarchy-bot tools-bridge
@@ -229,8 +230,9 @@ fn choose_map(mut args: Peekable<impl Iterator<Item = OsString>>) -> Result<()> 
     Ok(())
 }
 
-/// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped. In place of
-/// a file, the address of where the copies are kept brings the latest one back from there.
+/// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped. The backup
+/// may be a copy taken out by the screen, whose password is asked when it has one. In place of a
+/// file, the address of where the copies are kept brings the latest one back from there.
 async fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let what = args.next().context(USAGE)?;
     let (data, files) = data_and("--files", args)?;
@@ -240,7 +242,9 @@ async fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         .filter(|what| what.starts_with("https://") || what.starts_with("http://"));
     let restored = match address {
         Some(address) => restore_elsewhere(&data, files, &copy_from(address)?).await?,
-        None => restore(&data, files, Path::new(&what))?,
+        None => restore_taken_out(&data, files, Path::new(&what), || {
+            typed("ANARCHY_COPY_PASSWORD", "Password of the copy")
+        })?,
     };
     match restored {
         Some(aside) => println!("Restored. What was there is at {}", aside.display()),
@@ -274,21 +278,28 @@ fn copy_from(address: &str) -> Result<CopyFrom> {
     })
 }
 
-/// From the environment, or typed when asked.
+/// [`typed`] without the spaces that come with a key pasted.
 fn asked(variable: &str, what: &str) -> Result<Zeroizing<String>> {
+    Ok(Zeroizing::new(typed(variable, what)?.trim().to_owned()))
+}
+
+/// From the environment, or typed when asked: as it is, which a password has to be.
+fn typed(variable: &str, what: &str) -> Result<Zeroizing<String>> {
     if let Ok(value) = env::var(variable) {
         return Ok(Zeroizing::new(value));
     }
     eprint!("{what}: ");
     // Typed at a terminal, a key does not stay on the screen.
-    let line = if io::stdin().is_terminal() {
+    let mut line = if io::stdin().is_terminal() {
         Zeroizing::new(rpassword::read_password()?)
     } else {
         let mut line = Zeroizing::new(String::new());
         io::stdin().read_line(&mut line)?;
         line
     };
-    Ok(Zeroizing::new(line.trim().to_owned()))
+    let ended = line.trim_end_matches(['\r', '\n']).len();
+    line.truncate(ended);
+    Ok(line)
 }
 
 /// `export <file> [--data <folder>] [--files <folder>] [--project <folder>]`, beside the running
@@ -544,11 +555,16 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             off: asked_off("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
+        reports: ReportsSetting {
+            off: asked_off("ANARCHY_NO_REPORTS"),
+            ..ReportsSetting::default()
+        },
+        maker: None,
         https,
     })
 }
 
-/// Who hosts the server turns a thing off with a variable of the environment.
+/// Whether whoever installs it asked, by this variable, for something to stay off.
 fn asked_off(variable: &str) -> bool {
     env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
 }

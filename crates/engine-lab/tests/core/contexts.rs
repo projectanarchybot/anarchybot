@@ -2,7 +2,7 @@
 //! and checked again at each reading.
 
 use anarchy_core::Request;
-use anarchy_store::{AgentId, ConversationId, Picked, UseKind};
+use anarchy_store::{AgentId, ConversationId, PersonId, Picked, UseKind};
 use anyhow::{Result, ensure};
 use engine_lab::{Team, request};
 
@@ -55,6 +55,15 @@ async fn a_conversation_taken_as_context_is_read_by_a_bot_that_was_not_in_it() -
 
     let said = ask(&team, &here, &nina, &reading(&there)).await?;
     ensure!(said.contains("O combinado é sexta"), "{said}");
+
+    // Deleted after it was taken: it waits in the bin, where no bot reads and nobody takes it.
+    team.core
+        .remove_conversation(there.clone(), PersonId::owner())
+        .await?;
+    let said = ask(&team, &here, &nina, &reading(&there)).await?;
+    ensure!(!said.contains("sexta"), "{said}");
+    let refused = team.core.send(here, taking("De novo", &there.to_string()));
+    ensure!(refused.await.is_err(), "a deleted conversation was taken");
     Ok(())
 }
 
@@ -74,6 +83,10 @@ async fn what_a_person_does_not_see_is_neither_taken_nor_read_for_them() -> Resu
         .create_conversation(theirs.clone(), project, vec![ivo.clone()], asked)
         .await?;
     until_done(&mut events, &theirs, &ivo).await?;
+    // A name of its own, so that the name and what is inside are told apart.
+    team.core
+        .rename_conversation(theirs.clone(), "Plano de Marina")
+        .await?;
 
     // The owner does not see it, so neither an id of it nor of nothing is taken.
     for there in [theirs.to_string(), ConversationId::random().to_string()] {
@@ -87,6 +100,17 @@ async fn what_a_person_does_not_see_is_neither_taken_nor_read_for_them() -> Resu
         ..taking("Veja a minha", &theirs.to_string())
     };
     take(&team, &here, &nina, asked).await?;
+    // Who else is in the conversation is told its name, and nothing that was said in it.
+    let sent = messages(&team, &here).await?;
+    let picked = sent.iter().rev().find_map(|message| message.uses.first());
+    ensure!(
+        picked.is_some_and(|picked| picked.name == "Plano de Marina"),
+        "{picked:?}"
+    );
+    ensure!(
+        !sent.iter().any(|message| message.text.contains("azul")),
+        "{sent:?}"
+    );
     // What Marina wrote is read first: the tool is taken from a message read by itself.
     send_and_wait(&team, &here, &nina, "oi").await?;
     let said = ask(&team, &here, &nina, &reading(&theirs)).await?;

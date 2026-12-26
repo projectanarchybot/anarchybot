@@ -327,11 +327,12 @@ async fn the_files_of_a_message_are_saved_at_once_and_only_by_who_reaches_them()
         nina,
     } = Team::start().await?;
     let conversation = new_id();
-    for (name, words) in [("nota.txt", "first note"), ("Nota.txt", "second note")] {
-        running
-            .attached(&conversation, name, words.as_bytes())
-            .await?;
-    }
+    running
+        .attached(&conversation, "nota.txt", b"first note")
+        .await?;
+    let second = running
+        .attached(&conversation, "Nota.txt", b"second note")
+        .await?;
     let first = create(&conversation, &nina, "files");
     let message = first["message"]["id"].as_str().context("no id")?.to_owned();
     let mut view = View::default();
@@ -362,6 +363,13 @@ async fn the_files_of_a_message_are_saved_at_once_and_only_by_who_reaches_them()
             "{nothing}"
         );
     }
+    // One removed waits in the bin, and is not of what is saved any more.
+    let remove = json!({"type": "removeAttachment", "conversationId": conversation,
+        "id": second["id"]});
+    tab.ask(remove).await?;
+    let saved = running.get(&path, &cookie).await?;
+    assert!(saved.body.contains("first note"), "{}", saved.body);
+    assert!(!saved.body.contains("second note"), "{}", saved.body);
     running.server.shutdown().await;
     Ok(())
 }
@@ -412,7 +420,7 @@ async fn changes_reach_the_screen_and_open_whole() -> Result<()> {
 const PIECES: usize = 8 * 1024 * 1024;
 
 impl Running {
-    async fn changing(&self, method: &str, path: &str, bytes: &[u8]) -> Result<Answer> {
+    pub(super) async fn changing(&self, method: &str, path: &str, bytes: &[u8]) -> Result<Answer> {
         let origin = self.origin();
         let headers = [
             ("Origin", origin.as_str()),

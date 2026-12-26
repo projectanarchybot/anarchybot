@@ -156,6 +156,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         }
         | Command::LinkCard {
             conversation_id, ..
+        }
+        | Command::WhyNotice {
+            conversation_id, ..
+        }
+        | Command::QuietNotice {
+            conversation_id, ..
         } => vec![Conversation(conversation_id)],
         Command::SendOn {
             conversation_id,
@@ -175,7 +181,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ],
         Command::TeamCare(command) => of_team_care(command),
         Command::Inside(command) => of_inside(command),
-        Command::Watching { conversation_id } => {
+        Command::Watching {
+            conversation_id, ..
+        } => {
             conversation_id.iter_mut().map(Conversation).collect()
         }
         Command::Separate {
@@ -417,6 +425,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Mute { .. }
         | Command::Assemble { .. }
         | Command::Automations
+        | Command::Bin
+        | Command::BinBack { .. }
+        | Command::BinErase { .. }
+        | Command::BinEmpty
         | Command::BackUp
         | Command::BotLater
         | Command::Calendars
@@ -562,6 +574,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemovePage { .. }
         | Command::RemovePerson { .. }
         | Command::AnswerReports
+        | Command::ReportsOnward
         | Command::CloseAnswerReport { .. }
         | Command::EraseAccount
         | Command::RemoveProvider { .. }
@@ -612,6 +625,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetMode { .. }
         | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
+        | Command::SetRemindUnread { .. }
+        | Command::TestNotices { .. }
         | Command::SetNotices { .. }
         | Command::SetPersona { .. }
         | Command::SetRole { .. }
@@ -678,6 +693,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::CleanSpace
             | CareCommand::Moments
             | CareCommand::GoBack { .. }
+            | CareCommand::Ahead { .. }
+            | CareCommand::DownloadCopy { .. }
+            | CareCommand::OpenCopy { .. }
+            | CareCommand::GoBackOpened
             | CareCommand::ToolsInDay
             | CareCommand::SetToolsInDay { .. }
             | CareCommand::Checkup
@@ -797,6 +816,8 @@ mod tests {
         "callTake",
         // Looked up for the person who asks, by the query that does them: pages, things, mail,
         // calendars and what is known of each.
+        "binBack",
+        "binErase",
         "livePage",
         "tickPage",
         "keepPage",
@@ -949,6 +970,15 @@ mod tests {
         "saveText",
         "restoreText",
         "fileChanges",
+        "makeCommonFolder",
+        "takeFromCommon",
+        "markFile",
+        "openedFile",
+        "fileAccess",
+        "setFileAccess",
+        "fileLink",
+        "linkFile",
+        "unlinkFile",
         "keepApart",
         "forgetServer",
         // An ask of the server itself, which only the phone it was asked of answers.

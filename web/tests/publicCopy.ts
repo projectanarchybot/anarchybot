@@ -11,12 +11,22 @@ const copy = {
   ],
 }
 
+/** What a link of a folder gives. */
+export const filesCopy = {
+  title: 'Viagem',
+  files: [
+    { id: 'roteiro', name: 'Roteiro de três dias.md', bytes: 1800 },
+    { id: 'passagens', name: 'Passagens.pdf', bytes: 248_000 },
+  ],
+  ticket: 't-1',
+}
+
 /** Answers at the address of a link as the server does, with the screen the build made. */
-export async function publicCopy(page: Page, password?: string): Promise<void> {
+export async function publicCopy(page: Page, password?: string, shown: object = copy): Promise<void> {
   await page.route('**/p/demo', async (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ response: await route.fetch({ url: new URL('/share.html', route.request().url()).href }) })
     const typed = (route.request().postDataJSON() as { password?: string }).password
-    if (password === undefined || typed === password) return route.fulfill({ json: copy })
+    if (password === undefined || typed === password) return route.fulfill({ json: shown })
     return route.fulfill({ status: typed === undefined ? 401 : 403 })
   })
 }

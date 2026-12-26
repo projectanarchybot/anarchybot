@@ -89,6 +89,7 @@ const LEFT_HERE: &str = "
     DELETE FROM chat_waiting;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
+    DELETE FROM unread_notices;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
@@ -104,6 +105,8 @@ const LEFT_HERE: &str = "
     DELETE FROM calendar_feeds;
     UPDATE flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL;
     DELETE FROM flow_form_arrivals;
+    -- A link answers at this server's address, and is made again where it goes.
+    DELETE FROM shelf_links;
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     -- Nobody pays without asking on a server they did not choose it on.
@@ -117,6 +120,8 @@ const LEFT_HERE: &str = "
     -- A send that waits is this program's too, and so is what its bots sent in the last hour.
     UPDATE mail_drafts SET send_at = NULL, leaving = 0;
     DELETE FROM mail_bot_sends;
+    DELETE FROM reports_out;
+    DELETE FROM reports_out_days;
     -- The same of what happened and set an automation off a moment ago.
     DELETE FROM automation_runs WHERE state = 'pending';
     -- Waits and returns go, and happen there once. The times of files change when they are
@@ -334,7 +339,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 52] = [
+    const LEFT: [&str; 55] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -379,6 +384,9 @@ mod tests {
         "settings.figures_key",
         "settings.vapid_key",
         "settings.vapid_nonce",
+        "shelf_links.token_hash",
+        "shelf_links.token_nonce",
+        "shelf_links.token_sealed",
         "site_passwords.code_nonce",
         "site_passwords.code_value",
         "site_passwords.nonce",

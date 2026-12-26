@@ -1,5 +1,5 @@
 /** The files of the drawing, and what the app of the files does with them in the demo. */
-import { Refusal, type ShelfChange, type FileEntry, type FileFolder, type FilesQuestion, type SheetCell, type SheetView, type TextFile } from '../protocol'
+import { Refusal, type ShelfChange, type FileEntry, type FileFolder, type FileShare, type FileSharing, type FilesQuestion, type FileThing, type HousePerson, type SentLink, type SheetCell, type SheetView, type TextFile } from '../protocol'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
@@ -51,6 +51,18 @@ const rows = (): SheetCell[][] => [
 
 const NOTES = 'Dia 1: centro histórico.\nDia 2: praia e jantar.\nDia 3: museu pela manhã.'
 
+const HOUSE: HousePerson[] = [
+  { id: 'owner', name: 'Marina', role: 'owner' },
+  { id: 'bia', name: 'Bia', role: 'member', roleName: 'Família' },
+  { id: 'theo', name: 'Théo', role: 'viewer' },
+]
+
+/** What the drawing shows of the favourites, of what was opened lately and of the link of a file. */
+const marked = (files: FileEntry[]): FileEntry[] => {
+  const opened: Record<string, number> = { passagens: Date.now() - 5 * 60_000, roteiro: yesterday(21), convite: yesterday(20) }
+  return files.map((one) => ({ ...one, openedAt: opened[one.id], favourite: one.id === 'roteiro' || undefined }))
+}
+
 export class DemoFiles {
   #folders: Omit<FileFolder, 'count'>[]
   #files: FileEntry[]
@@ -58,11 +70,19 @@ export class DemoFiles {
   #texts = new Map<string, string>()
   #changes = new Map<string, ShelfChange[]>()
   #seq = 0
+  #shares = new Map<string, FileShare[]>()
+  #links = new Map<string, SentLink>()
 
   /** Only the scene of the drawing has files before the person brings one. */
   constructor(drawing: boolean) {
-    this.#folders = drawing ? [{ id: 'viagem', name: 'Viagem' }, ...OTHERS] : []
-    this.#files = drawing ? [...drawn(), ...filling()] : []
+    this.#folders = drawing ? [{ id: 'viagem', name: 'Viagem', favourite: true, openedAt: yesterday(19) }, ...OTHERS] : []
+    this.#files = drawing ? [...marked(drawn()), ...filling()] : []
+    if (!drawing) return
+    this.#shares.set('viagem', [
+      { person: 'bia', changes: true },
+      { agent: 'dora', changes: false },
+    ])
+    this.#links.set('passagens', { link: 'https://casa.exemplo.com/p/8sK2pVq7', until: at(12, 0) + 7 * DAY, password: false, opened: 2, openedAt: at(11, 20) })
   }
 
   add(id: string, brought: File): void {
@@ -127,7 +147,52 @@ export class DemoFiles {
       }
       case 'fileChanges':
         return this.#changes.get(question.fileId) ?? []
+      case 'makeCommonFolder':
+        this.#folders = replaced(this.#folders, { id: `common-${question.projectId}`, name: question.projectId, common: question.projectId })
+        return undefined
+      case 'takeFromCommon':
+        this.#files = this.#files.map((one) => (one.id === question.fileId ? { ...one, shared: one.shared?.filter((folder) => folder !== question.folderId) } : one))
+        return undefined
+      case 'markFile':
+        return this.#marked(question, { favourite: question.favourite })
+      case 'openedFile':
+        return this.#marked(question, { openedAt: Date.now() })
+      case 'fileAccess':
+        return this.#sharing(question)
+      case 'setFileAccess':
+        this.#shares.set(question.id, question.entries)
+        return undefined
+      case 'fileLink':
+        return { linkable: true, link: this.#links.get(question.id) }
+      case 'linkFile': {
+        const had = this.#links.get(question.id)
+        const days = question.days ?? (had ? undefined : 7)
+        const link = {
+          link: had?.link ?? 'https://casa.exemplo.com/p/4mZr9QxT',
+          until: days === undefined ? had?.until : days === 0 ? undefined : Date.now() + days * DAY,
+          password: question.password === undefined ? had?.password === true : question.password !== '',
+          opened: had?.opened ?? 0,
+          openedAt: had?.openedAt,
+        }
+        this.#links.set(question.id, link)
+        return { linkable: true, link }
+      }
+      case 'unlinkFile':
+        this.#links.delete(question.id)
+        return undefined
     }
+  }
+
+  #marked({ id, folder }: FileThing, mark: { favourite?: boolean; openedAt?: number }): void {
+    const set = <Thing extends { id: string }>(one: Thing) => (one.id === id ? { ...one, ...mark } : one)
+    if (folder) this.#folders = this.#folders.map(set)
+    else this.#files = this.#files.map(set)
+  }
+
+  #sharing({ id, folder }: FileThing): FileSharing {
+    const name = folder ? this.#folders.find((one) => one.id === id)?.name : this.#found(id).name
+    if (name === undefined) throw new Refusal('missing')
+    return { name, owner: 'owner', sets: true, entries: this.#shares.get(id) ?? [], house: HOUSE }
   }
 
   #found(id: string): FileEntry {

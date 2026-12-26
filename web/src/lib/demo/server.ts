@@ -49,6 +49,7 @@ import {
   type LinkQuality,
   type MeetingQuestion,
   type NotingQuestion,
+  type WhyNotice,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -84,6 +85,7 @@ import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWor
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
+import { DemoBin } from './bin'
 import { type CopiesStart, DemoCare } from './care'
 import { COMPUTER_NAME, DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
@@ -179,6 +181,9 @@ type Turn = { conversationId: string; agentId: string; text: string }
 const READ_AFTER_MS = 600
 const COORDINATOR_MS = 800
 
+/** What the server says of an answer the routine of the bills brought. */
+const DEMO_WHY: WhyNotice = { line: 'Avisei porque você pediu na rotina “Contas da semana”.', subject: 'Contas da semana', off: false }
+
 /** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
   #scene: Scene
@@ -208,6 +213,7 @@ export class DemoServer implements Connection {
   #entries = new DemoEntries()
   #care: DemoCare
   #computer = new DemoComputer()
+  #bin = new DemoBin()
   #trust: DemoTrust
   #keptServers: DemoKeptServers
   #life: DemoLife
@@ -587,6 +593,10 @@ export class DemoServer implements Connection {
       case 'cleanSpace':
       case 'moments':
       case 'goBack':
+      case 'ahead':
+      case 'downloadCopy':
+      case 'openCopy':
+      case 'goBackOpened':
       case 'toolsInDay':
       case 'setToolsInDay':
       case 'checkup':
@@ -605,6 +615,11 @@ export class DemoServer implements Connection {
       case 'stopCopies':
       case 'acceptCopies':
         return this.#care.answer(question)
+      case 'bin':
+      case 'binBack':
+      case 'binErase':
+      case 'binEmpty':
+        return this.#bin.answer(question)
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':
@@ -703,6 +718,8 @@ export class DemoServer implements Connection {
       case 'answerReports':
       case 'closeAnswerReport':
         return []
+      case 'reportsOnward':
+        return false
       case 'leaving':
       case 'leaveOld':
       case 'keepOld':
@@ -1004,6 +1021,9 @@ export class DemoServer implements Connection {
       case 'sheet':
       case 'fileText':
       case 'fileChanges':
+      case 'fileAccess':
+      case 'fileLink':
+      case 'openedFile':
         return this.#files.answer(question)
       case 'putFileFolder':
       case 'removeFileFolder':
@@ -1011,7 +1031,13 @@ export class DemoServer implements Connection {
       case 'setCell':
       case 'undoCell':
       case 'saveText':
-      case 'restoreText': {
+      case 'restoreText':
+      case 'makeCommonFolder':
+      case 'takeFromCommon':
+      case 'markFile':
+      case 'setFileAccess':
+      case 'linkFile':
+      case 'unlinkFile': {
         const answer = this.#files.answer(question)
         this.#filesChanged()
         return answer
@@ -1240,6 +1266,12 @@ export class DemoServer implements Connection {
         this.#away = undefined
         if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))
         return this.#setWorkspace({ routinesRev: (this.#workspace.routinesRev ?? 0) + 1 })
+      case 'testNotices':
+        return [{ way: 'push', here: true }, { way: 'telegram' }]
+      case 'whyNotice':
+        return DEMO_WHY
+      case 'quietNotice':
+        return
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

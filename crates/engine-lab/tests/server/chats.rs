@@ -8,7 +8,8 @@ use rusqlite::Connection;
 
 use super::{
     notices::{
-        PERSON, STRANGER, away, away_and_tied, away_with, connected, pressed, restarted, typed,
+        PERSON, STRANGER, away, away_and_tied, away_with, connected, pressed, restarted, tied_as,
+        typed,
     },
     people::person,
     routines::signature,
@@ -261,11 +262,7 @@ async fn each_person_has_their_own_chat_until_they_leave() -> Result<()> {
     let (fake, mut team) = away_and_tied().await?;
     let cookie = team.running.joined(&mut team.tab, "Bia", "member").await?;
     let (mut bia, _) = team.running.greeted(&cookie).await?;
-    let settings = bia.settings(json!({"type": "newTelegramCode"})).await?;
-    let code = settings["notices"]["bot"]["code"]
-        .as_str()
-        .context("no code")?;
-    fake.hear("message", typed(BIA, code)).await?;
+    tied_as(&mut bia, &fake, BIA).await?;
 
     // Both at once: each gets their own answer, and only that.
     let (mine, theirs) = tokio::join!(

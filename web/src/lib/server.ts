@@ -210,12 +210,13 @@ export class LiveServer implements Connection {
     this.#stopping.get(id)?.abort()
   }
 
-  async #sendPieces(to: Destination, file: Blob, begun?: string): Promise<void> {
+  /** `row` is the line of a sending that stopped, which the new try takes. */
+  async #sendPieces(to: Destination, file: Blob, begun?: string, row?: number): Promise<void> {
     const { conversation } = to
     // What is said meanwhile waits for the file.
     const release = conversation === undefined ? undefined : this.#hold(conversation)
     const { sendInPieces, keepSending, forgetSending, giveUp } = await pieces()
-    const upload: Upload = { id: ++this.#uploads, name: to.name, bytes: file.size, sent: 0, stoppable: true }
+    const upload: Upload = { id: row ?? ++this.#uploads, name: to.name, bytes: file.size, sent: 0, stoppable: true }
     const tell = (change: Partial<Upload>) => conversation && this.#emit({ type: 'upload', conversationId: conversation, upload: { ...upload, ...change } })
     const stop = new AbortController()
     this.#stopping.set(upload.id, stop)
@@ -233,8 +234,16 @@ export class LiveServer implements Connection {
       })
       tell({ done: true })
     } catch (error) {
-      if (!stop.signal.aborted) tell({ refusal: error instanceof Refusal ? error.reason : 'server' })
-      else {
+      if (!stop.signal.aborted) {
+        const refusal = error instanceof Refusal ? error.reason : 'server'
+        // What the server no longer has is sent from the start; anything else goes on from where it stopped.
+        const kept = refusal === 'missing' ? undefined : id
+        const again = () => {
+          if (kept) void keepSending({ id: kept, file, to })
+          void this.#sendPieces(to, file, kept, upload.id)
+        }
+        tell({ refusal, ...(refusal !== 'tooBig' && { again }) })
+      } else {
         tell({ done: true })
         if (id) void giveUp(id)
       }
@@ -303,13 +312,13 @@ export class LiveServer implements Connection {
     this.#write({ type: 'typing', conversationId, text, request: ++this.#requests })
   }
 
-  watching(conversationId?: string): void {
+  watching(conversationId?: string, here?: boolean): void {
     this.#watched = conversationId
-    this.#writeWatched()
+    this.#writeWatched(here)
   }
 
-  #writeWatched(): void {
-    this.#write({ type: 'watching', conversationId: this.#watched, request: ++this.#requests })
+  #writeWatched(here?: boolean): void {
+    this.#write({ type: 'watching', conversationId: this.#watched, here, request: ++this.#requests })
   }
 
   device(look: Look): void {
@@ -527,9 +536,9 @@ export class LiveServer implements Connection {
     }
   }
 
-  #post(conversationId: string, file: File, address: string, of: File): void {
+  #post(conversationId: string, file: File, address: string, of: File, row?: number): void {
     if (file.size <= this.#largest && file.size > PIECE) return void this.#sendPieces({ name: file.name, conversation: conversationId }, file)
-    const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0 }
+    const upload: Upload = { id: row ?? ++this.#uploads, name: file.name, bytes: file.size, sent: 0 }
     const tell = (change: Partial<Upload>) => this.#emit({ type: 'upload', conversationId, upload: { ...upload, ...change } })
     if (file.size > this.#largest) return tell({ refusal: 'tooBig' })
     tell({})
@@ -541,7 +550,12 @@ export class LiveServer implements Connection {
     // Comes however it ends.
     request.onloadend = () => {
       if (request.status === 201 || request.status === 200) tell({ sent: file.size, done: true })
-      else tell({ refusal: refusalOf(request.status) })
+      else {
+        const refusal = refusalOf(request.status)
+        const again = () => this.#post(conversationId, file, address, of, upload.id)
+        // No status at all is a connection that fell.
+        tell({ refusal, ...(request.status === 0 && { dropped: true }), ...(refusal !== 'tooBig' && { again }) })
+      }
       release()
     }
     request.send(file)

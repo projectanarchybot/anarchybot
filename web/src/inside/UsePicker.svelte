@@ -96,7 +96,7 @@
         </ul>
       {:else}
         <p class="px-3.5 py-6 text-center text-muted">
-          {#if others || offered}{words.trim() === '' ? t.inside.noneToUse : t.inside.noneFound}{/if}
+          {#if others || offered}{words.trim() !== '' ? t.inside.noneFound : others ? t.inside.noOtherConversation : t.inside.noneToUse}{/if}
         </p>
       {/each}
     </div>

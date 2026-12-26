@@ -34,6 +34,7 @@ hmac = "0.13"
 # The protocol of Let's Encrypt, from who keeps rustls, over the client and the encryption already here.
 instant-acme = { version = "0.8", default-features = false, features = ["rcgen", "ring"] }
 # Time zones read from the system, and nothing else: no database of its own inside the program.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }

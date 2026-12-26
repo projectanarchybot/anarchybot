@@ -82,7 +82,7 @@ async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
 
         let note = only_note(&team, &nina).await?;
         team.core
-            .remove_memory_note(Some(PersonId::owner()), note)
+            .remove_memory_note(Some(PersonId::owner()), note, PersonId::owner())
             .await?;
         // The new session is first told what was said, the bot's own words among it.
         say(&team, &nina, &other, "echo oi").await?;

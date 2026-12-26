@@ -35,12 +35,12 @@ const RECORDING = 'recado.mp3'
 /** A picture of one colour, as the server would hand it. */
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270"><rect width="480" height="270" fill="#8aa"/></svg>`
 
-async function answered(page: Page): Promise<Server> {
+async function answered(page: Page, others = [{ id: 'c2', title: 'Viagem de julho', agentIds: ['nina'], latest: 'Segunda' }]): Promise<Server> {
   await page.route('**/files/picture', (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }))
   const server = await Server.on(page)
   // By its address, as a phone shows the list first.
   await page.goto('/#/conversa/c1')
-  await server.welcome({ ...workspace, conversations: [...workspace.conversations, { id: 'c2', title: 'Viagem de julho', agentIds: ['nina'], latest: 'Segunda' }] })
+  await server.welcome({ ...workspace, conversations: [...workspace.conversations, ...others] })
   await showCart(server, page)
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: ANSWER } })
   const made = { message: 'r1', detail: 'Imagem de exemplo.com', sources: [{ url: 'https://exemplo.com/foto', title: 'exemplo.com' }] }
@@ -87,7 +87,8 @@ test('a table is downloaded and copied with nothing a sheet would run', async ({
   expect(written).toContain(`"'=em dia"`)
   expect(written).toContain('"paga; no prazo"')
   await save.locator('..').getByRole('button', { name: 'Copiar' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Julho\tR$ 290,00\t'=em dia")
+  // Writing to the clipboard ends after the click does.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("Julho\tR$ 290,00\t'=em dia")
 })
 
 test('a recording plays in the message and many files are saved at once', async ({ page }) => {
@@ -96,11 +97,21 @@ test('a recording plays in the message and many files are saved at once', async 
   await expect(answer(page).getByRole('link', { name: 'Baixar todos' })).toHaveAttribute('href', '/files-of/c1/r1')
 })
 
-test('another conversation is chosen in "+" and goes with the message by its id', async ({ page }) => {
-  const server = await answered(page)
+/** The list of the other conversations, opened from the "+" of the field. */
+async function choosing(page: Page) {
   await page.getByRole('button', { name: 'Anexar arquivo' }).click()
   await page.getByText('Outra conversa', { exact: true }).click()
-  const picker = page.getByRole('dialog', { name: 'Outra conversa' })
+  return page.getByRole('dialog', { name: 'Outra conversa' })
+}
+
+test('with no other conversation, the list says so', async ({ page }) => {
+  await answered(page, [])
+  await expect((await choosing(page)).getByText('Você ainda não tem outra conversa.')).toBeVisible()
+})
+
+test('another conversation is chosen in "+" and goes with the message by its id', async ({ page }) => {
+  const server = await answered(page)
+  const picker = await choosing(page)
   // The one that is open is not offered to itself.
   await expect(picker.getByRole('button', { name: /Carrinho vazio/ })).toHaveCount(0)
   await picker.getByRole('button', { name: /Viagem de julho/ }).click()
@@ -118,9 +129,10 @@ photographed('richer answers', '113-answer', async (page) => {
 
 photographed('another conversation chosen', '113-context', async (page) => {
   await answered(page)
-  await page.getByRole('button', { name: 'Anexar arquivo' }).click()
-  await page.getByText('Outra conversa', { exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Outra conversa' }).getByText('Viagem de julho')).toBeVisible()
+  const picker = await choosing(page)
+  await expect(picker.getByText('Viagem de julho')).toBeVisible()
+  // The sheet of a phone still slides up when its words are already there.
+  await picker.evaluate((sheet) => Promise.all(sheet.getAnimations().map(({ finished }) => finished)))
 })
 
 photographed('the drawing, the formulas and the table', '113-drawing', async (page) => {

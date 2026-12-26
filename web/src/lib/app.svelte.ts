@@ -97,6 +97,8 @@ export class App {
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   /** Open from the start where the address keeps its filters. */
   searching = $state(location.hash.includes(SEARCH_MARK))
+  /** The conversation just put in the bin, which the notice can bring back. */
+  binned = $state<string>()
   /** The quick note, asked from any page. */
   noting = $state(false)
   /** The window of the limits of the accounts. A phone gives them a screen of their own instead. */
@@ -397,14 +399,27 @@ export class App {
     return this.#connection.photoAddress?.(taken)
   }
 
-  /** What a visible tab shows, so that no notice is sent about it. */
-  watching(conversationId?: string): void {
+  /** What a visible tab shows, so that no notice is sent about it. `here: false` when it goes out of sight. */
+  watching(conversationId?: string, here?: boolean): void {
     untrack(() => {
       this.#see(this.#watched)
       this.#see(conversationId)
     })
     this.#watched = conversationId
-    this.#connection.watching?.(conversationId)
+    this.#connection.watching?.(conversationId, here)
+  }
+
+  /** The tab in sight was just touched, so the phone may wait a little before it rings. */
+  touched(): void {
+    this.#connection.watching?.(this.#watched, true)
+  }
+
+  /** How many wait for the person: their requests, and the answers not looked at yet. `shown` is on screen. */
+  waitingFor(shown?: string): number {
+    const requests = this.workspace?.requests ?? []
+    const asking = new Set(requests.map((one) => one.conversationId))
+    const unread = this.workspace?.conversations.filter((one) => one.id !== shown && !asking.has(one.id) && this.hasNews(one))
+    return requests.length + (unread?.length ?? 0)
   }
 
   showPanel(panel: PanelName): void {
@@ -559,7 +574,7 @@ export class App {
   /** Ends one that keeps nothing, and all that was said in it goes. */
   endUnkept(conversation: ConversationView): void {
     if (unsent(conversation)) this.#leave(conversation.id)
-    else this.remove(conversation)
+    else this.#connection.remove(conversation.id)
   }
 
   /** Keeps a file as a document of the person. */
@@ -696,6 +711,8 @@ export class App {
   /** It leaves the screen when the server says it is gone, as it does in every other tab. */
   remove(conversation: ConversationView): void {
     this.#connection.remove(conversation.id)
+    // An empty one is not kept.
+    if (conversation.messages.length > 0) this.binned = conversation.id
   }
 
   attach(conversation: ConversationView, files: File[]): void {
@@ -721,6 +738,7 @@ export class App {
     }
     if (event.type === 'appearance') return wear(event)
     if (event.type === 'arranged') return this.#arranged(event.order)
+    if (event.type === 'looked') return this.#see(event.conversationId)
     if (event.type === 'background') {
       this.background = event.background
       return

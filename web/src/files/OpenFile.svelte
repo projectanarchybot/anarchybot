@@ -13,12 +13,14 @@
   import { more } from '../ui/moreIcons'
   import TitledModal from '../ui/TitledModal.svelte'
   import AskChange from './AskChange.svelte'
-  import { addressOf, authorName, dayWord, lineOf, sortOf, titleOf } from './describe'
+  import { addressOf, authorName, dayWord, lineOf, screenAddressOf, sortOf, titleOf } from './describe'
   import Sheet from './Sheet.svelte'
   import TextFile from './TextFile.svelte'
+  import Viewer from './Viewer.svelte'
 
-  type Props = { workspace: Workspace; file: FileEntry; rev: string; alone?: boolean }
-  let { workspace, file, rev, alone = false }: Props = $props()
+  /** `pictures` and `place` are what the whole screen goes through, and what it is called. */
+  type Props = { workspace: Workspace; file: FileEntry; rev: string; pictures: FileEntry[]; place?: string; alone?: boolean }
+  let { workspace, file, rev, pictures, place, alone = false }: Props = $props()
 
   const app = useApp()
   const doing = new Asking()
@@ -30,6 +32,7 @@
   let latestChange = $state<ShelfChange>()
   let chosen = $state('')
   let history = $state<ShelfChange[]>()
+  let viewing = $state(false)
 
   const whoOf = (change: ShelfChange) => authorName(app, workspace, change.person, change.agent)
 
@@ -73,7 +76,11 @@
   {:else if sort === 'text'}
     <TextFile {file} {rev} onchange={(change) => (latestChange = change)} />
   {:else if sort === 'picture'}
-    <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4"><img class="max-h-full max-w-full rounded-[14px]" src={address} alt={titleOf(file.name)} /></div>
+    <div class="flex min-h-0 flex-1 p-4">
+      <button type="button" class="flex size-full min-h-0 cursor-zoom-in items-center justify-center overflow-auto" aria-label={t.shelf.wholeScreen(titleOf(file.name))} onclick={() => (viewing = true)}>
+        <img class="max-h-full max-w-full rounded-[14px]" src={screenAddressOf(file)} alt={titleOf(file.name)} />
+      </button>
+    </div>
   {:else}
     <div class="flex flex-1 flex-col items-start gap-3 px-5 py-4">
       <p class="break-all">{file.name}</p>
@@ -85,6 +92,10 @@
     <AskChange {file} cells={chosen} conversationId={file.conversationId} />
   {/if}
 </div>
+
+{#if viewing}
+  <Viewer pictures={pictures.some((one) => one.id === file.id) ? pictures : [file]} start={file.id} title={place} onclose={() => (viewing = false)} />
+{/if}
 
 {#if history}
   <TitledModal title={t.shelf.versions} onclose={() => (history = undefined)}>

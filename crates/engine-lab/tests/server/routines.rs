@@ -15,13 +15,13 @@ pub(super) fn put(id: &str, agent: &str, on: bool) -> Value {
 }
 
 impl Tab {
-    async fn routines(&mut self) -> Result<Value> {
+    pub(super) async fn routines(&mut self) -> Result<Value> {
         let frames = self.done(json!({"type": "routines"})).await?;
         Ok(frames.last().context("no reply")?["routines"]["list"].clone())
     }
 
     /// Waits for the only routine to have run so many times, the last one to the end.
-    async fn ran(&mut self, times: usize) -> Result<()> {
+    pub(super) async fn ran(&mut self, times: usize) -> Result<()> {
         timeout(PATIENCE, async {
             loop {
                 let list = self.routines().await?;
