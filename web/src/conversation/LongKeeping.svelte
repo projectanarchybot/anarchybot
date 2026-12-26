@@ -104,9 +104,10 @@
 <style>
   /*
    * The browser keeps the height each one had, and still finds, reads aloud and links to what it
-   * does not draw. The messages are skipped by whole groups only: the browser looks at each thing
-   * it may skip at every frame, so thousands of them make every key slow. The room around each
-   * group, taken back outside, keeps what it draws at its edges.
+   * does not draw. The messages are skipped by whole groups, and by themselves only in the two
+   * groups of the end: the browser looks at each thing it may skip at every frame, so thousands of
+   * them make every key slow. The room around each, taken back outside, keeps what it draws at its
+   * edges.
    */
   :global([data-long] .thread-group) {
     display: flex;
@@ -122,8 +123,13 @@
     padding: 8px;
   }
 
+  :global([data-long] .thread-group[data-end] article) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+
   /* The newest are drawn whole, so that the end is where it looks to be. */
-  :global([data-long] .thread-group[data-end]) {
+  :global([data-long] [data-end] article:nth-last-child(-n + 3)) {
     content-visibility: visible;
   }
 

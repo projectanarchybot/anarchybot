@@ -176,6 +176,18 @@ async fn kept_conversation(team: &Team) -> Result<ConversationId> {
         .context("no conversation")
 }
 
+/// Waits for the routine to be held back, and says where it writes.
+async fn held_back(
+    team: &Team,
+    events: &mut Receiver<Event>,
+    agent: &AgentId,
+) -> Result<ConversationId> {
+    let id = kept_conversation(team).await?;
+    let kept = |state: &ActivityState| matches!(state, ActivityState::Paused { kept: true, .. });
+    until_state(events, &id, agent, kept).await?;
+    Ok(id)
+}
+
 #[tokio::test]
 async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
@@ -184,10 +196,7 @@ async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> 
     // The person goes on.
     converse_and_wait(&team, &nina, "echo oi").await?;
     let mut events = run_a_routine(&team, &nina).await?;
-    let id = kept_conversation(&team).await?;
-
-    let kept = |state: &ActivityState| matches!(state, ActivityState::Paused { kept: true, .. });
-    until_state(&mut events, &id, &nina, kept).await?;
+    let id = held_back(&team, &mut events, &nina).await?;
     until_done(&mut events, &id, &nina).await?;
 
     assert_eq!(messages(&team, &id).await?.len(), 2);
@@ -209,10 +218,7 @@ async fn what_is_kept_is_weighed_for_the_model_of_the_routine_not_of_the_bot() -
     save(&team, &routine).await?;
     let mut events = team.core.watch();
     team.core.run_routine(routine.id, PersonId::owner()).await?;
-    let id = kept_conversation(&team).await?;
-
-    let kept = |state: &ActivityState| matches!(state, ActivityState::Paused { kept: true, .. });
-    until_state(&mut events, &id, &nina, kept).await?;
+    held_back(&team, &mut events, &nina).await?;
     Ok(())
 }
 
