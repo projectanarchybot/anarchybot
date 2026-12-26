@@ -298,6 +298,7 @@
     "report",
     "reportAnswer",
     "reportPosition",
+    "reportsOnward",
     "reschedule",
     "resizeTerminal",
     "restart",

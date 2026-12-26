@@ -2688,8 +2688,12 @@ export type SaidQuestion =
   /** `months` absent keeps every conversation. */
   | { type: 'leaveOld'; months?: number }
   | { type: 'keepOld'; conversationId: string }
-  /** Goes to who takes care of this server and no further, unless they send it on. */
-  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string }
+  /**
+   * Goes to who takes care of this server and, when `reportsOnward` says there is where, the reason
+   * and the note also to who makes anarchy; the answer of the bot goes there only with `answer`.
+   */
+  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string; answer?: boolean }
+  | { type: 'reportsOnward' }
   | { type: 'answerReports' }
   | { type: 'closeAnswerReport'; id: number }
   /** Takes the person asking out of the server, which the owner cannot be. */
@@ -3790,6 +3794,7 @@ type ReplyData = {
   linked: LinkedNext
   leaving: Leaving
   answerReports: AnswerReport[]
+  reportsOnward: boolean
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers

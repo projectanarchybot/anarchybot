@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Browser, BrowserId, ConversationId, InvitationId, PersonId, Role, RoleId, Store, StoreError,
-    audience, browsers, chats, named_roles,
+    audience, browsers, chats, named_roles, reports_out,
 };
 
 /// Invitations waiting at the same time.
@@ -508,6 +508,7 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM favourites WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
+    reports_out::forget_of(connection, id)?;
     Ok(ended)
 }
 

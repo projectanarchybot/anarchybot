@@ -35,6 +35,7 @@ export const ANSWERED_IN = {
   keepOld: 'leaving',
   answerReports: 'answerReports',
   closeAnswerReport: 'answerReports',
+  reportsOnward: 'reportsOnward',
   search: 'found',
   usage: 'usage',
   folders: 'folders',

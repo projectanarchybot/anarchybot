@@ -1589,13 +1589,19 @@ pub(crate) enum Command {
     RemovePerson {
         id: PersonId,
     },
-    /// Reports an answer of a bot to who takes care of this server.
+    /// Reports an answer of a bot to who takes care of this server and, when there is where, to
+    /// who makes anarchy.
     ReportAnswer {
         conversation_id: ConversationId,
         message_id: MessageId,
         reason: ReportReason,
         note: String,
+        /// The answer of the bot goes to who makes anarchy too.
+        #[serde(default)]
+        answer: bool,
     },
+    /// Whether a report also reaches who makes anarchy.
+    ReportsOnward,
     /// The answers that were reported.
     AnswerReports,
     CloseAnswerReport {
@@ -2090,6 +2096,7 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Leaving(Leaving),
     AnswerReports(Vec<AnswerReport>),
+    ReportsOnward(bool),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
     ReadyTeams(&'static [ReadyTeam]),

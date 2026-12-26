@@ -5,7 +5,7 @@ package anarchy.shared.contract
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
-internal val REPORT_COMMANDS = listOf("reportAnswer", "answerReports", "closeAnswerReport", "eraseAccount")
+internal val REPORT_COMMANDS = listOf("reportAnswer", "reportsOnward", "answerReports", "closeAnswerReport", "eraseAccount")
 
 /** `by` is empty when whoever reported has no name, as the owner may not. */
 @Serializable
@@ -25,12 +25,17 @@ object ReportCommands {
         messageId: String,
         reason: String,
         note: String,
+        answer: Boolean,
     ) = plain("reportAnswer") {
         put("conversationId", conversationId)
         put("messageId", messageId)
         put("reason", reason)
         put("note", note)
+        put("answer", answer)
     }
+
+    /** Whether a report also reaches who makes anarchy. */
+    fun onward() = plain("reportsOnward")
 
     fun reports() = plain("answerReports")
 

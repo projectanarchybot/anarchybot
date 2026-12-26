@@ -1,6 +1,14 @@
 //! An answer reported to who takes care of the server, and somebody leaving it.
 
-use super::{people::person, *};
+use anarchy_core::now;
+use anarchy_server::ReportsSetting;
+use rusqlite::Connection;
+
+use super::{
+    people::person,
+    usage_map::{Receiver, body_of},
+    *,
+};
 
 fn report(conversation: &str, message: &str, note: &str) -> Value {
     json!({"type": "reportAnswer", "conversationId": conversation, "messageId": message,
@@ -70,6 +78,275 @@ async fn somebody_leaves_the_server_and_the_owner_cannot() -> Result<()> {
     bia.done(erase).await?;
     running.is_out(&mut bia, &cookie).await?;
     assert!(person(&mut owner, "Bia").await.is_err());
+    running.server.shutdown().await;
+    Ok(())
+}
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+const MINUTE: i64 = 60 * 1000;
+
+/// A server that sends what is reported on to `receiver`, when there is one.
+async fn sending(receiver: Option<&Receiver>, off: bool) -> Result<(Running, Tab, String)> {
+    let folders = Folders::new()?;
+    let mut config = folders.config(PING_EVERY);
+    config.maker = receiver.map(|receiver| receiver.address.clone());
+    config.reports = ReportsSetting {
+        off,
+        look_every: Some(Duration::from_millis(50)),
+    };
+    let running = Running::configured(folders, config).await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    Ok((running, tab, nina))
+}
+
+/// A new conversation of this text, and the id of the answer to it.
+async fn answered(tab: &mut Tab, nina: &str, text: &str) -> Result<(String, String)> {
+    let id = new_id();
+    let mut view = View::default();
+    tab.converse(
+        &id,
+        &mut view,
+        create(&id, nina, &format!("echo {text}")),
+        2,
+    )
+    .await?;
+    Ok((id, view.messages[1].0.clone()))
+}
+
+async fn onward(tab: &mut Tab) -> Result<bool> {
+    let told = tab
+        .reply_to(json!({"type": "reportsOnward"}), "reportsOnward")
+        .await?;
+    told.as_bool().context("not a yes or no")
+}
+
+impl Folders {
+    fn number(&self, sql: &str) -> Result<i64> {
+        let database = Connection::open(self.root.path().join("data/anarchy.db"))?;
+        Ok(database.query_row(sql, [], |row| row.get(0))?)
+    }
+
+    fn waiting(&self) -> Result<i64> {
+        self.number("SELECT count(*) FROM reports_out")
+    }
+
+    async fn waits(&self, count: i64) -> Result<()> {
+        timeout(PATIENCE, async {
+            while self.waiting()? != count {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            anyhow::Ok(())
+        })
+        .await
+        .with_context(|| format!("never {count} waiting"))?
+    }
+
+    /// Makes the next try of what waits due now.
+    fn due_now(&self) -> Result<()> {
+        self.settings("UPDATE reports_out SET next_at = ?1", 0)
+    }
+}
+
+#[tokio::test]
+async fn with_nowhere_to_send_on_nothing_is_kept() -> Result<()> {
+    let mut receiver = Receiver::listening().await?;
+    // No place at all, and a place that whoever installs it turned off.
+    for (place, off) in [(None, false), (Some(&receiver), true)] {
+        let (running, mut tab, nina) = sending(place, off).await?;
+        let (conversation, answer) = answered(&mut tab, &nina, "girassol").await?;
+
+        assert!(!onward(&mut tab).await?);
+        tab.done(report(&conversation, &answer, "so")).await?;
+
+        assert_eq!(running.folders.waiting()?, 0);
+        assert_eq!(reports(&mut tab).await?.len(), 1);
+        running.server.shutdown().await;
+    }
+    receiver.quiet().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn exactly_this_goes_on_and_the_answer_only_with_the_tick() -> Result<()> {
+    let mut receiver = Receiver::listening().await?;
+    let (running, mut tab, nina) = sending(Some(&receiver), false).await?;
+    let (conversation, answer) = answered(&mut tab, &nina, "o girassol abriu").await?;
+    let hide = json!({"type": "setHiddenWord", "word": "girassol", "hide": true});
+    tab.done(hide).await?;
+    assert!(onward(&mut tab).await?);
+
+    tab.done(report(&conversation, &answer, " nada de girassol "))
+        .await?;
+
+    let asked = receiver.asked().await?;
+    ensure!(asked.starts_with("POST /report HTTP/1.1\r\n"), "{asked}");
+    ensure!(!asked.to_lowercase().contains("cookie"), "{asked}");
+    let sent = body_of(&asked)?;
+    let id = sent["id"].as_str().context("no id")?;
+    ensure!(id.len() == 32, "{id}");
+    let note = sent["note"].as_str().context("no note")?;
+    ensure!(!note.contains("girassol"), "{note}");
+    let expected = json!({
+        "id": id,
+        "version": env!("CARGO_PKG_VERSION"),
+        "system": std::env::consts::OS,
+        "app": "web",
+        "reason": "wrong",
+        "note": note,
+    });
+    assert_eq!(sent, expected);
+    running.folders.waits(0).await?;
+    // The same answer reported again is no new report.
+    tab.done(report(&conversation, &answer, "outra vez"))
+        .await?;
+    receiver.quiet().await?;
+
+    // With the tick, from the app of a phone, the answer goes without what is hidden.
+    let (conversation, answer) = answered(&mut tab, &nina, "o girassol fechou").await?;
+    running
+        .folders
+        .settings("UPDATE browsers SET name = 'anarchy · Android' WHERE ?1", 1)?;
+    let mut with_answer = report(&conversation, &answer, "");
+    with_answer["answer"] = json!(true);
+    tab.done(with_answer).await?;
+
+    let next = body_of(&receiver.asked().await?)?;
+    ensure!(next["id"] != id, "the same id twice");
+    assert_eq!(next["app"], "android");
+    let text = next["answer"].as_str().context("no answer")?;
+    ensure!(
+        text.contains("fechou") && !text.contains("girassol"),
+        "{text}"
+    );
+    assert_eq!(next.as_object().map(serde_json::Map::len), Some(7));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_does_not_go_through_waits_longer_each_time_and_is_given_up_after_a_week() -> Result<()>
+{
+    let mut receiver = Receiver::listening().await?;
+    receiver.answers(500);
+    let (running, mut tab, nina) = sending(Some(&receiver), false).await?;
+    let (conversation, answer) = answered(&mut tab, &nina, "girassol").await?;
+    tab.done(report(&conversation, &answer, "")).await?;
+    let first = body_of(&receiver.asked().await?)?;
+    let folders = &running.folders;
+    let next_in = || folders.number("SELECT next_at FROM reports_out");
+
+    for (tries, minutes) in [(1, 1), (2, 5), (3, 30), (4, 360), (5, 360)] {
+        timeout(PATIENCE, async {
+            while folders.number("SELECT tries FROM reports_out")? != tries {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            anyhow::Ok(())
+        })
+        .await??;
+        let left = next_in()? - now();
+        ensure!(
+            left > (minutes - 1) * MINUTE && left <= minutes * MINUTE,
+            "after {tries}: {left}"
+        );
+        // Nothing goes before its time.
+        receiver.quiet().await?;
+        if tries < 5 {
+            folders.due_now()?;
+            // Sent twice, it counts once: it says it is the same one.
+            assert_eq!(body_of(&receiver.asked().await?)?["id"], first["id"]);
+        }
+    }
+
+    // Back again, it goes through and is gone.
+    receiver.answers(204);
+    folders.due_now()?;
+    receiver.asked().await?;
+    folders.waits(0).await?;
+
+    receiver.answers(500);
+    let (conversation, answer) = answered(&mut tab, &nina, "cravo").await?;
+    tab.done(report(&conversation, &answer, "")).await?;
+    receiver.asked().await?;
+    folders.settings("UPDATE reports_out SET at = ?1", now() - 7 * DAY)?;
+    folders.due_now()?;
+    folders.waits(0).await?;
+    receiver.forget();
+    receiver.quiet().await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn no_more_than_twenty_a_day_of_one_person_nor_fifty_waiting() -> Result<()> {
+    let mut receiver = Receiver::listening().await?;
+    receiver.answers(500);
+    let (running, mut tab, nina) = sending(Some(&receiver), false).await?;
+    let folders = &running.folders;
+    let mut report_one = async |text: &str| {
+        let (conversation, answer) = answered(&mut tab, &nina, text).await?;
+        tab.done(report(&conversation, &answer, "")).await?;
+        anyhow::Ok(())
+    };
+    let today = now() / DAY;
+
+    report_one("um").await?;
+    folders.settings("UPDATE reports_out_days SET count = ?1", 19)?;
+    report_one("dois").await?;
+    report_one("tres").await?;
+    assert_eq!(folders.waiting()?, 2);
+    // A new day, a new count.
+    folders.settings("UPDATE reports_out_days SET day = ?1", today - 1)?;
+    report_one("quatro").await?;
+    assert_eq!(folders.waiting()?, 3);
+
+    folders.settings(
+        "WITH RECURSIVE more(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM more WHERE n < ?1)
+        INSERT INTO reports_out SELECT 'x' || n, message, 'other', app, reason, note, answer,
+            at, tries, at + 86400000 FROM reports_out, more WHERE reports_out.id =
+            (SELECT id FROM reports_out LIMIT 1)",
+        46,
+    )?;
+    report_one("cinco").await?;
+    report_one("seis").await?;
+    assert_eq!(folders.waiting()?, 50);
+    // Whoever takes care of the server got every one of them.
+    assert_eq!(reports(&mut tab).await?.len(), 6);
+    receiver.forget();
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_waits_goes_with_the_message_and_with_the_person() -> Result<()> {
+    let mut receiver = Receiver::listening().await?;
+    receiver.answers(500);
+    let (running, mut owner, nina) = sending(Some(&receiver), false).await?;
+    let folders = &running.folders;
+
+    // Somebody who only reads and somebody from outside report too.
+    let group = new_id();
+    let mut view = View::default();
+    let start = create(&group, &nina, "echo girassol");
+    owner.converse(&group, &mut view, start, 2).await?;
+    let answer = view.messages[1].0.clone();
+    let (_, mut rui, _) = running.guest_in(&mut owner, &group).await?;
+    let cookie = running.joined(&mut owner, "Bia", "viewer").await?;
+    let (mut bia, _) = running.greeted(&cookie).await?;
+    for tab in [&mut rui, &mut bia] {
+        assert!(onward(tab).await?);
+    }
+    rui.done(report(&group, &answer, "")).await?;
+    bia.done(report(&group, &answer, "")).await?;
+    assert_eq!(folders.waiting()?, 2);
+
+    bia.done(json!({"type": "eraseAccount"})).await?;
+    folders.waits(1).await?;
+    let said = view.messages[0].0.clone();
+    let erase = json!({"type": "erase", "conversationId": group, "messageId": said});
+    owner.done(erase).await?;
+    folders.waits(0).await?;
+    receiver.forget();
     running.server.shutdown().await;
     Ok(())
 }
