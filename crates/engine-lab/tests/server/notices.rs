@@ -503,7 +503,8 @@ async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it()
     owner.done(mute(&nina, json!("always"))).await?;
 
     for number in 1..=5 {
-        let command = create(&new_id(), &nina, "use bash make");
+        // Each its own: the same thing asked in two conversations is asked once.
+        let command = create(&new_id(), &nina, &format!("use bash make {number}"));
         owner.done(command).await?;
         topics(&fake, "ok", number).await?;
         if number == 2 {
