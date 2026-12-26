@@ -116,15 +116,18 @@
         {@render step(1, words.claudeFirst, `${id}-first`)}
         {@render page()}
         {@render step(2, words.claudeSecond, `${id}-second`)}
-        <input
-          class="control ml-9 h-12 max-mid:text-16"
-          aria-labelledby="{id}-second"
-          placeholder={words.code}
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck="false"
-          bind:value={code}
-        />
+        <!-- The control is as wide as what holds it: the margin is of the holder. -->
+        <div class="ml-9">
+          <input
+            class="control h-12 max-mid:text-16"
+            aria-labelledby="{id}-second"
+            placeholder={words.code}
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            bind:value={code}
+          />
+        </div>
       {:else}
         {@render step(1, words.codexFirst, `${id}-first`)}
         <div class="ml-9 flex h-14 items-center gap-2 rounded-[14px] bg-field pr-1.5 pl-4">
