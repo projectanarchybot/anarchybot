@@ -304,7 +304,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Call(CallCommand::CardShown { approval_id, .. })
         | Command::ShareLocation { approval_id, .. }
         | Command::WriteSignIn { approval_id, .. }
-        | Command::WritePayment { approval_id, .. } => {
+        | Command::WritePayment { approval_id, .. }
+        | Command::AnswerCode { approval_id } => {
             vec![Approval(approval_id)]
         }
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
@@ -411,6 +412,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerImports { .. }
         | Command::AnswerProposal { .. }
         | Command::Answered
+        | Command::Standing
+        | Command::TakeBack { .. }
+        | Command::RequestWaits
+        | Command::SetRequestWaits { .. }
         | Command::Arrange { .. }
         | Command::AutomationRuns { .. }
         | Command::MarkPlace { .. }

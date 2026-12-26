@@ -18,6 +18,10 @@ const CHANGES: [&str; 42] = [
     "invite", "react", "comment", "submit", "approve", "assign", "upsert", "save", "make", "put",
     "patch", "replace", "archive",
 ];
+/// Words of a tool by which something reaches somebody.
+const REACHES: [&str; 8] = [
+    "send", "post", "reply", "forward", "share", "invite", "comment", "react",
+];
 const PAYS: [&str; 22] = [
     "pay",
     "payment",
@@ -163,6 +167,12 @@ pub(crate) fn needed(tool: &str) -> Reach {
     } else {
         Reach::All
     }
+}
+
+/// Whether its name says that it only looks or changes something where it is: it erases nothing,
+/// runs nothing and reaches nobody.
+pub(crate) fn stays_put(tool: &str) -> bool {
+    needed(tool) != Reach::All && !any_of(&words(tool), &REACHES)
 }
 
 /// Whether using it may spend money, which is always asked. `moves_money` is of a service that

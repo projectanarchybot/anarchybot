@@ -110,6 +110,14 @@ pub(super) struct Words {
     pub(super) all_marked: &'static str,
     /// What only the person at the screen does, and how to get there without an address.
     pub(super) needs_you: &'static str,
+    /// Under a serious request, and said when its yes is pressed.
+    pub(super) code_first: &'static str,
+    /// Before the tries left.
+    pub(super) code_wrong: &'static str,
+    pub(super) code_over: &'static str,
+    pub(super) code_right: &'static str,
+    /// The e-mail about a long wait: its subject, and before the sort of what is asked.
+    pub(super) long_wait: [&'static str; 3],
     /// What a call for a proof of being human asks, whatever the bot wrote of it.
     pub(super) proof: &'static str,
     /// Of several requests told as one: what follows how many, what each sort of request is, one
@@ -356,6 +364,15 @@ const PT: Words = Words {
     listed: "O que falta. Toque para marcar.",
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
+    code_first: "Para autorizar, responda com o código que está no programa, em Pedidos.",
+    code_wrong: "Código errado. Tentativas que restam:",
+    code_over: "Esse código não vale mais. Peça outro no programa, em Pedidos.",
+    code_right: "Certo.",
+    long_wait: [
+        "Um pedido espera você",
+        "espera a sua resposta para",
+        "Abra o programa para responder.",
+    ],
     proof: "Marque a caixinha e o trabalho continua.",
     wait_for_you: "coisas esperam você",
     sorts: [
@@ -544,6 +561,15 @@ const EN: Words = Words {
     listed: "What is left. Press to mark.",
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
+    code_first: "To allow it, answer with the code the program shows, in Requests.",
+    code_wrong: "Wrong code. Tries left:",
+    code_over: "That code no longer counts. Ask for another in the program, in Requests.",
+    code_right: "Done.",
+    long_wait: [
+        "Something is waiting for you",
+        "is waiting for your answer about",
+        "Open the program to answer.",
+    ],
     proof: "Tick the box and the work goes on.",
     wait_for_you: "things are waiting for you",
     sorts: [

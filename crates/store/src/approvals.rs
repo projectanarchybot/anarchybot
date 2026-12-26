@@ -4,15 +4,21 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, asker, board,
-    conversations::listed, flows, team,
+    MessageId, Origin, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, asker,
+    board, conversations::listed, flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
     a.asked_at, a.id, a.kind, a.target, a.command, a.reason, a.expires_at, a.answer, a.answered_at,
     a.person_id, a.each_time, a.cost, a.proof,
     (SELECT json_group_array(text) FROM
-        (SELECT text FROM explanations WHERE approval_id = a.id ORDER BY place))
+        (SELECT text FROM explanations WHERE approval_id = a.id ORDER BY place)),
+    a.weight, a.said, a.worked,
+    (SELECT o.name FROM routine_runs u JOIN routines o ON o.id = u.routine_id
+        WHERE u.turn = a.turn LIMIT 1),
+    (SELECT r.name FROM turns t JOIN flow_runs r ON r.id = t.run WHERE t.id = a.turn),
+    (SELECT t.asker FROM turns t WHERE t.id = a.turn),
+    a.weight = 'hold' AND EXISTS (SELECT 1 FROM chats)
     FROM approvals a JOIN conversations c ON c.id = a.conversation_id
     JOIN messages m ON m.seq = a.message";
 
@@ -64,7 +70,7 @@ impl Store {
             if waits_elsewhere(connection, &conversation_id, &agent_id, turn, &exact, at)? {
                 return Ok(None);
             }
-            let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?6
+            let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?6, told = 1
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND folder = ?3 AND tool = ?4
                     AND input = ?5 AND answer IS NULL";
             connection.prepare_cached(sql)?.execute(params![
@@ -77,8 +83,9 @@ impl Store {
             ])?;
             let sql = "INSERT INTO approvals (id, message, conversation_id, agent_id, turn, folder,
                     tool, input, kind, target, command, reason, asked_at, expires_at, picture,
-                    each_time, cost, proof)
-                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18
+                    each_time, cost, proof, weight)
+                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
+                    ?19
                 FROM messages WHERE id = ?2";
             connection.prepare_cached(sql)?.execute(params![
                 approval.id,
@@ -99,6 +106,7 @@ impl Store {
                 approval.each_time,
                 approval.cost,
                 approval.proof,
+                approval.weight,
             ])?;
             board::settle(connection, at)?;
             one(connection, &approval.id).map(Some)
@@ -200,7 +208,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "SELECT id, answer FROM approvals a
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND tool = ?4 AND folder = ?3
-                    AND input = ?5 AND (answer = 'always' AND NOT ?6
+                    AND input = ?5 AND NOT revoked AND (answer = 'always' AND NOT ?6
                         OR answer IN ('once', 'always') AND used = 0
                         OR answer = 'turn' AND turn = ?7 AND used = 0 AND NOT ?6)
                     AND NOT EXISTS (SELECT 1 FROM approvals x
@@ -226,6 +234,9 @@ impl Store {
             if let Some((id, answer)) = &grant {
                 if once || *answer == Answer::Once {
                     spend(connection, id)?;
+                } else if *answer == Answer::Always {
+                    let sql = "UPDATE approvals SET uses = max(uses, 0) + 1 WHERE id = ?1";
+                    connection.prepare_cached(sql)?.execute([id])?;
                 }
                 start(connection, id)?;
             }
@@ -234,10 +245,75 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// What was allowed by this yes ran to its end. Without waiting.
-    pub fn action_ended(&self, id: ApprovalId) {
+    /// What was allowed by this yes ran to its end, well or not. Returns the request as it
+    /// stands.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such request, or the database cannot be written.
+    pub async fn action_ended(&self, id: ApprovalId, worked: bool) -> Result<Asked, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE approvals SET unfinished = 0, worked = ?2 WHERE id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .execute(params![id, worked])?;
+            one(connection, &id)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps what the person wrote with the no they are about to give. Nothing, when the request
+    /// was already answered.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn say_why(&self, id: ApprovalId, why: String) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE approvals SET said = ?2 WHERE id = ?1 AND answer IS NULL";
+            connection.prepare_cached(sql)?.execute(params![id, why])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Whether the person said no, and why, to exactly this, and wrote nothing in the
+    /// conversation since: it is not asked of them again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn refused_with_why(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        exact: Exact,
+    ) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM approvals a
+                WHERE a.conversation_id = ?1 AND a.agent_id = ?2 AND a.folder = ?3 AND a.tool = ?4
+                    AND a.input = ?5 AND a.answer = 'refuse' AND a.said IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = ?1
+                        AND m.agent_id IS NULL AND m.at > a.answered_at))";
+            let found = connection.prepare_cached(sql)?.query_row(
+                params![
+                    conversation_id,
+                    agent_id,
+                    exact.folder,
+                    exact.tool,
+                    exact.input
+                ],
+                |row| row.get(0),
+            )?;
+            Ok(found)
+        })
+        .await
+    }
+
+    /// The bot heard as it happened that a request ran out of time: it is not told again.
+    pub fn expiry_heard(&self, id: ApprovalId) {
         self.writer.write_later(move |connection| {
-            let sql = "UPDATE approvals SET unfinished = 0 WHERE id = ?1";
+            let sql = "UPDATE approvals SET told = 1 WHERE id = ?1";
             connection.prepare_cached(sql)?.execute([&id])?;
             Ok(())
         });
@@ -558,7 +634,7 @@ fn expire_now(
     mut cancelled: Vec<Asked>,
     at: i64,
 ) -> rusqlite::Result<Vec<Asked>> {
-    let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?2 WHERE id = ?1";
+    let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?2, told = 1 WHERE id = ?1";
     for asked in &mut cancelled {
         connection
             .prepare_cached(sql)?
@@ -575,9 +651,9 @@ pub(crate) fn tell(
     conversation_id: &ConversationId,
     agent_id: &AgentId,
 ) -> rusqlite::Result<Vec<Answered>> {
-    let sql = "SELECT tool, ifnull(command, target), answer <> 'refuse' FROM approvals
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND told = 0
-            AND answer IN ('once', 'always', 'turn', 'refuse') AND kind <> 'step'
+    let sql = "SELECT tool, ifnull(command, target), answer, said FROM approvals
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND told = 0 AND answer IS NOT NULL
+            AND kind <> 'step'
         ORDER BY answered_at";
     let answered = connection
         .prepare_cached(sql)?
@@ -585,7 +661,8 @@ pub(crate) fn tell(
             Ok(Answered {
                 tool: row.get(0)?,
                 target: row.get(1)?,
-                allowed: row.get(2)?,
+                answer: row.get(2)?,
+                why: row.get(3)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -724,6 +801,7 @@ fn many(connection: &Connection, which: &str, params: impl Params) -> rusqlite::
 
 fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
     let kind = row.get(7)?;
+    let origin = origin_of(row)?;
     let mut command: Option<String> = row.get(9)?;
     let mut change = None;
     // A change of the program is kept where a command is, and told apart.
@@ -753,7 +831,29 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
             cost: row.get(16)?,
             proof: row.get(17)?,
             explained: listed(row, 18)?,
+            weight: row.get(19)?,
+            why: row.get(20)?,
+            worked: row.get(21)?,
+            origin,
+            coded: row.get(25)?,
         },
         answered_at: row.get(13)?,
     })
+}
+
+/// What a request came from: a flow before the routine that may have begun it, and else whom the
+/// turn answered.
+fn origin_of(row: &Row<'_>) -> rusqlite::Result<Option<Origin>> {
+    let routine: Option<String> = row.get(22)?;
+    let flow: Option<String> = row.get(23)?;
+    if let Some(name) = flow {
+        return Ok(Some(Origin::Flow { name }));
+    }
+    if let Some(name) = routine {
+        return Ok(Some(Origin::Routine { name }));
+    }
+    let asker: Option<String> = row.get(24)?;
+    let at = row.get(5)?;
+    let person = asker.and_then(|asker| asker.parse::<PersonId>().ok());
+    Ok(person.map(|person| Origin::Person { person, at }))
 }

@@ -9,6 +9,7 @@ mod never;
 #[cfg_attr(windows, path = "policy/windows.rs")]
 mod system;
 mod trust;
+mod weight;
 
 use std::path::{Component, Path, PathBuf};
 
@@ -19,6 +20,7 @@ pub(crate) use never::{Ground, NEVER, is_never};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;
 pub(crate) use trust::{AppTool, Doing, kept_to, trusted_by_all};
+pub(crate) use weight::weigh;
 
 use anarchy_engine::{Action, Deed, Needs, SiteAsk};
 use anarchy_store::{Autonomy, Tools};

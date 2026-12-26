@@ -89,6 +89,7 @@ const LEFT_HERE: &str = "
     DELETE FROM chat_waiting;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
+    DELETE FROM chat_codes;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;

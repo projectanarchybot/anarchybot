@@ -660,6 +660,16 @@ impl Toolbox {
         self.asked.saw(call);
     }
 
+    /// Whether this sends an e-mail to whom the person knows, and to nobody else.
+    pub(crate) async fn mail_to_known(&self, call: &ToolCall) -> bool {
+        match (&self.post, MailRequest::parse(&call.tool, &call.input)) {
+            (Some(post), Some(Ok(MailRequest::Send { id, .. }))) => {
+                post.known_recipients(&id).await
+            }
+            _ => false,
+        }
+    }
+
     /// Lets what waited for the end of the answer go.
     pub(crate) fn answer_ended(&self) {
         for event in self.adjuster.iter().flat_map(|adjuster| adjuster.ended()) {

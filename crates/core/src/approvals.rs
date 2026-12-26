@@ -2,13 +2,17 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Sight, Spending, StepKind, StoreError};
+use anarchy_store::{
+    Answer, ApprovalId, Asked, PersonId, Sight, Spending, StepKind, StoreError, Weight,
+};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
 
 /// Answered requests the person can look back at.
 const SHOWN_ANSWERED: u32 = 20;
+/// Of what the person writes with a no.
+const LONGEST_WHY: usize = 500;
 
 impl Core {
     /// Answers a request. The first answer counts, and one whose time has passed stands as
@@ -33,6 +37,55 @@ impl Core {
         by: Option<PersonId>,
     ) -> Result<(), CoreError> {
         self.inner.answer_request(id, answer, by).await
+    }
+
+    /// A no with the words of the person, which the bot is told.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such request, or the words are too long.
+    pub async fn refuse_saying(
+        &self,
+        id: ApprovalId,
+        why: &str,
+        by: Option<PersonId>,
+    ) -> Result<(), CoreError> {
+        let why = why.trim();
+        if why.chars().count() > LONGEST_WHY {
+            return Err(CoreError::Invalid("say it in fewer words"));
+        }
+        if !why.is_empty() {
+            self.inner.store.say_why(id.clone(), why.to_owned()).await?;
+        }
+        self.inner.settle_request(id, Answer::Refuse, by).await
+    }
+
+    /// An answer given to several requests at once. A yes counts only for one that may be answered
+    /// with others and still waits, and the person is told of each that was left out.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it has to be answered by itself, no longer waits or ran out of time.
+    pub async fn answer_together(
+        &self,
+        id: ApprovalId,
+        answer: Answer,
+        by: Option<PersonId>,
+    ) -> Result<(), CoreError> {
+        let asked = self.inner.store.request(id.clone()).await?;
+        if asked.approval.answer.is_some() {
+            return Err(CoreError::Invalid("it no longer waits"));
+        }
+        if answer != Answer::Refuse && asked.approval.weight != Weight::Light {
+            return Err(CoreError::Invalid("answer this one by itself"));
+        }
+        self.inner.answer_request(id.clone(), answer, by).await?;
+        // Its time may have run out, or another answer come first, since it was looked at.
+        let stands = self.inner.store.request(id).await?.approval.answer;
+        if stands != Some(answer) {
+            return Err(CoreError::Invalid("it no longer waits"));
+        }
+        Ok(())
     }
 
     /// The page a waiting request was made about, as JPEG.
@@ -154,6 +207,18 @@ impl Inner {
             self.tell(Event::Workspace);
         }
         Ok(())
+    }
+
+    /// Keeps how what was allowed ended, and tells it to who has the request on screen.
+    pub(crate) async fn action_ended(&self, id: ApprovalId, worked: bool) {
+        match self.store.action_ended(id, worked).await {
+            Ok(asked) => self.tell(Event::Approval {
+                conversation_id: asked.conversation_id,
+                message_id: asked.message_id,
+                approval: asked.approval,
+            }),
+            Err(error) => log("could not keep how an allowed action ended", &error),
+        }
     }
 
     /// Tells how a request stands, and what that changes.

@@ -6,6 +6,7 @@
 mod buttons;
 mod chats;
 mod inbound;
+mod long_wait;
 mod outbound;
 mod waiting;
 mod words;
@@ -21,7 +22,7 @@ use std::{
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
     ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, Receipt, RoutineId, Sealed, StepKind,
+    PushSubscription, Receipt, RoutineId, Sealed, StepKind, Weight,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -297,6 +298,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// A serious request, whose yes from a chat takes a code of the program.
+    held: bool,
     /// A call to prove they are human, which leads straight to the browser.
     proof: bool,
     /// A request that cannot wait, which is told with a sound whatever else waits.
@@ -351,6 +354,7 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            held: false,
             proof: false,
             rings: false,
             person: None,
@@ -791,6 +795,7 @@ impl Inner {
             about,
             person: called,
             by_hand: by_hand(&asked),
+            held: asked.approval.weight == Weight::Hold,
             proof: asked.approval.proof,
             rings: waiting::rings(&asked),
             conversation_id: Some(asked.conversation_id),

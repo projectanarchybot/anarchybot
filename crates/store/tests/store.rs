@@ -678,6 +678,11 @@ impl Fixture {
             each_time: false,
             cost: None,
             proof: false,
+            weight: Default::default(),
+            why: None,
+            worked: None,
+            origin: None,
+            coded: false,
         };
         Ok(self
             .store

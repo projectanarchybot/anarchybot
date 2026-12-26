@@ -18,8 +18,9 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Spoken,
-    SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
+    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SkillVerdict, Sources,
+    Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
+    Waiting,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -40,8 +41,8 @@ use anarchy_store::{
     ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
     Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign,
     SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
-    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
-    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    SkillVersion, SkillsOverview, Spare, Stage, Standing, Step, StepKind, Tally, Team, Teamwork,
+    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -285,6 +286,27 @@ pub(crate) enum Command {
         text: Option<String>,
         /// The step of the flow they choose to go to, where there is more than one.
         way: Option<u32>,
+        /// What the person writes with a no, which the bot is told.
+        why: Option<String>,
+        /// Given to several at once: a yes counts only for one that may be.
+        #[serde(default)]
+        together: bool,
+    },
+    /// All that may be done without asking.
+    Standing,
+    /// Takes back one of those, or all of them.
+    TakeBack {
+        key: Option<String>,
+    },
+    /// How long what is asked of one waits, and the e-mail about a long wait.
+    RequestWaits,
+    SetRequestWaits {
+        lasts: i64,
+        mail: bool,
+    },
+    /// The code by which a serious request is answered from a chat.
+    AnswerCode {
+        approval_id: ApprovalId,
     },
     /// The requests already answered or expired.
     Answered,
@@ -2221,6 +2243,14 @@ pub(crate) enum Payload {
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
+    Standing {
+        leaves: Vec<Standing>,
+    },
+    RequestWaits(Waiting),
+    AnswerCode {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<ShownCode>,
+    },
     PayAlone {
         choice: Option<PayChoice>,
     },
