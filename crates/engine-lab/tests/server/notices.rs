@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use engine_lab::{FakeAway, PUSH_KEYS};
 
-use super::{people::restrict, *};
+use super::*;
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
@@ -495,36 +495,33 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
 #[tokio::test]
 async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it() -> Result<()> {
     let (fake, mut team) = away().await?;
+    // Two who joined, whose conversations are theirs alone: those of the owner are of the house.
     let (mut bia, _) = team.running.member(&mut team.tab, "Bia").await?;
-    let (running, mut owner, nina) = (team.running, team.tab, team.nina);
-    // Each with a bot of their own, so that neither sees what the other is asked.
-    let tobias = bia.new_agent("Tobias").await?;
-    bia.done(restrict(&tobias)).await?;
-    owner.done(restrict(&nina)).await?;
-    owner.done(subscribe(&fake.endpoint("ok"))).await?;
+    let (mut theo, _) = team.running.member(&mut team.tab, "Theo").await?;
+    let (running, nina) = (team.running, team.nina);
+    theo.done(subscribe(&fake.endpoint("ok"))).await?;
     bia.done(subscribe(&fake.endpoint("bia"))).await?;
     // Only what is asked is told: what the answers bring about stays out of the count.
-    owner.done(mute(&nina, json!("always"))).await?;
+    theo.done(mute(&nina, json!("always"))).await?;
 
     for number in 1..=5 {
         // Each its own: the same thing asked in two conversations is asked once.
         let command = create(&new_id(), &nina, &format!("use bash make {number}"));
-        owner.done(command).await?;
+        theo.done(command).await?;
         topics(&fake, "ok", number).await?;
         if number == 2 {
-            bia.done(create(&new_id(), &tobias, "use bash make"))
-                .await?;
+            bia.done(create(&new_id(), &nina, "use bash make")).await?;
             topics(&fake, "bia", 1).await?;
         }
     }
-    let workspace = owner
+    let workspace = theo
         .workspace_where(|it| it["requests"].as_array().is_some_and(|all| all.len() == 5))
         .await?;
     let requests = workspace["requests"].as_array().context("no requests")?;
     for (answered, request) in requests.iter().enumerate() {
         let id = &request["approval"]["id"];
         let answer = json!({"type": "answer", "approvalId": id, "answer": "refuse"});
-        owner.done(answer).await?;
+        theo.done(answer).await?;
         topics(&fake, "ok", 6 + answered).await?;
     }
 
