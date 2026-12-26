@@ -126,7 +126,9 @@ private fun load(
     CookieManager.getInstance().setCookie(server.origin, cookie) {
         // The web plays its logo once in a tab: told it already did, it goes straight to the page.
         val start = "<script>sessionStorage.setItem('opened','1');location.replace('$PAGE$conversationId')</script>"
-        view.loadDataWithBaseURL("${server.origin}/", start, "text/html", "utf-8", null)
+        // From an address of its own: from the page's, the change would be of the fragment alone, and nothing
+        // of the web would be loaded.
+        view.loadDataWithBaseURL("${server.origin}/abrir", start, "text/html", "utf-8", null)
     }
 }
 
