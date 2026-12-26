@@ -94,12 +94,12 @@ pub(crate) struct Engines {
 }
 
 /// One turn being answered, until dropped.
-struct Counted<'a> {
-    answering: &'a watch::Sender<Vec<(Engine, String)>>,
+pub(crate) struct Counted {
+    answering: watch::Sender<Vec<(Engine, String)>>,
     turn: (Engine, String),
 }
 
-impl Drop for Counted<'_> {
+impl Drop for Counted {
     fn drop(&mut self) {
         self.answering.send_modify(|turns| {
             if let Some(at) = turns.iter().position(|one| *one == self.turn) {
@@ -239,11 +239,11 @@ impl Engines {
     }
 
     /// Counts a turn as being answered while what is returned is held.
-    fn counted(&self, access: &Access) -> Counted<'_> {
+    pub(crate) fn counted(&self, access: &Access) -> Counted {
         let turn = (access.engine, access.id.clone());
         self.answering.send_modify(|turns| turns.push(turn.clone()));
         Counted {
-            answering: &self.answering,
+            answering: self.answering.clone(),
             turn,
         }
     }

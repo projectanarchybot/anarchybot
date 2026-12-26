@@ -63,10 +63,15 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
         {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
+                    // Counted from the moment it leaves the queue, so that its account is not
+                    // left, nor its program changed, before it reaches the tool.
+                    let access = inner.access_of(&turn.via);
+                    let counted = access.map(|access| inner.engines.counted(&access));
                     let inner = Arc::clone(&inner);
                     let conversation = turn.conversation_id.to_string();
                     running.spawn(async move {
                         inner.run(turn).await;
+                        drop(counted);
                         inner.places.forget(&conversation);
                     });
                 }
