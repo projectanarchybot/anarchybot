@@ -101,7 +101,7 @@ class Entry(
     val item: Item? = null,
 )
 
-private fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
+internal fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
 private fun midnight(day: String): Long =
     runCatching {

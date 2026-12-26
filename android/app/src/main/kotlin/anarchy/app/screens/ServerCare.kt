@@ -65,17 +65,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** How often it is asked how far the looking goes. */
 private const val FIXING_MS = 700L
 
 /** And how the program fares, only while it is busy with itself. */
 private const val BUSY_MS = 1_000L
-
-private fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
 private enum class Opened { Repair, Happened, Remove }
 
@@ -317,7 +312,7 @@ private fun FoundEntry(
 }
 
 /** One thing that happened, in plain words. */
-private class Told(
+private class Happening(
     val art: Art,
     val color: Color,
     val title: String,
@@ -325,7 +320,7 @@ private class Told(
 )
 
 @Composable
-private fun told(mark: ServerMark): Told? {
+private fun told(mark: ServerMark): Happening? {
     val w = LocalWords.current
     val pages = pageWords()
     val colors = LocalColors.current
@@ -340,7 +335,7 @@ private fun told(mark: ServerMark): Told? {
                     pages.care_checkup_server_fromTo(writtenAt(mark.from), moment)
                 }
             val art = if (mark.why == "power") Icons.plug else Icons.server
-            Told(art, colors.orange, pages.care_happened_out[mark.why].orEmpty(), between)
+            Happening(art, colors.orange, pages.care_happened_out[mark.why].orEmpty(), between)
         }
 
         "version" -> {
@@ -351,29 +346,29 @@ private fun told(mark: ServerMark): Told? {
                     pages.care_happened_downgraded(mark.version)
                 }
             val detail = pages.care_happened_outFor(moment, workTime(mark.at - mark.from))
-            Told(Icons.refresh, colors.blue, title, detail)
+            Happening(Icons.refresh, colors.blue, title, detail)
         }
 
         "wentBack" -> {
             val detail = pages.care_happened_wentBackTo(moment, writtenAt(mark.to))
-            Told(Icons.refresh, colors.blue, pages.care_happened_wentBack, detail)
+            Happening(Icons.refresh, colors.blue, pages.care_happened_wentBack, detail)
         }
 
-        "notWentBack" -> Told(Icons.refresh, colors.orange, pages.care_happened_notWentBack, moment)
+        "notWentBack" -> Happening(Icons.refresh, colors.orange, pages.care_happened_notWentBack, moment)
 
         "copied" -> {
             val detail = pages.care_happened_sized(moment, w.fileSize(mark.bytes))
-            Told(Icons.archive, colors.green, pages.care_happened_copied, detail)
+            Happening(Icons.archive, colors.green, pages.care_happened_copied, detail)
         }
 
-        "notCopied" -> Told(Icons.archive, colors.orange, pages.care_happened_notCopied, moment)
+        "notCopied" -> Happening(Icons.archive, colors.orange, pages.care_happened_notCopied, moment)
 
         "repaired" -> {
             val title = pages.care_happened_repaired(pages.care_fixing_parts[mark.part].orEmpty())
-            Told(Icons.wrench, colors.violet, title, moment)
+            Happening(Icons.wrench, colors.violet, title, moment)
         }
 
-        "diskShort" -> Told(Icons.triangleAlert, colors.orange, pages.care_happened_diskShort, moment)
+        "diskShort" -> Happening(Icons.triangleAlert, colors.orange, pages.care_happened_diskShort, moment)
 
         // One from a newer server, which this app has no words for.
         else -> null
