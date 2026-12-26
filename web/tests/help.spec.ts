@@ -4,9 +4,9 @@ import { openModels } from './conversationMenu'
 
 const settings = async (page: Page) => page.goto('/?scene=still#/configuracoes')
 
-const openHelp = async (page: Page) => {
+const openHelp = async (page: Page, button = /^Ajuda/) => {
   await settings(page)
-  await page.getByRole('button', { name: /^Ajuda/ }).click()
+  await page.getByRole('button', { name: button }).click()
   return page.getByRole('dialog')
 }
 
@@ -83,4 +83,15 @@ test('a model that is not used leaves the list, and can come back', async ({ pag
   await models.getByRole('switch', { name }).check()
   await models.getByRole('button', { name: 'Pronto' }).click()
   await expect(models.getByRole('radio', { name })).toHaveCount(1)
+})
+
+// Catches a piece that opens later and was not given its Spanish file.
+test('who reads in Spanish is told everything in it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('language', 'es'))
+  await page.goto('/?scene=days')
+  await expect(page.getByRole('region', { name: 'Primeros pasos' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es-419')
+  const help = await openHelp(page, /^Ayuda/)
+  await help.getByRole('searchbox').fill('repita')
+  await expect(help.getByText('¿Cómo hago que algo se repita?')).toBeVisible()
 })
