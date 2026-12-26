@@ -77,6 +77,9 @@ const pushRequest = commandRequest(
   12,
 )
 
+// The server has a push answered by itself.
+pushRequest.weight = 'alone'
+
 export const address = typeof location === 'undefined' ? undefined : new URLSearchParams(location.search)
 // `each` in the address: the first one is asked every time, as the server says of what reaches outside.
 if (address?.has('each')) pushRequest.eachTime = true

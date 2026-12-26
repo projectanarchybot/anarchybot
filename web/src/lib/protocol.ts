@@ -663,7 +663,35 @@ export type Approval = Doing & {
   proof?: true
   /** What the bot said in other words, each time the person did not understand it. */
   explained?: string[]
+  /** How much care a yes takes: absent, it may be given with others; `hold`, only by holding the button. */
+  weight?: 'alone' | 'hold'
+  /** What the person wrote with their no. */
+  why?: string
+  /** Whether what was allowed worked, once it ended. */
+  worked?: boolean
+  origin?: Origin
+  /** A serious one while a chat is tied to the server: there is a code to show for it. */
+  coded?: true
 }
+
+/** What a request came from: a routine or a flow running by itself, or whoever asked. */
+export type Origin = { from: 'routine' | 'flow'; name: string } | { from: 'person'; person: string; at: number }
+
+/** One thing that goes without asking. `since` and `uses` are absent where they were not counted. */
+export type Leave = { key: string; agentId: string; since?: number; uses?: number } & (
+  | { kind: 'yes'; what: string }
+  | { kind: 'alone' }
+  | { kind: 'area'; area: Area }
+  | { kind: 'app'; name: string }
+  | { kind: 'spends'; name: string; tool: string }
+  | { kind: 'pays'; eachLimit: number; dayLimit: number; currency: string }
+  | { kind: 'site'; site: string }
+)
+
+/** How long what is asked waits, in milliseconds, and the e-mail about a long wait. */
+export type RequestWaits = { lasts: number; mail: boolean; mailAccount: boolean }
+
+export type ShownCode = { code: string; expiresAt: number }
 
 /** A request, with where it was made. */
 export type Request = {
@@ -2820,7 +2848,14 @@ export type Question =
   | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
-  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
+  /** `why` goes with a no. A yes said `together` counts only for a request that may be answered so. */
+  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number; why?: string; together?: true }
+  | { type: 'standing' }
+  /** Without `key`, all of them. */
+  | { type: 'takeBack'; key?: string }
+  | { type: 'requestWaits' }
+  | { type: 'setRequestWaits'; lasts: number; mail: boolean }
+  | { type: 'answerCode'; approvalId: string }
   /** Where the person is, told by their browser to the request that asked. */
   | { type: 'shareLocation'; approvalId: string; latitude: number; longitude: number }
   /** The latest requests already answered or expired, newest first. */
@@ -3712,6 +3747,9 @@ type ReplyData = {
   profile: Profile
   lines: DiffLine[]
   answered: AnsweredRequest[]
+  standing: { leaves: Leave[] }
+  requestWaits: RequestWaits
+  answerCode: { code?: ShownCode }
   home: Home
   persona: Persona
   readyBots: ReadyBot[]

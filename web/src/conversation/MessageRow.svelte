@@ -5,6 +5,7 @@
   const answering = later(() => import('./Answering.svelte'))
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
+  const answeredLine = later(() => import('./AnsweredLine.svelte'))
   // Only under an answer that changed a setting, or offers to.
   const adjustmentRows = later(() => import('./Adjustments.svelte'))
   // Only under an answer whose work was shared out.
@@ -119,8 +120,9 @@
     // The button that had the focus is going away with the card.
     const hadFocus = row?.contains(document.activeElement)
     // A bot may ask for two things at once: the other still waits.
-    const answered = message.approval?.id
-    message.approval = app.workspace?.requests.find((one) => one.messageId === message.id && one.approval.id !== answered)?.approval
+    const answered = message.approval
+    message.settled = answered
+    message.approval = app.workspace?.requests.find((one) => one.messageId === message.id && one.approval.id !== answered?.id)?.approval
     if (hadFocus) row?.focus({ preventScroll: true })
   }
 </script>
@@ -224,6 +226,12 @@
       {/if}
       {#if message.adjustments.length > 0}
         {#await adjustmentRows() then { default: Adjustments }}<Adjustments {conversation} adjustments={message.adjustments} />{/await}
+      {/if}
+      <!-- Its card is still showing what was decided. -->
+      {#if message.settled && message.settled.id !== message.approval?.id}
+        {#await answeredLine() then { default: AnsweredLine }}
+          {#if message.settled}<AnsweredLine approval={message.settled} />{/if}
+        {/await}
       {/if}
       {#if message.approval && !joined}
         {#key message.approval.id}

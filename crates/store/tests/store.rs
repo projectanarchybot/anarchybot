@@ -36,6 +36,8 @@ mod parts;
 mod pay_alone;
 #[path = "store/sources.rs"]
 mod sources;
+#[path = "store/standing.rs"]
+mod standing;
 #[path = "store/team.rs"]
 mod team;
 #[path = "store/transcript.rs"]
@@ -50,7 +52,7 @@ use anarchy_store::{
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
     StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, backups, restore,
+    TurnState, Usage, Weight, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -664,6 +666,17 @@ impl Fixture {
         command: &str,
         expires_at: i64,
     ) -> Result<Option<Asked>> {
+        self.asking_weighed(turn, command, expires_at, Weight::default())
+            .await
+    }
+
+    async fn asking_weighed(
+        &self,
+        turn: &StartedTurn,
+        command: &str,
+        expires_at: i64,
+        weight: Weight,
+    ) -> Result<Option<Asked>> {
         let approval = Approval {
             change: None,
             id: ApprovalId::random(),
@@ -678,7 +691,7 @@ impl Fixture {
             each_time: false,
             cost: None,
             proof: false,
-            weight: Default::default(),
+            weight,
             why: None,
             worked: None,
             origin: None,

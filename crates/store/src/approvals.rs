@@ -835,7 +835,7 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
             why: row.get(20)?,
             worked: row.get(21)?,
             origin,
-            coded: row.get(25)?,
+            coded: row.get::<_, bool>(25)? && !kind.by_hand(),
         },
         answered_at: row.get(13)?,
     })

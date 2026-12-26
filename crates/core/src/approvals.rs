@@ -79,10 +79,7 @@ impl Core {
         if answer != Answer::Refuse && asked.approval.weight != Weight::Light {
             return Err(CoreError::Invalid("answer this one by itself"));
         }
-        self.inner.answer_request(id.clone(), answer, by).await?;
-        // Its time may have run out, or another answer come first, since it was looked at.
-        let stands = self.inner.store.request(id).await?.approval.answer;
-        if stands != Some(answer) {
+        if !self.inner.answer_stood(id, answer, by).await? {
             return Err(CoreError::Invalid("it no longer waits"));
         }
         Ok(())
@@ -173,6 +170,18 @@ impl Inner {
         }
         self.may_answer(&id, answer, by.as_ref()).await?;
         self.settle_request(id, answer, by).await
+    }
+
+    /// Answers, and says whether this answer is the one that stands: its time may have run out, or
+    /// another answer come first, since it was looked at.
+    pub(crate) async fn answer_stood(
+        &self,
+        id: ApprovalId,
+        answer: Answer,
+        by: Option<PersonId>,
+    ) -> Result<bool, CoreError> {
+        self.answer_request(id.clone(), answer, by).await?;
+        Ok(self.store.request(id).await?.approval.answer == Some(answer))
     }
 
     /// Takes an answer as it is, having been judged who may give it.

@@ -1,6 +1,8 @@
 <script module lang="ts">
   import { lazy } from '../lib/lazy'
 
+  // Only for who has several waiting.
+  const requestGroup = lazy(() => import('../requests/RequestGroup.svelte'))
   // Only for who has something offered or numbers chosen.
   const helpCard = lazy(() => import('./HelpCard.svelte'))
   const weekCard = lazy(() => import('./WeekCard.svelte'))
@@ -12,6 +14,7 @@
   import { underWay } from '../flows/under-way'
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
+  import { together } from '../conversation/describe'
   import { roughNow } from '../lib/clock.svelte'
   import { since } from '../lib/format'
   import { comingIn, dateOf } from '../lib/page-format'
@@ -94,6 +97,7 @@
   const inFlows = $derived(new Set(going.flatMap((run) => underWay(run).map((step) => step.agentId))))
   const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
   const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0 && !home?.away)
+  const several = $derived(app.participates && workspace.requests.filter((one) => together(one.approval)).length > 1)
   const hour = $derived(new Date(roughNow()).getHours())
   const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || app.myName))
 
@@ -101,12 +105,12 @@
   $effect.pre(() => {
     void workspace.requests
     void home?.away
-    const cards = [...(asking?.querySelectorAll('article') ?? [])]
+    const cards = [...(asking?.querySelectorAll('article, [data-waits]') ?? [])]
     const at = cards.findIndex((card) => card.contains(document.activeElement))
     if (at < 0) return
     void tick().then(() => {
       if (asking?.contains(document.activeElement)) return
-      const left = asking?.querySelectorAll('article') ?? []
+      const left = asking?.querySelectorAll('article, [data-waits]') ?? []
       const card = left[Math.min(at, left.length - 1)]
       // Never on the button that allows: the next Enter would say yes to what was not read.
       const next = card?.querySelector<HTMLElement>('[data-safe]') ?? card?.querySelector('button')
@@ -123,6 +127,9 @@
 {#snippet waits()}
   <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
     {#if home?.away && main}<AwayCard agent={main} away={home.away} first={workspace.requests.length === 0} />{/if}
+    {#if several}
+      {#await requestGroup() then { default: RequestGroup }}<RequestGroup requests={workspace.requests} />{/await}
+    {/if}
     {#each workspace.requests as request, index (request.approval.id)}
       <RequestCard {request} first={index === 0} />
     {/each}

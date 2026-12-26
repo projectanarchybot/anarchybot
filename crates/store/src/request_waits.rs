@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-use crate::{ApprovalId, Asked, PersonId, Store, StoreError, TurnId, approvals, asker};
+use crate::{ApprovalId, Asked, PersonId, Store, StoreError, TurnId, Weight, approvals, asker};
 
 /// A wait this long is worth an e-mail, or half the time there is, when that is shorter.
 const MAIL_AFTER_MS: i64 = 60 * 60 * 1000;
@@ -157,9 +157,12 @@ impl Store {
         at: i64,
     ) -> Result<Option<(String, i64)>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT EXISTS (SELECT 1 FROM approvals WHERE id = ?1 AND answer IS NULL
-                AND weight = 'hold' AND expires_at > ?2)";
-            if !connection.query_row(sql, params![id, at], |row| row.get(0))? {
+            let asked = approvals::one(connection, &id)?.approval;
+            if asked.answer.is_some()
+                || asked.expires_at <= at
+                || asked.weight != Weight::Hold
+                || asked.kind.by_hand()
+            {
                 return Err(StoreError::NotFound("request"));
             }
             let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE person_id = ?1)";

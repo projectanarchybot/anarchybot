@@ -98,6 +98,8 @@ mod recall;
 mod recipes;
 #[path = "core/registered.rs"]
 mod registered;
+#[path = "core/requests.rs"]
+mod requests;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/routines_more.rs"]

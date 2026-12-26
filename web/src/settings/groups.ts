@@ -1,4 +1,4 @@
-import type { App } from '../lib/app.svelte'
+import { narrow, type App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
 import type { Connector } from '../lib/protocol'
 import type { SettingsGroup } from '../lib/route'
@@ -21,7 +21,7 @@ export type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'oran
  * watches. The people are also of who only divides things with them.
  */
 export const hasGroup = ({ owns, participates }: App, name: SettingsGroup): boolean =>
-  (owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)) && (participates || !KEPT_GROUPS.includes(name))
+  (owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)) && (participates || !ANSWERING_GROUPS.includes(name))
 
 /** Only of who has everything shown: the simple screens neither name nor offer them. */
 export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'conectores', 'cofre']
@@ -30,7 +30,10 @@ export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'con
 export const KEPT_GROUPS: SettingsGroup[] = ['senhas', 'dados']
 
 /** The ones with something for who is not the owner. */
-const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso', ...KEPT_GROUPS]
+const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso', 'confianca', ...KEPT_GROUPS]
+
+/** For who says yes and no, and so not for who only watches. */
+const ANSWERING_GROUPS: SettingsGroup[] = ['confianca', ...KEPT_GROUPS]
 
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },
@@ -51,6 +54,7 @@ export const groupLooks: Record<CardName, Look> = {
   backup: { icon: more.archive, tone: 'green' },
   pessoas: { icon: 'users', tone: 'violet' },
   acesso: { icon: 'shield', tone: 'orange' },
+  confianca: { icon: 'shield', tone: 'green' },
   lugar: { icon: 'globe', tone: 'blue' },
   servidores: { icon: more.server, tone: 'orange' },
   aperto: { icon: more.lifeBuoy, tone: 'green' },
@@ -71,6 +75,13 @@ export const groupLooks: Record<CardName, Look> = {
   ritmo: { icon: 'zap', tone: 'blue' },
   horario: { icon: 'clock', tone: 'orange' },
   padrao: { icon: 'users', tone: 'violet' },
+}
+
+/** Brings the card the address asks for into view, where all cards share one page. */
+export const shows = (wanted: boolean) => (card: HTMLElement) => {
+  if (!wanted || narrow.current) return
+  card.scrollIntoView({ block: 'nearest' })
+  card.focus({ preventScroll: true })
 }
 
 /** How many connectors wait for something, and what their line says of them. */

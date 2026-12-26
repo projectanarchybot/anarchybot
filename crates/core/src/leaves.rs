@@ -56,9 +56,8 @@ impl Core {
     pub async fn waiting_of_person(&self, person: PersonId) -> Result<Waiting, CoreError> {
         let chosen = self.inner.store.request_waits(person.clone()).await?;
         let accounts = self.inner.store.mail_accounts(Some(person)).await?;
-        let usual = i64::try_from(self.inner.approval_lifetime.as_millis()).unwrap_or(i64::MAX);
         Ok(Waiting {
-            lasts: chosen.lasts.unwrap_or(usual),
+            lasts: chosen.lasts.unwrap_or_else(|| self.usual_wait()),
             mail: chosen.mail,
             mail_account: !accounts.is_empty(),
         })
@@ -75,7 +74,8 @@ impl Core {
         lasts: i64,
         mail: bool,
     ) -> Result<(), CoreError> {
-        if !WAITS.contains(&lasts) {
+        // The server's own time, which the page shows as it is, is one of them.
+        if !WAITS.contains(&lasts) && lasts != self.usual_wait() {
             return Err(CoreError::Invalid("choose one of the times offered"));
         }
         let waits = RequestWaits {
@@ -86,6 +86,10 @@ impl Core {
         // The next e-mail may be due now.
         self.inner.wake.notify_one();
         Ok(())
+    }
+
+    fn usual_wait(&self) -> i64 {
+        i64::try_from(self.inner.approval_lifetime.as_millis()).unwrap_or(i64::MAX)
     }
 
     /// The code by which the person says yes to a serious request from their chat. None when they

@@ -915,6 +915,10 @@ export class DemoServer implements Connection {
       case 'deeds':
       case 'undoDeed':
       case 'writeFrom':
+      case 'standing':
+      case 'takeBack':
+      case 'requestWaits':
+      case 'setRequestWaits':
         return this.#trust.respond(question, this.#workspace.agents)
       case 'keptServers':
       case 'keepServer':

@@ -51,6 +51,7 @@
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
     pessoas: app.manages ? t.people.note : t.divides.title,
     acesso: t.access.count(settings.sessions.length),
+    confianca: t.standing.note,
     lugar: t.places.note,
   })
 </script>
@@ -82,5 +83,5 @@
 {@render general()}
 <RulesCard />
 <DeedsCard />
-{@render group(['pessoas', 'acesso', 'lugar'])}
+{@render group(['pessoas', 'acesso', 'confianca', 'lugar'])}
 {#if app.owns}<CheckupCard />{/if}

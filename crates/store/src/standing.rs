@@ -204,16 +204,7 @@ fn list(connection: &Connection, person: &PersonId) -> Result<Vec<Held>, StoreEr
         "SELECT a.id, c.id, c.name FROM agent_connectors l JOIN agents a ON a.id = l.agent_id
             JOIN connectors c ON c.id = l.connector_id WHERE l.level = 'does' AND {mine}"
     );
-    let mut query = connection.prepare(&sql)?;
-    let apps = query.query_map([person], |row| {
-        Ok((
-            row.get::<_, AgentId>(0)?,
-            row.get::<_, String>(1)?,
-            row.get(2)?,
-        ))
-    })?;
-    for found in apps {
-        let (id, app, name) = found?;
+    for (id, app, name) in named(connection, &sql, person)? {
         let key = format!("app:{}:{app}", id.as_str());
         add(key, id, Leave::App { name }, Takes::App(app));
     }
@@ -247,16 +238,7 @@ fn list(connection: &Connection, person: &PersonId) -> Result<Vec<Held>, StoreEr
             JOIN site_passwords p ON p.id = s.password_id AND p.owner = ?1
             JOIN agents a ON a.id = s.agent_id WHERE {used_agent}"
     );
-    let mut query = connection.prepare(&sql)?;
-    let sites = query.query_map([person], |row| {
-        Ok((
-            row.get::<_, AgentId>(0)?,
-            row.get::<_, String>(1)?,
-            row.get(2)?,
-        ))
-    })?;
-    for found in sites {
-        let (id, password, site) = found?;
+    for (id, password, site) in named(connection, &sql, person)? {
         let key = format!("site:{password}:{}", id.as_str());
         add(key, id, Leave::Site { site }, Takes::Site(password));
     }
@@ -273,6 +255,17 @@ fn list(connection: &Connection, person: &PersonId) -> Result<Vec<Held>, StoreEr
     Ok(held)
 }
 
+/// Rows of a bot, what the database holds it by and the name it is shown by.
+fn named(
+    connection: &Connection,
+    sql: &str,
+    person: &PersonId,
+) -> Result<Vec<(AgentId, String, String)>, StoreError> {
+    let mut query = connection.prepare(sql)?;
+    let rows = query.query_map([person], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 /// The requests answered "always" that still hold, each once, however many times it was said.
 fn yes_for_good(
     connection: &Connection,
@@ -280,7 +273,7 @@ fn yes_for_good(
     held: &mut Vec<Held>,
 ) -> Result<(), StoreError> {
     let sql = format!(
-        "SELECT min(a.id), a.agent_id, coalesce(a.reason, a.command, a.target),
+        "SELECT min(a.id), a.agent_id, coalesce(a.command, a.reason, a.target),
             min(a.answered_at), sum(max(a.uses, 0)), min(a.uses)
         FROM approvals a JOIN conversations c ON c.id = a.conversation_id
             JOIN agents g ON g.id = a.agent_id AND g.removed_at IS NULL

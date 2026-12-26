@@ -760,7 +760,7 @@ impl Inner {
 
     async fn takes_a_code(&self, id: &ApprovalId) -> Result<bool, CoreError> {
         let asked = self.store.request(id.clone()).await?;
-        Ok(asked.approval.weight == Weight::Hold && !super::by_hand(&asked))
+        Ok(asked.approval.weight == Weight::Hold && !asked.approval.kind.by_hand())
     }
 
     /// Takes six digits as the code of a serious request, when the person was shown one. Such a
@@ -788,12 +788,13 @@ impl Inner {
             CodeTried::Right(id) => {
                 if !self.may_press(&chat.person, &id).await? {
                     words.read_only.to_owned()
-                } else if open_requests(self).await?.contains(&id) {
-                    let by = (chat.person != PersonId::owner()).then(|| chat.person.clone());
-                    self.answer_request(id, Answer::Once, by).await?;
-                    words.code_right.to_owned()
                 } else {
-                    words.already_answered.to_owned()
+                    let by = (chat.person != PersonId::owner()).then(|| chat.person.clone());
+                    // Its time may have run out since the code was shown: never "done" then.
+                    match self.answer_stood(id, Answer::Once, by).await? {
+                        true => words.code_right.to_owned(),
+                        false => words.already_answered.to_owned(),
+                    }
                 }
             }
         };

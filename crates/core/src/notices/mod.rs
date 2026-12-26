@@ -308,19 +308,6 @@ struct Notice {
     person: Option<PersonId>,
 }
 
-/// Whether only the person at the screen does what is asked: a password, a code, a payment or a
-/// new account, and a last button, whose page they see before they say yes.
-fn by_hand(asked: &Asked) -> bool {
-    matches!(
-        asked.approval.kind,
-        StepKind::Handover
-            | StepKind::Location
-            | StepKind::SignIn
-            | StepKind::Pay
-            | StepKind::Confirm
-    )
-}
-
 /// The part of the program where a notice about a conversation is answered.
 fn screen_of(browser: bool) -> &'static str {
     if browser { "navegador" } else { "conversa" }
@@ -794,7 +781,7 @@ impl Inner {
         let mut notice = Notice {
             about,
             person: called,
-            by_hand: by_hand(&asked),
+            by_hand: asked.approval.kind.by_hand(),
             held: asked.approval.weight == Weight::Hold,
             proof: asked.approval.proof,
             rings: waiting::rings(&asked),

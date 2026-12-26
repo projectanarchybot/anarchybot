@@ -10,7 +10,7 @@ use super::Fixture;
 
 const DAY: &str = "2026-12-25";
 
-fn choice(each_limit: i64, day_limit: i64) -> PayAlone {
+pub(super) fn choice(each_limit: i64, day_limit: i64) -> PayAlone {
     PayAlone {
         currency: "BRL".to_owned(),
         each_limit,

@@ -701,6 +701,18 @@ text_enums! {
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
 
+impl StepKind {
+    /// Whether only the person at the screen does what is asked: a password, a code, a payment or
+    /// a new account, and a last button, whose page they see before they say yes.
+    #[must_use]
+    pub fn by_hand(self) -> bool {
+        matches!(
+            self,
+            Self::Handover | Self::Location | Self::SignIn | Self::Pay | Self::Confirm
+        )
+    }
+}
+
 impl FailureKind {
     /// As the screens are told it.
     #[must_use]

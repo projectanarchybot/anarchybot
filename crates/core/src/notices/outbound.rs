@@ -161,12 +161,12 @@ impl Inner {
                 Answer::Refuse => words.refused,
                 Answer::Expired => words.expired,
             });
-            let screen = (verdict.is_none() && super::by_hand(asked)).then(|| {
+            let screen = (verdict.is_none() && asked.approval.kind.by_hand()).then(|| {
                 let screen = screen_of(asked.approval.proof);
                 self.how_to_reach(screen, &asked.conversation_id, words)
             });
             let who = self.agent_name(&asked.agent_id).await?;
-            let coded = asked.approval.weight == Weight::Hold && !super::by_hand(asked);
+            let coded = asked.approval.weight == Weight::Hold && !asked.approval.kind.by_hand();
             let mut what = about_of(asked, words);
             if coded && verdict.is_none() {
                 what = format!("{what}\n\n{}", words.code_first);
@@ -373,7 +373,11 @@ impl Inner {
             }
             let who = self.agent_name(&asked.agent_id).await?;
             let ids = (id, &asked.conversation_id);
-            let by_hand = super::by_hand(&asked).then(|| screen_of(asked.approval.proof));
+            let by_hand = asked
+                .approval
+                .kind
+                .by_hand()
+                .then(|| screen_of(asked.approval.proof));
             let what = about_of(&asked, words);
             let said = (who.as_str(), what.as_str());
             let (text, buttons) = self
