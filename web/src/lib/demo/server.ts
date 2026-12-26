@@ -597,6 +597,9 @@ export class DemoServer implements Connection {
       }
       case 'space':
       case 'cleanSpace':
+      case 'happened':
+      case 'fix':
+      case 'fixing':
       case 'moments':
       case 'goBack':
       case 'ahead':

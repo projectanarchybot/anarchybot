@@ -12,7 +12,7 @@ use std::{
 use anarchy_core::{WhyOut, now};
 use serde::{Deserialize, Serialize};
 
-use crate::{checkup::Check, pulse};
+use crate::{fixing::Part, pulse};
 
 const FILE: &str = "happened.json";
 const KEPT: i64 = 90 * 24 * 60 * 60 * 1000;
@@ -48,7 +48,7 @@ pub(crate) enum What {
     NotCopied,
     /// What the repair put right by itself.
     Repaired {
-        check: Check,
+        part: Part,
     },
     DiskShort,
 }

@@ -1856,6 +1856,10 @@ pub(crate) enum CareCommand {
     CleanSpace,
     /// What happened to the server in the last 90 days, in its own marks.
     Happened,
+    /// Looks at everything and puts right what loses nothing.
+    Fix,
+    /// How far that went.
+    Fixing,
     Moments,
     /// Puts everything back as it was at `at`, and starts again.
     GoBack {

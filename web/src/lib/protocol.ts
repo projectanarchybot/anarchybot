@@ -2567,6 +2567,18 @@ export type Copies = {
 /** Why the server was out: by its own marks and what the system says, never a guess. */
 export type WhyOut = 'off' | 'restarted' | 'memory' | 'power' | 'stopped'
 
+/** What "Consertar" looks at, in the order it does. */
+export type FixPart = 'disk' | 'database' | 'internet' | 'clock' | 'certificate' | 'claude' | 'codex' | 'browser' | 'voice' | 'copy'
+
+/** What is missing that only a person gives. */
+export type FixWhy = 'full' | 'damaged' | 'offline' | 'unreached' | 'wrongTime' | 'noCertificate' | 'notThere' | 'signedOut' | 'notCopied' | 'unknown'
+
+/** `fixed` was not right and was put right. */
+export type FixFound = { part: FixPart } & ({ state: 'fine' | 'fixed' } | { state: 'needs'; why: FixWhy })
+
+/** The looking that goes on, or how the last one ended. */
+export type Fixing = { running: boolean; now?: FixPart; found: FixFound[]; tookMs?: number }
+
 /** One thing that happened to the server. */
 export type Mark = { at: number } & (
   | { what: 'out'; from: number; why: WhyOut }
@@ -2575,7 +2587,7 @@ export type Mark = { at: number } & (
   | { what: 'notWentBack' }
   | { what: 'copied'; bytes: number }
   | { what: 'notCopied' }
-  | { what: 'repaired'; check: CheckKind }
+  | { what: 'repaired'; part: FixPart }
   | { what: 'diskShort' }
 )
 
@@ -2585,6 +2597,9 @@ type CareAnswers = {
   cleanSpace: Space
   /** The newest first, of the last 90 days. */
   happened: { marks: Mark[] }
+  /** Starts to look at everything, unless that is going on. */
+  fix: Fixing
+  fixing: Fixing
   moments: Moments
   goBack: Moments
   ahead: Ahead
@@ -2619,6 +2634,8 @@ export type CareQuestion =
   | { type: 'space' }
   | { type: 'cleanSpace' }
   | { type: 'happened' }
+  | { type: 'fix' }
+  | { type: 'fixing' }
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }

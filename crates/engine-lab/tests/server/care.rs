@@ -185,6 +185,41 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
     Ok(())
 }
 
+#[tokio::test]
+async fn the_repair_says_how_each_thing_stands_and_leaves_what_is_fine() -> Result<()> {
+    let Team {
+        running, mut tab, ..
+    } = Team::start().await?;
+
+    let mut run = care(&mut tab, json!({"type": "fix"})).await?;
+    timeout(PATIENCE, async {
+        while run["running"] == true {
+            sleep(Duration::from_millis(50)).await;
+            run = care(&mut tab, json!({"type": "fixing"})).await?;
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+    .await??;
+
+    let found = run["found"].as_array().context("nothing was looked at")?;
+    let state = |part: &str| {
+        found
+            .iter()
+            .find(|one| one["part"] == part)
+            .map(|one| one["state"].as_str().unwrap_or_default().to_owned())
+    };
+    assert_eq!(state("database").as_deref(), Some("fine"), "{run}");
+    assert_eq!(state("claude").as_deref(), Some("fine"), "{run}");
+    assert_ne!(state("copy").as_deref(), Some("needs"), "{run}");
+    // Nothing is looked at of what this server does not have.
+    for absent in ["internet", "clock", "certificate"] {
+        assert_eq!(state(absent), None, "{run}");
+    }
+    assert!(run["tookMs"].is_u64(), "{run}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
 /// Asks what makes the server start again, and gives the one that started.
 async fn started_again(running: Running, tab: &mut Tab, command: Value) -> Result<Running> {
     let asked = running.server.restart_asked();

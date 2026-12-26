@@ -19,7 +19,7 @@ use uuid::Uuid;
 use crate::{
     App, apps, carrying, checkup,
     elsewhere::{CopyKey, carried::Shut},
-    errors, going_back,
+    errors, fixing, going_back,
     happened::{Mark, What},
     now, pulse,
     session::Session,
@@ -81,6 +81,7 @@ pub(crate) enum Care {
     Report {
         text: String,
     },
+    Fixing(fixing::Run),
     /// The newest first.
     Happened {
         marks: Vec<Mark>,
@@ -228,6 +229,8 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
     let core = &app.core;
     match command {
         CareCommand::Space => space_of(app).await,
+        CareCommand::Fix => Ok(Care::Fixing(fixing::begin(app))),
+        CareCommand::Fixing => Ok(Care::Fixing(fixing::state(app).clone())),
         CareCommand::Happened => {
             let mut marks = app.history.read();
             marks.reverse();

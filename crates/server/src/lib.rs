@@ -24,6 +24,7 @@ mod extension;
 mod faces;
 mod figures;
 mod files;
+mod fixing;
 mod flow_forms;
 mod folders;
 mod form_page;
@@ -109,6 +110,7 @@ pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
+pub use fixing::{Outside, look_outside};
 pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
@@ -317,6 +319,8 @@ pub(crate) struct App {
     went: Option<going_back::Went>,
     /// What happened to the server, in marks of its own.
     history: happened::History,
+    /// "Consertar", while it looks and after.
+    fixing: Mutex<fixing::Run>,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -544,6 +548,7 @@ impl Server {
             carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
             history: happened::History::new(&data),
+            fixing: Mutex::default(),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),

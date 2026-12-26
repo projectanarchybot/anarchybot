@@ -87,6 +87,8 @@ export const ANSWERED_IN = {
   space: 'care',
   cleanSpace: 'care',
   happened: 'care',
+  fix: 'care',
+  fixing: 'care',
   moments: 'care',
   goBack: 'care',
   ahead: 'care',

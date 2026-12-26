@@ -8,11 +8,9 @@ use anarchy_platform::machine;
 use anarchy_store::{Engine, StoreError};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, care, going_back, pulse::Fall, space};
+use crate::{App, care, fixing::LATE_AFTER, going_back, pulse::Fall, space};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
-/// Without a copy for longer than this, something is wrong: one is made every day.
-const LATE_AFTER: i64 = 2 * DAY;
 
 /// What is looked at. Each one that fails has one thing that can be done about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

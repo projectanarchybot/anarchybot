@@ -8,8 +8,9 @@ use std::{
     time::Duration,
 };
 
-use anarchy_server::{Setup, check, link, running_since, set_up};
+use anarchy_server::{Outside, Setup, check, link, look_outside, running_since, set_up};
 use anyhow::{Context, Result};
+use tokio::runtime::Builder;
 
 use super::{
     installed::{self, Note, place},
@@ -26,7 +27,9 @@ pub(super) fn show(note: Option<&Note>) -> Result<()> {
     let note = Some(note.context(words::here().not_installed)?);
     let place = place(note)?;
     let words = words::here();
-    match check(place.port) {
+    let answer = check(place.port);
+    let running = answer.is_ok();
+    match answer {
         Ok(certificate) => {
             let since = running_since(&place.data).and_then(|since| since.elapsed().ok());
             words::good(&on(words, since));
@@ -37,11 +40,27 @@ pub(super) fn show(note: Option<&Note>) -> Result<()> {
         }
         Err(_) => words::bad(words.off),
     }
+    let runtime = Builder::new_current_thread().enable_all().build()?;
+    for problem in problems(words, &runtime.block_on(look_outside(&place.data, running))) {
+        words::bad(problem);
+    }
     println!();
     for (command, what) in words.commands {
         println!("  {command:<10} {what}");
     }
     Ok(())
+}
+
+/// What is wrong with it, of what can be told from outside.
+fn problems(words: &Words, found: &Outside) -> impl Iterator<Item = &'static str> {
+    [
+        (found.disk_full == Some(true), words.disk_full),
+        (found.database_damaged == Some(true), words.database_damaged),
+        (found.offline, words.offline),
+        (found.copy_late == Some(true), words.copy_late),
+    ]
+    .into_iter()
+    .filter_map(|(wrong, said)| wrong.then_some(said))
 }
 
 fn on(words: &Words, since: Option<Duration>) -> String {
@@ -134,5 +153,19 @@ mod tests {
             assert_eq!(long(words, Duration::from_secs(seconds)), said);
         }
         assert!(on(words, None).starts_with("On, version "));
+    }
+
+    #[test]
+    fn only_what_is_wrong_is_said() {
+        let words = &words::EN;
+        assert_eq!(problems(words, &Outside::default()).count(), 0);
+        let found = Outside {
+            disk_full: Some(false),
+            database_damaged: None,
+            offline: true,
+            copy_late: Some(true),
+        };
+        let said: Vec<_> = problems(words, &found).collect();
+        assert_eq!(said, [words.offline, words.copy_late]);
     }
 }
