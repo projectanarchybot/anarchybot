@@ -209,6 +209,9 @@ export type Held = Meeting & { startedAt: number; endedAt: number }
 const isHeld = (meeting: Meeting): meeting is Held =>
   meeting.state === 'ended' && meeting.startedAt !== undefined && meeting.endedAt !== undefined
 
+/** A group nobody said anything about yet. */
+const UNTOUCHED: GroupPage = { told: '', stopped: [] }
+
 export class ConversationView {
   readonly id: string
   title = $state('')
@@ -248,8 +251,10 @@ export class ConversationView {
   scheduled = $state.raw<Scheduled[]>([])
   /** What bots told only this person here. */
   apart = $state.raw<ApartAnswer[]>([])
-  /** Present where there is more than one bot. */
-  group = $state.raw<GroupPage | undefined>()
+  /** How the group is, as last read from the server. */
+  #page = $state.raw<GroupPage | undefined>()
+  /** Present where there is more than one bot, from the moment a second one joins. */
+  group = $derived(this.agentIds.length > 1 ? (this.#page ?? UNTOUCHED) : undefined)
   /** What was said while the person was away, until they look or write. */
   missed = $state.raw<Missed | undefined>()
   /** Who read the message the person asked about. */
@@ -292,7 +297,7 @@ export class ConversationView {
     this.favourites = conversation.favourites ?? []
     this.scheduled = conversation.scheduled ?? []
     this.apart = conversation.apart ?? []
-    this.group = conversation.group
+    this.#page = conversation.group
     this.missed = conversation.missed
     this.meetings = conversation.meetings ?? []
     const { recap, offer, from, trips, modelChanges, serviceOffers } = conversation

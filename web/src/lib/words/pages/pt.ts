@@ -4530,7 +4530,7 @@ const pt = {
     chosen: 'Só quem você escolher',
     nobody: 'Escolha pelo menos uma pessoa.',
     bots: 'Bots do grupo',
-    botOptions: (name: string) => `Opções de ${name}`,
+    botOptions: (name: string) => `Opções de ${name} neste grupo`,
     stop: 'Parar neste grupo',
     resume: 'Voltar neste grupo',
     stopped: 'Parado neste grupo',
