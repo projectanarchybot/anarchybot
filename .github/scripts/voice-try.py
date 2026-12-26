@@ -56,6 +56,22 @@ def answer(wanted):
             return reply, sound
 
 
+# A sample this small is not heard.
+QUIET = 250
+
+
+def heard_at(pieces):
+    """When something is first heard by who plays from the first piece on: the quiet a sentence begins with is waited too."""
+    before = 0
+    for arrived, sound in pieces:
+        samples = struct.unpack(f"<{len(sound) // 2}h", sound[: len(sound) // 2 * 2])
+        for at, one in enumerate(samples):
+            if abs(one) > QUIET:
+                return max(pieces[0][0] + (before + at) / 24_000, arrived)
+        before += len(samples)
+    return pieces[-1][0]
+
+
 def words(text):
     return re.findall(r"\w+", unicodedata.normalize("NFC", text.lower()))
 
@@ -100,13 +116,14 @@ missed = total = 0
 for number, (text, language, expected) in enumerate(SENTENCES, 1):
     started = time.monotonic()
     request = ask(ask="speak", text=text, language=language, voice="eve")
-    first, samples = None, bytearray()
+    pieces, samples = [], bytearray()
     while True:
         reply, sound = answer(request)
         if reply["tell"] == "done":
             break
-        first = first or time.monotonic() - started
+        pieces.append((time.monotonic(), sound))
         samples += sound
+    first, heard_first = pieces[0][0] - started, heard_at(pieces) - started
     took = time.monotonic() - started
     source = struct.unpack(f"<{len(samples) // 2}h", samples[: len(samples) // 2 * 2])
     # From 24 kHz to the 16 kHz the page records at.
@@ -133,7 +150,7 @@ for number, (text, language, expected) in enumerate(SENTENCES, 1):
     missed, total = missed + wrong, total + len(words(expected))
     seconds = len(source) / 24_000
     report.append(
-        f"{number}. first sound {first * 1000:.0f} ms, {seconds:.1f} s of sound in {took:.1f} s, "
+        f"{number}. first sound {first * 1000:.0f} ms (heard at {heard_first * 1000:.0f} ms), {seconds:.1f} s of sound in {took:.1f} s, "
         f"written down in {hearing:.1f} s, {wrong} words wrong of {len(words(expected))}: “{heard}” "
         f"(loudness {loud:.0f}; without names: “{plain['texts'][0]}”)"
     )
@@ -156,10 +173,13 @@ def call(number, spoken):
                 came["said"], came["text"] = time.monotonic(), reply["text"]
                 break
         speaking = ask(ask="speak", text="Pronto, anotei.", language="pt", voice="eve")
-        answer(speaking)
-        came["sound"] = time.monotonic()
-        while answer(speaking)[0]["tell"] != "done":
-            pass
+        pieces = []
+        while True:
+            reply, sound = answer(speaking)
+            if reply["tell"] == "done":
+                break
+            pieces.append((time.monotonic(), sound))
+        came["sound"], came["audible"] = pieces[0][0], heard_at(pieces)
 
     # Read as the sound goes, so that the time of what is told is true.
     taker = threading.Thread(target=take, daemon=True)
@@ -173,13 +193,14 @@ def call(number, spoken):
         write({"id": 0, "ask": "frames", "of": listening, "bytes": len(frame)}, frame)
         time.sleep(max(0, began + (at + FRAME) / 32_000 - time.monotonic()))
     taker.join(timeout=60)
-    if "sound" not in came:
+    if "audible" not in came:
         sys.exit("a call told of nothing said, or was not answered")
     ask(ask="stop", of=listening)
     ended = began + last_loud / 16_000
     report.append(
         f"Call {number}: heard “{came['text']}” {came['said'] - ended:.2f} s after the end of speech, "
-        f"first sound of a reply {came['sound'] - came['said']:.2f} s later, without the bot's time"
+        f"first sound of a reply {came['sound'] - came['said']:.2f} s later "
+        f"(heard {came['audible'] - came['said']:.2f} s later), without the bot's time"
     )
 
 
@@ -188,9 +209,6 @@ for number, recording in enumerate((1, 1, 2), 1):
         call(number, file.readframes(file.getnframes()))
 
 # The sentences of one answer, asked one after the other as a call does, and played as they arrive.
-QUIET = 250
-
-
 def audible(samples):
     loud = [at for at, one in enumerate(samples) if abs(one) > QUIET]
     return (loud[0], loud[-1] + 1) if loud else (len(samples), len(samples))
