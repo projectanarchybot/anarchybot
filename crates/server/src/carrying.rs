@@ -19,7 +19,6 @@ use crate::{
     App, attachments, downloads,
     elsewhere::carried::{self, Shut},
     going_back::{self, BROUGHT, OPENED},
-    space,
 };
 
 pub(crate) const CARRIED: &str = "/own-copy";
@@ -75,10 +74,7 @@ pub(crate) async fn download(
 /// Takes the file the person brings, to be opened after.
 pub(crate) async fn bring(State(app): State<Arc<App>>, headers: HeaderMap, body: Body) -> Response {
     let _turn = app.carrying.turn.lock().await;
-    let data = app.data.clone();
-    let disk = tokio::task::spawn_blocking(move || space::disk(&data)).await;
-    let bytes = attachments::declared(&headers);
-    if matches!(disk, Ok(Ok((used, total))) if space::is_full(used.saturating_add(bytes), total)) {
+    if attachments::crowds_the_disk(&app, attachments::declared(&headers)).await {
         return StatusCode::INSUFFICIENT_STORAGE.into_response();
     }
     match keep(&app, body).await {
