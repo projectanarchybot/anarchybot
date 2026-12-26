@@ -83,6 +83,8 @@ async fn the_server_is_erased_once_its_copy_went_out_and_the_installer_is_run() 
 
     // Answered only once the copy is out.
     let removal = tab.ask(remove(&called, true)).await?;
+    tab.workspace_where(|workspace| workspace["removal"]["download"] == true)
+        .await?;
     let made = care(&mut tab, json!({"type": "downloadCopy"})).await?;
     let address = made["address"].as_str().context("no address")?;
     let (status, _, copy) = download(&running, address).await?;

@@ -301,6 +301,7 @@ async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running
         list_keys: Some(public(&releases.list)),
         contained: false,
         managed: false,
+        warning: None,
     };
     let running = Running::configured(folders, config).await?;
     let tab = running.tab().await?;
@@ -455,6 +456,41 @@ async fn a_restart_waits_for_the_bots_unless_it_is_wanted_at_once() -> Result<()
     let early = timeout(Duration::from_secs(1), &mut asked).await;
     assert!(early.is_err(), "did not wait");
     tab.done(json!({"type": "restart", "atOnce": true})).await?;
+    timeout(PATIENCE, asked).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_else_is_there_is_warned_before_a_restart_and_may_ask_for_more_time() -> Result<()> {
+    let folders = Folders::new()?;
+    let mut config = folders.config(PING_EVERY);
+    config.updates.warning = Some(Duration::from_secs(60));
+    let running = Running::configured(folders, config).await?;
+    let mut owner = running.tab().await?;
+    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
+    let asked = running.server.restart_asked();
+    tokio::pin!(asked);
+
+    owner
+        .done(json!({"type": "restart", "atOnce": false}))
+        .await?;
+    let told = bia
+        .workspace_where(|it| it["restarting"]["at"].is_i64())
+        .await?;
+    let at = told["restarting"]["at"].as_i64().context("no time")?;
+    bia.done(json!({"type": "postponeRestart"})).await?;
+    bia.workspace_where(|it| {
+        let later = it["restarting"]["at"].as_i64();
+        later.is_some_and(|later| later >= at + 10 * 60 * 1000)
+    })
+    .await?;
+    let early = timeout(Duration::from_secs(1), &mut asked).await;
+    assert!(early.is_err(), "did not wait");
+
+    owner
+        .done(json!({"type": "restart", "atOnce": true}))
+        .await?;
     timeout(PATIENCE, asked).await?;
     running.server.shutdown().await;
     Ok(())

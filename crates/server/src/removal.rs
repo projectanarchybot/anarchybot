@@ -112,7 +112,10 @@ struct Marker {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stage {
-    Copying,
+    Copying {
+        /// The person is to download the copy, which is what is waited for.
+        by_person: bool,
+    },
     /// When the erasing starts.
     Waiting(i64),
     Erasing,
@@ -135,6 +138,9 @@ pub(crate) struct Shown {
     /// Absent while the copy is being made.
     #[serde(skip_serializing_if = "Option::is_none")]
     at: Option<i64>,
+    /// The copy is waited for from the person, who downloads it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    download: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     erasing: bool,
     /// The program goes too.
@@ -164,8 +170,9 @@ impl Removal {
         Some(Shown {
             at: match stage {
                 Stage::Waiting(at) => Some(at),
-                Stage::Copying | Stage::Erasing => None,
+                Stage::Copying { .. } | Stage::Erasing => None,
             },
+            download: stage == Stage::Copying { by_person: true },
             erasing: stage == Stage::Erasing,
             program_goes: self.how.installer.is_some(),
             command: self.how.command,
@@ -184,7 +191,7 @@ impl Removal {
             return Err(CoreError::Busy);
         }
         let give_up = CancellationToken::new();
-        *asked = Some((Stage::Copying, give_up.clone()));
+        *asked = Some((Stage::Copying { by_person: false }, give_up.clone()));
         Ok(give_up)
     }
 
@@ -233,7 +240,7 @@ pub(crate) async fn ask(app: &Arc<App>, name: &str, copy: bool) -> Result<(), Co
     if copy {
         let kept = tokio::select! {
             () = give_up.cancelled() => return Ok(()),
-            kept = copy_first(app) => kept,
+            kept = copy_first(app, &give_up) => kept,
         };
         if !matches!(kept, Ok(true)) {
             drop_removal(app, &give_up);
@@ -272,7 +279,7 @@ fn drop_removal(app: &App, give_up: &CancellationToken) {
 
 /// The copy from before removing: sent where copies go, or else downloaded by the person.
 /// Whether it was kept.
-async fn copy_first(app: &App) -> Result<bool, CoreError> {
+async fn copy_first(app: &App, give_up: &CancellationToken) -> Result<bool, CoreError> {
     if app.core.copy_place().await?.is_some() {
         app.backups.make(&app.core, &app.history).await;
         if app.backups.failed().await {
@@ -280,14 +287,28 @@ async fn copy_first(app: &App) -> Result<bool, CoreError> {
         }
         return Ok(elsewhere::send_now(app).await.is_ok());
     }
-    let mut downloaded = app.removal.downloaded.subscribe();
-    let since = now() - COPY_IS_OF_NOW;
-    let ended = downloaded.wait_for(|copy| copy.is_some_and(|(at, _)| at >= since));
-    let whole = matches!(
-        timeout(COPY_WITHIN, ended).await,
-        Ok(Ok(copy)) if copy.is_some_and(|(_, whole)| whole)
-    );
-    Ok(whole)
+    let downloaded = app.removal.downloaded.subscribe();
+    if app
+        .removal
+        .go_on(give_up, Stage::Copying { by_person: true })
+    {
+        app.hub.mark_changed();
+    }
+    Ok(downloaded_whole(downloaded, now() - COPY_IS_OF_NOW).await)
+}
+
+/// Whether a whole copy was downloaded since `since`, or the next one asked for is. One that
+/// failed before does not count against the one that goes on.
+async fn downloaded_whole(
+    mut downloaded: watch::Receiver<Option<(i64, bool)>>,
+    since: i64,
+) -> bool {
+    let whole = |copy: Option<(i64, bool)>| copy.is_some_and(|(at, whole)| whole && at >= since);
+    if whole(*downloaded.borrow_and_update()) {
+        return true;
+    }
+    let next = timeout(COPY_WITHIN, downloaded.changed()).await;
+    matches!(next, Ok(Ok(()))) && whole(*downloaded.borrow())
 }
 
 /// Writes down what is to be erased and has the program start again, which erases it before
@@ -500,6 +521,16 @@ mod tests {
         ensure!(data.join(DATABASE).is_file());
         held.close();
         ensure!(finish_removal(data)?.is_some());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_download_that_failed_before_does_not_stop_the_one_going_on() -> Result<()> {
+        let (ended, downloaded) = watch::channel(Some((now(), false)));
+        let waiting = tokio::spawn(downloaded_whole(downloaded, now() - COPY_IS_OF_NOW));
+        tokio::task::yield_now().await;
+        ended.send_replace(Some((now(), true)));
+        ensure!(waiting.await?);
         Ok(())
     }
 

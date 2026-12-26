@@ -121,6 +121,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Voice
         | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
+        // Who is there asks for more time before the program starts again.
+        | Command::General(GeneralCommand::PostponeRestart)
         | Command::Waits
         | Command::SetDevice { .. }
         // Each person ties and unties their own chat, and is shown only what is theirs.
@@ -548,7 +550,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 492);
+        assert_eq!(kinds.len(), 493);
         Ok(())
     }
 

@@ -737,6 +737,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::SetServerName { .. }
             | GeneralCommand::SetBotsPaused { .. }
             | GeneralCommand::Restart { .. }
+            | GeneralCommand::PostponeRestart
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
         ) => Vec::new(),

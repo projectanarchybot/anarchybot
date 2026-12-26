@@ -1,5 +1,6 @@
 {
   "viewer": [
+    {"type": "postponeRestart"},
     {"type": "reportAnswer", "conversationId": "a", "messageId": "a", "reason": "wrong", "note": ""},
     {"type": "reportsOnward"},
     {"type": "eraseAccount"},

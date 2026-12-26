@@ -396,6 +396,7 @@
     "setPersona",
     "setRemindUnread",
     "setRole",
+    "postponeRestart",
     "setBotsPaused",
     "setSelfUpdate",
     "setServiceLevels",

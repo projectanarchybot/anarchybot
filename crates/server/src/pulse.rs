@@ -37,6 +37,9 @@ const CALL_EVERY: Duration = Duration::from_secs(5 * 60);
 const PATIENCE: Duration = Duration::from_secs(10);
 /// A server that falls over and over tells of it once in this long.
 const QUIET: i64 = 10 * 60 * 1000;
+/// A shorter absence is not told when the screens come back.
+const NOTICED: i64 = 60 * 1000;
+const TOLD_FOR: i64 = 60 * 60 * 1000;
 /// From this much of the memory in use the owner is told, and again only after it went below.
 const FULL_PERCENT: u64 = 90;
 const CALM_PERCENT: u64 = 85;
@@ -97,6 +100,26 @@ fn came_back(before: &Note, since: Since) -> What {
         WhyOut::Stopped
     };
     What::Out { from, why }
+}
+
+/// An absence worth telling on the screens: of a minute or more, told for an hour after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) struct WasOut {
+    from: i64,
+    at: i64,
+    /// Absent when it came back as another version.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<WhyOut>,
+}
+
+/// How this start came after the run before, when that is still worth telling.
+pub(crate) fn was_out(came_back: Option<&What>, at: i64, now: i64) -> Option<WasOut> {
+    let (from, why) = match *came_back? {
+        What::Out { from, why } => (from, Some(why)),
+        What::Version { from, .. } => (from, None),
+        _ => return None,
+    };
+    (at - from >= NOTICED && now - at < TOLD_FOR).then_some(WasOut { from, at, why })
 }
 
 #[derive(Debug)]
@@ -311,6 +334,18 @@ mod tests {
     use anyhow::{Result, ensure};
 
     use super::*;
+
+    #[test]
+    fn a_restart_of_seconds_is_not_told_and_an_old_absence_is_forgotten() {
+        let out = What::Out {
+            from: 1000,
+            why: WhyOut::Power,
+        };
+        let at = 1000 + NOTICED;
+        assert!(was_out(Some(&out), at, at).is_some());
+        assert!(was_out(Some(&out), at - 1, at - 1).is_none());
+        assert!(was_out(Some(&out), at, at + TOLD_FOR).is_none());
+    }
 
     #[test]
     fn a_stop_nobody_asked_for_is_told_once() -> Result<()> {

@@ -9,9 +9,9 @@ use anarchy_core::{
 };
 
 use crate::programs::ProgramsPlace;
-use crate::removal;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
+use crate::{pulse, removal, updating};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
@@ -1976,10 +1976,12 @@ pub(crate) enum GeneralCommand {
     SetBotsPaused {
         paused: bool,
     },
-    /// Once no bot is at work, unless `atOnce`.
+    /// Once no bot is at work, unless `atOnce`. Others who are there are warned first.
     Restart {
         at_once: bool,
     },
+    /// Ten minutes more before a restart that was warned about, asked by anyone who is there.
+    PostponeRestart,
     StopProgram {
         pid: u32,
     },
@@ -2926,6 +2928,12 @@ pub(crate) struct Workspace<'a> {
     /// Every bot is paused: what is sent waits.
     #[serde(rename = "botsPaused", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) bots_paused: bool,
+    /// The program is about to start again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) restarting: Option<updating::Restarting>,
+    /// The server was out for a while before this start.
+    #[serde(rename = "wasOut", skip_serializing_if = "Option::is_none")]
+    pub(crate) was_out: Option<pulse::WasOut>,
     /// The server is being removed, which only owners see.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) removal: Option<removal::Shown>,

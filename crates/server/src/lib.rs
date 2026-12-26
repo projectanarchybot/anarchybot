@@ -262,6 +262,8 @@ pub struct Updates {
     pub contained: bool,
     /// The program belongs to whoever installed it on the server, who changes it there.
     pub managed: bool,
+    /// How long those who are there are warned before it starts again. Two minutes when not said.
+    pub warning: Option<Duration>,
 }
 
 /// What the parts of a running server share.

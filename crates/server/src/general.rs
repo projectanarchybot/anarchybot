@@ -145,7 +145,7 @@ pub(crate) async fn change(
             app.look_for_program(By::Person);
         }
         GeneralCommand::UpdateProgram => {
-            if !app.update_program(By::Person) {
+            if !app.update_program(By::Person, Some(who.person.clone())) {
                 return Err(CoreError::Busy);
             }
         }
@@ -163,7 +163,10 @@ pub(crate) async fn change(
         GeneralCommand::SetServerName { name } => app.core.set_server_name(&name).await?,
         GeneralCommand::SetBotsPaused { paused: true } => app.core.pause_all().await?,
         GeneralCommand::SetBotsPaused { paused: false } => app.core.resume_all().await?,
-        GeneralCommand::Restart { at_once } => app.restart(at_once),
+        GeneralCommand::Restart { at_once } => {
+            app.restart_as(at_once, false, Some(who.person.clone()));
+        }
+        GeneralCommand::PostponeRestart => app.postpone_restart(),
         GeneralCommand::StopProgram { pid } => {
             let stopped = tokio::task::spawn_blocking(move || anarchy_engine::stop(pid)).await;
             match stopped {
