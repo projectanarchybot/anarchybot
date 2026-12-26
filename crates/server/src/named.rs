@@ -871,6 +871,7 @@ mod tests {
         "removeGroup",
         "acceptFlow",
         "removeFlow",
+        "pauseFlow",
         // Of a flow, which the session first finds among those the person is shown.
         "flowSources",
         "flowVersions",

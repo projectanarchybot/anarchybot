@@ -113,38 +113,40 @@ async fn each_of_several_bots_answers_in_its_own_conversation() -> Result<()> {
     let mut one = plan(&nina, "echo oi", When::Call);
     one.rules.also = vec![ivo.clone()];
     save(&team, &one).await?;
-    let mut events = team.core.watch();
 
+    // One that cannot do it does not stop the other. Before it ever worked there: Windows keeps
+    // a folder that a program is in.
+    fs::remove_dir(&own)?;
+    run_and_wait(&team, &one).await?;
+    let routine = kept(&team).await?;
+    assert!(routine.plan.on);
+    assert_eq!(routine.runs.len(), 1);
+    assert_eq!(routine.runs[0].agent_id, Some(nina));
+
+    fs::create_dir(&own)?;
+    let mut events = team.core.watch();
     team.core
         .run_routine(one.id.clone(), PersonId::owner())
         .await?;
     let routine = until_routine(&team, &mut events, |routine| {
         let done = |run: &&anarchy_store::RoutineRun| run.status == TurnState::Done;
-        routine.runs.iter().filter(done).count() == 2
+        routine.runs.iter().filter(done).count() == 3
     })
     .await?;
 
-    let [first, second] = routine.runs.as_slice() else {
+    let [first, second, _] = routine.runs.as_slice() else {
         bail!("{:?}", routine.runs);
     };
     assert_ne!(first.conversation_id, second.conversation_id);
     assert_ne!(first.agent_id, second.agent_id);
-
-    // One that can no longer do it does not stop the other.
-    fs::remove_dir(&own)?;
-    run_and_wait(&team, &one).await?;
-    let routine = kept(&team).await?;
-    assert!(routine.plan.on);
-    assert_eq!(routine.runs.len(), 3);
-    assert_eq!(routine.runs[0].agent_id, Some(nina));
     Ok(())
 }
 
 #[tokio::test]
 async fn a_routine_that_remembers_is_told_what_it_said_before() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    // The fake tool answers this with all it was asked.
-    let mut one = plan(&nina, "<message recite", When::Call);
+    // The fake tool answers this with all that ends what it was asked, from the time on.
+    let mut one = plan(&nina, "day", When::Call);
     one.rules = Rules {
         only_news: true,
         remember: true,
