@@ -61,7 +61,7 @@ static OPENINGS: LazyLock<Vec<bool>> = LazyLock::new(|| {
     openings
 });
 
-fn pair(first: u8, second: u8) -> usize {
+pub(crate) fn pair(first: u8, second: u8) -> usize {
     usize::from(u16::from_be_bytes([first, second]))
 }
 
@@ -200,7 +200,14 @@ pub(crate) fn may_begin(text: &str, inside: bool) -> Option<usize> {
     {
         return Some(at + 3);
     }
+    let openings = OPENINGS.as_slice();
     (last..bytes.len())
+        // The last character is asked of the table whole: one is no pair.
+        .filter(|&at| {
+            bytes
+                .get(at + 1)
+                .is_none_or(|&next| openings[pair(bytes[at], next)])
+        })
         .filter(|&at| starts_a_token(bytes, at) && !(at == 0 && inside))
         .find(|&at| {
             let rest = &bytes[at..];

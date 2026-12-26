@@ -46,7 +46,7 @@
         <li class="flex min-h-15 items-center gap-3">
           <span class="flex size-9 flex-none items-center justify-center rounded-full bg-field font-semibold uppercase" aria-hidden="true">{one.site[0]}</span>
           <span class="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
-            <span class="leading-5 font-semibold">{shortSite(one.site)}</span>
+            <span class="truncate leading-5 font-semibold" title={shortSite(one.site)}>{shortSite(one.site)}</span>
             <span class="text-13 leading-[18px] text-muted">{detail(one)}</span>
           </span>
           <Button class="h-11 px-4" aria-label={t.logins.leaveOf(one.site)} inert={asking.busy} onclick={() => void change({ type: 'leaveSite', site: one.site })}>{t.logins.leave}</Button>

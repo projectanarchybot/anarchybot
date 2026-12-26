@@ -26,10 +26,9 @@ export class Held {
   #looking = false
 
   /** Lets it go at once, or keeps it where it was written with what was found out of sight. */
-  send(text: string, written: Written, go: (text: string) => void, standing = '') {
+  send(text: string, written: Written, go: (text: string) => void) {
     const look = (find: (text: string) => Found[]) => {
-      // What was put where a password went says "password" and is none.
-      const found = find(text).filter(({ from }) => !standing || !text.startsWith(standing, from))
+      const found = find(text)
       if (found.length === 0) return go(text)
       this.now = { text, found, written, go }
       written.set(found.reduceRight((shown, { from, to }) => shown.slice(0, from) + DOTS + shown.slice(to), text))
@@ -75,7 +74,7 @@ export class Held {
     const rest = text.slice(0, found[0]!.from) + standing + text.slice(found[0]!.to)
     written.set(rest)
     this.now = undefined
-    this.send(rest, written, go, standing)
+    this.send(rest, written, go)
   }
 }
 

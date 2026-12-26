@@ -37,8 +37,9 @@ impl Inner {
 
 impl Core {
     /// What was taken out of one message of a bot, in the order it stands there, as far as this
-    /// person may see it: what is made as a key is, and what they keep themselves. Never what
-    /// another keeps, nor a word somebody hides.
+    /// person may see it: what is made as a key is or said to be a password, and what they keep
+    /// themselves. Never a value another keeps that could not be guessed, nor a word somebody
+    /// hides.
     ///
     /// # Errors
     ///
@@ -57,7 +58,11 @@ impl Core {
         Ok(mask
             .secrets_in(&text)
             .into_iter()
-            .filter(|one| !mask.is_kept(one) || theirs.iter().any(|kept| kept == one))
+            .filter(|one| {
+                // What another keeps is not given back, even as a part of what was covered.
+                let mut within = mask.kept_within(one);
+                within.all(|kept| theirs.iter().any(|one| one == kept))
+            })
             .filter(|one| !mask.hides_word(one))
             .map(str::to_owned)
             .collect())

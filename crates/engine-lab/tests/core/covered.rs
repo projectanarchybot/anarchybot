@@ -7,29 +7,70 @@ use anyhow::{Context, ensure};
 
 use super::*;
 
-const KEPT: &str = "Senha-Forte-93";
+const KEPT: &str = "q7!Rm-Zp2#vK";
+/// One of every list of passwords.
+const GUESSED: &str = "futebol10";
 /// Made as a key of GitHub is, and put together here so that no push takes it for one.
 fn key() -> String {
     ["ghp_", "0123456789abcdefghijABCDEFGHIJ012345"].concat()
+}
+
+/// The owner keeps a password of a site for the bot.
+async fn keep(team: &Team, nina: &AgentId, value: &str) -> Result<()> {
+    let password = PutPassword {
+        id: SitePasswordId::random(),
+        site: format!("https://{}.example", value.len()),
+        user: "ana".to_owned(),
+        password: Some(Secret::new(value.to_owned())),
+        agent_ids: vec![nina.clone()],
+        code_key: None,
+        by_mail: None,
+        ask_each: None,
+    };
+    let put = team.core.put_site_password(PersonId::owner(), password);
+    Ok(put.await?)
+}
+
+/// What this person reads of what the bot says when asked, and what they are given back of it.
+async fn read_by(
+    team: &Team,
+    nina: &AgentId,
+    person: &PersonId,
+    said: &str,
+) -> Result<(String, Vec<String>)> {
+    let (mut events, id) = begun_by(team, nina, person, said).await?;
+    until_done(&mut events, &id, nina).await?;
+    let answer = messages(team, &id).await?.pop().context("no answer")?;
+    let found = team.core.uncover(person.clone(), id, answer.id).await?;
+    Ok((answer.text, found))
+}
+
+/// Catches what is covered, or given back, telling one person that another keeps a password they
+/// tried from a list.
+#[tokio::test]
+async fn a_list_of_passwords_tells_nothing_of_what_another_keeps() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let lia = joined(&team, "Lia").await?;
+    let mut list: Vec<String> = (0..50).map(|number| format!("palpite{number}")).collect();
+    list.insert(20, GUESSED.to_owned());
+    let said = format!("echo {} e a senha é {GUESSED}", list.join(", "));
+
+    let before = read_by(&team, &nina, &lia, &said).await?;
+    keep(&team, &nina, GUESSED).await?;
+    let after = read_by(&team, &nina, &lia, &said).await?;
+
+    ensure!(before == after, "{before:?} then {after:?}");
+    // What is said to be a password is covered all the same, kept or not.
+    ensure!(!after.0.contains("é futebol10"), "{}", after.0);
+    ensure!(after.1 == [GUESSED], "{:?}", after.1);
+    Ok(())
 }
 
 /// Catches a password shown in what a bot says, and one of a person shown to another.
 #[tokio::test]
 async fn what_another_keeps_is_never_uncovered() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let password = PutPassword {
-        id: SitePasswordId::random(),
-        site: "https://loja.example".to_owned(),
-        user: "ana".to_owned(),
-        password: Some(Secret::new(KEPT.to_owned())),
-        agent_ids: vec![nina.clone()],
-        code_key: None,
-        by_mail: None,
-        ask_each: None,
-    };
-    team.core
-        .put_site_password(PersonId::owner(), password)
-        .await?;
+    keep(&team, &nina, KEPT).await?;
     let said = format!("echo entra com {KEPT} e {}", key());
     let lia = joined(&team, "Lia").await?;
 

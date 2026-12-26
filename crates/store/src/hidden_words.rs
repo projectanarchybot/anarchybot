@@ -11,16 +11,16 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, shapes};
+use crate::{
+    Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, kept_values::KeptValues,
+    said, shapes,
+};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
 /// What stands where a password or a key was: not the mark of a word, so that each is put back
 /// by its own rule.
 pub const SECRET_MARK: &str = "●●●●●●";
-/// A kept value shorter than this is part of too many words to be taken out anywhere but alone,
-/// and one shorter than [`SHORTEST_HIDDEN`] not even so.
-const SHORTEST_ANYWHERE: usize = 6;
 /// Shorter words are too common to hide.
 pub const SHORTEST_HIDDEN: usize = 4;
 /// Longer ones are no word.
@@ -38,8 +38,8 @@ pub fn can_hide(word: &str) -> bool {
 /// What is taken out, of everybody of the house: what one hides or keeps shows to nobody.
 #[derive(Default)]
 pub struct Mask {
-    /// The passwords and keys kept, opened.
-    kept: Arc<Vec<String>>,
+    /// The passwords and keys kept that are taken out wherever they are written.
+    kept: Arc<KeptValues>,
     /// In order, so that whether one begins so is found at once, at every piece of a stream.
     words: BTreeSet<String>,
     /// The characters of the longest, so that longer runs are passed over at once.
@@ -64,10 +64,11 @@ impl Mask {
         }
     }
 
-    /// The same, taking out these kept values too.
+    /// The same, taking out these kept values too: those of them that no list holds. The others
+    /// are covered only where they are said to be passwords, kept or not.
     #[must_use]
-    pub fn keeping(mut self, kept: Arc<Vec<String>>) -> Self {
-        self.kept = kept;
+    pub fn keeping(mut self, kept: Vec<String>) -> Self {
+        self.kept = Arc::new(KeptValues::new(kept));
         self
     }
 
@@ -92,20 +93,10 @@ impl Mask {
     /// Where the passwords and keys stand in a text, apart from one another and in order.
     fn secret_ranges(&self, text: &str) -> Vec<Range<usize>> {
         let mut found = shapes::find(text);
-        for value in self.kept.iter() {
-            let characters = value.chars().count();
-            if characters < SHORTEST_HIDDEN {
-                continue;
-            }
-            for (at, _) in text.match_indices(value.as_str()) {
-                let end = at + value.len();
-                let alone = !text[..at].ends_with(char::is_alphanumeric)
-                    && !text[end..].starts_with(char::is_alphanumeric);
-                if characters >= SHORTEST_ANYWHERE || alone {
-                    found.push(at..end);
-                }
-            }
-        }
+        said::find(text, &mut found);
+        // One that is a hidden word is taken out as the word it is.
+        found.retain(|range| !self.words.contains(&text[range.clone()].to_lowercase()));
+        self.kept.find(text, &mut found);
         found.sort_unstable_by_key(|range| range.start);
         found.dedup_by(|next, first| {
             let over = next.start < first.end;
@@ -124,10 +115,9 @@ impl Mask {
         found.into_iter().map(|range| &text[range]).collect()
     }
 
-    /// Whether this is one of the values kept, rather than only made as a key is.
-    #[must_use]
-    pub fn is_kept(&self, value: &str) -> bool {
-        self.kept.iter().any(|kept| kept == value)
+    /// The kept values written in this, of those taken out wherever they are.
+    pub fn kept_within<'a>(&'a self, text: &'a str) -> impl Iterator<Item = &'a str> {
+        self.kept.within(text)
     }
 
     /// Where each hidden word stands in a text, whole and in any case.
@@ -462,16 +452,6 @@ impl Mask {
         }
         Ok(restored)
     }
-
-    /// Where the end of a text that goes on may still turn out to be a kept value.
-    fn kept_may_begin(&self, text: &str) -> Option<usize> {
-        // From one letter on: what is cut right after it would otherwise be shown whole.
-        let starts = |value: &String| {
-            let mut begun = text.char_indices().map(|(at, _)| at);
-            begun.find(|&at| value.len() > text.len() - at && value.starts_with(&text[at..]))
-        };
-        self.kept.iter().filter_map(starts).min()
-    }
 }
 
 impl Stream {
@@ -493,7 +473,8 @@ impl Stream {
         let held = [
             word,
             shapes::may_begin(&text, self.inside),
-            mask.kept_may_begin(&text),
+            mask.kept.may_begin(&text),
+            said::may_begin(&text, self.inside),
         ];
         if let Some(at) = held.into_iter().flatten().min() {
             self.held = text.split_off(at);
@@ -544,7 +525,7 @@ impl Hidden {
     fn cover(&self, kept: Vec<String>) {
         let mut mask = self.0.write().unwrap_or_else(PoisonError::into_inner);
         let words = mask.words.iter().cloned();
-        *mask = Arc::new(Mask::new(words).keeping(Arc::new(kept)));
+        *mask = Arc::new(Mask::new(words).keeping(kept));
     }
 
     /// Reads every list again.
@@ -553,8 +534,9 @@ impl Hidden {
         let words = query
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<String>>>()?;
-        let kept = Arc::clone(&self.now().kept);
-        self.set(Mask::new(words).keeping(kept));
+        let mut mask = Mask::new(words);
+        mask.kept = Arc::clone(&self.now().kept);
+        self.set(mask);
         Ok(())
     }
 }
@@ -643,25 +625,58 @@ mod tests {
     /// Catches a key or a kept password shown, whole or cut in two pieces.
     #[test]
     fn keys_and_kept_passwords_are_hidden_however_they_arrive() {
-        let mask =
-            Mask::default().keeping(Arc::new(vec!["cavalo azul!".to_owned(), "x1y2".to_owned()]));
+        let kept = "Zu9! kq-Rm4#xW";
+        let mask = Mask::default().keeping(vec![kept.to_owned()]);
         let key = ["sk-ant-api03-", "Ab3dEf6hIj9kLm2nOp5qRs8t"].concat();
-        let text = format!("a senha cavalo azul! e a chave {key}, pin x1y2 mas não ax1y2b");
+        let text = format!("entra com {kept} e a chave {key}, a senha do wifi é casa1234 e só");
         let shown = format!(
-            "a senha {SECRET_MARK} e a chave {SECRET_MARK}, pin {SECRET_MARK} mas não ax1y2b"
+            "entra com {SECRET_MARK} e a chave {SECRET_MARK}, a senha do wifi é {SECRET_MARK} e só"
         );
         assert_eq!(mask.apply(&text), shown);
         let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
         for cut in cuts {
             assert_eq!(told_in_two(&mask, &text, cut), shown, "cut at {cut}");
         }
+        assert_eq!(letter_by_letter(&mask, &text), shown);
+    }
+
+    /// Catches what is shown telling that somebody keeps a password that can be guessed.
+    #[test]
+    fn a_password_that_can_be_guessed_changes_nothing_of_what_is_shown() {
+        let keeping = Mask::default().keeping(vec!["futebol10".to_owned(), "12345678".to_owned()]);
+        let empty = Mask::default();
+        let text = "tente futebol10, 12345678 ou abc123; a senha: futebol10 e o time de futebol";
+        assert_eq!(keeping.apply(text), empty.apply(text));
+        let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
+        for cut in cuts {
+            assert_eq!(
+                told_in_two(&keeping, text, cut),
+                told_in_two(&empty, text, cut),
+                "cut at {cut}"
+            );
+        }
+        assert_eq!(
+            letter_by_letter(&keeping, text),
+            letter_by_letter(&empty, text)
+        );
+    }
+
+    /// What is shown of a text that arrives a letter at a time.
+    fn letter_by_letter(mask: &Mask, text: &str) -> String {
+        let mut stream = Stream::default();
+        let mut shown: String = text
+            .chars()
+            .map(|c| stream.push(mask, c.encode_utf8(&mut [0; 4])))
+            .collect();
+        shown.push_str(&stream.end(mask));
+        shown
     }
 
     /// Catches a mark saved over the key it stands for.
     #[test]
     fn a_text_saved_as_it_was_read_keeps_its_keys() -> Result<(), StoreError> {
-        let mask = Mask::default().keeping(Arc::new(vec!["cavalo-azul".to_owned()]));
-        let original = "senha cavalo-azul do mercado";
+        let mask = Mask::default().keeping(vec!["Zu9!kq-Rm4#xW".to_owned()]);
+        let original = "senha Zu9!kq-Rm4#xW do mercado";
         let read = mask.apply(original).into_owned();
         assert_eq!(mask.unmask(&[original], read.clone())?, original);
         let edited = format!("{read} novo");
@@ -708,12 +723,7 @@ mod tests {
                     "{text:?} cut at {cut}"
                 );
             }
-            let mut stream = Stream::default();
-            let mut shown: String = text
-                .chars()
-                .map(|c| stream.push(&mask, c.encode_utf8(&mut [0; 4])))
-                .collect();
-            shown.push_str(&stream.end(&mask));
+            let shown = letter_by_letter(&mask, text);
             assert_eq!(shown, whole, "{text:?} a letter at a time");
         }
     }

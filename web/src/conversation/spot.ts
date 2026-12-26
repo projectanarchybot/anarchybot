@@ -2,6 +2,7 @@
  * Passwords and keys in what is about to be sent, looked for on this side alone. The shapes of the keys are the same
  * table the server covers them by; on top of it, what is written right after "senha:" and the like.
  */
+import said from '../../../crates/store/src/said.json' with { type: 'json' }
 import shapes from '../../../crates/store/src/shapes.json' with { type: 'json' }
 
 export type Found = { from: number; to: number }
@@ -20,9 +21,15 @@ const WHOLE = [/(?<![A-Za-z0-9])\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/dg, 
 
 const PRIVATE_KEY = /-----BEGIN [^\n]*PRIVATE KEY-----(?:[\s\S]*?PRIVATE KEY-----|[\s\S]*)/dg
 
+/** Each of these as it is written, in one group of a pattern. */
+const anyOf = (words: string[]): string => words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+
 /** The word that says what comes, what may stand between it and the mark, the mark and what was written after it. */
-const SAID =
-  /(?<!\p{L})(?:senha|password|passwd|pwd|pin|chave de api|api[ _-]?key|secret|token)(?!\p{L})(?:[ \t]+[\p{L}\p{N}.-]+){0,4}?[ \t]*(:|=|->|(?<=[ \t])(?:é|eh|is)(?!\p{L}))[ \t]*("[^"\n]{3,}"|'[^'\n]{3,}'|“[^”\n]{3,}”|\S+)/dgiu
+const SAID = new RegExp(
+  `(?<!\\p{L})(?:${anyOf(said.labels)})(?!\\p{L})(?:[ \\t]+[\\p{L}\\p{N}.-]+){0,${said.words}}?[ \\t]*` +
+    `(${anyOf(said.marks)}|(?<=[ \\t])(?:${anyOf(said.verbs)})(?!\\p{L}))[ \\t]*("[^"\\n]{3,}"|'[^'\\n]{3,}'|“[^”\\n]{3,}”|\\S+)`,
+  'dgiu',
+)
 
 /** What a password is made of and a word of a sentence is not. */
 function looksMade(value: string): boolean {
@@ -34,13 +41,14 @@ function looksMade(value: string): boolean {
 function said(text: string): Found[] {
   return [...text.matchAll(SAID)].flatMap((match) => {
     let [from, to] = match.indices![2]!
-    const quoted = /^["'“]/.test(match[2]!)
-    if (quoted) return [{ from: from + 1, to: to - 1 }]
+    // What stands for a password, as `<yours>` does, is none.
+    const standsForOne = (value: string) => /^[[<●]/.test(value)
+    if (/^(?:".*"|'.*'|“.*”)$/.test(match[2]!)) return standsForOne(match[2]!.slice(1)) ? [] : [{ from: from + 1, to: to - 1 }]
     while (to > from && /[.,;:!?)\]]/.test(text[to - 1]!)) to -= 1
     const value = text.slice(from, to)
     // Alone to the end of its line, after a colon or an equals sign, even a plain word is what was asked.
-    const alone = /^[:=]$/.test(match[1]!) && value.length >= 4 && /^[.!]?[ \t]*(?:\n|$)/.test(text.slice(to))
-    return alone || looksMade(value) ? [{ from, to }] : []
+    const alone = said.marks.includes(match[1]!) && value.length >= 4 && /^[.!]?[ \t]*(?:\n|$)/.test(text.slice(to))
+    return !standsForOne(value) && (alone || looksMade(value)) ? [{ from, to }] : []
   })
 }
 
