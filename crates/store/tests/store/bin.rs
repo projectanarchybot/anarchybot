@@ -121,6 +121,7 @@ async fn a_removed_flow_turns_its_routine_back_on_when_it_comes_back() -> Result
         })],
         on_fail: Default::default(),
         proposed: false,
+        paused: false,
     };
     store.put_flow(flow.clone(), PersonId::owner(), 5).await?;
     let routine = RoutinePlan {
