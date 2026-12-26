@@ -50,7 +50,7 @@
         {#each notes.found as folder (folder)}
           <ItemRow title={folder.split(/[/\\]/).at(-1) ?? folder} detail={folder} wrap>
             {#snippet end()}
-              <Button class="h-9 px-3.5 max-mid:h-11" disabled={asking.busy} onclick={() => void use(folder)}>{words.use}</Button>
+              <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${words.use}: ${folder}`} disabled={asking.busy} onclick={() => void use(folder)}>{words.use}</Button>
             {/snippet}
           </ItemRow>
         {/each}

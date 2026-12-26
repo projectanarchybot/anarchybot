@@ -52,7 +52,7 @@
           <ItemRow title={`${words.kinds[call.kind]}: ${call.name}`} detail={told(call)} wrong={call.state === 'failed'} wrap>
             {#snippet end()}
               {#if call.state !== 'waiting'}
-                <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => void again(call.id)}>{words.again}</Button>
+                <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${words.again}: ${call.name}`} onclick={() => void again(call.id)}>{words.again}</Button>
               {/if}
             {/snippet}
           </ItemRow>

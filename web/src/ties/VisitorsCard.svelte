@@ -46,7 +46,7 @@
           {#snippet start()}<IconTile icon="globe" tone="blue" />{/snippet}
           {#snippet end()}
             {#if one.wantsPerson}
-              <Button class="h-11 px-4" onclick={() => (open = one)}>{words.reply}</Button>
+              <Button class="h-11 px-4" aria-label={`${words.reply}: ${title(one)}`} onclick={() => (open = one)}>{words.reply}</Button>
             {:else if one.answered}
               <Tag tone="green">{words.answered(name)}</Tag>
             {/if}
