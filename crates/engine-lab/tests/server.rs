@@ -82,6 +82,7 @@ mod preview;
 mod projects;
 #[path = "server/refusals.rs"]
 mod refusals;
+#[path = "server/removal.rs"]
 mod removal;
 #[path = "server/reports.rs"]
 mod reports;

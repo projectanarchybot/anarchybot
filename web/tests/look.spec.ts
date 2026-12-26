@@ -124,7 +124,7 @@ function serverScreens(): Screen[] {
   const removing = async (page: Page) => {
     await opened('Remover o servidor', 'Não dá para desfazer')(page)
     await page.getByRole('textbox', { name: 'Digite Casa para confirmar' }).fill('Casa')
-    await press(page, 'Remover')
+    await page.getByRole('dialog').getByRole('button', { name: 'Remover', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Removendo Casa' })).toContainText('Baixe a cópia')
   }
   const paused = async (page: Page) => {

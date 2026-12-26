@@ -15,15 +15,17 @@
 </script>
 
 {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-<ul role="status">
-  <PlaceRow title={words.title} detail={words.detail}>
-    {#snippet start()}<Icon name={more.pause} size={24} color="orange" />{/snippet}
-    {#snippet end()}
-      {#if app.owns}
-        <Button class="h-11 px-4" aria-busy={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'setBotsPaused', paused: false }))}>
-          {words.resume}
-        </Button>
-      {/if}
-    {/snippet}
-  </PlaceRow>
-</ul>
+<div role="status">
+  <ul>
+    <PlaceRow title={words.title} detail={words.detail}>
+      {#snippet start()}<Icon name={more.pause} size={24} color="orange" />{/snippet}
+      {#snippet end()}
+        {#if app.owns}
+          <Button class="h-11 px-4" aria-busy={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'setBotsPaused', paused: false }))}>
+            {words.resume}
+          </Button>
+        {/if}
+      {/snippet}
+    </PlaceRow>
+  </ul>
+</div>
