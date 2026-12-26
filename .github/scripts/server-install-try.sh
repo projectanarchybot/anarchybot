@@ -71,8 +71,12 @@ refused 'no way to reach github.com' inside env https_proxy=http://127.0.0.1:9 \
     sh /root/install-server.sh --yes "${given[@]}" --no-tools
 check 'says that there is no internet'
 
-# Stopped in the middle, with whatever it had started: running it again goes on.
-inside sh -c "setsid sh /root/install-server.sh ${first[*]} >/dev/null 2>&1 & pid=\$!; sleep 4; kill -KILL -\$pid"
+# Stopped in the middle, with whatever it had started: running it again goes on. Stopped once it has
+# chosen a port and written it down, with the rest still to put; what it said is shown if it had
+# ended by itself before.
+inside sh -c "setsid sh /root/install-server.sh ${first[*]} >/root/stopped 2>&1 & pid=\$!
+    until grep -q '^PORT=' /etc/anarchy-bot/server.env 2>/dev/null || ! kill -0 \$pid; do sleep 0.1; done
+    kill -KILL -\$pid || { cat /root/stopped; exit 1; }"
 
 # Who holds the usual port of the machine is left alone, and another is chosen and kept.
 docker exec --detach machine python3 -m http.server --bind 127.0.0.1 4317
