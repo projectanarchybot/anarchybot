@@ -3064,7 +3064,8 @@ export type TiesQuestion =
   | { type: 'allowTelegramGroup'; chat: string; allowed: boolean }
   /** Without a link, the one kept stays. */
   | { type: 'putTell'; link?: string; routines: boolean; flows: boolean; requests: boolean; newKey?: boolean }
-  | { type: 'sendTellAgain' | 'whyNotConnected'; id: string }
+  | { type: 'sendTellAgain'; id: string }
+  | { type: 'whyNotConnected'; id: string; address?: string }
   | { type: 'dismissLocalAi'; address: string }
   | { type: 'setNotesFolder'; folder?: string }
 

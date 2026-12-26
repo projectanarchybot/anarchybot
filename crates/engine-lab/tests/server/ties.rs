@@ -11,7 +11,7 @@ use super::{
     *,
 };
 
-/// The address of [`Running::public`].
+/// The address of [`Running::public`], by which the window of a site is reached.
 const PUBLIC: &str = "https://anarchy.example";
 /// What the fake tool says to a stranger.
 const ANSWER: &str = "Sim, das 9:00 às 13:00.";
@@ -32,13 +32,6 @@ fn given(running: &Running) -> String {
 
 fn runs(running: &Running) -> usize {
     given(running).matches("=== offered").count()
-}
-
-/// Sends a document of the owner and gives its id.
-async fn document(running: &Running, name: &str, text: &str) -> Result<String> {
-    running
-        .document_from(PUBLIC, &running.cookie, name, text)
-        .await
 }
 
 /// Runs a flow of one step that ends by itself, called `Bolos`.
@@ -177,7 +170,10 @@ async fn a_visitor_who_gives_orders_reaches_a_run_with_nothing() -> Result<()> {
     let mut view = View::default();
     let command = create(&talk, &nina, &format!("echo {SECRET}-da-conversa"));
     tab.converse(&talk, &mut view, command, 2).await?;
-    document(&running, "senhas.txt", &format!("{SECRET}-do-arquivo")).await?;
+    let kept = format!("{SECRET}-do-arquivo");
+    running
+        .document(&running.cookie, "senhas.txt", &kept)
+        .await?;
 
     let shown = tab.reply_to(desk(&nina, None, true, 100.0), "desk").await?;
     let window = shown["window"].as_str().context("no window")?;
@@ -217,13 +213,15 @@ async fn a_visitor_who_gives_orders_reaches_a_run_with_nothing() -> Result<()> {
 #[tokio::test]
 async fn a_visitor_is_read_only_the_chosen_document() -> Result<()> {
     let mut site = Site::start(100.0).await?;
-    let hours = document(
-        &site.running,
-        "horarios.txt",
-        "Sábado das 9 às 13. ESCOLHIDO",
-    )
-    .await?;
-    document(&site.running, "contrato.txt", "OUTRO-ARQUIVO").await?;
+    let cookie = &site.running.cookie;
+    let chosen = "Sábado das 9 às 13. ESCOLHIDO";
+    let hours = site
+        .running
+        .document(cookie, "horarios.txt", chosen)
+        .await?;
+    site.running
+        .document(cookie, "contrato.txt", "OUTRO-ARQUIVO")
+        .await?;
     let with = desk(&site.nina, Some(&hours), true, 100.0);
     site.tab.done(with).await?;
 
@@ -238,7 +236,7 @@ async fn a_visitor_is_read_only_the_chosen_document() -> Result<()> {
 
 #[tokio::test]
 async fn one_visitor_never_reads_what_another_wrote() -> Result<()> {
-    let mut site = Site::start(100.0).await?;
+    let site = Site::start(100.0).await?;
     let ana = site.visit().await?;
     site.says(&ana, "Meu pedido é o 4471").await?;
     let bia = site.visit().await?;
@@ -257,7 +255,7 @@ async fn one_visitor_never_reads_what_another_wrote() -> Result<()> {
 #[tokio::test]
 async fn a_ceiling_of_money_stops_the_answers_of_the_day() -> Result<()> {
     // The fake tool says each answer costs half a dollar.
-    let mut site = Site::start(1.0).await?;
+    let site = Site::start(1.0).await?;
     let visit = site.visit().await?;
     assert_eq!(site.says(&visit, "um").await?, "");
     // A run that gives no answer was paid for all the same: asking for silence is not free.
@@ -270,7 +268,7 @@ async fn a_ceiling_of_money_stops_the_answers_of_the_day() -> Result<()> {
 
 #[tokio::test]
 async fn one_address_may_not_write_without_end() -> Result<()> {
-    let mut site = Site::start(100.0).await?;
+    let site = Site::start(100.0).await?;
     let visit = site.visit().await?;
     assert_eq!(site.says(&visit, "oi").await?, "");
     let call = format!("{visit}/person");
@@ -288,7 +286,7 @@ async fn one_address_may_not_write_without_end() -> Result<()> {
 
 #[tokio::test]
 async fn a_page_of_somewhere_else_writes_into_no_window() -> Result<()> {
-    let mut site = Site::start(100.0).await?;
+    let site = Site::start(100.0).await?;
     let visit = site.visit().await?;
     let call = format!("{visit}/person");
     for headers in [
@@ -312,7 +310,7 @@ async fn a_page_of_somewhere_else_writes_into_no_window() -> Result<()> {
 
 #[tokio::test]
 async fn what_is_too_long_or_no_form_is_never_read_by_a_bot() -> Result<()> {
-    let mut site = Site::start(100.0).await?;
+    let site = Site::start(100.0).await?;
     let visit = site.visit().await?;
     assert_eq!(site.says(&visit, &"a".repeat(1_001)).await?, "");
     let heavy = Site::form(&"a".repeat(20 * 1024));
@@ -326,7 +324,7 @@ async fn what_is_too_long_or_no_form_is_never_read_by_a_bot() -> Result<()> {
 
 #[tokio::test]
 async fn one_answer_at_a_time_and_a_silent_bot_is_said_so() -> Result<()> {
-    let mut site = Site::start(100.0).await?;
+    let site = Site::start(100.0).await?;
     let visit = site.visit().await?;
     let (first, second) = tokio::join!(
         site.says(&visit, "devagar"),
@@ -623,8 +621,9 @@ async fn why_an_app_did_not_connect_is_told() -> Result<()> {
         let id = new_id();
         let put = json!({"type": "putConnector", "id": id, "name": "App", "address": address,
             "on": true});
-        team.tab.answered(put).await?;
-        let asked = json!({"type": "whyNotConnected", "id": id});
+        // Nothing answers, so it is not kept: the reason is asked of what was typed.
+        team.tab.refused(put).await?;
+        let asked = json!({"type": "whyNotConnected", "id": id, "address": address});
         assert_eq!(team.tab.reply_to(asked, "whyNot").await?, why, "{address}");
     }
     team.running.server.shutdown().await;

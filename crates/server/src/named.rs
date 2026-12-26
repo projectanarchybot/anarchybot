@@ -834,6 +834,9 @@ mod tests {
     const ELSEWHERE: &[&str] = &[
         // Of whoever asks, and of nothing anyone else has.
         "linkExtension",
+        // A notice and a connector of whoever asks, looked for among that person's.
+        "sendTellAgain",
+        "whyNotConnected",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",

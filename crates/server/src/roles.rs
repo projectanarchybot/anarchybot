@@ -532,9 +532,11 @@ fn ties(command: &TiesCommand) -> Role {
         | TiesCommand::PutTell { .. }
         | TiesCommand::RemoveTell
         | TiesCommand::SendTellAgain { .. }
-        | TiesCommand::WhyNotConnected { .. } => Role::Member,
+        | TiesCommand::WhyNotConnected { address: None, .. } => Role::Member,
         // Of the machine of the server: what runs on it and what is kept in its folders.
         TiesCommand::LocalAi
+        // An address typed is asked by the server: for who may add one.
+        | TiesCommand::WhyNotConnected { address: Some(_), .. }
         | TiesCommand::DismissLocalAi { .. }
         | TiesCommand::NotesFolder
         | TiesCommand::SetNotesFolder { .. } => Role::Owner,

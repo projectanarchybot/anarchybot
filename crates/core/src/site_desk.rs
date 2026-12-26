@@ -77,9 +77,12 @@ struct Held<'a> {
 
 impl<'a> Held<'a> {
     fn take(desks: &'a Desks, visit: &'a str) -> Option<Self> {
-        let mut busy = desks.busy.lock().unwrap_or_else(PoisonError::into_inner);
-        busy.insert(visit.to_owned())
-            .then_some(Self { desks, visit })
+        let busy = desks.busy.lock();
+        let free = busy
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(visit.to_owned());
+        // Made only when it is free: one made for nothing would free the other's as it goes.
+        free.then(|| Self { desks, visit })
     }
 }
 
@@ -402,6 +405,18 @@ fn written(talk: &[SiteLine]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writing twice before the answer comes must neither stop the server nor free the first.
+    #[test]
+    fn a_visit_has_one_answer_written_at_a_time() {
+        let desks = Desks::default();
+        let first = Held::take(&desks, "a");
+        assert!(first.is_some());
+        assert!(Held::take(&desks, "a").is_none());
+        assert!(Held::take(&desks, "a").is_none());
+        drop(first);
+        assert!(Held::take(&desks, "a").is_some());
+    }
 
     /// The host goes into a policy of the browser: nothing may smuggle a second source in.
     #[test]

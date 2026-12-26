@@ -57,28 +57,38 @@ fn told_by(reached: Reached, by_key: bool) -> WhyNot {
 }
 
 impl Core {
+    /// Why a connector does not work, or, given `typed`, why nothing was kept of one that was
+    /// being written: only who may add connectors is to ask for that.
+    ///
     /// # Errors
     ///
-    /// Fails when the person has no such connector.
+    /// Fails when nothing was typed and the person has no such connector.
     pub async fn why_not_connected(
         &self,
         person: PersonId,
         id: ConnectorId,
+        typed: Option<String>,
     ) -> Result<WhyNot, CoreError> {
-        let connectors = self.inner.store.connectors().await?;
-        let connector = connectors
-            .into_iter()
-            .find(|one| one.id == id && one.reached_by(&person))
-            .ok_or(StoreError::NotFound("connector"))?;
-        if let Some(why) = known(&connector) {
-            return Ok(why);
-        }
-        let Ok(address) = Address::parse(&connector.address) else {
+        let (address, by_key) = match typed {
+            Some(typed) => (typed, false),
+            None => {
+                let connectors = self.inner.store.connectors().await?;
+                let connector = connectors
+                    .into_iter()
+                    .find(|one| one.id == id && one.reached_by(&person))
+                    .ok_or(StoreError::NotFound("connector"))?;
+                if let Some(why) = known(&connector) {
+                    return Ok(why);
+                }
+                (connector.address, connector.by_key.is_some())
+            }
+        };
+        let Ok(address) = Address::parse(address.trim()) else {
             return Ok(WhyNot::NoName);
         };
         // Asked with the same client the connector uses, behind the same wall.
         let reached = self.inner.connectors.http.reached(&address, PATIENCE).await;
-        Ok(told_by(reached, connector.by_key.is_some()))
+        Ok(told_by(reached, by_key))
     }
 }
 

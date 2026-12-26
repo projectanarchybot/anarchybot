@@ -5,7 +5,7 @@
   import { connectorLink, type Linked } from '../ties/connectorLink'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Connector, ReadyService, SettingsQuestion, WhyNot } from '../lib/protocol'
+  import { Refusal, type Connector, type ReadyService, type SettingsQuestion, type WhyNot } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -65,9 +65,17 @@
 
   /** Why one that did not connect did not, once the server has looked. */
   let explained = $state<WhyNot>()
-  const failed = untrack(() => (connector?.error ? connector.id : undefined))
   // Without an answer, the dialog is what it was.
-  if (failed) void app.ask({ type: 'whyNotConnected', id: failed }).then((found) => (explained = found), () => {})
+  const explain = (id: string, typed?: string) => void app.ask({ type: 'whyNotConnected', id, address: typed }).then((found) => (explained = found), () => {})
+  untrack(() => {
+    if (connector?.error) explain(connector.id)
+  })
+
+  /** One that nothing answered is not kept, so the reason is asked of what was typed. */
+  function refused(error: unknown): void {
+    if (way !== 'tools' || !(error instanceof Refusal) || error.reason !== 'offline') return
+    explain(connector?.id ?? newId(), address.trim())
+  }
 
   /** What was made of a pasted link that carries its settings. */
   let linked = $state<'filled' | 'refused'>()
@@ -126,6 +134,7 @@
       return mayWrite ? { ...program, command: command.trim(), agreed: true } : program
     }
     if (address.trim() === '') return
+    explained = undefined
     return { type: 'putConnector', id: connector?.id ?? newId(), name: name.trim(), address: address.trim(), key: key || undefined, on }
   }
 
@@ -184,6 +193,7 @@
   {submitLabel}
   dimmed={looking}
   onback={form && !connector ? back : undefined}
+  onrefused={refused}
   {asking}
   removal={connector && {
     label: t.connectors.remove,

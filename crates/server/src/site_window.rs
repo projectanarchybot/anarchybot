@@ -238,6 +238,22 @@ fn back(token: &str, visit: &str, note: &str) -> Response {
     (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response()
 }
 
+/// The words of who writes in a window, once their address may write once more. Or what they are
+/// answered instead.
+fn writer(
+    app: &App,
+    (token, visit): (&str, &str),
+    peer: Peer,
+    headers: &HeaderMap,
+) -> Result<&'static Words, Response> {
+    let words = words(headers);
+    let from = sender(app, visit, peer, headers).map_err(|status| refused(status, words))?;
+    match app.visitors.0.admit(&from, Instant::now()) {
+        Ok(()) => Ok(words),
+        Err(_) => Err(back(token, visit, "?n=often")),
+    }
+}
+
 pub(crate) async fn say(
     State(app): State<Arc<App>>,
     Path((token, visit)): Path<(String, String)>,
@@ -245,15 +261,11 @@ pub(crate) async fn say(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let words = words(&headers);
-    let from = match sender(&app, &visit, peer, &headers) {
-        Ok(from) => from,
-        Err(status) => return refused(status, words),
+    let words = match writer(&app, (&token, &visit), peer, &headers) {
+        Ok(words) => words,
+        Err(answer) => return answer,
     };
     let back = |note| back(&token, &visit, note);
-    if app.visitors.0.admit(&from, Instant::now()).is_err() {
-        return back("?n=often");
-    }
     let Some(text) = typed(&headers, &body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
@@ -263,7 +275,7 @@ pub(crate) async fn say(
         Ok(Heard::Busy) => back("?n=busy"),
         // Empty, or longer than the field lets be written.
         Err(CoreError::Invalid(_)) => back(""),
-        Err(CoreError::Store(StoreError::NotFound(_))) => gone(words),
+        Err(error @ CoreError::Store(StoreError::NotFound(_))) => missed(words, &error),
         Err(error) => {
             tracing::error!(
                 error = &error as &dyn std::error::Error,
@@ -280,14 +292,10 @@ pub(crate) async fn call(
     peer: Peer,
     headers: HeaderMap,
 ) -> Response {
-    let words = words(&headers);
-    let from = match sender(&app, &visit, peer, &headers) {
-        Ok(from) => from,
-        Err(status) => return refused(status, words),
+    let words = match writer(&app, (&token, &visit), peer, &headers) {
+        Ok(words) => words,
+        Err(answer) => return answer,
     };
-    if app.visitors.0.admit(&from, Instant::now()).is_err() {
-        return back(&token, &visit, "?n=often");
-    }
     match app.core.visitor_wants_person(&token, &visit).await {
         Ok(()) => back(&token, &visit, "?n=person"),
         Err(error) => missed(words, &error),

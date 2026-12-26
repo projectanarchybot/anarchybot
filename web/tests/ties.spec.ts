@@ -117,6 +117,14 @@ test('a connector that did not connect says why', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('Ele pede que você entre de novo')
 })
 
+test('an app that does not answer as it is added is told why', async ({ page }) => {
+  // The address that never answers in the made-up server.
+  const opened = await pasted(page, 'http://localhost:9')
+  await opened.getByLabel('Nome', { exact: true }).fill('Agenda da loja')
+  await opened.getByRole('button', { name: 'Salvar' }).click()
+  await expect(opened).toContainText('Nada responde lá')
+})
+
 test('an AI of this computer is offered until put aside', async ({ page }) => {
   const offer = await localAi(page)
   await page.getByRole('button', { name: 'Agora não' }).click()

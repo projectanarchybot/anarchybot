@@ -390,6 +390,7 @@
   "owner": [
     {"type": "localAi"},
     {"type": "dismissLocalAi", "address": "a"},
+    {"type": "whyNotConnected", "id": "a", "address": "a"},
     {"type": "notesFolder"},
     {"type": "setNotesFolder", "folder": null},
     {"type": "setBotFolders", "agentId": "a", "folders": ["/x"]},

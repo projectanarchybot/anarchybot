@@ -64,6 +64,8 @@ pub(crate) enum TiesCommand {
     },
     WhyNotConnected {
         id: ConnectorId,
+        /// What was typed of one that nothing answered, and so was not kept.
+        address: Option<String>,
     },
     NotesFolder,
     SetNotesFolder {
@@ -158,8 +160,7 @@ impl Session {
         &mut self,
         command: TiesCommand,
     ) -> Result<Option<Payload>, CoreError> {
-        let app = Arc::clone(&self.app);
-        let core = &app.core;
+        let core = &self.app.core;
         let person = self.who.person.clone();
         let done = match command {
             TiesCommand::SiteDesk { agent_id } => self.shown_desk(agent_id).await?,
@@ -230,8 +231,8 @@ impl Session {
                 core.dismiss_local_ai(address).await?;
                 Ties::LocalAi(core.local_ai().await?)
             }
-            TiesCommand::WhyNotConnected { id } => {
-                Ties::WhyNot(core.why_not_connected(person, id).await?)
+            TiesCommand::WhyNotConnected { id, address } => {
+                Ties::WhyNot(core.why_not_connected(person, id, address).await?)
             }
             TiesCommand::NotesFolder => Ties::NotesFolder(core.notes_folder(person).await?),
             TiesCommand::SetNotesFolder { folder } => {

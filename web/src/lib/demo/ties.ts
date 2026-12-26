@@ -87,9 +87,9 @@ export class DemoTies {
       case 'dismissLocalAi':
         this.#offered = false
         return []
-      // The ones of the made-up settings that did not connect wait to be entered again.
+      // Nothing listens at what was typed; the made-up ones that are kept wait to be entered again.
       case 'whyNotConnected':
-        return 'signIn'
+        return question.address === undefined ? 'signIn' : 'closed'
       case 'notesFolder':
         return this.#notes
       case 'setNotesFolder':
