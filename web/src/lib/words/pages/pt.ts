@@ -3242,6 +3242,8 @@ const pt = {
     stops: (name: string) => `Quando ${name} para`,
     stopsText: 'Senha, código por mensagem e pagamento ficam com você. Assuma, faça e devolva.',
     proof: 'Marque a caixinha e o trabalho continua.',
+    markNow: 'Marcar agora',
+    setAside: 'Deixar esse de lado',
     leave: 'Voltar à conversa',
     empty: (name: string) => `Quando ${name} abrir um site, ele aparece aqui.`,
     nothing: 'Nada ainda.',

@@ -112,6 +112,12 @@ pub(super) struct Words {
     pub(super) needs_you: &'static str,
     /// What a call for a proof of being human asks, whatever the bot wrote of it.
     pub(super) proof: &'static str,
+    /// Of several requests told as one: what follows how many, what each sort of request is, one
+    /// and several of it, what joins the last to the others, and what is said once none waits.
+    pub(super) wait_for_you: &'static str,
+    pub(super) sorts: [[&'static str; 2]; 6],
+    pub(super) and: &'static str,
+    pub(super) nothing_waits: &'static str,
     /// Before what a bot paid, before the site alone, between what was bought and the site, and
     /// before what is left of the day.
     paid: [&'static str; 4],
@@ -351,6 +357,17 @@ const PT: Words = Words {
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
     proof: "Marque a caixinha e o trabalho continua.",
+    wait_for_you: "coisas esperam você",
+    sorts: [
+        ["marcar uma caixinha", "marcar {n} caixinhas"],
+        ["um passo no navegador", "{n} passos no navegador"],
+        ["entrar num site", "entrar em {n} sites"],
+        ["um pagamento", "{n} pagamentos"],
+        ["dizer onde você está", "dizer onde você está"],
+        ["um sim", "{n} respostas"],
+    ],
+    and: "e",
+    nothing_waits: "Nada mais espera você.",
     paid: ["Paguei", "Em", ", em", "Hoje ainda cabem"],
     open_the_program: "Abra o programa para continuar.",
     pick: "Ver opções",
@@ -528,6 +545,17 @@ const EN: Words = Words {
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
     proof: "Tick the box and the work goes on.",
+    wait_for_you: "things are waiting for you",
+    sorts: [
+        ["ticking a box", "ticking {n} boxes"],
+        ["a step in the browser", "{n} steps in the browser"],
+        ["signing in on a site", "signing in on {n} sites"],
+        ["a payment", "{n} payments"],
+        ["saying where you are", "saying where you are"],
+        ["a yes", "{n} answers"],
+    ],
+    and: "and",
+    nothing_waits: "Nothing else waits for you.",
     paid: ["I paid", "At", ", at", "Left for today:"],
     open_the_program: "Open the program to go on.",
     pick: "See options",

@@ -13,7 +13,7 @@ use crate::{
     Http,
     chat::{
         Button, ChatError, Inbound, LONGEST_WAIT, Messenger, OutFile, Said, SentFile, exchange,
-        form, keyed, posted, uri, waiting,
+        form, keyed, posted, rows_by_request, uri, waiting,
     },
 };
 
@@ -426,6 +426,13 @@ fn keyboard(buttons: &[Button]) -> Option<Value> {
         return None;
     }
     let written = |button: &Button| json!({"text": button.label, "callback_data": button.data});
+    if let Some(rows) = rows_by_request(buttons) {
+        let rows: Vec<Vec<_>> = rows
+            .into_iter()
+            .map(|row| row.iter().map(written).collect())
+            .collect();
+        return Some(json!({"inline_keyboard": rows}));
+    }
     let row: Vec<_> = buttons.iter().map(written).collect();
     // Three or more, when long, would be cut side by side: each gets a row of its own.
     let long = buttons

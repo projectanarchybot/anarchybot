@@ -192,6 +192,18 @@ impl Window {
         self.shown().filter(|_| is_theirs)
     }
 
+    /// The page of this agent the person is called to prove they are human on, if they are.
+    pub(crate) fn proving(&self, agent: &str) -> Option<Shown> {
+        self.shown_of(agent)
+            .filter(|shown| self.asks_proof(&shown.page))
+    }
+
+    /// Takes as allowed here the sites that are allowed in another window of the conversation.
+    pub(crate) fn learn(&self, other: &Self) {
+        let sites = other.state().sites.clone();
+        self.state().sites.extend(sites);
+    }
+
     /// The page of the agent that uses it, in the profile it now uses.
     pub(crate) fn shown_to(&self, using: &Use) -> Option<Shown> {
         let key = key_of(&using.agent, &using.profile);
@@ -202,12 +214,12 @@ impl Window {
     /// Takes a page as the one of this conversation, and gives back the one it replaces.
     pub(crate) fn show(&self, agent: &str, shown: Shown) -> Option<Shown> {
         let mut state = self.state();
-        if state.agent.as_deref() != Some(agent) {
+        if state.agent.as_deref().is_some_and(|before| before != agent) {
             state.log.clear();
             state.began = None;
             state.sites.clear();
-            state.agent = Some(agent.to_owned());
         }
+        state.agent = Some(agent.to_owned());
         state.mark = None;
         state.left = None;
         // What was done in a private profile is told to nobody else.

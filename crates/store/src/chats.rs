@@ -5,7 +5,8 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    ApprovalId, ConversationId, Language, NoticeWay, PersonId, Role, Sealed, Store, StoreError,
+    ApprovalId, Asked, ConversationId, Language, NoticeWay, PersonId, Role, Sealed, Store,
+    StoreError, approvals,
 };
 
 /// Messages of one chat remembered, for replies and buttons.
@@ -410,11 +411,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE chat_messages SET approval_id = NULL WHERE approval_id = ?1
                 RETURNING way, chat, message_id";
-            let mut query = connection.prepare_cached(sql)?;
-            let messages = query.query_map([&approval_id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })?;
-            Ok(messages.collect::<Result<_, _>>()?)
+            messages_of(connection, sql, &approval_id)
         };
         self.writer.write(change).await
     }
@@ -448,12 +445,145 @@ impl Store {
     ) -> Result<bool, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT EXISTS (SELECT 1 FROM chat_messages
-                WHERE way = ?1 AND chat = ?2 AND approval_id = ?3)";
+                    WHERE way = ?1 AND chat = ?2 AND approval_id = ?3)
+                OR EXISTS (SELECT 1 FROM chat_waiting
+                    WHERE way = ?1 AND chat = ?2 AND approval_id = ?3 AND pressable)";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row(params![way, chat, approval_id], |row| row.get(0))?)
         })
         .await
+    }
+
+    /// Notes that a message of a chat holds a request, with its buttons or without them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_held(
+        &self,
+        way: NoticeWay,
+        chat: String,
+        message_id: String,
+        approval_id: ApprovalId,
+        pressable: bool,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "INSERT OR REPLACE INTO chat_waiting
+                (way, chat, message_id, approval_id, pressable) VALUES (?1, ?2, ?3, ?4, ?5)";
+            connection.prepare_cached(sql)?.execute(params![
+                way,
+                chat,
+                message_id,
+                approval_id,
+                pressable
+            ])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// The latest message of a chat that holds a request still waiting.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn waiting_message(
+        &self,
+        way: NoticeWay,
+        chat: String,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT w.message_id FROM chat_waiting w
+                JOIN approvals a ON a.id = w.approval_id
+                WHERE w.way = ?1 AND w.chat = ?2 AND a.answer IS NULL
+                ORDER BY w.seq DESC LIMIT 1";
+            let mut query = connection.prepare_cached(sql)?;
+            Ok(query
+                .query_row(params![way, chat], |row| row.get(0))
+                .optional()?)
+        })
+        .await
+    }
+
+    /// The requests a message of a chat holds, in the order it took them, and whether each has
+    /// its buttons there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn held_in(
+        &self,
+        way: NoticeWay,
+        chat: String,
+        message_id: String,
+    ) -> Result<Vec<(Asked, bool)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT approval_id, pressable FROM chat_waiting
+                WHERE way = ?1 AND chat = ?2 AND message_id = ?3 ORDER BY seq";
+            let mut query = connection.prepare_cached(sql)?;
+            let held = query
+                .query_map(params![way, chat, message_id], |row| {
+                    Ok((row.get::<_, ApprovalId>(0)?, row.get(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            held.into_iter()
+                .map(|(id, pressable)| Ok((approvals::one(connection, &id)?, pressable)))
+                .collect()
+        })
+        .await
+    }
+
+    /// The messages of the chats that hold a request.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn holding(
+        &self,
+        approval_id: ApprovalId,
+    ) -> Result<Vec<(NoticeWay, String, String)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT way, chat, message_id FROM chat_waiting WHERE approval_id = ?1";
+            messages_of(connection, sql, &approval_id)
+        })
+        .await
+    }
+
+    /// The requests answered that some message still holds as one that waits.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn answered_held(&self) -> Result<Vec<Asked>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT DISTINCT w.approval_id FROM chat_waiting w
+                JOIN approvals a ON a.id = w.approval_id WHERE a.answer IS NOT NULL";
+            let mut query = connection.prepare_cached(sql)?;
+            let ids = query
+                .query_map([], |row| row.get::<_, ApprovalId>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            ids.iter()
+                .map(|id| approvals::one(connection, id))
+                .collect()
+        })
+        .await
+    }
+
+    /// Forgets the messages that hold nothing that still waits.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn forget_held(&self) -> Result<(), StoreError> {
+        let change = |connection: &Connection| {
+            let sql = "DELETE FROM chat_waiting WHERE (way, chat, message_id) NOT IN (
+                SELECT w.way, w.chat, w.message_id FROM chat_waiting w
+                JOIN approvals a ON a.id = w.approval_id WHERE a.answer IS NULL)";
+            connection.prepare_cached(sql)?.execute([])?;
+            Ok(())
+        };
+        self.writer.write(change).await
     }
 
     /// The conversation a message of a chat is about, or without one, that of the latest.
@@ -574,16 +704,31 @@ impl Store {
     }
 }
 
+/// The messages a statement about one request names: the way, the chat and the message.
+fn messages_of(
+    connection: &Connection,
+    sql: &str,
+    approval_id: &ApprovalId,
+) -> Result<Vec<(NoticeWay, String, String)>, StoreError> {
+    let mut query = connection.prepare_cached(sql)?;
+    let messages = query.query_map([approval_id], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?;
+    Ok(messages.collect::<Result<_, _>>()?)
+}
+
 /// Takes chats away, with what was remembered of them.
 pub(crate) fn drop_chats(
     connection: &Connection,
     which: &str,
     values: impl rusqlite::Params + Copy,
 ) -> Result<(), StoreError> {
-    let messages = format!(
-        "DELETE FROM chat_messages WHERE (way, chat) IN (SELECT way, chat FROM chats WHERE {which})"
-    );
-    connection.execute(&messages, values)?;
+    for table in ["chat_messages", "chat_waiting"] {
+        let messages = format!(
+            "DELETE FROM {table} WHERE (way, chat) IN (SELECT way, chat FROM chats WHERE {which})"
+        );
+        connection.execute(&messages, values)?;
+    }
     let awaiting = format!(
         "DELETE FROM chat_awaiting WHERE (way, person_id) IN
             (SELECT way, person_id FROM chats WHERE {which})"
@@ -596,7 +741,12 @@ pub(crate) fn drop_chats(
 /// Takes away everything of a way.
 fn forget(connection: &Connection, way: NoticeWay) -> Result<(), StoreError> {
     drop_chats(connection, "way = ?1", [way])?;
-    for table in ["chat_messages", "chat_awaiting", "chat_seen"] {
+    for table in [
+        "chat_messages",
+        "chat_waiting",
+        "chat_awaiting",
+        "chat_seen",
+    ] {
         connection.execute(&format!("DELETE FROM {table} WHERE way = ?1"), [way])?;
     }
     Ok(())

@@ -7,6 +7,7 @@ mod buttons;
 mod chats;
 mod inbound;
 mod outbound;
+mod waiting;
 mod words;
 
 use std::{
@@ -24,6 +25,7 @@ use anarchy_store::{
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
@@ -297,6 +299,8 @@ struct Notice {
     by_hand: bool,
     /// A call to prove they are human, which leads straight to the browser.
     proof: bool,
+    /// A request that cannot wait, which is told with a sound whatever else waits.
+    rings: bool,
     /// The only one to hear of it, when it is of something of theirs.
     person: Option<PersonId>,
 }
@@ -348,6 +352,7 @@ impl Notice {
             change: None,
             by_hand: false,
             proof: false,
+            rings: false,
             person: None,
         }
     }
@@ -459,6 +464,8 @@ pub(crate) struct Notices {
     happened: mpsc::UnboundedSender<Happened>,
     /// The conversation each visible tab shows.
     viewing: Mutex<HashMap<u64, ConversationId>>,
+    /// What each person's devices show of the requests that wait for them.
+    up: Mutex<HashMap<PersonId, waiting::Up>>,
     chats: Mutex<chats::State>,
     /// How much each person wrote in the chats lately.
     heard: Limit,
@@ -493,6 +500,7 @@ impl Notices {
         let notices = Self {
             happened,
             viewing: Mutex::default(),
+            up: Mutex::default(),
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
             door: Limit::new(DOOR_A_MINUTE),
@@ -550,6 +558,9 @@ pub(crate) async fn deliver(inner: Arc<Inner>, mut happened: mpsc::UnboundedRece
     if let Err(error) = inner.drop_old_buttons().await {
         log("could not take old buttons away", &error);
     }
+    if let Err(error) = inner.recall_up().await {
+        log("could not recall what was told", &error);
+    }
     while let Some(happened) = happened.recv().await {
         if let Err(error) = inner.tell_away(happened).await {
             log("could not send a notice", &error);
@@ -562,36 +573,10 @@ impl Inner {
         let mut answered = Vec::new();
         let notice = match happened {
             Happened::Asked(asked) if asked.approval.answer.is_some() => {
+                self.lower(&asked).await?;
                 return self.settle_in_chats(&asked).await;
             }
-            Happened::Asked(asked) => {
-                let who = self.agent_name(&asked.agent_id).await?;
-                // One made to sign in on a site says so, and why, in place of what was asked.
-                let called = match asked.approval.kind {
-                    StepKind::Handover => {
-                        let id = asked.approval.id.clone();
-                        self.store.called_to_sign_in(id).await?
-                    }
-                    _ => None,
-                };
-                let (kind, about) = match &called {
-                    Some(_) => (
-                        Kind::SignInCall,
-                        asked.approval.reason.clone().unwrap_or_default(),
-                    ),
-                    None => (Kind::Request, buttons::asked_for(&asked)),
-                };
-                Notice {
-                    about,
-                    person: called,
-                    by_hand: by_hand(&asked),
-                    proof: asked.approval.proof,
-                    conversation_id: Some(asked.conversation_id),
-                    approval_id: Some(asked.approval.id),
-                    change: asked.approval.change,
-                    ..Notice::of(kind, who)
-                }
-            }
+            Happened::Asked(asked) => self.request_notice(*asked).await?,
             Happened::Ended {
                 conversation_id,
                 agent_id,
@@ -782,6 +767,39 @@ impl Inner {
         let mut notice = notice;
         self.store.mask().hide(&mut notice.about);
         self.send_notice(&notice, &answered).await
+    }
+
+    /// The notice of a request that waits.
+    async fn request_notice(&self, asked: Asked) -> Result<Notice, CoreError> {
+        let who = self.agent_name(&asked.agent_id).await?;
+        // One made to sign in on a site says so, and why, in place of what was asked.
+        let called = match asked.approval.kind {
+            StepKind::Handover => {
+                let id = asked.approval.id.clone();
+                self.store.called_to_sign_in(id).await?
+            }
+            _ => None,
+        };
+        let (kind, about) = match &called {
+            Some(_) => (
+                Kind::SignInCall,
+                asked.approval.reason.clone().unwrap_or_default(),
+            ),
+            None => (Kind::Request, buttons::asked_for(&asked)),
+        };
+        let mut notice = Notice {
+            about,
+            person: called,
+            by_hand: by_hand(&asked),
+            proof: asked.approval.proof,
+            rings: waiting::rings(&asked),
+            conversation_id: Some(asked.conversation_id),
+            approval_id: Some(asked.approval.id),
+            change: asked.approval.change,
+            ..Notice::of(kind, who)
+        };
+        self.store.mask().hide(&mut notice.about);
+        Ok(notice)
     }
 
     /// Tells of a thing whose time came: the browsers and the chats of its person, or of
@@ -1025,6 +1043,9 @@ impl Inner {
         let hearing = self.hearing(notice, people.collect()).await?;
         let key = Arc::new(self.push_identity().await?);
         let mut quiet = HashMap::new();
+        let mut lifted = HashMap::new();
+        let request =
+            notice.approval_id.is_some() && matches!(notice.kind, Kind::Request | Kind::SignInCall);
         for (person, subscription) in subscriptions {
             if !hearing.contains(&person) {
                 continue;
@@ -1034,27 +1055,29 @@ impl Inner {
                 Some(held) => *held,
                 None => {
                     let held = self.kept_from(notice, person.clone(), "push").await?;
-                    quiet.insert(person, held);
+                    quiet.insert(person.clone(), held);
                     held
                 }
             };
             if held {
                 continue;
             }
-            let payload = payload(notice, with_text, subscription.language);
-            let inner = Arc::clone(self);
-            let key = Arc::clone(&key);
-            let topic = topic(&notice.place().0);
+            if request && !lifted.contains_key(&person) {
+                let now = self.lift(&person, notice.rings).await?;
+                lifted.insert(person.clone(), now);
+            }
+            let shown = showing(notice, with_text, subscription.language);
+            let (payload, group) = match lifted.get(&person) {
+                Some(lifted) => lifted.payload(shown, words::of(subscription.language)),
+                None => (shown.to_string(), None),
+            };
+            let tag = group.map_or_else(|| notice.place().0, str::to_owned);
             let lasting = match notice.kind {
                 Kind::Request | Kind::SignInCall => self.approval_lifetime,
                 Kind::AtTheDoor(waits) => waits,
                 _ => LASTING,
             };
-            self.spawn(async move {
-                inner
-                    .push_one(&key, subscription, &payload, &topic, lasting)
-                    .await;
-            });
+            self.send_push(&key, subscription, payload, &tag, lasting);
         }
         Ok(())
     }
@@ -1153,15 +1176,10 @@ fn concerns(notice: &Notice, person: &PersonId, asker: Option<&PersonId>) -> boo
 }
 
 /// What the browser shows: who, what happened and, when wanted, how it begins.
-fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
+fn showing(notice: &Notice, with_text: bool, language: Language) -> Value {
     let (tag, url) = notice.place();
-    serde_json::json!({
-        "title": notice.who,
-        "body": body(notice, with_text, words::of(language)),
-        "tag": tag,
-        "url": url,
-    })
-    .to_string()
+    let body = body(notice, with_text, words::of(language));
+    waiting::told(&notice.who, &body, &tag, &url)
 }
 
 /// What happened and, only when the person turned it on, how what was said begins.
@@ -1373,6 +1391,10 @@ async fn open_requests(inner: &Inner) -> Result<HashSet<ApprovalId>, CoreError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
+        showing(notice, with_text, language).to_string()
+    }
 
     fn notice(kind: Kind, about: &str) -> Notice {
         Notice {

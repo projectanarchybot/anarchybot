@@ -109,7 +109,7 @@
     <!-- Always whole, however long: the person answers for exactly this. -->
     <code class="command max-h-50">{approval.command ?? approval.target}</code>
 
-    <AnswerButtons {approval} />
+    <AnswerButtons {approval} card />
   {/if}
 
   <!-- Under the answers, at the side the words start on, so that none of them moves. -->

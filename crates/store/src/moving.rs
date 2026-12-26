@@ -86,6 +86,7 @@ const LEFT_HERE: &str = "
     DELETE FROM whatsapp;
     DELETE FROM chats;
     DELETE FROM chat_messages;
+    DELETE FROM chat_waiting;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;

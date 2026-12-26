@@ -8,6 +8,18 @@ pub fn allows_site(sites: &[String], url: &str) -> bool {
         || host_of(url).is_some_and(|host| sites.iter().any(|site| covers(site, &host)))
 }
 
+/// Whether two addresses are of one site: the same name with `www.` or another part in front of
+/// it is not another one.
+pub(crate) fn same_site(one: &str, other: &str) -> bool {
+    let name = |url| {
+        let host = host_of(url)?;
+        Some(host.strip_prefix("www.").unwrap_or(&host).to_owned())
+    };
+    name(one)
+        .zip(name(other))
+        .is_some_and(|(one, other)| covers(&one, &other) || covers(&other, &one))
+}
+
 /// The site a person typed, as it is kept and compared. `None` when it names none.
 #[must_use]
 pub fn site_named(typed: &str) -> Option<String> {
@@ -107,6 +119,25 @@ mod tests {
         ] {
             assert!(!allowed(url), "{url}");
         }
+    }
+
+    #[test]
+    fn another_address_of_a_site_is_the_same_site() {
+        for other in [
+            "http://loja.example/b",
+            "https://www.loja.example:8443",
+            "https://m.LOJA.example./",
+        ] {
+            assert!(same_site("https://loja.example/a", other), "{other}");
+        }
+        for other in [
+            "https://outraloja.example",
+            "https://loja.example.outro",
+            "",
+        ] {
+            assert!(!same_site("https://loja.example/a", other), "{other}");
+        }
+        assert!(!same_site("http://localhost/a", "http://127.0.0.1/a"));
     }
 
     #[test]

@@ -80,6 +80,8 @@ mod noticing;
 mod oauth;
 #[path = "core/offering.rs"]
 mod offering;
+#[path = "core/parked.rs"]
+mod parked;
 #[path = "core/paths.rs"]
 mod paths;
 #[path = "core/paying.rs"]
