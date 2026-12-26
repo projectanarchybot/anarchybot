@@ -578,6 +578,9 @@ export class DemoServer implements Connection {
       case 'setServerName':
         this.#name(question.name)
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      case 'setBotsPaused':
+        this.#setWorkspace({ botsPaused: question.paused || undefined })
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
       case 'computer':
       case 'upkeep':
       case 'setAutostart':

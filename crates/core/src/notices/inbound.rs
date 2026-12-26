@@ -622,6 +622,11 @@ impl Inner {
             self.say(service, &chat.chat, words.no_conversation).await;
             return Ok(());
         }
+        // Once in each chat for each time they are paused, not under every message.
+        if self.pause.first_telling(&chat.chat) {
+            let words = words::of(chat.language);
+            self.say(service, &chat.chat, words.bots_paused).await;
+        }
         if chat.fresh {
             self.store.set_fresh(way, person, false).await?;
         }

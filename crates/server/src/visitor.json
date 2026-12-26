@@ -391,6 +391,7 @@
     "setPersona",
     "setRemindUnread",
     "setRole",
+    "setBotsPaused",
     "setSelfUpdate",
     "setServiceLevels",
     "setVaultBots",

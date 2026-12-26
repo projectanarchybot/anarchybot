@@ -4513,6 +4513,7 @@ const en: PageWords = {
     offline: 'The address did not answer.',
     invalid: 'Check what you typed.',
     busy: 'The last run has not finished yet.',
+    paused: 'The bots are paused. Turn them on in Settings.',
     server: 'The server could not do this.',
     unknown: 'The server could not do this.',
     tooBig: 'Too big for this server.',

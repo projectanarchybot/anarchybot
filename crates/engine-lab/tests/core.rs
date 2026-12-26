@@ -8,6 +8,8 @@ mod adjusting;
 mod agenda;
 #[path = "core/alarms.rs"]
 mod alarms;
+#[path = "core/all_paused.rs"]
+mod all_paused;
 #[path = "core/assistant.rs"]
 mod assistant;
 #[path = "core/automations.rs"]

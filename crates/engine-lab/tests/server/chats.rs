@@ -552,3 +552,29 @@ async fn long_after_the_person_wrote_only_a_ready_message_goes() -> Result<()> {
     team.running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn who_writes_while_the_bots_are_paused_is_told_once_and_answered_after() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let paused = json!({"type": "setBotsPaused", "paused": true});
+    team.tab.done(paused).await?;
+    team.tab
+        .workspace_where(|it| it["botsPaused"] == true)
+        .await?;
+
+    let notice =
+        "Os bots estão pausados. Sua mensagem fica guardada e é respondida quando voltarem.";
+    assert_eq!(told(&fake, typed(PERSON, "echo um"), 2).await?, notice);
+    fake.hear("message", typed(PERSON, "echo dois")).await?;
+    conversations(&mut team.tab, "echo dois").await?;
+    let resumed = json!({"type": "setBotsPaused", "paused": false});
+    team.tab.done(resumed).await?;
+
+    let next = fake.called("sendMessage", 3).await?;
+    let answer = next["text"].as_str().context("no text")?;
+    ensure!(answer.starts_with("Nina: "), "{answer}");
+    let notices = said(&fake, PERSON).into_iter().filter(|one| one == notice);
+    assert_eq!(notices.count(), 1);
+    team.running.server.shutdown().await;
+    Ok(())
+}

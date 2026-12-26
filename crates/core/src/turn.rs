@@ -297,6 +297,9 @@ impl Inner {
             // What a key went on for answers again as soon as it has room.
             self.go_back_from_keys().await;
             let order = self.order.lock().await;
+            if self.pause.on() {
+                return Ok(None);
+            }
             match self
                 .store
                 .next_turn(
@@ -364,7 +367,11 @@ impl Inner {
             let resume = self.store.next_resume(now()).await?;
             let resting = self.next_resting().await?;
             let preparing = self.store.next_preparing(now(), PREPARED_AHEAD).await?;
-            let deadline = self.store.next_deadline().await?;
+            // Nobody is late while every bot is paused.
+            let deadline = match self.pause.on() {
+                true => None,
+                false => self.store.next_deadline().await?,
+            };
             let due = expiry.into_iter().chain(resume).chain(resting);
             Ok::<_, StoreError>(due.chain(preparing).chain(deadline).min())
         };
@@ -401,8 +408,10 @@ impl Inner {
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
         self.end_pauses().await;
-        self.overdue().await;
-        self.rest();
+        if !self.pause.on() {
+            self.overdue().await;
+            self.rest();
+        }
         match self.store.prepare_meetings(now(), PREPARED_AHEAD).await {
             Ok(true) => self.wake.notify_one(),
             Ok(false) => {}

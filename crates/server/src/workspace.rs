@@ -342,6 +342,7 @@ async fn read(
         preparing: common.preparing,
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),
+        bots_paused: app.core.bots_paused(),
         largest_file: common.largest_file,
         project: listing(shown).project,
         projects: uses.iter().map(listing).collect(),
@@ -496,6 +497,7 @@ async fn to_guest(
         preparing: None,
         server_name: called.as_deref(),
         server_named: who.role != Role::Visitor && common.server_name.is_some(),
+        bots_paused: app.core.bots_paused(),
         largest_file: 0,
         project: project(),
         projects: vec![ProjectListing {

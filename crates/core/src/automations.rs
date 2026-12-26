@@ -193,6 +193,10 @@ impl Inner {
     }
 
     pub(crate) async fn run_automations(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
+        // Kept as noted, to be put together when the bots are back.
+        if self.pause.on() {
+            return Ok(());
+        }
         let (_, timed) = self.store.automation_clock().await?;
         if timed {
             self.note_times(at).await?;
@@ -216,7 +220,10 @@ impl Inner {
     }
 
     /// Fires one run of these events, or gives them up, so that none is tried for ever.
-    async fn fire_or_give_up(self: &Arc<Self>, pending: Vec<Pending>) -> Result<(), CoreError> {
+    pub(crate) async fn fire_or_give_up(
+        self: &Arc<Self>,
+        pending: Vec<Pending>,
+    ) -> Result<(), CoreError> {
         let seqs: Vec<i64> = pending.iter().map(|one| one.seq).collect();
         if let Err(error) = self.fire_automation(pending).await {
             log("could not run an automation", &error);
@@ -254,7 +261,7 @@ impl Inner {
 
     /// Notes what only time brings: a thing that is due or late, a request that waits, an event
     /// about to start, a place arrived at for long enough and what did not happen.
-    async fn note_times(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
+    pub(crate) async fn note_times(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
         self.store.note_waits(at).await?;
         self.store.settle_places(at).await?;
         // One noticed a day late, by a server that was off, is let go.

@@ -272,7 +272,7 @@ impl Inner {
     }
 
     /// Whether the bot may ring for the person now: they have the app open, are on no call, keep
-    /// no quiet hours nor the bot muted, and the voice is on.
+    /// no quiet hours nor the bot muted, the bots are not all paused, and the voice is on.
     async fn can_be_called_by(
         &self,
         person: &PersonId,
@@ -280,7 +280,8 @@ impl Inner {
         conversation_id: Option<ConversationId>,
     ) -> Result<bool, CoreError> {
         let at = now();
-        if !self.devices.present(person)
+        if self.pause.on()
+            || !self.devices.present(person)
             || self.calls.taken(person)
             || self.quiet_of_until(person, at).await?.is_some()
         {

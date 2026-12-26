@@ -10,6 +10,9 @@ pub enum CoreError {
     /// The routine has not finished its last run, or is off; the program is busy with itself.
     #[error("it cannot be done now")]
     Busy,
+    /// Every bot was paused at once.
+    #[error("every bot is paused")]
+    Paused,
     /// A call without the secret of the address it came to.
     #[error("the call was not accepted")]
     Denied,

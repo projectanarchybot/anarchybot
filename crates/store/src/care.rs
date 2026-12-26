@@ -101,6 +101,55 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Since when every bot is paused, or nothing while they work.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn bots_paused_at(&self) -> Result<Option<i64>, StoreError> {
+        self.read(|connection| Ok(paused_at(connection)?)).await
+    }
+
+    /// Pauses every bot at once. What one was doing stops and is put back in line.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn pause_all(&self, at: i64) -> Result<Held, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE settings SET bots_paused_at = coalesce(bots_paused_at, ?1)";
+            connection.execute(sql, [at])?;
+            let mut held = Held::default();
+            // No bot has an empty id: this is every one of them.
+            hold(connection, "agent_id <> ?1", "", &mut held)?;
+            held.conversations = in_line(connection)?;
+            Ok(held)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Lets every bot work again, and returns the conversations that have something in line. The
+    /// time it lasted does not count against the deadline of a step of a mission.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn resume_all(&self, at: i64) -> Result<Vec<ConversationId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let Some(since) = paused_at(connection)? else {
+                return Ok(Vec::new());
+            };
+            // A run the person holds counts its own time, from when it was held.
+            let sql = "UPDATE flow_run_steps SET extra = extra + max(0, ?1 - max(?2, entered_at))
+                FROM flow_runs r WHERE r.id = flow_run_steps.run_id AND r.state = 'running'
+                    AND NOT r.paused AND flow_run_steps.state = 'on'";
+            connection.execute(sql, [at, since])?;
+            connection.execute("UPDATE settings SET bots_paused_at = NULL", [])?;
+            Ok(in_line(connection)?)
+        };
+        self.writer.write(change).await
+    }
+
     /// Holds a mission where it is, or lets it go on.
     ///
     /// # Errors
@@ -505,6 +554,20 @@ struct Running {
     agent_id: AgentId,
     /// A teammate waits for it, which hears that it stopped instead.
     asked: bool,
+}
+
+fn paused_at(connection: &Connection) -> rusqlite::Result<Option<i64>> {
+    let sql = "SELECT bots_paused_at FROM settings";
+    connection.query_row(sql, [], |row| row.get(0))
+}
+
+/// Where a turn waits for its bot.
+fn in_line(connection: &Connection) -> rusqlite::Result<Vec<ConversationId>> {
+    let sql = "SELECT DISTINCT conversation_id FROM turns WHERE state IN ('queued', 'running')";
+    connection
+        .prepare_cached(sql)?
+        .query_map([], |row| row.get(0))?
+        .collect()
 }
 
 /// Stops what runs and puts it back in line. One that waits for a yes is left to say so by

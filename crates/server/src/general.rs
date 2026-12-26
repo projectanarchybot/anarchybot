@@ -161,6 +161,8 @@ pub(crate) async fn change(
         GeneralCommand::SetUpdates { at_night, test } => app.set_updates(at_night, test).await?,
         GeneralCommand::SetUsageMap { on } => app.core.set_usage_map(on).await?,
         GeneralCommand::SetServerName { name } => app.core.set_server_name(&name).await?,
+        GeneralCommand::SetBotsPaused { paused: true } => app.core.pause_all().await?,
+        GeneralCommand::SetBotsPaused { paused: false } => app.core.resume_all().await?,
         GeneralCommand::Restart { at_once } => app.restart(at_once),
         GeneralCommand::StopProgram { pid } => {
             let stopped = tokio::task::spawn_blocking(move || anarchy_engine::stop(pid)).await;

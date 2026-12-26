@@ -472,6 +472,8 @@ export type Workspace = {
   serverName?: string
   /** The name is one a person chose. */
   serverNamed?: true
+  /** Every bot is paused: what is sent waits until they are back. */
+  botsPaused?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -2006,7 +2008,7 @@ export type Link =
   | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -3574,6 +3576,7 @@ export type GeneralQuestion =
   | { type: 'setUsageMap'; on: boolean }
   /** With nothing written, the server goes back to the name of its computer. */
   | { type: 'setServerName'; name: string }
+  | { type: 'setBotsPaused'; paused: boolean }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }
   | ({ type: 'setBotDefault'; agents: string[] } & BotWay)

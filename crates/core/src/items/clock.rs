@@ -92,6 +92,11 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
             log("could not look for plans that clash", &error);
         }
         inner.end_idle_unkept().await;
+        // What follows asks a model without anyone having asked: paused bots spend nothing.
+        if inner.pause.on() {
+            sleep(SHORTEST_NAP).await;
+            continue;
+        }
         inner.look_at_old(now()).await;
         match inner.take_quiet(now()).await {
             Ok(readings) if !readings.is_empty() => {
@@ -115,12 +120,12 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
 }
 
 async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
-    let (routine, item) =
+    let (mut routine, item) =
         tokio::try_join!(inner.store.next_routine_at(), inner.store.next_item_at())?;
-    let automation = inner.next_automation_at().await?;
+    let mut automation = inner.next_automation_at().await?;
     let calendar = inner.next_calendar_at().await?;
     let mail = inner.next_mail_at().await?;
-    let (wait, away, tidying, unkept, held, offer, clash) = tokio::try_join!(
+    let (wait, mut away, mut tidying, unkept, held, offer, clash) = tokio::try_join!(
         inner.store.next_wait_at(),
         inner.store.next_away_at(AWAY_FOR, PATIENCE),
         inner.store.next_tidying(),
@@ -129,8 +134,12 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         inner.store.next_offer_at(),
         inner.store.next_clash_at(),
     )?;
-    let quiet = inner.store.next_quieted(now()).await?;
-    let old = inner.next_old_at().await?;
+    let mut quiet = inner.store.next_quieted(now()).await?;
+    let mut old = inner.next_old_at().await?;
+    // What waits for the bots to be back would otherwise wake the clock without rest.
+    if inner.pause.on() {
+        (routine, automation, away, tidying, quiet, old) = (None, None, None, None, None, None);
+    }
     let scheduled = inner.store.next_scheduled().await?;
     let unread = inner.store.next_unread_at().await?;
     let times = routine.into_iter().chain(item).chain(automation);

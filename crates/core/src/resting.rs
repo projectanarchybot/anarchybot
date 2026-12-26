@@ -93,7 +93,7 @@ impl Inner {
 
     /// When the next one is due. Not while one is being written: its end wakes the clock.
     pub(crate) async fn next_resting(&self) -> Result<Option<i64>, StoreError> {
-        if self.summarizing.load(Ordering::Acquire) {
+        if self.pause.on() || self.summarizing.load(Ordering::Acquire) {
             return Ok(None);
         }
         self.store.next_resting().await

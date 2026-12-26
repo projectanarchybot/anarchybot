@@ -2909,6 +2909,7 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) | CoreError::Store(StoreError::Refused(_)) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
+        CoreError::Paused => Reason::Paused,
         CoreError::Store(StoreError::Changed) => Reason::Changed,
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
         CoreError::Store(StoreError::Masked) => Reason::Masked,
@@ -2932,6 +2933,7 @@ fn explain(error: &CoreError) -> (String, Option<String>) {
         | CoreError::OverLimit
         | CoreError::Offline
         | CoreError::Busy
+        | CoreError::Paused
         | CoreError::Store(
             StoreError::NotFound(_)
             | StoreError::Removed

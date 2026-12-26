@@ -4533,6 +4533,7 @@ const pt = {
     offline: 'O endereço não respondeu.',
     invalid: 'Confira o que você digitou.',
     busy: 'A última vez ainda não terminou.',
+    paused: 'Os bots estão pausados. Religue em Configurações.',
     server: 'O servidor não conseguiu fazer isso.',
     // Only an app newer than the server meets it.
     unknown: 'O servidor não conseguiu fazer isso.',

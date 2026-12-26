@@ -300,6 +300,10 @@ impl Inner {
         at: i64,
         looks: &mut JoinSet<()>,
     ) -> Result<(), CoreError> {
+        // A time that passes meanwhile is one that was missed, as by a server that was off.
+        if self.pause.on() {
+            return Ok(());
+        }
         self.run_away(at).await?;
         // Ahead of what is due now, so that none of them is overtaken.
         for (routine, only) in self.store.take_waiting().await? {
@@ -647,7 +651,9 @@ impl Inner {
         let plain = task == plan.task && found.news.is_none() && cause.delivery.is_none();
         let several = !plan.rules.also.is_empty();
         let held = plan.rules.per_day.is_some() || routine.flow_paused;
+        // A recipe would answer without the bot, which is paused too: the run waits in line.
         if plain
+            && !self.pause.on()
             && !several
             && !held
             && let Some(fired) = self.run_alone(routine, cause.clone()).await?

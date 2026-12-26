@@ -70,6 +70,7 @@ pub(super) struct Words {
     pub(super) too_long: &'static str,
     pub(super) tied: &'static str,
     pub(super) no_conversation: &'static str,
+    pub(super) bots_paused: &'static str,
     pub(super) reminder: &'static str,
     pub(super) calling: &'static str,
     pub(super) another_may_pretend: &'static str,
@@ -305,6 +306,7 @@ const PT: Words = Words {
     too_long: "O pedido é grande demais para mostrar aqui. Responda pela tela.",
     tied: "Conectado. Os avisos chegam aqui.",
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
+    bots_paused: "Os bots estão pausados. Sua mensagem fica guardada e é respondida quando voltarem.",
     reminder: "Lembrete",
     calling: "Está ligando para você",
     another_may_pretend: "Apareceu um cadeado que este computador não pediu: alguém pode se \
@@ -495,6 +497,7 @@ const EN: Words = Words {
     too_long: "The request is too long to show here. Answer it on the screen.",
     tied: "Connected. Notices arrive here.",
     no_conversation: "There is no conversation to take this message yet.",
+    bots_paused: "The bots are paused. Your message is kept and answered when they are back.",
     reminder: "Reminder",
     calling: "Is calling you",
     another_may_pretend: "A lock this computer did not ask for was made: someone may pretend to \

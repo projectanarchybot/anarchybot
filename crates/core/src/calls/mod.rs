@@ -528,6 +528,9 @@ impl Core {
     ) -> Result<(CallId, mpsc::Receiver<CallNews>), CoreError> {
         self.reach(&caller.person, &conversation_id).await?;
         let inner = &self.inner;
+        if inner.pause.on() {
+            return Err(CoreError::Paused);
+        }
         let conversation = inner.store.conversation(conversation_id.clone()).await?;
         let meeting = match conversation.agent_ids.as_slice() {
             [_] => None,

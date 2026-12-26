@@ -1956,6 +1956,10 @@ pub(crate) enum GeneralCommand {
     SetUsageMap {
         on: bool,
     },
+    /// Pauses every bot at once, or lets them work again.
+    SetBotsPaused {
+        paused: bool,
+    },
     /// Once no bot is at work, unless `atOnce`.
     Restart {
         at_once: bool,
@@ -2120,6 +2124,8 @@ pub(crate) enum Reason {
     Offline,
     Invalid,
     Busy,
+    /// Every bot is paused.
+    Paused,
     Limit,
     Changed,
     NoRoom,
@@ -2899,6 +2905,9 @@ pub(crate) struct Workspace<'a> {
     /// The name is one a person chose.
     #[serde(rename = "serverNamed", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) server_named: bool,
+    /// Every bot is paused: what is sent waits.
+    #[serde(rename = "botsPaused", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) bots_paused: bool,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,
