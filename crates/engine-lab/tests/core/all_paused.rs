@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use anarchy_store::{BrowserId, PersonId, When};
+use rusqlite::Connection;
 use tokio::time::{sleep, timeout};
 
 use super::{
@@ -111,6 +112,29 @@ async fn a_routine_does_not_start_while_all_are_paused() -> Result<()> {
     team.core.run_due_routines(first + HOUR).await?;
     assert_eq!(kept(&team).await?.runs.len(), 1);
     Ok(())
+}
+
+/// The clock stops looking at routines while all are paused: going on has to wake it, or a
+/// routine that came due meanwhile waits for whatever else wakes it.
+#[tokio::test]
+async fn going_on_wakes_the_clock_for_a_routine_that_came_due() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let plan = plan(&nina, "echo Hora certa.", When::every(240));
+    save(&team, &plan).await?;
+    pause_all(&team).await?;
+    let due = "UPDATE routines SET next_at = 1";
+    Connection::open(team.database())?.execute(due, [])?;
+
+    resume_all(&team).await?;
+
+    timeout(PATIENCE, async {
+        while kept(&team).await?.runs.is_empty() {
+            sleep(Duration::from_millis(50)).await;
+        }
+        anyhow::Ok(())
+    })
+    .await
+    .context("the clock slept on")?
 }
 
 #[tokio::test]
