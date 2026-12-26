@@ -7,10 +7,14 @@ import SwiftUI
 let titleMost = 200
 
 /// A sheet as tall as what it holds, which scrolls when the screen is not enough.
-struct SheetBox<Content: View>: View {
+struct SheetBox<Content: View, Foot: View>: View {
     var title = ""
     @ViewBuilder let content: Content
+    /// What does the thing the sheet is for: it stays in view under what scrolls, over the keys too, as in
+    /// web/src/ui/Dialog.svelte.
+    @ViewBuilder let foot: Foot
     @State var height = 400.0
+    @State var under = 0.0
 
     var body: some View {
         ScrollView {
@@ -24,11 +28,24 @@ struct SheetBox<Content: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            foot
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .background(Tint.panel)
+                .onGeometryChange(for: Double.self, of: { $0.size.height }) { under = $0 }
+        }
         .foregroundStyle(Tint.ink)
-        .presentationDetents([.height(height)])
+        .presentationDetents([.height(height + under)])
         .presentationCornerRadius(40)
         .presentationBackground(Tint.panel)
         .presentationDragIndicator(.hidden)
+    }
+}
+
+extension SheetBox where Foot == EmptyView {
+    init(title: String = "", @ViewBuilder content: () -> Content) {
+        self.init(title: title, content: content) { EmptyView() }
     }
 }
 

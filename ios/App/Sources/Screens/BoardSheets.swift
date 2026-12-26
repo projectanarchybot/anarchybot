@@ -57,6 +57,7 @@ struct TaskSheet: View {
             PillField(hint: words.board_notes, text: $notes, lines: 4)
             WhoDoes(bots: graph.team.bots, chosen: $bot, none: words.board_later)
             DayField(label: words.board_when, value: $day, clearable: true)
+        } foot: {
             Submit(text: words.form_save) { save() }
                 .disabled(name.allSatisfy(\.isWhitespace))
                 .accessibilityIdentifier("saveTask")
@@ -92,6 +93,7 @@ struct PickSheet: View {
         let bot = bots.first { $0.id == chosen } ?? bots.first
         SheetBox(title: words.board_pickTitle) {
             WhoDoes(bots: bots, chosen: Binding(get: { bot?.id ?? "" }, set: { chosen = $0 }))
+        } foot: {
             Submit(text: submit) {
                 if let bot { picked(bot) }
                 dismiss()

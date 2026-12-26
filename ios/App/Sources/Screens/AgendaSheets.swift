@@ -163,6 +163,7 @@ struct EventSheet: View {
             if start?.event?.repeats == true {
                 Text(words.agendaPage_repeats).letters(Letters.s13).foregroundStyle(Tint.muted)
             }
+        } foot: {
             Submit(text: words.form_save) {
                 let command = draft.command(changing: start)
                 graph.tell { $0.write(command) }
