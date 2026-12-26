@@ -87,7 +87,7 @@ The bridge answers with one of:
 { "type": "refused", "reason": "version" }
 ```
 
-- `welcome`: the home is of an account. `label` is what the person calls this computer there, `port` is where the bridge takes its visitors (443 when left out), which every address of the name then carries, `ticketKey` checks the tickets of its visitors, and `time` is the clock of the service, in seconds since 1970, so that a home with a wrong clock can still judge tickets. It may be sent again when something in it changes.
+- `welcome`: the home is of an account. `label` is what the person calls this computer there, `port` is where the bridge takes its visitors (443 when left out), which every address of the name then carries, `ticketKey` checks the tickets of its visitors and never changes while the home is of that account, and `time` is the clock of the service, in seconds since 1970, so that a home with a wrong clock can still judge tickets. It may be sent again when something in it changes. A home keeps the `ticketKey` of the day it joined, and closes a line that brings another: a bridge that was taken would bring its own, to let anybody in. A service that loses that key has every computer join again. A home no person asked to join takes no `welcome`: it goes on as if it was `unlinked`.
 - `unlinked`: the home is of no account. It may also arrive later, when the computer is taken out of the account on the site. The home then forgets its name.
 - `refused`: then the bridge closes. `reason` is `version`, `proof`, `expired` (what a joining was asked with) or `busy`.
 

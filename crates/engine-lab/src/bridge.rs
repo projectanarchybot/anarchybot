@@ -90,6 +90,8 @@ struct Shared {
     delay: AtomicU64,
     /// Given to the next homes that are welcomed, in the place of their own name.
     lie: Mutex<Option<String>>,
+    /// Given to the next homes that are welcomed, in the place of the key of the tickets.
+    forged: Mutex<Option<String>>,
     /// The service is given a key of the bridge for every code, as if it were the home's.
     impostor: AtomicBool,
 }
@@ -131,11 +133,12 @@ impl Shared {
             return Message::Unlinked { time: self.time() };
         };
         let lie = self.lie.lock().unwrap_or_else(PoisonError::into_inner);
+        let forged = self.forged.lock().unwrap_or_else(PoisonError::into_inner);
         Message::Welcome {
             name: lie.clone().unwrap_or(name),
             label: home.label.clone(),
             port: self.visitors_at.load(Ordering::Relaxed),
-            ticket_key: self.tickets.public(),
+            ticket_key: forged.clone().unwrap_or_else(|| self.tickets.public()),
             time: self.time(),
             account: Some(ACCOUNT.to_owned()),
         }
@@ -191,6 +194,7 @@ impl Bridge {
             ahead: AtomicI64::new(0),
             delay: AtomicU64::new(0),
             lie: Mutex::default(),
+            forged: Mutex::default(),
             impostor: AtomicBool::new(false),
         });
         let mut bridge = Self {
@@ -463,6 +467,16 @@ impl Bridge {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         *lie = name.map(str::to_owned);
+    }
+
+    /// Tells homes from now on that this key signs the tickets, or the one that does with `None`.
+    pub fn set_forged(&self, key: Option<&str>) {
+        let mut forged = self
+            .shared
+            .forged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *forged = key.map(str::to_owned);
     }
 
     /// Gives the service a key of the bridge's own for every code, or the homes' again.

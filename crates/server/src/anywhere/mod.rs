@@ -444,7 +444,8 @@ impl Anywhere {
     ///
     /// # Errors
     ///
-    /// Fails on a name or a port the service may not give, or when it cannot be kept.
+    /// Fails on a name or a port the service may not give, on another key for the tickets than the
+    /// one of the day it joined, or when it cannot be kept.
     fn welcomed(&self, mut said: Linked, time: i64) -> Result<()> {
         let domain = self.service.as_ref().map(|service| &service.domain);
         ensure!(
@@ -457,14 +458,30 @@ impl Anywhere {
             .account
             .filter(|email| email.len() <= LONGEST_EMAIL && !email.chars().any(char::is_control));
         let mut state = self.state();
-        said.leaving = state.linked.as_ref().is_some_and(|linked| linked.leaving);
-        // Joined just now: whoever installed it picks up their telephone.
-        let joined = state.linked.is_none() && state.joining.as_ref().is_some_and(Joining::is_sent);
+        let joined = state.linked.is_none();
+        match &state.linked {
+            // No ticket is good any more, whoever signs it.
+            Some(linked) if linked.leaving => said.leaving = true,
+            // The bridge brings the key, and one that was taken would bring its own to let anybody
+            // in.
+            Some(linked) => ensure!(
+                linked.ticket_key == said.ticket_key,
+                "the tickets are signed by another than when this computer joined"
+            ),
+            // Nor is it put in an account no person asked for: it has none until they do.
+            None if !state.joining.as_ref().is_some_and(Joining::is_sent) => {
+                tracing::warn!("welcomed to an account nobody asked for");
+                state.trouble = None;
+                return Ok(());
+            }
+            None => {}
+        }
         kept::keep_linked(&self.folder, Some(&said))?;
         state.linked = Some(said);
         state.joining = None;
         state.trouble = None;
         state.ahead = time - now() / 1000;
+        // Whoever installed it picks up their telephone.
         if joined {
             self.door.open_first(Instant::now());
         }

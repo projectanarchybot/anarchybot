@@ -670,8 +670,16 @@ async fn a_bridge_that_falls_lies_or_crawls_takes_nothing_but_the_way() -> Resul
     assert_eq!(account["name"], name.as_str());
     assert_eq!(account["trouble"], "offline");
 
-    // A home whose clock is behind the service's still tells a good ticket from a late one.
+    // Nor is another key for the tickets, with which the bridge would let anybody in.
     world.bridge.set_lie(None);
+    world.bridge.set_forged(Some("another"));
+    world.returns(&mut owner).await?;
+    sleep(Duration::from_secs(2)).await;
+    let account = owner.account_where(Value::is_object).await?;
+    assert_eq!(account["trouble"], "offline");
+
+    // A home whose clock is behind the service's still tells a good ticket from a late one.
+    world.bridge.set_forged(None);
     world.bridge.set_clock(3600);
     world.returns(&mut owner).await?;
     owner
@@ -1082,6 +1090,28 @@ async fn the_bridge_and_the_site_are_found_at_the_other_port() -> Result<()> {
     world
         .confirms_on_the_site(&mut tab, "setAccountSure")
         .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_home_is_put_in_no_account_nobody_asked_for() -> Result<()> {
+    let world = World::new().await?;
+    let (running, _, _) = world.joined_home().await?;
+    let (running, mut owner) = world
+        .restarted(running, None, |data| {
+            Ok(fs::remove_file(data.join("anywhere").join("link.json"))?)
+        })
+        .await?;
+
+    // The bridge still welcomes it as soon as there is a line, before the person went to the site.
+    let url = world.ask(&mut owner).await?;
+    sleep(Duration::from_secs(1)).await;
+    let account = owner.account_where(Value::is_object).await?;
+    assert!(account["name"].is_null(), "{account}");
+    assert!(account["joining"].is_object(), "{account}");
+
+    world.signs_in_at(&mut owner, &url).await?;
     running.server.shutdown().await;
     Ok(())
 }
