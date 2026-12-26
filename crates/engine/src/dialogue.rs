@@ -115,7 +115,9 @@ fn plain(said: &str) -> String {
         match one {
             '\u{1b}' => match chars.next() {
                 // A control sequence ends at its first letter or sign past the parameters.
-                Some('[') => drop(chars.find(|last| ('@'..='~').contains(last))),
+                Some('[') => {
+                    let _ = chars.find(|last| ('@'..='~').contains(last));
+                }
                 // A command to the terminal, as a link, ends at a bell or another escape.
                 Some(']') => {
                     let _ = chars.find(|last| matches!(last, '\u{7}' | '\\'));
