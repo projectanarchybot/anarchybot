@@ -227,6 +227,31 @@ impl Engine {
 }
 
 text_enums! {
+    /// What became of a call.
+    CallOutcome {
+        Ran = "ran",
+        /// It had already arrived.
+        Repeated = "repeated",
+        /// It showed no secret, or signature.
+        NoProof = "noProof",
+        WrongSecret = "wrongSecret",
+        /// The routine was off.
+        Off = "off",
+        /// The run before had not ended: the caller is told to come again.
+        Busy = "busy",
+        /// The run before had not ended, and the routine lets such a call go.
+        Skipped = "skipped",
+        FlowPaused = "flowPaused",
+        /// The runs of the day were made.
+        Full = "full",
+        /// What is checked before it did not hold.
+        Held = "held",
+    }
+    /// What the folders hold.
+    Listing {
+        Routines = "routines",
+        Automations = "automations",
+    }
     /// What an entry of the bin was.
     BinKind {
         Conversation = "conversation",

@@ -90,6 +90,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
+        | Command::RoutineCalendar(_)
+        | Command::RoutineCalls { .. }
+        // The person's own, as the order of their other lists.
+        | Command::RoutineFolders { .. }
+        | Command::AutomationFolders { .. }
         | Command::LivePages
         | Command::LivePage { .. }
         | Command::MadeBy { .. }
@@ -543,7 +548,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 482);
+        assert_eq!(kinds.len(), 486);
         Ok(())
     }
 

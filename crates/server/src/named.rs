@@ -302,7 +302,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             things.extend(routine.rules.also.iter_mut().map(Bot));
             things
         }
-        Command::RemoveRoutine { id }
+        Command::RoutineCalls { id }
+        | Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
         | Command::AnswerRecipe { id, .. }
         | Command::NewCallAddress { id } => vec![Routine(id)],
@@ -600,6 +601,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RestoreSkillVersion { .. }
         | Command::RevealItemField { .. }
         | Command::Routines
+        | Command::RoutineCalendar(_)
+        // The folders are the person's own, and what they do not see is put in none of them.
+        | Command::RoutineFolders { .. }
+        | Command::AutomationFolders { .. }
         | Command::Rules
         | Command::KeptServers
         | Command::EndVisit
@@ -879,6 +884,9 @@ mod tests {
         "removeBrowserProfile",
         // Notes of whoever asks: the core looks for them among that person's.
         "notingFinish",
+        // Folders of whoever asks, holding what that person arranged and is shown.
+        "routineFolders",
+        "automationFolders",
         // Of everybody.
         "project",
         "skill",

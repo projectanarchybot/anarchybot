@@ -25,6 +25,8 @@
 //! measure tools <id>...                         installs real tools of our list, signed out
 //! ```
 
+#[path = "measure/agenda.rs"]
+mod agenda;
 #[path = "measure/bridge.rs"]
 mod bridge;
 #[path = "measure/brief.rs"]
@@ -285,6 +287,7 @@ async fn core(limit: Option<Duration>) -> Result<()> {
     team.core.shutdown().await;
     open_a_long_conversation().await?;
     choose_who_answers()?;
+    agenda::calendar().await?;
     within(slowest, limit)
 }
 

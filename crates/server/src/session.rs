@@ -10,13 +10,13 @@ use std::{
 use anarchy_core::{
     Accepted, AlarmAnswer, Along, ByKey, Changer, CoreError, ListPace, NewAssistant,
     OpenConversation, Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, Registering, Request, Secret,
-    Who,
+    Span, Who,
 };
 use anarchy_store::{
     AgentId, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
-    FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NewReport,
-    NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId,
-    ProviderId, PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
+    FlowId, ItemFilter, ListFolder, Listing, LongView, May, Me, Message, MessageId, Month, Move,
+    Named, NewReport, NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer,
+    ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -1618,6 +1618,21 @@ impl Session {
             | Command::SwitchFlowForm { .. }
             | Command::NewFlowFormLink { .. }) => return self.flow_form(command).await,
             Command::Routines => return self.routines().await,
+            Command::RoutineCalendar(span) => return self.routine_calendar(span).await,
+            Command::RoutineCalls { id } => {
+                let calls = core.routine_calls(id).await?;
+                return Ok(Some(Payload::RoutineCalls(calls)));
+            }
+            Command::RoutineFolders { change } => {
+                core.arrange_folders(self.who.person.clone(), Listing::Routines, change)
+                    .await?;
+                return self.routines().await;
+            }
+            Command::AutomationFolders { change } => {
+                core.arrange_folders(self.who.person.clone(), Listing::Automations, change)
+                    .await?;
+                return self.automations().await;
+            }
             Command::PutRoutine { routine } => {
                 let by = self.who.person.clone();
                 core.save_routine(self.project()?, routine, by).await?;
@@ -2312,6 +2327,7 @@ impl Session {
             listed: Listed {
                 list: core.automations(self.who.sight()).await?,
                 public: self.app.access.web_address().is_some(),
+                folders: self.folders_of(Listing::Automations).await?,
             },
             watches,
             places,
@@ -2362,8 +2378,23 @@ impl Session {
         let routines = Listed {
             list,
             public: self.app.access.web_address().is_some(),
+            folders: self.folders_of(Listing::Routines).await?,
         };
         Ok(Some(Payload::Routines(routines)))
+    }
+
+    async fn folders_of(&self, list: Listing) -> Result<Vec<ListFolder>, CoreError> {
+        self.app
+            .core
+            .list_folders(self.who.person.clone(), list)
+            .await
+    }
+
+    async fn routine_calendar(&self, span: Span) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let (project, person) = (self.project()?, self.who.person.clone());
+        let agenda = core.routine_calendar(project, person, span, anarchy_core::now());
+        Ok(Some(Payload::RoutineCalendar(Box::new(agenda.await?))))
     }
 
     async fn new_call_address(&self, id: RoutineId) -> Result<Option<Payload>, CoreError> {

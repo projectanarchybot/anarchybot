@@ -69,6 +69,7 @@ mod limit;
 mod limits;
 mod link_password;
 mod linking;
+mod list_folders;
 mod listening;
 mod live_pages;
 mod local_programs;
@@ -266,7 +267,10 @@ pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use registrations::{Provider, Registering, RegistrationStatus};
-pub use routines::Proof;
+pub use routines::{
+    Proof,
+    agenda::{RoutineAgenda, RoutineDay, RoutineEntry, RoutineEntryKind, Span},
+};
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
     CellSaved, CellView, Content, Hand, Merge, SheetView, ShownLink, TextView,
