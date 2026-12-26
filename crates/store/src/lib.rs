@@ -273,7 +273,7 @@ pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use performance::{BotWork, Deliveries, Span, WorkDone};
 pub use pins::{MOST_PINS, Pin};
 pub use places::{MarkedPlace, NEAR_METRES};
-pub use preferences::Mode;
+pub use preferences::{Mode, VoiceOwn};
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,

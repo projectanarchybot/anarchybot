@@ -227,6 +227,14 @@ impl Engine {
 }
 
 text_enums! {
+    /// How long the voice waits until the person finishes what they are saying.
+    #[derive(Default)]
+    VoiceWait {
+        Short = "short",
+        #[default]
+        Normal = "normal",
+        Long = "long",
+    }
     /// What became of a call.
     CallOutcome {
         Ran = "ran",

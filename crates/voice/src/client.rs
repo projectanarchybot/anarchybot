@@ -19,7 +19,7 @@ use tokio::{
     sync::mpsc,
 };
 
-use crate::protocol::{Ask, Failure, Heard, Language, Reply, Request, Status, Tell};
+use crate::protocol::{Ask, Failure, Heard, Language, Pause, Reply, Request, Status, Tell};
 
 /// More than any piece of sound the program sends.
 const LARGEST_PIECE: usize = 1024 * 1024;
@@ -170,6 +170,9 @@ impl Client {
         self.done(Ask::Remove).await
     }
 
+    /// What was said in each recording. With `from`, the second they begin at, each stretch of
+    /// speech is on a line after its time.
+    ///
     /// # Errors
     ///
     /// Fails when the voice is off or a recording cannot be heard.
@@ -177,8 +180,9 @@ impl Client {
         &self,
         files: Vec<PathBuf>,
         names: Vec<String>,
+        from: Option<u32>,
     ) -> Result<Vec<String>, ClientError> {
-        match self.one(Ask::Hear { files, names }).await? {
+        match self.one(Ask::Hear { files, names, from }).await? {
             Tell::Heard { texts } => Ok(texts),
             _ => Err(ClientError::Gone),
         }
@@ -192,12 +196,14 @@ impl Client {
         text: String,
         language: Language,
         voice: &str,
+        speed: u16,
     ) -> Result<Speech, ClientError> {
         let voice = voice.to_owned();
         let ask = Ask::Speak {
             text,
             language,
             voice,
+            speed,
         };
         let (running, id, pieces) = self.ask(ask).await?;
         let stop = self.number();
@@ -212,8 +218,12 @@ impl Client {
     /// # Errors
     ///
     /// Fails when the program cannot be run.
-    pub async fn listen(&self, language: Language) -> Result<(Microphone, Listening), ClientError> {
-        let (running, id, answers) = self.ask(Ask::Listen { language }).await?;
+    pub async fn listen(
+        &self,
+        language: Language,
+        pause: Pause,
+    ) -> Result<(Microphone, Listening), ClientError> {
+        let (running, id, answers) = self.ask(Ask::Listen { language, pause }).await?;
         let stop = self.number();
         let (frames, mut queue) = mpsc::channel::<Vec<u8>>(FRAMES);
         tokio::spawn(async move {

@@ -687,6 +687,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UseAccount { .. }
         | Command::MoveAccount { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }

@@ -10,13 +10,11 @@ use sherpa_onnx::{
 };
 use tokio::sync::mpsc::{Receiver, Sender};
 
-use crate::protocol::{Failure, HEARD_RATE, Heard, Language};
+use crate::protocol::{Failure, HEARD_RATE, Heard, Language, Pause};
 
 const RATE: i32 = HEARD_RATE as i32;
 /// The window the detector works on.
 const WINDOW: i32 = 512;
-/// Silence after which what was being said ended.
-const END_SILENCE: f32 = 0.6;
 /// Speech of this long stops the bot: a cough or a knock is shorter.
 const INTERRUPTS_AFTER: usize = HEARD_RATE as usize * 3 / 10;
 /// Kept from before the detector says speech, so that no beginning is lost.
@@ -60,10 +58,11 @@ impl Live {
     pub(crate) fn listen(
         &self,
         language: Language,
+        pause: Pause,
         mut sound: Receiver<Vec<u8>>,
         heard: &Sender<Heard>,
     ) -> Result<(), Failure> {
-        let detector = self.detector()?;
+        let detector = self.detector(pause)?;
         let mut before = VecDeque::with_capacity(BEFORE);
         let mut said: Option<(OnlineStream, String)> = None;
         let (mut speech, mut interrupted) = (0, false);
@@ -118,12 +117,12 @@ impl Live {
         Ok(())
     }
 
-    fn detector(&self) -> Result<VoiceActivityDetector, Failure> {
+    fn detector(&self, pause: Pause) -> Result<VoiceActivityDetector, Failure> {
         let config = VadModelConfig {
             silero_vad: SileroVadModelConfig {
                 model: Some(self.detector.clone()),
                 threshold: 0.5,
-                min_silence_duration: END_SILENCE,
+                min_silence_duration: f32::from(pause.millis()) / 1_000.0,
                 min_speech_duration: 0.1,
                 window_size: WINDOW,
                 max_speech_duration: 60.0,

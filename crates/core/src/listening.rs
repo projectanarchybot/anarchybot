@@ -78,10 +78,11 @@ impl Core {
         language: Language,
     ) -> Result<Listened, CoreError> {
         let groups = self.listed(&person).await?;
+        let speed = self.inner.voice_of_person(&person).await.speed;
         let kept: HashSet<_> = groups
             .iter()
             .flat_map(|group| &group.pieces)
-            .map(|piece| file_name(language, piece))
+            .map(|piece| file_name(language, speed, piece))
             .collect();
         forget_others(&self.folder_of(&person), &kept).await?;
         let voice = self.inner.voice_status().await;
@@ -108,14 +109,15 @@ impl Core {
             .find(|piece| piece.id == id)
             .ok_or(StoreError::NotFound("audio"))?;
         let folder = self.folder_of(&person);
-        let file = folder.join(file_name(language, &piece));
+        let speed = self.inner.voice_of_person(&person).await.speed;
+        let file = folder.join(file_name(language, speed, &piece));
         if fs::try_exists(&file).await? {
             return Ok(file);
         }
         self.inner.want_voice_of(&piece.text).await;
         let client = self.inner.voice_client()?;
         let mut speech = client
-            .speak(piece.text, language, piece.voice.as_str())
+            .speak(piece.text, language, piece.voice.as_str(), speed)
             .await?;
         let mut sound = Vec::new();
         while let Some(part) = speech.next().await {
@@ -233,9 +235,10 @@ fn written(item: Item) -> Piece {
     }
 }
 
-fn file_name(language: Language, piece: &Piece) -> String {
+fn file_name(language: Language, speed: u16, piece: &Piece) -> String {
     let mut hash = Sha256::new();
     hash.update([u8::from(language == Language::En)]);
+    hash.update(speed.to_le_bytes());
     hash.update(piece.voice.as_str());
     hash.update([0]);
     hash.update(&piece.text);

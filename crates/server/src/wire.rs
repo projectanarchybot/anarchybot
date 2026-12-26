@@ -41,8 +41,8 @@ use anarchy_store::{
     RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
-    Watched,
+    Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, VoiceOwn,
+    Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -330,6 +330,11 @@ pub(crate) enum Command {
         english: bool,
     },
     VoiceCancel,
+    /// How whoever asks has the voice.
+    VoiceOwn,
+    SetVoiceOwn {
+        own: VoiceOwn,
+    },
     /// Answers a request with what was said, by the rule of the yes of a call. Who drives says
     /// it to the car.
     AnswerSaid {
@@ -2174,6 +2179,7 @@ pub(crate) enum Payload {
     BrowserProfiles(Vec<BrowserProfile>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
+    VoiceOwn(VoiceOwn),
     Said(Spoken),
     Listening(Listened),
     Tools(Tools),

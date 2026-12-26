@@ -1323,6 +1323,13 @@ impl Session {
             Command::SetMode { advanced } => {
                 core.set_advanced(self.who.person.clone(), advanced).await?;
             }
+            Command::VoiceOwn => {
+                let own = core.voice_own(self.who.person.clone()).await?;
+                return Ok(Some(Payload::VoiceOwn(own)));
+            }
+            Command::SetVoiceOwn { own } => {
+                core.set_voice_own(self.who.person.clone(), own).await?;
+            }
             Command::Persona => {
                 let persona = core.persona(self.who.person.clone()).await?;
                 return Ok(Some(Payload::Persona(persona)));

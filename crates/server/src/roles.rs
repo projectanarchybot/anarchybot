@@ -119,6 +119,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AlarmDone { .. }
         | Command::Usage { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
@@ -548,7 +550,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 486);
+        assert_eq!(kinds.len(), 488);
         Ok(())
     }
 

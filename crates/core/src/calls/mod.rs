@@ -26,7 +26,7 @@ use anarchy_voice::{Failure, Language, Microphone, PartKind};
 use serde::Serialize;
 use tokio::sync::mpsc;
 
-use crate::{Core, CoreError, Inner, log, now};
+use crate::{Core, CoreError, Inner, log, now, voice::pause_of};
 
 /// News and commands that may wait, each way.
 const WAITING: usize = 256;
@@ -572,7 +572,8 @@ impl Core {
             }
             let _ = orders.send(Order::Control(CallControl::HangUp)).await;
         }
-        let (microphone, listening) = client.listen(caller.language).await?;
+        let own = inner.voice_of_person(&caller.person).await;
+        let (microphone, listening) = client.listen(caller.language, pause_of(own.wait)).await?;
         let id = CallId::random();
         // A meeting keeps its own record.
         if meeting.is_none() {
@@ -619,6 +620,7 @@ impl Core {
             meeting,
             caller.clone(),
             news,
+            own.speed,
         );
         inner.spawn(session.run(ordered, listening));
         // So that the first answer does not wait for the tool to start.

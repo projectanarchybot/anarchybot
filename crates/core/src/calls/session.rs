@@ -5,7 +5,7 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use anarchy_store::{
     AgentId, Answer, ApprovalId, CallId, ConversationId, Meeting, MeetingState, MessageId,
-    NewMessage, Voice,
+    NewMessage, QueueChange, Voice,
 };
 use anarchy_voice::{HEARD_RATE, Heard, Language, Listening, spoken};
 use tokio::{
@@ -31,6 +31,8 @@ struct Lines {
     ending_soon: &'static str,
     needs_a_touch: &'static str,
     may_it: &'static str,
+    dropped: &'static str,
+    stopped: &'static str,
 }
 
 /// The sentence of what was left to be done beside the talk, once it ended.
@@ -70,12 +72,16 @@ fn lines(language: Language) -> Lines {
             ending_soon: "Vamos encerrar esta ligação em cinco minutos.",
             needs_a_touch: "Para isso eu preciso do seu toque na tela.",
             may_it: "Posso fazer? Diga sim ou toque na tela.",
+            dropped: "Certo, deixei pra lá.",
+            stopped: "Certo, parei.",
         },
         Language::En => Lines {
             anybody_there: "Are you still there?",
             ending_soon: "We will end this call in five minutes.",
             needs_a_touch: "For that I need your touch on the screen.",
             may_it: "May I? Say yes or touch the screen.",
+            dropped: "Okay, I let it go.",
+            stopped: "Okay, I stopped.",
         },
     }
 }
@@ -122,6 +128,10 @@ pub(super) struct Session {
     news: Option<mpsc::Sender<CallNews>>,
     told: Option<CallState>,
     speaker: Speaker,
+    /// How fast the person has the voice speak.
+    speed: u16,
+    /// What was last asked in this call, which "never mind" takes back.
+    last_asked: Option<MessageId>,
     /// That of the bot speaking.
     voice: Voice,
     /// Sentences given to be said and not yet made into sound.
@@ -164,8 +174,9 @@ impl Session {
         meeting: Option<Meeting>,
         caller: Caller,
         news: mpsc::Sender<CallNews>,
+        speed: u16,
     ) -> Self {
-        let speaker = speaker_of(&inner, caller.language);
+        let speaker = speaker_of(&inner, caller.language, speed);
         Self {
             events: inner.events.subscribe(),
             inner,
@@ -181,6 +192,8 @@ impl Session {
             news: Some(news),
             told: None,
             speaker,
+            speed,
+            last_asked: None,
             voice: Voice::default(),
             queued: 0,
             sounding: false,
@@ -422,7 +435,7 @@ impl Session {
 
     /// Drops what was being said and was about to be.
     fn hush(&mut self) {
-        self.speaker = speaker_of(&self.inner, self.caller.language);
+        self.speaker = speaker_of(&self.inner, self.caller.language, self.speed);
         self.queued = 0;
         self.sounding = false;
         self.hushed = true;
@@ -511,8 +524,13 @@ impl Session {
                 return;
             }
         }
+        if consent::is_drop(&text, self.caller.language) && self.take_back().await {
+            return;
+        }
+        let id = MessageId::random();
+        self.last_asked = Some(id.clone());
         let message = NewMessage {
-            id: MessageId::random(),
+            id,
             at: now(),
             text,
             answered: None,
@@ -534,6 +552,36 @@ impl Session {
             log("could not send what was said in a call", &error);
             self.awaiting = false;
         }
+    }
+
+    /// Takes back what was last asked in this call: out of what waits when no bot began it,
+    /// stopped as the button does when one did. `false` when there is nothing left to take back,
+    /// and what was said is for the bot.
+    async fn take_back(&mut self) -> bool {
+        let Some(id) = self.last_asked.take() else {
+            return false;
+        };
+        let conversation = self.conversation_id.clone();
+        let person = self.caller.person.clone();
+        let drop = QueueChange::Drop { id };
+        let dropped = self.inner.change_queue(conversation.clone(), person, drop);
+        let line = if dropped.await.is_ok() {
+            lines(self.caller.language).dropped
+        } else if self.working || self.awaiting {
+            let agent = self.agent_id.clone();
+            if let Err(error) = self.inner.stop_agent(conversation, agent).await {
+                log("could not stop what was taken back", &error);
+                return false;
+            }
+            self.hush();
+            self.tell(CallNews::Hush).await;
+            lines(self.caller.language).stopped
+        } else {
+            return false;
+        };
+        self.awaiting = false;
+        self.say(line.to_owned());
+        true
     }
 
     async fn obey(&mut self, order: Order) -> Option<CallEnd> {
@@ -784,8 +832,8 @@ fn silence() -> Vec<u8> {
     vec![0; HEARD_RATE as usize / 5]
 }
 
-fn speaker_of(inner: &Inner, language: Language) -> Speaker {
+fn speaker_of(inner: &Inner, language: Language, speed: u16) -> Speaker {
     // A call only starts where there is a voice.
     let client = inner.voice_client().ok().cloned();
-    Speaker::new(client, language)
+    Speaker::new(client, language, speed)
 }

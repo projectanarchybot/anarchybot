@@ -17,6 +17,35 @@ pub enum Language {
     En,
 }
 
+/// How long the person is quiet before what they were saying is taken as ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Pause {
+    Short,
+    #[default]
+    Normal,
+    Long,
+}
+
+impl Pause {
+    /// The quiet that ends it, in thousandths of a second.
+    #[must_use]
+    pub fn millis(self) -> u16 {
+        match self {
+            Self::Short => 400,
+            Self::Normal => 600,
+            Self::Long => 1_200,
+        }
+    }
+}
+
+/// The speed a voice speaks at, in hundredths: what it speaks at unless told otherwise.
+pub const NORMAL_SPEED: u16 = 100;
+
+fn normal_speed() -> u16 {
+    NORMAL_SPEED
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Request {
     pub id: u64,
@@ -38,6 +67,10 @@ pub(crate) enum Ask {
     Hear {
         files: Vec<PathBuf>,
         names: Vec<String>,
+        /// Given for a sound that is read by its times: the second of the whole the recording
+        /// begins at. Each stretch of speech is then on a line of its own, after its time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<u32>,
     },
     Speak {
         text: String,
@@ -45,10 +78,14 @@ pub(crate) enum Ask {
         language: Language,
         /// One of the closed list of the program. Any other is read by the one it comes with.
         voice: String,
+        #[serde(default = "normal_speed")]
+        speed: u16,
     },
     /// Hears as the person speaks: the sound follows in `frames`, until `stop`.
     Listen {
         language: Language,
+        #[serde(default)]
+        pause: Pause,
     },
     /// Followed by that many bytes of sound: 16-bit samples of one channel, at [`HEARD_RATE`].
     Frames {

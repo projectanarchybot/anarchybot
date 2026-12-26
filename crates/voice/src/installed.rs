@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     catalogue::{ENGLISH, File, HEARING, LIVE, PROGRAM, SPEAKING, VOICES},
     engine::Engine,
-    protocol::{Failure, Heard, Language, Part, PartKind, State, Status, Unable},
+    protocol::{Failure, Heard, Language, Part, PartKind, Pause, State, Status, Unable},
     speaking::{PROGRAM_NAME, Speaker},
 };
 
@@ -346,7 +346,12 @@ impl Engine for Installed {
     }
 
     #[cfg(feature = "sherpa")]
-    async fn hear(&self, files: Vec<PathBuf>, names: Vec<String>) -> Result<Vec<String>, Failure> {
+    async fn hear(
+        &self,
+        files: Vec<PathBuf>,
+        names: Vec<String>,
+        from: Option<u32>,
+    ) -> Result<Vec<String>, Failure> {
         if !self.whole() {
             return Err(Failure::Off);
         }
@@ -357,7 +362,10 @@ impl Engine for Installed {
                 Some(ears) => ears,
                 empty => empty.insert(crate::hearing::Ears::load(&folder)?),
             };
-            files.iter().map(|file| ears.hear(file, &names)).collect()
+            files
+                .iter()
+                .map(|file| ears.hear(file, &names, from))
+                .collect()
         })
         .await
         .map_err(|_| Failure::Broken)?
@@ -389,6 +397,7 @@ impl Engine for Installed {
     async fn listen(
         &self,
         language: Language,
+        pause: Pause,
         sound: Receiver<Vec<u8>>,
         heard: Sender<Heard>,
     ) -> Result<(), Failure> {
@@ -408,7 +417,7 @@ impl Engine for Installed {
                     None => Arc::clone(live.insert(Arc::new(crate::live::Live::load(&folder)?))),
                 }
             };
-            live.listen(language, sound, &heard)
+            live.listen(language, pause, sound, &heard)
         });
         // Who listens will soon answer. One that cannot start is told of when it has to speak.
         let warming = async {
@@ -423,6 +432,7 @@ impl Engine for Installed {
     async fn listen(
         &self,
         _: Language,
+        _: Pause,
         _: Receiver<Vec<u8>>,
         _: Sender<Heard>,
     ) -> Result<(), Failure> {

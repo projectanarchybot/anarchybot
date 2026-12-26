@@ -3,7 +3,7 @@
 
 use anarchy_store::{ConversationId, PersonId, QueueChange};
 
-use crate::{Core, CoreError, Event, LONGEST_MESSAGE, mention};
+use crate::{Core, CoreError, Event, Inner, LONGEST_MESSAGE, mention};
 
 impl Core {
     /// Changes what of this person waits in a conversation.
@@ -17,8 +17,21 @@ impl Core {
         person: PersonId,
         change: QueueChange,
     ) -> Result<(), CoreError> {
-        let inner = &self.inner;
-        let order = inner.order.lock().await;
+        self.inner
+            .change_queue(conversation_id, person, change)
+            .await
+    }
+}
+
+impl Inner {
+    /// [`Core::change_queue`], also for a call that takes back what was just asked in it.
+    pub(crate) async fn change_queue(
+        &self,
+        conversation_id: ConversationId,
+        person: PersonId,
+        change: QueueChange,
+    ) -> Result<(), CoreError> {
+        let order = self.order.lock().await;
         match change {
             QueueChange::Order { ids } => {
                 inner
@@ -34,8 +47,8 @@ impl Core {
                     return Err(CoreError::Invalid("the message is too long"));
                 }
                 let (conversation, agents) = tokio::try_join!(
-                    inner.store.conversation(conversation_id.clone()),
-                    inner.team_of(Some(person.clone())),
+                    self.store.conversation(conversation_id.clone()),
+                    self.team_of(Some(person.clone())),
                 )?;
                 let called = mention::summoned(&text, &agents, &conversation.agent_ids);
                 let joined = inner
@@ -48,13 +61,13 @@ impl Core {
                         called,
                     )
                     .await?;
-                inner.tell(Event::Reworded {
+                self.tell(Event::Reworded {
                     conversation_id: conversation_id.clone(),
                     message_id: id,
                     text,
                 });
                 if !joined.is_empty() {
-                    inner.tell(Event::Team {
+                    self.tell(Event::Team {
                         conversation_id: conversation_id.clone(),
                         agent_ids: [conversation.agent_ids, joined].concat(),
                     });
@@ -65,7 +78,7 @@ impl Core {
                     .store
                     .drop_waiting(conversation_id.clone(), person, id.clone())
                     .await?;
-                inner.tell(Event::Gone {
+                self.tell(Event::Gone {
                     conversation_id: conversation_id.clone(),
                     message_id: id,
                 });
@@ -73,10 +86,10 @@ impl Core {
         }
         drop(order);
         // A recording may have gone with a message taken out.
-        inner.tell_attachments(conversation_id.clone()).await?;
-        inner.wake.notify_one();
-        inner.tell_activities(&conversation_id, None).await;
-        inner.tell(Event::Workspace);
+        self.tell_attachments(conversation_id.clone()).await?;
+        self.wake.notify_one();
+        self.tell_activities(&conversation_id, None).await;
+        self.tell(Event::Workspace);
         Ok(())
     }
 }

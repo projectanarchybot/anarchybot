@@ -3,9 +3,30 @@
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 
 use crate::{
-    AgentId, PersonId, Persona, Store, StoreError,
+    AgentId, PersonId, Persona, Store, StoreError, VoiceWait,
     briefing::{self, Whose},
 };
+
+/// How one person has the voice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceOwn {
+    pub wait: VoiceWait,
+    /// How fast it speaks, in hundredths.
+    pub speed: u16,
+    /// Whether the answers of the conversation on the screen are read by themselves.
+    pub reads: bool,
+}
+
+impl Default for VoiceOwn {
+    fn default() -> Self {
+        Self {
+            wait: VoiceWait::default(),
+            speed: 100,
+            reads: false,
+        }
+    }
+}
 
 /// How one person has the program.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -78,6 +99,49 @@ impl Store {
             let sql = "INSERT INTO preferences (person_id, advanced) VALUES (?1, ?2)
                 ON CONFLICT (person_id) DO UPDATE SET advanced = ?2";
             connection.execute(sql, params![person_id, advanced])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// How `person_id` has the voice, or how it starts.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn voice_own(&self, person_id: PersonId) -> Result<VoiceOwn, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT voice_wait, voice_speed, voice_reads FROM preferences
+                WHERE person_id = ?1";
+            let found = connection
+                .prepare_cached(sql)?
+                .query_row([&person_id], |row| {
+                    Ok(VoiceOwn {
+                        wait: row.get(0)?,
+                        speed: row.get(1)?,
+                        reads: row.get(2)?,
+                    })
+                })
+                .optional()?;
+            Ok(found.unwrap_or_default())
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_voice_own(
+        &self,
+        person_id: PersonId,
+        own: VoiceOwn,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "INSERT INTO preferences (person_id, voice_wait, voice_speed, voice_reads)
+                VALUES (?1, ?2, ?3, ?4)
+                ON CONFLICT (person_id) DO UPDATE SET
+                    voice_wait = ?2, voice_speed = ?3, voice_reads = ?4";
+            connection.execute(sql, params![person_id, own.wait, own.speed, own.reads])?;
             Ok(())
         };
         self.writer.write(change).await

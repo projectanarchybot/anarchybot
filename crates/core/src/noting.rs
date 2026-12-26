@@ -145,7 +145,7 @@ impl Inner {
         fs::write(&sound.0, piece).await?;
         let mut heard = self
             .voice_client()?
-            .hear(vec![sound.0.clone()], names)
+            .hear(vec![sound.0.clone()], names, None)
             .await?;
         Ok(heard.pop().unwrap_or_default())
     }

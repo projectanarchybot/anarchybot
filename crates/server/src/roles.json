@@ -80,6 +80,8 @@
     {"type": "madeBy", "agentId": "a"},
     {"type": "waits"},
     {"type": "voice"},
+    {"type": "voiceOwn"},
+    {"type": "setVoiceOwn", "own": {"wait": "normal", "speed": 100, "reads": false}},
     {"type": "listening", "language": "pt"},
     {"type": "automations"},
     {"type": "calendars"},

@@ -54,6 +54,20 @@ pub(super) fn is_pass(said: &str, language: Language) -> bool {
     pass.contains(&spoken_alone(said).as_str())
 }
 
+/// Whether what was said only takes back what was just asked.
+pub(super) fn is_drop(said: &str, language: Language) -> bool {
+    let drop: &[&str] = match language {
+        Language::Pt => &[
+            "deixa pra lá",
+            "deixa para lá",
+            "deixa pra la",
+            "deixa para la",
+        ],
+        Language::En => &["never mind", "nevermind", "forget it"],
+    };
+    drop.contains(&spoken_alone(said).as_str())
+}
+
 /// The words of what was said, without what the hearing puts around them.
 fn spoken_alone(said: &str) -> String {
     let words: Vec<_> = said
@@ -136,6 +150,21 @@ mod tests {
             assert_eq!(spoken("search_memory", action), may, "{named}");
         }
         assert!(!spoken("things_remove", Action::Own { about: text() }));
+    }
+
+    #[test]
+    fn taking_back_is_the_whole_of_what_was_said() {
+        for (said, language, drop) in [
+            ("Deixa pra lá.", Language::Pt, true),
+            ("Deixa para lá!", Language::Pt, true),
+            ("Never mind.", Language::En, true),
+            ("Forget it", Language::En, true),
+            ("Deixa pra lá, amanhã eu vejo.", Language::Pt, false),
+            ("Deixa a luz acesa", Language::Pt, false),
+            ("Don't forget it", Language::En, false),
+        ] {
+            assert_eq!(is_drop(said, language), drop, "{said}");
+        }
     }
 
     #[test]

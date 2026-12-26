@@ -942,6 +942,46 @@ async fn speaking_while_the_goodbye_is_heard_keeps_the_call() -> Result<()> {
 }
 
 #[tokio::test]
+async fn never_mind_stops_what_a_bot_began_as_the_button_does() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let mut events = call.team.core.watch();
+    call.will_say("wait")?;
+    call.speak();
+    until_answering(&mut events, &call.nina).await?;
+    call.will_say("Deixa pra lá.")?;
+    call.speak();
+    call.hear_out(says("Certo, parei.")).await?;
+    let told = messages(&call.team, &call.conversation).await?;
+    assert!(
+        !told.iter().any(|one| one.text == "Deixa pra lá."),
+        "{told:?}"
+    );
+    call.hang_up().await
+}
+
+#[tokio::test]
+async fn never_mind_takes_back_what_still_waits_and_leaves_what_is_at_work() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let mut events = call.team.core.watch();
+    call.will_say("nap 2000")?;
+    call.speak();
+    until_answering(&mut events, &call.nina).await?;
+    call.will_say("echo depois")?;
+    call.speak();
+    call.written("echo depois").await?;
+    call.will_say("Deixa pra lá.")?;
+    call.speak();
+    call.hear_out(says("Certo, deixei pra lá.")).await?;
+    call.written("rested").await?;
+    let told = messages(&call.team, &call.conversation).await?;
+    assert!(
+        !told.iter().any(|one| one.text.contains("depois")),
+        "{told:?}"
+    );
+    call.hang_up().await
+}
+
+#[tokio::test]
 async fn no_words_end_a_call_by_themselves() -> Result<()> {
     let mut call = called(CallTimes::default()).await?;
     for sentence in GOODBYES.iter().chain(&NOT_GOODBYES) {

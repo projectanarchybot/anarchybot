@@ -8,12 +8,25 @@ use std::{
     },
 };
 
-use anarchy_store::{Attachment, MessageId, PersonId};
+use anarchy_store::{Attachment, MessageId, PersonId, VoiceOwn, VoiceWait};
 use anarchy_voice::{
-    Client, ClientError, Failure, Language, PartKind, Speech, State, Status, spoken,
+    Client, ClientError, Failure, Language, NORMAL_SPEED, PartKind, Pause, Speech, State, Status,
+    spoken,
 };
 
 use crate::{Core, CoreError, Event, Inner, Upload, log};
+
+/// The speeds a person may choose, in hundredths.
+const SPEEDS: [u16; 4] = [80, NORMAL_SPEED, 125, 150];
+
+/// The quiet that ends what is said in a call, as the person chose it.
+pub(crate) fn pause_of(wait: VoiceWait) -> Pause {
+    match wait {
+        VoiceWait::Short => Pause::Short,
+        VoiceWait::Normal => Pause::Normal,
+        VoiceWait::Long => Pause::Long,
+    }
+}
 
 #[derive(Debug)]
 pub(crate) struct Voice {
@@ -144,6 +157,18 @@ impl Inner {
         }
     }
 
+    /// How the person has the voice. One that cannot be read leaves it as it starts, so that the
+    /// voice is still heard.
+    pub(crate) async fn voice_of_person(&self, person: &PersonId) -> VoiceOwn {
+        match self.store.voice_own(person.clone()).await {
+            Ok(own) => own,
+            Err(error) => {
+                log("could not read how a person has the voice", &error);
+                VoiceOwn::default()
+            }
+        }
+    }
+
     pub(crate) async fn notice_voice(&self) {
         if self.voice.client.is_some()
             && let Err(error) = self.voice_status().await
@@ -166,6 +191,23 @@ impl Core {
     pub fn calls_on(&self) -> bool {
         let voice = &self.inner.voice;
         voice.on.load(Ordering::Relaxed) && voice.live.load(Ordering::Relaxed)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn voice_own(&self, person: PersonId) -> Result<VoiceOwn, CoreError> {
+        Ok(self.inner.store.voice_own(person).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the speed is not one of those offered or it cannot be kept.
+    pub async fn set_voice_own(&self, person: PersonId, own: VoiceOwn) -> Result<(), CoreError> {
+        if !SPEEDS.contains(&own.speed) {
+            return Err(CoreError::Invalid("there is no such speed"));
+        }
+        Ok(self.inner.store.set_voice_own(person, own).await?)
     }
 
     /// # Errors
@@ -214,12 +256,13 @@ impl Core {
         mut upload: Upload,
         keep: bool,
         said_in: Option<MessageId>,
+        from: Option<u32>,
     ) -> Result<(String, Option<Attachment>), CoreError> {
         let _awaited = self.inner.person_awaits();
         let client = self.inner.voice_client()?;
         let file = upload.path().await?;
         let names = self.names(&upload.by).await?;
-        let mut heard = client.hear(vec![file], names).await?;
+        let mut heard = client.hear(vec![file], names, from).await?;
         let heard = heard.pop().ok_or(ClientError::Gone)?;
         let kept = if keep {
             upload.heard = Some(heard.clone());
@@ -261,8 +304,9 @@ impl Core {
             text = piece.chars().take(text.chars().count()).collect();
         }
         self.inner.want_voice_of(&text).await;
+        let speed = self.inner.voice_of_person(&person).await.speed;
         let client = self.inner.voice_client()?;
-        Ok(client.speak(text, language, voice.as_str()).await?)
+        Ok(client.speak(text, language, voice.as_str(), speed).await?)
     }
 
     /// A short sentence in one voice of the list, so that it can be chosen by ear.
@@ -281,7 +325,7 @@ impl Core {
         };
         let client = self.inner.voice_client()?;
         Ok(client
-            .speak(sample.to_owned(), language, voice.as_str())
+            .speak(sample.to_owned(), language, voice.as_str(), NORMAL_SPEED)
             .await?)
     }
 }

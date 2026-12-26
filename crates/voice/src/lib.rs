@@ -6,6 +6,7 @@ mod catalogue;
 mod client;
 mod engine;
 mod installed;
+mod pace;
 mod protocol;
 mod recording;
 mod serve;
@@ -22,7 +23,8 @@ pub use client::{Client, ClientError, Listening, Microphone, Speech};
 pub use engine::Engine;
 pub use installed::Installed;
 pub use protocol::{
-    Failure, HEARD_RATE, Heard, Language, Part, PartKind, SAMPLE_RATE, State, Status, Unable,
+    Failure, HEARD_RATE, Heard, Language, NORMAL_SPEED, Part, PartKind, Pause, SAMPLE_RATE, State,
+    Status, Unable,
 };
 pub use recording::recording;
 pub use serve::{IDLE, program, serve};

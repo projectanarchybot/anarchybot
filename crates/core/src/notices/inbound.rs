@@ -549,7 +549,10 @@ impl Inner {
             let text = caption.unwrap_or(words.sent_a_file);
             return Ok(Some((text.to_owned(), false)));
         }
-        match core.hear(upload, true, Some(message_id.clone())).await {
+        match core
+            .hear(upload, true, Some(message_id.clone()), None)
+            .await
+        {
             Ok((heard, _)) if !heard.trim().is_empty() => Ok(Some((heard, true))),
             Ok(_) => {
                 self.say(service, &chat.chat, words.cannot_hear).await;

@@ -4,7 +4,10 @@ use std::{fs::File, io::BufReader, path::Path};
 
 use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig};
 
-use crate::{protocol::Failure, wav::Wav};
+use crate::{
+    protocol::Failure,
+    wav::{Wav, join},
+};
 
 /// Beyond these, more names only make the hearing of everything else worse.
 const MOST_NAMES: usize = 40;
@@ -39,9 +42,17 @@ impl Ears {
             .ok_or(Failure::Broken)
     }
 
-    pub(crate) fn hear(&self, file: &Path, names: &[String]) -> Result<String, Failure> {
+    pub(crate) fn hear(
+        &self,
+        file: &Path,
+        names: &[String],
+        from: Option<u32>,
+    ) -> Result<String, Failure> {
         let file = File::open(file).map_err(|_| Failure::Broken)?;
         let mut wav = Wav::open(BufReader::new(file)).map_err(|_| Failure::Broken)?;
+        if from.is_some() {
+            wav = wav.by_lines();
+        }
         let names = names
             .iter()
             .take(MOST_NAMES)
@@ -49,7 +60,11 @@ impl Ears {
             .collect::<Vec<_>>()
             .join("/");
         let mut heard = String::new();
-        while let Some(samples) = wav.window().map_err(|_| Failure::Broken)? {
+        loop {
+            let at = wav.at();
+            let Some(samples) = wav.window().map_err(|_| Failure::Broken)? else {
+                break;
+            };
             let stream = if names.is_empty() {
                 self.0.create_stream()
             } else {
@@ -58,10 +73,7 @@ impl Ears {
             stream.accept_waveform(16_000, &samples);
             self.0.decode(&stream);
             let said = stream.get_result().ok_or(Failure::Broken)?.text;
-            if !heard.is_empty() && !said.trim().is_empty() {
-                heard.push(' ');
-            }
-            heard.push_str(said.trim());
+            join(&mut heard, said.trim(), from.map(|from| from + at));
         }
         Ok(heard)
     }

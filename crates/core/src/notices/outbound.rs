@@ -565,7 +565,8 @@ impl Inner {
             Language::En => anarchy_voice::Language::En,
         });
         let client = self.voice_client()?;
-        let mut speech = client.speak(text, language, voice.as_str()).await?;
+        let speed = self.voice_of_person(&chat.person).await.speed;
+        let mut speech = client.speak(text, language, voice.as_str(), speed).await?;
         let mut sound = Vec::new();
         while let Some(piece) = speech.next().await {
             sound.extend(piece?);
