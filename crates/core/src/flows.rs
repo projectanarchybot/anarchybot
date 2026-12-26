@@ -185,8 +185,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_flow(&self, id: FlowId) -> Result<(), CoreError> {
-        self.inner.store.remove_flow(id).await?;
+    pub async fn remove_flow(&self, id: FlowId, by: PersonId) -> Result<(), CoreError> {
+        self.inner.store.remove_flow(id, by).await?;
         self.inner.tell(Event::Flows);
         self.inner.tell(Event::Routines);
         Ok(())

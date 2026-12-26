@@ -14,6 +14,7 @@ use crate::{
     Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     automations,
+    bin::{self, Gone},
     conversations::{insert, receive},
     flows, recipes,
 };
@@ -337,10 +338,20 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_routine(&self, id: RoutineId) -> Result<(), StoreError> {
+    pub async fn remove_routine(
+        &self,
+        id: RoutineId,
+        by: Option<PersonId>,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM routines WHERE id = ?1", [id])?;
-            Ok(())
+            let remove = |connection: &Connection| {
+                connection.execute("DELETE FROM routines WHERE id = ?1", [&id])?;
+                Ok(())
+            };
+            match &by {
+                Some(by) => bin::keeping(connection, Gone::Routine(&id), by, remove),
+                None => remove(connection),
+            }
         };
         self.writer.write(change).await
     }

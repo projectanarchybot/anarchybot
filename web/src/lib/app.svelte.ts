@@ -97,6 +97,8 @@ export class App {
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   /** Open from the start where the address keeps its filters. */
   searching = $state(location.hash.includes(SEARCH_MARK))
+  /** The conversation just put in the bin, which the notice can bring back. */
+  binned = $state<string>()
   /** The quick note, asked from any page. */
   noting = $state(false)
   /** The window of the limits of the accounts. A phone gives them a screen of their own instead. */
@@ -559,7 +561,7 @@ export class App {
   /** Ends one that keeps nothing, and all that was said in it goes. */
   endUnkept(conversation: ConversationView): void {
     if (unsent(conversation)) this.#leave(conversation.id)
-    else this.remove(conversation)
+    else this.#connection.remove(conversation.id)
   }
 
   /** Keeps a file as a document of the person. */
@@ -696,6 +698,8 @@ export class App {
   /** It leaves the screen when the server says it is gone, as it does in every other tab. */
   remove(conversation: ConversationView): void {
     this.#connection.remove(conversation.id)
+    // An empty one is not kept.
+    if (conversation.messages.length > 0) this.binned = conversation.id
   }
 
   attach(conversation: ConversationView, files: File[]): void {

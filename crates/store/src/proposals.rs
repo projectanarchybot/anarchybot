@@ -9,6 +9,7 @@ use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Origin, PageDraft, PageId, PersonId,
     ProjectId, ProposalId, Sight, Store, StoreError,
     access::{SEEN, seen},
+    bin::{self, Gone},
     briefing::Told,
     facts,
     fuzzy::{self, Vocabulary},
@@ -557,20 +558,27 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_note(&self, sight: Sight, id: NoteId) -> Result<(), StoreError> {
+    pub async fn remove_note(
+        &self,
+        sight: Sight,
+        id: NoteId,
+        by: PersonId,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             facts::set_aside(connection, sight.as_ref(), &id)?;
-            let sql = format!(
-                "DELETE FROM memory_notes WHERE id = ?2 AND {SEEN}
-                RETURNING agent_id, owner, everyone OR pinned"
-            );
-            let removed = connection
-                .query_row(&sql, params![sight, id], |row| Told::read(row, 0))
-                .optional()?;
-            if let Some(told) = removed {
-                told.forget(connection)?;
-            }
-            Ok(())
+            bin::keeping(connection, Gone::Note(&id), &by, |connection| {
+                let sql = format!(
+                    "DELETE FROM memory_notes WHERE id = ?2 AND {SEEN}
+                    RETURNING agent_id, owner, everyone OR pinned"
+                );
+                let removed = connection
+                    .query_row(&sql, params![sight, id], |row| Told::read(row, 0))
+                    .optional()?;
+                if let Some(told) = removed {
+                    told.forget(connection)?;
+                }
+                Ok(())
+            })
         };
         self.writer.write(change).await
     }

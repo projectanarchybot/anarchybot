@@ -413,6 +413,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Mute { .. }
         | Command::Assemble { .. }
         | Command::Automations
+        | Command::Bin
+        | Command::BinBack { .. }
+        | Command::BinErase { .. }
+        | Command::BinEmpty
         | Command::BackUp
         | Command::BotLater
         | Command::Calendars
@@ -674,6 +678,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::CleanSpace
             | CareCommand::Moments
             | CareCommand::GoBack { .. }
+            | CareCommand::Ahead { .. }
+            | CareCommand::DownloadCopy { .. }
+            | CareCommand::OpenCopy { .. }
+            | CareCommand::GoBackOpened
             | CareCommand::ToolsInDay
             | CareCommand::SetToolsInDay { .. }
             | CareCommand::Checkup

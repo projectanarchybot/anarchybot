@@ -188,7 +188,9 @@ async fn a_page_tells_who_mentions_it_and_another_project_sees_nothing() -> Resu
         .await;
     assert!(matches!(stolen, Err(StoreError::NotFound(_))), "{stolen:?}");
 
-    store.remove_page(fixture.project(), pix.clone()).await?;
+    store
+        .remove_page(fixture.project(), pix.clone(), PersonId::owner())
+        .await?;
     assert!(fixture.page(&pix).await.is_err());
     assert!(
         store
@@ -264,7 +266,9 @@ async fn notes_are_kept_searched_and_counted_for_their_agent() -> Result<()> {
     let overview = store.memory(fixture.project(), owner()).await?;
     assert_eq!(overview.notes.len(), 1);
     assert_eq!(overview.notes[0].count, 1);
-    store.remove_note(owner(), notes[0].id.clone()).await?;
+    store
+        .remove_note(owner(), notes[0].id.clone(), PersonId::owner())
+        .await?;
     assert!(store.notes(fixture.nina.clone(), owner()).await?.is_empty());
 
     for number in 0..20 {
@@ -291,7 +295,10 @@ async fn a_deleted_conversation_leaves_what_was_kept_from_it() -> Result<()> {
     assert!(fixture.page(&id).await?.conversation.is_some());
 
     let conversation = fixture.conversation.id.clone();
-    fixture.store.remove_conversation(conversation, 40).await?;
+    fixture
+        .store
+        .remove_conversation(conversation, None, 40)
+        .await?;
 
     assert!(fixture.page(&id).await?.conversation.is_none());
     Ok(())

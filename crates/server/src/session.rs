@@ -13,7 +13,7 @@ use anarchy_core::{
     Who,
 };
 use anarchy_store::{
-    AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
+    AgentId, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
     FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NoticeWay,
     PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId,
     PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
@@ -31,7 +31,8 @@ use crate::{
     named::{self, Thing},
     oauth,
     programs::ProgramsPlace,
-    roles, settings,
+    roles::{self, may_bring_back},
+    settings,
     shelf::{self, FilesCommand},
     talking, team_care, tools,
     wire::{
@@ -941,7 +942,8 @@ impl Session {
             }
             Command::SetLinkCards { on } => core.set_link_cards(on).await?,
             Command::RemoveConversation { conversation_id } => {
-                core.remove_conversation(conversation_id).await?;
+                core.remove_conversation(conversation_id, self.who.person.clone())
+                    .await?;
             }
             Command::Mend {
                 conversation_id,
@@ -1171,7 +1173,9 @@ impl Session {
             Command::UpdateAgent { agent_id, profile } => {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
-            Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::RemoveAgent { agent_id } => {
+                core.remove_agent(agent_id, self.who.person.clone()).await?;
+            }
             Command::TeamCare(command) => return team_care::run(core, &self.who, command).await,
             command @ (Command::BotFile { .. }
             | Command::DuplicateBot { .. }
@@ -1292,7 +1296,10 @@ impl Session {
             Command::RemoveAttachment {
                 conversation_id,
                 id,
-            } => core.remove_attachment(conversation_id, id).await?,
+            } => {
+                core.remove_attachment(conversation_id, id, self.who.person.clone())
+                    .await?;
+            }
             Command::Profile { agent_id } => {
                 return Ok(Some(Payload::Profile(self.profile(&agent_id).await?)));
             }
@@ -1397,7 +1404,7 @@ impl Session {
                     .await?;
             }
             Command::RemoveFlow { id } => {
-                core.remove_flow(id).await?;
+                core.remove_flow(id, self.who.person.clone()).await?;
                 return self.flows().await;
             }
             Command::RunFlow {
@@ -1542,7 +1549,7 @@ impl Session {
                 return self.routines().await;
             }
             Command::RemoveRoutine { id } => {
-                core.remove_routine(id).await?;
+                core.remove_routine(id, self.who.person.clone()).await?;
                 return self.routines().await;
             }
             Command::RunRoutine { id } => {
@@ -1729,6 +1736,16 @@ impl Session {
             Command::KeepRoutines { keep } => {
                 core.keep_routines(self.who.person.clone(), keep).await?;
             }
+            Command::Bin => return self.bin().await,
+            Command::BinBack { id } => return self.bring_back(id).await,
+            Command::BinErase { id } => {
+                core.erase_bin(self.who.person.clone(), Some(id)).await?;
+                return self.bin().await;
+            }
+            Command::BinEmpty => {
+                core.erase_bin(self.who.person.clone(), None).await?;
+                return self.bin().await;
+            }
             Command::Automations => return self.automations().await,
             Command::PutAutomation { automation } => {
                 let by = self.who.person.clone();
@@ -1805,7 +1822,8 @@ impl Session {
                 return Ok(Some(Payload::MemoryPage(page)));
             }
             Command::RemoveMemoryPage { id } => {
-                core.remove_memory_page(self.project()?, id).await?;
+                core.remove_memory_page(self.project()?, id, self.who.person.clone())
+                    .await?;
             }
             Command::MemoryVersions { id } => {
                 let versions = core.memory_versions(self.project()?, id).await?;
@@ -1827,7 +1845,8 @@ impl Session {
                 return Ok(Some(Payload::Notes(notes)));
             }
             Command::RemoveMemoryNote { id } => {
-                core.remove_memory_note(self.who.sight(), id).await?;
+                core.remove_memory_note(self.who.sight(), id, self.who.person.clone())
+                    .await?;
             }
             Command::AnswerProposal {
                 id,
@@ -2171,6 +2190,26 @@ impl Session {
             Some(Payload::Flows(flows)) if flows.iter().any(|flow| flow.id == *id) => Ok(()),
             _ => Err(StoreError::NotFound("flow").into()),
         }
+    }
+
+    async fn bin(&self) -> Result<Option<Payload>, CoreError> {
+        let entries = self.app.core.bin(self.who.person.clone()).await?;
+        Ok(Some(Payload::Bin(entries)))
+    }
+
+    async fn bring_back(&self, id: BinId) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let person = self.who.person.clone();
+        let entries = core.bin(person.clone()).await?;
+        let held = entries
+            .iter()
+            .find(|one| one.id == id || one.subject == id.as_str())
+            .is_some_and(|one| !may_bring_back(self.who.role, one.kind));
+        if held {
+            return Err(CoreError::Invalid("your role cannot bring this back"));
+        }
+        let back = core.bring_back(person, id).await?;
+        Ok(Some(Payload::BroughtBack(back)))
     }
 
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {

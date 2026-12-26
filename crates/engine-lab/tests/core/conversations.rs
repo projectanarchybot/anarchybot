@@ -42,7 +42,9 @@ async fn deleting_stops_who_works_there_and_takes_the_files() -> Result<()> {
         let file = attach(&team, &id).await?;
         team.send(&id, "echo nunca").await?;
 
-        team.core.remove_conversation(id.clone()).await?;
+        team.core
+            .remove_conversation(id.clone(), PersonId::owner())
+            .await?;
 
         events_until(
             &mut events,
@@ -51,7 +53,9 @@ async fn deleting_stops_who_works_there_and_takes_the_files() -> Result<()> {
         .await?;
         assert_removed(&team, &id).await;
         assert!(!file.exists());
-        team.core.remove_conversation(id.clone()).await?;
+        team.core
+            .remove_conversation(id.clone(), PersonId::owner())
+            .await?;
         assert!(matches!(
             team.send(&id, "tarde").await,
             Err(error) if matches!(
@@ -62,6 +66,32 @@ async fn deleting_stops_who_works_there_and_takes_the_files() -> Result<()> {
         let other = converse_and_wait(&team, &nina, "echo ok").await?;
         assert_eq!(last_text(&team, &other).await?, "ok");
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_files_of_a_deleted_conversation_wait_in_the_bin_and_come_back() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 1).await?;
+    let id = converse_and_wait(&team, &nina, "echo ok").await?;
+    let file = attach(&team, &id).await?;
+    let owner = PersonId::owner();
+
+    team.core
+        .remove_conversation(id.clone(), owner.clone())
+        .await?;
+    assert!(!file.exists());
+
+    let undone = id.to_string().parse()?;
+    team.core.bring_back(owner.clone(), undone).await?;
+    assert_eq!(fs::read(&file)?, b"nota");
+
+    team.core.remove_conversation(id, owner.clone()).await?;
+    team.core.erase_bin(owner.clone(), None).await?;
+    assert!(team.core.bin(owner).await?.is_empty());
+    let kept = file.parent().context("no folder")?;
+    let binned = kept.parent().context("no files")?.join(".bin");
+    let left = fs::read_dir(binned).map_or(0, Iterator::count);
+    assert_eq!(left, 0, "a file of what was erased stayed");
     Ok(())
 }
 
@@ -90,7 +120,7 @@ async fn deleting_ends_the_process_kept_warm() -> Result<()> {
     }
     ensure!(ids.len() == 2, "{ids:?}");
 
-    team.core.remove_conversation(id).await?;
+    team.core.remove_conversation(id, PersonId::owner()).await?;
 
     let mut processes = Vec::new();
     for id in ids {

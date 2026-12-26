@@ -7,11 +7,20 @@ use rusqlite::{Connection, params};
 
 use crate::{
     PersonId, Store, StoreError, audience,
-    backup::{self, back_up, backups, with_suffix},
+    backup::{self, backups, with_suffix},
     conversations,
     moments::{moments, moments_folder, rebuild},
     people, schema, shares,
 };
+
+/// What was said and attached after a moment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Since {
+    pub messages: i64,
+    pub files: i64,
+    /// When the first of them was.
+    pub first: Option<i64>,
+}
 
 /// A moment worth a name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,14 +30,17 @@ pub struct RestorePoint {
     pub name: String,
 }
 
+/// Nobody stays entered: whoever uses what comes back enters again.
+const NOBODY_IN: &str = "
+DELETE FROM main.browsers;
+DELETE FROM main.invitations;
+DELETE FROM main.push_subscriptions;
+";
+
 /// What of the database of today is kept as it is when going back: who may enter, who sees and uses
 /// what, what bots may do without asking, and every key and link that lets something in or out. Each one that was there at the moment and is not there
 /// today is dropped, and one that was changed since stays changed.
 const AS_TODAY: &str = "
-DELETE FROM main.browsers;
-DELETE FROM main.invitations;
-DELETE FROM main.push_subscriptions;
-
 UPDATE main.people SET role = n.role, role_id = n.role_id, answers = n.answers,
         keeps_private = n.keeps_private, shares = n.shares
     FROM today.people n WHERE n.id = main.people.id;
@@ -208,6 +220,28 @@ UPDATE main.automations SET secret_nonce = n.secret_nonce, secret = n.secret
 ";
 
 impl Store {
+    /// What is newer than `at`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn said_since(&self, at: i64) -> Result<Since, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT count(*) FILTER (WHERE message), count(*) FILTER (WHERE NOT message),
+                    min(at)
+                FROM (SELECT at, 1 AS message FROM messages WHERE at > ?1
+                    UNION ALL SELECT at, 0 FROM attachments WHERE at > ?1)";
+            Ok(connection.query_row(sql, [at], |row| {
+                Ok(Since {
+                    messages: row.get(0)?,
+                    files: row.get(1)?,
+                    first: row.get(2)?,
+                })
+            })?)
+        })
+        .await
+    }
+
     /// The latest moments that have a name, the latest first.
     ///
     /// # Errors
@@ -264,13 +298,91 @@ pub fn go_back(
             let copy = copy.ok_or(StoreError::NotFound("moment"))?;
             fs::copy(copy.path, &built)?;
         }
-        back_up(database, files, copies, now)?;
-        keep_today(&built, database, now)?;
+        put_over(&built, database, files, copies, now)?;
+        backup::bring_back_attached(database, files, copies)
+    })();
+    backup::remove_database(&built)?;
+    went?;
+    backup::prune(copies)
+}
+
+/// Puts in the place of a database found damaged what the changes kept since the last copy make
+/// of it, which reaches further than the copy does. No server may be using the database.
+///
+/// # Errors
+///
+/// Fails, leaving the database as it was, when the changes kept are older than the last copy or
+/// do not make a whole database.
+pub fn go_back_damaged(
+    database: &Path,
+    files: &Path,
+    copies: &Path,
+    now: i64,
+) -> Result<(), StoreError> {
+    let folder = moments_folder(copies);
+    let copied = backups(copies)?.last().map(|copy| copy.at);
+    if moments(&folder)?.last().copied() < copied {
+        return Err(StoreError::NotFound("moment"));
+    }
+    let built = with_suffix(database, ".going-back");
+    backup::remove_database(&built)?;
+    let went = (|| {
+        if !rebuild(&folder, now, &built)? {
+            return Err(StoreError::NotFound("moment"));
+        }
         backup::restore(database, files, &built, now)?;
         backup::bring_back_attached(database, files, copies)
     })();
     backup::remove_database(&built)?;
     went
+}
+
+/// Goes back to `opened`, a copy the person brought, whose attachments are beside it. On a server
+/// where nothing was said yet, what the copy says of who may get in comes with it: it is how a
+/// server begins again. No server may be using the database.
+///
+/// # Errors
+///
+/// Fails, leaving the database as it was, when the copy is damaged or of a newer version, the
+/// disk is full or a server holds the database.
+pub fn go_back_to(
+    database: &Path,
+    files: &Path,
+    copies: &Path,
+    opened: &Path,
+    now: i64,
+) -> Result<(), StoreError> {
+    backup::check(opened)?;
+    put_over(opened, database, files, copies, now)?;
+    backup::prune(copies)
+}
+
+/// Keeps a copy of now, then puts `built` in the place of the database.
+fn put_over(
+    built: &Path,
+    database: &Path,
+    files: &Path,
+    copies: &Path,
+    now: i64,
+) -> Result<(), StoreError> {
+    backup::back_up_before(database, files, copies, now)?;
+    if holds_nothing(database)? {
+        let mut connection = Connection::open(built)?;
+        schema::migrate(&mut connection)?;
+        connection.execute_batch(NOBODY_IN)?;
+    } else {
+        keep_today(built, database, now)?;
+    }
+    backup::restore(database, files, built, now)?;
+    Ok(())
+}
+
+/// Whether nothing was said here yet, and nobody but the owner is here.
+fn holds_nothing(database: &Path) -> Result<bool, StoreError> {
+    let connection = Connection::open(database)?;
+    let sql = "SELECT NOT EXISTS (SELECT 1 FROM messages)
+        AND (SELECT count(*) FROM people WHERE removed_at IS NULL) < 2";
+    Ok(connection.query_row(sql, [], |row| row.get(0))?)
 }
 
 /// Brings the rebuilt database up to date and lays over it what today has to say about who and
@@ -285,6 +397,7 @@ fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
         .ok_or_else(|| std::io::Error::other("the folder has no name in UTF-8"))?;
     connection.execute("ATTACH DATABASE ?1 AS today", params![today])?;
     let transaction = connection.transaction()?;
+    transaction.execute_batch(NOBODY_IN)?;
     let gone: Vec<PersonId> = transaction
         .prepare(
             "SELECT id FROM main.people WHERE role <> 'owner' AND removed_at IS NULL

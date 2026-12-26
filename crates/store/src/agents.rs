@@ -6,7 +6,9 @@ use crate::{
     Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
     Tools, TurnId,
     access::{owner_of_new, used},
-    approvals, board, items, preferences,
+    approvals,
+    bin::{self, Gone},
+    board, items, preferences,
 };
 
 /// Every agent, or only one.
@@ -132,15 +134,20 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such agent.
-    pub async fn remove_agent(&self, id: AgentId, at: i64) -> Result<Removal, StoreError> {
-        let change = move |connection: &Connection| {
+    pub async fn remove_agent(
+        &self,
+        id: AgentId,
+        by: PersonId,
+        at: i64,
+    ) -> Result<Removal, StoreError> {
+        let remove = move |connection: &Connection, id: &AgentId| {
             let sql = "UPDATE agents SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL";
             if connection.execute(sql, params![id, at])? == 0 {
                 return Err(StoreError::NotFound("agent"));
             }
             let sql = "SELECT conversation_id FROM turns WHERE agent_id = ?1 AND state = 'queued'";
             let mut query = connection.prepare(sql)?;
-            let waiting = query.query_map([&id], |row| row.get(0))?;
+            let waiting = query.query_map([id], |row| row.get(0))?;
             let left_line = waiting.collect::<Result<_, _>>()?;
             for sql in [
                 "DELETE FROM participants WHERE agent_id = ?1",
@@ -154,17 +161,22 @@ impl Store {
                 "UPDATE routines SET enabled = 0, off_reason = 'agent', next_at = NULL
                     WHERE agent_id = ?1 AND enabled",
             ] {
-                connection.execute(sql, [&id])?;
+                connection.execute(sql, [id])?;
             }
-            approvals::cancel(connection, None, &id, at)?;
-            board::release(connection, &id, at)?;
+            approvals::cancel(connection, None, id, at)?;
+            board::release(connection, id, at)?;
             board::settle(connection, at)?;
             let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";
             let mut query = connection.prepare(sql)?;
-            let running = query.query_map([&id], |row| row.get(0).map(TurnId))?;
+            let running = query.query_map([id], |row| row.get(0).map(TurnId))?;
             Ok(Removal {
                 running: running.collect::<Result<_, _>>()?,
                 left_line,
+            })
+        };
+        let change = move |connection: &Connection| {
+            bin::keeping(connection, Gone::Bot(&id), &by, |connection| {
+                remove(connection, &id)
             })
         };
         self.writer.write(change).await

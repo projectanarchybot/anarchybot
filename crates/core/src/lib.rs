@@ -16,6 +16,7 @@ mod assistant;
 mod attachments;
 mod automations;
 mod backgrounds;
+mod bin;
 mod botfile;
 mod browsers;
 mod calendar;
@@ -775,6 +776,7 @@ impl Core {
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         inner.spawn(history::index_older(Arc::clone(&inner)));
         inner.spawn(items::keep_time(Arc::clone(&inner)));
+        inner.spawn(bin::keep_bin(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
         for way in [NoticeWay::Slack, NoticeWay::Discord] {
@@ -889,16 +891,16 @@ impl Core {
         Ok(())
     }
 
-    /// Stops the agent and takes it out of every conversation.
+    /// Stops the agent and takes it out of every conversation. It waits in the bin of `by`.
     ///
     /// # Errors
     ///
     /// Fails when there is no such agent, or it is the assistant of someone.
-    pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
+    pub async fn remove_agent(&self, id: AgentId, by: PersonId) -> Result<(), CoreError> {
         if self.inner.is_main(&id).await? {
             return Err(CoreError::Invalid("the main assistant cannot be removed"));
         }
-        let removal = self.inner.store.remove_agent(id.clone(), now()).await?;
+        let removal = self.inner.store.remove_agent(id.clone(), by, now()).await?;
         // Its routines turned themselves off.
         self.inner.tell(Event::Routines);
         for turn in removal.running {

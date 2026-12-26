@@ -194,7 +194,7 @@ impl Inner {
         if setting == Setting::NewBot {
             let id = id_of_bot(target)?;
             if value.is_empty() {
-                core.remove_agent(id).await?;
+                core.remove_agent(id, of.person.clone()).await?;
                 return Ok(());
             }
             let what_for = kept.and_then(Value::as_str).unwrap_or_default();

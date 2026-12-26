@@ -5,7 +5,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{
     AgentId, Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, FILE_ARRIVED,
     Happening, MessageId, PersonId, Store, StoreError, TurnId, automations,
-    conversations::is_removed, moving::column,
+    bin::{self, Gone},
+    conversations::is_removed,
+    moving::column,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages, made";
@@ -183,11 +185,24 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         id: AttachmentId,
+        by: PersonId,
     ) -> Result<Option<Attachment>, StoreError> {
         let change = move |connection: &Connection| {
-            let removed = delete(connection, &conversation_id, &id)?;
-            recount(connection, &conversation_id)?;
-            Ok(removed)
+            let remove = |connection: &Connection| {
+                let removed = delete(connection, &conversation_id, &id)?;
+                recount(connection, &conversation_id)?;
+                Ok(removed)
+            };
+            // One chosen and never sent is a draft, not a thing that was kept, and nothing is
+            // kept of a conversation that keeps nothing.
+            let sql = "SELECT EXISTS (SELECT 1 FROM attachments
+                WHERE id = ?1 AND (said_in IS NULL AND made IS NULL AND NOT taken
+                    OR conversation_id IN
+                        (SELECT id FROM conversations WHERE unkept_of IS NOT NULL)))";
+            match connection.query_row(sql, [&id], |row| row.get::<_, bool>(0))? {
+                true => remove(connection),
+                false => bin::keeping(connection, Gone::File(&id), &by, remove),
+            }
         };
         self.writer.write(change).await
     }
@@ -203,7 +218,9 @@ impl Store {
             let sql = "DELETE FROM attachments WHERE at < ?1
                 AND conversation_id NOT IN (SELECT id FROM conversations)";
             connection.execute(sql, [before])?;
-            Ok(column(connection, "SELECT id FROM attachments")?)
+            // Those in the bin keep their files too.
+            let sql = "SELECT id FROM attachments UNION ALL SELECT file_id FROM bin_files";
+            Ok(column(connection, sql)?)
         };
         self.writer.write(change).await
     }

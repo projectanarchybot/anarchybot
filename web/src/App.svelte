@@ -90,6 +90,7 @@
   const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
   const outbox = lazy(() => import('./mail/Outbox.svelte'))
+  const binNotice = lazy(() => import('./bin/BinNotice.svelte'))
 
   // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
   const opening = import('./opening/play')
@@ -380,11 +381,14 @@
   <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. What
        was just sent may be stopped from any page. -->
   {const ongoing = $derived((app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page))}
-  {#if ongoing || workspace.mailLeaving}
+  {#if ongoing || workspace.mailLeaving || app.binned}
     <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
       {#if workspace.mailLeaving}
         {const leaving = $derived(workspace.mailLeaving)}
         {#await outbox() then { default: Outbox }}<Outbox {leaving} />{/await}
+      {/if}
+      {#if app.binned}
+        {#await binNotice() then { default: BinNotice }}<BinNotice id={app.binned} />{/await}
       {/if}
       {#if ongoing}<Ongoing />{/if}
     </div>

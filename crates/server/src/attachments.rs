@@ -126,7 +126,7 @@ pub(crate) fn too_big(headers: &HeaderMap) -> bool {
 }
 
 /// What is announced to weigh.
-fn declared(headers: &HeaderMap) -> u64 {
+pub(crate) fn declared(headers: &HeaderMap) -> u64 {
     headers
         .get(header::CONTENT_LENGTH)
         .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())

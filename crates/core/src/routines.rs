@@ -113,8 +113,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_routine(&self, id: RoutineId) -> Result<(), CoreError> {
-        self.inner.store.remove_routine(id).await?;
+    pub async fn remove_routine(&self, id: RoutineId, by: PersonId) -> Result<(), CoreError> {
+        self.inner.store.remove_routine(id, Some(by)).await?;
         self.inner.tell(Event::Routines);
         Ok(())
     }
@@ -525,7 +525,7 @@ impl Inner {
     }
 
     /// When a routine runs next, from now.
-    fn next_of(&self, plan: &RoutinePlan, at: i64) -> Option<i64> {
+    pub(crate) fn next_of(&self, plan: &RoutinePlan, at: i64) -> Option<i64> {
         let zone = TimeZone::get(&plan.zone).ok()?;
         calendar::next(&plan.when, &zone, at).filter(|next| within(plan, &zone, *next))
     }

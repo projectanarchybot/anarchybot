@@ -10,10 +10,12 @@ mod backups;
 mod browsing;
 mod calls;
 mod care;
+mod carrying;
 mod checkup;
 mod connection;
 mod contract;
 mod desk;
+mod downloads;
 mod elsewhere;
 mod entry;
 mod errors;
@@ -255,6 +257,7 @@ pub(crate) struct App {
     backups: Backups,
     copies: elsewhere::Copies,
     moving: Moving,
+    carrying: carrying::Carrying,
     /// Where the links made beside the server wait.
     links: PathBuf,
     calls: Limit,
@@ -536,6 +539,7 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             copies: elsewhere::Copies::new(&data),
             moving: Moving::new(moving),
+            carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),

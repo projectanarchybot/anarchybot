@@ -122,7 +122,8 @@ text_ids!(
     FileId,
     MeetingId,
     ProfileId,
-    TaughtId
+    TaughtId,
+    BinId
 );
 
 impl ProfileId {
@@ -226,6 +227,20 @@ impl Engine {
 }
 
 text_enums! {
+    /// What an entry of the bin was.
+    BinKind {
+        Conversation = "conversation",
+        Bot = "bot",
+        Routine = "routine",
+        Automation = "automation",
+        Flow = "flow",
+        Note = "note",
+        Page = "page",
+        LivePage = "livePage",
+        Folder = "folder",
+        File = "file",
+        Thing = "thing",
+    }
     /// Where the background of the menu shows.
     #[derive(Default)]
     BackgroundWay {

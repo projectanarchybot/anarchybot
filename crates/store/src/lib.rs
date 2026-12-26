@@ -21,6 +21,7 @@ mod automations;
 mod away;
 mod backgrounds;
 mod backup;
+mod bin;
 mod board;
 mod bot_browser;
 mod bot_tables;
@@ -175,6 +176,7 @@ pub use automations::{
 };
 pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
 pub use backup::{Backup, back_up, backups, readable, restore};
+pub use bin::{BinEntry, BinMissing, BroughtBack, Filed};
 pub use board::Start;
 pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
@@ -202,7 +204,7 @@ pub use explaining::MOST_EXPLAINED;
 pub use faces::{Face, Me, PhotoChange};
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
-pub use files::{make_folder, open_to_agents};
+pub use files::{BIN_FILES, files_in as files_under, make_folder, open_to_agents};
 pub use flows::{
     Batch, BatchItem, BatchNews, Deadline, Flow, FlowRun, FlowStep, FlowVersion, ItemToDo,
     MOST_AT_ONCE, MOST_ITEMS, Mend, NOT_SO, NewBatch, OnFail, Overdue, PathStep, Plan, Returned,
@@ -216,7 +218,7 @@ pub use forms::{
 };
 pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
-pub use going_back::{RestorePoint, earliest, go_back};
+pub use going_back::{RestorePoint, Since, earliest, go_back, go_back_damaged, go_back_to};
 pub use groups::Group;
 pub use hidden_words::{
     HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SHORTEST_HIDDEN, Stream as HiddenStream,
@@ -308,20 +310,21 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, AlarmAskId, Answer, AnswerLength, AnswerTimes, Answered,
     Approval, ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId,
     AttachmentKind, Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId,
-    BatchState, Before, BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Card, Cause,
-    Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
-    ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId,
-    FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId,
-    Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId, InvitationId, ItemId, Language,
-    Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId,
-    MailRuleId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage,
-    NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId,
-    PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
-    ReadyText, ReadyToStart, Receipt, Removal, ReportReason, Role, RoleId, RoutineId, RunState,
-    Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId,
-    SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step,
-    StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
-    TurnId, TurnResult, TurnState, Usage, Versions, Voice, WaitId, Why,
+    BatchState, Before, BinId, BinKind, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
+    Card, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
+    ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact,
+    ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
+    FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId,
+    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile,
+    MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState, Message,
+    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona,
+    Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId,
+    Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason, Role, RoleId,
+    RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site,
+    SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind,
+    Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId,
+    Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Versions, Voice, WaitId,
+    Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

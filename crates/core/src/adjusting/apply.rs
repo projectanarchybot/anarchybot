@@ -404,7 +404,7 @@ impl Inner {
                 let mut plan = routine.plan;
                 match setting {
                     Setting::Routine if value == REMOVED => {
-                        core.remove_routine(plan.id).await?;
+                        core.remove_routine(plan.id, person).await?;
                         return Ok(None);
                     }
                     Setting::Routine => plan.on = value == "on",
@@ -467,7 +467,7 @@ impl Inner {
             }
             Setting::Flow => {
                 if value == REMOVED {
-                    core.remove_flow(id_of(target)?).await?;
+                    core.remove_flow(id_of(target)?, person).await?;
                 } else {
                     self.put_back(Removable::Flow, kept).await?;
                 }

@@ -1,7 +1,7 @@
 //! What each role may ask. The screen hides what it cannot do; this is what refuses.
 
 use anarchy_core::Setting;
-use anarchy_store::Role;
+use anarchy_store::{BinKind, Role};
 
 use crate::{
     inside::InsideCommand,
@@ -150,7 +150,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ForgetServer { .. }
         // Whoever reads an answer may say something is wrong with it, and anybody may leave.
         | Command::ReportAnswer { .. }
-        | Command::EraseAccount => Role::Viewer,
+        | Command::EraseAccount
+        // Of each person's own: what comes back is checked by what it is.
+        | Command::Bin
+        | Command::BinBack { .. }
+        | Command::BinErase { .. }
+        | Command::BinEmpty => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -454,6 +459,17 @@ pub(crate) fn least(command: &Command) -> Role {
     }
 }
 
+/// Whether a role may have this back from its bin: what it may not make, it does not get to
+/// run again.
+pub(crate) fn may_bring_back(role: Role, kind: BinKind) -> bool {
+    role >= match kind {
+        BinKind::Routine => Setting::Routine.role(),
+        BinKind::Automation => Setting::Automation.role(),
+        BinKind::Flow => Setting::Flow.role(),
+        _ => Role::Viewer,
+    }
+}
+
 /// Whether it says yes or no to what a bot asks, which not every role does.
 pub(crate) fn is_answer(command: &Command) -> bool {
     matches!(
@@ -520,7 +536,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 456);
+        assert_eq!(kinds.len(), 464);
         Ok(())
     }
 

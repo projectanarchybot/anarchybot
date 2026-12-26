@@ -369,7 +369,7 @@ async fn a_paused_bot_holds_only_its_step_and_removing_it_fails_that_step() -> R
     assert_eq!(held.state, RunState::Running);
     assert_ne!(held.steps[2].state, StepState::Done);
 
-    team.core.remove_agent(ivo).await?;
+    team.core.remove_agent(ivo, PersonId::owner()).await?;
 
     let failed = until_run(&team, &mut events, |run| run.state == RunState::Failed).await?;
     assert_eq!(failed.steps[2].state, StepState::Failed);

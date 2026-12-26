@@ -207,7 +207,7 @@ impl Inner {
             }
         }
         for conversation_id in self.store.skipped_conversations().await? {
-            self.remove_conversation(conversation_id).await?;
+            self.remove_conversation(conversation_id, None).await?;
             self.tell(Event::Automations);
         }
         Ok(())

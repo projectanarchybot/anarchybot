@@ -9,7 +9,9 @@ use crate::{
     NewMessage, News, Page, PersonId, ProjectId, SentFrom, Sight, Store, StoreError, SwitchWhy,
     Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
-    approvals, attachments, board, conversing,
+    approvals, attachments, bin,
+    bin::Gone,
+    board, conversing,
     items::json,
     long, queue, steps, team, transcripts,
     turns::enqueue,
@@ -225,7 +227,8 @@ impl Store {
     }
 
     /// Takes away everything a conversation holds, but not what its turns spent. Unfinished turns
-    /// are stopped. `None` when there was nothing left to remove.
+    /// are stopped. `None` when there was nothing left to remove. When `by` is a person who
+    /// removes it, it is kept in the bin; what the server removes by itself is not.
     ///
     /// # Errors
     ///
@@ -233,11 +236,16 @@ impl Store {
     pub async fn remove_conversation(
         &self,
         id: ConversationId,
+        by: Option<PersonId>,
         at: i64,
     ) -> Result<Option<Removed>, StoreError> {
-        self.writer
-            .write(move |connection| remove(connection, &id, at))
-            .await
+        let change = move |connection: &Connection| match &by {
+            Some(by) => bin::keeping(connection, Gone::Conversation(&id), by, |connection| {
+                remove(connection, &id, at)
+            }),
+            None => remove(connection, &id, at),
+        };
+        self.writer.write(change).await
     }
 
     /// The conversations of a project that `sight` sees, the most recently used first.

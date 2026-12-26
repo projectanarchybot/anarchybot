@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Browser, BrowserId, ConversationId, InvitationId, PersonId, Role, RoleId, Store, StoreError,
-    audience, browsers, chats, named_roles,
+    audience, bin, browsers, chats, named_roles,
 };
 
 /// Invitations waiting at the same time.
@@ -508,6 +508,8 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM favourites WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
+    // What is theirs in the bin does not wait there: it goes now.
+    bin::forget_person(connection, id)?;
     Ok(ended)
 }
 

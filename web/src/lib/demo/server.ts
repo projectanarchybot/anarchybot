@@ -84,6 +84,7 @@ import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWor
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
+import { DemoBin } from './bin'
 import { type CopiesStart, DemoCare } from './care'
 import { COMPUTER_NAME, DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
@@ -205,6 +206,7 @@ export class DemoServer implements Connection {
   #tools = new DemoTools()
   #care: DemoCare
   #computer = new DemoComputer()
+  #bin = new DemoBin()
   #trust: DemoTrust
   #keptServers = new DemoKeptServers()
   #life: DemoLife
@@ -586,6 +588,10 @@ export class DemoServer implements Connection {
       case 'cleanSpace':
       case 'moments':
       case 'goBack':
+      case 'ahead':
+      case 'downloadCopy':
+      case 'openCopy':
+      case 'goBackOpened':
       case 'toolsInDay':
       case 'setToolsInDay':
       case 'checkup':
@@ -604,6 +610,11 @@ export class DemoServer implements Connection {
       case 'stopCopies':
       case 'acceptCopies':
         return this.#care.answer(question)
+      case 'bin':
+      case 'binBack':
+      case 'binErase':
+      case 'binEmpty':
+        return this.#bin.answer(question)
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':

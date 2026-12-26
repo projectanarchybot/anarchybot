@@ -371,6 +371,7 @@ fn bring_back(
         "DELETE FROM temp.forgotten_sources WHERE ref = ?1",
         "DELETE FROM temp.forgotten WHERE id = ?1",
         "DELETE FROM temp.forgotten_former WHERE note_id = ?1",
+        "DELETE FROM bin WHERE kind = 'note' AND subject = ?1",
     ] {
         connection.prepare_cached(sql)?.execute([id])?;
     }

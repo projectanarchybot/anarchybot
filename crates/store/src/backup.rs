@@ -16,7 +16,7 @@ use rusqlite::{Connection, OpenFlags, params};
 
 use crate::{
     Store, StoreError, conversations,
-    files::{entries, files_in, link_or_copy},
+    files::{BIN_FILES, entries, files_in, link_or_copy},
     lock, make_folder, open_to_agents, private, schema,
 };
 
@@ -26,6 +26,8 @@ const PREFIX: &str = "anarchy-";
 const SUFFIX: &str = ".db";
 /// What the folder of the attachments of a copy is called, in place of [`SUFFIX`].
 const FILES: &str = ".files";
+/// After its time, the name of the copy made just before going back.
+const BEFORE: &str = "-before";
 /// Where a copy is made before it takes its name.
 const UNFINISHED: &str = "unfinished";
 /// The files SQLite may keep next to a database.
@@ -38,6 +40,8 @@ pub struct Backup {
     pub at: i64,
     /// Of the database and of its attachments.
     pub bytes: u64,
+    /// Made just before going back, of what was there.
+    pub before: bool,
 }
 
 impl Store {
@@ -85,6 +89,7 @@ pub fn backups(folder: &Path) -> Result<Vec<Backup>, StoreError> {
         let metadata = entry.metadata()?;
         let modified = metadata.modified()?.duration_since(UNIX_EPOCH);
         backups.push(Backup {
+            before: name.ends_with(&format!("{BEFORE}{SUFFIX}")),
             path: entry.path(),
             at: modified.map_or(0, |since| {
                 i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
@@ -128,17 +133,57 @@ pub fn restore(
         remove(&incoming)?;
     }
     ready?;
-    for companion in COMPANIONS {
-        let current = with_suffix(database, companion);
-        if let Some(aside) = &aside
-            && current.try_exists()?
-        {
-            fs::rename(current, with_suffix(aside, companion))?;
-        }
-    }
-    fs::rename(&incoming, database)?;
-    sync_folder_of(database)?;
+    swap(database, &incoming, aside.as_deref(), || Ok(()))?;
     Ok(aside)
+}
+
+/// Puts `incoming` where the database is, which stays at `aside`. At every point there is a whole
+/// database at `database`: it is replaced in one step, after what `SQLite` kept beside it is gone.
+/// `step` is called between the steps, where a test cuts it short.
+fn swap(
+    database: &Path,
+    incoming: &Path,
+    aside: Option<&Path>,
+    mut step: impl FnMut() -> io::Result<()>,
+) -> Result<(), StoreError> {
+    if let Some(aside) = aside {
+        // What is only in the log goes into the file, which is then whole by itself. A damaged
+        // database refuses, and keeps its log beside where it goes.
+        if let Err(error) = write_back(database)
+            && check(database).is_ok()
+        {
+            return Err(error);
+        }
+        step()?;
+        link_or_copy(database, aside)?;
+        step()?;
+    }
+    // Before the new one takes the name, or the log of the old would be read over it.
+    for companion in &COMPANIONS[1..] {
+        let current = with_suffix(database, companion);
+        if !current.try_exists()? {
+            continue;
+        }
+        match aside {
+            Some(aside) => fs::rename(current, with_suffix(aside, companion))?,
+            None => remove(&current)?,
+        }
+        step()?;
+    }
+    fs::rename(incoming, database)?;
+    step()?;
+    Ok(sync_folder_of(database)?)
+}
+
+fn write_back(database: &Path) -> Result<(), StoreError> {
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let busy: i64 =
+        connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+    if busy == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::other("the database is being used").into())
+    }
 }
 
 /// A copy put back, here or on another server, brings nobody's leave to pay without asking.
@@ -170,6 +215,10 @@ fn bring_back(kept: &Path, files: &Path) -> io::Result<()> {
         }
         if let Some(conversation) = target.parent() {
             make_folder(files)?;
+            // What is in the bin is not for the agents to read.
+            if file.starts_with(BIN_FILES) {
+                create_private_folder(&files.join(BIN_FILES))?;
+            }
             make_folder(conversation)?;
         }
         fs::copy(kept.join(&file), &target)?;
@@ -195,9 +244,42 @@ fn take_in(file: &Path, incoming: &Path) -> Result<(), StoreError> {
 ///
 /// Fails when the folder cannot be written, or the copy does not pass the check.
 pub fn back_up(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<(), StoreError> {
+    let _turn = write_copy(database, files, folder, at, "")?;
+    prune(folder)
+}
+
+/// The copy of what is there before going back. None goes to make room for it: one of the old
+/// ones may be the one being gone back to.
+pub(crate) fn back_up_before(
+    database: &Path,
+    files: &Path,
+    folder: &Path,
+    at: i64,
+) -> Result<(), StoreError> {
+    write_copy(database, files, folder, at, BEFORE).map(drop)
+}
+
+/// Drops the oldest copies.
+pub(crate) fn prune(folder: &Path) -> Result<(), StoreError> {
+    let kept = backups(folder)?;
+    for old in kept.iter().take(kept.len().saturating_sub(KEPT)) {
+        remove(&old.path)?;
+        remove_folder(&files_beside(&old.path))?;
+    }
+    Ok(())
+}
+
+/// Writes a copy and returns the turn of the folder, held while the caller still works in it.
+fn write_copy(
+    database: &Path,
+    files: &Path,
+    folder: &Path,
+    at: i64,
+    mark: &str,
+) -> Result<impl Sized, StoreError> {
     create_private_folder(folder)?;
     // One at a time, whoever makes it: another waits for its turn.
-    let _turn = lock_folder(folder)?;
+    let turn = lock_folder(folder)?;
     let unfinished = folder.join(UNFINISHED);
     let unfinished_files = folder.join(format!("{UNFINISHED}{FILES}"));
     remove(&unfinished)?;
@@ -210,7 +292,7 @@ pub fn back_up(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<
         check(&unfinished)?;
         keep_attachments(&unfinished, files, &unfinished_files, previous.as_deref())?;
         sync(&unfinished)?;
-        let finished = folder.join(format!("{PREFIX}{stamp}{SUFFIX}"));
+        let finished = folder.join(format!("{PREFIX}{stamp}{mark}{SUFFIX}"));
         // The folder first: the file is what says there is a copy.
         if unfinished_files.try_exists()? {
             fs::rename(&unfinished_files, files_beside(&finished))?;
@@ -223,12 +305,7 @@ pub fn back_up(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<
         remove_folder(&unfinished_files)?;
     }
     made?;
-    let kept = backups(folder)?;
-    for old in kept.iter().take(kept.len().saturating_sub(KEPT)) {
-        remove(&old.path)?;
-        remove_folder(&files_beside(&old.path))?;
-    }
-    Ok(())
+    Ok(turn)
 }
 
 /// Puts in `into` the attachments the database at `copy` knows of: shared with the copy before
@@ -254,12 +331,16 @@ fn keep_attachments(
     Ok(())
 }
 
-/// The attachments a database knows of, as `conversation/file`.
+/// The attachments a database knows of, as `conversation/file`, those in its bin included.
 pub(crate) fn attached_files(connection: &Connection) -> rusqlite::Result<Vec<PathBuf>> {
-    let sql = "SELECT conversation_id, id || '.' || extension FROM attachments";
+    let sql = "SELECT '', conversation_id, id || '.' || extension FROM attachments
+        UNION ALL SELECT ?1, conversation_id, file_id || '.' || extension FROM bin_files";
     let mut query = connection.prepare(sql)?;
-    let files = query.query_map([], |row| {
-        Ok(Path::new(&row.get::<_, String>(0)?).join(row.get::<_, String>(1)?))
+    let files = query.query_map([BIN_FILES], |row| {
+        let folder = PathBuf::from(row.get::<_, String>(0)?);
+        Ok(folder
+            .join(row.get::<_, String>(1)?)
+            .join(row.get::<_, String>(2)?))
     })?;
     files.collect()
 }
@@ -376,5 +457,70 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Context, Result, ensure};
+
+    use super::*;
+
+    fn said(database: &Path) -> Result<Vec<String>> {
+        let connection = Connection::open(database)?;
+        let mut query = connection.prepare("SELECT text FROM said ORDER BY rowid")?;
+        let said = query.query_map([], |row| row.get(0))?;
+        Ok(said.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A database as a server that was cut leaves it: what was last said only in the log.
+    fn cut(folder: &Path, database: &Path) -> Result<()> {
+        let live = folder.join("live.db");
+        let connection = Connection::open(&live)?;
+        connection.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE said (text TEXT); INSERT INTO said VALUES ('old')",
+        )?;
+        for companion in ["", "-wal"] {
+            fs::copy(
+                with_suffix(&live, companion),
+                with_suffix(database, companion),
+            )?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_fall_at_any_step_of_putting_a_copy_back_leaves_a_whole_database() -> Result<()> {
+        for falls_at in 1..10 {
+            let folder = tempfile::tempdir()?;
+            let root = folder.path();
+            let database = root.join("anarchy.db");
+            let incoming = root.join("incoming.db");
+            let aside = root.join("aside.db");
+            cut(root, &database)?;
+            Connection::open(&incoming)?
+                .execute_batch("CREATE TABLE said (text TEXT); INSERT INTO said VALUES ('new')")?;
+
+            let mut left = falls_at;
+            let done = swap(&database, &incoming, Some(&aside), || {
+                left -= 1;
+                match left {
+                    0 => Err(io::Error::other("fell")),
+                    _ => Ok(()),
+                }
+            });
+
+            let found = said(&database).with_context(|| format!("fell at {falls_at}"))?;
+            ensure!(
+                found == ["old"] || found == ["new"],
+                "{falls_at}: {found:?}"
+            );
+            if done.is_ok() {
+                ensure!(found == ["new"] && said(&aside)? == ["old"]);
+                return Ok(());
+            }
+        }
+        anyhow::bail!("it never got to the end")
     }
 }

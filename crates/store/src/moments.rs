@@ -14,7 +14,7 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_platform::files::{create_private_folder, private_options};
@@ -33,7 +33,10 @@ const BASE: &str = ".db";
 /// What was saved after it.
 const LOG: &str = ".log";
 /// How far back it can be gone.
-const KEPT_FOR: i64 = 3 * 24 * 60 * 60 * 1000;
+const KEPT_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
+/// The longest a save waits before it is made to reach the disk, so that a machine that dies
+/// loses less than a minute.
+const SYNC_AFTER: Duration = Duration::from_secs(30);
 /// The most that all moments take. The oldest goes first.
 const MOST: u64 = 2 * 1024 * 1024 * 1024;
 /// A log longer than this begins another moment.
@@ -63,6 +66,8 @@ pub(crate) struct Keeping {
     copied: usize,
     log: Option<Log>,
     failed_at: Option<i64>,
+    /// Since when something saved may not have reached the disk.
+    unsynced: Option<Instant>,
     /// The write-ahead log, open while the connection that writes it is.
     wal: Option<File>,
     /// What was read of it, and the record made of that.
@@ -97,6 +102,7 @@ impl Keeping {
             copied: 0,
             log: None,
             failed_at: None,
+            unsynced: None,
             wal: None,
             read: Vec::new(),
             record: Vec::new(),
@@ -139,8 +145,26 @@ impl Keeping {
         Ok(())
     }
 
+    /// How long until what was saved is due on the disk, while something is not there.
+    pub(crate) fn sync_due_in(&self) -> Option<Duration> {
+        let since = self.unsynced?;
+        Some(SYNC_AFTER.saturating_sub(since.elapsed()))
+    }
+
+    /// Makes what was saved, and its copy, reach the disk.
+    pub(crate) fn sync(&mut self) {
+        self.unsynced = None;
+        let log = self.log.as_ref().map(|log| &log.file);
+        for file in self.wal.iter().chain(log) {
+            if let Err(error) = file.sync_data() {
+                tracing::warn!(%error, "could not make the last changes reach the disk");
+            }
+        }
+    }
+
     /// Copies what the last save wrote. `at` is when that save began.
     pub(crate) fn follow(&mut self, connection: &Connection, at: i64) {
+        self.unsynced.get_or_insert_with(Instant::now);
         if let Err(error) = self.copy(connection, at) {
             // A log with a hole would put the database back wrong: this moment ends here.
             self.log = None;
@@ -177,7 +201,13 @@ impl Keeping {
             Some(wal) => wal,
             None => self
                 .wal
-                .insert(File::open(with_suffix(&self.database, "-wal"))?),
+                // To write too, or some systems do not let it be synced.
+                .insert(
+                    File::options()
+                        .read(true)
+                        .write(true)
+                        .open(with_suffix(&self.database, "-wal"))?,
+                ),
         };
         wal.rewind()?;
         let mut header = [0; WAL_HEADER];
@@ -488,6 +518,22 @@ mod tests {
 
         ensure!(kept.said_at(2000)? == ["one"]);
         ensure!(kept.said_at(3000)? == ["one", "two"]);
+        Ok(())
+    }
+
+    #[test]
+    fn what_was_saved_is_due_on_the_disk_soon() -> Result<()> {
+        let mut kept = Kept::new()?;
+        ensure!(kept.keeping.sync_due_in().is_none());
+        kept.say(1000, "one")?;
+
+        ensure!(
+            kept.keeping
+                .sync_due_in()
+                .is_some_and(|left| left <= SYNC_AFTER)
+        );
+        kept.keeping.sync();
+        ensure!(kept.keeping.sync_due_in().is_none());
         Ok(())
     }
 
