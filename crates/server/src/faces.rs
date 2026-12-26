@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_core::{CoreError, picture_type};
+use anarchy_core::{CoreError, Who, picture_type};
 use anarchy_store::{ConversationId, PersonId};
 use axum::{
     extract::{Extension, Path, Query, State},
@@ -12,7 +12,7 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 
-use crate::{App, access::Who, backgrounds::kept_for_good};
+use crate::{App, backgrounds::kept_for_good};
 
 #[derive(Deserialize)]
 pub(crate) struct Kept {

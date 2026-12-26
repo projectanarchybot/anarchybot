@@ -175,7 +175,8 @@ async fn nothing_is_kept_or_written_after_it_in_the_same_answer() -> Result<()> 
     let said = messages(&group.team, &group.id).await?;
     ensure!(!format!("{said:?}").contains("depois"), "{said:?}");
     let project = group.team.project_id.clone();
-    let memory = group.team.core.memory(PersonId::owner(), project).await?;
+    let owner = Some(PersonId::owner());
+    let memory = group.team.core.memory(project, owner).await?;
     ensure!(
         !format!("{memory:?}").contains("segredo-guardado"),
         "{memory:?}"
