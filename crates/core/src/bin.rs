@@ -32,12 +32,16 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the person has no such entry, or it cannot come back.
-    pub async fn bring_back(&self, person: PersonId, id: BinId) -> Result<BroughtBack, CoreError> {
+    pub async fn restore_from_bin(
+        &self,
+        person: PersonId,
+        id: BinId,
+    ) -> Result<BroughtBack, CoreError> {
         let inner = &self.inner;
         let writing = inner.writing_of(person.clone()).await?;
         let back = inner
             .store
-            .bring_back(person, id, move |item| writing.restored(item))
+            .restore_from_bin(person, id, move |item| writing.restored(item))
             .await?;
         inner.came_back(&back).await?;
         Ok(back)

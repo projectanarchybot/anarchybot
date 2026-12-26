@@ -128,9 +128,12 @@ fn filled(from: &mut impl Read, into: &mut [u8]) -> io::Result<bool> {
 mod tests {
     use std::fs;
 
+    use anarchy_store::Store;
     use anyhow::{Result, ensure};
+    use zeroize::Zeroizing;
 
     use super::*;
+    use crate::DATABASE;
 
     #[test]
     fn a_locked_copy_opens_with_its_password_only_and_tells_a_change() -> Result<()> {
@@ -171,6 +174,28 @@ mod tests {
 
         let opened = open(&file, None, &root.path().join("opened"))?;
         ensure!(opened.is_ok_and(|database| fs::read(database).is_ok_and(|data| data == b"data")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_locked_copy_is_restored_with_its_password() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let database = root.path().join("anarchy-1.db");
+        Store::open(&database)?.close();
+        let file = root.path().join("carried");
+        write(&database, Some(" a word kept"), File::create(&file)?)?;
+        let data = root.path().join("data");
+        let put_back = |password: &str| {
+            let password = Zeroizing::new(password.to_owned());
+            crate::restore_taken_out(&data, None, &file, || Ok(password))
+        };
+
+        ensure!(put_back("a word kept").is_err());
+        ensure!(!data.join(DATABASE).exists());
+        put_back(" a word kept")?;
+
+        ensure!(data.join(DATABASE).is_file());
+        ensure!(!data.join("restoring-copy").exists());
         Ok(())
     }
 }

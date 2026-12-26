@@ -12,12 +12,11 @@ use serde::Serialize;
 
 use crate::{
     AgentId, AttachmentId, AutomationId, BinId, BinKind, ConversationId, FlowId, FolderId, Item,
-    ItemId, LivePageId, NoteId, PageId, PersonId, RoutineId, Store, StoreError, items,
-    moving::column,
+    LivePageId, NoteId, PageId, PersonId, RoutineId, Store, StoreError, items, moving::column,
 };
 
 /// How many rows of one entry are deleted in one write, for the others not to wait.
-const PIECE: usize = 500;
+const PIECE: u32 = 500;
 /// The most entries a list shows.
 const LISTED: u32 = 500;
 
@@ -339,7 +338,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the person has no such entry, or it cannot come back whole.
-    pub async fn bring_back(
+    pub async fn restore_from_bin(
         &self,
         person: PersonId,
         id: BinId,
@@ -412,7 +411,7 @@ impl Store {
             let deleted = connection
                 .prepare_cached(sql)?
                 .execute(params![id, PIECE])?;
-            if deleted == PIECE {
+            if u32::try_from(deleted).is_ok_and(|deleted| deleted == PIECE) {
                 return Ok(true);
             }
             match kind {

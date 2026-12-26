@@ -24,7 +24,7 @@ async fn mine(store: &Store) -> Result<Vec<BinEntry>> {
 async fn back(store: &Store) -> Result<BroughtBack> {
     let entry = mine(store).await?.pop().context("nothing in the bin")?;
     Ok(store
-        .bring_back(PersonId::owner(), entry.id, |_| {})
+        .restore_from_bin(PersonId::owner(), entry.id, |_| {})
         .await?)
 }
 
@@ -70,7 +70,9 @@ async fn a_removed_conversation_leaves_every_list_and_comes_back_whole() -> Resu
 
     // The notice that shows right after removing names what was removed, not its entry.
     let undone: BinId = id.to_string().parse()?;
-    let brought = store.bring_back(PersonId::owner(), undone, |_| {}).await?;
+    let brought = store
+        .restore_from_bin(PersonId::owner(), undone, |_| {})
+        .await?;
 
     assert_eq!(brought.missing, []);
     assert_eq!((listed().await?, found().await?), (1, 1));
@@ -173,7 +175,9 @@ async fn a_removed_flow_turns_its_routine_back_on_when_it_comes_back() -> Result
     let entries = mine(store).await?;
     let entry = entries.iter().find(|one| one.kind == BinKind::Routine);
     let entry = entry.context("no routine")?.id.clone();
-    let brought = store.bring_back(PersonId::owner(), entry, |_| {}).await?;
+    let brought = store
+        .restore_from_bin(PersonId::owner(), entry, |_| {})
+        .await?;
     assert_eq!(brought.missing, [BinMissing::Bot]);
     assert!(!on().await?);
     Ok(())
@@ -243,7 +247,7 @@ async fn the_bin_is_of_each_person_and_is_deleted_for_good() -> Result<()> {
     assert!(binned(store, bia.clone()).await?.is_empty());
     for refused in [
         store
-            .bring_back(bia.clone(), entry.clone(), |_| {})
+            .restore_from_bin(bia.clone(), entry.clone(), |_| {})
             .await
             .err(),
         store
@@ -261,7 +265,9 @@ async fn the_bin_is_of_each_person_and_is_deleted_for_good() -> Result<()> {
         .discard_bin(PersonId::owner(), Some(entry.clone()))
         .await?;
     assert!(mine(store).await?.is_empty());
-    let gone = store.bring_back(PersonId::owner(), entry, |_| {}).await;
+    let gone = store
+        .restore_from_bin(PersonId::owner(), entry, |_| {})
+        .await;
     assert!(matches!(gone, Err(StoreError::NotFound(_))), "{gone:?}");
     while store.purge_bin(1).await? {}
     assert!(matches!(

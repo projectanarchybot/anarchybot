@@ -1737,7 +1737,7 @@ impl Session {
                 core.keep_routines(self.who.person.clone(), keep).await?;
             }
             Command::Bin => return self.bin().await,
-            Command::BinBack { id } => return self.bring_back(id).await,
+            Command::BinBack { id } => return self.restore_from_bin(id).await,
             Command::BinErase { id } => {
                 core.erase_bin(self.who.person.clone(), Some(id)).await?;
                 return self.bin().await;
@@ -2197,7 +2197,7 @@ impl Session {
         Ok(Some(Payload::Bin(entries)))
     }
 
-    async fn bring_back(&self, id: BinId) -> Result<Option<Payload>, CoreError> {
+    async fn restore_from_bin(&self, id: BinId) -> Result<Option<Payload>, CoreError> {
         let core = &self.app.core;
         let person = self.who.person.clone();
         let entries = core.bin(person.clone()).await?;
@@ -2208,7 +2208,7 @@ impl Session {
         if held {
             return Err(CoreError::Invalid("your role cannot bring this back"));
         }
-        let back = core.bring_back(person, id).await?;
+        let back = core.restore_from_bin(person, id).await?;
         Ok(Some(Payload::BroughtBack(back)))
     }
 

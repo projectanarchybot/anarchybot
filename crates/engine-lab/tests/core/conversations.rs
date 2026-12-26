@@ -82,7 +82,7 @@ async fn the_files_of_a_deleted_conversation_wait_in_the_bin_and_come_back() -> 
     assert!(!file.exists());
 
     let undone = id.to_string().parse()?;
-    team.core.bring_back(owner.clone(), undone).await?;
+    team.core.restore_from_bin(owner.clone(), undone).await?;
     assert_eq!(fs::read(&file)?, b"nota");
 
     team.core.remove_conversation(id, owner.clone()).await?;
