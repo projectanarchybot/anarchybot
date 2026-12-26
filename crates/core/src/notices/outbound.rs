@@ -11,7 +11,7 @@ use anarchy_store::{
     Answer, ApprovalId, Asked, Awaiting, Chat, ChatMessage, ConnectorError, ConversationId,
     Language, NoticeWay, PersonId, Voice,
 };
-use anarchy_tools::{Button, ChatError, Messenger, OutFile, pieces, within_limit};
+use anarchy_tools::{Button, ChatError, Messenger, OutFile, fits, pieces, within_limit};
 use anarchy_voice::{SAMPLE_RATE, spoken, wav_file};
 use tokio::time::{Instant, sleep};
 
@@ -32,6 +32,9 @@ const MOST_FILES: usize = 5;
 const LONGEST_SPOKEN: usize = 2_000;
 /// No longer than this is a bot said to be typing.
 const LONGEST_TYPING: Duration = Duration::from_secs(10 * 60);
+/// The requests one message holds, and the buttons it takes, before the next goes by itself.
+const MOST_HELD: usize = 4;
+const MOST_BUTTONS: usize = 10;
 
 /// What a message of ours is about, for replies, buttons and what takes its place.
 pub(super) struct About<'a> {
@@ -81,8 +84,8 @@ async fn read_small(path: &Path) -> Option<Vec<u8>> {
 }
 
 impl Inner {
-    /// Sends one message to a chat, or what stands for it, and remembers what it is about. Says
-    /// whether it went.
+    /// Sends one message to a chat, or what stands for it, and remembers what it is about. Returns
+    /// it, when it went.
     pub(super) async fn post(
         &self,
         service: &Service,
@@ -90,7 +93,7 @@ impl Inner {
         text: &str,
         buttons: &[Button],
         about: About<'_>,
-    ) -> Result<bool, CoreError> {
+    ) -> Result<Option<String>, CoreError> {
         let way = service.way();
         let mut sent = if is_closed(chat) {
             Err(ChatError::Closed)
@@ -108,7 +111,7 @@ impl Inner {
             Ok(message_id) => {
                 self.chats().set_error(way, None);
                 let message = ChatMessage {
-                    message_id,
+                    message_id: message_id.clone(),
                     conversation_id: about.conversation_id.cloned(),
                     approval_id: about.approval_id.filter(|_| pressable).cloned(),
                     replaceable: about.replaceable,
@@ -116,16 +119,121 @@ impl Inner {
                 self.store
                     .keep_chat_message(way, chat.chat.clone(), message)
                     .await?;
-                Ok(true)
+                Ok(Some(message_id))
             }
             Err(error) => {
                 log("could not send to a chat", &error);
                 if error == ChatError::Refused {
                     self.chats().set_error(way, Some(ConnectorError::Refused));
                 }
-                Ok(false)
+                Ok(None)
             }
         }
+    }
+
+    /// Where to go for what only the person at the screen does.
+    fn how_to_reach(
+        &self,
+        screen: &str,
+        conversation_id: &ConversationId,
+        words: &Words,
+    ) -> String {
+        match &self.notices.address {
+            Some(address) => format!("{address}/#/{screen}/{conversation_id}"),
+            None => words.open_the_program.to_owned(),
+        }
+    }
+
+    /// What one message of a chat says of the requests it holds: each by its number when there are
+    /// several, with its buttons while it waits. `None` when several do not all fit.
+    async fn held_message(
+        &self,
+        service: &Service,
+        language: Language,
+        held: &[(Asked, bool)],
+    ) -> Result<Option<(String, Vec<Button>)>, CoreError> {
+        let words = words::of(language);
+        let several = held.len() > 1;
+        let (mut texts, mut buttons) = (Vec::new(), Vec::new());
+        for (number, (asked, pressable)) in (1..).zip(held) {
+            let verdict = asked.approval.answer.map(|answer| match answer {
+                Answer::Once | Answer::Always | Answer::Turn => words.allowed,
+                Answer::Refuse => words.refused,
+                Answer::Expired => words.expired,
+            });
+            let screen = (verdict.is_none() && super::by_hand(asked)).then(|| {
+                let screen = screen_of(asked.approval.proof);
+                self.how_to_reach(screen, &asked.conversation_id, words)
+            });
+            let who = self.agent_name(&asked.agent_id).await?;
+            let what = about_of(asked, words);
+            let limit = service.limit();
+            let (mut text, whole) = request_text(&who, &what, words, screen.as_deref(), limit);
+            if several && !whole {
+                return Ok(None);
+            }
+            if let Some(verdict) = verdict {
+                text = format!("{verdict}\n\n{text}");
+            } else if *pressable {
+                let id = &asked.approval.id;
+                let ways = self.store.ways_asked(id.clone()).await?;
+                buttons.extend(
+                    request_buttons(id, &ways, words)
+                        .into_iter()
+                        .map(|mut one| {
+                            if several {
+                                one.label = format!("{number}. {}", one.label).into();
+                            }
+                            one
+                        }),
+                );
+            }
+            texts.push(if several {
+                format!("{number}. {text}")
+            } else {
+                text
+            });
+        }
+        let text = texts.join("\n\n");
+        if several && !(fits(&text, service.limit()) && buttons.len() <= MOST_BUTTONS) {
+            return Ok(None);
+        }
+        Ok(Some((within_limit(text, service.limit()), buttons)))
+    }
+
+    /// Puts a new request in the message of a chat where others still wait, which is changed
+    /// without a sound. False when there is none, or it does not fit: it then goes by itself.
+    async fn join_waiting(
+        &self,
+        service: &Service,
+        chat: &Chat,
+        id: &ApprovalId,
+        pressable: bool,
+    ) -> Result<bool, CoreError> {
+        let (way, address) = (chat.way, chat.chat.clone());
+        let Some(message_id) = self.store.waiting_message(way, address.clone()).await? else {
+            return Ok(false);
+        };
+        let held = self.store.held_in(way, address.clone(), message_id.clone());
+        let mut held = held.await?;
+        if held.len() >= MOST_HELD || held.iter().any(|(one, _)| one.approval.id == *id) {
+            return Ok(false);
+        }
+        held.push((self.store.request(id.clone()).await?, pressable));
+        let Some((text, buttons)) = self.held_message(service, chat.language, &held).await? else {
+            return Ok(false);
+        };
+        if let Err(error) = service
+            .rewrite(&address, &message_id, &text, &buttons)
+            .await
+        {
+            log("could not change a message of a chat", &error);
+            return Ok(false);
+        }
+        self.store
+            .keep_waiting(way, address, message_id, id.clone(), pressable)
+            .await?;
+        Ok(true)
     }
 
     /// The message about a request, with its buttons when the chat may decide it.
@@ -140,10 +248,7 @@ impl Inner {
         may: bool,
     ) -> Result<(String, Vec<Button>), CoreError> {
         let words = words::of(language);
-        let screen = by_hand.map(|screen| match &self.notices.address {
-            Some(address) => format!("{address}/#/{screen}/{conversation_id}"),
-            None => words.open_the_program.to_owned(),
-        });
+        let screen = by_hand.map(|screen| self.how_to_reach(screen, conversation_id, words));
         let (text, whole) = request_text(who, about, words, screen.as_deref(), service.limit());
         let buttons = if whole && by_hand.is_none() && may {
             let ways = self.store.ways_asked(id.clone()).await?;
@@ -207,8 +312,34 @@ impl Inner {
             },
             who: &notice.who,
         };
+        // Where a message can be changed, the requests that wait share one.
+        let changes = matches!(
+            chat.way,
+            NoticeWay::Telegram | NoticeWay::Slack | NoticeWay::Discord
+        );
+        let request = asked.map(|(id, _)| id).filter(|_| changes);
+        if let Some(id) = request
+            && !notice.rings
+            && self
+                .join_waiting(&service, chat, id, may && !notice.by_hand)
+                .await?
+        {
+            return Ok(());
+        }
         let text = within_limit(text, service.limit());
-        self.post(&service, chat, &text, &buttons, about).await?;
+        let sent = self.post(&service, chat, &text, &buttons, about).await?;
+        if let Some((message_id, id)) = sent.zip(request) {
+            let pressable = !buttons.is_empty();
+            self.store
+                .keep_waiting(
+                    chat.way,
+                    chat.chat.clone(),
+                    message_id,
+                    id.clone(),
+                    pressable,
+                )
+                .await?;
+        }
         Ok(())
     }
 
@@ -355,7 +486,10 @@ impl Inner {
                     template: words::NOTICE_TEMPLATE,
                     who,
                 };
-                sent = self.post(&service, &chat, &piece, &[], about).await?;
+                sent = self
+                    .post(&service, &chat, &piece, &[], about)
+                    .await?
+                    .is_some();
                 if !sent {
                     break;
                 }
@@ -448,13 +582,19 @@ impl Inner {
         Ok(())
     }
 
-    /// Says in the chats what was decided of a request, and takes its buttons away.
+    /// Says in the chats what was decided of a request, and takes its buttons away. A message
+    /// that holds others keeps theirs.
     pub(super) async fn settle_in_chats(&self, asked: &Asked) -> Result<(), CoreError> {
-        let messages = self.store.take_buttons(asked.approval.id.clone()).await?;
+        let id = asked.approval.id.clone();
+        let mut messages = self.store.take_buttons(id.clone()).await?;
+        for message in self.store.holding(id).await? {
+            if !messages.contains(&message) {
+                messages.push(message);
+            }
+        }
         if messages.is_empty() {
             return Ok(());
         }
-        let who = self.agent_name(&asked.agent_id).await?;
         let chats = self.store.chats().await?;
         for (way, address, message_id) in messages {
             let Some((service, language)) = self.service(way).await? else {
@@ -464,25 +604,30 @@ impl Inner {
             let chat = chats
                 .iter()
                 .find(|chat| chat.way == way && chat.chat == address);
-            let words = words::of(chat.map_or(language, |chat| chat.language));
-            let verdict = match asked.approval.answer {
-                Some(Answer::Once | Answer::Always | Answer::Turn) => words.allowed,
-                Some(Answer::Refuse) => words.refused,
-                Some(Answer::Expired) | None => words.expired,
+            let language = chat.map_or(language, |chat| chat.language);
+            let held = self.store.held_in(way, address.clone(), message_id.clone());
+            let mut held = held.await?;
+            if held.is_empty() {
+                held.push((asked.clone(), false));
+            }
+            let Some((text, buttons)) = self.held_message(&service, language, &held).await? else {
+                continue;
             };
-            let about = about_of(asked, words);
-            let (text, _) = request_text(&who, &about, words, None, service.limit());
-            let text = within_limit(format!("{verdict}\n\n{text}"), service.limit());
-            let done = service.rewrite(&address, &message_id, &text, &[]).await;
+            let done = service
+                .rewrite(&address, &message_id, &text, &buttons)
+                .await;
             if let Err(error) = done {
                 log("could not change a message of a chat", &error);
             }
         }
-        Ok(())
+        Ok(self.store.forget_waiting().await?)
     }
 
     /// Buttons of requests answered while the server was off.
     pub(super) async fn drop_old_buttons(&self) -> Result<(), CoreError> {
+        for asked in self.store.answered_waiting().await? {
+            self.settle_in_chats(&asked).await?;
+        }
         let kept = self.store.chat_requests().await?;
         if kept.is_empty() {
             return Ok(());

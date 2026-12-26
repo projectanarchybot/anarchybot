@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { pictureFillsRoom } from './browserPicture'
 import { problemsOf } from './problems'
 import { sharedScreen } from './sharedScreen'
+import { photographed } from './photos'
 
 test('the browser of an agent is watched, taken over and given back', async ({ page }) => {
   const problems = problemsOf(page)
@@ -212,12 +213,25 @@ test('a screen that may not be seen is said', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+photographed('the card of a proof', 'sem-parar-cartao', async (page) => {
+  await page.goto('/?scene=proof#/conversa/pix')
+  await expect(page.getByRole('button', { name: 'Marcar agora' })).toBeVisible()
+})
+
 test('who comes for a proof of being human has the page in their hands at once', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=proof#/pedidos')
   // What the bot wrote gives way to our own words.
   await expect(page.getByText('Marque a caixinha e o trabalho continua.')).toBeVisible()
   await expect(page.getByText('Mark the box')).toHaveCount(0)
+
+  // In the conversation the card does it now or leaves that step aside.
+  await page.goto('/?scene=proof#/conversa/pix')
+  await page.getByRole('button', { name: 'Marcar agora' }).click()
+  await expect(page).toHaveURL(/#\/navegador\/pix$/)
+  await page.goto('/?scene=proof#/conversa/pix')
+  await page.getByRole('button', { name: 'Deixar esse de lado' }).click()
+  await expect(page.getByRole('button', { name: 'Marcar agora' })).toHaveCount(0)
 
   await page.goto('/?scene=proof#/navegador/pix')
   await expect(page.getByText('Você está no controle.')).toBeVisible()

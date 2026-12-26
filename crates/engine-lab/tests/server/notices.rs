@@ -39,6 +39,26 @@ pub(super) fn pressed(who: i64, message_id: &Value, data: &Value) -> Value {
     })
 }
 
+/// Silences what one bot tells for so long, but never what it asks.
+fn mute(bot: &str, lasting: Value) -> Value {
+    json!({"type": "mute", "kind": "bot", "id": bot, "lasting": lasting})
+}
+
+/// The topic of each push one way was given, once there are so many: what it takes the place of.
+async fn topics(fake: &FakeAway, way: &str, times: usize) -> Result<Vec<String>> {
+    let pushed = fake.pushes(way, times).await?;
+    pushed
+        .iter()
+        .map(|one| {
+            let topic = one
+                .headers
+                .get("topic")
+                .and_then(|topic| topic.to_str().ok());
+            Ok(topic.context("no topic")?.to_owned())
+        })
+        .collect()
+}
+
 /// A team whose server asks our services instead of the real ones.
 pub(super) async fn away() -> Result<(FakeAway, Team)> {
     away_with(|_| {}).await
@@ -222,19 +242,17 @@ async fn a_request_and_a_message_go_through_telegram() -> Result<()> {
 async fn a_muted_bot_tells_nothing_but_what_it_asks() -> Result<()> {
     let (fake, mut team) = away_and_tied().await?;
     let nina = team.nina.clone();
-    let mute =
-        |lasting: Value| json!({"type": "mute", "kind": "bot", "id": nina, "lasting": lasting});
-    team.tab.done(mute(json!("hour"))).await?;
+    team.tab.done(mute(&nina, json!("hour"))).await?;
     team.answered("echo calado").await?;
     tokio::time::sleep(SETTLED).await;
 
-    team.tab.done(mute(Value::Null)).await?;
+    team.tab.done(mute(&nina, Value::Null)).await?;
     team.answered("echo de volta").await?;
     // Notices go one at a time, in order: the first after the tying is of the second answer.
     let told = fake.called("sendMessage", 2).await?;
     assert_eq!(told["text"], "Nina: Respondeu");
 
-    team.tab.done(mute(json!("always"))).await?;
+    team.tab.done(mute(&nina, json!("always"))).await?;
     team.tab
         .done(create(&new_id(), &team.nina, "use bash make"))
         .await?;
@@ -470,6 +488,103 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
     let answer = fake.called("sendMessage", 4).await?;
     let text = answer["text"].as_str().context("no text")?;
     assert!(text.contains("app open"), "{text}");
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it() -> Result<()> {
+    let (fake, team) = away().await?;
+    let (running, mut owner, nina) = (team.running, team.tab, team.nina);
+    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
+    owner.done(subscribe(&fake.endpoint("ok"))).await?;
+    bia.done(subscribe(&fake.endpoint("bia"))).await?;
+    // Only what is asked is told: what the answers bring about stays out of the count.
+    owner.done(mute(&nina, json!("always"))).await?;
+
+    for number in 1..=5 {
+        let command = create(&new_id(), &nina, "use bash make");
+        owner.done(command).await?;
+        topics(&fake, "ok", number).await?;
+        if number == 2 {
+            bia.done(create(&new_id(), &nina, "use bash make")).await?;
+            topics(&fake, "bia", 1).await?;
+        }
+    }
+    let workspace = owner
+        .workspace_where(|it| it["requests"].as_array().is_some_and(|all| all.len() == 5))
+        .await?;
+    let requests = workspace["requests"].as_array().context("no requests")?;
+    for (answered, request) in requests.iter().enumerate() {
+        let id = &request["approval"]["id"];
+        let answer = json!({"type": "answer", "approvalId": id, "answer": "refuse"});
+        owner.done(answer).await?;
+        topics(&fake, "ok", 6 + answered).await?;
+    }
+
+    // The first goes alone, then one notice takes its own place until a single request is left,
+    // which goes as itself and then goes away. A request of Bia's counted in it would have kept
+    // the notice of several up.
+    let told = topics(&fake, "ok", 10).await?;
+    let several = &told[1];
+    assert_ne!(&told[0], several, "{told:?}");
+    assert!(told[1..8].iter().all(|one| one == several), "{told:?}");
+    assert_ne!(&told[8], several, "{told:?}");
+    assert_eq!(told[9], told[8], "{told:?}");
+    assert_eq!(fake.pushed("bia").len(), 1);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_chat_holds_what_waits_in_one_message_and_an_answer_there_lowers_the_notice() -> Result<()>
+{
+    let (fake, mut team) = away_and_tied().await?;
+    team.tab.done(subscribe(&fake.endpoint("ok"))).await?;
+    team.tab.done(mute(&team.nina, json!("always"))).await?;
+    let ask = |command: &str| create(&new_id(), &team.nina, command);
+
+    team.tab.done(ask("use bash make")).await?;
+    fake.called("sendMessage", 2).await?;
+    team.tab.done(ask("use bash test")).await?;
+    // The second changes the message of the first: no other sound, and each with its buttons.
+    let both = fake.called("editMessageText", 1).await?;
+    let text = both["text"].as_str().context("no text")?;
+    assert!(
+        text.starts_with("1. ") && text.contains("\n\n2. ") && text.contains("test"),
+        "{text}"
+    );
+    let rows = &both["reply_markup"]["inline_keyboard"];
+    for (row, number) in [(0, "1. "), (1, "2. ")] {
+        let label = rows[row][0]["text"].as_str().context("no button")?;
+        assert!(label.starts_with(number), "{rows}");
+    }
+    assert_eq!(fake.calls("sendMessage").len(), 2);
+
+    let number = json!(2);
+    fake.hear(
+        "callback_query",
+        pressed(PERSON, &number, &rows[0][0]["callback_data"]),
+    )
+    .await?;
+    let one_left = fake.called("editMessageText", 2).await?;
+    ensure!(one_left["reply_markup"].is_object(), "{one_left}");
+    let text = one_left["text"].as_str().context("no text")?;
+    assert!(text.contains("Autorizado"), "{text}");
+    fake.hear(
+        "callback_query",
+        pressed(PERSON, &number, &rows[1][0]["callback_data"]),
+    )
+    .await?;
+    let none_left = fake.called("editMessageText", 3).await?;
+    assert!(none_left["reply_markup"].is_null(), "{none_left}");
+
+    // The notice of the browser: the one request, the two, the one left, and gone.
+    let told = topics(&fake, "ok", 4).await?;
+    assert_ne!(told[0], told[1], "{told:?}");
+    assert_ne!(told[2], told[1], "{told:?}");
+    assert_eq!(told[3], told[2], "{told:?}");
+    assert_eq!(fake.calls("sendMessage").len(), 2);
     team.running.server.shutdown().await;
     Ok(())
 }

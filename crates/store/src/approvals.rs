@@ -373,6 +373,15 @@ impl Store {
         .await
     }
 
+    /// One request, as it stands.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is none of that name.
+    pub async fn request(&self, id: ApprovalId) -> Result<Asked, StoreError> {
+        self.read(move |connection| one(connection, &id)).await
+    }
+
     /// The requests waiting in the conversations a person sees, the oldest first.
     ///
     /// # Errors
@@ -491,7 +500,8 @@ pub(crate) fn latest_of(
     connection: &Connection,
     message: i64,
 ) -> rusqlite::Result<Option<Approval>> {
-    let which = "a.message = ?1 ORDER BY a.rowid DESC LIMIT 1";
+    // One that still waits comes before what was answered after it was asked.
+    let which = "a.message = ?1 ORDER BY a.answer IS NULL DESC, a.rowid DESC LIMIT 1";
     let found = many(connection, which, [message])?;
     Ok(found.into_iter().next().map(|asked| asked.approval))
 }

@@ -74,6 +74,15 @@ test('a pushed message becomes a notice, and clicking it opens its conversation'
 
   const [worker] = context.serviceWorkers()
   if (!worker) throw new Error('no service worker')
+  const titles = () =>
+    worker.evaluate(async () => (await (self as unknown as Scope).registration.getNotifications()).map((one) => one.title))
+  const push = (told: object) => session.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data: JSON.stringify(told) })
+  await push({ title: 'Tobias', body: 'Espera', tag: 'two', url: '#/' })
+  await expect.poll(titles).toContain('Tobias')
+  // What was answered comes with its tag to be taken down, and leaves nothing of its own.
+  await push({ title: 'anarchy', body: 'Nada mais espera você.', tag: 'two', url: '#/', quiet: true, close: ['two'] })
+  await expect.poll(titles).toEqual(['Nina'])
+
   await worker.evaluate(async () => {
     const scope = self as unknown as Scope
     const [notification] = await scope.registration.getNotifications()

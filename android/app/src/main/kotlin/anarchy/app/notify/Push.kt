@@ -35,6 +35,10 @@ private data class Told(
     val body: String = "",
     val tag: String,
     val url: String = "#/",
+    /** Changes what is up without a sound. */
+    val quiet: Boolean = false,
+    /** The tags of what no longer waits, to be taken down. */
+    val close: List<String> = emptyList(),
 )
 
 object Deliverer {
@@ -102,7 +106,10 @@ class Push : PushService() {
         val session = graph.session ?: return
         val context = applicationContext
         if (told.tag == PHONE) return listen(graph)
-        val notice = Notice(told.tag, told.title, told.body, told.url)
+        told.close.forEach { Notices.answered(context, it) }
+        // Nothing takes its place.
+        if (told.tag in told.close) return Looks.soon(context)
+        val notice = Notice(told.tag, told.title, told.body, told.url, quiet = told.quiet)
         if (told.tag == CALLING) return waitForTheRing(graph, session, notice)
         Notices.show(context, graph.words(), notice)
         // The message does not say what is asked, so the server does, and the notice gains its buttons.
@@ -126,7 +133,7 @@ class Push : PushService() {
                         .agent(request.agentId)
                         .name
                 val words = graph.words()
-                Notices.show(context, words, noticeOf(request, name, words))
+                Notices.show(context, words, noticeOf(request, name, words).with(quiet = notice.quiet))
             }
             letGo()
         }

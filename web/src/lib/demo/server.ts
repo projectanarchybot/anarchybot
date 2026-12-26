@@ -93,7 +93,7 @@ import { DemoMeetings, meetingCall, meetingConversations, meetingWorkspace } fro
 import { DemoNoting } from './noting'
 import { DemoMemory } from './memory'
 import { asHouse, asViewer, DemoPeople } from './people'
-import { asProving } from './proof'
+import { asProving, provingConversations } from './proof'
 import { DemoMore, moreConversations, moreWorkspace } from './more'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
 import { carFacts } from './known'
@@ -301,7 +301,9 @@ export class DemoServer implements Connection {
                           ? meetingConversations
                         : scene === 'teams' || scene === 'guest'
                           ? teamsConversations
-                          : conversations
+                          : scene === 'proof'
+                            ? provingConversations
+                            : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     this.#serviceOffer = new DemoServiceOffer(this.#conversations, (event) => this.#emit(event))
     const isNew = scene === 'first' || scene === 'keys' || scene === 'nobody'

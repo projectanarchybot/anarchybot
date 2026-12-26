@@ -737,7 +737,13 @@ impl Inner {
         };
         let _ = service.acknowledge(&chat.chat, press_id, answer).await;
         if let (true, Some(message_id)) = (done, message_id) {
-            let _ = service.unbutton(&chat.chat, message_id).await;
+            let held = self
+                .store
+                .held_in(chat.way, chat.chat.clone(), message_id.to_owned());
+            // One that holds several keeps the buttons of those that still wait.
+            if held.await?.len() < 2 {
+                let _ = service.unbutton(&chat.chat, message_id).await;
+            }
         }
         Ok(())
     }
