@@ -341,7 +341,7 @@ pub use types::{
     Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError,
     SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
     Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    Versions, Voice, WaitId, Why,
+    Versions, Voice, VoiceWait, WaitId, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

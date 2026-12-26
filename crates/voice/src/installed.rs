@@ -372,7 +372,12 @@ impl Engine for Installed {
     }
 
     #[cfg(not(feature = "sherpa"))]
-    async fn hear(&self, _: Vec<PathBuf>, _: Vec<String>) -> Result<Vec<String>, Failure> {
+    async fn hear(
+        &self,
+        _: Vec<PathBuf>,
+        _: Vec<String>,
+        _: Option<u32>,
+    ) -> Result<Vec<String>, Failure> {
         Err(Failure::Broken)
     }
 
