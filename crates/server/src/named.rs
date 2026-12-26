@@ -801,6 +801,8 @@ mod tests {
         "callTake",
         // Looked up for the person who asks, by the query that does them: pages, things, mail,
         // calendars and what is known of each.
+        "binBack",
+        "binErase",
         "livePage",
         "tickPage",
         "keepPage",

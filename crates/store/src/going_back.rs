@@ -522,7 +522,8 @@ mod tests {
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
         let apart = |c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.');
-        let named: HashSet<&str> = AS_TODAY.split(apart).collect();
+        let said = [NOBODY_IN, AS_TODAY];
+        let named: HashSet<&str> = said.iter().flat_map(|sql| sql.split(apart)).collect();
         let secrets: Vec<_> = columns
             .iter()
             .filter(|(_, column)| {
