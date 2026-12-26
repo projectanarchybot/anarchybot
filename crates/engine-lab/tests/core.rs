@@ -26,6 +26,8 @@ mod clashes;
 mod codes;
 #[path = "core/connectors.rs"]
 mod connectors;
+#[path = "core/contexts.rs"]
+mod contexts;
 #[path = "core/conversation_more.rs"]
 mod conversation_more;
 #[path = "core/conversations.rs"]
@@ -90,6 +92,8 @@ mod paths;
 mod paying;
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/pictures.rs"]
+mod pictures;
 #[path = "core/programs.rs"]
 mod programs;
 #[path = "core/recall.rs"]

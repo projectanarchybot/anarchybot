@@ -1,11 +1,16 @@
 <script lang="ts">
   import type { Attachment } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { stemOf } from '../lib/media'
+  import { isSound, stemOf } from '../lib/media'
   import Icon from '../ui/Icon.svelte'
+  import DownloadAll from './DownloadAll.svelte'
+  import Sound from './Sound.svelte'
 
-  /** The photos, videos and PDFs that went with a message, seen without being downloaded. */
-  let { files }: { files: Attachment[] } = $props()
+  /**
+   * The photos, videos, sounds and PDFs that went with a message, seen without being downloaded. `all` is where they
+   * all are fetched from at once.
+   */
+  let { files, all }: { files: Attachment[]; all: string } = $props()
 
   const photos = $derived(files.filter((one) => one.kind === 'image'))
   const papers = $derived(files.filter((one) => one.pages !== undefined || /\.pdf$/i.test(one.name)))
@@ -45,6 +50,9 @@
   <!-- svelte-ignore a11y_media_has_caption (it is a video of the person, who has no captions to give) -->
   <video class="max-h-90 w-full max-w-[500px] rounded-[14px] bg-field" controls playsinline preload="none" aria-label={t.conversing.video(video.name)} src="/files/{video.id}"></video>
 {/each}
+{#each files.filter((one) => isSound(one.name)) as sound (sound.id)}
+  <Sound file={sound} />
+{/each}
 {#each unshown as photo (photo.id)}
   <p class="text-13 text-muted">
     <a class="font-medium text-blue-ink" href="/files/{photo.id}" download={photo.name}>{photo.name}</a>
@@ -68,3 +76,4 @@
     {/each}
   </ul>
 {/if}
+<DownloadAll count={files.length} href={all} />

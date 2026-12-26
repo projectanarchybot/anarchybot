@@ -790,10 +790,10 @@ export type QueueChange = { kind: 'order'; ids: string[] } | { kind: 'text'; id:
 /** What narrows a search: `who` is `me` or the id of a bot. */
 export type SearchFilters = { who?: string; since?: number; kind?: 'image' | 'document' | 'link'; favourites?: true; files?: true }
 
-/** A skill or an app picked for one message. It gives the bot nothing it could not use already. */
+/** A skill, an app or another conversation picked for one message. It gives the bot nothing the person does not see already. */
 export type Picked = {
-  kind: 'skill' | 'app'
-  /** Of an app: `calendar`, `mail` or the id of a connected one. */
+  kind: 'skill' | 'app' | 'conversation'
+  /** Of an app: `calendar`, `mail` or the id of a connected one. Of a conversation, its id. */
   id: string
   /** As the person saw it. The server says it. */
   name?: string

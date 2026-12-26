@@ -555,11 +555,22 @@ impl Desk {
         let Ok(conversation_id) = id.parse::<ConversationId>() else {
             return Ok(None);
         };
+        // One the person took as context here is read by any bot here, of any project: who is
+        // asking now still has to see it.
+        let here = self.conversation_id.clone();
+        let taken = store.took_as_context(here, conversation_id.clone()).await?
+            && self
+                .inner
+                .sees(sight.clone(), conversation_id.clone())
+                .await?;
         let within = Within {
             sight: sight.clone(),
-            project_id: Some(self.project().await?),
+            project_id: match taken {
+                true => None,
+                false => Some(self.project().await?),
+            },
             except: None,
-            of: (!self.assistant).then(|| self.agent_id.clone()),
+            of: (!self.assistant && !taken).then(|| self.agent_id.clone()),
             ..Within::default()
         };
         let Some(read) = store.transcript(conversation_id.clone(), within).await? else {

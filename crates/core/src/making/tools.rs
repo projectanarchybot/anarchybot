@@ -7,17 +7,24 @@ use anarchy_store::{
     Attachment, AttachmentId, AttachmentKind, ConversationId, MadeFile, MessageId, PersonId, Site,
     TurnId,
 };
+use anarchy_tools::{Address, FetchError, Fetcher};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Format, Part, Written, blocks, file_name, written};
 use crate::{
     CoreError, Inner,
+    attachments::detect,
     reports::{Source, sites},
     toolbox::{asker_of, own_reply, own_use},
 };
 
 const MAKE: &str = "file_make";
+const SHOW: &str = "picture_show";
+/// What one picture from the web may weigh.
+const LARGEST_PICTURE: usize = 5 * 1024 * 1024;
+/// More than an answer is read with.
+const MOST_PICTURES: usize = 6;
 const LONGEST_DETAIL: usize = 200;
 
 pub(crate) fn file_tool() -> OfferedTool {
@@ -53,6 +60,35 @@ pub(crate) fn file_tool() -> OfferedTool {
     )
 }
 
+/// For a bot that reaches the web.
+pub(crate) fn picture_tool() -> OfferedTool {
+    OfferedTool::new(
+        SHOW,
+        "Shows a picture from the web under your answer. The server brings it and keeps it with \
+         the files of the conversation, so the person's browser asks nobody. Only PNG, JPEG, GIF \
+         or WebP of up to 5 MB.",
+        &[
+            (
+                "url",
+                text_property("The address of the picture file itself"),
+            ),
+            ("page", text_property("The page where you found it")),
+            (
+                "title",
+                text_property("What it shows, in the language of the person"),
+            ),
+        ],
+        &["url", "title"],
+    )
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Showing {
+    url: String,
+    page: Option<String>,
+    title: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct Making {
     name: String,
@@ -67,17 +103,26 @@ pub(crate) struct Making {
 pub(crate) enum FileRequest {
     #[serde(rename = "file_make")]
     Make(Making),
+    #[serde(rename = "picture_show")]
+    Show(Showing),
 }
 
 impl FileRequest {
     /// `None` for another tool.
     pub(crate) fn parse(tool: &str, input: &Value) -> Option<Result<Self, String>> {
-        own_use(&[MAKE], tool, input)
+        own_use(&[MAKE, SHOW], tool, input)
     }
 
     pub(crate) fn about(&self) -> String {
-        let Self::Make(making) = self;
-        file_name(&making.name, making.format.extension())
+        match self {
+            Self::Make(making) => file_name(&making.name, making.format.extension()),
+            Self::Show(showing) => crate::prompt::cut_line(&showing.url, LONGEST_DETAIL),
+        }
+    }
+
+    /// Only a bot that reaches the web is offered what brings from it.
+    pub(crate) fn needs_web(&self) -> bool {
+        matches!(self, Self::Show(_))
     }
 }
 
@@ -110,6 +155,7 @@ impl Delivery {
     pub(crate) async fn keep(&self, by: PersonId, file: Delivered) -> Result<(), CoreError> {
         let kind = match file.extension {
             "md" | "csv" | "txt" => AttachmentKind::Text,
+            "png" | "jpg" | "gif" | "webp" => AttachmentKind::Image,
             _ => AttachmentKind::Other,
         };
         let content = file.written.content;
@@ -144,7 +190,54 @@ impl Delivery {
         )
     }
 
-    async fn made(&self, FileRequest::Make(making): FileRequest) -> Result<String, CoreError> {
+    async fn made(&self, request: FileRequest) -> Result<String, CoreError> {
+        match request {
+            FileRequest::Make(making) => self.write(making).await,
+            FileRequest::Show(showing) => self.show(showing).await,
+        }
+    }
+
+    async fn show(&self, showing: Showing) -> Result<String, CoreError> {
+        let attachments = self
+            .inner
+            .store
+            .attachments(self.conversation_id.clone())
+            .await?;
+        let shown = attachments.iter().filter(|one| {
+            one.kind == AttachmentKind::Image
+                && one
+                    .made
+                    .as_ref()
+                    .is_some_and(|made| made.message == self.answer)
+        });
+        if shown.count() >= MOST_PICTURES {
+            return Err(CoreError::Invalid("that is enough pictures for one answer"));
+        }
+        let sources = sites(&[Source {
+            url: showing.page.unwrap_or_else(|| showing.url.clone()),
+            title: showing.title.clone(),
+        }])?;
+        let (content, extension) = self.inner.picture_of_the_web(&showing.url).await?;
+        let name = file_name(&showing.title, extension);
+        let file = Delivered {
+            name: name.clone(),
+            extension,
+            written: Written {
+                content,
+                preview: None,
+                left_out: 0,
+            },
+            detail: crate::prompt::cut_line(&showing.title, LONGEST_DETAIL),
+            sources,
+        };
+        let person = self.person().await?;
+        self.keep(person, file).await?;
+        Ok(format!(
+            "\"{name}\" is under your answer, with where it came from."
+        ))
+    }
+
+    async fn write(&self, making: Making) -> Result<String, CoreError> {
         let sources = sites(&making.sources)?;
         let extension = making.format.extension();
         let written = written(making.format, &blocks(making.content)?)?;
@@ -173,6 +266,37 @@ impl Delivery {
     }
 }
 
+impl Inner {
+    /// Brings a picture by the safe fetch: nothing of the house, after every redirect, and only
+    /// what begins as a picture does, whatever the server says it is.
+    async fn picture_of_the_web(&self, url: &str) -> Result<(Vec<u8>, &'static str), CoreError> {
+        let address = Address::parse(url)
+            .map_err(|_| CoreError::Invalid("give the http address of the picture file"))?;
+        // The page a test serves on this machine, as a wait for one does.
+        let tested = self
+            .watched_origin
+            .as_deref()
+            .is_some_and(|origin| url.starts_with(origin));
+        let fetcher = match tested {
+            true => Fetcher::new(false).map_err(|_| CoreError::Crypto)?,
+            false => self.web.clone(),
+        };
+        let content = fetcher.at_most(LARGEST_PICTURE).bytes(&address).await;
+        let content = content.map_err(|error| {
+            CoreError::Invalid(match error {
+                FetchError::Forbidden => "that address may not be reached",
+                _ => "the picture could not be brought: too large, or the site does not give it",
+            })
+        })?;
+        match detect(&content) {
+            (AttachmentKind::Image, extension) => Ok((content, extension)),
+            _ => Err(CoreError::Invalid(
+                "that is not a picture (PNG, JPEG, GIF or WebP)",
+            )),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use anyhow::{Context, Result};
@@ -185,6 +309,8 @@ mod tests {
     fn the_tool_stays_small_and_is_understood() -> Result<()> {
         let size = told_size(&[file_tool()]);
         assert!(size < 1_500, "{size}");
+        let picture = told_size(&[picture_tool()]);
+        assert!(picture < 900, "{picture}");
 
         let input = json!({"name": "a", "format": "pdf", "about": "b", "content": [{"text": "c"}]});
         let request = FileRequest::parse(MAKE, &input)

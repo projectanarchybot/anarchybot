@@ -377,10 +377,16 @@ pub(crate) fn kept_headers(
     disposition: HeaderValue,
     length: u64,
 ) -> HeaderMap {
+    let mut headers = kept_headers_unsized(content, disposition);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers
+}
+
+/// For one made while it goes, whose length is not known.
+pub(crate) fn kept_headers_unsized(content: &'static str, disposition: HeaderValue) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content));
     headers.insert(header::CONTENT_DISPOSITION, disposition);
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(NOTHING_RUNS),
@@ -399,18 +405,18 @@ async fn serve(
     range: Option<&HeaderValue>,
 ) -> Response {
     // Only what cannot carry a script is shown in place.
-    let video = video_type(extension);
-    let (content, disposition) = match (kind, video) {
+    let played = video_type(extension).or_else(|| audio_type(extension));
+    let (content, disposition) = match (kind, played) {
         (AttachmentKind::Image, _) => (image_type(extension), "inline"),
-        (_, Some(video)) => (video, "inline"),
+        (_, Some(played)) => (played, "inline"),
         (AttachmentKind::Text | AttachmentKind::Other, None) => {
             ("application/octet-stream", "attachment")
         }
     };
     let disposition = content_disposition(disposition, name);
     let whole = u64::try_from(bytes).unwrap_or(0);
-    // A video is played from wherever it is asked.
-    let part = video
+    // A video or a sound is played from wherever it is asked.
+    let part = played
         .and(range)
         .and_then(|range| ranged(range.to_str().ok()?, whole));
     let (status, first, length) = match part {
@@ -421,7 +427,7 @@ async fn serve(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
     let mut headers = kept_headers(content, disposition, length);
-    if video.is_some() {
+    if played.is_some() {
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     }
     if part.is_some() {
@@ -467,6 +473,17 @@ fn video_type(extension: &str) -> Option<&'static str> {
         "mp4" => Some("video/mp4"),
         "mov" => Some("video/quicktime"),
         "webm" => Some("video/webm"),
+        _ => None,
+    }
+}
+
+fn audio_type(extension: &str) -> Option<&'static str> {
+    match extension {
+        "mp3" => Some("audio/mpeg"),
+        "wav" => Some("audio/wav"),
+        "ogg" => Some("audio/ogg"),
+        "m4a" => Some("audio/mp4"),
+        "flac" => Some("audio/flac"),
         _ => None,
     }
 }

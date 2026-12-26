@@ -562,6 +562,45 @@ impl Core {
         Ok((attachment, path))
     }
 
+    /// The files that came with one message, the person's or what a bot made for an answer, with
+    /// where their bytes are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when this person may not read the conversation, or the message has no file.
+    pub async fn message_files(
+        &self,
+        person: &PersonId,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    ) -> Result<Vec<(Attachment, PathBuf)>, CoreError> {
+        self.reach(person, &conversation_id).await?;
+        let files = &self.inner.files;
+        let all = self
+            .inner
+            .store
+            .attachments(conversation_id.clone())
+            .await?;
+        let found: Vec<_> = all
+            .into_iter()
+            .filter(|one| {
+                let with = match &one.made {
+                    Some(made) => Some(&made.message),
+                    None => one.message_id.as_ref(),
+                };
+                one.said_in.is_none() && with == Some(&message_id)
+            })
+            .map(|one| {
+                let path = files.path(&conversation_id, &one);
+                (one, path)
+            })
+            .collect();
+        if found.is_empty() {
+            return Err(StoreError::NotFound("attachment").into());
+        }
+        Ok(found)
+    }
+
     /// Removing what is not there is harmless.
     ///
     /// # Errors
@@ -636,10 +675,30 @@ pub(crate) fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
             ..,
         ] => (Image, "webp"),
         [b'%', b'P', b'D', b'F', b'-', ..] => (Other, "pdf"),
+        // Sound, to be played in the message.
+        [b'I', b'D', b'3', ..] | [0xff, 0xfb | 0xf3 | 0xf2, ..] => (Other, "mp3"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'A',
+            b'V',
+            b'E',
+            ..,
+        ] => (Other, "wav"),
+        [b'O', b'g', b'g', b'S', ..] => (Other, "ogg"),
+        [b'f', b'L', b'a', b'C', ..] => (Other, "flac"),
         // A container of ISO tells what it is by its brand.
         [_, _, _, _, b'f', b't', b'y', b'p', a, b, c, d, ..] => match &[*a, *b, *c, *d] {
             b"heic" | b"heix" | b"heif" | b"hevc" | b"mif1" | b"msf1" => (Other, "heic"),
             b"qt  " => (Other, "mov"),
+            b"M4A " => (Other, "m4a"),
             b"isom" | b"iso2" | b"iso5" | b"mp41" | b"mp42" | b"avc1" | b"M4V " | b"dash" => {
                 (Other, "mp4")
             }
@@ -721,6 +780,12 @@ mod tests {
             (b"\0\0\0\x14ftypqt  ", "mov"),
             (b"\0\0\0\x18ftypzzzz", "bin"),
             (b"\x1a\x45\xdf\xa3\x42\x82\x84webm", "webm"),
+            (b"\0\0\0\x18ftypM4A ", "m4a"),
+            (b"ID3\x04\0\0", "mp3"),
+            (b"\xff\xfb\x90\x64", "mp3"),
+            (b"RIFF\x24\0\0\0WAVEfmt ", "wav"),
+            (b"OggS\0\x02", "ogg"),
+            (b"fLaC\0\0\0\x22", "flac"),
         ] {
             assert_eq!(detect(head), (AttachmentKind::Other, extension));
         }

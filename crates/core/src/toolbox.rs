@@ -39,7 +39,7 @@ use crate::{
     locating, log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
-    making::tools::{Delivery, FileRequest, file_tool},
+    making::tools::{Delivery, FileRequest, file_tool, picture_tool},
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
@@ -1145,8 +1145,12 @@ impl Toolbox {
             });
         }
         if let Some(request) = FileRequest::parse(&call.tool, &call.input) {
+            let request = request.map_err(ToolReply::failed)?;
+            if request.needs_web() && self.web.is_none() {
+                return Err(ToolReply::failed("You do not reach the web."));
+            }
             return Ok(Use::File {
-                request: request.map_err(ToolReply::failed)?,
+                request,
                 delivery: Arc::clone(&self.delivery),
             });
         }
@@ -1633,6 +1637,7 @@ impl Inner {
         };
         let web = (agent.profile.tools.web || agent.profile.tools.browser).then(|| {
             offered.push(watching_tool().rare());
+            offered.push(picture_tool().rare());
             offered.extend(report_tools().into_iter().map(OfferedTool::rare));
             let watcher = Watcher::new(
                 Arc::clone(self),

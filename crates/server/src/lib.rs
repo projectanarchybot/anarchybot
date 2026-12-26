@@ -9,6 +9,7 @@ mod awake;
 mod backgrounds;
 mod backups;
 mod browsing;
+mod bundle;
 mod calls;
 mod care;
 mod checkup;

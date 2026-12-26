@@ -16,8 +16,8 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, backgrounds, browsing, calls, connection, contract, elsewhere, entry,
-    extension, faces, figures, files,
+    apps, attachments, backgrounds, browsing, bundle, calls, connection, contract, elsewhere,
+    entry, extension, faces, figures, files,
     form_page::{self, FORMS},
     mail,
     moving::{self, EXPORT},
@@ -118,6 +118,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        // Its name begins as the files' does, so that it is as private as they are.
+        .route("/files-of/{conversation}/{message}", get(bundle::download))
         .route("/transcripts/{id}", get(attachments::transcript))
         .route("/approvals/{id}/picture", get(attachments::page_of_request))
         .route(DOCUMENTS, post(attachments::keep_document))

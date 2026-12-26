@@ -114,6 +114,7 @@
   // Never while it is being written, nor in a conversation that keeps nothing.
   const link = $derived(message.open || conversation.title === '' ? undefined : /https?:\/\/[^\s<>()[\]"'`|*]+/.exec(message.said)?.[0].replace(/[.,;:!?]+$/, ''))
   const files = $derived(conversation.attachments.filter((one) => one.messageId === message.id && !one.saidIn))
+  const all = $derived(`/files-of/${conversation.id}/${message.id}`)
 
   function forgetApproval() {
     // The button that had the focus is going away with the card.
@@ -207,7 +208,7 @@
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
       {/if}
       {#if made.length > 0}
-        {#await madeFiles() then { default: MadeFiles }}<MadeFiles files={made} />{/await}
+        {#await madeFiles() then { default: MadeFiles }}<MadeFiles files={made} {all} />{/await}
       {/if}
       {#if message.news}
         {#await newsCard() then { default: NewsCard }}<NewsCard news={message.news} {agent} />{/await}
@@ -300,7 +301,7 @@
       {#await loadConversing() then { Versions }}<Versions {conversation} {message} {newest} />{/await}
     {/if}
     {#if files.length > 0}
-      {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}
+      {#await loadConversing() then { SentFiles }}<SentFiles {files} {all} />{/await}
     {/if}
     {#if message.answered}
       {#await chosenLine() then { default: ChosenLine }}<ChosenLine {conversation} {message} {newest} />{/await}
