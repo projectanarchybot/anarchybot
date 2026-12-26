@@ -50,9 +50,11 @@ for (const theme of ['light', 'dark'] as const) {
     for (const onward of [false, true]) {
       test(`the window of a report, ${onward ? 'sent on' : 'kept here'}, ${width}, ${theme}`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-        await reporting(page, onward)
+        // Before it is opened: a change of width draws the conversation anew, with no window.
         await page.setViewportSize({ width, height })
+        await reporting(page, onward)
         const window = dialog(page, 'Denunciar resposta')
+        await expect(window).toBeVisible()
         await expect(window.getByRole('switch')).toHaveCount(onward ? 1 : 0)
         await page.screenshot({ path: `shots/denuncia-${onward ? 'adiante' : 'aqui'}-${width}-${theme}.png` })
       })

@@ -114,6 +114,21 @@ async fn answered(tab: &mut Tab, nina: &str, text: &str) -> Result<(String, Stri
     Ok((id, view.messages[1].0.clone()))
 }
 
+/// The same, with the answer reported.
+async fn reported(tab: &mut Tab, nina: &str, text: &str) -> Result<()> {
+    let (conversation, answer) = answered(tab, nina, text).await?;
+    tab.done(report(&conversation, &answer, "")).await?;
+    Ok(())
+}
+
+/// A server that sends on to a receiver that takes nothing.
+async fn refused_all() -> Result<(Receiver, Running, Tab, String)> {
+    let receiver = Receiver::listening().await?;
+    receiver.answers(500);
+    let (running, tab, nina) = sending(Some(&receiver), false).await?;
+    Ok((receiver, running, tab, nina))
+}
+
 async fn onward(tab: &mut Tab) -> Result<bool> {
     let told = tab
         .reply_to(json!({"type": "reportsOnward"}), "reportsOnward")
@@ -140,6 +155,18 @@ impl Folders {
         })
         .await
         .with_context(|| format!("never {count} waiting"))?
+    }
+
+    /// Waits until that many tries of the one that waits were noted as failed.
+    async fn tried(&self, tries: i64) -> Result<()> {
+        timeout(PATIENCE, async {
+            while self.number("SELECT tries FROM reports_out")? != tries {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            anyhow::Ok(())
+        })
+        .await
+        .with_context(|| format!("never tried {tries} times"))?
     }
 
     /// Makes the next try of what waits due now.
@@ -227,23 +254,14 @@ async fn exactly_this_goes_on_and_the_answer_only_with_the_tick() -> Result<()> 
 #[tokio::test]
 async fn what_does_not_go_through_waits_longer_each_time_and_is_given_up_after_a_week() -> Result<()>
 {
-    let mut receiver = Receiver::listening().await?;
-    receiver.answers(500);
-    let (running, mut tab, nina) = sending(Some(&receiver), false).await?;
-    let (conversation, answer) = answered(&mut tab, &nina, "girassol").await?;
-    tab.done(report(&conversation, &answer, "")).await?;
+    let (mut receiver, running, mut tab, nina) = refused_all().await?;
+    reported(&mut tab, &nina, "girassol").await?;
     let first = body_of(&receiver.asked().await?)?;
     let folders = &running.folders;
     let next_in = || folders.number("SELECT next_at FROM reports_out");
 
     for (tries, minutes) in [(1, 1), (2, 5), (3, 30), (4, 360), (5, 360)] {
-        timeout(PATIENCE, async {
-            while folders.number("SELECT tries FROM reports_out")? != tries {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-            anyhow::Ok(())
-        })
-        .await??;
+        folders.tried(tries).await?;
         let left = next_in()? - now();
         ensure!(
             left > (minutes - 1) * MINUTE && left <= minutes * MINUTE,
@@ -265,9 +283,10 @@ async fn what_does_not_go_through_waits_longer_each_time_and_is_given_up_after_a
     folders.waits(0).await?;
 
     receiver.answers(500);
-    let (conversation, answer) = answered(&mut tab, &nina, "cravo").await?;
-    tab.done(report(&conversation, &answer, "")).await?;
+    reported(&mut tab, &nina, "cravo").await?;
     receiver.asked().await?;
+    // Only once that try was noted, so that noting it does not put off what is made due.
+    folders.tried(1).await?;
     folders.settings("UPDATE reports_out SET at = ?1", now() - 7 * DAY)?;
     folders.due_now()?;
     folders.waits(0).await?;
@@ -279,25 +298,18 @@ async fn what_does_not_go_through_waits_longer_each_time_and_is_given_up_after_a
 
 #[tokio::test]
 async fn no_more_than_twenty_a_day_of_one_person_nor_fifty_waiting() -> Result<()> {
-    let mut receiver = Receiver::listening().await?;
-    receiver.answers(500);
-    let (running, mut tab, nina) = sending(Some(&receiver), false).await?;
+    let (mut receiver, running, mut tab, nina) = refused_all().await?;
     let folders = &running.folders;
-    let mut report_one = async |text: &str| {
-        let (conversation, answer) = answered(&mut tab, &nina, text).await?;
-        tab.done(report(&conversation, &answer, "")).await?;
-        anyhow::Ok(())
-    };
     let today = now() / DAY;
 
-    report_one("um").await?;
+    reported(&mut tab, &nina, "um").await?;
     folders.settings("UPDATE reports_out_days SET count = ?1", 19)?;
-    report_one("dois").await?;
-    report_one("tres").await?;
+    reported(&mut tab, &nina, "dois").await?;
+    reported(&mut tab, &nina, "tres").await?;
     assert_eq!(folders.waiting()?, 2);
     // A new day, a new count.
     folders.settings("UPDATE reports_out_days SET day = ?1", today - 1)?;
-    report_one("quatro").await?;
+    reported(&mut tab, &nina, "quatro").await?;
     assert_eq!(folders.waiting()?, 3);
 
     folders.settings(
@@ -307,8 +319,8 @@ async fn no_more_than_twenty_a_day_of_one_person_nor_fifty_waiting() -> Result<(
             (SELECT id FROM reports_out LIMIT 1)",
         46,
     )?;
-    report_one("cinco").await?;
-    report_one("seis").await?;
+    reported(&mut tab, &nina, "cinco").await?;
+    reported(&mut tab, &nina, "seis").await?;
     assert_eq!(folders.waiting()?, 50);
     // Whoever takes care of the server got every one of them.
     assert_eq!(reports(&mut tab).await?.len(), 6);
@@ -319,9 +331,7 @@ async fn no_more_than_twenty_a_day_of_one_person_nor_fifty_waiting() -> Result<(
 
 #[tokio::test]
 async fn what_waits_goes_with_the_message_and_with_the_person() -> Result<()> {
-    let mut receiver = Receiver::listening().await?;
-    receiver.answers(500);
-    let (running, mut owner, nina) = sending(Some(&receiver), false).await?;
+    let (mut receiver, running, mut owner, nina) = refused_all().await?;
     let folders = &running.folders;
 
     // Somebody who only reads and somebody from outside report too.
