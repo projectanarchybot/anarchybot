@@ -57,7 +57,8 @@ const COLOURS: [&str; 14] = [
     "yellow",
 ];
 const STYLE_RULES: &str = include_str!("site_window.css");
-/// Keeps the talk of this browser and shows what comes later; all else works without it.
+/// Keeps the talk of this browser and adds to it without loading the page again; the window works
+/// without it too.
 const SCRIPT_TEXT: &str = include_str!("site_window.js");
 
 /// Who sent much lately.
@@ -352,27 +353,32 @@ fn page(
 ) -> String {
     let here = format!("{WINDOWS}/{token}/{visit}");
     let name = escaped(&window.name);
+    // The script says these of what it adds itself.
     let mut body = format!(
         "<header>{}<div><h1>{name}</h1><p>{}</p></div></header>\n\
-         <main id=\"talk\" aria-live=\"polite\">\n",
+         <main id=\"talk\" aria-live=\"polite\" data-you=\"{}\" data-failed=\"{}\">\n",
         face(window),
         words.bot_here,
+        words.you,
+        words.failed,
     );
     if talk.is_empty() {
         let _ = writeln!(body, "<p class=\"hint\">{}</p>", words.ask);
     }
     for line in talk {
         let text = escaped(&line.text);
+        // By when it was said, the script knows which lines it does not show yet.
+        let at = line.at;
         let _ = match line.who {
             Speaker::Visitor => writeln!(
                 body,
-                "<p class=\"said mine\"><span class=\"unseen\">{}</span>{text}</p>",
+                "<p class=\"said mine\" data-at=\"{at}\"><span class=\"unseen\">{}</span>{text}</p>",
                 words.you
             ),
-            Speaker::Bot => writeln!(body, "<p class=\"said\">{text}</p>"),
+            Speaker::Bot => writeln!(body, "<p class=\"said\" data-at=\"{at}\">{text}</p>"),
             Speaker::Person => writeln!(
                 body,
-                "<p class=\"said\"><span class=\"who\">{}</span>{text}</p>",
+                "<p class=\"said\" data-at=\"{at}\"><span class=\"who\">{}</span>{text}</p>",
                 words.a_person
             ),
         };
