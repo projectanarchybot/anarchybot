@@ -367,9 +367,9 @@ const PT: Words = Words {
     listed: "O que falta. Toque para marcar.",
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
-    code_first: "Para autorizar, responda com o código que está no programa, em Pedidos.",
+    code_first: "Para autorizar, responda com o código que está no programa, no Início.",
     code_wrong: "Código errado. Tentativas que restam:",
-    code_over: "Esse código não vale mais. Peça outro no programa, em Pedidos.",
+    code_over: "Esse código não vale mais. Peça outro no programa, no Início.",
     code_right: "Certo.",
     long_wait: [
         "Um pedido espera você",
@@ -566,9 +566,9 @@ const EN: Words = Words {
     listed: "What is left. Press to mark.",
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
-    code_first: "To allow it, answer with the code the program shows, in Requests.",
+    code_first: "To allow it, answer with the code the program shows, on Home.",
     code_wrong: "Wrong code. Tries left:",
-    code_over: "That code no longer counts. Ask for another in the program, in Requests.",
+    code_over: "That code no longer counts. Ask for another in the program, on Home.",
     code_right: "Done.",
     long_wait: [
         "Something is waiting for you",

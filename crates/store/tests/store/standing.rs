@@ -10,7 +10,7 @@ use anarchy_store::{
 };
 use anyhow::{Context, Result};
 
-use super::{pay_alone::choice, *};
+use super::{going_back::backed_up, pay_alone::choice, *};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
@@ -318,9 +318,7 @@ async fn going_back_sends_no_e_mail_about_a_wait_a_second_time() -> Result<()> {
         .await?;
     fixture.asked(100 * HOUR).await?;
     let Fixture { store, folder, .. } = fixture;
-    let (database, files) = (folder.path().join("test.db"), folder.path().join("files"));
-    let copies = folder.path().join("backups");
-    store.back_up(copies.clone(), files.clone(), 1_000).await?;
+    let (database, files, copies) = backed_up(&store, folder.path()).await?;
     let due = 16 + HOUR;
     assert_eq!(store.take_request_mails(due).await?.len(), 1);
     store.close();
