@@ -147,18 +147,32 @@ impl Day {
         Ok(day)
     }
 
-    /// The person saves the password of the shop.
-    async fn save(&self, password: &str, key: Option<&str>, by_mail: bool) -> Result<()> {
-        let put = PutPassword {
+    /// The password of the shop as it is kept, with nothing of it changed.
+    fn entry(&self) -> PutPassword {
+        PutPassword {
             id: self.id.clone(),
             site: self.shop.site().to_owned(),
             user: FakeShop::USER.to_owned(),
-            password: Some(Secret::new(password.to_owned())),
+            password: None,
             agent_ids: vec![self.nina.clone()],
+            code_key: None,
+            by_mail: None,
+            ask_each: None,
+        }
+    }
+
+    /// The person saves the password of the shop.
+    async fn save(&self, password: &str, key: Option<&str>, by_mail: bool) -> Result<()> {
+        self.put(PutPassword {
+            password: Some(Secret::new(password.to_owned())),
             code_key: key.map(|key| Secret::new(key.to_owned())),
             by_mail: Some(by_mail),
-            ask_each: None,
-        };
+            ..self.entry()
+        })
+        .await
+    }
+
+    async fn put(&self, put: PutPassword) -> Result<()> {
         let core = &self.team.core;
         Ok(core.put_site_password(PersonId::owner(), put).await?)
     }
@@ -384,5 +398,37 @@ async fn a_refused_password_is_not_written_again_until_the_person_saves_it() -> 
     day.save(FakeShop::PASSWORD, None, false).await?;
     day.sign_in().await?.inside()?;
     assert_eq!(day.shop.passwords(), 2);
+    Ok(())
+}
+
+/// Catches a password that asks for a yes written without one, a yes given for good, and a use
+/// that is not told in its row.
+#[tokio::test]
+async fn a_password_that_asks_is_written_only_after_a_yes() -> Result<()> {
+    let day = Day::start(Then::Nothing, FakeShop::PASSWORD, None, false).await?;
+    day.put(PutPassword {
+        ask_each: Some(true),
+        ..day.entry()
+    })
+    .await?;
+    let uses = signing_in(&day.shop.sign_in_page());
+    let core = &day.team.core;
+
+    for (answer, written) in [(Answer::Refuse, 0), (Answer::Once, 1)] {
+        let mut events = core.watch();
+        let id = day.team.converse(&[&day.nina], &uses).await?;
+        let asked = next_request(&mut events).await?.context("not asked")?;
+        ensure!(asked.kind == StepKind::Password, "{asked:?}");
+        ensure!(core.answer(asked.id.clone(), Answer::Always).await.is_err());
+        assert_eq!(day.shop.passwords(), 0);
+        core.answer(asked.id, answer).await?;
+        ended(&day.team, &mut events, &id).await?;
+        assert_eq!(day.shop.passwords(), written);
+    }
+
+    let kept = core.kept_for_pages(PersonId::owner()).await?;
+    let used = kept.sites.first().and_then(|one| one.used.as_ref());
+    let used = used.context("no use told")?;
+    ensure!(used.bot.as_deref() == Some("Nina"), "{used:?}");
     Ok(())
 }
