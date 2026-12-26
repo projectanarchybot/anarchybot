@@ -3,7 +3,7 @@ import { MarkdownStream } from './markdown'
 import type { Unsent } from './kept'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Card, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Scheduled, Step, Upload } from './protocol'
+import type { Activity, Adjustment, AnswerTimes, ApartAnswer, Approval, Attachment, Beside, Call, Card, Changes, Conversation, GroupPage, Meeting, Message, Missed, Picked, Quote, Reaction, Scheduled, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -246,6 +246,14 @@ export class ConversationView {
   favourites = $state.raw<string[]>([])
   /** What the person keeps for later here. */
   scheduled = $state.raw<Scheduled[]>([])
+  /** What bots told only this person here. */
+  apart = $state.raw<ApartAnswer[]>([])
+  /** Present where there is more than one bot. */
+  group = $state.raw<GroupPage | undefined>()
+  /** What was said while the person was away, until they look or write. */
+  missed = $state.raw<Missed | undefined>()
+  /** Who read the message the person asked about. */
+  readers = $state.raw<{ messageId: string; people: string[] } | undefined>()
   /** What could not be done with a message, until something else is tried. */
   notice = $state<string | undefined>()
   /** The messages that did not go, below the others until the person says what to do with each. */
@@ -283,6 +291,9 @@ export class ConversationView {
     this.waiting = conversation.waiting ?? []
     this.favourites = conversation.favourites ?? []
     this.scheduled = conversation.scheduled ?? []
+    this.apart = conversation.apart ?? []
+    this.group = conversation.group
+    this.missed = conversation.missed
     this.meetings = conversation.meetings ?? []
     const { recap, offer, from, trips, modelChanges, serviceOffers } = conversation
     this.beside = { recap, offer, from, trips, modelChanges, serviceOffers }
@@ -314,6 +325,8 @@ export class ConversationView {
       // Where the person stopped is behind them, and what waited is read with this.
       const written = message.agentId === undefined && message.routine === undefined && message.app === undefined && message.form === undefined
       if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
+      // Who writes again has seen what they missed.
+      if (written) this.missed = undefined
       // In the last group until it is full.
       const added = new MessageView(message)
       const last = this.messages.at(-1)?.group ?? 0

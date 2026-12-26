@@ -19,13 +19,16 @@ use anarchy_store::{
     ProviderId, PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::{
     App,
     access::Place,
-    account_entry, errors, folders, general, http,
+    account_entry, errors,
+    faces::sent_photo,
+    folders, general,
+    group::GroupCommand,
+    http,
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
@@ -629,6 +632,11 @@ impl Session {
             }) => return self.ask_apart(request, id, conversation_id, text),
             Command::Explain { approval_id } => return self.explain_request(request, approval_id),
             Command::Inside(command) => self.inside(command).await,
+            // A model is asked, which takes as long as an answer does.
+            Command::Group(GroupCommand::SumUpMissed { conversation_id }) => {
+                return self.sum_up_missed(request, conversation_id);
+            }
+            Command::Group(command) => self.group(command).await,
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -1301,14 +1309,10 @@ impl Session {
                 color,
                 photo,
                 drop_photo,
+                hides_reading,
             } => {
                 let photo = match photo {
-                    Some(photo) => {
-                        let bytes = STANDARD.decode(photo).map_err(|_| {
-                            CoreError::Invalid("this is not a photo the screen made")
-                        })?;
-                        PhotoChange::New(bytes)
-                    }
+                    Some(photo) => PhotoChange::New(sent_photo(&photo)?),
                     None if drop_photo => PhotoChange::Drop,
                     None => PhotoChange::Same,
                 };
@@ -1317,6 +1321,7 @@ impl Session {
                     calls_me,
                     color,
                     photo,
+                    hides_reading,
                 };
                 core.set_me(self.who.person.clone(), me).await?;
             }
@@ -2081,6 +2086,7 @@ impl Session {
             | Command::Files(_)
             | Command::Care(_)
             | Command::Inside(_)
+            | Command::Group(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::Entry(_)
@@ -2818,6 +2824,9 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             waiting,
             favourites: beside.favourites,
             scheduled: beside.scheduled,
+            apart: beside.apart,
+            group: beside.group,
+            missed: beside.missed,
         }),
     };
     frame(&Stamped {

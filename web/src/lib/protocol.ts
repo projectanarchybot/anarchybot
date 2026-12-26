@@ -177,6 +177,8 @@ export type ConversationSummary = {
   updatedAt?: number
   /** The first conversation this bot had alone: its main one. */
   first?: true
+  /** When the picture of a group was kept. Absent without one. */
+  photo?: number
 }
 
 /** This month, of everyone. */
@@ -434,6 +436,8 @@ export type Mode = {
   callsMe?: string
   /** They left their first bot for later. */
   later?: true
+  /** They tell nobody what they read, and so see nobody's. Said of who is at the tab only. */
+  hidesReading?: true
 }
 
 export type Workspace = {
@@ -945,6 +949,68 @@ export type Conversation = Beside & {
   favourites?: string[]
   /** What the person keeps for later here. */
   scheduled?: Scheduled[]
+  /** What bots told only the person here. */
+  apart?: ApartAnswer[]
+  /** Present where there is more than one bot. */
+  group?: GroupPage
+  /** What the person missed, offered for a while after they are back. */
+  missed?: Missed
+}
+
+/** How one group is: what its bots are told, who writes there, its picture and its stopped bots. */
+export type GroupPage = {
+  told: string
+  /** Absent while everybody writes. */
+  writers?: string[]
+  stopped: string[]
+  /** When its picture was kept. Absent without one. */
+  photo?: number
+}
+
+/** Something a bot told only the person in a group: nobody else sees it. */
+export type ApartAnswer = {
+  /** The id it takes as a message when the person shows it to all. */
+  id: string
+  agentId: string
+  /** The message it came after. Absent once that one is gone. */
+  after?: string
+  at: number
+  text: string
+}
+
+/** How much was said in a group while the person was away. */
+export type Missed = { count: number; since: number }
+
+/** One line of what was missed, which leads to its message. */
+export type MissedLine = {
+  kind: 'decided' | 'waits' | 'changed'
+  text: string
+  messageId: string
+  who?: string
+}
+
+/** One who is away. */
+export type StandIn = {
+  person: string
+  /** Who was asked to answer for them. */
+  delegate?: string
+  accepted: boolean
+  since: number
+  until: number
+  routines: boolean
+}
+
+/** All of being away that concerns one person. */
+export type Away = {
+  /** Their own, also once over, until they have seen what was answered for them. */
+  mine?: StandIn
+  answered: AnsweredRequest[]
+  /** Those who ask the person to answer for them. */
+  asking: StandIn[]
+  /** Those the person answers for now, with what waits. */
+  standing: (StandIn & { waiting: Request[] })[]
+  /** Who could be asked to answer for the person. */
+  helpers: string[]
 }
 
 /** A call that ended, as its conversation shows it. */
@@ -2768,8 +2834,12 @@ export type Move = { pinned: boolean; before?: string }
 export type OwnNews =
   | { type: 'favourites'; conversationId: string; messageIds: string[] }
   | { type: 'scheduled'; conversationId: string; scheduled: Scheduled[] }
+  | { type: 'apart'; conversationId: string; answers: ApartAnswer[] }
+  | { type: 'missed'; conversationId: string; missed: Missed }
 
 export type ServerEvent =
+  /** How the person stands with being away, or answering for who is, changed. */
+  | { type: 'away' }
   | OwnNews
   | Arranged
   | Looked
@@ -2941,7 +3011,22 @@ export type Question =
   | ({ type: 'setBackground' } & BackgroundChoice)
   | { type: 'removeBackgroundPhoto' }
   /** What whoever asks writes about themselves. `photo` is a new one, in base64. */
-  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
+  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean; hidesReading?: boolean }
+  | { type: 'tellGroup'; conversationId: string; told: string }
+  /** Without `writers` everybody writes. */
+  | { type: 'setWriters'; conversationId: string; writers?: string[] }
+  /** `photo` in base64. Without it the picture is taken away. */
+  | { type: 'setGroupPhoto'; conversationId: string; photo?: string }
+  | { type: 'stopInGroup'; conversationId: string; agentId: string; stopped: boolean }
+  | { type: 'showApart'; id: string }
+  | { type: 'dropApart'; id: string }
+  | { type: 'readers'; conversationId: string; messageId: string }
+  | { type: 'sumUpMissed'; conversationId: string }
+  | { type: 'away' }
+  | { type: 'goAway'; until: number; delegate?: string; routines: boolean }
+  | { type: 'comeBack' }
+  | { type: 'answerStandIn'; person: string; accept: boolean }
+  | { type: 'answerFor'; approvalId: string; allow: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
@@ -3973,6 +4058,9 @@ type ReplyData = {
   broughtBack: BroughtBack
   trials: Trial[]
   whyNotice: WhyNotice
+  readers: string[]
+  missedLines: MissedLine[]
+  standIns: Away
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -4044,6 +4132,7 @@ export interface Connection {
   keepPhoto?(photo: Blob, color: string): Promise<void>
   /** Where the photo of a person kept at `taken` is shown from. */
   faceAddress?(person: string, taken: number): string
+  groupPhotoAddress?(conversationId: string, taken: number): string
   /** Where the photo kept at `taken` is shown from. */
   photoAddress?(taken: number): string
   removeAttachment?(conversationId: string, id: string): void

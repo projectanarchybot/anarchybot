@@ -26,6 +26,8 @@ pub struct Me {
     pub calls_me: String,
     pub color: Option<InitialColor>,
     pub photo: PhotoChange,
+    /// Whether they stop telling what they read. Absent keeps what they chose.
+    pub hides_reading: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +73,10 @@ impl Store {
                 WHERE id = ?1 AND removed_at IS NULL";
             if connection.execute(sql, params![person, me.name, me.color])? == 0 {
                 return Err(StoreError::NotFound("person"));
+            }
+            if let Some(hides) = me.hides_reading {
+                let sql = "UPDATE people SET hides_reading = ?2 WHERE id = ?1";
+                connection.execute(sql, params![person, hides])?;
             }
             let sql = "INSERT INTO preferences (person_id, calls_me) VALUES (?1, ?2)
                 ON CONFLICT (person_id) DO UPDATE SET calls_me = ?2";

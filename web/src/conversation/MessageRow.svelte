@@ -312,6 +312,9 @@
         {/if}
       </div>
     {/if}
+    {#if conversation.readers?.messageId === message.id}
+      {#await loadConversing() then { ReadBy }}<ReadBy people={conversation.readers!.people} />{/await}
+    {/if}
     {#if message.versions && !mending}
       {#await loadConversing() then { Versions }}<Versions {conversation} {message} {newest} />{/await}
     {/if}

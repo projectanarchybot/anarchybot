@@ -1272,6 +1272,19 @@ export class DemoServer implements Connection {
         return DEMO_WHY
       case 'quietNotice':
         return
+      // The example has one person: nobody is away, and there is no group to keep to some.
+      case 'away':
+        return { answered: [], asking: [], standing: [], helpers: [] }
+      case 'readers':
+      case 'sumUpMissed':
+        return []
+      case 'tellGroup':
+      case 'setWriters':
+      case 'setGroupPhoto':
+      case 'stopInGroup':
+      case 'goAway':
+      case 'comeBack':
+        return
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

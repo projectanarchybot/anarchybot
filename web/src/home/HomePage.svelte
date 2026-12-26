@@ -4,6 +4,7 @@
   // Only for who has something offered or numbers chosen.
   const helpCard = lazy(() => import('./HelpCard.svelte'))
   const weekCard = lazy(() => import('./WeekCard.svelte'))
+  const standIns = lazy(() => import('./StandIns.svelte'))
 </script>
 
 <script lang="ts">
@@ -122,6 +123,7 @@
 
 {#snippet waits()}
   <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
+    {#await standIns() then { default: StandIns }}<StandIns />{/await}
     {#if home?.away && main}<AwayCard agent={main} away={home.away} first={workspace.requests.length === 0} />{/if}
     {#each workspace.requests as request, index (request.approval.id)}
       <RequestCard {request} first={index === 0} />

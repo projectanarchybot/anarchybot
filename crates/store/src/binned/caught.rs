@@ -27,6 +27,9 @@ const LET_GO: &[&str] = &[
     "event_log",
     "chat_waiting",
     "unread_notices",
+    "read_marks",
+    "missed_summaries",
+    "stand_ins",
 ];
 
 /// Columns that are keys, which are deleted at once and never kept.

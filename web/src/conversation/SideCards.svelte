@@ -13,6 +13,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
+  import StopHere from './StopHere.svelte'
   import AttachmentList from './AttachmentList.svelte'
   import AttachmentsCard from './AttachmentsCard.svelte'
   import ChangesCard from './ChangesCard.svelte'
@@ -54,6 +55,7 @@
 
   /** What it does, when it joins, or its role while it has nothing to do with this. */
   function about(agentId: string, state: BotState, role: string): string {
+    if (conversation.group?.stopped.includes(agentId)) return t.inGroup.stopped
     const joins = parts.findIndex((part) => part.agent?.id === agentId && part.state === 'later')
     if (joins >= 0 && (state === 'resting' || state === 'listening')) return t.sideCards.joins(joins + 1)
     const own = app.workspace?.conversations.find((one) => one.agentIds.length === 1 && one.agentIds[0] === agentId)
@@ -113,6 +115,9 @@
           <a class="truncate leading-5 font-semibold" href={app.guest ? undefined : agentHref(agent.id)}>{agent.name}</a>
           <span class={['truncate text-13', STATE_TINTS[state]]}>{about(agent.id, state, agent.role)}</span>
         </span>
+        {#if conversation.group && app.participates}
+          <StopHere {conversation} {agent} onfail={(said) => (conversation.notice = said)} />
+        {/if}
       </li>
     {/each}
   </ul>

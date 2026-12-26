@@ -143,6 +143,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .layer(DefaultBodyLimit::max(MOST_PHOTO)),
         )
         .route("/faces/{person}", get(faces::photo))
+        .route("/faces/group/{id}", get(faces::of_group))
         .route(HEAR, post(voice::hear))
         .route("/noting/{id}/{number}", post(noting::piece))
         .route("/speak/{id}", get(voice::speak))

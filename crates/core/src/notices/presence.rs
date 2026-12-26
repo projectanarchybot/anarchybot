@@ -109,6 +109,15 @@ impl Presence {
             .collect()
     }
 
+    /// The people who have this conversation on a screen right now.
+    pub(super) fn watching_of(&self, conversation: &ConversationId) -> Vec<PersonId> {
+        let showing = self
+            .pages
+            .values()
+            .filter(|page| page.showing.as_ref() == Some(conversation));
+        showing.map(|page| page.person.clone()).collect()
+    }
+
     /// Whether a person saw a conversation from `since` on.
     pub(super) fn saw(
         &self,

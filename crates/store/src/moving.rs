@@ -397,11 +397,13 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 7] = [
+    const GOES: [&str; 8] = [
         // The person's own photo behind their menu.
         "background_photos.photo",
         // The picture of a site, as anyone finds it there.
         "connectors.icon",
+        // The picture of a group, which goes wherever it does.
+        "group_pages.photo",
         // The files put with a draft of an e-mail, which go wherever it does.
         "mail_draft_files.content",
         // A hash of the pairs the tidying last compared.

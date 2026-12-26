@@ -996,6 +996,8 @@ pub struct ConversationSummary {
     pub folder_id: Option<FolderId>,
     /// The oldest of those where its one agent is alone.
     pub first: bool,
+    /// When the picture of a group was kept. Absent without one.
+    pub photo: Option<i64>,
 }
 
 /// Which version of something mended is on the screen, counted from 1.

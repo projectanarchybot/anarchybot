@@ -15,8 +15,8 @@ use crate::{
     access::{owner_of_new, seen},
     automations,
     binned::{self, Gone},
-    conversations::{insert, receive},
-    flows, recipes,
+    conversations::{author, insert, receive},
+    flows, group_pages, recipes, stand_ins,
 };
 
 /// Runs shown of each routine.
@@ -914,7 +914,7 @@ fn fire_all(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fired>, S
     }
     // By hand a routine runs a flow that waits, and more often than it does by itself.
     let by_itself = runner.is_none();
-    if by_itself && routine.flow_paused {
+    if by_itself && (routine.flow_paused || stand_ins::stops(connection, routine_id, message.at)?) {
         return held(Fired::Paused);
     }
     if by_itself && let Some(most) = routine.plan.rules.per_day {
@@ -1028,6 +1028,12 @@ fn fire(connection: &Connection, routine: &Routine, firing: &Firing) -> Result<F
         Some(_) => &[],
         None => std::slice::from_ref(agent_id),
     };
+    // A group kept to others since: held as a paused one, or it would be fired again at once.
+    let may = group_pages::may_write(connection, &conversation_id, author(message));
+    if matches!(may, Err(StoreError::Refused(_))) {
+        return Ok(Fired::Paused);
+    }
+    may?;
     let mut joined = match receive(connection, &conversation_id, message, answering, asker)? {
         Sent::New { joined } => joined,
         Sent::Repeated => return Ok(Fired::Repeated),

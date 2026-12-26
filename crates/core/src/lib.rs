@@ -9,6 +9,7 @@ mod agent_browser;
 mod alarms;
 mod answer_reports;
 mod apart;
+mod apart_answers;
 mod approvals;
 mod apps;
 mod arranging;
@@ -53,6 +54,7 @@ mod folders;
 mod gate;
 mod general;
 mod google;
+mod group_pages;
 mod groups;
 mod hiding;
 mod history;
@@ -108,6 +110,7 @@ mod proposing;
 mod providers;
 mod queue;
 mod quotas;
+mod reading;
 mod ready_bots;
 mod ready_services;
 mod ready_teams;
@@ -136,6 +139,7 @@ mod skill_tidying;
 mod skills;
 mod sources;
 mod spent;
+mod stand_ins;
 mod steering;
 mod steps;
 mod sure_forms;
@@ -262,6 +266,7 @@ pub use performance::{Advice, BotPerformance, Performance};
 pub use pictures::picture_type;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
+pub use reading::{MissedKind, MissedLine};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
@@ -550,6 +555,8 @@ struct Inner {
     server_id: String,
     events: broadcast::Sender<Event>,
     hiding: hiding::Hiding,
+    /// Held while a summary of what was missed is made, so that each is made once.
+    summing: Mutex<()>,
     /// See [`Settings::watched_origin`].
     watched_origin: Option<String>,
     /// See [`Settings::store_address`].
@@ -725,6 +732,7 @@ impl Core {
             ),
             events: broadcast::Sender::new(EVENT_QUEUE),
             hiding: hiding::Hiding::default(),
+            summing: Mutex::default(),
             order: Mutex::default(),
             arranging: Mutex::default(),
             wake: Notify::new(),
@@ -1203,22 +1211,20 @@ impl Inner {
         only: Option<AgentId>,
     ) -> Result<(Conversation, (Vec<AgentId>, Option<Chosen>)), CoreError> {
         let store = &self.store;
-        let (conversation, agents, last) = tokio::try_join!(
+        let (conversation, agents, last, stopped) = tokio::try_join!(
             store.conversation(id.clone()),
             self.team_of(Some(sender(message))),
             store.last_asked(id.clone()),
+            store.stopped_here(id.clone()),
         )?;
+        // One stopped here is not chosen. Called by name it is who was asked, and stays silent.
+        let present = going(&conversation.agent_ids, &stopped);
         let who = match &only {
             Some(one) => answering(&message.text, &agents, std::slice::from_ref(one), None),
-            None => answering(
-                &message.text,
-                &agents,
-                &conversation.agent_ids,
-                last.as_ref(),
-            ),
+            None => answering(&message.text, &agents, &present, last.as_ref()),
         };
         // What is written while an idea waits answers it, unless it calls another.
-        let called = mention::summoned(&message.text, &agents, &conversation.agent_ids);
+        let called = mention::summoned(&message.text, &agents, &present);
         let proposer = match only {
             None if called.is_empty() && conversation.agent_ids.len() > 1 => {
                 store.waiting_proposal(id.clone()).await?
@@ -1226,7 +1232,7 @@ impl Inner {
             _ => None,
         };
         let proposer = proposer.filter(|proposer| {
-            conversation.agent_ids.contains(proposer)
+            present.contains(proposer)
                 && agents
                     .iter()
                     .any(|agent| agent.id == *proposer && !agent.removed)
@@ -1416,6 +1422,12 @@ pub fn now() -> i64 {
         .ok()
         .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
         .unwrap_or_default()
+}
+
+/// Those of a conversation who are not stopped in it.
+fn going(agent_ids: &[AgentId], stopped: &[AgentId]) -> Vec<AgentId> {
+    let going = agent_ids.iter().filter(|id| !stopped.contains(id));
+    going.cloned().collect()
 }
 
 /// Who is to answer, with why when the server chose. `present` are the agents of the

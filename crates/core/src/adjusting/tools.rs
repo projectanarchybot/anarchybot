@@ -24,6 +24,7 @@ use super::{
 };
 use crate::{
     CoreError, Event, Inner,
+    apart_answers::TELL_ONLY,
     general::MOST_AT_ONCE,
     now,
     planning::PLAN,
@@ -52,7 +53,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 37] = [
+const TOOLS: [(&str, Answers); 38] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -95,6 +96,7 @@ const TOOLS: [(&str, Answers); 37] = [
     ("report_deliver", Answers::Own),
     (FIND, Answers::Own),
     (CHANGE, Answers::Own),
+    (TELL_ONLY, Answers::Own),
 ];
 
 /// The longest the road between two places may be said to take, in minutes.
@@ -1043,6 +1045,7 @@ mod tests {
     use super::*;
     use crate::planning::plan_tool;
     use crate::{
+        apart_answers::tell_only_tool,
         calendar::tools::calendar_tools,
         flows::tools::step_tools,
         items::tools::thing_tools,
@@ -1079,6 +1082,7 @@ mod tests {
         offered.extend(adjusting_tools());
         offered.extend(report_tools());
         offered.push(watching_tool());
+        offered.push(tell_only_tool());
 
         let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
         let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();

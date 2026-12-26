@@ -27,8 +27,10 @@ impl Store {
         also: Vec<AgentId>,
     ) -> Result<(Sent, Option<TurnId>), StoreError> {
         let change = move |connection: &Connection| {
+            // One that told something apart says no more, so what comes waits for another.
             let sql = "SELECT id FROM turns INDEXED BY turns_running
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' AND aside < 2";
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' AND aside < 2
+                    AND NOT EXISTS (SELECT 1 FROM apart_answers WHERE turn = turns.id)";
             let running: Option<i64> = connection
                 .prepare_cached(sql)?
                 .query_row(params![conversation_id, agent_id], |row| row.get(0))
@@ -220,7 +222,7 @@ fn unread_waits(filter: &str) -> String {
                 max(ifnull(m.person_id, 'owner')), '')
         FROM steers s JOIN turns t ON t.id = s.turn JOIN messages m ON m.seq = s.message
         JOIN participants p USING (conversation_id, agent_id)
-        WHERE NOT s.read AND {filter}
+        WHERE NOT s.read AND NOT p.stopped AND {filter}
         GROUP BY t.conversation_id, t.agent_id
         ON CONFLICT DO UPDATE SET asker = iif(asker = excluded.asker, asker, '')"
     )

@@ -9,6 +9,7 @@ use anarchy_store::{
 };
 
 use crate::{
+    group::GroupCommand,
     inside::InsideCommand,
     team_care::TeamCareCommand,
     wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
@@ -181,6 +182,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ],
         Command::TeamCare(command) => of_team_care(command),
         Command::Inside(command) => of_inside(command),
+        Command::Group(command) => of_group(command),
         Command::Watching {
             conversation_id, ..
         } => {
@@ -729,6 +731,39 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
         ) => Vec::new(),
+    }
+}
+
+/// A group is of who sees it. What was told apart, being away and whom one answers for are of
+/// who asks, which the store holds them to.
+fn of_group(command: &mut GroupCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Conversation};
+    match command {
+        GroupCommand::TellGroup {
+            conversation_id, ..
+        }
+        | GroupCommand::SetWriters {
+            conversation_id, ..
+        }
+        | GroupCommand::SetGroupPhoto {
+            conversation_id, ..
+        }
+        | GroupCommand::Readers {
+            conversation_id, ..
+        }
+        | GroupCommand::SumUpMissed { conversation_id } => vec![Conversation(conversation_id)],
+        GroupCommand::StopInGroup {
+            conversation_id,
+            agent_id,
+            ..
+        } => vec![Conversation(conversation_id), Bot(agent_id)],
+        GroupCommand::ShowApart { .. }
+        | GroupCommand::DropApart { .. }
+        | GroupCommand::Away
+        | GroupCommand::GoAway { .. }
+        | GroupCommand::ComeBack
+        | GroupCommand::AnswerStandIn { .. }
+        | GroupCommand::AnswerFor { .. } => Vec::new(),
     }
 }
 

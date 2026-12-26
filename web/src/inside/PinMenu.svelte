@@ -8,6 +8,7 @@
   import { more } from '../ui/moreIcons'
   import { openOnArrival } from '../ui/openOnArrival'
   import RowMenu from '../ui/RowMenu.svelte'
+  import { why } from '../lib/refusal'
   import { favouriteItem, pinItem } from './pin'
 
   /** What can be done with what a person said. `held`: asked for by a held finger. */
@@ -34,9 +35,25 @@
     ...(mendable ? [{ name: t.said.edit, icon: 'pencil' as const, chosen: mend }] : []),
     { ...favouriteItem(app, conversation, messageId), icon: more.bookmark },
     { ...pinItem(app, conversation, messageId), icon: more.pin },
+    ...(readable ? [{ name: t.inGroup.readers, icon: more.eye, chosen: () => void whoRead() }] : []),
     ...linkItems(conversation.id, messageId, () => (copied = true)),
     ...(mayErase(app, conversation, message) ? [{ name: t.said.erase, icon: 'trash' as const, danger: true, chosen: () => (erasing = true) }] : []),
   ])
+
+  // Said of one's own message in a group of a house with more people, by who tells what they read too.
+  const readable = $derived(
+    !!conversation.group && !!message && wrote(app, message) && (app.workspace?.people?.length ?? 0) > 1 && !app.workspace?.modes?.find((one) => one.personId === app.person)?.hidesReading,
+  )
+
+  async function whoRead() {
+    conversation.notice = undefined
+    try {
+      const people = await app.ask({ type: 'readers', conversationId: conversation.id, messageId })
+      conversation.readers = { messageId, people }
+    } catch (error) {
+      conversation.notice = why(error)
+    }
+  }
 
   export const open = () => menu?.open()
 

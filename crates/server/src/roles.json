@@ -1,5 +1,7 @@
 {
   "viewer": [
+    {"type": "readers", "conversationId": "a", "messageId": "a"},
+    {"type": "away"},
     {"type": "reportAnswer", "conversationId": "a", "messageId": "a", "reason": "wrong", "note": ""},
     {"type": "reportsOnward"},
     {"type": "eraseAccount"},
@@ -111,6 +113,16 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "tellGroup", "conversationId": "a", "told": "a"},
+    {"type": "setGroupPhoto", "conversationId": "a"},
+    {"type": "stopInGroup", "conversationId": "a", "agentId": "a", "stopped": true},
+    {"type": "showApart", "id": "a"},
+    {"type": "dropApart", "id": "a"},
+    {"type": "sumUpMissed", "conversationId": "a"},
+    {"type": "goAway", "until": 1, "routines": true},
+    {"type": "comeBack"},
+    {"type": "answerStandIn", "person": "a", "accept": true},
+    {"type": "answerFor", "approvalId": "a", "allow": true},
     {"type": "linkExtension"},
     {"type": "linkService", "service": "notion"},
     {"type": "setServiceLevels", "id": "a", "levels": [{"agentId": "a", "level": "asks"}]},
@@ -356,6 +368,7 @@
     {"type": "botLater"}
   ],
   "admin": [
+    {"type": "setWriters", "conversationId": "a"},
     {"type": "answerReports"},
     {"type": "closeAnswerReport", "id": 1},
     {"type": "setPace", "pace": {"atOnce": null, "planFirst": true, "learns": true, "outsideOnTouch": true}},

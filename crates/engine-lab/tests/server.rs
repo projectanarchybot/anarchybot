@@ -42,6 +42,8 @@ mod files;
 mod forms;
 #[path = "server/general.rs"]
 mod general;
+#[path = "server/groups.rs"]
+mod groups;
 #[path = "server/health.rs"]
 mod health;
 #[path = "server/history.rs"]

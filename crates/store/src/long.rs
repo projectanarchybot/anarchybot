@@ -4,10 +4,10 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, Attachment, Chosen, Conversation, ConversationId, MessageId, ModelChange, NewMessage,
-    PersonId, Scheduled, ServiceOffer, Store, StoreError, Trip, attachments, conversations,
-    conversing, favourites::favourites, model_changes, pins, scheduled::scheduled, service_offers,
-    turns::enqueue,
+    AgentId, ApartAnswer, Attachment, Chosen, Conversation, ConversationId, GroupPage, MessageId,
+    Missed, ModelChange, NewMessage, PersonId, Scheduled, ServiceOffer, Store, StoreError, Trip,
+    apart_answers, attachments, conversations, conversing, favourites::favourites, group_pages,
+    model_changes, pins, read_marks, scheduled::scheduled, service_offers, turns::enqueue,
 };
 
 /// Where a person stopped in a conversation that rested.
@@ -41,6 +41,12 @@ pub struct LongView {
     pub scheduled: Vec<Scheduled>,
     /// The services offered to this person to link.
     pub service_offers: Vec<ServiceOffer>,
+    /// What bots told only this person here.
+    pub apart: Vec<ApartAnswer>,
+    /// Present where there is more than one bot.
+    pub group: Option<GroupPage>,
+    /// What this person missed, offered for a while after they are back.
+    pub missed: Option<Missed>,
 }
 
 /// A place of a conversation one can jump to: what the person wrote after a pause.
@@ -62,7 +68,7 @@ pub struct SoFar {
 }
 
 impl Store {
-    /// `quiet_since`: a recap is only of what was left alone before it.
+    /// `quiet_since`: a recap is only of what was left alone before it. `at` is now.
     ///
     /// # Errors
     ///
@@ -72,8 +78,10 @@ impl Store {
         conversation_id: ConversationId,
         person: PersonId,
         quiet_since: i64,
+        at: i64,
     ) -> Result<LongView, StoreError> {
-        self.read(move |connection| {
+        let mask = self.mask();
+        let read = move |connection: &Connection| -> Result<LongView, StoreError> {
             let sql = "SELECT m.id FROM conversations c JOIN messages m ON m.id = c.offered
                 WHERE c.id = ?1 AND c.offer_open AND ifnull(m.person_id, 'owner') = ?2";
             let offer = connection
@@ -93,6 +101,9 @@ impl Store {
                 .prepare_cached(sql)?
                 .query_row(params![conversation_id, person], |row| row.get(0))?;
             Ok(LongView {
+                apart: apart_answers::of(connection, &conversation_id, &person)?,
+                group: group_pages::of_group(connection, &conversation_id)?,
+                missed: read_marks::missed(connection, &conversation_id, &person, at)?,
                 owned,
                 recap: recap(connection, &conversation_id, &person, quiet_since)?,
                 offer,
@@ -104,8 +115,13 @@ impl Store {
                 scheduled: scheduled(connection, &conversation_id, &person)?,
                 service_offers: service_offers::waiting(connection, &conversation_id, &person)?,
             })
-        })
-        .await
+        };
+        let mut view = self.read(read).await?;
+        apart_answers::hide_all(&mask, &mut view.apart);
+        if let Some(group) = &mut view.group {
+            mask.hide(&mut group.told);
+        }
+        Ok(view)
     }
 
     /// The first message of the person after each pause of `pause_ms`, the latest first. The
@@ -322,9 +338,12 @@ fn move_apart(
     if !conversations::create(connection, conversation, message, answering, None)? {
         return Err(StoreError::Taken);
     }
-    // It is seen by who saw the one it came from.
+    // It is seen by who saw the one it came from. Where something was told only to who asks, what
+    // the bots kept of the talk may hold it, and is not carried along.
     let sql = "UPDATE conversations SET came_from = ?2, carried = (SELECT recap
             FROM sessions WHERE conversation_id = ?2 AND asker = ?3 AND recap IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM apart_answers
+                    WHERE conversation_id = ?2 AND person_id = ?3)
             ORDER BY recap_upto DESC LIMIT 1),
             owner = (SELECT owner FROM conversations WHERE id = ?2)
         WHERE id = ?1";

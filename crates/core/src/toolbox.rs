@@ -7,13 +7,13 @@ use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, atomic::AtomicBool},
 };
 
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, HIDDEN_WORD, Mask,
+    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, GroupTurn, HIDDEN_WORD, Mask,
     MeetingPart, MessageId, PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
@@ -28,6 +28,7 @@ use crate::{
     adjusting::{AdjustRequest, Adjuster, adjusting_tools},
     agent_browser::{self, Browse, BrowserOf, Readings},
     alarms::tools::{self as alarm, AlarmRequest, Clocks, alarm_tools},
+    apart_answers::{ApartRequest, SAY_NO_MORE, TELL_ONLY, Whisper, tell_only_tool},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
     cards::{CARD, CardRequest, card_tool},
@@ -207,6 +208,7 @@ pub(crate) struct Toolbox {
     messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
     teller: Arc<OneTurn>,
+    whisper: Arc<Whisper>,
     /// Only the main assistant offers help.
     offerer: Option<Arc<OneTurn>>,
     /// Only where whoever asks may link a service.
@@ -362,6 +364,10 @@ pub(crate) enum Use {
         request: AlarmRequest,
         clocks: Arc<Clocks>,
     },
+    Apart {
+        request: ApartRequest,
+        whisper: Arc<Whisper>,
+    },
     Step {
         request: StepRequest,
         stepping: Arc<Stepping>,
@@ -484,6 +490,7 @@ impl Use {
             } => adjuster.run(request, agreed.as_deref()).await,
             Self::Step { request, stepping } => stepping.run(request).await,
             Self::Alarm { request, clocks } => clocks.run(request).await,
+            Self::Apart { request, whisper } => whisper.tell(request).await,
             Self::Meeting { request, minutes } => minutes.run(request).await,
             Self::Connector {
                 inner,
@@ -562,6 +569,11 @@ impl Toolbox {
 
     pub(crate) fn brief(&self) -> &str {
         &self.brief
+    }
+
+    /// The turn told something to one person only, and from then on says and does nothing.
+    pub(crate) fn told_apart(&self) -> bool {
+        self.whisper.told()
     }
 
     /// The tool of a connected app that is offered by this name.
@@ -814,6 +826,7 @@ impl Toolbox {
         } else if call.tool == RECIPE
             || call.tool == END_CALL
             || call.tool == CARD
+            || call.tool == TELL_ONLY
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
@@ -895,7 +908,8 @@ impl Toolbox {
                 || FileRequest::parse(tool, input).is_some()
                 || ShelfRequest::parse(tool, input).is_some()
                 || AdjustRequest::parse(tool, input).is_some()
-                || AlarmRequest::parse(tool, input).is_some())
+                || AlarmRequest::parse(tool, input).is_some()
+                || ApartRequest::parse(tool, input).is_some())
     }
 
     /// Whether a use would keep the mask of a hidden word, which may be over the word itself. A
@@ -946,6 +960,10 @@ impl Toolbox {
         // By name, and not by what was offered: a tool not offered is still known.
         if self.guested && !in_a_meeting_of_guests(&call.tool) {
             return Err(ToolReply::failed(NOT_WITH_GUESTS));
+        }
+        // What it does next could carry to others what was told to one.
+        if self.told_apart() {
+            return Err(ToolReply::failed(SAY_NO_MORE));
         }
         if let Some((conversation, agent)) = &self.call
             && call.tool == END_CALL
@@ -1018,6 +1036,14 @@ impl Toolbox {
             return Ok(Use::Card {
                 request: request.map_err(ToolReply::failed)?,
                 teller: Arc::clone(&self.teller),
+            });
+        }
+        if let Some(request) = ApartRequest::parse(&call.tool, &call.input) {
+            let request = request.map_err(ToolReply::failed)?;
+            self.whisper.begin();
+            return Ok(Use::Apart {
+                request,
+                whisper: Arc::clone(&self.whisper),
             });
         }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
@@ -1335,6 +1361,15 @@ impl Inner {
         }
     }
 
+    /// What a turn is told of the group it is in.
+    async fn group_of(&self, id: &ConversationId, turn: Option<TurnId>) -> GroupTurn {
+        let group = self.store.group_turn(id.clone(), turn).await;
+        group.unwrap_or_else(|error| {
+            log("could not read the group of a conversation", &error);
+            GroupTurn::default()
+        })
+    }
+
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
     /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
@@ -1385,6 +1420,11 @@ impl Inner {
         brief.push_str(&self.pays_brief(agent, sight.clone()).await);
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
+        let group = self.group_of(conversation_id, turn_id).await;
+        if !group.told.is_empty() {
+            brief.push_str("\n\nThe people of this group tell every bot in it:\n");
+            brief.push_str(&group.told);
+        }
         self.store.mask().hide(&mut brief);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
@@ -1459,6 +1499,20 @@ impl Inner {
         if attended {
             offered.push(card_tool());
         }
+        // Only where one person asks and others may read the answer.
+        let whispers = group.shared
+            && attended
+            && !self.unkept.has(conversation_id)
+            && turn.is_none_or(|turn| !turn.alone);
+        if whispers {
+            offered.push(tell_only_tool());
+        }
+        let whisper = Arc::new(Whisper {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            may: whispers,
+            told: AtomicBool::new(group.told_apart),
+        });
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),
@@ -1652,7 +1706,10 @@ impl Inner {
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
             true => match self.team_of(whose_bots).await {
-                Ok(agents) => Mates::of(agent, &agents),
+                Ok(mut agents) => {
+                    agents.retain(|one| !group.stopped.contains(&one.id));
+                    Mates::of(agent, &agents)
+                }
                 Err(error) => {
                     log("could not read the team", &error);
                     Mates::default()
@@ -1786,6 +1843,7 @@ impl Inner {
             messenger,
             waiter: Arc::new(waiter),
             teller: one_turn,
+            whisper,
             offerer,
             services,
             asked,

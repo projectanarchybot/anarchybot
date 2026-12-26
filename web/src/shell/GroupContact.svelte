@@ -31,7 +31,12 @@
   ondragstart={(event) => app.participates && carry(event, conversation.id)}
 >
   {#snippet lead()}
-    <span class={['flex w-4.75 flex-none justify-center text-18 leading-5 font-medium', !current && 'text-muted']} aria-hidden="true">#</span>
+    {const picture = $derived(app.groupPhotoAddress(conversation.id, conversation.photo))}
+    {#if picture}
+      <img class="size-4.75 flex-none rounded-full object-cover" src={picture} alt="" />
+    {:else}
+      <span class={['flex w-4.75 flex-none justify-center text-18 leading-5 font-medium', !current && 'text-muted']} aria-hidden="true">#</span>
+    {/if}
   {/snippet}
   <span class="sr-only">{#if answering}{t.botState.working}.{/if} {conversation.latest}</span>
   {#if answering}<span class="flex-none" data-when><Dots size={4} class="py-1 text-green-ink" /></span>{/if}

@@ -178,6 +178,7 @@ pub(crate) fn summaries(conversations: Vec<ConversationSummary>, agents: &[Agent
                 folder_id,
                 updated_at,
                 first,
+                photo,
             } = summary;
             let latest = match latest {
                 Some((author, text)) if !text.is_empty() => {
@@ -197,6 +198,7 @@ pub(crate) fn summaries(conversations: Vec<ConversationSummary>, agents: &[Agent
                 folder_id,
                 updated_at,
                 first,
+                photo,
             }
         })
         .collect()
@@ -309,6 +311,7 @@ async fn read(
                 assistant_id: None,
                 calls_me: String::new(),
                 later: false,
+                hides_reading: false,
             },
         })
         .collect();
@@ -446,6 +449,7 @@ async fn to_guest(
             folder_id: None,
             updated_at: 0,
             first: false,
+            photo: None,
         })
         .collect();
     let mut live = app.hub.working();

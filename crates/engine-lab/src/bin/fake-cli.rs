@@ -674,6 +674,12 @@ impl Turn<'_> {
                     (self.say)(&format!("[{} {text}]", if ok { "ok:" } else { "error:" }));
                 }
             }
+            // Tells who asked something only they are to read. The words are said by no message.
+            "whisper" => {
+                let input = json!({"text": WHISPERED});
+                let (text, ok) = (self.call)("tell_only", &input);
+                (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
+            }
             // Takes its time before answering.
             "nap" => {
                 thread::sleep(Duration::from_millis(count));
@@ -901,10 +907,15 @@ fn asked_by_name(prompt: &str) -> Option<&str> {
         "tool offer_service ",
         "use bash ",
         "tool file_",
+        "whisper",
+        "all whisper",
     ];
     let asked = matches!(text, "slow" | "tools") || used.iter().any(|tool| text.starts_with(tool));
     (name != "the person" && asked).then_some(text)
 }
+
+/// What `whisper` tells: the tests of what only one person may read look for it.
+const WHISPERED: &str = "sua parte ainda esta aberta, oitenta reais";
 
 /// What the pictures of the app for the store show a bot answering, so that the question reads as a
 /// person's (android, StoreTest).

@@ -7,6 +7,7 @@ use serde::Deserialize;
 use crate::{
     AgentId, ConversationId, MessageId, PersonId, Store, StoreError,
     conversations::{self, listed},
+    group_pages,
     turns::enqueue,
 };
 
@@ -177,6 +178,7 @@ impl Store {
     ) -> Result<Vec<AgentId>, StoreError> {
         let change = move |connection: &Connection| {
             let one = own(connection, &conversation_id, &person, &message_id)?;
+            group_pages::may_write(connection, &conversation_id, person.as_str())?;
             let sql = "UPDATE messages SET text = ?2 WHERE seq = ?1";
             connection
                 .prepare_cached(sql)?

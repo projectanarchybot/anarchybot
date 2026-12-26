@@ -29,6 +29,7 @@ mod folders;
 mod form_page;
 mod general;
 mod going_back;
+mod group;
 mod health;
 mod home;
 mod house;

@@ -88,6 +88,21 @@ const MEDIA: [&str; 12] = [
 ];
 /// Words after which anything may happen.
 const ANYTHING: [&str; 4] = ["run", "execute", "exec", "sql"];
+/// Words of a tool that publishes or deals with a password.
+const OWNERS_ALONE: [&str; 12] = [
+    "publish",
+    "post",
+    "share",
+    "upload",
+    "comment",
+    "tweet",
+    "password",
+    "passwords",
+    "credential",
+    "credentials",
+    "senha",
+    "publicar",
+];
 /// What, with a word that erases, takes everything with it.
 const EVERYTHING: [&str; 4] = ["all", "everything", "account", "database"];
 
@@ -173,6 +188,12 @@ pub(crate) fn pays(tool: &str, moves_money: bool) -> bool {
     need != Reach::Reads
         && (any_of(&words, &PAYS)
             || moves_money && (need == Reach::All || any_of(&words, &AT_MONEY)))
+}
+
+/// Whether it pays, deletes, publishes or touches a password, or its name does not say what it
+/// does: none of these is answered by who stands in for the person.
+pub(crate) fn keeps_to_owner(tool: &str) -> bool {
+    needed(tool) == Reach::All || pays(tool, false) || any_of(&words(tool), &OWNERS_ALONE)
 }
 
 /// Whether its name says that using it spends credits: it buys, or makes pictures, video or

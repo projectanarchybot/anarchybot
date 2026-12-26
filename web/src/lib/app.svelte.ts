@@ -175,6 +175,8 @@ export class App {
   botLater = $derived(this.#mode?.later === true)
   /** What the person likes to be called, or else the name they entered with. */
   myName = $derived(this.#mode?.callsMe || this.faceOf()?.name || '')
+  /** Grows when what is known of being away changed, for whoever shows it to ask again. */
+  awayRev = $state(0)
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */
   order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
   /** What this person chose for the background of their menu, once the server told it. */
@@ -212,6 +214,11 @@ export class App {
   /** Where the photo of someone is shown from, when they gave one. */
   faceAddress({ id, photo }: Face): string | undefined {
     return photo === undefined ? undefined : this.#connection.faceAddress?.(id, photo)
+  }
+
+  /** Where the picture of a group is shown from, once it has one. */
+  groupPhotoAddress(conversationId: string, taken: number | undefined): string | undefined {
+    return taken === undefined ? undefined : this.#connection.groupPhotoAddress?.(conversationId, taken)
   }
 
   /** The name of another person. Nothing for oneself, nor while only the owner ever entered. */
@@ -782,6 +789,10 @@ export class App {
       return
     }
 
+    if (event.type === 'away') {
+      this.awayRev++
+      return
+    }
     // A conversation never opened here has nothing on screen to update.
     const conversation = this.#conversations.get(event.conversationId)
     if (!conversation) return
@@ -862,6 +873,12 @@ export class App {
         break
       case 'scheduled':
         conversation.scheduled = event.scheduled
+        break
+      case 'apart':
+        conversation.apart = event.answers
+        break
+      case 'missed':
+        conversation.missed = event.missed
         break
       case 'changes':
         conversation.changes = event.changes

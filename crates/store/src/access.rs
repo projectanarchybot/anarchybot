@@ -382,7 +382,11 @@ pub(crate) fn may_file(
     })
 }
 
-fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::Result<May> {
+pub(crate) fn may(
+    connection: &Connection,
+    person: &PersonId,
+    thing: &Named,
+) -> rusqlite::Result<May> {
     // A guest has one group, and nothing else that could be named.
     if let Some(theirs) = guest_of(connection, person)? {
         let theirs = matches!(thing, Named::Conversation(id) if *id == theirs);

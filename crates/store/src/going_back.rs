@@ -42,7 +42,7 @@ DELETE FROM main.push_subscriptions;
 /// today is dropped, and one that was changed since stays changed.
 const AS_TODAY: &str = "
 UPDATE main.people SET role = n.role, role_id = n.role_id, answers = n.answers,
-        keeps_private = n.keeps_private, shares = n.shares
+        keeps_private = n.keeps_private, shares = n.shares, hides_reading = n.hides_reading
     FROM today.people n WHERE n.id = main.people.id;
 DELETE FROM main.roles;
 INSERT INTO main.roles SELECT * FROM today.roles;
@@ -99,6 +99,18 @@ INSERT INTO main.rules SELECT * FROM today.rules;
 DELETE FROM main.agent_folders;
 INSERT INTO main.agent_folders
     SELECT * FROM today.agent_folders WHERE agent_id IN (SELECT id FROM main.agents);
+-- Who writes in a group, which bots are stopped there and who answers for who is away.
+UPDATE main.group_pages SET writers = (SELECT writers FROM today.group_pages n
+    WHERE n.conversation_id = main.group_pages.conversation_id);
+INSERT INTO main.group_pages (conversation_id, writers)
+    SELECT conversation_id, writers FROM today.group_pages
+    WHERE writers IS NOT NULL AND conversation_id IN (SELECT id FROM main.conversations)
+    ON CONFLICT (conversation_id) DO UPDATE SET writers = excluded.writers;
+UPDATE main.participants SET stopped = n.stopped FROM today.participants n
+    WHERE n.conversation_id = main.participants.conversation_id
+        AND n.agent_id = main.participants.agent_id;
+DELETE FROM main.stand_ins;
+INSERT INTO main.stand_ins SELECT * FROM today.stand_ins;
 -- A Codex thread keeps what it was allowed when it began.
 DELETE FROM main.sessions WHERE engine = 'codex';
 

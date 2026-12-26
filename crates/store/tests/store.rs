@@ -16,6 +16,8 @@ mod conversation_more;
 mod firm;
 #[path = "store/going_back.rs"]
 mod going_back;
+#[path = "store/groups.rs"]
+mod groups;
 #[path = "store/history.rs"]
 mod history;
 #[path = "store/items.rs"]
@@ -688,6 +690,7 @@ impl Fixture {
             .store
             .ask(Ask {
                 picture: None,
+                delegable: false,
                 message_id: turn.answer.id.clone(),
                 conversation_id: turn.conversation_id.clone(),
                 agent_id: turn.agent.id.clone(),

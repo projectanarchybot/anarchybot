@@ -73,6 +73,16 @@ const HEARD_A_MINUTE: u32 = 20;
 /// Something that may be worth a notice.
 #[derive(Debug)]
 pub(crate) enum Happened {
+    /// A bot told one person of a group something only they read.
+    ToldApart {
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        person: PersonId,
+    },
+    /// Somebody going away asks this person to answer their requests.
+    AskedToStandIn { person: PersonId, name: String },
+    /// A request of somebody away waits for who answers for them.
+    StandingFor { person: PersonId, name: String },
     /// A request was made, or stands otherwise now.
     Asked(Box<Asked>),
     /// The time given to who is at a computer to see a notice by themselves is over.
@@ -237,6 +247,11 @@ enum Kind {
     },
     ToolKept,
     AnswerReported,
+    ToldApart,
+    /// Somebody asks this person to answer for them while away.
+    StandAsked,
+    /// A request of somebody away waits for this person.
+    Standing,
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
@@ -260,8 +275,12 @@ enum Kind {
 impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
-            Self::Request | Self::SignInCall | Self::AtTheDoor(_) => kinds.requests,
-            Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
+            Self::Request
+            | Self::SignInCall
+            | Self::AtTheDoor(_)
+            | Self::StandAsked
+            | Self::Standing => kinds.requests,
+            Self::Answered | Self::Failed | Self::OutOfUsual | Self::ToldApart => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
             | Self::AutomationOff
@@ -306,6 +325,7 @@ impl Kind {
                 | Self::TooOften
                 | Self::GaveUp(_)
                 | Self::OutOfUsual
+                | Self::ToldApart
                 | Self::Unread
         )
     }
@@ -452,6 +472,7 @@ impl Notice {
             (None, Kind::GotIn) => ("got-in".to_owned(), "#/configuracoes/acesso".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
+            (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
@@ -605,6 +626,10 @@ impl Notices {
 
     fn is_watched(&self, conversation_id: &ConversationId) -> bool {
         self.presence().owner_shows(conversation_id)
+    }
+
+    pub(crate) fn watching_of(&self, conversation_id: &ConversationId) -> Vec<PersonId> {
+        self.presence().watching_of(conversation_id)
     }
 }
 
@@ -806,6 +831,28 @@ impl Inner {
             Happened::SignInEnded { name, person } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::SignInEnded, name)
+            },
+            // Without a word of what was told: a notice is read on a locked screen.
+            Happened::ToldApart {
+                conversation_id,
+                agent_id,
+                person,
+            } => {
+                let agent = self.store.agent(agent_id.clone()).await?;
+                Notice {
+                    conversation_id: Some(conversation_id),
+                    agent_id: Some(agent_id),
+                    person: Some(person),
+                    ..Notice::of(Kind::ToldApart, agent.profile.name)
+                }
+            }
+            Happened::AskedToStandIn { person, name } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::StandAsked, name)
+            },
+            Happened::StandingFor { person, name } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::Standing, name)
             },
             Happened::UpdateWaiting => Notice::of(Kind::UpdateWaiting, PROGRAM),
             Happened::MemoryFilling(most) => Notice::of(Kind::MemoryFilling(most), PROGRAM),
@@ -1139,6 +1186,7 @@ impl Inner {
         let urgent = matches!(
             notice.kind,
             Kind::Request
+                | Kind::Standing
                 | Kind::SignInCall
                 | Kind::AtTheDoor(_)
                 | Kind::AnotherMayPretend
@@ -1146,6 +1194,10 @@ impl Inner {
         ) || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
+        }
+        // Of who is away, a routine says only what cannot wait.
+        if notice.routine && self.store.is_away(person.clone(), now()).await? {
+            return Ok(true);
         }
         if notice.kind.of_a_bot() {
             let muted = self.store.is_muted(
@@ -1427,6 +1479,9 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NoAccess => words.no_access,
         Kind::NotSent => words.not_sent,
         Kind::SignInEnded => words.sign_in_ended,
+        Kind::ToldApart => words.told_apart,
+        Kind::StandAsked => words.stand_asked,
+        Kind::Standing => words.standing,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,

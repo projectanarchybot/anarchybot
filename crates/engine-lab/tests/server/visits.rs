@@ -46,6 +46,10 @@ const ROUTES: [(&str, Option<(&str, &str)>); 50] = [
     ("SKILL_FILES", Some(("POST", "/skill-files"))),
     ("BACKGROUND", Some(("GET", "/background"))),
     (r#""/faces/{person}""#, Some(("GET", "/faces/a?taken=1"))),
+    (
+        r#""/faces/group/{id}""#,
+        Some(("GET", "/faces/group/a?taken=1")),
+    ),
     ("UPLOADS", Some(("POST", "/uploads"))),
     (r#""/uploads/{id}""#, Some(("GET", "/uploads/a"))),
     (r#""/uploads/{id}/done""#, Some(("POST", "/uploads/a/done"))),

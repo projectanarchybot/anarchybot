@@ -27,13 +27,15 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
-    Inner, Patience, log,
+    Inner, Patience,
+    apart_answers::{SAY_NO_MORE, TELL_ONLY},
+    log,
     notices::money,
     now,
     pay_alone::what_is_bought,
     policy::{
-        self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
-        within_seen,
+        self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, may_stand_in,
+        trusted_by_all, within_seen,
     },
     prompt,
     proofs::asks_a_proof,
@@ -518,7 +520,10 @@ pub(crate) async fn converse(
                 draft.parted = true;
                 draft.turn_the_page().await;
                 draft.toolbox.describe(&mut call).await;
-                draft.begin_step(&call).await;
+                // Everybody reads the steps: none says what was told to one person.
+                if call.tool != TELL_ONLY && !draft.toolbox.told_apart() {
+                    draft.begin_step(&call).await;
+                }
                 draft.rounds.began(&call);
             }
             Next::Event(Ok(EngineEvent::StepEnded {
@@ -754,6 +759,8 @@ impl<'a> Draft<'a> {
         // Where a guest reads, not even the engine's own tools are used.
         let verdict = if toolbox.guested && !in_a_meeting_of_guests(&call.tool) {
             Verdict::Refuse(NOT_WITH_GUESTS)
+        } else if toolbox.told_apart() && call.tool != TELL_ONLY {
+            Verdict::Refuse(SAY_NO_MORE)
         } else {
             verdict
         };
@@ -1088,6 +1095,8 @@ impl<'a> Draft<'a> {
             None => inner.approval_lifetime,
         };
         let lifetime = i64::try_from(lasts.as_millis()).unwrap_or(i64::MAX);
+        let delegable =
+            !each_time && cost.is_none() && calls.is_none() && may_stand_in(&call.action);
         let approval = Approval {
             id: ApprovalId::random(),
             kind: kind_of(call),
@@ -1124,6 +1133,7 @@ impl<'a> Draft<'a> {
                 } => last.picture.clone(),
                 _ => None,
             },
+            delegable,
             at,
         });
         let asked = match asked.await {
@@ -1159,6 +1169,9 @@ impl<'a> Draft<'a> {
             inner.watch_proof(self.turn.conversation_id.clone(), id.clone(), lasts);
         }
         inner.tell_approval(asked).await;
+        if delegable {
+            inner.tell_standing(&id).await;
+        }
         if !wait {
             return Put::Left;
         }
