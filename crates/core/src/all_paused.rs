@@ -14,7 +14,7 @@ use anarchy_store::{AutomationId, PausedTurns};
 use crate::{Core, CoreError, Inner, now};
 
 /// Whether every bot is paused, as the database says: looked at before a turn begins.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct Pause {
     on: AtomicBool,
     /// The chats of other apps already told of this time.

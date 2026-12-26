@@ -128,7 +128,7 @@ pub fn turned_on_at() -> Option<i64> {
 #[must_use]
 #[cfg(target_os = "macos")]
 pub fn turned_on_at() -> Option<i64> {
-    i64::try_from(sysinfo::System::boot_time())
+    i64::try_from(sysinfo::System::boot_time().ok()?)
         .ok()?
         .checked_mul(1000)
 }

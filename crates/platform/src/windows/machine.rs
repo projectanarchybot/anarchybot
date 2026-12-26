@@ -58,7 +58,9 @@ pub fn memory_of_own() -> Vec<(String, u64)> {
 /// When the machine was turned on, in milliseconds since 1970. `None` where it is not told.
 #[must_use]
 pub fn turned_on_at() -> Option<i64> {
-    i64::try_from(System::boot_time()).ok()?.checked_mul(1000)
+    i64::try_from(System::boot_time().ok()?)
+        .ok()?
+        .checked_mul(1000)
 }
 
 /// Windows ends no program for lack of memory: what asks for more is refused.
