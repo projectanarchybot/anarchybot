@@ -5,17 +5,16 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { SvelteSet } from 'svelte/reactivity'
   import { takesDrop } from '../lib/drop'
   import { t } from '../lib/page-texts'
   import type { FolderChange, ListFolder } from '../lib/protocol'
-  import { remembered } from '../lib/storage'
   import Confirm from '../ui/Confirm.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import NameDialog from '../ui/NameDialog.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
   import { dragged } from './drag'
+  import { shutFolders } from './shut.svelte'
 
   type Props = {
     kind: 'routines' | 'automations'
@@ -51,19 +50,7 @@
     return () => events.abort()
   }
 
-  /** Which ones are shut is of this device alone. */
-  const shut = new SvelteSet<string>()
-  const key = (id: string) => `list-folder:${id}`
-  $effect.pre(() => {
-    for (const { id } of folders) if (remembered.read(key(id))) shut.add(id)
-  })
-
-  function turn(id: string) {
-    const shutting = !shut.has(id)
-    if (shutting) shut.add(id)
-    else shut.delete(id)
-    remembered.write(key(id), shutting ? 'shut' : undefined)
-  }
+  const { isShut, turn } = shutFolders('list-folder', () => folders.map((folder) => folder.id))
 
   let renaming = $state.raw<ListFolder>()
   let removing = $state.raw<ListFolder>()
@@ -83,7 +70,7 @@
 
 <!-- The folders of the person, each over what it holds, and then what is in none. -->
 {#each folders as folder, at (folder.id)}
-  {const open = $derived(!shut.has(folder.id))}
+  {const open = $derived(!isShut(folder.id))}
   {const held = $derived(inside(folder))}
   <section class="flex flex-col gap-2 [&+section]:border-t [&+section]:border-line [&+section]:pt-2" aria-label={folder.name}>
     <div class="flex items-center gap-1 rounded-[20px] data-dropping:bg-blue-soft" {@attach things.takes((item) => onchange({ do: 'file', item, folder: folder.id }))}>
