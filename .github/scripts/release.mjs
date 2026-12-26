@@ -48,7 +48,7 @@ export function refusedTag(tag, version, releases, recorded) {
 }
 
 /** The files of a release, as its `stable.json` and its sums name them. */
-const packaged = (folder) => readdirSync(folder).filter((name) => /\.(tar\.gz|zip|exe|sh|ps1|apk)$/.test(name)).sort()
+const packaged = (folder) => readdirSync(folder).filter((name) => /\.(tar\.gz|zip|exe|sh|ps1|apk|deb|rpm)$/.test(name)).sort()
 
 /**
  * The file of the release before the owner signs it, with their words on what changed, the share

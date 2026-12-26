@@ -12,6 +12,8 @@ export function engineName({ engine, model }: { engine: Engine; model: string },
   if (engine !== 'acp') return engineNames[engine]
   return workspace?.models.tools?.find((tool) => model.startsWith(`@${tool.id}:`))?.name ?? ''
 }
+/** Who makes each, whose own program is what gets installed. */
+export const makerNames: Record<CliEngine, string> = { claude: 'Anthropic', codex: 'OpenAI' }
 export const installCommands: Record<CliEngine, string> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',

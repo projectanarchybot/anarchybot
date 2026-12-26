@@ -25,9 +25,10 @@
   import Tag from '../ui/Tag.svelte'
   import AccountEditor from './AccountEditor.svelte'
   import LocalAiOffer from '../ties/LocalAiOffer.svelte'
+  import InstallBar from './InstallBar.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
-  import { tools } from './tools.svelte'
+  import { progressOf, tools } from './tools.svelte'
 
   type Props = { settings: Settings; wanted: boolean }
   let { settings, wanted }: Props = $props()
@@ -74,17 +75,9 @@
   /** The installation shown in the row of the account in use of its tool. */
   const installingOf = ({ engine, chosen }: AccountInfo) => (chosen && program?.id === engine ? program : undefined)
   const broken = ({ engine, chosen }: AccountInfo) => signsIn && chosen && engineOf(engine)?.broken
-  const percent = () => (program?.total ? Math.floor((100 * program.done) / program.total) : 0)
-
-  function progress({ step, failed }: NonNullable<typeof program>): string {
-    if (failed) return t.otherTools.failed[failed]
-    if (step === 'download') return t.accounts.downloading(percent())
-    return step === 'wait' ? t.accounts.waitingBots : t.accounts.checking
-  }
-
   function detail(one: AccountInfo): string {
     const installing = installingOf(one)
-    if (installing) return progress(installing)
+    if (installing) return progressOf(installing)
     if (one.resetsAt !== undefined) return t.accounts.resets(comingAt(one.resetsAt, now()))
     if (one.account === 'included') return t.accounts.includedNote
     if (one.account === 'key') return t.models.keyEnding(one.keyEnd ?? '')
@@ -127,9 +120,7 @@
   {#if asking.failure || connecting.failure}<Alert>{asking.failure ?? connecting.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
     {#snippet bar()}
-      <div class="h-1.5 overflow-hidden rounded-full bg-field" role="progressbar" aria-label={t.otherTools.installing(program?.name ?? '')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent()}>
-        <div class="h-full rounded-full bg-blue" style:width="{program?.step === 'download' ? percent() : 100}%"></div>
-      </div>
+      {#if program}<InstallBar installing={program} />{/if}
     {/snippet}
     {#each accounts as account (account.id)}
       {const installing = $derived(installingOf(account))}

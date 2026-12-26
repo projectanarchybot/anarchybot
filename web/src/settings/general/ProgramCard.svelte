@@ -52,7 +52,7 @@
     const said = (text: string, wrong = false) => ({ text, wrong })
     if (program.problem) return said(t.general.problems[program.problem], true)
     if (program.contained) return said(program.managed ? t.general.managed : t.general.contained)
-    if (news) return said(t.general.ready(news))
+    if (news) return said(program.packaged ? t.general.readyPackaged(news) : t.general.ready(news))
     if (wentBack) {
       const { version, apartSince } = wentBack
       const apart = apartSince === undefined ? undefined : t.general.keptApart(version, dayAndTime(apartSince, clock()))
@@ -86,7 +86,8 @@
   {#if general.asking.failure ?? looking.failure}<Alert>{general.asking.failure ?? looking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
     {#if program}
-      {#if !program.contained}
+      <!-- A package of the system is never changed without whoever installs it there. -->
+      {#if !program.contained && !program.packaged}
         <SwitchRow
           title={t.general.selfUpdate}
           help={t.general.selfUpdateHelp}

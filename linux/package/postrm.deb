@@ -1,0 +1,3 @@
+if [ "$1" = purge ]; then
+    each_person delete_data
+fi

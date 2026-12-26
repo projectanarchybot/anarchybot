@@ -83,6 +83,25 @@ test('with neither program of an account, the question says what is missing and 
   await expect(main(page)).toContainText('npm install -g @anthropic-ai/claude-code')
 })
 
+test('a program that is missing is installed with a touch, and the command stays for who wants it', async ({ page }) => {
+  await page.goto('/?scene=first')
+  await expect(main(page)).toContainText('Baixa o programa oficial da OpenAI, confere e guarda nas pastas do anarchy. Dá para parar.')
+  await expect(main(page)).toContainText('npm install -g @openai/codex')
+  await press(page, 'Instalar: Codex')
+  await expect(page.getByRole('progressbar', { name: 'Instalando o Codex' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Instalar: Codex' })).toHaveCount(0)
+  await expect(main(page)).not.toContainText('npm install -g @openai/codex')
+})
+
+test('one program is installed at a time, and it can be stopped', async ({ page }) => {
+  await page.goto('/?scene=first&has=notool')
+  await press(page, 'Instalar: Claude Code')
+  await expect(page.getByRole('button', { name: 'Instalar: Codex' })).toBeDisabled()
+  await press(page, 'Parar')
+  await expect(page.getByRole('button', { name: 'Instalar: Claude Code' })).toBeEnabled()
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
+})
+
 test('going in without a bot ends the preparing', async ({ page }) => {
   await toFirstBot(page)
   await press(page, 'Fazer depois')

@@ -2581,6 +2581,9 @@ pub(crate) struct ProgramState {
     /// With `contained`, when a server installed by command is changed by that command.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) managed: bool,
+    /// A package of the system installed it: a newer one is opened in the system's installer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) packaged: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) busy: Option<Busy>,
     #[serde(skip_serializing_if = "Option::is_none")]

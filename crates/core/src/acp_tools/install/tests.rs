@@ -145,3 +145,14 @@ fn only_versions_that_can_name_a_folder_are_taken() {
         );
     }
 }
+
+#[test]
+fn a_file_the_system_does_not_let_be_written_is_told_apart() {
+    use std::io::{Error, ErrorKind};
+
+    let said = |kind: ErrorKind| written(&Error::from(kind));
+
+    assert_eq!(said(ErrorKind::PermissionDenied), InstallFailure::Blocked);
+    assert_eq!(said(ErrorKind::StorageFull), InstallFailure::Disk);
+    assert_eq!(said(ErrorKind::InvalidData), InstallFailure::Broken);
+}

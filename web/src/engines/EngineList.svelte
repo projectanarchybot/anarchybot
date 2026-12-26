@@ -1,11 +1,14 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import PlaceRow from '../anywhere/PlaceRow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { computerSaid } from '../lib/computer'
   import type { CliEngine, EngineInfo, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { installCommands } from '../lib/texts'
+  import { installCommands, makerNames, toolNames } from '../lib/texts'
+  import InstallBar from '../settings/InstallBar.svelte'
+  import { followInstall, progressOf, tools } from '../settings/tools.svelte'
   import Alert from '../ui/Alert.svelte'
   import BrandMark from '../ui/BrandMark.svelte'
   import { markOf } from '../ui/brands'
@@ -31,6 +34,16 @@
   const words = $derived(t.preparing.account)
   const computer = $derived(computerSaid(app.workspace))
   lookForTools(app)
+  // Told at once that it is there, without waiting for the next look.
+  followInstall(app, () => void app.change({ type: 'settings' }).catch(() => {}))
+
+  const installs = new Asking()
+  const program = $derived(tools.program)
+  // One started before this page was opened is shown too. Without it, installing is still offered.
+  if (untrack(() => signsIn && engines.some((one) => !one.installed))) void tools.ask(app, { type: 'tools' }).catch(() => {})
+
+  const install = (engine: CliEngine) => void installs.run(() => tools.ask(app, { type: 'installTool', id: engine }))
+  const stop = () => void installs.run(() => tools.ask(app, { type: 'stopInstalling' }))
 
   function situation({ engine, installed, account, keyEnd }: EngineInfo): string {
     if (!installed) return t.models.notInstalled
@@ -40,10 +53,12 @@
   }
 </script>
 
+{#if installs.failure}<Alert>{installs.failure}</Alert>{/if}
 <ul class="flex flex-col gap-2.5 max-mid:gap-2">
   {#each engines as info (info.engine)}
     {const asking = $derived(connecting[info.engine])}
-    <PlaceRow tall title={words.names[info.engine]} detail={situation(info)}>
+    {const installing = $derived(!info.installed && program?.id === info.engine ? program : undefined)}
+    <PlaceRow tall title={words.names[info.engine]} detail={installing && !installing.failed ? progressOf(installing) : situation(info)}>
       {#snippet start()}<BrandMark src={markOf(info.engine)} />{/snippet}
       {#snippet end()}
         {#if info.account}
@@ -56,6 +71,19 @@
           >
             {words.signIn}
           </Button>
+        {:else if signsIn && !info.installed && installing && !installing.failed}
+          <Button look="quiet" class="h-11 px-4" onclick={stop}>{t.otherTools.stop}</Button>
+        {:else if signsIn && !info.installed}
+          <!-- One thing is installed at a time. -->
+          <Button
+            class="h-11 px-4"
+            aria-label={`${installing ? t.otherTools.retry : t.otherTools.install}: ${toolNames[info.engine]}`}
+            disabled={program !== undefined && !program.failed}
+            aria-busy={installs.busy}
+            onclick={() => install(info.engine)}
+          >
+            {installing ? t.otherTools.retry : t.otherTools.install}
+          </Button>
         {/if}
       {/snippet}
       {#snippet below()}
@@ -63,8 +91,16 @@
           <p class="flex items-center gap-2.5 text-13 text-muted" role="status"><Spinner size={16} />{t.models.finishLogin(computer.at)}</p>
         {/if}
         {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-        {#if !info.installed}
-          <p class="text-13 text-muted">{t.models.install(computer.in)}</p>
+        {#if installing && !installing.failed}
+          <InstallBar {installing} />
+        {:else if !info.installed}
+          {#if installing?.failed}<Alert>{t.otherTools.failed[installing.failed]}</Alert>{/if}
+          {#if signsIn}
+            <p class="text-13 text-muted">{t.otherTools.official(makerNames[info.engine])}</p>
+            <p class="text-13 text-muted">{t.otherTools.byHand(computer.in)}</p>
+          {:else}
+            <p class="text-13 text-muted">{t.models.install(computer.in)}</p>
+          {/if}
           <Command command={installCommands[info.engine]} raised />
         {/if}
       {/snippet}

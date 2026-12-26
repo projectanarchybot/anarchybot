@@ -3275,7 +3275,8 @@ export type Installation = {
   total?: number
   /** `wait` is for who is answering to end. */
   step: 'download' | 'wait' | 'check'
-  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+  /** `blocked` is by the system or an antivirus, which did not let the file be written. */
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
 }
 
 export type ToolsStatus = {
@@ -3618,8 +3619,10 @@ export type ProgramState = {
   contained: boolean
   /** With `contained`, changed by the command that installed it on a server, not by itself. */
   managed?: boolean
+  /** A package of the system installed it: a newer one is opened in the system's installer. */
+  packaged?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
-  problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+  problem?: 'unreachable' | 'checksum' | 'start' | 'write' | 'installer'
   /** Taken only between 2:00 and 5:00 of the house. */
   atNight: boolean
   /** The versions still being tried are taken too. */

@@ -149,7 +149,8 @@ Check (-not (Test-Path $programs)) 'the program is gone'
 Check (-not (Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction SilentlyContinue)) 'the firewall is closed again'
 Check (Test-Path "$state\data\anarchy.db") 'the data stays'
 
-$said = Installer (@('--server', '--yes', '--from', $first) + $given)
+# As the setup of Windows puts a server, with the files it brought.
+$said = Installer (@('--server', '--yes', '--unpacked', "$work\first-files") + $given)
 Check (In) 'installed again over the data'
 $said = Installer @('uninstall', '--delete-data', '--yes')
 Check (-not (Test-Path $state)) 'removed with the data'

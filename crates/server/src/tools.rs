@@ -101,6 +101,7 @@ fn installation(one: Installation) -> InstallationInfo {
             InstallFailure::Checksum => "checksum",
             InstallFailure::Disk => "disk",
             InstallFailure::Broken => "broken",
+            InstallFailure::Blocked => "blocked",
         }),
     }
 }

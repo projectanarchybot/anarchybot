@@ -13,7 +13,8 @@
 # keeps a server from ever saying that it exists, `ANARCHY_NO_ACCOUNTS=1` keeps it out of the
 # service of accounts and `ANARCHY_NO_REPORTS=1` keeps what people report of an answer in it.
 # `--version 1.2.0` takes that version instead of the last, and `--from <file>` one already here,
-# with its SHA256SUMS beside it.
+# with its SHA256SUMS beside it, and `--unpacked <folder>` puts a server with the files the setup
+# of Windows brought.
 #
 # Kept in plain ASCII: what comes by `irm` is read as Latin, so accents are written as entities.
 
@@ -57,7 +58,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         switch ($word) {
             { $_ -in 'install', 'setup', 'update', 'status', 'uninstall' } { $options.command = $_ }
             { $_ -in 'yes', 'computer', 'server', 'delete-data', 'no-tools' } { $options[$_] = $true }
-            { $_ -in 'domain', 'from', 'version', 'certificate', 'certificate-key' } {
+            { $_ -in 'domain', 'from', 'version', 'certificate', 'certificate-key', 'unpacked' } {
                 if ($at + 1 -ge $Words.Count) { throw (T "$word needs a value" "$word precisa de um valor") }
                 $options[$word] = $Words[++$at]
             }
@@ -363,7 +364,9 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             for ($port = 4317; Holder $port; $port += 2) { }
         }
         CheckInternet
-        if (-not (Test-Path (Join-Path $programs "$name.exe"))) { PutProgram (Unpack) }
+        if (-not (Test-Path (Join-Path $programs "$name.exe"))) {
+            PutProgram $(if ($options['unpacked']) { $options['unpacked'] } else { Unpack })
+        }
         StopService_
 
         $files = Join-Path $data 'files'

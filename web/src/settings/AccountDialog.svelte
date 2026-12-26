@@ -5,7 +5,7 @@
   import { Asking } from '../lib/asking.svelte'
   import type { AccountInfo, CliEngine, SettingsQuestion } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { engineOptions, installCommands, toolNames } from '../lib/texts'
+  import { engineOptions, installCommands, makerNames, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import BrandMark from '../ui/BrandMark.svelte'
   import { markOf } from '../ui/brands'
@@ -90,6 +90,7 @@
       />
     </div>
   {:else if account.command !== undefined && (!installed || broken)}
+    <p class="text-13 text-muted">{t.otherTools.official(makerNames[engine])}</p>
     <Button class="h-10 self-start px-4.5 max-mid:h-11" aria-busy={asking.busy} onclick={install}>
       {broken ? t.accounts.repair : t.otherTools.install}
     </Button>

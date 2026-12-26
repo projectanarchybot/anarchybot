@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=anarchy-bot
+Comment=Personal assistant made of bots
+Comment[pt_BR]=Assistente pessoal feito de bots
+Exec=anarchy-bot open
+Icon=anarchy-bot
+Terminal=false
+Categories=Utility;
+Actions=stop;
+
+[Desktop Action stop]
+Name=Stop anarchy-bot
+Name[pt_BR]=Parar o anarchy-bot
+Exec=anarchy-bot stop

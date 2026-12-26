@@ -257,6 +257,20 @@ pub struct Updates {
     pub contained: bool,
     /// The program belongs to whoever installed it on the server, who changes it there.
     pub managed: bool,
+    /// A package of the system installed the program, and is what writes over it.
+    pub packaged: Option<Packaged>,
+}
+
+/// How a newer version gets to a program that a package of the system installed: its package is
+/// downloaded, checked, and given to the installer of the system, which asks the person.
+#[derive(Debug, Clone)]
+pub struct Packaged {
+    /// `deb` or `rpm`.
+    pub kind: &'static str,
+    /// Where the package is left for the installer of the system, which may not read the data.
+    pub downloads: Option<PathBuf>,
+    /// What opens it, in the place of the system's own. To test with.
+    pub opener: Option<PathBuf>,
 }
 
 /// What the parts of a running server share.
@@ -594,6 +608,7 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        app.spawn(updating::watch_replaced(Arc::clone(&app), stop.clone()));
         if app.reports_out.on() {
             app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
         }

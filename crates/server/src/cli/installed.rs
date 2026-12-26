@@ -4,7 +4,7 @@
 use std::{env, ffi::OsString, fs, net::Ipv6Addr, path::PathBuf};
 
 use anarchy_platform::program;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use super::words;
 use crate::{PORT, desktop, or_default};
@@ -13,6 +13,8 @@ use crate::{PORT, desktop, or_default};
 pub(crate) struct Note {
     /// Runs by itself, for who enters from other devices.
     pub(crate) server: bool,
+    /// Put here by a package of the system, `deb` or `rpm`, which also changes and removes it.
+    pub(crate) package: Option<&'static str>,
     pub(crate) data: Option<PathBuf>,
     pub(crate) files: Option<PathBuf>,
     pub(crate) port: Option<u16>,
@@ -37,7 +39,10 @@ fn read(text: &str) -> Note {
     for (name, value) in lines.filter_map(|line| line.trim().split_once('=')) {
         let path = || (!value.is_empty()).then(|| PathBuf::from(value));
         match name {
-            "KIND" => note.server = value == "server",
+            "KIND" => {
+                note.server = value == "server";
+                note.package = ["deb", "rpm"].into_iter().find(|kind| *kind == value);
+            }
             "DATA" => note.data = path(),
             "FILES" => note.files = path(),
             "PORT" => note.port = value.parse().ok(),
@@ -85,6 +90,9 @@ pub(crate) fn place(note: Option<&Note>) -> Result<Place> {
 
 /// Gives the terminal to the installer that put the program here.
 pub(super) fn change(note: Option<&Note>, verb: &str, rest: &[OsString]) -> Result<()> {
+    if let Some(package) = note.and_then(|note| note.package) {
+        bail!("{}", words::here().by_the_system(package, verb));
+    }
     let installer = note.and_then(|note| note.installer.clone());
     let installer = installer.context(words::here().not_installed)?;
     let windows = installer.extension().is_some_and(|kind| kind == "ps1");
@@ -120,6 +128,9 @@ mod tests {
             }
         );
         assert!(!read("KIND=computer").server);
+        assert_eq!(read("KIND=deb").package, Some("deb"));
+        assert_eq!(read("KIND=rpm").package, Some("rpm"));
+        assert_eq!(read("KIND=computer").package, None);
     }
 
     #[test]
