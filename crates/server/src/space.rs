@@ -282,6 +282,16 @@ mod tests {
         Ok(())
     }
 
+    /// What the repair, the card of the server and the warning go by.
+    #[test]
+    fn a_disk_is_full_from_the_share_that_says_so_and_one_of_no_size_never() -> Result<()> {
+        ensure!(!is_full(84, 100) && is_full(85, 100) && is_full(100, 100));
+        ensure!(!is_full(0, 0));
+        // Sizes near the largest a number holds do not turn into a small one.
+        ensure!(is_full(u64::MAX, u64::MAX));
+        Ok(())
+    }
+
     #[test]
     fn only_the_caches_of_closed_browsers_are_cleaned() -> Result<()> {
         let root = tempfile::tempdir()?;
