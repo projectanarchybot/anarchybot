@@ -35,13 +35,13 @@ fn read(text: &str) -> Note {
     let mut note = Note::default();
     let lines = text.trim_start_matches('\u{feff}').lines();
     for (name, value) in lines.filter_map(|line| line.trim().split_once('=')) {
-        let path = || Some(PathBuf::from(value)).filter(|_| !value.is_empty());
+        let path = || (!value.is_empty()).then(|| PathBuf::from(value));
         match name {
             "KIND" => note.server = value == "server",
             "DATA" => note.data = path(),
             "FILES" => note.files = path(),
             "PORT" => note.port = value.parse().ok(),
-            "ADDRESS" => note.address = Some(value.to_owned()).filter(|value| !value.is_empty()),
+            "ADDRESS" => note.address = (!value.is_empty()).then(|| value.to_owned()),
             "INSTALLER" => note.installer = path(),
             "TOOLS" => note.tools = path(),
             _ => {}

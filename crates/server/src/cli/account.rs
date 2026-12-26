@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn the_address_is_drawn_once_after_its_line() -> Result<()> {
         // In pieces, as a program says it, and with the paint of a terminal around the address.
-        let said = io::Read::chain(
+        let said = Read::chain(
             &b"Open \x1b[94mhttps://example.com/de"[..],
             &b"vice\x1b[0m now\nhttps://example.com/again\nPaste the code > "[..],
         );

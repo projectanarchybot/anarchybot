@@ -170,10 +170,14 @@ holder() {
         t 'another program' 'outro programa'
 }
 
-# Where the server listens only for this machine: the usual port, or the next one nobody has.
+# Where the server listens only for this machine: the usual port, or the next one nobody has. The
+# one of before is kept, unless the server is stopped and another program took it meanwhile.
 choose_port() {
     port=$(setting PORT)
-    [ -z "$port" ] || return 0
+    if [ -n "$port" ]; then
+        ! systemctl is-active --quiet anarchy-bot.service 2>/dev/null || return 0
+        [ -n "$(holder "$port")" ] || return 0
+    fi
     port=4317
     while [ -n "$(holder "$port")" ]; do port=$((port + 2)); done
 }

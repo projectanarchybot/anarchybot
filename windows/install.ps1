@@ -19,6 +19,11 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     Set-StrictMode -Version 3
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
+    # Windows PowerShell started from PowerShell 7 by way of another program, as `anarchy-bot
+    # update` is, looks for its own commands among the modules of 7, and does not find them.
+    if ($PSVersionTable.PSVersion.Major -lt 6) {
+        $env:PSModulePath = ($env:PSModulePath -split ';' | Where-Object { $_ -notmatch '\\PowerShell\\' }) -join ';'
+    }
     [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 
     $releases = 'https://github.com/projectanarchybot/anarchybot/releases'
