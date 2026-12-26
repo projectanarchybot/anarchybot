@@ -169,7 +169,10 @@ fun Root(
                         LinkState.SignedOut -> Entrance(activity, expired = true)
                         LinkState.AppTooOld -> AppOld(activity)
                         is LinkState.ServerTooOld -> ServerOld(activity, link.name, state)
-                        else -> Inside(activity, state)
+                        else -> {
+                            Inside(activity, state)
+                            if (!graph.locked) Arrivals(activity, state)
+                        }
                     }
                 }
                 if (graph.locked) Locked(activity)

@@ -37,6 +37,13 @@
   const appBar = lazy(() => import('./shell/AppBar.svelte'))
   const conversations = lazy(() => import('./shell/Conversations.svelte'))
 
+  // The extension, in the tab of a page of the program, may ask it for a code.
+  $effect(() => {
+    if (!app.participates) return
+    const listening = import('./lib/extension-home').then((part) => part.answerExtension(app))
+    return () => void listening.then((stop) => stop())
+  })
+
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
   const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
@@ -88,6 +95,8 @@
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
   const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
+  const gotInNotice = lazy(() => import('./anywhere/GotIn.svelte'))
+  const returned = lazy(() => import('./anywhere/Returned.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
   const outbox = lazy(() => import('./mail/Outbox.svelte'))
 
@@ -380,13 +389,17 @@
   <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. What
        was just sent may be stopped from any page. -->
   {const ongoing = $derived((app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page))}
-  {#if ongoing || workspace.mailLeaving}
+  {const gotIn = $derived(app.owns ? workspace.anywhere?.gotIn : undefined)}
+  {#if ongoing || workspace.mailLeaving || gotIn}
     <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
       {#if workspace.mailLeaving}
         {const leaving = $derived(workspace.mailLeaving)}
         {#await outbox() then { default: Outbox }}<Outbox {leaving} />{/await}
       {/if}
       {#if ongoing}<Ongoing />{/if}
+      {#if gotIn}
+        {#await gotInNotice() then { default: GotIn }}<GotIn {gotIn} />{/await}
+      {/if}
     </div>
   {/if}
   {#if app.phone.ringing && !app.call}
@@ -396,6 +409,10 @@
   {#if app.owns && workspace.anywhere?.arrivals.length}
     {const arrivals = $derived(workspace.anywhere!.arrivals)}
     {#await arrivalDialog() then { default: ArrivalDialog }}<ArrivalDialog {arrivals} />{/await}
+  {/if}
+  {#if app.route.page === 'returned'}
+    {const back = $derived(app.route)}
+    {#await returned() then { default: Returned }}<Returned kind={back.kind} value={back.value} />{/await}
   {/if}
   {#if app.route.page === 'share' && app.participates}
     {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}

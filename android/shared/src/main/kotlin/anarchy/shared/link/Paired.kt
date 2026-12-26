@@ -16,11 +16,14 @@ object Paired {
      * The number of what phone and watch tell each other, and the oldest of the other one that is
      * still understood: kept one behind, so that the two need not be updated together.
      */
-    const val SPEAKS = 1
+    const val SPEAKS = 2
     const val LEAST = 1
 
     /** From the watch: asks to be brought in. */
     const val ENTER = "/anarchy/enter"
+
+    /** To the watch: an [Invitation] with no code, of where its server answers from now on. */
+    const val MOVED = "/anarchy/moved"
 
     /** To the watch: an [Invitation]. */
     const val ENTRY = "/anarchy/entry"
@@ -71,7 +74,18 @@ data class Invitation(
     /** The numbers of the phone. A phone that says none is one from before there were any. */
     val paired: Int = 1,
     val pairedLeast: Int = 1,
+    /** Of a server that came through the account: the ticket that opens its door, good once. */
+    val ticket: String? = null,
+    val computer: Long? = null,
+    val label: String = "",
+    val house: String? = null,
 )
+
+/** The number of a watch that can use a ticket. */
+const val TICKETS = 2
+
+/** The server an invitation is about, before the watch is in it. */
+fun Invitation.server(origin: String) = Server(origin, "", print, computer, label, house)
 
 /** Which of the two has to be updated before they can tell each other anything. */
 enum class Behind { Watch, Phone }

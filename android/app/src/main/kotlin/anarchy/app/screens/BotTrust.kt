@@ -14,18 +14,22 @@ import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
 import anarchy.shared.contract.AppTool
 import anarchy.shared.contract.BotPageCommands
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Connector
+import anarchy.shared.contract.PayAlone
 import anarchy.shared.contract.ServerSettings
 import anarchy.shared.contract.Trust
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.glance.money
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
+import anarchy.shared.things.Money
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +90,26 @@ private fun usual(
         area == "files" || (area == "messages" && autonomy == "act") -> "does"
         else -> "prepares"
     }
+
+/** How paying stands for this bot: with the person, or by itself up to what they set. */
+@Composable
+private fun paying(
+    activity: MainActivity,
+    state: TeamState,
+    id: String,
+): String {
+    val pages = pageWords()
+    val words = LocalWords.current
+    val told = remember(id) { Answer<PayAlone>() }
+    // Another revision: something of the bot was changed somewhere else.
+    LaunchedEffect(id, state.workspace?.agents) {
+        told.ask(activity, words, Commands.payAlone(id), "payAlone", PayAlone.serializer())
+    }
+    val choice = told.value?.choice ?: return pages.trust_pay
+
+    fun amount(cents: Long) = words.money(Money(cents, choice.currency))
+    return pages.payAlone_upTo(amount(choice.eachLimit), amount(choice.dayLimit))
+}
 
 @Composable
 internal fun TrustCards(
@@ -148,7 +172,7 @@ internal fun TrustCards(
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.hand, colors.muted, size = 18.dp)
-            Say(pages.trust_pay, Modifier.weight(1f), LetterSizes.s13, colors.muted)
+            Say(paying(activity, state, id), Modifier.weight(1f), LetterSizes.s13, colors.muted)
         }
         // Only a bot that asks sometimes or goes ahead is let do anything alone.
         if (autonomy != "ask" && autonomy != "act") Say(pages.trust_stillAsks, size = LetterSizes.s13, color = colors.muted)

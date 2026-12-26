@@ -33,7 +33,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--included-ai <address> --included-ai-token <file>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
-                   [--voice <program>] [--tailscale <program>]
+                   [--voice <program>]
                    [--tools <folder>] [--run-tools-with <program>]
                    [--domain team.example.com|203.0.113.5 [--certificate <file> --certificate-key <file>]]
        anarchy-bot start|open|stop|code|setup [the options above]
@@ -405,7 +405,6 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut domain = None;
     let mut certificate = None;
     let mut certificate_key = None;
-    let mut tailscale = None;
     let mut tools = None;
     let mut tool_runner = None;
     while let Some(option) = args.next() {
@@ -431,7 +430,6 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--browser") => browser = Some(named(value)?),
             Some("--browser-data") => browser_data = Some(path::absolute(value)?),
             Some("--voice") => voice = Some(named(value)?),
-            Some("--tailscale") => tailscale = Some(named(value)?),
             Some("--domain") => domain = Some(text("--domain", value)?),
             Some("--certificate") => certificate = Some(path::absolute(value)?),
             Some("--certificate-key") => certificate_key = Some(path::absolute(value)?),
@@ -541,15 +539,26 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             contained: in_a_container(),
             ..Updates::default()
         },
-        anywhere: AnywhereSetting::default(),
+        anywhere: account_service(),
         usage_map: UsageMapSetting {
-            off: env::var_os("ANARCHY_NO_MAP")
-                .is_some_and(|value| !value.is_empty() && value != "0"),
+            off: asked_off("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
         https,
-        tailscale,
     })
+}
+
+/// Who hosts the server turns a thing off with a variable of the environment.
+fn asked_off(variable: &str) -> bool {
+    env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+/// With the service of accounts, unless `ANARCHY_NO_ACCOUNTS` keeps the server out of it.
+fn account_service() -> AnywhereSetting {
+    AnywhereSetting {
+        off: asked_off("ANARCHY_NO_ACCOUNTS"),
+        ..AnywhereSetting::default()
+    }
 }
 
 /// The voice program that is shipped beside this one.

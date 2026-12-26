@@ -54,7 +54,7 @@ impl Session {
             _ => return Ok(None),
         };
         let kept = core.flow_form(id.clone()).await?;
-        let outside = self.app.access.outside();
+        let outside = self.app.access.web_address();
         let token = kept.as_ref().and_then(|kept| kept.token.as_deref());
         let link = outside
             .as_ref()

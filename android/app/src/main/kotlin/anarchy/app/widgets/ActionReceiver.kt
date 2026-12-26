@@ -32,7 +32,7 @@ class ActionReceiver : BroadcastReceiver() {
         val graph = context.graph
         val session = graph.session ?: return
         // An act is of one server and one person: after leaving, or entering another, it says nothing.
-        if (intent.getStringExtra(SERVER) != session.server.origin) return
+        if (intent.getStringExtra(SERVER) != session.server.key) return
         if (intent.getStringExtra(PERSON) != session.state.value.me) return
         if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
 
@@ -60,7 +60,7 @@ class ActionReceiver : BroadcastReceiver() {
         val act =
             intent.getStringExtra(ACT)?.let { runCatching { Wire.decodeFromString(Act.serializer(), it) }.getOrNull() }
                 ?: return
-        graph.shelf.press(Pending(session.server.origin, session.state.value.me, act, System.currentTimeMillis()))
+        graph.shelf.press(Pending(session.server.key, session.state.value.me, act, System.currentTimeMillis()))
         // Kept for later too, for a press without network.
         Looks.soon(context)
         val done = goAsync()

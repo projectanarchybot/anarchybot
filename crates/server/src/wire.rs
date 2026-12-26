@@ -732,18 +732,6 @@ pub(crate) enum Command {
     NewCode,
     /// Where the server is reached from.
     Places,
-    /// Turns the address in the network of the house on or off.
-    SetNetwork {
-        on: bool,
-        /// The code in the window of the program.
-        code: Option<String>,
-    },
-    /// Turns the address of the private network on or off.
-    SetPrivate {
-        on: bool,
-        /// The code in the window of the program.
-        code: Option<String>,
-    },
     /// A code and a link that bring another device in, once.
     Pair,
     /// Asks for the code that links the extension of the browser of whoever asks.
@@ -2751,6 +2739,9 @@ pub(crate) struct BrowserSession {
     /// The extension of a browser.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) extension: bool,
+    /// Came in through the account.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) anywhere: bool,
 }
 
 #[derive(Debug, Serialize)]

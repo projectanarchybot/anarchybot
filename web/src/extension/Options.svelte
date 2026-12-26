@@ -7,10 +7,9 @@
   import Field from '../ui/Field.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { chooseSite, chosenSites, dropSite } from '../../../extension/learn'
-  import { linked, serverOf } from '../../../extension/link'
+  import { linked, originOf } from '../../../extension/link'
 
   const words = extensionWords(window.language).learn
-  const badAddress = extensionWords(window.language).link.badAddress
 
   let server = $state<string>()
   let sites = $state<string[]>([])
@@ -25,7 +24,7 @@
   async function choose(event: SubmitEvent) {
     event.preventDefault()
     // A site typed without a scheme is one of the web of today.
-    const site = serverOf(typed.includes('://') ? typed : `https://${typed.trim()}`)
+    const site = originOf(typed.includes('://') ? typed : `https://${typed.trim()}`)
     refused = !site
     if (!site || !(await chooseSite(site))) return
     typed = ''
@@ -59,7 +58,7 @@
             <input class="control h-12" autocomplete="off" spellcheck="false" required placeholder="https://exemplo.com" {...field} bind:value={typed} />
           {/snippet}
         </Field>
-        {#if refused}<Alert>{badAddress}</Alert>{/if}
+        {#if refused}<Alert>{words.badAddress}</Alert>{/if}
         <Button type="submit" look="strong" class="h-11 px-4.5">{words.choose}</Button>
       </form>
       <a class="text-13 font-medium text-blue-ink" href="{server}/{LISTS}" target="_blank" rel="noreferrer">{words.see}</a>

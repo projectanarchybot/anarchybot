@@ -18,16 +18,17 @@ const READING: ExtensionTold = { type: 'doing', activity: { agentId: 'rui', stat
  * The panel with a browser and a server both made up: the browser shows one tab, at `url` once
  * the person gave it, and the server answers as the real one does.
  */
-export async function imitatedPanel(page: Page, { linked = true, url = 'https://cinema.exemplo.com/horarios' as string | null } = {}): Promise<Imitated> {
+export async function imitatedPanel(page: Page, { linked = true, url = 'https://cinema.exemplo.com/horarios' as string | null, site = undefined as string | undefined, code = null as string | null } = {}): Promise<Imitated> {
   await page.addInitScript(
-    ({ linked, url }) => {
+    ({ linked, url, site, code }) => {
       const kept: Record<string, unknown> = linked ? { server: location.origin, key: 'k' } : {}
       const quiet = { addListener() {}, removeListener() {} }
       // A tab that was not given says no address.
       const tab = { id: 7, windowId: 1, active: true, incognito: false, status: 'complete', title: 'Horários', url: url ?? undefined }
       Object.assign(window, {
         chrome: {
-          runtime: { id: 'imitated', onMessage: quiet, sendMessage: async () => {} },
+          // `site` is what a build with a service of accounts says in its manifest, and `code` what the page in the tab answers.
+          runtime: { id: 'imitated', onMessage: quiet, sendMessage: async () => {}, getManifest: () => ({ homepage_url: site }) },
           storage: {
             local: {
               get: async () => ({ ...kept }),
@@ -35,12 +36,20 @@ export async function imitatedPanel(page: Page, { linked = true, url = 'https://
               remove: async (keys: string[]) => keys.forEach((key) => delete kept[key]),
             },
           },
-          tabs: { query: async () => [tab], get: async () => tab, sendMessage: async () => ({ done: true }), onActivated: quiet, onUpdated: quiet, onRemoved: quiet },
-          scripting: { executeScript: async () => [] },
+          tabs: {
+            query: async () => [tab],
+            get: async () => tab,
+            create: async ({ url }: { url: string }) => void (document.documentElement.dataset.opened = url),
+            sendMessage: async () => ({ done: true }),
+            onActivated: quiet,
+            onUpdated: quiet,
+            onRemoved: quiet,
+          },
+          scripting: { executeScript: async ({ func }: { func?: unknown }) => (func ? [{ result: code }] : []) },
         },
       })
     },
-    { linked, url },
+    { linked, url, site, code },
   )
   const said: ExtensionSaid[] = []
   let tell: Imitated['tell'] = () => {}

@@ -13,6 +13,8 @@ pub struct Browser {
     pub person_id: PersonId,
     /// The extension of a browser, which does not open the screen.
     pub extension: bool,
+    /// Came in through the account.
+    pub anywhere: bool,
 }
 
 impl Store {
@@ -83,14 +85,14 @@ impl Store {
         extension: bool,
     ) -> Result<Option<(Browser, Role, bool)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, b.extension,
+            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, b.extension, b.anywhere,
                     iif(p.guest_of IS NULL, p.role, 'guest'), p.answers
                 FROM browsers b JOIN people p ON p.id = b.person_id
                 WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND b.extension = ?3
                     AND p.removed_at IS NULL";
             let mut query = connection.prepare_cached(sql)?;
             let found = query.query_row(params![token_hash, expired, extension], |row| {
-                Ok((read_browser(row)?, row.get(5)?, row.get(6)?))
+                Ok((read_browser(row)?, row.get(6)?, row.get(7)?))
             });
             Ok(found.optional()?)
         })
@@ -104,7 +106,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn browsers(&self, expired: i64) -> Result<Vec<Browser>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, seen_at, person_id, extension FROM browsers
+            let sql = "SELECT id, name, seen_at, person_id, extension, anywhere FROM browsers
                 WHERE seen_at > ?1 ORDER BY seen_at DESC, id";
             let mut query = connection.prepare_cached(sql)?;
             let browsers = query.query_map([expired], read_browser)?;
@@ -161,16 +163,19 @@ pub(crate) fn add(
     expired: i64,
 ) -> rusqlite::Result<()> {
     connection.execute("DELETE FROM browsers WHERE seen_at <= ?1", [expired])?;
-    let sql = "INSERT INTO browsers (id, token_hash, name, seen_at, person_id, extension)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+    let sql = "INSERT INTO browsers (id, token_hash, name, seen_at, person_id, extension, anywhere)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
     let Browser {
         id,
         name,
         seen_at,
         person_id,
         extension,
+        anywhere,
     } = browser;
-    let values = params![id, token_hash, name, seen_at, person_id, extension];
+    let values = params![
+        id, token_hash, name, seen_at, person_id, extension, anywhere
+    ];
     connection.execute(sql, values)?;
     Ok(())
 }
@@ -190,5 +195,6 @@ fn read_browser(row: &Row<'_>) -> rusqlite::Result<Browser> {
         seen_at: row.get(2)?,
         person_id: row.get(3)?,
         extension: row.get(4)?,
+        anywhere: row.get(5)?,
     })
 }

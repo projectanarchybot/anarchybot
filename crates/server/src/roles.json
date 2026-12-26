@@ -448,8 +448,6 @@
     {"type": "export"},
     {"type": "newCode"},
     {"type": "places"},
-    {"type": "setPrivate", "on": false},
-    {"type": "setNetwork", "on": false},
     {"type": "pair"},
     {"type": "joinAccount"},
     {"type": "joinedAccount", "grant": "g"},

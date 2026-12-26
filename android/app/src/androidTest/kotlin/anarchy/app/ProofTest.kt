@@ -91,7 +91,7 @@ class ProofTest : Walking("proof") {
     }
 
     private fun aBotThatBrowses() {
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         enter()
         await(hasText(words.noBot_title))
         val bot = UUID.randomUUID().toString().replace("-", "")
@@ -220,7 +220,7 @@ class ProofTest : Walking("proof") {
         val server = requireNotNull(graph.session).server
         instrumentation.runOnMainSync { graph.leave() }
         comeBack("#/navegador/$talk")
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         instrumentation.runOnMainSync { graph.enter(server) }
         enlarged()
         passes()

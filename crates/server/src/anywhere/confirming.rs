@@ -24,8 +24,6 @@ const WAITS: Duration = Duration::from_secs(15 * 60);
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Sensitive {
     SetTerminal,
-    SetPrivate,
-    SetNetwork,
     LeaveAccount,
     SetAutostart,
     SetAwake,

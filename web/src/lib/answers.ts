@@ -64,8 +64,6 @@ export const ANSWERED_IN = {
   setBotDefault: 'general',
   undoBotDefault: 'general',
   places: 'places',
-  setPrivate: 'places',
-  setNetwork: 'places',
   joinAccount: 'places',
   joinedAccount: 'places',
   setAccountSure: 'places',

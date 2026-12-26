@@ -95,7 +95,7 @@ fun AttachMenu(
         camera.launch(uri)
     }
 
-    // The manifest names the camera for the reading of codes, so the camera of the system asks for it too.
+    // The manifest names the camera for that of a call, so the camera of the system asks for it too.
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) take() else onDone() }
 
     Card {

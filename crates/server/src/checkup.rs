@@ -8,7 +8,7 @@ use anarchy_platform::machine;
 use anarchy_store::{Engine, StoreError};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, going_back, places, pulse::Fall, space};
+use crate::{App, going_back, pulse::Fall, space};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Without a copy for longer than this, something is wrong: one is made every day.
@@ -35,8 +35,6 @@ pub(crate) enum Check {
     /// By reading them again.
     Calendars,
     Mail,
-    /// By turning it on again.
-    Private,
 }
 
 #[derive(Debug, Serialize)]
@@ -190,10 +188,6 @@ pub(crate) async fn look(app: &App, who: &Who, now: i64) -> Result<Checkup, Core
         let failing = mail.into_iter().find(|one| one.error.is_some());
         checkup.check(Check::Mail, failing.map(|one| Some(one.name)));
     }
-    if app.access.private().is_some() {
-        let trouble = app.tailnet.look(true).await.trouble;
-        checkup.check(Check::Private, trouble.map(|_| None));
-    }
     Ok(checkup)
 }
 
@@ -231,11 +225,6 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
         }
         Check::Calendars => core.refresh_calendars(who.person.clone()).await?,
         Check::Mail => core.refresh_mail(who.person.clone()).await?,
-        Check::Private => {
-            places::turned(app, true)
-                .await
-                .map_err(|_| CoreError::Offline)?;
-        }
         // The screen takes the person to where these are put right.
         Check::Claude | Check::Codex | Check::SignIn | Check::Apps => {}
     }
