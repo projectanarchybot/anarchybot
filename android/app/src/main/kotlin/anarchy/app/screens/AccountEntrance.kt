@@ -5,7 +5,6 @@ package anarchy.app.screens
 import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
-import anarchy.app.ui.Card
 import anarchy.app.ui.Field
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
@@ -27,6 +26,7 @@ import anarchy.shared.state.SigningIn
 import anarchy.shared.state.Step
 import anarchy.shared.things.dayOfMonthSaid
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.testTag
@@ -178,7 +180,8 @@ private fun Waiting(
     val pages = pageWords()
     val colors = LocalColors.current
     BackHandler { signing.cancel() }
-    Column(Modifier.fillMaxSize().padding(20.dp), Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize()) {
+        // The page keeps its own margins, and the button the same ones.
         Column(Modifier.weight(1f)) {
             Page {
                 Column(
@@ -199,7 +202,7 @@ private fun Waiting(
                 }
             }
         }
-        Button(w.cancel, signing::cancel, Modifier.fillMaxWidth(), height = 52.dp)
+        Button(w.cancel, signing::cancel, Modifier.fillMaxWidth().padding(20.dp), height = 52.dp)
     }
 }
 
@@ -216,21 +219,26 @@ private fun Servers(
         if (now.computers.isEmpty() && now.problem == null) Say(w.app_account_none, color = colors.muted)
         now.computers.forEach { computer ->
             val opening = now.opening == computer.id
-            val tap =
-                Modifier.clickable(enabled = computer.online && now.opening == null, role = Role.Button) {
-                    signing.choose(computer)
+            // The block of the drawing, flat and of the colour of a field, not a card that stands out.
+            Row(
+                Modifier
+                    .testTag("computer")
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.field)
+                    .clickable(enabled = computer.online && now.opening == null, role = Role.Button) { signing.choose(computer) }
+                    .padding(14.dp),
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                Icon(Icons.monitor, colors.green, size = 36.dp, lit = true)
+                Column(Modifier.weight(1f)) {
+                    Say(computer.label, weight = FontWeight.SemiBold)
+                    Say(standing(w, computer), size = LetterSizes.s13, color = colors.muted)
                 }
-            Card(Modifier.testTag("computer").then(tap), padding = 14.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.monitor, colors.green, size = 36.dp, lit = true)
-                    Column(Modifier.weight(1f)) {
-                        Say(computer.label, weight = FontWeight.SemiBold)
-                        Say(standing(w, computer), size = LetterSizes.s13, color = colors.muted)
-                    }
-                    when {
-                        !computer.online -> Tag(w.app_account_off)
-                        !opening -> Icon(Icons.chevronRight, colors.muted, size = 18.dp)
-                    }
+                when {
+                    !computer.online -> Tag(w.app_account_off)
+                    !opening -> Icon(Icons.chevronRight, colors.muted, size = 18.dp)
                 }
             }
         }
