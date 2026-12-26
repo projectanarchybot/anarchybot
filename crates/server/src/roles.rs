@@ -5,6 +5,7 @@ use anarchy_store::{BinKind, Role};
 
 use crate::{
     inside::InsideCommand,
+    ties::TiesCommand,
     wire::{CallCommand, Command, GeneralCommand},
 };
 
@@ -64,6 +65,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveAutomation { .. } => Setting::Automation.role(),
         Command::RemoveFlow { .. } | Command::PauseFlow { .. } => Setting::Flow.role(),
         Command::Inside(command) => inside(command),
+        Command::Ties(command) => ties(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -528,6 +530,31 @@ fn inside(command: &InsideCommand) -> Role {
     }
 }
 
+fn ties(command: &TiesCommand) -> Role {
+    match command {
+        TiesCommand::TelegramGroups | TiesCommand::Tell => Role::Viewer,
+        // What strangers wrote is for whoever may change the bot. And who only reads has nothing
+        // done in their name.
+        TiesCommand::SiteDesk { .. }
+        | TiesCommand::SiteVisitors { .. }
+        | TiesCommand::SiteVisit { .. }
+        | TiesCommand::PutSiteDesk { .. }
+        | TiesCommand::AnswerVisitor { .. }
+        | TiesCommand::AllowTelegramGroup { .. }
+        | TiesCommand::PutTell { .. }
+        | TiesCommand::RemoveTell
+        | TiesCommand::SendTellAgain { .. }
+        | TiesCommand::WhyNotConnected { address: None, .. } => Role::Member,
+        // Of the machine of the server: what runs on it and what is kept in its folders.
+        TiesCommand::LocalAi
+        // An address typed is asked by the server: for who may add one.
+        | TiesCommand::WhyNotConnected { address: Some(_), .. }
+        | TiesCommand::DismissLocalAi { .. }
+        | TiesCommand::NotesFolder
+        | TiesCommand::SetNotesFolder { .. } => Role::Owner,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, HashSet};
@@ -555,7 +582,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 491);
+        assert_eq!(kinds.len(), 507);
         Ok(())
     }
 

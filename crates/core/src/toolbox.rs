@@ -42,6 +42,7 @@ use crate::{
     making::tools::{Delivery, FileRequest, file_tool},
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
+    notes::{self, FolderRequest, NotesDesk, notes_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     pay_alone::Alone,
     planning::{PLAN, PlanRequest, plan_tool},
@@ -96,7 +97,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 29] = [
+const ONLY_READ: [&str; 31] = [
     PLAN,
     alarm::LIST,
     "nothing_new",
@@ -104,6 +105,8 @@ const ONLY_READ: [&str; 29] = [
     "search_memory",
     "read_memory",
     "read_skill",
+    notes::FIND,
+    notes::READ,
     "things_find",
     "flow_choose",
     "flow_send_back",
@@ -205,6 +208,8 @@ pub(crate) struct Toolbox {
     post: Option<Arc<PostOffice>>,
     /// Absent when there is nobody to leave a note for.
     messenger: Option<Arc<Messenger>>,
+    /// Absent when the person chose no folder of notes, or the bot may not reach files.
+    notes: Option<Arc<NotesDesk>>,
     waiter: Arc<Waiter>,
     teller: Arc<OneTurn>,
     /// Only the main assistant offers help.
@@ -299,6 +304,12 @@ pub(crate) enum Use {
     Note {
         request: NoteRequest,
         messenger: Arc<Messenger>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
+    Folder {
+        request: FolderRequest,
+        desk: Arc<NotesDesk>,
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
@@ -459,6 +470,11 @@ impl Use {
                 messenger,
                 agreed,
             } => messenger.run(request, agreed.as_deref()).await,
+            Self::Folder {
+                request,
+                desk,
+                agreed,
+            } => desk.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::Card { request, teller } => teller.show_card(request).await,
@@ -761,6 +777,13 @@ impl Toolbox {
                 Ok(request) => judged(messenger.would_leave(&request).await, request.about()),
                 Err(_) => judged(None, String::new()),
             };
+        } else if let Some(desk) = &self.notes
+            && let Some(request) = FolderRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(desk.would_write(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
         } else if let Some((watcher, _)) = &self.web
             && let Some(request) = WatchRequest::parse(&call.tool, &call.input)
         {
@@ -905,7 +928,8 @@ impl Toolbox {
                 || FileRequest::parse(tool, input).is_some()
                 || ShelfRequest::parse(tool, input).is_some()
                 || AdjustRequest::parse(tool, input).is_some()
-                || AlarmRequest::parse(tool, input).is_some())
+                || AlarmRequest::parse(tool, input).is_some()
+                || FolderRequest::parse(tool, input).is_some())
     }
 
     /// Whether a use would keep the mask of a hidden word, which may be over the word itself. A
@@ -1098,6 +1122,15 @@ impl Toolbox {
             return Ok(Use::Note {
                 request: request.map_err(ToolReply::failed)?,
                 messenger: Arc::clone(messenger),
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some(desk) = &self.notes
+            && let Some(request) = FolderRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Folder {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(desk),
                 agreed: agreed_in(&call.action),
             });
         }
@@ -1537,6 +1570,22 @@ impl Inner {
                 conversation_id.clone(),
             ))
         });
+        // The person's own files, for the bots of theirs that reach files, never another program.
+        let outside = lent.is_some_and(|errand| errand.outside);
+        let noted = match &whose_bots {
+            Some(person) if agent.profile.tools.files && !outside => {
+                self.has_notes(person).await.unwrap_or_else(|error| {
+                    log("could not read the folder of notes", &error);
+                    false
+                })
+            }
+            _ => false,
+        };
+        let notes = whose_bots.clone().filter(|_| noted).map(|person| {
+            let writes = agent.profile.autonomy != Autonomy::Read;
+            offered.extend(notes_tools(writes).into_iter().map(OfferedTool::rare));
+            Arc::new(NotesDesk::new(Arc::clone(self), person))
+        });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
@@ -1794,6 +1843,7 @@ impl Inner {
             diary,
             post,
             messenger,
+            notes,
             waiter: Arc::new(waiter),
             teller: one_turn,
             offerer,

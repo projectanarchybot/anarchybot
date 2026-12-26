@@ -60,6 +60,7 @@ use crate::{
     setup::{Computer, Upkeep},
     shelf::{FilesCommand, LinkState},
     team_care::TeamCareCommand,
+    ties::{Ties, TiesCommand},
 };
 
 /// What `offering` sets.
@@ -1697,6 +1698,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     Inside(InsideCommand),
     #[serde(untagged)]
+    Ties(TiesCommand),
+    #[serde(untagged)]
     Meeting(MeetingCommand),
     #[serde(untagged)]
     Noting(NotingCommand),
@@ -2334,6 +2337,8 @@ pub(crate) enum Payload {
     FilledForm(FilledForm),
     #[serde(untagged)]
     Inside(Inside),
+    #[serde(untagged)]
+    Ties(Ties),
 }
 
 #[derive(Debug, Serialize)]

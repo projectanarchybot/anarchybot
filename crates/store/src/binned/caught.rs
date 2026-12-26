@@ -29,6 +29,17 @@ const LET_GO: &[&str] = &[
     "unread_notices",
     "routine_waiting",
     "chat_codes",
+    // A window at a site, another system and a folder of this machine are ties, not things.
+    "site_desks",
+    "site_days",
+    "site_visits",
+    "site_says",
+    "telegram_groups",
+    "tells",
+    "tell_calls",
+    "note_folders",
+    "note_files",
+    "note_links",
 ];
 
 /// Columns that are keys, which are deleted at once and never kept.

@@ -1,0 +1,31 @@
+/* The window of a bot at a site, as drawn: 348 wide at most, in a frame of the site. Written for
+   old browsers too: nothing that a browser without it cannot do without. */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; flex-direction: column; background: var(--card); color: var(--ink); font: 15px/23px Geist, system-ui, -apple-system, Roboto, sans-serif; word-wrap: break-word; overflow-wrap: anywhere; }
+header { display: flex; flex: none; align-items: center; height: 68px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+header svg { flex: none; margin-right: 12px; }
+header div { min-width: 0; }
+h1 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header p { margin: 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+.orange { fill: var(--orange); }
+.blue { fill: var(--blue); }
+.green { fill: var(--green); }
+.violet { fill: var(--violet); }
+.pink { fill: var(--pink); }
+.yellow { fill: var(--yellow); }
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+main p, main form { margin: 0 0 14px; white-space: pre-wrap; }
+main form { white-space: normal; }
+.mine { width: fit-content; max-width: 85%; margin-left: auto; padding: 11px 16px; border-radius: 22px 22px 6px 22px; background: var(--field); }
+.who { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+.hint { color: var(--muted); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.call button { min-height: 44px; padding: 0 16px; border: 1px solid var(--outline); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.say { display: flex; flex: none; align-items: center; margin: 12px; min-height: 52px; padding: 0 4px 0 18px; border: 1px solid var(--outline); border-radius: 26px; }
+.say input { flex: 1; min-width: 0; height: 44px; margin-right: 10px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; }
+.say input:focus { outline: 0; }
+.say:focus-within { outline: 2px solid var(--blue); outline-offset: -2px; }
+.say button { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--strong); color: var(--on-strong); cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+button[disabled] { cursor: default; opacity: .5; }

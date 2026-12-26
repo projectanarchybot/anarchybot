@@ -13,6 +13,10 @@ pub(crate) struct NoteWords {
     pub(crate) to: &'static str,
     /// When who sent it has no name.
     pub(crate) someone: &'static str,
+    /// Before the name of a note of their folder that would be made.
+    pub(crate) create: &'static str,
+    /// Before the name of one that would get more at its end.
+    pub(crate) add_to: &'static str,
 }
 
 /// What the person is told when only they can sign in on a site, and why.
@@ -44,6 +48,7 @@ pub(super) struct Words {
     pub(super) automation_off: &'static str,
     pub(super) no_access: &'static str,
     pub(super) not_sent: &'static str,
+    pub(super) visitor_waits: &'static str,
     pub(super) sign_in_ended: &'static str,
     /// A step past its deadline, the first item of a list ready and a list done, in the order
     /// of [`FlowNews`](super::FlowNews).
@@ -276,6 +281,7 @@ const PT: Words = Words {
     no_access: "Parou: você não usa mais um dos bots",
     not_sent: "A mensagem agendada não foi enviada: não há bot para responder. \
         O texto está guardado.",
+    visitor_waits: "Um visitante do site quer falar com uma pessoa.",
     sign_in_ended: "Encerrou a sua entrada. Entre de novo pela Loja.",
     flow: [
         "Um passo atrasou",
@@ -348,6 +354,8 @@ const PT: Words = Words {
         from: "Recado de",
         to: "Recado para",
         someone: "Recado",
+        create: "Criar a nota",
+        add_to: "Acrescentar na nota",
     },
     away: "Faz tempo que você não aparece. Manter as rotinas ligadas?",
     away_title: "Manter as rotinas ligadas?",
@@ -475,6 +483,7 @@ const EN: Words = Words {
     no_access: "Stopped: you no longer use one of its bots",
     not_sent: "The scheduled message was not sent: no bot is there to answer. \
         Its text is kept.",
+    visitor_waits: "A visitor of the site wants to talk to a person.",
     sign_in_ended: "Ended your sign-in. Sign in again in the Store.",
     flow: [
         "A step is late",
@@ -547,6 +556,8 @@ const EN: Words = Words {
         from: "A note from",
         to: "Note to",
         someone: "A note",
+        create: "Create the note",
+        add_to: "Add to the note",
     },
     away: "You have not been around. Keep the routines on?",
     away_title: "Keep the routines on?",

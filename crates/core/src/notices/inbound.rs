@@ -12,7 +12,9 @@ use anarchy_store::{
     Item, ItemFilter, ItemId, Language, May, MessageId, Named, NoticeWay, PersonId, Role, SEEN_FOR,
     StoreError, TELEGRAM, Weight,
 };
-use anarchy_tools::{ChatError, Inbound, Messenger, Said, SentFile, read_notification, signed_by};
+use anarchy_tools::{
+    ChatError, Heard, Inbound, Messenger, Said, SentFile, read_notification, signed_by,
+};
 use serde_json::Map;
 use sha2::{Digest, Sha256};
 use tokio::{sync::oneshot, time::sleep};
@@ -34,7 +36,7 @@ const LONGEST_RETRY: Duration = Duration::from_secs(5 * 60);
 /// Things of a list shown as buttons, which is what both services take.
 const MOST_ENTRIES: usize = 10;
 /// Older than this, what arrives is not done: what was done is remembered for longer.
-const OLDEST: i64 = SEEN_FOR - 24 * 60 * 60 * 1000;
+pub(crate) const OLDEST: i64 = SEEN_FOR - 24 * 60 * 60 * 1000;
 
 /// Takes the updates of the bot while there is one, backing off when that fails. Never ends by
 /// itself.
@@ -43,8 +45,8 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
     let mut offset = 0;
     loop {
         let changed = inner.notices.rewired(NoticeWay::Telegram).notified();
-        let (bot, language) = match inner.telegram_bot().await {
-            Ok(Some((bot, kept))) => (bot, kept.language),
+        let (bot, language, name) = match inner.telegram_bot().await {
+            Ok(Some((bot, kept))) => (bot, kept.language, kept.bot),
             Ok(None) => {
                 changed.await;
                 offset = 0;
@@ -74,11 +76,15 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
             Ok(updates) => {
                 wait = FIRST_RETRY;
                 inner.way_fails(NoticeWay::Telegram, None);
-                let service = Service::Telegram(bot);
+                let service = Service::Telegram(bot.clone());
                 for (number, said) in updates {
                     offset = offset.max(number.saturating_add(1));
-                    let Some(said) = said else { continue };
-                    if let Err(error) = inner.hear(&service, language, said).await {
+                    let done = match said {
+                        Some(Heard::Own(said)) => inner.hear(&service, language, *said).await,
+                        Some(Heard::Group(said)) => inner.hear_group(&bot, &name, *said).await,
+                        None => continue,
+                    };
+                    if let Err(error) = done {
                         log("could not do what the Telegram chat asked", &error);
                     }
                 }

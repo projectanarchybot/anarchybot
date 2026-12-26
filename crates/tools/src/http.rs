@@ -168,6 +168,46 @@ impl Address {
     }
 }
 
+/// What came of asking an address once, as far as it can be told why nothing did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reached {
+    Status(u16),
+    /// The name leads nowhere.
+    NoName,
+    /// Nothing listens there.
+    Closed,
+    Slow,
+    /// What it shows to be encrypted with cannot be trusted.
+    Certificate,
+    Unreachable,
+}
+
+/// Which failure an error of the client comes from.
+fn cause(error: &(dyn std::error::Error + 'static)) -> Reached {
+    let mut next = Some(error);
+    while let Some(error) = next {
+        if error.is::<rustls::Error>() {
+            return Reached::Certificate;
+        }
+        if let Some(error) = error.downcast_ref::<std::io::Error>() {
+            // What TLS refuses comes wrapped in one of these.
+            if error
+                .get_ref()
+                .is_some_and(|inner| inner.is::<rustls::Error>())
+            {
+                return Reached::Certificate;
+            }
+            match error.kind() {
+                std::io::ErrorKind::ConnectionRefused => return Reached::Closed,
+                std::io::ErrorKind::TimedOut => return Reached::Slow,
+                _ => {}
+            }
+        }
+        next = error.source();
+    }
+    Reached::Unreachable
+}
+
 /// Cheap to clone: the clones share the connections.
 #[derive(Debug, Clone)]
 pub struct Http(Client<HttpsConnector<HttpConnector<Resolver>>, Full<Bytes>>);
@@ -223,6 +263,28 @@ impl Http {
             .pool_idle_timeout(IDLE)
             .build(encrypted);
         Ok(Self(client))
+    }
+
+    /// Asks an address once, to say why it does not answer. Nothing is sent but the request,
+    /// nothing is followed, and nothing of the answer is read.
+    pub async fn reached(&self, address: &Address, patience: Duration) -> Reached {
+        let host = address.host().trim_start_matches('[').trim_end_matches(']');
+        let port = address.port().unwrap_or(match address.is_encrypted() {
+            true => 443,
+            false => 80,
+        });
+        let named = timeout(patience, tokio::net::lookup_host((host, port))).await;
+        if named.is_ok_and(|named| named.is_err()) {
+            return Reached::NoName;
+        }
+        let Ok(request) = Request::builder().uri(address.uri()).body(Full::default()) else {
+            return Reached::Unreachable;
+        };
+        match timeout(patience, self.0.request(request)).await {
+            Err(_) => Reached::Slow,
+            Ok(Ok(response)) => Reached::Status(response.status().as_u16()),
+            Ok(Err(error)) => cause(&error),
+        }
     }
 
     /// The status and at most `limit` bytes of what an address answers, within `patience`.

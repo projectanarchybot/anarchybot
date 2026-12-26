@@ -3121,6 +3121,79 @@ export type Question =
   | DeskQuestion
   | FilesQuestion
   | NoticeQuestion
+  | TiesQuestion
+
+/** Ties with other systems. Each is answered with how things stand after it. */
+export type TiesQuestion =
+  /** The bot at a site. */
+  | { type: 'siteDesk' | 'siteVisitors'; agentId: string }
+  | {
+      type: 'putSiteDesk'
+      agentId: string
+      live: boolean
+      site: string
+      document?: string
+      dailyUsd: number
+    }
+  | { type: 'siteVisit'; agentId: string; visit: string }
+  | { type: 'answerVisitor'; agentId: string; visit: string; text: string }
+  | { type: 'telegramGroups' | 'tell' | 'removeTell' | 'localAi' | 'notesFolder' }
+  | { type: 'allowTelegramGroup'; chat: string; allowed: boolean }
+  /** Without a link, the one kept stays. */
+  | { type: 'putTell'; link?: string; routines: boolean; flows: boolean; requests: boolean; newKey?: boolean }
+  | { type: 'sendTellAgain'; id: string }
+  | { type: 'whyNotConnected'; id: string; address?: string }
+  | { type: 'dismissLocalAi'; address: string }
+  | { type: 'setNotesFolder'; folder?: string }
+
+export type SiteDesk = {
+  desk: { live: boolean; site: string; document: string | null; dailyUsd: number } | null
+  /** The address of the window. Absent until the server is reached from the web. */
+  window: string | null
+  /** Whether the engine of the bot lets it face strangers. */
+  able: boolean
+}
+export type Visiting = {
+  id: string
+  startedAt: number
+  saidAt: number
+  wantsPerson: boolean
+  /** The last thing the visitor wrote. */
+  last: string
+  answered: boolean
+}
+export type SiteLine = { who: 'visitor' | 'bot' | 'person'; text: string; at: number }
+export type TelegramGroup = { chat: string; title: string; allowed: boolean }
+export type TellCall = {
+  id: string
+  kind: 'routine' | 'flow' | 'request'
+  name: string
+  result: 'done' | 'failed' | 'allowed' | 'refused'
+  at: number
+  state: 'waiting' | 'sent' | 'failed'
+  tries: number
+}
+export type Tell = {
+  telling: { host: string; routines: boolean; flows: boolean; requests: boolean } | null
+  calls: TellCall[]
+  /** The key that signs the calls, shown this once. */
+  key: string | null
+}
+export type LocalAi = { name: string; address: string; models: string[] }
+export type WhyNot =
+  | 'working'
+  | 'noName'
+  | 'closed'
+  | 'slow'
+  | 'certificate'
+  | 'unreachable'
+  | 'key'
+  | 'signIn'
+  | 'missing'
+  | 'failing'
+  | 'notAnApp'
+  | 'program'
+export type NotesFolder = { folder: string | null; readable: boolean; notes: number; found: string[] }
 
 /** What is inside a conversation, and what a bot keeps of itself there. */
 export type InsideQuestion =
@@ -3914,6 +3987,14 @@ type ReplyData = {
   pins: Pin[]
   aside: { agentId: string; text: string }
   botRules: BotRules
+  desk: SiteDesk
+  visitors: Visiting[]
+  visit: SiteLine[]
+  telegramGroups: TelegramGroup[]
+  tell: Tell
+  localAi: LocalAi[]
+  whyNot: WhyNot
+  notesFolder: NotesFolder
   tables: BotTable[]
   table: { table: BotTable; rows: TableRow[] }
   csv: { name: string; text: string }
