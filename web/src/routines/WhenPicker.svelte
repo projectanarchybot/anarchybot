@@ -7,8 +7,9 @@
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
+  import { timesOf } from './day'
   import { clockWhen } from './plan'
-  import { clockTime, dayLetter, dayName, intervalName, timesOf } from './words'
+  import { clockTime, dayLetter, dayName, intervalName } from './words'
 
   type Props = { when: When }
   let { when = $bindable() }: Props = $props()

@@ -2,6 +2,7 @@ import { daysBetween, list, timeOfDay } from '../lib/format'
 import { minutesUntil } from '../lib/page-format'
 import type { Routine, When } from '../lib/protocol'
 import { t } from '../lib/page-texts'
+import { timesOf } from './day'
 
 const HOUR = 60
 
@@ -40,9 +41,6 @@ export const longDay = (at: number): string => longDate.format(at)
 
 /** A time of day as typed, `HH:MM`, without the zero before the hour. */
 export const clockTime = (at: string): string => at.replace(/^0/, '')
-
-/** The hours of a routine that runs by the clock, the first and the others. */
-export const timesOf = ({ at, also = [] }: Extract<When, { kind: 'clock' }>): string[] => [at, ...also]
 
 export const intervalName = (minutes: number): string =>
   minutes % HOUR === 0 ? t.routinesPage.everyHours(minutes / HOUR) : t.routinesPage.everyMinutes(minutes)

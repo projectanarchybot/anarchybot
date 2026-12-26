@@ -107,7 +107,7 @@ import { DemoFaces } from './faces'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
 import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pages'
 import { learnedConversations, learnedRoutines, learnedWorkspace } from './learned'
-import { arranged } from './folders'
+import { arrangedFolders } from './folders'
 import { calendarOf, changeRoutines, comingAfter, dayRoutines, demoCalls, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { ACCOUNTS, DemoLife, lifeThings, lifeWorkspace } from './life'
@@ -201,7 +201,7 @@ export class DemoServer implements Connection {
   #browserProfiles = nearbyProfiles
   #people: DemoPeople
   #routines = demoRoutines
-  #folders: Record<'routines' | 'automations', ListFolder[]> = { routines: [], automations: [] }
+  #listFolders: Record<'routines' | 'automations', ListFolder[]> = { routines: [], automations: [] }
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
   #waits: Wait[] = []
@@ -983,17 +983,17 @@ export class DemoServer implements Connection {
       case 'runRoutine':
       case 'answerRecipe':
         this.#routines = changeRoutines(this.#routines, question)
-        return { list: this.#routines, public: false, folders: this.#folders.routines }
+        return { list: this.#routines, public: false, folders: this.#listFolders.routines }
       case 'routineCalendar':
         return calendarOf(this.#routines, question, Date.now())
       case 'routineCalls':
         return demoCalls(Date.now())
       case 'routineFolders':
-        this.#folders.routines = arranged(this.#folders.routines, question.change)
-        return { list: this.#routines, public: false, folders: this.#folders.routines }
+        this.#listFolders.routines = arrangedFolders(this.#listFolders.routines, question.change)
+        return { list: this.#routines, public: false, folders: this.#listFolders.routines }
       case 'automationFolders':
-        this.#folders.automations = arranged(this.#folders.automations, question.change)
-        return { list: this.#automations, public: false, folders: this.#folders.automations, ...demoOwn }
+        this.#listFolders.automations = arrangedFolders(this.#listFolders.automations, question.change)
+        return { list: this.#automations, public: false, folders: this.#listFolders.automations, ...demoOwn }
       // The demo has no bot: the conversation only says what was asked of it.
       case 'testAutomation': {
         const [step] = question.automation.steps
@@ -1011,7 +1011,7 @@ export class DemoServer implements Connection {
       case 'removeAutomation':
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
-        return { list: this.#automations, public: false, folders: this.#folders.automations, ...demoOwn }
+        return { list: this.#automations, public: false, folders: this.#listFolders.automations, ...demoOwn }
       case 'automationPast':
         return demoPast()
       case 'automationRuns':

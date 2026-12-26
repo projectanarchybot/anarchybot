@@ -2,7 +2,6 @@
 import { daysBetween } from '../lib/format'
 import type { Routine, When } from '../lib/protocol'
 import type { BotState } from '../lib/state'
-import { timesOf } from './words'
 
 export type Moment = { id: string; name: string; agentId: string; minutes: number; state: BotState }
 
@@ -15,6 +14,9 @@ export const SLOT = 150
 const NARROWEST = 640
 
 export const minutesOf = (at: number): number => new Date(at).getHours() * 60 + new Date(at).getMinutes()
+
+/** The hours of a routine that runs by the clock, the first and the others. */
+export const timesOf = ({ at, also = [] }: Extract<When, { kind: 'clock' }>): string[] => [at, ...also]
 
 export function runsOn(when: When, date: Date): boolean {
   if (when.kind !== 'clock') return false

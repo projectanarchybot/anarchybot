@@ -9,7 +9,7 @@ function placed<T>(order: T[], one: T, before?: T): T[] {
   return rest.toSpliced(at < 0 ? rest.length : at, 0, one)
 }
 
-export function arranged(folders: ListFolder[], change: FolderChange): ListFolder[] {
+export function arrangedFolders(folders: ListFolder[], change: FolderChange): ListFolder[] {
   if (change.do === 'save') {
     const known = folders.find((one) => one.id === change.id)
     return replaced(folders, { items: [], ...known, id: change.id, name: change.name })

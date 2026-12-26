@@ -98,7 +98,7 @@ impl Days {
         }
         let mut dates = Vec::new();
         let mut starts = Vec::new();
-        for ahead in 0..=span.days {
+        for ahead in 0..=i64::from(span.days) {
             let date = first.checked_add(ahead.days()).ok();
             let start = date.and_then(|date| schedule::instant(&zone, date.at(0, 0, 0, 0)));
             let (Some(date), Some(start)) = (date, start) else {
