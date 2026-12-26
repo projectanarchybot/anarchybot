@@ -16,6 +16,7 @@ import android.content.Context
 import android.net.http.SslCertificate
 import android.net.http.SslError
 import android.os.Build
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -109,6 +110,9 @@ private fun browserOf(
     context: Context,
     client: WebViewClient,
 ) = WebView(context).apply {
+    // Told its size: left to wrap what it holds, the web's own heights are all of nothing, and the
+    // room of the bot's page with them.
+    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.allowFileAccess = false
