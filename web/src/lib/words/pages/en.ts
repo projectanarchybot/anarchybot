@@ -4577,7 +4577,7 @@ const en: PageWords = {
     },
     groups: {
       title: 'Groups',
-      help: (bot: string) => `Add ${bot} to a group and call a bot by name. The group shows up here for you to allow.`,
+      help: (bot: string) => `Add ${bot} to a group as an administrator and call a bot by name. The group shows up here for you to allow.`,
       none: 'No group yet.',
     },
     link: {

@@ -4598,7 +4598,7 @@ const pt = {
     },
     groups: {
       title: 'Grupos',
-      help: (bot: string) => `Coloque ${bot} num grupo e chame um bot pelo nome. O grupo aparece aqui para você liberar.`,
+      help: (bot: string) => `Coloque ${bot} num grupo como administrador e chame um bot pelo nome. O grupo aparece aqui para você liberar.`,
       none: 'Nenhum grupo ainda.',
     },
     link: {
