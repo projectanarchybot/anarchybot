@@ -85,7 +85,7 @@ impl Store {
                 mask.hide(what);
             }
         }
-        held.sort_by(|a, b| b.standing.since.cmp(&a.standing.since));
+        held.sort_by_key(|one| std::cmp::Reverse(one.standing.since));
         Ok(held.into_iter().map(|one| one.standing).collect())
     }
 
