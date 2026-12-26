@@ -126,8 +126,13 @@ check 'what the server starts has no powers'
 inside test -S /run/dbus/system_bus_socket
 refused 'No such file' inside nsenter --target "$pid" --mount -- ls /run/systemd/private
 refused 'No such file' inside nsenter --target "$pid" --mount -- ls /run/dbus
-# Nothing else of it either: only what resolves names is under `systemd`.
-[[ $(inside nsenter --target "$pid" --mount -- ls /run) == systemd ]]
+# Nothing else of it either: at most `systemd`, where what resolves names stays, on a machine that
+# keeps that there.
+seen=$(inside nsenter --target "$pid" --mount -- ls /run)
+echo "of /run the server sees: ${seen:-nothing}"
+[[ -z $seen || $seen == systemd ]]
+inside sh -c "test ! -e /run/systemd/resolve/resolv.conf ||
+    nsenter --target $pid --mount -- test -e /run/systemd/resolve/resolv.conf"
 check 'the server sees nothing that listens to root'
 
 # The address where hosting companies answer about a machine, and one of a network near, made
