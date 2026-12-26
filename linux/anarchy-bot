@@ -12,14 +12,22 @@ current=/opt/anarchy-bot/current
 become() {
     who=$1 folder=$2 path=$3
     shift 3
-    exec setpriv --reuid "$who" --regid "$who" --clear-groups --inh-caps -all --ambient-caps -all \
+    set -- setpriv --reuid "$who" --regid "$who" --clear-groups --inh-caps -all --ambient-caps -all \
         --no-new-privs -- env HOME="$folder" USER="$who" LOGNAME="$who" PATH="$path" \
         ANARCHY_INSTALL=/etc/anarchy-bot/server.env "$@"
+    exec "$@"
 }
+# What the bots run is theirs to change, so it never holds the terminal of who takes care of the
+# machine, where it could type as root: it gets a terminal of its own, or none.
 # shellcheck disable=SC2154
 as_bots() {
     cd "$home"
-    become "$user" "$home" "$tools:$PATH" "$@"
+    if [ -t 0 ] || [ -t 1 ] || [ -t 2 ]; then
+        exec runuser --pty -u "$user" -- setpriv --no-new-privs -- \
+            env HOME="$home" USER="$user" LOGNAME="$user" PATH="$tools:$PATH" \
+            ANARCHY_INSTALL=/etc/anarchy-bot/server.env "$@"
+    fi
+    become "$user" "$home" "$tools:$PATH" setsid --wait "$@"
 }
 
 case ${1:-} in

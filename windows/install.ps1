@@ -325,6 +325,20 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         Copy-Item (Join-Path $from '*') $programs -Recurse -Force
     }
 
+    # Anyone can make a folder in ProgramData. One made there by another, waiting for what the
+    # server will keep, is not used.
+    function CheckState {
+        if (-not (Test-Path $state)) { return }
+        $folder = Get-Item $state -Force
+        $owner = (New-Object Security.Principal.NTAccount((Get-Acl $state).Owner)).Translate(
+            [Security.Principal.SecurityIdentifier]).Value
+        if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            $owner -notin 'S-1-5-18', 'S-1-5-32-544') {
+            throw (T "$state was made by someone else: remove it and run this again" `
+                    "$state foi criada por outra pessoa: apague e rode de novo")
+        }
+    }
+
     function Quoted([string]$text) { if ($text -match '\s') { "`"$text`"" } else { $text } }
 
     function InstallServer {
@@ -335,6 +349,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             throw (T "port 443, where HTTPS answers, is taken by $(Holder 443). Stop it and run this again" `
                     "a porta 443, onde o HTTPS responde, est&aacute; com $(Holder 443). Pare esse programa e rode de novo")
         }
+        CheckState
         CheckRoom 1500 $state
         $port = Setting 'PORT'
         if (-not $port) {
@@ -377,10 +392,13 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         foreach ($folder in $state, $data, $files, $projects, (Join-Path $projects 'assistant'), $bots) {
             $null = New-Item -ItemType Directory -Force $folder
         }
-        # Only the system, who takes care of the machine and the service: nothing is inherited.
+        # Only the system, who takes care of the machine and the service: nothing is inherited,
+        # and nothing that was there before stays.
+        icacls.exe $state /reset /Q | Out-Null
         icacls.exe $state /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "NT SERVICE\$($name):(OI)(CI)M" /Q |
             Out-Null
         if ($LASTEXITCODE -ne 0) { throw "icacls $state" }
+        icacls.exe "$state\*" /reset /T /C /Q | Out-Null
 
         PutTools $bots
 

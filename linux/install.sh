@@ -334,14 +334,22 @@ apt_install() {
 
 # Runs as the user of the bots on a server, or as the person on their computer, with nothing of
 # whoever called: the installers refuse to run as root, and must not see that root started them.
+# What the bots can change never holds the terminal of root, where it could type: what it says
+# goes by a file.
 as_tools() {
     if [ "$kind" = server ]; then
-        (cd "$bots" && setpriv --reuid anarchy-bots --regid anarchy-bots --clear-groups -- \
-            env -i HOME="$bots" USER=anarchy-bots LOGNAME=anarchy-bots SHELL=/bin/sh \
-            PATH="$bots/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@")
-    else
-        env PATH="$HOME/.local/bin:$PATH" "$@"
+        said=$(mktemp)
+        worked=0
+        (cd "$bots" && exec setsid --wait setpriv --reuid anarchy-bots --regid anarchy-bots \
+            --clear-groups --no-new-privs -- env -i HOME="$bots" USER=anarchy-bots \
+            LOGNAME=anarchy-bots SHELL=/bin/sh \
+            PATH="$bots/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@") </dev/null >"$said" 2>&1 ||
+            worked=$?
+        cat "$said"
+        rm -f "$said"
+        return $worked
     fi
+    env PATH="$HOME/.local/bin:$PATH" "$@"
 }
 tools_home() { if [ "$kind" = server ]; then say "$bots"; else say "$HOME"; fi; }
 has_tool() { as_tools sh -c 'command -v "$0" >/dev/null' "$1"; }
@@ -360,7 +368,7 @@ from_official() {
 # Claude Code publishes the sum of each version, signed: what was put has to be that.
 check_claude() {
     binary=$(tools_home)/.local/bin/claude
-    number=$(as_tools "$binary" --version | cut -d' ' -f1)
+    number=$(as_tools "$binary" --version | tail -n 1 | cut -d' ' -f1)
     checked=$(mktemp -d)
     published=https://downloads.claude.ai/claude-code-releases/$number
     download "$checked/manifest.json" "$published/manifest.json" &&
@@ -602,6 +610,10 @@ install_server() {
     [ -f "$data/private/anarchy.db" ] || fresh=1
     first_fetch "$home"
     apply_server
+    for file in $(setting CERTIFICATE) $(setting CERTIFICATE_KEY); do
+        as_server test -r "$file" || stop "$(t "$file: the user anarchy, who runs the server, cannot read it" \
+            "$file: o usuário anarchy, que roda o servidor, não consegue ler")"
+    done
     put_tools
     put_browser
     apply_server
