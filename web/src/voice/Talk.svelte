@@ -3,6 +3,7 @@
 
   const recorder = later(() => import('./Recorder.svelte'))
   const voiceDialog = lazy(() => import('./VoiceDialog.svelte'))
+  const asSaid = lazy(() => import('./AsSaid.svelte'))
 </script>
 
 <script lang="ts">
@@ -25,18 +26,28 @@
      * no button of its own.
      */
     only?: boolean
+    /** What the field holds, and how it is put back as it was said where hesitations were taken out. */
+    value: string
+    onvalue: (value: string) => void
     /**
      * Draws the field and hides it while a recording takes its place. Its end is what is given
      * first, told whether nothing is written.
      */
     children: Snippet<[Snippet<[boolean]>, boolean]>
   }
-  let { ondictate, onspeak, only = false, children }: Props = $props()
+  let { ondictate, onspeak, only = false, value, onvalue, children }: Props = $props()
 
   const app = useApp()
   const voice = $derived((onspeak || only) && app.voice)
   let talking = $state<Talking>()
   let asking = $state(false)
+  /** The last dictation that was cleaned, and what was said in it. */
+  let cleaned = $state.raw<{ text: string; raw: string }>()
+
+  function write(text: string, raw?: string) {
+    ondictate(text)
+    cleaned = raw === undefined ? undefined : { text, raw }
+  }
   let pressedAt = 0
   /** A meeting being noted holds the microphone. */
   const taken = $derived(app.notetaking?.listening === true)
@@ -70,7 +81,8 @@
 
 {#snippet end(empty: boolean)}
   {#if voice && (!only || empty)}
-    <IconButton icon="mic" label={t.talk} look={only ? 'muted' : 'field'} size={44} disabled={taken} onpointerdown={press} onclick={click} />
+    <!-- Where the key that dictates finds it. -->
+    <span class="contents" data-talk><IconButton icon="mic" label={t.talk} look={only ? 'muted' : 'field'} size={44} disabled={taken} onpointerdown={press} onclick={click} /></span>
   {/if}
   <!-- On a phone, the microphone takes the place of the arrow while there is nothing to send. -->
   {#if !only && (!voice || !narrow.current || !empty)}
@@ -81,8 +93,11 @@
 {@render children(end, talking !== undefined)}
 {#if talking}
   {#await recorder() then { default: Recorder }}
-    <Recorder mode={talking} {ondictate} {onspeak} onsend={() => (talking = 'send')} onclose={() => (talking = undefined)} />
+    <Recorder mode={talking} ondictate={write} {onspeak} onsend={() => (talking = 'send')} onclose={() => (talking = undefined)} />
   {/await}
+{/if}
+{#if cleaned && !talking}
+  {#await asSaid() then { default: AsSaid }}<AsSaid {...cleaned} {value} {onvalue} onused={() => (cleaned = undefined)} />{/await}
 {/if}
 {#if asking}
   {#await voiceDialog() then { default: VoiceDialog }}<VoiceDialog onclose={() => (asking = false)} />{/await}

@@ -51,6 +51,7 @@ import {
   type NotingQuestion,
   type ListFolder,
   type WhyNotice,
+  type VoiceOwn,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -250,6 +251,7 @@ export class DemoServer implements Connection {
 
   /** Absent without `voice=` in the address: a server that cannot hear and speak. */
   #voice: DemoVoice | undefined
+  #voiceOwn: VoiceOwn = { wait: 'normal', speed: 100, reads: false }
   /** Recordings kept for conversations that do not exist yet. */
   #kept = new Map<string, Attachment[]>()
 
@@ -628,6 +630,11 @@ export class DemoServer implements Connection {
       case 'voiceCancel':
       case 'voiceRemove':
         return this.#voice?.ask(question.type)
+      case 'voiceOwn':
+        return this.#voiceOwn
+      case 'setVoiceOwn':
+        this.#voiceOwn = question.own
+        return
       case 'callStart':
         // The call of a group is its meeting, which begins with it.
         if (this.#scene === 'meet') this.#meet({ type: 'meetingStart', id: 'segunda' })

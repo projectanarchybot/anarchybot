@@ -618,9 +618,8 @@ impl Core {
             conversation_id.clone(),
             agent_id,
             meeting,
-            caller.clone(),
+            (caller.clone(), own.speed),
             news,
-            own.speed,
         );
         inner.spawn(session.run(ordered, listening));
         // So that the first answer does not wait for the tool to start.

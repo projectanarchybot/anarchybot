@@ -9,6 +9,7 @@ import { Refusal } from '../lib/protocol'
 import { why } from '../lib/refusal'
 import { remembered } from '../lib/storage'
 import soundWorklet from '../calls/sound.worklet.js?url&no-inline'
+import { CLEARED, openMicrophone } from '../voice/mic'
 import { onDevice, type Kept } from './keep'
 import { Cutter, QUIET, watch } from './pieces'
 import { Sender } from './sender'
@@ -203,9 +204,9 @@ export class NotingSession {
   async #capture(): Promise<boolean> {
     try {
       this.#screen ??= await this.#shareSound()
-      this.#microphone = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
+      const { stream, fellBack } = await openMicrophone(CLEARED)
+      this.#microphone = stream
+      if (fellBack) this.notice = t.voice.fellBack
       this.#lost = false
       for (const track of this.#microphone.getAudioTracks())
         track.onended = () => {

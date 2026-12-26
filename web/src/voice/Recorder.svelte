@@ -8,7 +8,11 @@
   import IconButton from '../ui/IconButton.svelte'
   import Pill from '../ui/Pill.svelte'
   import Spinner from '../ui/Spinner.svelte'
-  import { capture, type Capture } from './sound'
+  import { more } from '../ui/moreIcons'
+  import { cleanSaid } from './clean'
+  import { spokenLanguage } from './listen'
+  import { player } from './player.svelte'
+  import { capture, HEARD_RATE, type Capture } from './sound'
   import type { Talking } from './talking'
   import Wave from './Wave.svelte'
 
@@ -17,9 +21,13 @@
   const LONGEST_MS = 10 * 60_000
   const EVERY_MS = 100
 
+  /** The recording kept to be heard, as the player knows it. */
+  const HELD = 'held'
+
   type Props = {
     mode: Talking
-    ondictate: (text: string) => void
+    /** `raw` is what was said, when the text given is not quite it. */
+    ondictate: (text: string, raw?: string) => void
     /** Absent where only the words are wanted: then it is never sent as it is. */
     onspeak?: (recording: File) => Promise<boolean>
     onsend: () => void
@@ -35,6 +43,10 @@
   let problem = $state<string>()
   let levels = $state.raw<number[]>(Array<number>(BARS).fill(0))
   let elapsed = $state(0)
+  let fellBack = $state(false)
+  /** Stopped, and not sent until the person heard it or said so. */
+  let held = $state.raw<File>()
+  const sounding = $derived(player.key === HELD && !player.paused)
 
   onMount(() => {
     let gone = false
@@ -43,6 +55,7 @@
         if (gone) return opened.cancel()
         taken = opened
         listening = true
+        fellBack = opened.fellBack
         // From here on it hears: a microphone may take long to open.
         const started = performance.now()
         clock = setInterval(() => {
@@ -57,6 +70,7 @@
       gone = true
       clearInterval(clock)
       taken?.cancel()
+      if (player.key === HELD) player.stop()
     }
   })
 
@@ -64,22 +78,39 @@
     if (mode === 'send' && listening) untrack(() => void finish())
   })
 
-  async function finish() {
+  /** Stops the microphone, and gives what it took. */
+  async function stopped(): Promise<File | undefined> {
     const recorded = taken
     if (!recorded) return
     taken = undefined
     clearInterval(clock)
+    const recording = await recorded.stop()
+    if (!recording) problem = t.voice.unheard
+    return recording
+  }
+
+  async function keep() {
+    held = await stopped().catch(() => {
+      problem = t.voice.failedToHear
+      return undefined
+    })
+  }
+
+  async function finish(ready = held) {
+    if (!ready && !taken) return
     understanding = true
-    const asText = mode === 'dictate' || !onspeak
+    // One that was heard first goes as it is, which is what it was kept for.
+    const asText = !ready && (mode === 'dictate' || !onspeak)
     try {
-      const recording = await recorded.stop()
-      if (!recording) return void (problem = t.voice.unheard)
+      const recording = ready ?? (await stopped())
+      if (!recording) return
       if (!asText) {
         if (!(await onspeak!(recording))) return void (problem = t.voice.unheard)
       } else {
-        const text = (await app.dictate(recording)).trim()
-        if (text === '') return void (problem = t.voice.unheard)
-        ondictate(text)
+        const said = (await app.dictate(recording)).trim()
+        if (said === '') return void (problem = t.voice.unheard)
+        const text = cleanSaid(said, spokenLanguage())
+        ondictate(text, text === said ? undefined : said)
       }
       onclose()
     } catch {
@@ -103,6 +134,22 @@
         <span class="flex flex-1 items-center justify-center gap-3 text-pill-muted" role="status">
           <Spinner size={18} />{t.voice.understanding}
         </span>
+      {:else if held}
+        <span class="flex rounded-full bg-pill-field text-white">
+          <IconButton icon="trash" label={t.voice.discard} size={44} onclick={onclose} />
+        </span>
+        <span class="flex rounded-full bg-pill-field text-white">
+          <IconButton
+            icon={sounding ? more.pause : 'play'}
+            label={sounding ? t.voice.pause : t.voice.play}
+            size={44}
+            onclick={() => player.toggle(HELD, HEARD_RATE, async () => held!.stream())}
+          />
+        </span>
+        <span class="flex-1 text-center text-18 font-medium text-pill-green tabular-nums">{stopwatch(player.key === HELD ? player.elapsed : elapsed)}</span>
+        <span class="flex rounded-full bg-white text-black">
+          <IconButton icon="arrowUp" label={t.voice.send} size={44} onclick={() => void finish()} />
+        </span>
       {:else}
         <span class="flex rounded-full bg-pill-field text-white">
           <IconButton icon="trash" label={t.voice.discard} size={44} onclick={onclose} />
@@ -112,7 +159,7 @@
           <span class="sr-only">{t.voice.recording}</span>
           {stopwatch(elapsed)}
         </span>
-        <span class="flex rounded-full bg-white text-black">
+        <span class="flex rounded-full bg-white text-black" data-talk-done>
           <IconButton
             icon={mode === 'dictate' ? 'check' : 'arrowUp'}
             label={mode === 'dictate' ? t.voice.write : t.voice.send}
@@ -125,11 +172,17 @@
     </Pill>
     {#if !understanding}
       <p class="text-center text-13 text-muted">
-        {mode === 'dictate' ? t.voice.pick : t.voice.release}
-        {#if mode === 'dictate' && onspeak}
-          <button type="button" class="min-h-11 px-2 font-medium text-blue-ink underline" onclick={onsend}>{t.voice.asAudio}</button>
+        {#if held}
+          {t.voice.heardNotSent}
+        {:else}
+          {mode === 'dictate' ? t.voice.pick : t.voice.release}
+          {#if mode === 'dictate' && onspeak}
+            <button type="button" class="min-h-11 px-2 font-medium text-blue-ink underline" onclick={onsend}>{t.voice.asAudio}</button>
+            <button type="button" class="min-h-11 px-2 font-medium text-blue-ink underline" disabled={!listening} onclick={() => void keep()}>{t.voice.hearFirst}</button>
+          {/if}
         {/if}
       </p>
+      {#if fellBack}<p class="text-center text-13 text-muted" role="status">{t.voice.fellBack}</p>{/if}
     {/if}
   {/if}
 </div>

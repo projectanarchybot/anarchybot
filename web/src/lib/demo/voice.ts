@@ -11,6 +11,8 @@ export const HEARD = 'Quero dar um presente para minha mãe até duzentos reais,
 /** What a test says was said, by `heard=` in the address. */
 export const heard = (): string => new URLSearchParams(location.search).get('heard') ?? HEARD
 
+type VoiceStep = Extract<Question['type'], 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove'>
+
 /** `old`: on, from before there were calls. */
 export type VoiceStart = 'off' | 'on' | 'old' | 'unable'
 
@@ -28,7 +30,7 @@ export class DemoVoice {
     this.#tell = tell
   }
 
-  ask(type: Extract<Question['type'], `voice${string}`>): VoiceStatus {
+  ask(type: VoiceStep): VoiceStatus {
     if (type === 'voiceInstall') {
       this.#status = { parts: this.#status.parts, state: 'installing', done: 310_000_000, total: 1_589_466_531 }
       setTimeout(() => this.#status.state === 'installing' && this.#become('on'), 2500)

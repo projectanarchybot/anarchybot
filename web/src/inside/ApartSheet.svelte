@@ -106,7 +106,7 @@
     {/each}
   </div>
   <div class="flex-none p-3">
-    <Talk ondictate={write}>
+    <Talk ondictate={write} value={draft} onvalue={(value) => (draft = value)}>
       {#snippet children(end, talking)}
         <FieldForm hidden={talking} onsend={send}>
           <MessageField class="my-[11px] ml-3 max-h-40 min-h-[22px] min-w-0 flex-1 text-16" rows={1} aria-label={t.inside.apartAsk} placeholder={t.inside.apartAsk} data-autofocus bind:value={draft} bind:element={field} onsend={send} />

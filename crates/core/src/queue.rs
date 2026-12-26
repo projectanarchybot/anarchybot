@@ -34,8 +34,7 @@ impl Inner {
         let order = self.order.lock().await;
         match change {
             QueueChange::Order { ids } => {
-                inner
-                    .store
+                self.store
                     .reorder_waiting(conversation_id.clone(), person, ids)
                     .await?;
             }
@@ -51,7 +50,7 @@ impl Inner {
                     self.team_of(Some(person.clone())),
                 )?;
                 let called = mention::summoned(&text, &agents, &conversation.agent_ids);
-                let joined = inner
+                let joined = self
                     .store
                     .reword_waiting(
                         conversation_id.clone(),
@@ -74,8 +73,7 @@ impl Inner {
                 }
             }
             QueueChange::Drop { id } => {
-                inner
-                    .store
+                self.store
                     .drop_waiting(conversation_id.clone(), person, id.clone())
                     .await?;
                 self.tell(Event::Gone {

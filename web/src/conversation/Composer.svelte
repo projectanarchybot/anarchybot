@@ -55,7 +55,7 @@
 
 <!-- What the box does by itself, there before much is written. -->
 {#await loadConversing() then { Writing }}<Writing {conversation} {field} add={plus?.add} />{/await}
-<Talk ondictate={write} {onspeak}>
+<Talk ondictate={write} {onspeak} value={conversation.draft} onvalue={(value) => (conversation.draft = value)}>
   {#snippet children(end, talking)}
     <FieldForm hidden={talking} onsend={send}>
       {#if plus}

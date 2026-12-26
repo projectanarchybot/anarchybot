@@ -3,6 +3,7 @@ import { t } from '../lib/page-texts'
 import type { CallListener, CallNews, CallState, Phone } from '../lib/protocol'
 import { conversationHref, callHref } from '../lib/route'
 import { spokenLanguage } from '../voice/listen'
+import { CLEARED, openMicrophone } from '../voice/mic'
 import { Showing, type Shows } from './showing'
 import soundWorklet from './sound.worklet.js?url&no-inline'
 
@@ -59,6 +60,8 @@ export class CallSession implements CallListener {
   endingSoon = $state<number>()
   /** What the person is showing, while they hold it on. */
   showing = $state.raw<Showing>()
+  /** The microphone the person chose is not there, and the one of the system listens. */
+  fellBack = $state(false)
   /** The camera was refused. */
   unseen = $state(false)
   /** Why the call could not be made. */
@@ -76,6 +79,8 @@ export class CallSession implements CallListener {
   #context: AudioContext | undefined
   #stream: MediaStream | undefined
   #speaker: AudioWorkletNode | undefined
+  #microphone: AudioWorkletNode | undefined
+  #source: MediaStreamAudioSourceNode | undefined
   #clock: ReturnType<typeof setInterval> | undefined
   #fallen: ReturnType<typeof setTimeout> | undefined
   #loud = 0
@@ -93,15 +98,13 @@ export class CallSession implements CallListener {
   /** Asks for the microphone, which only a touch may lead to, and calls. */
   async start(): Promise<void> {
     try {
-      this.#stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
+      await this.#open()
     } catch {
       this.problem = window.isSecureContext ? t.voice.denied : t.voice.insecure
       return
     }
     try {
-      await this.#wire(this.#stream)
+      await this.#wire()
       this.#app.onCall(this)
       this.#id = await this.#reach()
     } catch {
@@ -128,12 +131,39 @@ export class CallSession implements CallListener {
     return from.call
   }
 
-  async #wire(stream: MediaStream): Promise<void> {
+  /** A microphone unplugged in the middle of the call gives way to that of the system. */
+  async #open(): Promise<void> {
+    const { stream, fellBack } = await openMicrophone(CLEARED)
+    this.#stream = stream
+    this.fellBack ||= fellBack
+    for (const track of stream.getAudioTracks()) track.onended = () => void this.#replace()
+  }
+
+  async #replace(): Promise<void> {
+    try {
+      await this.#open()
+    } catch {
+      this.hangUp()
+      return
+    }
+    // The call may have ended while the microphone was asked for.
+    if (this.#over) return this.#letGo()
+    this.fellBack = true
+    if (this.#microphone) this.#listenTo()
+  }
+
+  #listenTo(): void {
+    this.#source?.disconnect()
+    this.#source = this.#context!.createMediaStreamSource(this.#stream!)
+    this.#source.connect(this.#microphone!)
+  }
+
+  async #wire(): Promise<void> {
     const context = (this.#context = new AudioContext())
     await context.audioWorklet.addModule(soundWorklet)
-    const microphone = new AudioWorkletNode(context, 'call-microphone', { numberOfOutputs: 0 })
-    microphone.port.onmessage = ({ data }: MessageEvent<FromMicrophone>) => this.#took(data)
-    context.createMediaStreamSource(stream).connect(microphone)
+    this.#microphone = new AudioWorkletNode(context, 'call-microphone', { numberOfOutputs: 0 })
+    this.#microphone.port.onmessage = ({ data }: MessageEvent<FromMicrophone>) => this.#took(data)
+    this.#listenTo()
     this.#speaker = new AudioWorkletNode(context, 'call-speaker', { numberOfInputs: 0 })
     this.#speaker.port.onmessage = ({ data }: MessageEvent<FromSpeaker>) => this.#sounded(data)
     this.#speaker.connect(context.destination)
@@ -256,9 +286,14 @@ export class CallSession implements CallListener {
     await this.#app.ask({ type, callId: this.#id, ...more } as never).catch(() => undefined)
   }
 
+  /** Lets go of the microphone. */
+  #letGo(): void {
+    for (const track of this.#stream?.getTracks() ?? []) track.stop()
+  }
+
   #release(): void {
     this.showing?.stop()
-    for (const track of this.#stream?.getTracks() ?? []) track.stop()
+    this.#letGo()
     void this.#context?.close()
     this.#context = undefined
     this.#app.onCall(undefined)

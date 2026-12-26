@@ -38,7 +38,7 @@
   let started = $state(false)
   let failed = $state(false)
 
-  async function ask(type: Extract<Question['type'], `voice${string}`>) {
+  async function ask(type: Extract<Question['type'], 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove'>) {
     try {
       status = await app.ask(type === 'voiceInstall' ? { type, english } : { type })
       failed = false

@@ -83,6 +83,7 @@
     paginas: lazy(() => import('./live-pages/PagesPage.svelte')),
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
+  const keys = lazy(() => import('./lib/keys'))
 
   const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
   const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
@@ -180,11 +181,14 @@
     const chord = event.ctrlKey || event.metaKey
     const search = key === 'k' && chord && !event.shiftKey
     const note = key === 'n' && !chord && !event.repeat && app.participates && !typing(event.target)
-    if (event.altKey || !(search || note)) return
+    // Dictate, and the bot after or before: by the place of the key, which shift does not change.
+    const spoken = chord && event.shiftKey && !event.repeat && ['Space', 'Period', 'Comma'].includes(event.code)
+    if (event.altKey || !(search || note || spoken)) return
     // Where there is nothing to search or keep yet, the browser keeps the keys.
     if (!workspace || starting || app.link.state === 'signedOut') return
     event.preventDefault()
-    if (search) app.searching = !app.searching
+    if (spoken) void keys().then(({ pressed }) => pressed(app, event.code))
+    else if (search) app.searching = !app.searching
     else app.noting = true
   }
 </script>

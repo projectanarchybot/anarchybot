@@ -1,14 +1,44 @@
 /** Sound in the browser: what the microphone hears, as the WAV the server takes, and playing. */
+import { openMicrophone } from './mic'
 
 /** What the server takes: WAV, one channel, 16 bits, at this rate. */
 export const HEARD_RATE = 16_000
 /** What the server speaks, raw. */
 export const SPOKEN_RATE = 24_000
 export const WAV_HEADER = 44
-/** The server takes 25 MB in one file, and this is about 19. */
-const PIECE = 10 * 60 * HEARD_RATE
+/** How long each piece of a long sound is. The server takes 25 MB in one file, and this is about 19. */
+export const PIECE_SECONDS = 10 * 60
+const PIECE = PIECE_SECONDS * HEARD_RATE
+
+export type Level = {
+  /** How loud it is now, from 0 to 1. */
+  level: () => number
+  close: () => void
+}
+
+/** Measures how loud a microphone is heard. Closing it lets the microphone go. */
+export function levelOf(stream: MediaStream): Level {
+  const context = new AudioContext()
+  const analyser = context.createAnalyser()
+  analyser.fftSize = 512
+  context.createMediaStreamSource(stream).connect(analyser)
+  const samples = new Float32Array(analyser.fftSize)
+  return {
+    level() {
+      analyser.getFloatTimeDomainData(samples)
+      const power = samples.reduce((sum, one) => sum + one * one, 0) / samples.length
+      return Math.min(1, Math.sqrt(power) * 4)
+    },
+    close() {
+      for (const track of stream.getTracks()) track.stop()
+      void context.close()
+    },
+  }
+}
 
 export type Capture = {
+  /** The chosen microphone was not there, and that of the system is heard. */
+  fellBack: boolean
   /** How loud it is now, from 0 to 1. */
   level: () => number
   /** Nothing when it was stopped before anything was recorded. */
@@ -18,11 +48,8 @@ export type Capture = {
 
 /** Fails when the browser has no microphone to give, or the person says no. */
 export async function capture(): Promise<Capture> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  const context = new AudioContext()
-  const analyser = context.createAnalyser()
-  analyser.fftSize = 512
-  context.createMediaStreamSource(stream).connect(analyser)
+  const { stream, fellBack } = await openMicrophone()
+  const { level, close: end } = levelOf(stream)
   const recorder = new MediaRecorder(stream)
   const chunks: Blob[] = []
   recorder.ondataavailable = ({ data }) => chunks.push(data)
@@ -31,17 +58,9 @@ export async function capture(): Promise<Capture> {
     recorder.onerror = reject
     recorder.start()
   })
-  const samples = new Float32Array(analyser.fftSize)
-  const end = () => {
-    for (const track of stream.getTracks()) track.stop()
-    void context.close()
-  }
   return {
-    level() {
-      analyser.getFloatTimeDomainData(samples)
-      const power = samples.reduce((sum, one) => sum + one * one, 0) / samples.length
-      return Math.min(1, Math.sqrt(power) * 4)
-    },
+    fellBack,
+    level,
     async stop() {
       await new Promise((resolve) => {
         recorder.onstop = resolve

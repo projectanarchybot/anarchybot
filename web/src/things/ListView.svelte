@@ -200,7 +200,7 @@
         <Icon name="plus" />{t.things.kinds[ready].add}
       </Button>
     {:else}
-      <Talk only ondictate={(said) => (typed = dictated(typed, said))}>
+      <Talk only ondictate={(said) => (typed = dictated(typed, said))} value={typed} onvalue={(value) => (typed = value)}>
         {#snippet children(mic, recording)}
           <form
             class={[

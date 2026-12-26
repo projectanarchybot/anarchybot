@@ -172,9 +172,8 @@ impl Session {
         conversation_id: ConversationId,
         agent_id: AgentId,
         meeting: Option<Meeting>,
-        caller: Caller,
+        (caller, speed): (Caller, u16),
         news: mpsc::Sender<CallNews>,
-        speed: u16,
     ) -> Self {
         let speaker = speaker_of(&inner, caller.language, speed);
         Self {

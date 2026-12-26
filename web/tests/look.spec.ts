@@ -860,6 +860,17 @@ function voiceScreens(): Screen[] {
     },
     { name: 'voice-unable', path: '/?scene=still&voice=unable#/conversa/agenda', prepare: opening('Falar') },
     { name: 'voice-settings', path: '/?scene=still&voice=off#/configuracoes', prepare: settingsLoaded },
+    {
+      name: 'voice-own',
+      path: '/?scene=still&voice=on#/configuracoes',
+      prepare: (page) => page.getByRole('radiogroup', { name: 'Velocidade da fala' }).scrollIntoViewIfNeeded(),
+    },
+    { name: 'voice-heard-first', path: VOICE, prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Ouvir antes')) },
+    {
+      name: 'voice-cleaned',
+      path: `/?scene=still&voice=on&heard=${encodeURIComponent('É... quero quero um vaso.')}#/conversa/agenda`,
+      prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Pôr no campo')),
+    },
     { name: 'share', path: '/?scene=still', prepare: shareBill },
   ]
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])

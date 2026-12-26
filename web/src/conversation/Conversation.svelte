@@ -35,6 +35,8 @@
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in the conversation of a routine.
   const learnedNotice = lazy(() => import('../routines/LearnedNotice.svelte'))
+  // Only on a server that speaks.
+  const readAloud = lazy(() => import('../voice/ReadAloud.svelte'))
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
@@ -441,6 +443,10 @@
     </div>
   {/if}
 </div>
+
+{#if app.voice === 'on'}
+  {#await readAloud() then { default: ReadAloud }}<ReadAloud {conversation} />{/await}
+{/if}
 
 {#snippet details(agentId: string)}
   {#await botDetails() then { default: Details }}

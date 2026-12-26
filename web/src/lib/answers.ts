@@ -15,6 +15,7 @@ export const ANSWERED_IN = {
   voiceInstall: 'voice',
   voiceCancel: 'voice',
   voiceRemove: 'voice',
+  voiceOwn: 'voiceOwn',
   tools: 'tools',
   installTool: 'tools',
   updateTool: 'tools',

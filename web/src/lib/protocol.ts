@@ -155,6 +155,16 @@ export type Profile = {
 export const VOICES = ['eve', 'mary', 'vera', 'charles', 'alba', 'caro_davy', 'peter_yearsley', 'bill_boerst', 'marius', 'javert'] as const
 export type Voice = (typeof VOICES)[number]
 
+/** How one person has the voice. */
+export type VoiceOwn = {
+  /** How long it waits until they finish what they are saying, in a call. */
+  wait: 'short' | 'normal' | 'long'
+  /** How fast it speaks, in hundredths. */
+  speed: number
+  /** Whether the answers of the conversation on the screen are read by themselves. */
+  reads: boolean
+}
+
 /** Paths under the home folder come shortened with `~`. */
 export type Project = { id: string; name: string; path: string }
 
@@ -1106,7 +1116,12 @@ export type VoiceStatus = {
 export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 
 /** Where a recording is kept, and the message it is, once written down. Without it, it is only written down. */
-export type Keep = { conversationId: string; messageId?: string }
+export type Keep = {
+  conversationId: string
+  messageId?: string
+  /** Of the sound of a video: the second it begins at, so that what is written down says when. */
+  from?: number
+}
 
 /** What is played: a message spoken, or a recording kept. */
 export type Sound = { messageId: string; language: 'pt' | 'en'; piece?: string } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
@@ -2941,7 +2956,8 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
-  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
+  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' | 'voiceOwn' }
+  | { type: 'setVoiceOwn'; own: VoiceOwn }
   /** `english`: the voice of English too. */
   | { type: 'voiceInstall'; english: boolean }
   | { type: 'callStart'; conversationId: string; language: 'pt' | 'en'; phone: boolean }
@@ -3999,6 +4015,7 @@ type ReplyData = {
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
+  voiceOwn: VoiceOwn
   tools: ToolsStatus
   entry: AccountEntry | null
   toolTrial: ToolTrial
