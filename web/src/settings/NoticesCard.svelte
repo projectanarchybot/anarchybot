@@ -32,6 +32,7 @@
     void asking.inTurn([of, kind, on], () => app.change({ type: 'setNotices', way: of, kinds: { ...notices[of], [kind]: on } }))
   }
   const turnText = (on: boolean) => void asking.inTurn(on, () => app.change({ type: 'setNoticeText', on }))
+  const turnRemind = (on: boolean) => void asking.inTurn(on, () => app.change({ type: 'setRemindUnread', on }))
 </script>
 
 {#snippet row(title: string, detail: string, on: boolean, set: (on: boolean) => void)}
@@ -54,6 +55,9 @@
       {@render row(t.notices[kind], t.notices[`${kind}Note`], kinds[kind], (on) => turn(kind, on))}
     {/each}
     {@render row(t.notices.withText, t.notices.withTextNote, notices.withText, turnText)}
+    {#if notices.bot?.tied}
+      {@render row(t.notices.remind, t.notices.remindNote, notices.remindUnread, turnRemind)}
+    {/if}
     <QuietRow />
   </ul>
 </SettingsCard>

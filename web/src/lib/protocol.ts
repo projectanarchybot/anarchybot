@@ -706,7 +706,7 @@ export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; 
 export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
 /** How much the main bot looks for the person. */
 export type Often = 'calm' | 'normal' | 'active'
-export type Offering = { on: boolean; reach: Often }
+export type Offering = { on: boolean; reach: Often; /** The last ones were ignored, so half as many are made. */ halved?: boolean }
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {
@@ -2107,6 +2107,8 @@ export type Notices = {
   discord: NoticeKinds
   /** Whether a notice carries the beginning of what was said. */
   withText: boolean
+  /** Whether what was not read after a while is reminded in Telegram. */
+  remindUnread: boolean
   /** What a browser subscribes with. */
   pushKey: string
   /** Whether this browser is told. */
@@ -2647,6 +2649,17 @@ export type Arrangement = {
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
+/** Another tab of this person looked at a conversation. */
+export type Looked = { type: 'looked'; conversationId: string }
+/** Why an answer was brought to the person. `subject` names what turning it off is about. */
+export type WhyNotice = { line: string; subject: string; off: boolean }
+/** How a notice asked for to try them went by one place. Without `why` it arrived. */
+export type Trial = { way: NoticeWay; here?: boolean; why?: 'off' | 'gone' | 'refused' | 'offline' | 'untied' | 'closed' | 'blocked' }
+/** What a person asks of the notices themselves. */
+export type NoticeQuestion =
+  | { type: 'testNotices'; language: Language }
+  | { type: 'whyNotice'; conversationId: string; messageId: string; language: Language }
+  | { type: 'quietNotice'; conversationId: string; messageId: string; quiet: boolean }
 
 /** Where the background of the menu shows: at its top, in the whole of it, or behind the first page too. */
 export type BackgroundWay = 'top' | 'menu' | 'home'
@@ -2686,6 +2699,7 @@ export type OwnNews =
 export type ServerEvent =
   | OwnNews
   | Arranged
+  | Looked
   | BackgroundTold
   | Phoned
   | { type: 'link'; link: Link }
@@ -2704,6 +2718,7 @@ export type ServerFrame =
   | CallNews
   | OwnNews
   | Arranged
+  | Looked
   | BackgroundTold
   | Phoned
   | Appearance
@@ -2844,8 +2859,8 @@ export type Question =
   | { type: 'setMode'; advanced: boolean }
   /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
   | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
-  /** Turns the notices of a bot or a group off, or without `lasting` back on. */
-  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan }
+  /** Turns the notices of a bot or a group off, or without `lasting` back on. With `routines`, only what their routines tell. */
+  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan; routines?: boolean }
   /** Keeps a bot in a folder, or without one out of every folder. */
   | { type: 'shelve'; agentId: string; folderId?: string }
   /** The menu this browser already had, taken when the person has none on the server. */
@@ -2955,6 +2970,7 @@ export type Question =
   | PeopleQuestion
   | DeskQuestion
   | FilesQuestion
+  | NoticeQuestion
 
 /** What is inside a conversation, and what a bot keeps of itself there. */
 export type InsideQuestion =
@@ -3668,6 +3684,8 @@ export type SettingsQuestion =
   | { type: 'unsubscribe' }
   | { type: 'setNotices'; way: NoticeWay; kinds: NoticeKinds }
   | { type: 'setNoticeText'; on: boolean }
+  /** Whether what was not read after a while is reminded in Telegram. */
+  | { type: 'setRemindUnread'; on: boolean }
   | { type: 'connectTelegram'; token: string; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
@@ -3878,6 +3896,8 @@ type ReplyData = {
   reportsOnward: boolean
   bin: BinEntry[]
   broughtBack: BroughtBack
+  trials: Trial[]
+  whyNotice: WhyNotice
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -3899,7 +3919,8 @@ export type TabFrame =
   | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
-  | { type: 'watching'; request: number; conversationId?: string }
+  /** `here`: the tab is in sight and was just touched, or went out of sight. */
+  | { type: 'watching'; request: number; conversationId?: string; here?: boolean }
   /** How this browser looks, said again with each connection. */
   | { type: 'setDevice'; request: number; look: Look }
 
@@ -3941,7 +3962,7 @@ export interface Connection {
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
   typing?(conversationId: string, text: string): void
-  watching?(conversationId?: string): void
+  watching?(conversationId?: string, here?: boolean): void
   device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   /** Keeps the person's photo for the background, with the colour of the menu under it. */

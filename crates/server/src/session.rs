@@ -70,7 +70,7 @@ pub(crate) struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         // A tab that left shows nothing.
-        self.app.core.watching(self.tab.id(), None);
+        self.app.core.left(self.tab.id());
         self.app.core.device_left(&self.who.browser, self.tab.id());
     }
 }
@@ -486,6 +486,17 @@ impl Session {
             Command::SetNoticeText { on } => {
                 let done = core.set_notice_text(on).await;
                 return self.settings_later(request, false, ready(done));
+            }
+            Command::SetRemindUnread { on } => {
+                let done = core.set_remind_unread(on).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            // The services of the browsers and of the chats take a while to answer.
+            Command::TestNotices { language } => {
+                return self.later(request, |app, who| async move {
+                    let tried = app.core.test_notices(&who.browser, &who.person, language);
+                    tried.await.map(Payload::Trials)
+                });
             }
             // Telegram may take a while to answer.
             Command::ConnectTelegram { token, language } => {
@@ -1072,12 +1083,13 @@ impl Session {
                 let by = self.who.other_than_owner();
                 core.answer_by(approval_id, answer, by).await?;
             }
-            Command::Watching { conversation_id } => {
+            Command::Watching {
+                conversation_id,
+                here,
+            } => {
                 self.tab.watching(conversation_id.clone());
-                // Notices go to the owner, and only what the owner has on screen holds them.
-                if self.who.role == Role::Owner {
-                    core.watching(self.tab.id(), conversation_id.clone());
-                }
+                let (person, shown) = (&self.who.person, conversation_id.clone());
+                core.watching(self.tab.id(), person, shown, here);
                 // Who only reads asks for nothing.
                 self.opening = conversation_id
                     .filter(|_| self.who.role > Role::Viewer)
@@ -1235,8 +1247,31 @@ impl Session {
                 };
                 core.arrange(self.who.person.clone(), moved).await?;
             }
-            Command::Mute { kind, id, lasting } => {
-                core.mute(self.who.person.clone(), kind, id, lasting)
+            Command::WhyNotice {
+                conversation_id,
+                message_id,
+                language,
+            } => {
+                let person = self.who.person.clone();
+                let why = core.why_notice(person, conversation_id, message_id, language);
+                return Ok(Some(Payload::WhyNotice(why.await?)));
+            }
+            Command::QuietNotice {
+                conversation_id,
+                message_id,
+                quiet,
+            } => {
+                let person = self.who.person.clone();
+                core.quiet_notice(person, conversation_id, message_id, quiet)
+                    .await?;
+            }
+            Command::Mute {
+                kind,
+                id,
+                lasting,
+                routines,
+            } => {
+                core.mute(self.who.person.clone(), kind, id, lasting, routines)
                     .await?;
             }
             Command::Shelve {
@@ -2110,6 +2145,8 @@ impl Session {
             | Command::Unsubscribe
             | Command::SetNotices { .. }
             | Command::SetNoticeText { .. }
+            | Command::SetRemindUnread { .. }
+            | Command::TestNotices { .. }
             | Command::ConnectTelegram { .. }
             | Command::NewTelegramCode
             | Command::DisconnectTelegram

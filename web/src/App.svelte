@@ -139,7 +139,23 @@
   })
 
   let visible = $state(document.visibilityState === 'visible')
-  $effect(() => app.watching(visible ? app.currentId : undefined))
+  const shown = $derived(visible ? app.currentId : undefined)
+  $effect(() => app.watching(shown, visible ? undefined : false))
+
+  // Said at most this often: the server only needs to know that somebody is at the tab.
+  const TOUCH_TOLD_MS = 30_000
+  let toldTouch = 0
+  function touched() {
+    if (!visible || Date.now() - toldTouch < TOUCH_TOLD_MS) return
+    toldTouch = Date.now()
+    app.touched()
+  }
+
+  /** On the tab and, where the browser can, on the icon of the installed app. */
+  const waiting = $derived(app.waitingFor(shown))
+  $effect(() => {
+    if (workspace) void (waiting ? navigator.setAppBadge?.(waiting) : navigator.clearAppBadge?.())?.catch(() => {})
+  })
 
   /** The pages of a conversation, which is what their title names. */
   const talking = $derived(
@@ -159,6 +175,7 @@
     target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog') !== null)
 
   function shortcut(event: KeyboardEvent) {
+    touched()
     const key = event.key.toLowerCase()
     const chord = event.ctrlKey || event.metaKey
     const search = key === 'k' && chord && !event.shiftKey
@@ -175,11 +192,14 @@
 <svelte:window
   onhashchange={() => app.followRoute()}
   onkeydown={shortcut}
+  onpointerdown={touched}
+  onpointermove={touched}
+  onwheel={touched}
   ondragover={refuseStrayFiles}
   ondrop={refuseStrayFiles}
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
-<svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
+<svelte:head><title>{waiting ? `(${waiting}) ` : ''}{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet blank()}<main class="flex-1 mid:rounded-[24px] mid:surface"></main>{/snippet}
 

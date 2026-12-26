@@ -156,6 +156,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         }
         | Command::LinkCard {
             conversation_id, ..
+        }
+        | Command::WhyNotice {
+            conversation_id, ..
+        }
+        | Command::QuietNotice {
+            conversation_id, ..
         } => vec![Conversation(conversation_id)],
         Command::SendOn {
             conversation_id,
@@ -175,7 +181,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ],
         Command::TeamCare(command) => of_team_care(command),
         Command::Inside(command) => of_inside(command),
-        Command::Watching { conversation_id } => {
+        Command::Watching {
+            conversation_id, ..
+        } => {
             conversation_id.iter_mut().map(Conversation).collect()
         }
         Command::Separate {
@@ -617,6 +625,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetMode { .. }
         | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
+        | Command::SetRemindUnread { .. }
+        | Command::TestNotices { .. }
         | Command::SetNotices { .. }
         | Command::SetPersona { .. }
         | Command::SetRole { .. }

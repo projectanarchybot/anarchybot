@@ -250,7 +250,7 @@ pub use mail::{
     MailMessage, NewMailAccount, RuleInput, RuleShown,
 };
 pub use models::{Models, Offers};
-pub use notices::{BotStatus, Most, NoticeStatus, WhatsappStatus};
+pub use notices::{BotStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus, WhyNotice};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};

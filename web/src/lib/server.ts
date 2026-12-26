@@ -303,13 +303,13 @@ export class LiveServer implements Connection {
     this.#write({ type: 'typing', conversationId, text, request: ++this.#requests })
   }
 
-  watching(conversationId?: string): void {
+  watching(conversationId?: string, here?: boolean): void {
     this.#watched = conversationId
-    this.#writeWatched()
+    this.#writeWatched(here)
   }
 
-  #writeWatched(): void {
-    this.#write({ type: 'watching', conversationId: this.#watched, request: ++this.#requests })
+  #writeWatched(here?: boolean): void {
+    this.#write({ type: 'watching', conversationId: this.#watched, here, request: ++this.#requests })
   }
 
   device(look: Look): void {
