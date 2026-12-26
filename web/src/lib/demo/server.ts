@@ -77,6 +77,7 @@ import {
   workspace,
   at,
   carService,
+  address,
 } from './data'
 import { askKeyed } from './keyed'
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
@@ -84,7 +85,7 @@ import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
 import { type CopiesStart, DemoCare } from './care'
-import { DemoComputer } from './computer'
+import { COMPUTER_NAME, DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
@@ -123,6 +124,8 @@ import {
   demoSettings,
   emptySettings,
   keysOnlySettings,
+  signedInSettings,
+  toollessSettings,
   listedSettings,
   registeredSettings,
   movePlan,
@@ -141,7 +144,7 @@ import { bookingConversations, bookingWorkspace } from './booking'
 import { changeBatches, changeFlows, demoFlows, demoSources, mended, startedRun, versionsOf, type Versions } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
-import { DemoPlaces, type PlacesStart, WINDOW_CODE } from './places'
+import { DemoPlaces, type PlacesStart } from './places'
 import { DemoVoice, heard, type VoiceStart } from './voice'
 
 /** A ready bot that only writes in the lists of the person. */
@@ -162,8 +165,6 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** How long after its code is shown a phone comes in, while the server is being prepared. */
-const PHONE_AFTER_MS = 1500
 /** How long the person takes to confirm the code on the site of the account. */
 const CONFIRMED_AFTER_MS = 3000
 
@@ -475,8 +476,10 @@ export class DemoServer implements Connection {
     const { models, modes } = workspace
     const project = { id: 'anarchy', name: 'anarchy', path: '~/anarchy-bot' }
     const empty = { project, projects: [{ ...project, conversations: 0 }], models, agents: [], conversations: [], requests: [], live: [] }
-    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0 }
-    this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
+    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
+    // What the computer of a new server already has, asked in the address.
+    const has = address?.get('has')
+    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' ? toollessSettings : emptySettings
     this.#routines = []
     this.#automations = []
     this.#flows = []
@@ -497,6 +500,9 @@ export class DemoServer implements Connection {
 
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
+    // Any scene of a server a person named.
+    const called = address?.get('called')
+    if (called) this.#workspace = { ...this.#workspace, serverName: called, serverNamed: true }
     if (this.#voice) {
       const { state, parts } = this.#voice.ask('voice')
       const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
@@ -542,6 +548,7 @@ export class DemoServer implements Connection {
       case 'cancelJoin':
       case 'leaveAccount':
       case 'linkExtension':
+      case 'pair':
         return this.#places.ask(question)
       case 'joinAccount': {
         const places = this.#places.ask(question)
@@ -555,11 +562,9 @@ export class DemoServer implements Connection {
       case 'answerArrival':
         this.#places.ask(question)
         return this.#setWorkspace({ anywhere: this.#places.anywhere })
-      case 'pair':
-        if (this.#workspace.preparing === undefined) return this.#places.ask(question)
-        setTimeout(() => this.#phoneComesIn(), PHONE_AFTER_MS)
-        // The drawing of the preparing shows another code than the one of Configurações.
-        return this.#places.ask(question, WINDOW_CODE)
+      case 'setServerName':
+        this.#name(question.name)
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
       case 'computer':
       case 'upkeep':
       case 'setAutostart':
@@ -1414,10 +1419,11 @@ export class DemoServer implements Connection {
     })
   }
 
-  #phoneComesIn(): void {
-    const { sessions } = this.#settings
-    if (sessions.some((one) => one.id === 'phone')) return
-    this.#settings = { ...this.#settings, sessions: [...sessions, { id: 'phone', name: 'Celular da Marina', at: Date.now() }] }
+  /** As the server cleans a name, and with nothing written goes back to that of its computer. */
+  #name(written: string): void {
+    const name = written.split(/\s+/).filter(Boolean).join(' ')
+    if ([...name].length > 40) throw new Refusal('invalid')
+    this.#setWorkspace(name ? { serverName: name, serverNamed: true } : { serverName: COMPUTER_NAME, serverNamed: undefined })
   }
 
   /** The first bot a person makes, which also ends the preparing of a new server. */

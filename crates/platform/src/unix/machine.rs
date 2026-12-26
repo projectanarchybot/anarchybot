@@ -5,6 +5,13 @@ use std::{fs, io, path::Path};
 /// Whether listening on every address of IPv6 also takes those of IPv4.
 pub const V6_TAKES_V4: bool = true;
 
+/// What the computer calls itself, when the system says.
+#[must_use]
+pub fn name() -> Option<String> {
+    let name = nix::unistd::gethostname().ok()?;
+    name.into_string().ok()
+}
+
 /// The bytes that may still be written where `folder` is.
 ///
 /// # Errors

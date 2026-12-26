@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { atTheMachine, computerSaid } from '../lib/computer'
+  import { capitalized } from '../lib/page-format'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { Question, VoiceStatus } from '../lib/protocol'
@@ -15,8 +17,8 @@
   let { onclose }: { onclose: () => void } = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const id = $props.id()
-  const mine = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
   const face = { shape: 'petals', color: 'violet' } as const
   const looks = {
     hearing: { icon: 'mic', tone: 'blue', name: t.voice.hearing, by: t.voice.hearingBy },
@@ -69,7 +71,7 @@
     </div>
     <div class="flex flex-col gap-1.5 text-center">
       <p class="text-22 font-semibold">{t.voice.headline}</p>
-      <p class="text-15 text-muted">{t.voice.runs(mine)}</p>
+      <p class="text-15 text-muted">{atTheMachine ? t.voice.runs(true) : t.voice.runsOn(computer.in)}</p>
     </div>
     {#if status}
       <section class="card flex-none gap-3.5! p-4!" aria-label={t.voice.downloads}>
@@ -104,7 +106,7 @@
         {/if}
         {#if app.owns}<Button look="quiet" class="h-12" onclick={() => ask('voiceRemove')}>{t.voice.remove}</Button>{/if}
       {:else if status.state === 'unable'}
-        <Alert>{t.voice.unable[status.why]}</Alert>
+        <Alert>{atTheMachine || status.why === 'platform' ? t.voice.unable[status.why] : t.voice.weak[status.why](capitalized(computer.this))}</Alert>
       {:else if status.state === 'installing'}
         <div role="progressbar" aria-label={t.voice.downloads} aria-valuemin="0" aria-valuemax={status.total} aria-valuenow={status.done}>
           <Meter value={status.done / (status.total || 1)} />

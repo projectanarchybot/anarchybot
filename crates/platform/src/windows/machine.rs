@@ -7,6 +7,12 @@ use sysinfo::{Disks, System};
 /// Whether listening on every address of IPv6 also takes those of IPv4.
 pub const V6_TAKES_V4: bool = false;
 
+/// What the computer calls itself, when the system says.
+#[must_use]
+pub fn name() -> Option<String> {
+    std::env::var("COMPUTERNAME").ok()
+}
+
 /// The bytes that may still be written where `folder` is.
 ///
 /// # Errors

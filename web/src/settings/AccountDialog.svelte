@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -21,6 +22,7 @@
   let { id, account, installed, signsIn, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
 
   let engine = $state<CliEngine>(untrack(() => account?.engine ?? 'claude'))
@@ -70,16 +72,16 @@
       <RemoveButton
         label={t.models.removeKey}
         title={t.models.removeKeyTitle}
-        text={t.models.removeKeyText}
+        text={t.models.removeKeyText(computer.of)}
         onremove={() => void asking.run(() => app.change(put('')))}
       />
     </div>
   {:else if !installed}
-    <p class="text-13 text-muted">{t.models.install}</p>
+    <p class="text-13 text-muted">{t.models.install(computer.in)}</p>
     <Command command={installCommands[account.engine]} />
   {:else if account.command !== undefined}
     <div class="flex flex-col gap-2">
-      <p class="text-13 text-muted">{t.accounts.signIn}</p>
+      <p class="text-13 text-muted">{t.accounts.signIn(computer.of)}</p>
       <Command command={account.command} />
       <div class="flex items-center justify-between gap-3">
         <p class="text-13 text-muted" role="status">

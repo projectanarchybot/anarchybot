@@ -16,7 +16,7 @@
   <Pill>
     <IconTile icon="users" tone="pillOrange" size={40} />
     <div class="flex min-w-0 flex-1 flex-col">
-      <span class="line-clamp-2 text-14 leading-4.5 font-semibold text-white">{t.visit.title}</span>
+      <span class="line-clamp-2 text-14 leading-4.5 font-semibold text-white">{t.visit.title(app.workspace?.serverName)}</span>
       <span class="text-13 text-pill-muted tabular-nums">{t.visit.until(timeOfDay(until))}</span>
     </div>
     <Button look="light" class="h-11 px-4" onclick={() => app.ask({ type: 'endVisit' }).catch(() => {})}>{t.visit.end}</Button>

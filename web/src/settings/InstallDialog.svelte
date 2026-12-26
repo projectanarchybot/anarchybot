@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { fileSize } from '../lib/page-format'
@@ -21,6 +22,7 @@
   const CHECKING = 22
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const words = $derived(t.otherTools)
   const titleId = $props.id()
@@ -82,7 +84,7 @@
         <Segments height="h-3.5" tone="bg-blue" lit={Array.from({ length: PIECES }, (_, at) => at < lit)} />
       </div>
     {:else if added?.signIn}
-      <p class="text-13 text-muted">{t.accounts.signIn}</p>
+      <p class="text-13 text-muted">{t.accounts.signIn(computer.of)}</p>
       <Command command={added.signIn} />
     {/if}
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}

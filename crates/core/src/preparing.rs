@@ -2,10 +2,11 @@
 
 use anarchy_store::{PersonId, make_folder};
 
-use crate::{Core, CoreError, Event, existing_folder};
+use crate::{Core, CoreError, Event, existing_folder, named};
 
-/// The last step: the five of the preparing, then the server ready, then the first bot.
-const LAST_STEP: u8 = 6;
+/// The last step: the first bot. Before it, 0 while nobody looked whether there is an account, and
+/// 1 while one is asked for.
+const LAST_STEP: u8 = 2;
 
 impl Core {
     /// The step the preparing of the server is at. Absent once it is over.
@@ -54,6 +55,31 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn set_daily_backup(&self, on: bool) -> Result<(), CoreError> {
         Ok(self.inner.store.set_daily_backup(on).await?)
+    }
+
+    /// What the person calls the server, when they gave it a name.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn server_name(&self) -> Result<Option<String>, CoreError> {
+        Ok(self.inner.store.server_name().await?)
+    }
+
+    /// Names the server, or with nothing written goes back to the name of the computer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the name cannot be used, or the database cannot be written.
+    pub async fn set_server_name(&self, written: &str) -> Result<(), CoreError> {
+        let name = written.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = match name.is_empty() {
+            true => None,
+            false => Some(named(&name)?),
+        };
+        self.inner.store.set_server_name(name).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
     }
 
     /// The folder new bots work in: the one the owner chose, or the one of the server.

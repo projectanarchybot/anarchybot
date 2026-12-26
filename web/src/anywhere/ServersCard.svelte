@@ -61,7 +61,7 @@
   {/snippet}
   {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
-    <PlaceRow title={here?.name ?? t.servers.thisOne} detail={location.host}>
+    <PlaceRow title={here?.name ?? app.workspace?.serverName ?? t.servers.thisOne} detail={location.host}>
       {#snippet start()}{@render tile()}{/snippet}
       {#snippet end()}
         <span class="flex items-center gap-1">

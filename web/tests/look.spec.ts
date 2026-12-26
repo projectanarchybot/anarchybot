@@ -19,7 +19,7 @@ import { signedOut } from './signedOut'
 import { sharedScreen } from './sharedScreen'
 import { shareBill } from './sharing'
 import { keepServer } from './keptServers'
-import { connectAccount, toStep, turnOnHouse } from './preparing'
+import { ACCOUNT, connectAccount, pastAccount } from './preparing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
@@ -1027,49 +1027,52 @@ function contactScreens(): Screen[] {
   )
 }
 
-/** A new server step by step, as its drawings show it, then with larger letters and at twice the zoom. */
+/** A new server, its two questions and what they can say, then with larger letters and at twice the zoom. */
 function preparingScreens(): Screen[] {
-  const at = (step: number) => (page: Page) => toStep(page, step)
+  const first = '/?scene=first'
+  const account = appears('heading', ACCOUNT)
+  const bot = async (page: Page) => pastAccount(page)
+  const connected = async (page: Page) => connectAccount(page)
   const atBot = (button: string, dialog: string) => async (page: Page) => {
-    await toStep(page, 7)
+    await pastAccount(page)
     await press(page, button)
     await appears('dialog', dialog)(page)
   }
-  const part = (name: string, step: number, more: Partial<Screen> = {}): Screen => ({ name, path: '/?scene=first', prepare: at(step), ...more })
-  // The drawing of the second step has the account already connected.
-  const connected = async (page: Page) => {
-    await toStep(page, 2)
-    await connectAccount(page)
+  const card = async (page: Page) => {
+    const settings = page.getByRole('region', { name: 'Este servidor' })
+    await settings.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   }
-  // As drawn from the third step on: with the Wi-Fi at home marked, and then on.
-  const marked = async (page: Page) => {
-    await toStep(page, 3)
-    await page.getByRole('checkbox', { name: 'No Wi-Fi de casa' }).check()
+  const renaming = async (page: Page) => {
+    await card(page)
+    await press(page, 'Mudar nome do servidor')
+    await appears('dialog', 'Mudar nome do servidor')(page)
   }
-  const turnedOn = async (page: Page) => {
-    await marked(page)
-    await turnOnHouse(page)
-    await expect(page.getByText('Celular da Marina').first()).toBeVisible()
-  }
-  const readyOn = async (page: Page) => {
-    await turnedOn(page)
-    await press(page, 'Continuar')
-    await press(page, 'Terminar')
-    await appears('heading', 'Seu servidor está pronto')(page)
-  }
-  const drawn = { 'instalar2-conectado': [2, connected], 'instalar3-marcado': [3, marked], 'instalar4-ligado': [4, turnedOn], 'instalar-fim-ligado': [6, readyOn] } as const
   const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
   const zoomed = { width: 720, height: 450 }
+  const narrowest = { width: 320, height: 640 }
+  const settings = '/?scene=still&called=Casa#/configuracoes'
   return [
-    ...SIZES.flatMap(({ prefix, size }) => ['1', '2', '3', '4', '5', '-fim', '-bot'].map((name, index) => part(`${prefix}instalar${name}`, index + 1, { size }))),
-    ...SIZES.flatMap(({ prefix, size }) => Object.entries(drawn).map(([name, [step, prepare]]) => part(`${prefix}${name}`, step, { size, prepare }))),
-    ...[1, 3, 5, 7].flatMap((step) => [
-      part(`letras-larger-instalar${step}`, step, { setup: larger }),
-      part(`letras-larger-celular-instalar${step}`, step, { setup: larger, size: phone }),
-      part(`zoom-instalar${step}`, step, { size: zoomed }),
+    ...SIZES.flatMap(({ prefix, size }): Screen[] => [
+      { name: `${prefix}instalar1`, path: first, size, prepare: account },
+      { name: `${prefix}instalar1-conectado`, path: first, size, prepare: connected },
+      { name: `${prefix}instalar1-com-nome`, path: `${first}&called=Casa`, size, prepare: connected },
+      { name: `${prefix}instalar1-sem-internet`, path: `${first}&has=account&computer=offline`, size, prepare: account },
+      { name: `${prefix}instalar1-sem-programa`, path: `${first}&has=notool`, size, prepare: account },
+      { name: `${prefix}instalar2`, path: first, size, prepare: bot },
+      { name: `${prefix}servidor-nome`, path: settings, size, prepare: card },
+      { name: `${prefix}servidor-nome-janela`, path: settings, size, prepare: renaming },
     ]),
-    part('instalar-modelos', 7, { prepare: atBot('Ver modelos', 'Ver modelos') }),
-    part('celular-instalar-rosto', 7, { size: phone, prepare: atBot('Escolher o rosto', 'Rosto') }),
+    { name: 'estreito-instalar1', path: first, size: narrowest, prepare: account },
+    ...[
+      { number: 1, prepare: account },
+      { number: 2, prepare: bot },
+    ].flatMap(({ number, prepare }): Screen[] => [
+      { name: `letras-larger-instalar${number}`, path: first, setup: larger, prepare },
+      { name: `letras-larger-celular-instalar${number}`, path: first, setup: larger, size: phone, prepare },
+      { name: `zoom-instalar${number}`, path: first, size: zoomed, prepare },
+    ]),
+    { name: 'instalar-modelos', path: first, prepare: atBot('Ver modelos', 'Ver modelos') },
+    { name: 'celular-instalar-rosto', path: first, size: phone, prepare: atBot('Escolher o rosto', 'Rosto') },
   ]
 }
 
@@ -1123,7 +1126,7 @@ function awakeScreens(): Screen[] {
   ])
 }
 
-/** Where the server telling that it exists is seen: the last step, the settings and what goes. */
+/** Where the server telling that it exists is seen: the settings and what goes. */
 function mapScreens(): Screen[] {
   const rows = async (page: Page) => {
     const row = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
@@ -1136,8 +1139,6 @@ function mapScreens(): Screen[] {
   }
   const settings = '/?scene=still#/configuracoes'
   return [
-    { name: 'mapa-preparar', path: '/?scene=first', prepare: (page) => toStep(page, 5) },
-    { name: 'mapa-preparar-celular', path: '/?scene=first', size: phone, prepare: (page) => toStep(page, 5) },
     { name: 'mapa-config', path: settings, prepare: rows },
     { name: 'mapa-config-celular', path: settings, size: phone, prepare: rows },
     { name: 'mapa-janela', path: settings, prepare: whatGoes },

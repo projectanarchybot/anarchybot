@@ -1,75 +1,72 @@
 <script lang="ts">
-  import { list } from '../lib/format'
-  import { capitalized } from '../lib/page-format'
+  import { computerSaid } from '../lib/computer'
   import { t } from '../lib/page-texts'
-  import { engineNames } from '../lib/texts'
+  import Button from '../ui/Button.svelte'
+  import DoneMark from '../ui/DoneMark.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import type { IconSource } from '../ui/icons'
   import { more } from '../ui/moreIcons'
-  import DoneMark from '../ui/DoneMark.svelte'
+  import Spinner from '../ui/Spinner.svelte'
+  import ServerNameField from './ServerNameField.svelte'
   import { gigabytes, SYSTEMS, type ServerState } from './server.svelte'
 
-  /** `step` is the one under way, from 0; after the five, all are done. */
-  type Props = { server: ServerState; step: number }
-  let { server, step }: Props = $props()
+  type Props = { server: ServerState }
+  let { server }: Props = $props()
 
-  const app = $derived(server.app)
-  const words = $derived(t.preparing)
+  const words = $derived(t.preparing.server)
+  const workspace = $derived(server.app.workspace)
+  const name = $derived(workspace?.serverName)
+  const computer = $derived(server.computer)
+  /** A name being typed, kept once the field is left. */
+  let typed = $derived(workspace?.serverNamed ? (name ?? '') : '')
 
-  const ITEMS = [
-    { key: 'check', icon: more.monitor, tone: 'green' },
-    { key: 'account', icon: more.key, tone: 'yellow' },
-    { key: 'places', icon: 'globe', tone: 'blue' },
-    { key: 'phone', icon: more.smartphone, tone: 'violet' },
-    { key: 'care', icon: 'shield', tone: 'green' },
-  ] as const
-
-  /** What was done in a step, in a few words. */
-  function done(key: (typeof ITEMS)[number]['key']): string {
-    if (key === 'check') {
-      const { computer } = server
-      if (!computer) return ''
-      const free = computer.free === undefined ? '' : `, ${words.check.free(gigabytes(computer.free))}`
-      return `${SYSTEMS[computer.system]}${free}`
-    }
-    if (key === 'account') {
-      const accounts = app.settings?.engines.filter((engine) => engine.account).map((engine) => engineNames[engine.engine]) ?? []
-      if (accounts.length > 0) return t.models.areConnected(list(accounts), accounts.length)
-      return app.settings?.providers.length ? words.account.service : ''
-    }
-    if (key === 'places') {
-      const { places } = server
-      const on = [places?.network?.on && words.places.saidHouse, places?.private.on && words.places.saidAnywhere, places?.own && words.places.saidOwn].filter((part) => typeof part === 'string')
-      return on.length > 0 ? list([words.places.saidHere, ...on]) : words.places.onlyHere
-    }
-    if (key === 'phone') {
-      const others = app.settings?.sessions.filter((session) => !session.current) ?? []
-      return others.toSorted((a, b) => b.at - a.at)[0]?.name ?? words.phone.none
-    }
-    const kept = [server.upkeep?.autostart && words.care.saidStarts, app.settings?.backup.daily && words.care.saidCopies].filter((part) => typeof part === 'string')
-    return kept.length > 0 ? capitalized(list(kept)) : words.care.asLeft
-  }
+  const found = $derived.by(() => {
+    if (!computer) return ''
+    const free = computer.free === undefined ? '' : `${words.free(gigabytes(computer.free))}, `
+    return words.fine(SYSTEMS[computer.system], free)
+  })
 </script>
 
-<!-- What a person has already set up, read and not pressed. -->
-<div class="flex w-100 flex-col gap-4.5 rounded-[28px] surface p-6">
+{#snippet row(title: string, detail: string, missing?: IconSource)}
+  <li class="flex items-center gap-3">
+    {#if missing}<IconTile icon={missing} tone="orange" size={24} />{:else}<DoneMark />{/if}
+    <span class="flex min-w-0 flex-col wrap-anywhere">
+      <span class="leading-5 font-semibold">{title}</span>
+      <span class="text-13 text-muted">{detail}</span>
+    </span>
+  </li>
+{/snippet}
+
+<div class="flex w-100 flex-none flex-col gap-4.5 rounded-[28px] surface p-6 max-wide:w-full max-mid:p-5">
   <div class="flex items-center gap-4">
-    <Icon name={more.server} size={72} color={step >= ITEMS.length ? 'green' : 'orange'} />
-    <span class="flex flex-col gap-0.5">
-      <span class="text-20 font-semibold">{words.yourServer}</span>
-      <span class={['text-14', step >= ITEMS.length ? 'text-green-ink' : 'text-muted']}>{step >= ITEMS.length ? words.on : words.underWay}</span>
+    <Icon name={more.server} size={72} color="orange" />
+    <span class="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+      <span class="text-20 font-semibold">{name ?? words.unnamed}</span>
+      {#if workspace?.serverNamed}<span class="text-14 text-muted">{words.chosen}</span>{/if}
     </span>
   </div>
-  <ul class="flex flex-col gap-1">
-    {#each ITEMS as item, index (item.key)}
-      <li class={['flex min-h-15 items-center gap-3 rounded-[18px] px-3.5', index === step && 'bg-field']} aria-current={index === step ? 'step' : undefined}>
-        <IconTile icon={item.icon} tone={index <= step ? item.tone : 'field'} size={32} />
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class={['leading-5 font-semibold', index > step && 'text-muted']}>{words.stepNames[item.key]}</span>
-          <span class="truncate text-13 text-muted">{index < step ? done(item.key) : index === step ? words.now : words.after}</span>
-        </span>
-        {#if index < step}<DoneMark size={22} />{/if}
-      </li>
-    {/each}
+  <form
+    novalidate
+    onsubmit={(event) => {
+      event.preventDefault()
+      server.rename(typed)
+    }}
+  >
+    <ServerNameField bind:value={typed} computer={workspace?.serverNamed ? undefined : name} failure={server.naming.failure} onchange={() => server.rename(typed)} />
+  </form>
+  <ul class="flex flex-col gap-4 border-t border-line pt-4">
+    {#if !computer}
+      <li class="flex items-center gap-3"><Spinner size={24} />{t.settingsPage.loading}</li>
+    {:else}
+      {#if !computer.internet}{@render row(words.internet, words.offline, 'wifi')}{/if}
+      {#if !computer.browser}{@render row(words.browser, words.noBrowser, 'appWindow')}{/if}
+      {#if server.lacking}
+        <li><Button class="h-11 w-full" aria-busy={server.looking.busy} onclick={() => void server.look()}>{words.again}</Button></li>
+      {:else}
+        {@render row(words.checked(name), found)}
+      {/if}
+    {/if}
+    {@render row(words.chosenAlready, words.only(computerSaid(workspace).in))}
   </ul>
 </div>

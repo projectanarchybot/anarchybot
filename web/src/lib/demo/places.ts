@@ -61,7 +61,8 @@ export class DemoPlaces {
     this.#rev++
   }
 
-  ask(question: PlacesQuestion, pairCode = '482913'): ReplyTo<PlacesQuestion['type']> {
+  ask(question: PlacesQuestion): ReplyTo<PlacesQuestion['type']> {
+    const pairCode = '482913'
     // The extension is in a browser of this computer, where the program is.
     if (question.type === 'linkExtension') return { code: pairCode, seconds: 300, url: `http://${this.#places.local}` }
     if (question.type === 'pair') {

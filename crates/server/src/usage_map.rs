@@ -18,9 +18,8 @@ const AGENT: &str = "anarchy-bot";
 const PATIENCE: Duration = Duration::from_secs(10);
 /// How often it is looked, while one is on its way, whether it was turned off.
 const HEED: Duration = Duration::from_millis(100);
-/// The step of the preparing that follows the one that tells of it.
-const SEEN_THE_LINE: u8 = 5;
-/// How long a server prepared without the screen waits, to be turned off before it says anything.
+/// How long a new server waits, to be turned off before it says anything: nothing on the screen
+/// of its first time tells of this.
 const WAITS: i64 = DAY;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
@@ -160,14 +159,9 @@ fn first(sent_at: Option<i64>, at: i64) -> First {
 }
 
 /// Whether one is to go now.
-fn due(note: MapNote, preparing: Option<u8>, at: i64) -> bool {
-    let seen = match preparing {
-        None => true,
-        // Nobody went past the first screen of the preparing.
-        Some(0) => note.since.is_some_and(|since| at - since >= WAITS),
-        Some(step) => step >= SEEN_THE_LINE,
-    };
-    note.on && seen && !sent_on(note.sent_at, at)
+fn due(note: MapNote, at: i64) -> bool {
+    let waited = note.since.is_some_and(|since| at - since >= WAITS);
+    note.on && waited && !sent_on(note.sent_at, at)
 }
 
 /// Sends the signal of today when it is due. What does not go through is tried at the next look,
@@ -183,9 +177,8 @@ async fn told(app: &App) -> Result<(), CoreError> {
         return Ok(());
     };
     let note = app.core.usage_map().await?;
-    let preparing = app.core.preparing().await?;
     let at = now();
-    if !due(note, preparing, at) {
+    if !due(note, at) {
         return Ok(());
     }
     let signal = app.usage_map.signal(note.sent_at, at);
@@ -311,25 +304,29 @@ mod tests {
     }
 
     #[test]
-    fn waits_for_the_line_to_be_seen_or_for_a_day() -> Result<()> {
+    fn waits_a_day_from_the_first_start() -> Result<()> {
         let start = at("2026-12-23T12:00:00Z")?;
         let fresh = MapNote {
             on: true,
             sent_at: None,
             since: Some(start),
         };
-        assert!(!due(fresh, Some(0), start + DAY - 1));
-        assert!(due(fresh, Some(0), start + DAY));
-        assert!(!due(fresh, Some(4), start + 2 * DAY));
-        assert!(due(fresh, Some(5), start));
-        assert!(due(fresh, None, start));
-        assert!(!due(MapNote { on: false, ..fresh }, None, start));
+        assert!(!due(fresh, start + DAY - 1));
+        assert!(due(fresh, start + DAY));
+        assert!(!due(MapNote { on: false, ..fresh }, start + DAY));
+        assert!(!due(
+            MapNote {
+                since: None,
+                ..fresh
+            },
+            start + DAY
+        ));
         let sent = MapNote {
-            sent_at: Some(start),
+            sent_at: Some(start + DAY),
             ..fresh
         };
-        assert!(!due(sent, None, start + 1));
-        assert!(due(sent, None, start + DAY));
+        assert!(!due(sent, start + DAY + 1));
+        assert!(due(sent, start + 2 * DAY));
         Ok(())
     }
 

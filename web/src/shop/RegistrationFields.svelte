@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import AgentToggles from '../ui/AgentToggles.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -16,6 +17,7 @@
   let { form, name }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const words = $derived(form.words)
 </script>
 
@@ -47,7 +49,7 @@
           {#each stepsOf(words, form.provider) as step (step.text)}
             <li>
               <div class="flex flex-col gap-2">
-                <p>{step.text}</p>
+                <p>{step.text.replace('{here}', computer.in)}</p>
                 {#if step.link}
                   <a class="flex min-h-11 items-center self-start font-medium underline" href={step.link} target="_blank" rel="noopener noreferrer">{words.open} {new URL(step.link).host}</a>
                 {/if}

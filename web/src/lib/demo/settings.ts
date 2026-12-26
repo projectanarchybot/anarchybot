@@ -111,6 +111,18 @@ export const emptySettings: Settings = {
   linkCards: true,
 }
 
+/** A new server on a computer already signed in to Claude, as most that ran the tool before are. */
+export const signedInSettings: Settings = {
+  ...emptySettings,
+  engines: emptySettings.engines.map((one) => (one.engine === 'claude' ? { ...one, account: 'login' } : one)),
+}
+
+/** And on one with neither program. */
+export const toollessSettings: Settings = {
+  ...emptySettings,
+  engines: emptySettings.engines.map((one) => ({ engine: one.engine, installed: false })),
+}
+
 /** The same, on a server that takes only API keys. */
 export const keysOnlySettings: Settings = {
   ...emptySettings,

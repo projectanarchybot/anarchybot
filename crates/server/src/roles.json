@@ -344,6 +344,7 @@
     {"type": "setBotDefault", "way": "web", "value": true},
     {"type": "undoBotDefault"},
     {"type": "setUsageMap", "on": false},
+    {"type": "setServerName", "name": "Casa"},
     {"type": "putRole", "named": {"id": "a", "name": "n", "role": "member", "answers": false, "bots": ["a"]}},
     {"type": "removeRole", "id": "a"},
     {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},

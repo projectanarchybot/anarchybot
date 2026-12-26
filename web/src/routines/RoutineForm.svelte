@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { accepted } from '../flows/flow'
@@ -39,6 +40,7 @@
   let { workspace, routine, example, public: reachable, address, onaddress, onchange }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const saving = new Asking()
 
   /** As the server has it, or as a new one starts. The page makes another form for another routine. */
@@ -214,7 +216,7 @@
       {:else}
         <p class="text-13 text-muted">{t.routinesPage.saveFirst}</p>
       {/if}
-      {#if !reachable}<p class="text-13 text-orange-ink">{t.routinesPage.onlyHere}</p>{/if}
+      {#if !reachable}<p class="text-13 text-orange-ink">{t.routinesPage.onlyHereAt(computer.this)}</p>{/if}
     {/if}
   </section>
   <label class="flex flex-col gap-2 font-medium">

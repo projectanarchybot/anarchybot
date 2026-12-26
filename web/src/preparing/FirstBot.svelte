@@ -14,7 +14,7 @@
   import TitledModal from '../ui/TitledModal.svelte'
   import Frame from './Frame.svelte'
 
-  /** `back` goes to the server ready, while it is being prepared. */
+  /** `back` goes to the first question, while the server is being prepared. */
   type Props = { workspace: Workspace; back?: () => void }
   let { workspace, back }: Props = $props()
 

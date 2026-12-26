@@ -1,6 +1,7 @@
 /** The way through the preparing of a new server, shared by its tests and pictures. */
 import { expect, type Page } from '@playwright/test'
 
+/** The code of the window, asked before what opens or starts something. */
 export const WINDOW_CODE = '482917'
 
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name })
@@ -17,37 +18,25 @@ export async function connectAccount(page: Page): Promise<void> {
   await expect(connected).toBeVisible()
 }
 
-/** Turns on what was marked at the third step, which asks for the code of the window. */
-export async function turnOnHouse(page: Page): Promise<void> {
-  await press(page, 'Ligar e continuar')
-  const asked = page.getByRole('dialog', { name: 'Ligar no Wi-Fi de casa?' })
-  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(WINDOW_CODE)
-  await asked.getByRole('button', { name: 'Ligar' }).click()
-}
+export const ACCOUNT = 'Entre na sua conta da IA'
+export const FIRST_BOT = 'Crie o seu primeiro bot'
 
-/** Which of the steps to stop at, from 1, and after the five the server ready and the first bot. */
-export async function toStep(page: Page, step: number): Promise<void> {
-  const titles = ['Vamos preparar o seu servidor', 'Conecte a conta da IA', 'De onde você vai usar?', 'Traga o seu celular', 'Deixe ele se cuidar', 'Seu servidor está pronto', 'Crie o seu primeiro bot']
-  const ways = [
-    () => press(page, 'Continuar'),
-    async () => {
-      await connectAccount(page)
-      await press(page, 'Continuar')
-    },
-    () => press(page, 'Continuar'),
-    () => press(page, 'Fazer depois'),
-    () => press(page, 'Terminar'),
-    () => press(page, 'Criar meu primeiro bot'),
-  ]
-  for (const [index, title] of titles.slice(0, step).entries()) {
-    await expect(heading(page, title)).toBeVisible()
-    if (index < step - 1) await ways[index]!()
+/** Answers the first question, when it is asked, and stops at the first bot. */
+export async function pastAccount(page: Page): Promise<void> {
+  const account = heading(page, ACCOUNT)
+  const bot = heading(page, FIRST_BOT)
+  await expect(account.or(bot)).toBeVisible()
+  // Whoever has an account already is not asked.
+  if (await account.isVisible()) {
+    await connectAccount(page)
+    await press(page, 'Continuar')
   }
+  await expect(bot).toBeVisible()
 }
 
 export async function toFirstBot(page: Page): Promise<void> {
   await page.goto('/?scene=first')
-  await toStep(page, 7)
+  await pastAccount(page)
 }
 
 /** Fills the form of the first bot, with a face, and makes it. */

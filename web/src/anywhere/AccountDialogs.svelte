@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
+  import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import { CODE_DIGITS } from '../lib/session'
   import Alert from '../ui/Alert.svelte'
@@ -12,6 +14,9 @@
 
   type Props = { accounting: Accounting }
   let { accounting }: Props = $props()
+
+  const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
 
   const places = $derived(accounting.places)
   const account = $derived(places?.account)
@@ -34,8 +39,8 @@
 </script>
 
 {#if accounting.open === 'join' && account && !account.name}
-  <Window title={t.places.turning.account.on} onclose={() => accounting.notNow()} onsubmit={go}>
-    <p class="text-15 leading-[22px] text-muted">{t.places.turning.account.text}</p>
+  <Window title={t.places.turning(computer).account.on} onclose={() => accounting.notNow()} onsubmit={go}>
+    <p class="text-15 leading-[22px] text-muted">{t.places.turning(computer).account.text}</p>
     {#if joining}
       <CopyField value="{joining.code.slice(0, 3)} {joining.code.slice(3)}" text={joining.url} label={t.people.copyLink} aria-label={t.places.joinCode} />
       <p class="text-13 text-muted">{t.places.joinCheck}</p>
@@ -45,7 +50,7 @@
     {:else if asking.busy}
       <Spinner label={t.settingsPage.loading} />
     {/if}
-    {#if account.trouble}<Alert>{t.places.accountTrouble[account.trouble]}</Alert>{/if}
+    {#if account.trouble}<Alert>{t.places.accountTrouble(computer)[account.trouble]}</Alert>{/if}
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#snippet actions()}
       <Button look="quiet" onclick={() => accounting.notNow()}>{t.places.notNow}</Button>

@@ -1828,6 +1828,10 @@ pub(crate) enum CareCommand {
 pub(crate) enum GeneralCommand {
     #[serde(rename = "general")]
     Read,
+    /// Names the server. With nothing written, it goes back to the name of its computer.
+    SetServerName {
+        name: String,
+    },
     SetPace {
         pace: Pace,
     },
@@ -1927,8 +1931,8 @@ pub(crate) enum Notice<'a> {
         version: &'static str,
         #[serde(flatten)]
         numbers: Numbers,
-        /// What the person calls this computer, when they gave it a name, for an app too new to
-        /// speak with it to say which one is to be updated.
+        /// What the server is called, for an app too new to speak with it to say which one is to
+        /// be updated.
         #[serde(skip_serializing_if = "Option::is_none")]
         name: Option<&'a str>,
         /// Who the tab is, when it is not the owner.
@@ -2753,6 +2757,12 @@ pub(crate) struct Workspace<'a> {
     /// The step the preparing of the server is at, while it is not over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preparing: Option<u8>,
+    /// What the server is called: chosen, or the name of its computer.
+    #[serde(rename = "serverName", skip_serializing_if = "Option::is_none")]
+    pub(crate) server_name: Option<&'a str>,
+    /// The name is one a person chose.
+    #[serde(rename = "serverNamed", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) server_named: bool,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,

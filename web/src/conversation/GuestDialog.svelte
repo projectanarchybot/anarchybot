@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
@@ -12,6 +13,7 @@
   let { conversation, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   let label = $state('')
   let link = $state<string>()
@@ -29,7 +31,7 @@
   <div class="flex flex-col gap-3.5">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     <TextField label={t.teams.guestName} bind:value={label} required maxlength={80} />
-    <p class="text-13 text-muted">{t.teams.guestNote}</p>
+    <p class="text-13 text-muted">{t.teams.guestNote(computer.in)}</p>
     <div role="status" class="empty:hidden">
       {#if link}<Command command={link} label={t.people.copyLink} />{/if}
     </div>

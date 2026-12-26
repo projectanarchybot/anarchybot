@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
+  import { capitalized } from '../lib/page-format'
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
@@ -25,6 +27,7 @@
   let { wanted }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
 
   let places = $state.raw<Places>()
   let open = $state<'lock' | 'server' | 'pair'>()
@@ -73,17 +76,17 @@
 <SettingsCard group="lugar" wanted={wanted && (places !== undefined || asking.failure !== undefined)}>
   {#if asking.failure && switching.open !== 'on' && switching.open !== 'off'}<Alert>{asking.failure}</Alert>{/if}
   {#if accounting.asking.failure && !accounting.open}<Alert>{accounting.asking.failure}</Alert>{/if}
-  {#if account?.strange}<Alert>{t.places.strangeNote}</Alert>{/if}
+  {#if account?.strange}<Alert>{t.places.strangeNote(computer.this)}</Alert>{/if}
   {#if !places || !network}
     {#if asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
   {:else}
     <ul class="flex flex-col gap-3">
-      <PlaceRow title={t.places.here} detail={places.local}>
+      <PlaceRow title={capitalized(computer.in)} detail={places.local}>
         {#snippet start()}<IconTile icon={more.monitor} tone="green" />{/snippet}
         {#snippet end()}<Tag tone="green">{t.places.on}</Tag>{/snippet}
       </PlaceRow>
       {#if house}
-        <PlaceRow title={t.places.house} detail={house.trouble ? t.places.houseTrouble[house.trouble] : house.on && house.address ? house.address : t.places.houseNote}>
+        <PlaceRow title={t.places.house} detail={house.trouble ? t.places.houseTrouble(capitalized(computer.this))[house.trouble] : house.on && house.address ? house.address : t.places.houseNote}>
           {#snippet start()}<IconTile icon="wifi" tone="blue" />{/snippet}
           {#snippet end()}<Switch aria-label={t.places.house} checked={house.on} onclick={turnHouse} />{/snippet}
         </PlaceRow>
@@ -92,9 +95,9 @@
         <PlaceRow
           title={t.places.account}
           detail={account.strange
-            ? t.places.strange
+            ? t.places.strange(computer.this)
             : account.trouble
-              ? t.places.accountTrouble[account.trouble]
+              ? t.places.accountTrouble(computer)[account.trouble]
               : account.name
                 ? account.preparing
                   ? t.places.preparing

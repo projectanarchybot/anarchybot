@@ -13,13 +13,13 @@ async fn every_tab_sees_the_same_step_until_the_preparing_is_over() -> Result<()
     let mut phone = running.tab().await?;
     computer.workspace_where(preparing_is(Some(0))).await?;
 
-    computer.done(json!({"type": "prepare", "step": 4})).await?;
-    phone.workspace_where(preparing_is(Some(4))).await?;
+    computer.done(json!({"type": "prepare", "step": 2})).await?;
+    phone.workspace_where(preparing_is(Some(2))).await?;
     // Closed and opened again, it is where it was left.
     let mut again = running.tab().await?;
-    again.workspace_where(preparing_is(Some(4))).await?;
+    again.workspace_where(preparing_is(Some(2))).await?;
     computer
-        .refused(json!({"type": "prepare", "step": 7}))
+        .refused(json!({"type": "prepare", "step": 3}))
         .await?;
 
     phone.done(json!({"type": "botLater"})).await?;
@@ -108,6 +108,58 @@ async fn the_owner_is_told_of_the_computer_and_chooses_how_it_is_looked_after() 
     let off = json!({"type": "setDailyBackup", "on": false});
     let settings = owner.settings(off).await?;
     assert_eq!(settings["backup"]["daily"], false);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+fn called(name: Option<&str>) -> impl Fn(&Value) -> bool {
+    move |workspace| match name {
+        Some(name) => workspace["serverName"] == name && workspace["serverNamed"] == true,
+        None => !workspace.is_null() && workspace["serverNamed"].is_null(),
+    }
+}
+
+fn set_name(name: &str) -> Value {
+    json!({"type": "setServerName", "name": name})
+}
+
+#[tokio::test]
+async fn the_server_is_called_what_who_keeps_it_chooses_and_everyone_in_reads_it() -> Result<()> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let fresh = owner.workspace_where(called(None)).await?;
+    let own = fresh["serverName"].clone();
+    let (mut member, _) = running.member(&mut owner, "Bia").await?;
+
+    // Accents, emoji and what looks like HTML are a name like any other, and are kept as written.
+    let written = "Casa de praia ☀️ <b>Théo</b>";
+    owner.done(set_name(&format!("  {written}\n "))).await?;
+    member.workspace_where(called(Some(written))).await?;
+    // Who only uses it does not change it.
+    member.refused(set_name("Loja")).await?;
+    // As long as a name may be, counted in letters and not in bytes.
+    let longest = "é".repeat(40);
+    owner.done(set_name(&longest)).await?;
+    member.workspace_where(called(Some(&longest))).await?;
+    let (_, reason) = owner.refusal(set_name(&"é".repeat(41))).await?;
+    assert_eq!(reason, "invalid");
+    let (_, reason) = owner.refusal(set_name("Ca\u{202e}sa")).await?;
+    assert_eq!(reason, "invalid");
+
+    // A guest of one conversation entered too, and reads it.
+    let nina = owner.new_agent("Nina").await?;
+    let group = new_id();
+    owner.done(create(&group, &nina, "oi")).await?;
+    let (_, mut guest, _) = running.guest_in(&mut owner, &group).await?;
+    guest.workspace_where(called(Some(&longest))).await?;
+
+    // A new tab is greeted with it, which an app too new for this server reads.
+    let mut again = running.tab().await?;
+    again.workspace_where(called(Some(&longest))).await?;
+    // Nothing but spaces is no name: back to the one of the computer.
+    owner.done(set_name("   ")).await?;
+    let back = member.workspace_where(called(None)).await?;
+    assert_eq!(back["serverName"], own);
     running.server.shutdown().await;
     Ok(())
 }

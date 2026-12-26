@@ -52,6 +52,7 @@ mod programs;
 mod public;
 mod pulse;
 mod roles;
+mod server_name;
 mod session;
 mod settings;
 mod setup;
@@ -286,6 +287,8 @@ pub(crate) struct App {
     internet: Vec<String>,
     /// Inside a container.
     contained: bool,
+    /// What its computer calls itself, when that means something.
+    computer_name: Option<String>,
     /// Whether programs of this computer may be added.
     programs: programs::ProgramsPlace,
     /// Pictures from outside are loaded without a touch.
@@ -564,6 +567,7 @@ impl Server {
             awake: config.awake.map(awake::Keeper::new),
             internet: config.internet,
             contained,
+            computer_name: server_name::of_computer(contained),
             programs,
         });
         let keeping = tokio::spawn(workspace::keep_current(

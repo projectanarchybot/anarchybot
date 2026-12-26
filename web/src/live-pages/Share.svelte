@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -18,6 +19,7 @@
   let { page, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const doing = new Asking()
   const titleId = $props.id()
 
@@ -58,7 +60,7 @@
 <Modal labelledby={titleId} width={420} {onclose}>
   <div class="flex min-h-0 flex-col gap-3 overflow-y-auto p-6">
     <h2 class="text-20 font-semibold" id={titleId}>{t.livePages.shareTitle}</h2>
-    {#if !page.linkable}<p class="text-muted">{t.livePages.onlyHere}</p>{/if}
+    {#if !page.linkable}<p class="text-muted">{t.livePages.onlyHere(computer.in)}</p>{/if}
     <SwitchLine
       roomy
       name={t.livePages.linkSwitch}

@@ -10,7 +10,7 @@
   type Props = {
     /** What the header says at its end. */
     where: string
-    /** How many of the five bars are lit. Absent, there are none. */
+    /** How many of the two questions have their bar lit. Absent, there are no bars. */
     lit?: number
     title: string
     note: string
@@ -28,8 +28,10 @@
     aside?: Snippet
     /** The first field takes the focus, and not the title. */
     typing?: boolean
+    /** On a phone the buttons stay in reach, over what does not fit. */
+    pinned?: boolean
   }
-  let { where, lit, title, note, failure, children, back, next, extra, end, stacked = false, aside, typing = false }: Props = $props()
+  let { where, lit, title, note, failure, children, back, next, extra, end, stacked = false, aside, typing = false, pinned = false }: Props = $props()
 
   const column = $derived(stacked && narrow.current)
 </script>
@@ -47,7 +49,7 @@
     </div>
     {#if lit !== undefined}
       <div class="flex gap-1.5" aria-hidden="true">
-        {#each [1, 2, 3, 4, 5] as number (number)}<span class={['h-1.5 flex-1 rounded-full', number <= lit ? 'bg-ink' : 'bg-line']}></span>{/each}
+        {#each [1, 2] as number (number)}<span class={['h-1.5 flex-1 rounded-full', number <= lit ? 'bg-ink' : 'bg-line']}></span>{/each}
       </div>
     {/if}
     <span class="flex-1 max-mid:hidden"></span>
@@ -66,7 +68,7 @@
         {@render extra?.()}
       </div>
     {:else}
-      <div class="flex items-center gap-2">
+      <div class={['flex items-center gap-2', pinned && 'max-mid:sticky max-mid:bottom-0 max-mid:bg-window max-mid:py-3']}>
         {#if back}
           {#if narrow.current}
             <Button class="flex size-12 items-center justify-center" aria-label={t.back} onclick={back}><Icon name="chevronLeft" size={22} /></Button>

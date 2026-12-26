@@ -462,10 +462,14 @@ export type Workspace = {
   /** Pictures from outside are loaded without a touch. */
   loadsOutside?: true
   /**
-   * The step the preparing of a new server is at: the five steps from 0, then the server ready and
-   * the first bot. Absent once it is over.
+   * Where the preparing of a new server is: 0 while nobody looked whether there is an account of
+   * the AI, 1 while one is asked for, 2 at the first bot. Absent once it is over.
    */
   preparing?: number
+  /** What the server is called: the name a person chose, or the one of its computer. Never told to a visit. */
+  serverName?: string
+  /** The name is one a person chose. */
+  serverNamed?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -2586,7 +2590,7 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
-  /** `name` is what the person calls the computer of the server, when they gave it one. */
+  /** `name` is what the server is called, when there is a name to say. */
   | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number; name?: string }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason; code?: string } & Partial<ReplyData>)
   | WorkspaceEvent
@@ -3318,6 +3322,8 @@ export type GeneralQuestion =
   | { type: 'setSelfUpdate'; on: boolean }
   | { type: 'setUpdates'; atNight: boolean; test: boolean }
   | { type: 'setUsageMap'; on: boolean }
+  /** With nothing written, the server goes back to the name of its computer. */
+  | { type: 'setServerName'; name: string }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }
   | ({ type: 'setBotDefault'; agents: string[] } & BotWay)
