@@ -1,0 +1,107 @@
+//! `anarchy-bot status`, and with nothing where it is installed: whether it runs, where it is
+//! opened and what can be asked of it. `welcome` says how to get in, and `logs` what happened.
+
+use std::{ffi::OsString, fs, path::PathBuf, time::Duration};
+
+use anarchy_server::{check, link, running_since};
+use anyhow::{Context, Result};
+
+use super::{
+    installed::{Note, place},
+    words::{self, Words},
+};
+use crate::desktop;
+
+/// The last lines of the log that `logs` shows.
+const LINES: usize = 200;
+
+pub(super) fn show(note: Option<&Note>) -> Result<()> {
+    let note = Some(note.context(words::here().not_installed)?);
+    let place = place(note)?;
+    let words = words::here();
+    match check(place.port) {
+        Ok(certificate) => {
+            let since = running_since(&place.data).and_then(|since| since.elapsed().ok());
+            words::good(&on(words, since));
+            println!("{}", place.address);
+            if let Some(certificate) = certificate {
+                println!("{}: {certificate}", words.certificate);
+            }
+        }
+        Err(_) => words::bad(words.off),
+    }
+    println!();
+    for (command, what) in words.commands {
+        println!("  {command:<10} {what}");
+    }
+    Ok(())
+}
+
+fn on(words: &Words, since: Option<Duration>) -> String {
+    let version = format!("{} {}", words.version, env!("CARGO_PKG_VERSION"));
+    match since {
+        Some(since) => format!("{} {}, {version}.", words.on_for, long(words, since)),
+        None => format!("{}, {version}.", words.on),
+    }
+}
+
+/// A time in the largest unit of which there is at least one.
+fn long(words: &Words, time: Duration) -> String {
+    let minutes = time.as_secs() / 60;
+    let [days, hours, shortest] = words.units;
+    let (count, [one, many]) = match minutes {
+        0..60 => (minutes, shortest),
+        60..1440 => (minutes / 60, hours),
+        _ => (minutes / 1440, days),
+    };
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// `welcome [--data <folder>] [--address <address>]`: the one place that says how the person gets
+/// in, for the installers to end with. With the accounts, it is the page where one signs in.
+pub(super) fn welcome(note: Option<&Note>, rest: &[OsString]) -> Result<()> {
+    let [data, address] = crate::options(["--data", "--address"], rest.iter().cloned())?;
+    let (data, address) = match (data, address.and_then(|address| address.into_string().ok())) {
+        (Some(data), Some(address)) => (PathBuf::from(data), address),
+        _ => {
+            let place = place(note)?;
+            (place.data, place.address)
+        }
+    };
+    let words = words::here();
+    println!("{}\n  {}", words.open_to_get_in, link(&data, &address)?);
+    if address.starts_with("https:") {
+        println!("{}", words.another_device);
+    }
+    Ok(())
+}
+
+pub(super) fn logs(note: Option<&Note>) -> Result<()> {
+    let log = place(note)?.data.join(desktop::LOG);
+    let text = fs::read(&log).with_context(|| format!("could not read {}", log.display()))?;
+    let text = String::from_utf8_lossy(&text);
+    let lines: Vec<_> = text.lines().collect();
+    for line in &lines[lines.len().saturating_sub(LINES)..] {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_is_said_in_one_unit() {
+        let words = &words::EN;
+        for (seconds, said) in [
+            (59, "0 minutes"),
+            (60, "1 minute"),
+            (2 * 3600 + 5, "2 hours"),
+            (12 * 86_400, "12 days"),
+        ] {
+            assert_eq!(long(words, Duration::from_secs(seconds)), said);
+        }
+        assert!(on(words, None).starts_with("On, version "));
+    }
+}

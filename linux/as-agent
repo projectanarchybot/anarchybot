@@ -2,6 +2,9 @@
 # Runs the tool this was called by the name of, as the user of the agents, who cannot read the data
 # of the server nor become anyone else. The image of the server and a server installed on the
 # machine itself run the same file.
+#
+# `become` is a command and its words, said where one goes.
+# shellcheck disable=SC2086
 user=node home=/home/node tools=''
 # Only a server installed on the machine says otherwise, in a file of root: never by the
 # environment, which the server takes from whoever starts a program in it.

@@ -332,6 +332,37 @@ fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "''"))
 }
 
+/// The language of the system: what the person chose for dates and names.
+#[must_use]
+pub fn language() -> Option<String> {
+    let said = of_system("reg.exe").ok().and_then(|reg| {
+        let asked = Command::new(reg)
+            .args([
+                "query",
+                r"HKCU\Control Panel\International",
+                "/v",
+                "LocaleName",
+            ])
+            .creation_flags(NO_WINDOW)
+            .output();
+        asked.ok()
+    })?;
+    let said = String::from_utf8_lossy(&said.stdout);
+    let found = said.lines().find_map(|line| line.split_once("REG_SZ"));
+    found.map(|(_, name)| name.trim().to_owned())
+}
+
+/// Gives the terminal to `program`, and ends as it ends. It may set this program aside while it
+/// runs, which Windows lets it do.
+///
+/// # Errors
+///
+/// Fails when it cannot be run. It does not come back otherwise.
+pub fn hand_terminal_to(program: &Path, args: &[OsString]) -> io::Result<()> {
+    let ended = Command::new(program).args(args).status()?;
+    std::process::exit(ended.code().unwrap_or(1));
+}
+
 /// Windows looks for some libraries in the folder a program is in, which must not be one an
 /// agent writes to. The program moves to its own folder; paths given to it were made whole.
 pub fn leave_start_folder() {

@@ -47,7 +47,7 @@ RUN apt-get update \
     && install -d -o anarchy -g anarchy -m 700 /data/private \
     && install -d -o anarchy -g anarchy -m 711 /data/files \
     && install -d -o node -g node /projects
-COPY docker/start linux/as-agent /usr/local/bin/
+COPY linux/start linux/as-agent /usr/local/bin/
 RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/claude \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \

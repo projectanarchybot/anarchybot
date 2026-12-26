@@ -132,6 +132,23 @@ fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
+/// The language of the system, as the person's shell says it.
+#[must_use]
+pub fn language() -> Option<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()))
+}
+
+/// Gives the terminal to `program`, which takes the place of this one.
+///
+/// # Errors
+///
+/// Fails when it cannot be run. It does not come back otherwise.
+pub fn hand_terminal_to(program: &Path, args: &[OsString]) -> io::Result<()> {
+    super::process::restart(program, args)
+}
+
 /// Libraries are looked for in no folder an agent can write to, so there is nothing to do here.
 pub fn leave_start_folder() {}
 

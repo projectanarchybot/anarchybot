@@ -1,0 +1,37 @@
+#!/bin/sh
+# Starts the server. The image runs it as root, which becomes a user that is not; a server installed
+# on the machine runs it already as that user, by systemd. All it keeps is what it takes to run the
+# tools as another user and to end them: see `as-agent`. `restore <backup>` puts a backup back
+# instead. Where things are is said by whoever runs it, and is the image's when not said.
+agent=${ANARCHY_AGENT:-/usr/local/agent}
+data=${ANARCHY_DATA:-/data}
+projects=${ANARCHY_PROJECTS:-/projects}
+bots=${ANARCHY_BOTS:-/home/node}
+if [ "$1" = restore ]; then
+    set -- "$@" --data "$data/private" --files "$data/files"
+else
+    # The server cannot write among the projects: the folder of the assistant is made as theirs.
+    "$agent/run" mkdir -p "$projects/assistant"
+    set -- --listen "${ANARCHY_LISTEN:-0.0.0.0}" \
+        --data "$data/private" --files "$data/files" --project "$projects" \
+        --assistant "$projects/assistant" \
+        --claude "$agent/claude" --codex "$agent/codex" \
+        --shell "$agent/bash" --find "$agent/find" \
+        --accounts "$bots/.anarchy-accounts" \
+        --tools "$data/tools" --run-tools-with "$agent/run" \
+        --sign-in-with "${ANARCHY_SIGN_IN:-docker exec -it -u node time}" "$@"
+    # With a browser, where one is linked among the tools. A container lets Chromium make no
+    # sandbox of its own, so the browser is kept in by the container.
+    for browser in "$agent/chromium" "$agent/google-chrome" "$agent/microsoft-edge"; do
+        [ -e "$browser" ] || continue
+        set -- "$@" --browser "$browser" --browser-data "$bots/browser"
+        if [ -e /.dockerenv ] || [ -e /run/.containerenv ]; then
+            set -- "$@" --no-browser-sandbox
+        fi
+        break
+    done
+fi
+[ "$(id -u)" = 0 ] || exec "${ANARCHY_PROGRAM:-anarchy-bot}" "$@"
+exec setpriv --reuid anarchy --regid anarchy --clear-groups \
+    --inh-caps -all,+setuid,+setgid,+kill --ambient-caps -all,+setuid,+setgid,+kill \
+    -- anarchy-bot "$@"

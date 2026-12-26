@@ -214,13 +214,20 @@ jobs:
         shell: bash
         run: |
           cp LICENSE.md NOTICES.txt target/release/
+          # The installers go with the public keys, which check what they get afterwards.
+          keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
+          sed -i.was "s|^keys=''\$|keys='$keys'|" linux/install.sh
+          # Without the end of the line, which a checkout of Windows writes its own way.
+          sed -i.was "s|^    \$keys = ''|    \$keys = '$keys'|" windows/install.ps1
+          grep -qF "keys='$keys'" linux/install.sh && grep -qF "keys = '$keys'" windows/install.ps1
           if [ "$RUNNER_OS" = Windows ]; then
-            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/{anarchy-bot.exe,anarchy-botw.exe,anarchy-voice.exe,LICENSE.md,NOTICES.txt}
+            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/{anarchy-bot.exe,anarchy-botw.exe,anarchy-voice.exe,LICENSE.md,NOTICES.txt} ./windows/install.ps1
           else
-            # On Linux, also what makes the image of a server of one's own out of the program.
+            # On Linux, also what installs it, with Docker or without.
             server=()
             if [ "$RUNNER_OS" = Linux ]; then
-              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/compose.address.yaml docker/start linux/as-agent docker/guard-network)
+              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/compose.address.yaml docker/guard-network
+                linux/{install.sh,start,as-agent,guard,anarchy-bot} web/public/icon.svg)
             fi
             tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt "${server[@]}"
           fi
@@ -456,14 +463,16 @@ jobs:
           pattern: anarchy-bot-*
           merge-multiple: true
           path: files
-      - name: The installer of a server carries the public keys
+      - name: The installers, as the programs carry them
         run: |
-          keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
-          sed "s|^keys=''\$|keys='$keys'|" docker/install-server.sh > files/install-server.sh
+          tar -xzOf files/anarchy-bot-linux-x64.tar.gz linux/install.sh > files/install.sh
+          # The name it had, which installs a server.
+          cp files/install.sh files/install-server.sh
+          unzip -p files/anarchy-bot-windows-x64.zip install.ps1 > files/install.ps1
       - name: The file of the release, the list of the store and the sums
         run: |
           node .github/scripts/release.mjs channel files
-          cd files && sha256sum *.tar.gz *.zip *.exe install-server.sh > SHA256SUMS
+          cd files && sha256sum *.tar.gz *.zip *.exe *.sh *.ps1 > SHA256SUMS
       - name: It can be signed, tried with a key made and thrown away here
         run: |
           cp -r files "$RUNNER_TEMP/rehearsal" && cd "$RUNNER_TEMP/rehearsal"

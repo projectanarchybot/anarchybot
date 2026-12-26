@@ -43,7 +43,7 @@ pub(crate) use back::WentBack;
 pub(crate) use notes::WhatChanged;
 use store_list::kept as kept_store_list;
 use watch::start_guard;
-pub use watch::{Alive, GuardPace, guard};
+pub use watch::{Alive, GuardPace, guard, running_since};
 
 /// The number of this program.
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -159,6 +159,8 @@ pub(crate) struct Program {
     unsigned: Once,
     /// Inside a container the program is changed with the image.
     contained: bool,
+    /// On a server installed by command, the program is changed by that command.
+    managed: bool,
     state: Mutex<State>,
     /// The app of Android of this version, once the signed file told of it.
     app: apk::Kept,
@@ -195,6 +197,7 @@ impl Program {
         keys: Option<String>,
         list_keys: Option<String>,
         contained: bool,
+        managed: bool,
         folder: PathBuf,
         files: PathBuf,
     ) -> Result<Self> {
@@ -226,11 +229,17 @@ impl Program {
             files,
             unsigned: Once::new(),
             contained,
+            managed,
             state: Mutex::default(),
             app: apk::Kept::default(),
             restart: CancellationToken::new(),
             at_once: Mutex::new(CancellationToken::new()),
         })
+    }
+
+    /// Whether the program is changed from outside, and not by itself.
+    fn changed_outside(&self) -> bool {
+        self.contained || self.managed
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -291,7 +300,8 @@ impl Program {
             self_update: looking.self_update,
             at_night: looking.at_night,
             test: looking.test,
-            contained: self.contained,
+            contained: self.changed_outside(),
+            managed: self.managed,
             busy,
             problem,
             changes: changes
@@ -453,7 +463,7 @@ impl App {
     /// Changes to the newer program, in the background, and asks to be started again. Returns
     /// `false` when it cannot be asked now.
     pub(crate) fn update_program(self: &Arc<Self>, by: By) -> bool {
-        if self.program.contained
+        if self.program.changed_outside()
             // The one that runs is still to prove itself, and is what going back would put back.
             || watch::pending(&self.program.folder, now())
             || !self.program.take(Busy::Updating)
@@ -602,7 +612,7 @@ pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
             app.program.done(problem);
         }
         let waiting = app.program.state().newer.as_ref().is_some_and(|r| r.itself);
-        if looking.self_update && waiting && !app.program.contained {
+        if looking.self_update && waiting && !app.program.changed_outside() {
             app.take_when_calm(looking.at_night).await;
         }
     }

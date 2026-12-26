@@ -3256,6 +3256,8 @@ export type ProgramState = {
   selfUpdate: boolean
   /** Changed with the image of its container, not by itself. */
   contained: boolean
+  /** With `contained`, changed by the command that installed it on a server, not by itself. */
+  managed?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
   problem?: 'unreachable' | 'checksum' | 'start' | 'write'
   /** Taken only between 2:00 and 5:00 of the house. */
