@@ -86,6 +86,7 @@ export const ANSWERED_IN = {
   setDailyBackup: 'settings',
   space: 'care',
   cleanSpace: 'care',
+  happened: 'care',
   moments: 'care',
   goBack: 'care',
   ahead: 'care',

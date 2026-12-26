@@ -93,7 +93,7 @@ async fn keep_elsewhere(app: &App) -> Result<()> {
     let state = app.core.copies_state().await?;
     let mut latest = app.backups.kept().await?.pop();
     if latest.as_ref().is_none_or(backups::is_a_day_old) {
-        app.backups.make(&app.core).await;
+        app.backups.make(&app.core, &app.history).await;
         latest = app.backups.kept().await?.pop();
     }
     let latest = latest.context("there is no backup to send")?;

@@ -196,7 +196,7 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
     let core = &app.core;
     match check {
         Check::Backup => {
-            app.backups.make(core).await;
+            app.backups.make(core, &app.history).await;
             app.copies.wake();
         }
         Check::Disk => {
@@ -217,7 +217,7 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
             }
         }
         Check::Tidy => {
-            app.backups.make(core).await;
+            app.backups.make(core, &app.history).await;
             if app.backups.failed().await {
                 return Err(CoreError::Invalid("nothing is tidied without a copy"));
             }

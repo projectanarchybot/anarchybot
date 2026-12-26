@@ -16,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     App,
+    happened::{History, What},
     home::Home,
     wire::{BackupReport, Copy},
 };
@@ -47,20 +48,26 @@ impl Backups {
         &self.folder
     }
 
-    pub(crate) async fn make(&self, core: &Core) {
+    pub(crate) async fn make(&self, core: &Core, history: &History) {
         let mut failed = self.failed.lock().await;
         let made = core.back_up(&self.folder).await;
         *failed = made.is_err();
         match made {
             // The changes kept from here on go with this copy.
             Ok(()) => {
+                let latest = self.kept().await.ok().and_then(|mut kept| kept.pop());
+                let bytes = latest.map_or(0, |latest| latest.bytes);
+                history.note(What::Copied { bytes });
                 self.begin_moment(core).await;
                 self.made.notify_one();
             }
-            Err(error) => tracing::error!(
-                error = &error as &dyn std::error::Error,
-                "could not back up"
-            ),
+            Err(error) => {
+                history.note(What::NotCopied);
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "could not back up"
+                );
+            }
         }
     }
 
@@ -109,7 +116,7 @@ pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
     loop {
         match due(&app).await {
             Ok(true) => {
-                app.backups.make(&app.core).await;
+                app.backups.make(&app.core, &app.history).await;
                 began = Some(Instant::now());
             }
             // Without the copy of the day, the changes kept still begin again each day, or they

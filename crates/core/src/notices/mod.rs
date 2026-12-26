@@ -29,6 +29,7 @@ use anarchy_store::{
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -147,7 +148,7 @@ pub(crate) enum Happened {
     /// The memory of the machine is nearly full.
     MemoryFilling(Most),
     /// The server is back from a stop nobody asked for.
-    CameBack { from: i64, to: i64 },
+    CameBack { from: i64, to: i64, why: WhyOut },
     /// A newer version of this tool did not pass its trial.
     ToolKept(&'static str),
     /// There is a certificate of the name of this computer that it did not ask for.
@@ -196,6 +197,21 @@ pub enum Most {
     Unknown,
 }
 
+/// Why the server was out, as its own marks and the system say: never a guess.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WhyOut {
+    /// Asked to stop, by the person or by the machine being turned off.
+    Off,
+    Restarted,
+    /// The system ended a program for lack of memory.
+    Memory,
+    /// The machine went off without warning.
+    Power,
+    /// The program stopped without warning.
+    Stopped,
+}
+
 /// What there is to tell of a flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FlowNews {
@@ -234,6 +250,7 @@ enum Kind {
     CameBack {
         from: DateTime,
         to: DateTime,
+        why: WhyOut,
     },
     ToolKept,
     AnswerReported,
@@ -809,7 +826,7 @@ impl Inner {
             },
             Happened::UpdateWaiting => Notice::of(Kind::UpdateWaiting, PROGRAM),
             Happened::MemoryFilling(most) => Notice::of(Kind::MemoryFilling(most), PROGRAM),
-            Happened::CameBack { from, to } => {
+            Happened::CameBack { from, to, why } => {
                 let zone = self.zone_of(Some(PersonId::owner())).await?.0;
                 let at = |time| {
                     Timestamp::from_millisecond(time)
@@ -820,6 +837,7 @@ impl Inner {
                 let kind = Kind::CameBack {
                     from: at(from),
                     to: at(to),
+                    why,
                 };
                 Notice::of(kind, PROGRAM)
             }
@@ -1441,10 +1459,10 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],
         Kind::ToolKept => words.tool_kept,
         Kind::AnswerReported => words.answer_reported,
-        Kind::CameBack { from, to } => {
+        Kind::CameBack { from, to, why } => {
             let [out, back] = words.away_from_to;
             let (from, to) = (from.strftime(words.time), to.strftime(words.time));
-            return format!("{out} {from} {back} {to}.");
+            return format!("{out} {from} {back} {to}. {}", words.why_out[why as usize]);
         }
         Kind::Reminder => words.reminder,
         Kind::Calling => words.calling,

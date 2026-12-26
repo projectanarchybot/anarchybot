@@ -2564,10 +2564,27 @@ export type Copies = {
   takes: boolean
 }
 
+/** Why the server was out: by its own marks and what the system says, never a guess. */
+export type WhyOut = 'off' | 'restarted' | 'memory' | 'power' | 'stopped'
+
+/** One thing that happened to the server. */
+export type Mark = { at: number } & (
+  | { what: 'out'; from: number; why: WhyOut }
+  | { what: 'version'; from: number; version: string; newer: boolean }
+  | { what: 'wentBack'; to: number }
+  | { what: 'notWentBack' }
+  | { what: 'copied'; bytes: number }
+  | { what: 'notCopied' }
+  | { what: 'repaired'; check: CheckKind }
+  | { what: 'diskShort' }
+)
+
 /** What each question about keeping the server well is answered with, all under `care`. */
 type CareAnswers = {
   space: Space
   cleanSpace: Space
+  /** The newest first, of the last 90 days. */
+  happened: { marks: Mark[] }
   moments: Moments
   goBack: Moments
   ahead: Ahead
@@ -2601,6 +2618,7 @@ type CareAnswers = {
 export type CareQuestion =
   | { type: 'space' }
   | { type: 'cleanSpace' }
+  | { type: 'happened' }
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }

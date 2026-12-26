@@ -13,7 +13,7 @@ use anarchy_platform::files::private_options;
 use anarchy_store::{StoreError, backups, restore};
 use serde::Serialize;
 
-use crate::{BACKUPS, DATABASE, now};
+use crate::{BACKUPS, DATABASE, happened::What, now};
 
 /// Holds the time asked for, until it is done.
 const ASKED: &str = "going-back";
@@ -33,6 +33,16 @@ pub(crate) struct Went {
     at: i64,
     /// Everything is as it was before asking.
     failed: bool,
+}
+
+impl Went {
+    /// What is noted of it.
+    pub(crate) fn mark(self) -> What {
+        match self.failed {
+            true => What::NotWentBack,
+            false => What::WentBack { to: self.at },
+        }
+    }
 }
 
 /// Notes that the database is to be put back as it was at `at` at the next start.

@@ -55,6 +55,18 @@ pub fn memory_of_own() -> Vec<(String, u64)> {
     Vec::new()
 }
 
+/// When the machine was turned on, in milliseconds since 1970. `None` where it is not told.
+#[must_use]
+pub fn turned_on_at() -> Option<i64> {
+    i64::try_from(System::boot_time()).ok()?.checked_mul(1000)
+}
+
+/// Windows ends no program for lack of memory: what asks for more is refused.
+#[must_use]
+pub fn killed_for_memory() -> Option<u64> {
+    None
+}
+
 /// All the memory of the machine, where it can be told.
 #[must_use]
 pub fn memory() -> Option<u64> {

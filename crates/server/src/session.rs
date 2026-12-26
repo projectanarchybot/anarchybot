@@ -447,7 +447,7 @@ impl Session {
             Command::BackUp => {
                 let app = Arc::clone(&self.app);
                 let made = async move {
-                    app.backups.make(&app.core).await;
+                    app.backups.make(&app.core, &app.history).await;
                     Ok(())
                 };
                 return self.settings_later(request, false, made);

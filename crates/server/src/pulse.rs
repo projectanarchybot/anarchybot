@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{CoreError, Most, now};
+use anarchy_core::{CoreError, Most, WhyOut, now};
 use anarchy_platform::{files::private_options, machine};
 use anarchy_tools::{Address, Http};
 use serde::{Deserialize, Serialize};
@@ -24,7 +24,11 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::App;
+use crate::{
+    App,
+    happened::What,
+    updating::{VERSION, is_newer},
+};
 
 /// Holds the last note.
 const NOTE: &str = "alive";
@@ -52,6 +56,47 @@ struct Note {
     /// It was asked to stop.
     clean: bool,
     fall: Option<Fall>,
+    /// The stop it asked for was to start again.
+    #[serde(default)]
+    restart: bool,
+    /// The version that wrote it. Empty in a note of before this was kept.
+    #[serde(default)]
+    version: String,
+    /// What the system had ended for lack of memory, when it says.
+    #[serde(default)]
+    killed: Option<u64>,
+}
+
+/// What the system says at a start of the machine since the last note.
+#[derive(Clone, Copy)]
+struct Since {
+    turned_on_at: Option<i64>,
+    killed: Option<u64>,
+}
+
+/// What the run before left to be told.
+fn came_back(before: &Note, since: Since) -> What {
+    let from = before.at;
+    if !before.version.is_empty() && before.version != VERSION {
+        return What::Version {
+            from,
+            version: VERSION.to_owned(),
+            newer: is_newer(VERSION, &before.version),
+        };
+    }
+    let memory = since.killed.zip(before.killed);
+    let why = if before.clean && before.restart {
+        WhyOut::Restarted
+    } else if before.clean {
+        WhyOut::Off
+    } else if since.turned_on_at.is_some_and(|at| at > from) {
+        WhyOut::Power
+    } else if memory.is_some_and(|(now, then)| now > then) {
+        WhyOut::Memory
+    } else {
+        WhyOut::Stopped
+    };
+    What::Out { from, why }
 }
 
 #[derive(Debug)]
@@ -59,6 +104,8 @@ pub(crate) struct Pulse {
     note: PathBuf,
     pub(crate) started: i64,
     pub(crate) fall: Option<Fall>,
+    /// How this start came after the run before, when there was one.
+    pub(crate) came_back: Option<What>,
     /// Woken when the address changes, so that the new one is called at once.
     pub(crate) changed: Notify,
     /// The last call was not answered.
@@ -75,6 +122,11 @@ impl Pulse {
         let before: Option<Note> = fs::read(&note)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let since = Since {
+            turned_on_at: machine::turned_on_at(),
+            killed: machine::killed_for_memory(),
+        };
+        let came_back = before.as_ref().map(|before| came_back(before, since));
         let last = before.as_ref().and_then(|note| note.fall);
         let fell = before.filter(|note| !note.clean).map(|note| Fall {
             from: note.at,
@@ -85,6 +137,7 @@ impl Pulse {
             note,
             started,
             fall: fell.or(last),
+            came_back,
             changed: Notify::new(),
             unanswered: AtomicBool::new(false),
             ended: Mutex::new(false),
@@ -92,8 +145,18 @@ impl Pulse {
         (pulse, to_tell)
     }
 
-    /// Notes that the server is there, or, with `clean`, that it was asked to stop.
-    pub(crate) fn beat(&self, clean: bool) {
+    /// Notes that the server is there.
+    pub(crate) fn beat(&self) {
+        self.write_note(false, false);
+    }
+
+    /// Notes that the server was asked to stop, to start again when `restart`. Nothing is noted
+    /// after it.
+    pub(crate) fn goodbye(&self, restart: bool) {
+        self.write_note(true, restart);
+    }
+
+    fn write_note(&self, clean: bool, restart: bool) {
         let mut ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
         if *ended {
             return;
@@ -103,6 +166,9 @@ impl Pulse {
             at: now(),
             clean,
             fall: self.fall,
+            restart,
+            version: VERSION.to_owned(),
+            killed: machine::killed_for_memory(),
         };
         if let Err(error) = write(&self.note, &note) {
             tracing::warn!(%error, "could not note that the server is there");
@@ -110,14 +176,15 @@ impl Pulse {
     }
 }
 
-fn write(path: &Path, note: &Note) -> io::Result<()> {
+/// Writes a file of the server whole, or not at all.
+pub(crate) fn write<T: Serialize>(path: &Path, kept: &T) -> io::Result<()> {
     let unfinished = path.with_extension("unfinished");
     let mut file = private_options()
         .write(true)
         .create(true)
         .truncate(true)
         .open(&unfinished)?;
-    file.write_all(&serde_json::to_vec(note)?)?;
+    file.write_all(&serde_json::to_vec(kept)?)?;
     file.sync_all()?;
     fs::rename(unfinished, path)
 }
@@ -214,7 +281,7 @@ pub(crate) async fn beat(app: Arc<App>, stop: CancellationToken) {
         }
         let noting = Arc::clone(&app);
         // Waited for, so that no note is written after the goodbye.
-        let _ = tokio::task::spawn_blocking(move || noting.pulse.beat(false)).await;
+        let _ = tokio::task::spawn_blocking(move || noting.pulse.beat()).await;
         if let Some((used, total)) = machine::memory_use()
             && filling.tell(used, total)
         {
@@ -250,19 +317,55 @@ mod tests {
         let folder = tempfile::tempdir()?;
         let (first, fell) = Pulse::read(folder.path());
         ensure!(fell.is_none() && first.fall.is_none());
-        first.beat(false);
+        first.beat();
         // Killed: no goodbye.
         let (second, fell) = Pulse::read(folder.path());
         ensure!(fell.is_some() && second.fall == fell);
-        second.beat(false);
+        second.beat();
         // Falling again at once is not told again, and is the last fall all the same.
         let (third, fell) = Pulse::read(folder.path());
         ensure!(fell.is_none() && third.fall != second.fall);
-        third.beat(true);
+        third.goodbye(false);
         // Nothing is noted after the goodbye.
-        third.beat(false);
+        third.beat();
         let (fourth, fell) = Pulse::read(folder.path());
         ensure!(fell.is_none() && fourth.fall == third.fall);
+        Ok(())
+    }
+
+    #[test]
+    fn why_it_was_out_is_what_the_marks_say() -> Result<()> {
+        let note = |clean, restart, version: &str| Note {
+            at: 1_000,
+            clean,
+            fall: None,
+            restart,
+            version: version.to_owned(),
+            killed: Some(2),
+        };
+        let since = |turned_on_at, killed| Since {
+            turned_on_at: Some(turned_on_at),
+            killed: Some(killed),
+        };
+        let out = |why| What::Out { from: 1_000, why };
+        let same = since(500, 2);
+        ensure!(came_back(&note(true, false, VERSION), same) == out(WhyOut::Off));
+        ensure!(came_back(&note(true, true, VERSION), same) == out(WhyOut::Restarted));
+        ensure!(came_back(&note(false, false, VERSION), same) == out(WhyOut::Stopped));
+        // The machine was turned on again after the last sign of life, with no goodbye.
+        let again = since(2_000, 0);
+        ensure!(came_back(&note(false, false, VERSION), again) == out(WhyOut::Power));
+        let ended = since(500, 3);
+        ensure!(came_back(&note(false, false, VERSION), ended) == out(WhyOut::Memory));
+        // A goodbye says more than the counter, which is of the whole machine.
+        ensure!(came_back(&note(true, false, VERSION), ended) == out(WhyOut::Off));
+        let older = came_back(&note(true, false, "0.0.1"), same);
+        ensure!(
+            matches!(older, What::Version { newer: true, .. }),
+            "{older:?}"
+        );
+        // A note of before the version was kept says nothing of a change.
+        ensure!(came_back(&note(true, false, ""), same) == out(WhyOut::Off));
         Ok(())
     }
 

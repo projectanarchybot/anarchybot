@@ -18,7 +18,9 @@ use uuid::Uuid;
 use crate::{
     App, apps, carrying, checkup,
     elsewhere::{CopyKey, carried::Shut},
-    errors, going_back, now, pulse,
+    errors, going_back,
+    happened::{Mark, What},
+    now, pulse,
     session::Session,
     space,
     wire::{CareCommand, Payload},
@@ -77,6 +79,10 @@ pub(crate) enum Care {
     },
     Report {
         text: String,
+    },
+    /// The newest first.
+    Happened {
+        marks: Vec<Mark>,
     },
 }
 
@@ -221,6 +227,11 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
     let core = &app.core;
     match command {
         CareCommand::Space => space_of(app).await,
+        CareCommand::Happened => {
+            let mut marks = app.history.read();
+            marks.reverse();
+            Ok(Care::Happened { marks })
+        }
         CareCommand::CleanSpace => {
             checkup::repair(app, who, checkup::Check::Disk).await?;
             space_of(app).await
@@ -446,6 +457,7 @@ pub(crate) async fn watch(app: Arc<App>, stop: CancellationToken) {
                 let full = space::is_full(used, total);
                 if full && !told {
                     app.core.disk_is_filling();
+                    app.history.note(What::DiskShort);
                 }
                 told = full;
             }

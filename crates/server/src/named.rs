@@ -696,6 +696,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Care(
             CareCommand::Space
             | CareCommand::CleanSpace
+            | CareCommand::Happened
             | CareCommand::Moments
             | CareCommand::GoBack { .. }
             | CareCommand::Ahead { .. }

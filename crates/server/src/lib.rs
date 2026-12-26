@@ -29,6 +29,7 @@ mod folders;
 mod form_page;
 mod general;
 mod going_back;
+mod happened;
 mod health;
 mod home;
 mod house;
@@ -83,7 +84,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
+use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, anyhow, ensure};
@@ -314,6 +315,8 @@ pub(crate) struct App {
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
+    /// What happened to the server, in marks of its own.
+    history: happened::History,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -540,6 +543,7 @@ impl Server {
             moving: Moving::new(moving),
             carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
+            history: happened::History::new(&data),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
@@ -629,9 +633,22 @@ impl Server {
             }
         };
         // Only a server that got this far has something to fall from.
-        app.pulse.beat(false);
+        app.pulse.beat();
+        for what in [
+            app.went.map(going_back::Went::mark),
+            app.pulse.came_back.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            app.history.note(what);
+        }
         if let Some(fall) = fell {
-            app.core.came_back(fall.from, fall.to);
+            let why = match app.pulse.came_back {
+                Some(happened::What::Out { why, .. }) => why,
+                _ => WhyOut::Stopped,
+            };
+            app.core.came_back(fall.from, fall.to, why);
         }
         Ok(Self {
             app,
@@ -713,7 +730,8 @@ impl Server {
         if timeout(GOODBYE, alone).await.is_err() {
             tracing::warn!("the data is still held, and is not closed");
         }
-        self.app.pulse.beat(true);
+        let again = self.app.program.restart.is_cancelled();
+        self.app.pulse.goodbye(again);
         if let Some(app) = Arc::into_inner(self.app) {
             app.core.shutdown().await;
         }

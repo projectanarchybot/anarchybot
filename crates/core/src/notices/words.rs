@@ -57,6 +57,8 @@ pub(super) struct Words {
     pub(super) update_waiting: &'static str,
     /// Before the time it stopped answering, and before the time it was back.
     pub(super) away_from_to: [&'static str; 2],
+    /// In the order of [`WhyOut`](super::WhyOut).
+    pub(super) why_out: [&'static str; 5],
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
@@ -287,6 +289,13 @@ const PT: Words = Words {
     update_waiting: "Uma versão nova espera há 7 noites, porque o servidor estava em uso. \
         Atualize em Configurações quando puder.",
     away_from_to: ["O servidor ficou fora de", "até"],
+    why_out: [
+        "Desligou.",
+        "Reiniciou.",
+        "Faltou memória.",
+        "Ficou sem energia.",
+        "O programa parou sem aviso.",
+    ],
     memory_filling: [
         "A memória está quase cheia. O que mais ocupa: os bots no trabalho.",
         "A memória está quase cheia. O que mais ocupa: o navegador dos bots.",
@@ -478,6 +487,13 @@ const EN: Words = Words {
     update_waiting: "A new version has waited for 7 nights, as the server was in use. \
         Update in Settings when you can.",
     away_from_to: ["The server was away from", "to"],
+    why_out: [
+        "It was turned off.",
+        "It restarted.",
+        "The memory ran out.",
+        "The power went out.",
+        "The program stopped without warning.",
+    ],
     memory_filling: [
         "The memory is nearly full. What takes most of it: the bots at work.",
         "The memory is nearly full. What takes most of it: the browser of the bots.",

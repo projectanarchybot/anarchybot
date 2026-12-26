@@ -40,6 +40,7 @@ use kept::{Keeping, Noted};
 
 pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
 pub(crate) use back::WentBack;
+pub(crate) use channel::is_newer;
 pub(crate) use notes::WhatChanged;
 use store_list::kept as kept_store_list;
 use watch::start_guard;
@@ -543,7 +544,7 @@ impl App {
 
     /// Makes a copy of the database, kept with the others, and another in `trial`.
     async fn copy_database(&self, trial: &Path) -> Result<Backup> {
-        self.backups.make(&self.core).await;
+        self.backups.make(&self.core, &self.history).await;
         let folder = self.backups.folder().to_owned();
         let trial = trial.join(DATABASE);
         tokio::task::spawn_blocking(move || {

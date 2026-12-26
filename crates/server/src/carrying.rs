@@ -50,7 +50,7 @@ pub(crate) async fn download(
     let Some(password) = app.carrying.ticket.spend(&secret, &who.browser) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    app.backups.make(&app.core).await;
+    app.backups.make(&app.core, &app.history).await;
     let latest = app.backups.kept().await.map(|mut kept| kept.pop());
     let Ok(Some(copy)) = latest else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();

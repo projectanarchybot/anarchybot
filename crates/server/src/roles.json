@@ -383,6 +383,7 @@
     {"type": "setBotFolders", "agentId": "a", "folders": ["/x"]},
     {"type": "space"},
     {"type": "cleanSpace"},
+    {"type": "happened"},
     {"type": "moments"},
     {"type": "goBack", "at": 1},
     {"type": "ahead", "at": 1},

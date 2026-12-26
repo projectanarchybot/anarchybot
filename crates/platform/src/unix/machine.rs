@@ -117,6 +117,34 @@ pub fn memory_use() -> Option<(u64, u64)> {
     (all > 0).then(|| (all.saturating_sub(system.available_memory()), all))
 }
 
+/// When the machine was turned on, in milliseconds since 1970. `None` where it is not told.
+#[must_use]
+#[cfg(not(target_os = "macos"))]
+pub fn turned_on_at() -> Option<i64> {
+    let seconds = counter(&fs::read_to_string("/proc/stat").ok()?, "btime ")?;
+    i64::try_from(seconds).ok()?.checked_mul(1000)
+}
+
+#[must_use]
+#[cfg(target_os = "macos")]
+pub fn turned_on_at() -> Option<i64> {
+    i64::try_from(sysinfo::System::boot_time())
+        .ok()?
+        .checked_mul(1000)
+}
+
+/// How many programs the system ended for lack of memory since it was turned on. `None` where
+/// it is not told.
+#[must_use]
+pub fn killed_for_memory() -> Option<u64> {
+    counter(&fs::read_to_string("/proc/vmstat").ok()?, "oom_kill ")
+}
+
+fn counter(text: &str, name: &str) -> Option<u64> {
+    let line = text.lines().find_map(|line| line.strip_prefix(name))?;
+    line.trim().parse().ok()
+}
+
 /// The name and the memory of this program and of each it started. Empty where the system does
 /// not tell it by files.
 #[must_use]
@@ -156,6 +184,13 @@ mod tests {
     use super::*;
 
     const INFO: &str = "MemTotal:       8000 kB\nMemAvailable:   2000 kB\n";
+
+    #[test]
+    fn a_counter_of_the_system_is_read_by_its_whole_name() {
+        let vmstat = "oom_kill_disable 9\noom_kill 3\n";
+        assert_eq!(counter(vmstat, "oom_kill "), Some(3));
+        assert_eq!(counter(vmstat, "btime "), None);
+    }
 
     #[test]
     fn the_machine_and_a_container_are_both_read() -> Result<()> {

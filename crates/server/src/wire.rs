@@ -1854,6 +1854,8 @@ pub(crate) enum AccountCommand {
 pub(crate) enum CareCommand {
     Space,
     CleanSpace,
+    /// What happened to the server in the last 90 days, in its own marks.
+    Happened,
     Moments,
     /// Puts everything back as it was at `at`, and starts again.
     GoBack {

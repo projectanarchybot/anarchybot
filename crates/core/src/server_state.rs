@@ -7,7 +7,7 @@ use anarchy_store::AgentId;
 
 use crate::{
     Core, CoreError,
-    notices::{Happened, Most},
+    notices::{Happened, Most, WhyOut},
 };
 
 impl Core {
@@ -83,8 +83,10 @@ impl Core {
     }
 
     /// Tells the owner that the server was away from `from` to `to` without being asked to stop.
-    pub fn came_back(&self, from: i64, to: i64) {
-        self.inner.notices.happened(Happened::CameBack { from, to });
+    pub fn came_back(&self, from: i64, to: i64, why: WhyOut) {
+        self.inner
+            .notices
+            .happened(Happened::CameBack { from, to, why });
     }
 
     /// Tells the owner that the memory of the machine is nearly full.
