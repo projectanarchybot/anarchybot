@@ -9,7 +9,7 @@ use std::{
 };
 
 use anarchy_core::{AccountStatus, CoreError, VoiceState, now};
-use anarchy_store::{Engine, ProviderId, StoreError, backups, readable};
+use anarchy_store::{Engine, ProviderId, backups, readable};
 use serde::Serialize;
 use tokio::time::{Instant, sleep, timeout};
 
@@ -161,11 +161,7 @@ async fn look(app: &Arc<App>, part: Part) -> Result<Option<Outcome>, CoreError> 
     Ok(match part {
         Part::Disk => match disk_full(&app.folders.data) {
             Some(true) => {
-                let (folders, old) = (app.folders.clone(), care::left_over(app).await?);
-                let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;
-                cleaned
-                    .map_err(|_| StoreError::Stopped)?
-                    .map_err(StoreError::from)?;
+                care::clean(app).await?;
                 fixed_or(disk_full(&app.folders.data) == Some(false), Why::Full)
             }
             full => full.map(|_| Outcome::Fine),

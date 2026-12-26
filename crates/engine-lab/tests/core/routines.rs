@@ -43,7 +43,7 @@ pub(super) async fn kept(team: &Team) -> Result<Routine> {
 }
 
 /// A team of one with one routine.
-async fn with_routine(task: &str, when: When) -> Result<(Team, AgentId, RoutinePlan)> {
+pub(super) async fn with_routine(task: &str, when: When) -> Result<(Team, AgentId, RoutinePlan)> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let plan = plan(&nina, task, when);
     save(&team, &plan).await?;

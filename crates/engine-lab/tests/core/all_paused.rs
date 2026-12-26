@@ -10,7 +10,7 @@ use super::{
     automations::{self, done, note, task},
     calls::{caller, voiced_with},
     flows::step,
-    routines::{kept, plan, save},
+    routines::{kept, with_routine},
     *,
 };
 
@@ -25,6 +25,14 @@ async fn pause_all(team: &Team) -> Result<()> {
 
 async fn resume_all(team: &Team) -> Result<()> {
     Ok(team.core.resume_all().await?)
+}
+
+/// A conversation the bot already answered in.
+async fn greeted(team: &Team, nina: &AgentId) -> Result<ConversationId> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[nina], "echo oi").await?;
+    until_done(&mut events, &id, nina).await?;
+    Ok(id)
 }
 
 fn is_in_line(state: &ActivityState) -> bool {
@@ -99,9 +107,7 @@ async fn two_hundred_messages_that_waited_are_all_answered() -> Result<()> {
 
 #[tokio::test]
 async fn a_routine_does_not_start_while_all_are_paused() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let plan = plan(&nina, "echo Hora certa.", When::every(240));
-    save(&team, &plan).await?;
+    let (team, ..) = with_routine("echo Hora certa.", When::every(240)).await?;
     let first = kept(&team).await?.next.context("never")?;
 
     pause_all(&team).await?;
@@ -118,9 +124,7 @@ async fn a_routine_does_not_start_while_all_are_paused() -> Result<()> {
 /// routine that came due meanwhile waits for whatever else wakes it.
 #[tokio::test]
 async fn going_on_wakes_the_clock_for_a_routine_that_came_due() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let plan = plan(&nina, "echo Hora certa.", When::every(240));
-    save(&team, &plan).await?;
+    let (team, ..) = with_routine("echo Hora certa.", When::every(240)).await?;
     pause_all(&team).await?;
     let due = "UPDATE routines SET next_at = 1";
     Connection::open(team.database())?.execute(due, [])?;
@@ -160,9 +164,7 @@ async fn what_happened_meanwhile_is_one_run_of_an_automation() -> Result<()> {
 #[tokio::test]
 async fn a_question_apart_is_refused_while_all_are_paused() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "echo oi").await?;
-    until_done(&mut events, &id, &nina).await?;
+    let id = greeted(&team, &nina).await?;
     pause_all(&team).await?;
 
     let asked = team
@@ -178,9 +180,7 @@ async fn a_question_apart_is_refused_while_all_are_paused() -> Result<()> {
 async fn nobody_calls_while_all_are_paused() -> Result<()> {
     let team = voiced_with(|_| {}).await?;
     let nina = team.agent("Nina", Engine::Claude).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "echo oi").await?;
-    until_done(&mut events, &id, &nina).await?;
+    let id = greeted(&team, &nina).await?;
     pause_all(&team).await?;
 
     let started = team.core.start_call(id, caller(&BrowserId::random())).await;

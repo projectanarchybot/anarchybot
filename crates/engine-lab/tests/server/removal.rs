@@ -24,6 +24,27 @@ fn remove(name: &str, copy: bool) -> Value {
     json!({"type": "removeServer", "name": name, "copy": copy})
 }
 
+/// Downloads the copy a removal waits for: how that went, and what came.
+async fn take_copy(running: &Running, tab: &mut Tab) -> Result<(u16, Vec<u8>)> {
+    let made = care(tab, json!({"type": "downloadCopy"})).await?;
+    let address = made["address"].as_str().context("no address")?;
+    let (status, _, copy) = download(running, address).await?;
+    Ok((status, copy))
+}
+
+/// Stops the server and checks that nothing was written down to erase.
+async fn nothing_was_asked(running: Running) -> Result<()> {
+    let data = running.folders.root.path().join("data");
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    assert!(finish_removal(&data)?.is_none(), "something was asked");
+    assert!(data.join("anarchy.db").is_file());
+    drop(folders);
+    Ok(())
+}
+
 #[tokio::test]
 async fn removing_takes_the_name_of_the_server_and_can_be_given_up() -> Result<()> {
     let (running, mut tab, called) = started(Uninstall {
@@ -31,7 +52,6 @@ async fn removing_takes_the_name_of_the_server_and_can_be_given_up() -> Result<(
         ..Uninstall::default()
     })
     .await?;
-    let data = running.folders.root.path().join("data");
 
     let refused = tab.refusal(remove("another", false)).await?;
     assert_eq!(refused.1, "invalid");
@@ -50,14 +70,7 @@ async fn removing_takes_the_name_of_the_server_and_can_be_given_up() -> Result<(
     tab.workspace_where(|workspace| workspace["removal"].is_null())
         .await?;
 
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    assert!(finish_removal(&data)?.is_none(), "something was asked");
-    assert!(data.join("anarchy.db").is_file());
-    drop(folders);
-    Ok(())
+    nothing_was_asked(running).await
 }
 
 #[tokio::test]
@@ -85,9 +98,7 @@ async fn the_server_is_erased_once_its_copy_went_out_and_the_installer_is_run() 
     let removal = tab.ask(remove(&called, true)).await?;
     tab.workspace_where(|workspace| workspace["removal"]["download"] == true)
         .await?;
-    let made = care(&mut tab, json!({"type": "downloadCopy"})).await?;
-    let address = made["address"].as_str().context("no address")?;
-    let (status, _, copy) = download(&running, address).await?;
+    let (status, copy) = take_copy(&running, &mut tab).await?;
     assert_eq!(status, 200);
     assert!(!copy.is_empty());
     let frames = tab.until(|frame| frame["request"] == removal).await?;
@@ -148,20 +159,11 @@ async fn nothing_is_erased_when_the_copy_is_not_kept() -> Result<()> {
     fs::write(&backups, "in the way")?;
 
     let removal = tab.ask(remove(&called, true)).await?;
-    let made = care(&mut tab, json!({"type": "downloadCopy"})).await?;
-    let address = made["address"].as_str().context("no address")?;
-    let (status, ..) = download(&running, address).await?;
+    let (status, _) = take_copy(&running, &mut tab).await?;
     assert_eq!(status, 500);
     let frames = tab.until(|frame| frame["request"] == removal).await?;
     let reply = frames.last().context("no reply")?;
     assert_eq!(reply["reason"], "notCopied", "{reply}");
 
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    assert!(finish_removal(&data)?.is_none(), "something was asked");
-    assert!(data.join("anarchy.db").is_file());
-    drop(folders);
-    Ok(())
+    nothing_was_asked(running).await
 }

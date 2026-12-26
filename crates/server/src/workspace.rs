@@ -344,9 +344,14 @@ async fn read(
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),
         bots_paused: app.core.bots_paused(),
-        restarting: app.program.restarting(),
-        was_out: pulse::was_out(app.pulse.came_back.as_ref(), app.pulse.started, now()),
-        removal: app.removal.shown().filter(|_| who.role == Role::Owner),
+        restarting: app.program.restarting().map(Box::new),
+        was_out: pulse::was_out(app.pulse.came_back.as_ref(), app.pulse.started, now())
+            .map(Box::new),
+        removal: app
+            .removal
+            .shown()
+            .filter(|_| who.role == Role::Owner)
+            .map(Box::new),
         largest_file: common.largest_file,
         project: listing(shown).project,
         projects: uses.iter().map(listing).collect(),

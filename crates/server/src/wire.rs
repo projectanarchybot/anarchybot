@@ -2930,13 +2930,13 @@ pub(crate) struct Workspace<'a> {
     pub(crate) bots_paused: bool,
     /// The program is about to start again.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) restarting: Option<updating::Restarting>,
+    pub(crate) restarting: Option<Box<updating::Restarting>>,
     /// The server was out for a while before this start.
     #[serde(rename = "wasOut", skip_serializing_if = "Option::is_none")]
-    pub(crate) was_out: Option<pulse::WasOut>,
+    pub(crate) was_out: Option<Box<pulse::WasOut>>,
     /// The server is being removed, which only owners see.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) removal: Option<removal::Shown>,
+    pub(crate) removal: Option<Box<removal::Shown>>,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,

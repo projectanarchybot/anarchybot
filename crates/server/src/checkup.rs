@@ -197,13 +197,7 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
             app.backups.make(core, &app.history).await;
             app.copies.wake();
         }
-        Check::Disk => {
-            let (folders, old) = (app.folders.clone(), care::left_over(app).await?);
-            let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;
-            cleaned
-                .map_err(|_| StoreError::Stopped)?
-                .map_err(StoreError::from)?;
-        }
+        Check::Disk => care::clean(app).await?,
         // The damaged file is never written to: it is moved aside and a copy takes its place.
         Check::Database => {
             if !core.database_is_whole().await? {

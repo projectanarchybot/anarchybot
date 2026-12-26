@@ -430,6 +430,16 @@ pub(crate) async fn left_over(app: &App) -> Result<Vec<PathBuf>, CoreError> {
     Ok(old)
 }
 
+/// Removes what may be removed, off the threads that answer.
+pub(crate) async fn clean(app: &App) -> Result<(), CoreError> {
+    let (folders, old) = (app.folders.clone(), left_over(app).await?);
+    let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;
+    cleaned
+        .map_err(|_| StoreError::Stopped)?
+        .map_err(StoreError::from)?;
+    Ok(())
+}
+
 async fn space_of(app: &App) -> Result<Care, CoreError> {
     let (folders, old) = (app.folders.clone(), left_over(app).await?);
     let said = app.core.said_by_bot().await?;
