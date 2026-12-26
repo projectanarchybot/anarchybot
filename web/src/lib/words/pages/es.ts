@@ -4141,9 +4141,8 @@ const es: PageWords = {
       working: 'todavía trabajando',
       took: (ms) => {
         const seconds = Math.max(1, Math.round(ms / 1000))
-        if (seconds < 60) return seconds === 1 ? '1 segundo' : `${seconds} segundos`
-        const minutes = Math.round(seconds / 60)
-        return minutes === 1 ? '1 minuto' : `${minutes} minutos`
+        const [many, unit] = seconds < 60 ? [seconds, 'segundo'] : [Math.round(seconds / 60), 'minuto']
+        return `${many} ${unit}${many === 1 ? '' : 's'}`
       },
     },
     link: {

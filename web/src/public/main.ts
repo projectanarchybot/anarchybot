@@ -1,10 +1,9 @@
 import '../app.css'
 import { mount } from 'svelte'
 import { speakPages } from '../lib/page-texts'
-import { speak } from '../lib/texts'
+import { firstWords, speak } from '../lib/texts'
 
-const words = { pt: () => import('../lib/words/pt'), en: () => import('../lib/words/en'), es: () => import('../lib/words/es') }[window.language]()
-speak((await words).default)
+speak((await firstWords()).default)
 await speakPages()
 // After the words, which some modules read as they load.
 const { default: PublicPage } = await import('./PublicPage.svelte')

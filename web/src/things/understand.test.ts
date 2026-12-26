@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { quantityOf, splitMany, understand, type Language, type Understood } from './understand'
+import type { Language } from '../lib/preferences'
+import { quantityOf, splitMany, understand, type Understood } from './understand'
 
 // A Tuesday morning.
 const now = new Date(2026, 11, 22, 9, 41)
@@ -41,10 +42,17 @@ const SENTENCES: Record<Language, [string, Understood][]> = {
     ['remind me to call Helena tomorrow', reminder('Call Helena', '2026-12-23')],
     ['water the plants', reminder('Water the plants')],
   ],
+  es: [
+    ['gasté 32 en la panadería ayer', spent('Panadería', 3_200, '2026-12-21', 'market', 'USD')],
+    ['recibo de la luz 214,90 vence el viernes', owed('Recibo de la luz', 21_490, '2026-12-25', 'home', 'USD')],
+    ['comprar café y huevos en la lista súper', listed(['Café', 'Huevos'], 'Súper')],
+    ['recuérdame llamar a Helena mañana', reminder('Llamar a Helena', '2026-12-23')],
+    ['regar las plantas', reminder('Regar las plantas')],
+  ],
 }
 
-describe.each(['pt', 'en'] as const)('a quick note in %s', (language) => {
-  const lists = language === 'pt' ? ['Compras', 'Mala para Recife'] : ['Shopping']
+describe.each(['pt', 'en', 'es'] as const)('a quick note in %s', (language) => {
+  const lists = language === 'en' ? ['Shopping'] : ['Compras', 'Mala para Recife']
   it.each(SENTENCES[language])('%s', (typed, meant) => {
     expect(understand(typed, language, now, lists)).toEqual(meant)
   })

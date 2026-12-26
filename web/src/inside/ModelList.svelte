@@ -191,12 +191,10 @@
       {/each}
     </div>
   {:else}
-  <div class="flex flex-col pt-0.5" role="radiogroup" aria-label={t.inside.modelOf(agent.name)}>
-    {#if own}{@render choice(t.inside.sameAsBot, undefined, own.model === undefined, () => own.onpick())}{/if}
-    {#each today as option (option.model)}
-      {@render choice(option.label, nature(option.label), isCurrent(option), () => pickModel(option))}
-    {/each}
-  </div>
+    <div class="flex flex-col pt-0.5" role="radiogroup" aria-label={t.inside.modelOf(agent.name)}>
+      {#if own}{@render choice(t.inside.sameAsBot, undefined, own.model === undefined, () => own.onpick())}{/if}
+      {@render offered(today)}
+    </div>
   {/if}
   {#if older.length > 0}
     <button type="button" class="flex h-11 items-center gap-3 rounded-2xl px-3 text-left font-medium hover:bg-field" aria-expanded={others} onclick={() => (others = !others)}>
@@ -206,9 +204,7 @@
     </button>
     {#if others}
       <div class="flex flex-col" role="radiogroup" aria-label={t.inside.otherModels}>
-        {#each older as option (option.model)}
-          {@render choice(option.label, nature(option.label), isCurrent(option), () => pickModel(option))}
-        {/each}
+        {@render offered(older)}
       </div>
     {/if}
   {/if}
@@ -227,6 +223,12 @@
   {/if}
   {#if failure ?? (own ? undefined : profile.failure)}<Alert>{failure ?? profile.failure}</Alert>{/if}
 </div>
+
+{#snippet offered(options: Option[])}
+  {#each options as option (option.model)}
+    {@render choice(option.label, nature(option.label), isCurrent(option), () => pickModel(option))}
+  {/each}
+{/snippet}
 
 {#snippet choice(label: string, sub: string | undefined, checked: boolean, chosen: () => void)}
   <label class={['flex min-h-13.5 flex-none items-center gap-3 rounded-2xl px-3', checked && 'bg-field']}>

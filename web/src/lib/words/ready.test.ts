@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import en from './pages/en'
+import es from './pages/es'
 import pt from './pages/pt'
 import readyEn from './pages/ready-en'
 import readyPt from './pages/ready-pt'
@@ -17,7 +18,7 @@ describe('what is offered ready', () => {
   })
 
   it('tells each bot little, as it is paid at each turn', () => {
-    for (const words of [pt, en]) {
+    for (const words of [pt, en, es]) {
       for (const bot of Object.values(words.laterBots.bots)) expect(bot.instructions.length).toBeLessThan(400)
     }
   })

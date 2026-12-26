@@ -63,8 +63,9 @@ async fn the_card_goes_after_three_weeks_or_once_closed() -> Result<()> {
 async fn a_month_counts_what_ended_within_it() -> Result<()> {
     let fixture = Fixture::new().await?;
     let (store, owner) = (&fixture.store, PersonId::owner());
-    let turn = fixture.started().await?;
-    fixture.finish(&turn, done("feito")).await?;
+    fixture
+        .finish(&fixture.started().await?, done("feito"))
+        .await?;
     let within = store.month(owner.clone(), 0, 100).await?;
     assert_eq!((within.bots, within.answers), (1, 1));
     assert_eq!(store.month(owner, 0, 20).await?, Month::default());
