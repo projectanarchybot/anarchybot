@@ -236,8 +236,9 @@ check_name() {
 # The certificate of the person is read by the user of the server, which does not see homes.
 check_certificate() {
     [ -z "$certificate$certificate_key" ] && return 0
-    [ -n "$certificate" ] && [ -n "$certificate_key" ] ||
+    if [ -z "$certificate" ] || [ -z "$certificate_key" ]; then
         stop "$(t '--certificate and --certificate-key go together' '--certificate e --certificate-key vão juntos')"
+    fi
     for file in "$certificate" "$certificate_key"; do
         case $file in
             /home/* | /root/* | /tmp/* | /run/*) false ;;
@@ -352,6 +353,8 @@ as_tools() {
     env PATH="$HOME/.local/bin:$PATH" "$@"
 }
 tools_home() { if [ "$kind" = server ]; then say "$bots"; else say "$HOME"; fi; }
+# The other shell, and not this one, reads what is in the quotes.
+# shellcheck disable=SC2016
 has_tool() { as_tools sh -c 'command -v "$0" >/dev/null' "$1"; }
 
 # `from_official <address> <shell>...`: runs the installer a tool publishes.
@@ -713,7 +716,9 @@ install_docker() {
     [ -n "$name" ] || stop "$(t 'could not tell the address of this server: give --domain' \
         'não deu para saber o endereço deste servidor: dê --domain')"
     name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
-    [ "$name" = "$had" ] && [ -f "$home/current/sum" ] || check_name
+    if [ "$name" != "$had" ] || [ ! -f "$home/current/sum" ]; then
+        check_name
+    fi
     if ! command -v docker >/dev/null || [ -z "$(docker ps --quiet --filter label=com.docker.compose.project=anarchy 2>/dev/null)" ]; then
         check_ports
     fi
@@ -978,8 +983,8 @@ explain() {
                 has_docker || item "$(t 'install Docker from its official repository' \
                     'instalar o Docker pelo repositório oficial')"
             fi
-            item "$(t 'answer by HTTPS on ports 443 and 80, with a certificate from Let’s Encrypt, whose terms you accept with this' \
-                'responder por HTTPS nas portas 443 e 80, com um certificado do Let’s Encrypt, cujos termos você aceita com isto')"
+            item "$(t 'answer by HTTPS on ports 443 and 80, with a certificate from Let'\''s Encrypt, whose terms you accept with this' \
+                'responder por HTTPS nas portas 443 e 80, com um certificado do Let'\''s Encrypt, cujos termos você aceita com isto')"
             item "$(t 'open those two ports in the firewall of this machine, when ufw is on' \
                 'abrir essas duas portas no firewall desta máquina, quando o ufw está ligado')"
             ;;
