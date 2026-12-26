@@ -118,8 +118,13 @@ import { demoCards, talkConversations, talkWorkspace } from './talk'
 import { DemoKeptServers } from './kept-servers'
 import { DemoTrust } from './trust'
 import { offersSignIn } from '../../engines/signIn'
+import { DemoEntries } from './entry'
 import {
+  accountEntered,
+  awaySettings,
+  brokenSettings,
   changeSettings,
+  toolInstalled,
   demoSettings,
   emptySettings,
   keysOnlySettings,
@@ -201,7 +206,8 @@ export class DemoServer implements Connection {
   #desk = new DemoDesk()
   #faces = new DemoFaces()
   #background = new DemoBackground((background) => this.#emit({ type: 'background', background }))
-  #tools = new DemoTools()
+  #tools: DemoTools
+  #entries = new DemoEntries()
   #care: DemoCare
   #computer = new DemoComputer()
   #trust: DemoTrust
@@ -315,6 +321,7 @@ export class DemoServer implements Connection {
     this.#files = new DemoFiles(scene === 'things')
     this.#forPages = new DemoKept(isNew)
     this.#trust = new DemoTrust(scene === 'paid')
+    this.#tools = new DemoTools(scene === 'broken', (engine) => (this.#settings = toolInstalled(this.#settings, engine)))
     // The drawing names Rui, who is not in every demonstration.
     this.#general = new DemoGeneral(scene === 'day' ? 'rui' : 'nina')
     this.#memory = new DemoMemory(isNew, scene === 'day', scene === 'inside' ? 12 : undefined)
@@ -469,6 +476,8 @@ export class DemoServer implements Connection {
       return
     }
     if (!isNew) {
+      if (scene === 'signin') this.#settings = awaySettings
+      if (scene === 'broken') this.#settings = brokenSettings
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse), ...(scene === 'proof' && asProving) }
       return
     }
@@ -1190,6 +1199,14 @@ export class DemoServer implements Connection {
       case 'offering':
       case 'answerOffer':
         return this.#offers.respond(question)
+      case 'accountEnter':
+      case 'accountEntry':
+      case 'accountCode':
+      case 'accountStop': {
+        const entry = this.#entries.answer(question, this.#settings)
+        if (entry?.step === 'done') this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        return entry
+      }
       case 'tools':
       case 'installTool':
       case 'updateTool':

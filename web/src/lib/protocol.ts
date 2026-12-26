@@ -1884,7 +1884,30 @@ export type EngineInfo = {
   account?: AccountInfo['account']
   /** The last characters of the key in use. */
   keyEnd?: string
+  /** Its program is there and does not open. */
+  broken?: true
 }
+
+/** How signing an account in goes. */
+export type AccountEntry = {
+  id: string
+  engine: CliEngine
+  /** The page of the maker where the person signs in. */
+  address?: string
+  /** What the person types on that page, of Codex. */
+  code?: string
+  step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
+  failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
+}
+
+/**
+ * Signing an account in from the app. All but `accountStop` are answered with how it goes, or with
+ * nothing when the server keeps none for that account.
+ */
+export type EntryQuestion =
+  | { type: 'accountEnter' | 'accountEntry' | 'accountStop'; id: string }
+  /** The code the page showed. */
+  | { type: 'accountCode'; id: string; code: string }
 
 /** One of the accounts of a tool. Only one of each tool is in use. */
 export type AccountInfo = {
@@ -1898,6 +1921,8 @@ export type AccountInfo = {
   keyEnd?: string
   /** What the person types in a terminal to sign it in. Absent where only API keys are taken. */
   command?: string
+  /** It may also sign in in a window on the computer of the server, which is where the tab is. */
+  window?: true
   /** When a limit it reached comes back. */
   resetsAt?: number
 }
@@ -2806,6 +2831,7 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | EntryQuestion
   | PlacesQuestion
   | PreparingQuestion
   | CareQuestion
@@ -2917,7 +2943,8 @@ export type Installation = {
   name: string
   done: number
   total?: number
-  step: 'download' | 'check'
+  /** `wait` is for who is answering to end. */
+  step: 'download' | 'wait' | 'check'
   failed?: 'network' | 'checksum' | 'disk' | 'broken'
 }
 
@@ -2927,6 +2954,8 @@ export type ToolsStatus = {
   installing?: Installation
   /** The person may add one of their own. */
   ownAllowed: boolean
+  /** Claude Code and Codex, of which a newer version is out. */
+  programs: { engine: CliEngine; newer: string }[]
 }
 
 export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
@@ -3514,6 +3543,8 @@ export type SettingsQuestion =
   | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
   | { type: 'connect'; engine: CliEngine }
+  /** Signs an account out with its tool's own command, once who is answering with it ended. */
+  | { type: 'accountLeave'; id: string }
   /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
   | { type: 'putAccount'; id: string; engine: CliEngine; name: string; key?: string }
   | { type: 'useAccount'; id: string }
@@ -3733,6 +3764,7 @@ type ReplyData = {
   exportPlan: MovePlan
   voice: VoiceStatus
   tools: ToolsStatus
+  entry: AccountEntry | null
   toolTrial: ToolTrial
   callId: string
   notingId: string

@@ -8,6 +8,7 @@ pub mod acp;
 pub mod claude;
 pub mod codex;
 mod conversation;
+mod dialogue;
 mod error;
 mod event;
 mod lines;
@@ -22,6 +23,7 @@ mod tool;
 mod tool_call;
 
 pub use conversation::{Conversation, InterruptHandle};
+pub use dialogue::Dialogue;
 pub use error::{EngineError, ExitInfo};
 pub use event::{
     AccountLimits, EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome,

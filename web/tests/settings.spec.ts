@@ -11,7 +11,7 @@ async function openSettings(page: Page, path = '') {
 test('accounts show their way in, and a key can be set and removed', async ({ page }) => {
   await openSettings(page)
   const accounts = card(page, 'Contas')
-  await expect(accounts).toContainText('Login deste computador')
+  await expect(accounts).toContainText('Entrou com a conta')
   await expect(accounts).toContainText('Chave de API com final 4f2a')
 
   await accounts.getByRole('button', { name: /^Claude Code/ }).first().click()
@@ -30,12 +30,12 @@ test('accounts show their way in, and a key can be set and removed', async ({ pa
   await dialog(page, 'Remover a chave?').getByRole('button', { name: 'Remover chave' }).click()
   await page.keyboard.press('Escape')
   await expect(form).toHaveCount(0)
-  await expect(accounts).toContainText('Instalado, sem login')
+  await expect(accounts).toContainText('Falta entrar')
   await accounts.getByRole('button', { name: 'Conectar Claude Code' }).click()
-  await expect(accounts).toContainText('Login deste computador')
+  await expect(accounts).toContainText('Entrou com a conta')
 })
 
-test('another account shows its command to sign in, is put in use and removed', async ({ page }) => {
+test('another account is signed in from here, put in use and removed', async ({ page }) => {
   await openSettings(page)
   const accounts = card(page, 'Contas')
   await expect(accounts.getByRole('switch', { name: 'Trocar de conta sozinho' })).not.toBeChecked()
@@ -46,7 +46,7 @@ test('another account shows its command to sign in, is put in use and removed', 
   await dialog(page, 'Adicionar conta').getByRole('textbox', { name: 'Nome' }).fill('Pessoal')
   await dialog(page, 'Adicionar conta').getByRole('button', { name: 'Salvar' }).click()
   const form = dialog(page, 'Conta')
-  await expect(form).toContainText('CLAUDE_CONFIG_DIR=')
+  await expect(form.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
   await form.getByRole('button', { name: 'Usar esta conta: Claude Code' }).click()
   await expect(form.getByRole('button', { name: 'Usar esta conta: Claude Code' })).toHaveCount(0)
   await form.getByRole('button', { name: 'Remover conta' }).click()

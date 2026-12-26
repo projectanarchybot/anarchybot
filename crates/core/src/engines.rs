@@ -25,7 +25,7 @@ use anarchy_store::{
     Resting, StartedTurn, Tools, make_folder, model_of,
 };
 use anarchy_tools::Translator;
-use tokio::sync::{Mutex, OnceCell};
+use tokio::sync::{Mutex, OnceCell, watch};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -65,8 +65,12 @@ pub(crate) struct ToolsRun {
 pub(crate) struct Engines {
     /// See [`Settings::search_tools`](crate::Settings::search_tools).
     search_tools: bool,
-    /// A newer version may take the place of one while the server runs.
-    programs: sync::RwLock<Programs>,
+    /// The programs the server was started with.
+    programs: Programs,
+    /// Those installed from the app, which take their place. They change while the server runs.
+    installed: sync::RwLock<HashMap<Engine, PathBuf>>,
+    /// Each turn that is being answered, by its tool and account.
+    answering: watch::Sender<Vec<(Engine, String)>>,
     /// Where Codex keeps its own things, apart from the person's.
     codex_home: PathBuf,
     /// Where the first account of Claude Code keeps things, when not where it does by itself.
@@ -87,6 +91,22 @@ pub(crate) struct Engines {
     translator: OnceCell<Translator>,
     /// The account the server was started with.
     included: Option<Included>,
+}
+
+/// One turn being answered, until dropped.
+struct Counted<'a> {
+    answering: &'a watch::Sender<Vec<(Engine, String)>>,
+    turn: (Engine, String),
+}
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.answering.send_modify(|turns| {
+            if let Some(at) = turns.iter().position(|one| *one == self.turn) {
+                turns.swap_remove(at);
+            }
+        });
+    }
 }
 
 /// A process of a session no conversation has yet.
@@ -130,7 +150,9 @@ impl Engines {
     ) -> Self {
         Self {
             search_tools,
-            programs: sync::RwLock::new(programs),
+            programs,
+            installed: sync::RwLock::default(),
+            answering: watch::Sender::default(),
             codex_home,
             claude_home,
             accounts,
@@ -151,24 +173,78 @@ impl Engines {
         self.included.as_ref()
     }
 
+    /// The program of a tool with accounts that was installed from the app, when one was.
+    pub(crate) fn installed(&self, engine: Engine) -> Option<PathBuf> {
+        // What is kept under this lock is whole at every moment.
+        let installed = self
+            .installed
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        installed.get(&engine).cloned()
+    }
+
     /// The program of a tool with accounts, as it is now.
     pub(crate) fn program(&self, engine: Engine) -> PathBuf {
-        // What is kept under this lock is whole at every moment.
-        let programs = self.programs.read().unwrap_or_else(PoisonError::into_inner);
+        self.installed(engine)
+            .unwrap_or_else(|| self.first_program(engine).clone())
+    }
+
+    fn first_program(&self, engine: Engine) -> &PathBuf {
         match engine {
-            Engine::Codex => programs.codex.clone(),
-            _ => programs.claude.clone(),
+            Engine::Codex => &self.programs.codex,
+            _ => &self.programs.claude,
         }
     }
 
-    pub(crate) fn set_program(&self, engine: Engine, program: PathBuf) {
-        let mut programs = self
-            .programs
+    pub(crate) fn set_installed(&self, engine: Engine, program: PathBuf) {
+        let mut installed = self
+            .installed
             .write()
             .unwrap_or_else(PoisonError::into_inner);
-        match engine {
-            Engine::Codex => programs.codex = program,
-            _ => programs.claude = program,
+        installed.insert(engine, program);
+    }
+
+    /// What starts a tool with accounts: the version installed from the app when `installed`, or
+    /// else the one the server was started with. Where tools run as another user, the runner's link
+    /// starts it, and this is the one place that tells it which version.
+    pub(crate) fn start_of(
+        &self,
+        engine: Engine,
+        installed: Option<PathBuf>,
+        cwd: impl Into<PathBuf>,
+    ) -> Launch {
+        let Some(program) = installed else {
+            return Launch::new(self.first_program(engine), cwd);
+        };
+        let mut launch = match self.runner {
+            Some(_) => {
+                let mut launch = Launch::new(self.first_program(engine), cwd);
+                launch.env.push(("ANARCHY_PROGRAM".into(), program.into()));
+                launch
+            }
+            None => Launch::new(program, cwd),
+        };
+        // The app is what keeps it in day, not the tool by itself.
+        launch.env.push(("DISABLE_AUTOUPDATER".into(), "1".into()));
+        launch
+    }
+
+    /// Waits until no turn that `of` picks, by its tool and account, is being answered.
+    pub(crate) async fn idle(&self, of: impl Fn(Engine, &str) -> bool) {
+        let mut answering = self.answering.subscribe();
+        // The sender lives as long as this does.
+        let _ = answering
+            .wait_for(|turns| !turns.iter().any(|(engine, id)| of(*engine, id)))
+            .await;
+    }
+
+    /// Counts a turn as being answered while what is returned is held.
+    fn counted(&self, access: &Access) -> Counted<'_> {
+        let turn = (access.engine, access.id.clone());
+        self.answering.send_modify(|turns| turns.push(turn.clone()));
+        Counted {
+            answering: &self.answering,
+            turn,
         }
     }
 
@@ -229,6 +305,7 @@ impl Engines {
                 session: None,
             });
         }
+        let _counted = self.counted(access);
         let profile = &turn.agent.profile;
         // One a teammate asked for starts anew and ends with it.
         let asked = turn.errand.is_some();

@@ -11,6 +11,7 @@ use tokio::{sync::Mutex, task::JoinSet, time::Instant};
 
 use crate::{
     Core, CoreError, Event, Inner,
+    account_entry::Entries,
     engines::Access,
     limits::has_room,
     named, now, providers,
@@ -40,6 +41,8 @@ pub struct AccountStatus {
     pub account: Account,
     pub installed: bool,
     pub version: Option<String>,
+    /// Its program is there and does not open.
+    pub broken: bool,
     pub signed_in: bool,
     /// What the person types in a terminal to sign this account in, when they may.
     pub command: Option<String>,
@@ -50,6 +53,7 @@ pub struct AccountStatus {
 pub(crate) struct Probe {
     version: Option<String>,
     installed: bool,
+    broken: bool,
     pub(crate) signed_in: bool,
 }
 
@@ -72,6 +76,8 @@ pub(crate) struct Accounts {
     probes: Mutex<HashMap<AccountId, (Instant, Probe)>>,
     /// One sign-in at a time for each engine.
     signing_in: [Mutex<()>; 2],
+    /// Those done from the app, for any account.
+    pub(crate) entries: Entries,
 }
 
 impl Accounts {
@@ -198,6 +204,35 @@ impl Inner {
             .find(|one| one.id == *id)
             .map(|one| one.engine)
             .ok_or_else(|| StoreError::NotFound("account").into())
+    }
+
+    /// Asks again what the tools say the next time they are looked at, after a program changed.
+    pub(crate) async fn forget_probes(&self) {
+        self.accounts.probes.lock().await.clear();
+    }
+
+    /// Forgets what was known of an account and ends what waits with its sign-in of before. Who is
+    /// answering goes on with the one they began with.
+    pub(crate) async fn sign_in_changed(&self, engine: Engine, id: &AccountId) {
+        self.accounts.probes.lock().await.remove(id);
+        self.quotas.forget(id);
+        // The next turn starts over, with the account there is now.
+        self.engines.discard(engine, id.as_str()).await;
+        self.engines.catalog.forget(engine);
+    }
+
+    /// Runs the tool's own command to sign an account out. One never signed in has nothing to
+    /// leave.
+    pub(crate) async fn sign_out_tool(&self, id: &AccountId, engine: Engine) {
+        let access = self.engines.account_access(id, engine, None);
+        let launch = self.engines.launch(&access, env::temp_dir());
+        let args: &[&str] = match engine {
+            Engine::Claude => &["auth", "logout"],
+            Engine::Codex | Engine::Acp => &["logout"],
+        };
+        if let Err(error) = run_tool(&launch, args, LOOK).await {
+            tracing::debug!(%error, "could not sign an account out");
+        }
     }
 
     /// What the tool says of an account, asked again.
@@ -401,20 +436,10 @@ impl Core {
         of_the_person(&id)?;
         let inner = &self.inner;
         let engine = inner.store.remove_account(id.clone()).await?;
-        inner.engines.discard(engine, id.as_str()).await;
-        inner.engines.catalog.forget(engine);
-        inner.accounts.probes.lock().await.remove(&id);
-        inner.quotas.forget(&id);
-        let access = inner.engines.account_access(&id, engine, None);
-        let launch = inner.engines.launch(&access, env::temp_dir());
-        let args: &[&str] = match engine {
-            Engine::Claude => &["auth", "logout"],
-            Engine::Codex | Engine::Acp => &["logout"],
-        };
-        // The folder goes anyway: one that was never signed in has nothing to leave.
-        if let Err(error) = run_tool(&launch, args, LOOK).await {
-            tracing::debug!(%error, "could not sign an account out");
-        }
+        inner.accounts.entries.stop(&id);
+        inner.sign_in_changed(engine, &id).await;
+        // The folder goes anyway.
+        inner.sign_out_tool(&id, engine).await;
         inner
             .engines
             .remove_folder(&inner.engines.folder_of(id.as_str()))?;
@@ -451,6 +476,7 @@ impl Core {
                 account,
                 installed: probe.installed,
                 version: probe.version,
+                broken: probe.broken,
                 signed_in: probe.signed_in,
                 command,
             }
@@ -485,11 +511,7 @@ impl Core {
             Engine::Codex | Engine::Acp => &["login"],
         };
         let ended = run_tool(&launch, args, SIGN_IN).await;
-        self.inner.accounts.probes.lock().await.remove(&first);
-        self.inner.quotas.forget(&first);
-        // The next turn starts over, with the account there is now.
-        self.inner.engines.discard(engine, first.as_str()).await;
-        self.inner.engines.catalog.forget(engine);
+        self.inner.sign_in_changed(engine, &first).await;
         match ended {
             Ok(output) if output.success => {
                 self.inner.own_first(engine, &first).await?;
@@ -504,12 +526,22 @@ impl Core {
 
 async fn probe(engine: Engine, launch: Launch) -> Probe {
     let ask = async |args: &[&str]| run_tool(&launch, args, LOOK).await.ok();
-    let Some(ToolOutput {
-        success: true,
-        stdout,
-    }) = ask(&["--version"]).await
-    else {
-        return Probe::default();
+    let broken = Probe {
+        broken: true,
+        ..Probe::default()
+    };
+    let stdout = match run_tool(&launch, &["--version"], LOOK).await {
+        Ok(ToolOutput {
+            success: true,
+            stdout,
+            ..
+        }) => stdout,
+        // Not there: the program could not be started, or the runner found none.
+        Err(EngineError::Spawn { .. })
+        | Ok(ToolOutput {
+            code: Some(127), ..
+        }) => return Probe::default(),
+        _ => return broken,
     };
     let signed_in = match engine {
         Engine::Claude => ask(&["auth", "status"])
@@ -522,13 +554,14 @@ async fn probe(engine: Engine, launch: Launch) -> Probe {
     };
     Probe {
         installed: true,
+        broken: false,
         version: version(&stdout),
         signed_in,
     }
 }
 
 /// The included account came with the server: it is neither changed nor taken away.
-fn of_the_person(id: &AccountId) -> Result<(), CoreError> {
+pub(crate) fn of_the_person(id: &AccountId) -> Result<(), CoreError> {
     if id.is_included() {
         return Err(CoreError::Invalid("this account comes with the server"));
     }
@@ -536,7 +569,7 @@ fn of_the_person(id: &AccountId) -> Result<(), CoreError> {
 }
 
 /// Which of the two programs with accounts an engine is. The other tools have none.
-fn slot(engine: Engine) -> Result<usize, CoreError> {
+pub(crate) fn slot(engine: Engine) -> Result<usize, CoreError> {
     match engine {
         Engine::Claude => Ok(0),
         Engine::Codex => Ok(1),

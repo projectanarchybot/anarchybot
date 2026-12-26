@@ -49,21 +49,31 @@ fn main() -> io::Result<()> {
         ["login", "status"] => exit(i32::from(!account("CODEX_HOME").exists())),
         ["auth", "logout"] => drop(fs::remove_file(account("CLAUDE_CONFIG_DIR"))),
         ["logout"] => drop(fs::remove_file(account("CODEX_HOME"))),
-        ["auth", "login"] | ["login"] => {
-            // Like a person who has not finished signing in.
-            while beside("hold").exists() {
-                thread::sleep(Duration::from_millis(5));
-            }
-            if beside("refuse").exists() {
+        // With no screen, as the server has it, each prints where to go and goes on from there.
+        ["auth", "login"] if std::env::var_os("BROWSER").is_some_and(|one| one == "true") => {
+            in_pieces(&[
+                "Opening browser to sign in\u{2026}\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/",
+                "authorize?code=true&state=fake\nPaste code here if prompted > ",
+            ])?;
+            let mut code = String::new();
+            io::stdin().lock().read_line(&mut code)?;
+            if code.trim() == "spent" {
+                in_pieces(&["Couldn't log in: That code wasn't accepted. It may be expired.\n"])?;
                 exit(1);
             }
-            let variable = if words[0] == "auth" {
-                "CLAUDE_CONFIG_DIR"
-            } else {
-                "CODEX_HOME"
-            };
-            fs::write(account(variable), "")?;
+            sign_in(&beside, &account("CLAUDE_CONFIG_DIR"))?;
         }
+        ["login", "--device-auth"] => {
+            in_pieces(&[
+                "Follow these steps to sign in with ChatGPT using device code authorization:\n\n\
+                 1. Open this link in your browser and sign in to your account\n   \u{1b}[94mhttps://auth.openai",
+                ".com/codex/device\u{1b}[0m\n\n2. Enter this one-time code \u{1b}[90m(expires in 15 minutes)\u{1b}[0m\n   \u{1b}[94mKD7F",
+                "-4MQ2R\u{1b}[0m\n",
+            ])?;
+            sign_in(&beside, &account("CODEX_HOME"))?;
+        }
+        ["auth", "login"] => sign_in(&beside, &account("CLAUDE_CONFIG_DIR"))?,
+        ["login"] => sign_in(&beside, &account("CODEX_HOME"))?,
         ["app-server", ..] => return codex(),
         ["acp", words @ ..] => fake_acp::run(words),
         // The fake also carries our tools for the server, where a test has one.
@@ -76,6 +86,29 @@ fn main() -> io::Result<()> {
         _ => return claude(),
     }
     Ok(())
+}
+
+/// Writes each piece by itself, as a program that prints a page a little at a time.
+fn in_pieces(pieces: &[&str]) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    for piece in pieces {
+        out.write_all(piece.as_bytes())?;
+        out.flush()?;
+        thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+/// Ends a sign-in as the files beside the program say: held, like a person who has not finished,
+/// or refused.
+fn sign_in(beside: &dyn Fn(&str) -> PathBuf, account: &Path) -> io::Result<()> {
+    while beside("hold").exists() {
+        thread::sleep(Duration::from_millis(5));
+    }
+    if beside("refuse").exists() {
+        exit(1);
+    }
+    fs::write(account, "")
 }
 
 /// Writes one line at once. A reader that went away ends the program, as it would the real ones.

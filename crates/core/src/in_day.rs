@@ -1,21 +1,31 @@
-//! The two tools with accounts kept in day: a newer version is downloaded beside, checked by the
-//! sum its makers publish, tried without a turn and taken into use between turns. One that does
-//! not pass the trial is put away, and the version before stays.
+//! The programs of the two tools with accounts, installed, updated and repaired: at a touch, and
+//! kept in day by themselves where the server runs them as its own user. A version is downloaded
+//! beside the others, checked by the sum its makers publish, tried without a turn and taken into
+//! use between turns. One that does not pass the trial is put away, and the one before stays.
+//! They are kept with the data, so that they last where the program is made anew.
 
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::atomic::AtomicU64,
-    time::Duration,
+    sync::{Arc, atomic::AtomicU64},
+    time::{Duration, Instant},
 };
 
-use anarchy_engine::{Launch, codex::CodexServer, run_tool};
+use anarchy_engine::{codex::CodexServer, run_tool};
 use anarchy_platform::files;
 use anarchy_store::{Engine, EngineVersion};
 use anarchy_tools::{DownloadError, Http, Wanted, archive, download, read};
 use serde::Deserialize;
+use tokio_util::sync::CancellationToken;
 
-use crate::{Core, CoreError, Event, Inner, accounts::version, log, notices::Happened, now};
+use crate::{
+    Core, CoreError, Event, Inner,
+    accounts::version,
+    acp_tools::{InstallFailure, InstallStep, failure_of, make_room, written},
+    log,
+    notices::Happened,
+    now,
+};
 
 const CLAUDE: &str = "https://downloads.claude.ai/claude-code-releases";
 const CODEX: &str = "https://api.github.com/repos/openai/codex/releases/latest";
@@ -26,6 +36,8 @@ const LARGEST_LIST: usize = 4 * 1024 * 1024;
 const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
 /// The tools this is done for.
 const KEPT: [Engine; 2] = [Engine::Claude, Engine::Codex];
+/// A newer version is looked for at most this often.
+const LOOK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How one of the tools stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +100,8 @@ impl Core {
             return Ok((on, tools));
         }
         for engine in KEPT {
-            let Some(version) = inner.version_of(&inner.engines.program(engine)).await else {
+            let installed = inner.engines.installed(engine);
+            let Some(version) = inner.version_of(engine, installed).await else {
                 continue;
             };
             let kept = kept.iter().find(|kept| kept.engine == engine);
@@ -127,6 +140,27 @@ impl Core {
         old
     }
 
+    /// Starts to install, update or repair the program of a tool with accounts, and goes on by
+    /// itself: the latest version its makers published. The person said yes.
+    ///
+    /// # Errors
+    ///
+    /// Fails where only API keys are taken, or while another installation runs.
+    pub(crate) fn install_program(&self, engine: Engine) -> Result<(), CoreError> {
+        if self.inner.accounts.keys_only() {
+            return Err(CoreError::Invalid("only API keys are taken here"));
+        }
+        let (done, cancel) = self
+            .inner
+            .begin_install(engine.name(), called(engine), None)?;
+        let inner = Arc::clone(&self.inner);
+        self.inner.spawn(async move {
+            let ended = inner.install_latest(engine, &done, &cancel).await;
+            inner.end_install(ended, &cancel);
+        });
+        Ok(())
+    }
+
     /// Looks for newer versions and takes into use what passes the trial, when the person wants
     /// that.
     ///
@@ -146,21 +180,23 @@ impl Core {
 }
 
 impl Inner {
-    /// Puts back in use what was downloaded before, when it still opens and the computer has
-    /// nothing newer by itself.
+    /// Puts back in use what was downloaded before, when it still opens and what the server was
+    /// started with is not newer by itself.
     pub(crate) async fn take_up_downloaded(&self) -> Result<(), CoreError> {
-        if self.engines.run_elsewhere() {
-            return Ok(());
-        }
         for kept in self.store.engine_versions().await? {
             let program = self.downloaded(kept.engine, &kept.version);
             if !program.is_file() {
                 continue;
             }
-            let own = self.version_of(&self.engines.program(kept.engine)).await;
+            let own = self.version_of(kept.engine, None).await;
             let older = own.is_some_and(|own| newer(&own, &kept.version));
-            if !older && self.version_of(&program).await.is_some() {
-                self.engines.set_program(kept.engine, program);
+            if !older
+                && self
+                    .version_of(kept.engine, Some(program.clone()))
+                    .await
+                    .is_some()
+            {
+                self.engines.set_installed(kept.engine, program);
             }
         }
         Ok(())
@@ -168,7 +204,8 @@ impl Inner {
 
     async fn keep_in_day(&self, engine: Engine) -> Result<(), CoreError> {
         // Only what is here already: a tool the person never had is not installed for them.
-        let Some(current) = self.version_of(&self.engines.program(engine)).await else {
+        let installed = self.engines.installed(engine);
+        let Some(current) = self.version_of(engine, installed).await else {
             return Ok(());
         };
         let release = match self.latest_of(engine).await {
@@ -179,99 +216,130 @@ impl Inner {
             }
         };
         let kept = self.store.engine_versions().await?;
-        let kept = kept.into_iter().find(|kept| kept.engine == engine);
-        let failed = kept.as_ref().and_then(|kept| kept.failed.as_deref());
+        let failed = kept
+            .iter()
+            .find(|kept| kept.engine == engine)
+            .and_then(|kept| kept.failed.as_deref());
         // Never an older one, and one that failed is not tried again.
         if !newer(&release.version, &current) || failed == Some(release.version.as_str()) {
             return Ok(());
         }
         let program = self.downloaded(engine, &release.version);
-        let change = match self.install(engine, &release, &program).await {
+        let done = AtomicU64::new(0);
+        let passed = match self.fetch(engine, &release, &done, &self.stop).await {
+            // A network that fails says nothing of the version.
+            Err(InstallFailure::Network) => return Ok(()),
+            Err(failure) => Err(format!("{failure:?}")),
             Ok(()) => {
-                self.engines.set_program(engine, program);
-                // What runs ends on the version it began with; what comes next starts the new.
-                self.engines.changed(engine).await;
-                EngineVersion {
-                    engine,
-                    version: release.version.clone(),
-                    changed_at: Some(now()),
-                    failed: None,
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, ?engine, version = release.version, "did not pass");
-                if let Some(folder) = program.parent()
-                    && let Err(error) = fs::remove_dir_all(folder)
-                {
-                    log("could not put away a version that failed", &error);
-                }
-                // A network that fails says nothing of the version.
-                let cause = error.get_ref().and_then(|cause| cause.downcast_ref());
-                if matches!(cause, Some(DownloadError::Network)) {
-                    return Ok(());
-                }
-                // Told this once: one that failed is not tried again.
-                let name = if engine == Engine::Codex {
-                    "Codex"
-                } else {
-                    "Claude Code"
-                };
-                self.notices.happened(Happened::ToolKept(name));
-                EngineVersion {
-                    engine,
-                    version: kept.as_ref().map_or(current, |kept| kept.version.clone()),
-                    changed_at: kept.and_then(|kept| kept.changed_at),
-                    failed: Some(release.version),
-                }
+                let tried = self.try_tool(engine, &program, &release.version).await;
+                tried.map_err(|error| error.to_string())
             }
         };
-        self.store.keep_engine_version(change).await?;
-        self.tell(Event::Workspace);
-        Ok(())
+        if let Err(error) = passed {
+            tracing::warn!(%error, ?engine, version = release.version, "did not pass");
+            self.put_away(engine, &release.version);
+            // Told this once: one that failed is not tried again.
+            self.notices.happened(Happened::ToolKept(called(engine)));
+            self.note_failed(engine, current, release.version).await?;
+            self.tell(Event::Workspace);
+            return Ok(());
+        }
+        self.put_in_use(engine, release.version).await
     }
 
-    /// Downloads a release, puts its program at `program` and tries it.
-    async fn install(&self, engine: Engine, release: &Release, program: &Path) -> io::Result<()> {
-        let folder = program.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        files::create_private_folder(folder)?;
-        let file = folder.join("download");
-        let http = Http::new().map_err(io::Error::other)?;
+    /// The latest version of a tool, downloaded, tried between turns and taken into use.
+    async fn install_latest(
+        &self,
+        engine: Engine,
+        done: &AtomicU64,
+        cancel: &CancellationToken,
+    ) -> Result<(), InstallFailure> {
+        let latest = tokio::select! {
+            () = cancel.cancelled() => return Err(InstallFailure::Network),
+            latest = self.latest_of(engine) => latest,
+        };
+        let release = latest.map_err(|error| failure_of(&error))?;
+        let program = self.downloaded(engine, &release.version);
+        let installed = self.engines.installed(engine);
+        let current = self.version_of(engine, installed).await;
+        // The one in use that opens is left as it is.
+        if self.engines.program(engine) == program && current.is_some() {
+            return Ok(());
+        }
+        self.installing_bytes(release.bytes);
+        self.fetch(engine, &release, done, cancel).await?;
+        self.installing_step(InstallStep::Wait);
+        tokio::select! {
+            () = cancel.cancelled() => {
+                self.put_away(engine, &release.version);
+                return Err(InstallFailure::Broken);
+            }
+            () = self.engines.idle(|used, _| used == engine) => {}
+        }
+        self.installing_step(InstallStep::Check);
+        if let Err(error) = self.try_tool(engine, &program, &release.version).await {
+            tracing::warn!(%error, ?engine, version = release.version, "did not pass");
+            self.put_away(engine, &release.version);
+            if let Some(current) = current {
+                let noted = self.note_failed(engine, current, release.version).await;
+                if let Err(error) = noted {
+                    log("could not note a version that failed", &error);
+                }
+            }
+            return Err(InstallFailure::Broken);
+        }
+        self.put_in_use(engine, release.version)
+            .await
+            .map_err(|error| {
+                log("could not keep an installed program", &error);
+                InstallFailure::Disk
+            })
+    }
+
+    /// Downloads a release and puts it in the folder of its version. The one before stays as it
+    /// is until this one arrived whole.
+    async fn fetch(
+        &self,
+        engine: Engine,
+        release: &Release,
+        done: &AtomicU64,
+        cancel: &CancellationToken,
+    ) -> Result<(), InstallFailure> {
+        let root = self.versions_of(engine);
+        let downloads = root.join("download");
+        make_room(&self.acp.folder, &downloads, Some(release.bytes))?;
+        let file = downloads.join("release");
+        let http = Http::new().map_err(|_| InstallFailure::Network)?;
         let wanted = Wanted {
             address: &release.address,
             bytes: Some(release.bytes),
             sha256: Some(&release.sha256),
         };
-        let done = AtomicU64::new(0);
-        download(&http, wanted, &file, &done, &self.stop)
+        download(&http, wanted, &file, done, cancel)
             .await
-            .map_err(io::Error::other)?;
-        match engine {
-            // Its file is the program itself.
-            Engine::Claude => fs::rename(&file, program)?,
-            _ => {
-                let unpacked = folder.join("unpacked");
-                let (from, into) = (file.clone(), unpacked.clone());
-                tokio::task::spawn_blocking(move || archive::unpack(&from, &into))
-                    .await
-                    .map_err(io::Error::other)??;
-                fs::rename(unpacked.join(codex_file()), program)?;
-                fs::remove_dir_all(unpacked)?;
-                fs::remove_file(&file)?;
-            }
-        }
-        files::set_mode(program, 0o755)?;
-        self.try_tool(engine, program, &release.version).await
+            .map_err(|error| failure_of(&error))?;
+        let folder = root.join(&release.version);
+        let program = self.downloaded(engine, &release.version);
+        let into = folder.clone();
+        let put = tokio::task::spawn_blocking(move || put(engine, &file, &into, &program));
+        let put = put.await.map_err(|_| InstallFailure::Broken)?;
+        put.map_err(|error| {
+            self.put_away(engine, &release.version);
+            written(&error)
+        })
     }
 
     /// Opens it and asks what it is, with no turn: nothing is spent and nothing is said.
     async fn try_tool(&self, engine: Engine, program: &Path, expected: &str) -> io::Result<()> {
-        let said = self.version_of(program).await;
+        let said = self.version_of(engine, Some(program.to_owned())).await;
         if said.as_deref() != Some(expected) {
             return Err(io::Error::other("it does not say the version expected"));
         }
         if engine == Engine::Codex {
             // The way it is spoken to has to work, not only its name.
-            let launch = Launch::new(program, std::env::temp_dir());
+            let launch =
+                self.engines
+                    .start_of(engine, Some(program.to_owned()), std::env::temp_dir());
             CodexServer::start(&launch)
                 .await
                 .map_err(io::Error::other)?;
@@ -279,24 +347,107 @@ impl Inner {
         Ok(())
     }
 
-    async fn version_of(&self, program: &Path) -> Option<String> {
-        let launch = Launch::new(program, std::env::temp_dir());
+    /// What runs ends on the version it began with; what comes next starts the new one.
+    async fn put_in_use(&self, engine: Engine, version: String) -> Result<(), CoreError> {
+        let program = self.downloaded(engine, &version);
+        self.engines.set_installed(engine, program);
+        self.engines.changed(engine).await;
+        self.forget_probes().await;
+        self.acp.news().remove(&engine);
+        let kept = EngineVersion {
+            engine,
+            version,
+            changed_at: Some(now()),
+            failed: None,
+        };
+        self.store.keep_engine_version(kept).await?;
+        self.tell(Event::Workspace);
+        Ok(())
+    }
+
+    async fn note_failed(
+        &self,
+        engine: Engine,
+        current: String,
+        failed: String,
+    ) -> Result<(), CoreError> {
+        let kept = self.store.engine_versions().await?;
+        let kept = kept.into_iter().find(|kept| kept.engine == engine);
+        let change = EngineVersion {
+            engine,
+            version: kept.as_ref().map_or(current, |kept| kept.version.clone()),
+            changed_at: kept.and_then(|kept| kept.changed_at),
+            failed: Some(failed),
+        };
+        Ok(self.store.keep_engine_version(change).await?)
+    }
+
+    fn put_away(&self, engine: Engine, version: &str) {
+        if let Err(error) = fs::remove_dir_all(self.versions_of(engine).join(version))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            log("could not put away a version that failed", &error);
+        }
+    }
+
+    /// The version a program says it is. None for one that does not open.
+    async fn version_of(&self, engine: Engine, installed: Option<PathBuf>) -> Option<String> {
+        let launch = self
+            .engines
+            .start_of(engine, installed, std::env::temp_dir());
         let said = run_tool(&launch, &["--version"], ANSWERS_WITHIN)
             .await
             .ok()?;
         said.success.then(|| version(&said.stdout)).flatten()
     }
 
-    /// Where a version this program downloads is kept.
+    fn versions_of(&self, engine: Engine) -> PathBuf {
+        self.acp.folder.join("engines").join(engine.name())
+    }
+
+    /// Where the program of a version this program downloads is.
     fn downloaded(&self, engine: Engine, version: &str) -> PathBuf {
-        let name = engine.name();
-        let program = if cfg!(windows) {
-            format!("{name}.exe")
-        } else {
-            name.to_owned()
-        };
-        let folder = self.acp.folder.join("engines");
-        folder.join(name).join(version).join(program)
+        let program = program_file(engine);
+        let folder = self.versions_of(engine).join(version);
+        match engine {
+            // The package of Codex has its program beside what it takes along.
+            Engine::Codex => folder.join("bin").join(program),
+            _ => folder.join(program),
+        }
+    }
+
+    /// Looks for a newer version of each program that is here, for the screens.
+    pub(crate) async fn look_for_program_news(self: Arc<Self>) {
+        for engine in KEPT {
+            let looked = self.acp.news().get(&engine).map(|(at, _)| at.elapsed());
+            if looked.is_some_and(|since| since < LOOK_EVERY) {
+                continue;
+            }
+            let installed = self.engines.installed(engine);
+            let Some(current) = self.version_of(engine, installed).await else {
+                continue;
+            };
+            let found = match self.latest_of(engine).await {
+                Ok(release) => Some(release.version).filter(|found| newer(found, &current)),
+                Err(error) => {
+                    tracing::debug!(%error, ?engine, "could not look for a newer version");
+                    None
+                }
+            };
+            let tell = found.is_some();
+            self.acp.news().insert(engine, (Instant::now(), found));
+            if tell {
+                self.tell(Event::Workspace);
+            }
+        }
+    }
+
+    /// The newer versions found, by tool.
+    pub(crate) fn program_news(&self) -> Vec<(Engine, String)> {
+        let news = self.acp.news();
+        KEPT.into_iter()
+            .filter_map(|engine| Some((engine, news.get(&engine)?.1.clone()?)))
+            .collect()
     }
 
     async fn latest_of(&self, engine: Engine) -> Result<Release, DownloadError> {
@@ -326,6 +477,41 @@ impl Inner {
     }
 }
 
+/// The tool an installation is of, when it is one of those with accounts.
+pub(crate) fn program_of(id: &str) -> Option<Engine> {
+    KEPT.into_iter().find(|engine| engine.name() == id)
+}
+
+fn called(engine: Engine) -> &'static str {
+    match engine {
+        Engine::Codex => "Codex",
+        _ => "Claude Code",
+    }
+}
+
+fn program_file(engine: Engine) -> String {
+    format!("{}{}", engine.name(), std::env::consts::EXE_SUFFIX)
+}
+
+/// Puts what was downloaded in the folder of its version: unpacked, or as the program it is. Read
+/// and run by whoever runs the tools, who cannot write it.
+fn put(engine: Engine, file: &Path, into: &Path, program: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(into) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    if engine == Engine::Codex {
+        archive::unpack(file, into)?;
+        fs::remove_file(file)?;
+    } else {
+        // Its file is the program itself.
+        fs::create_dir_all(into)?;
+        fs::rename(file, program)?;
+    }
+    files::set_mode(into, 0o755)?;
+    files::set_mode(program, 0o755)
+}
+
 fn claude_release(manifest: &[u8], base: &str, version: String) -> Option<Release> {
     let manifest: Manifest = serde_json::from_slice(manifest).ok()?;
     let platform = claude_platform();
@@ -347,7 +533,7 @@ fn codex_release(list: &[u8], files: &str) -> Option<Release> {
     let release: GitHub = serde_json::from_slice(list).ok()?;
     let version = release.tag_name.strip_prefix(CODEX_TAG)?;
     numbers(version)?;
-    let name = format!("{}.tar.gz", codex_file());
+    let name = codex_package();
     let asset = release
         .assets
         .into_iter()
@@ -378,14 +564,15 @@ fn claude_platform() -> String {
     format!("{system}-{processor}{library}")
 }
 
-/// The name of the program inside the archive of Codex.
-fn codex_file() -> String {
+/// The package the installer of Codex takes: the program with what it takes along.
+fn codex_package() -> String {
     let processor = std::env::consts::ARCH;
-    match std::env::consts::OS {
-        "macos" => format!("codex-{processor}-apple-darwin"),
-        "windows" => format!("codex-{processor}-pc-windows-msvc.exe"),
-        _ => format!("codex-{processor}-unknown-linux-musl"),
-    }
+    let system = match std::env::consts::OS {
+        "macos" => "apple-darwin",
+        "windows" => "pc-windows-msvc",
+        _ => "unknown-linux-musl",
+    };
+    format!("codex-package-{processor}-{system}.tar.gz")
 }
 
 /// The parts of a version like `1.2.3`. `None` for anything else, which is compared to nothing.
@@ -429,7 +616,7 @@ mod tests {
         ensure!(claude.bytes == 7 && claude.sha256 == "ab");
         ensure!(claude.address.starts_with("https://there/9.0.0/"));
 
-        let name = format!("{}.tar.gz", codex_file());
+        let name = codex_package();
         let list = format!(
             r#"{{"tag_name":"rust-v0.200.0","assets":[
                 {{"name":"{name}","size":5,"digest":"sha256:cd"}}]}}"#

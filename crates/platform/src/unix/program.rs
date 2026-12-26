@@ -63,6 +63,15 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
+/// Whether a window opened here reaches the eyes of someone.
+#[must_use]
+pub fn has_screen() -> bool {
+    cfg!(target_os = "macos")
+        || ["DISPLAY", "WAYLAND_DISPLAY"]
+            .iter()
+            .any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
 /// Opens an address or a file as a click on it would.
 ///
 /// # Errors

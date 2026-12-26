@@ -25,7 +25,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App,
     access::Place,
-    errors, folders, general, http,
+    account_entry, errors, folders, general, http,
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
@@ -419,6 +419,29 @@ impl Session {
                 let app = Arc::clone(&self.app);
                 let connected = async move { app.core.connect(engine).await };
                 return self.settings_later(request, true, connected);
+            }
+            // The tool takes a while to say where to sign in.
+            Command::AccountEnter { id } => {
+                return self.later(request, |app, _| async move {
+                    app.core.enter_account(id).await.map(account_entry::told)
+                });
+            }
+            Command::AccountEntry { id } => Ok(Some(
+                core.account_entry(&id)
+                    .map_or(Payload::Entry(None), account_entry::told),
+            )),
+            Command::AccountCode { id, code } => core
+                .type_account_code(&id, &code)
+                .map(|entry| Some(account_entry::told(entry))),
+            Command::AccountStop { id } => {
+                core.stop_entry(&id);
+                Ok(None)
+            }
+            // Waits for who is answering with the account.
+            Command::AccountLeave { id } => {
+                let app = Arc::clone(&self.app);
+                let left = async move { app.core.leave_account(id).await };
+                return self.settings_later(request, true, left);
             }
             Command::BackUp => {
                 let app = Arc::clone(&self.app);
@@ -1989,6 +2012,11 @@ impl Session {
             | Command::Inside(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
+            | Command::AccountEnter { .. }
+            | Command::AccountEntry { .. }
+            | Command::AccountCode { .. }
+            | Command::AccountStop { .. }
+            | Command::AccountLeave { .. }
             | Command::PutAccount { .. }
             | Command::UseAccount { .. }
             | Command::MoveAccount { .. }

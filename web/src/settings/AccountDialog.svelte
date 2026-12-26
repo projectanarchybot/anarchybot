@@ -15,10 +15,23 @@
   import SecretInput from '../ui/SecretInput.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import ItemDialog from './ItemDialog.svelte'
+  import { tools } from './tools.svelte'
 
-  /** Without an account, adds one with `id`. */
-  type Props = { id: string; account: AccountInfo | undefined; installed: boolean; signsIn: boolean; onclose: () => void }
-  let { id, account, installed, signsIn, onclose }: Props = $props()
+  /**
+   * Without an account, adds one with `id`. `broken` is of its program, which is there and does not
+   * open. `onwatch` hears that its installation began.
+   */
+  type Props = {
+    id: string
+    account: AccountInfo | undefined
+    installed: boolean
+    broken: boolean
+    signsIn: boolean
+    onenter: () => void
+    onwatch: (engine: CliEngine) => void
+    onclose: () => void
+  }
+  let { id, account, installed, broken, signsIn, onenter, onwatch, onclose }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -27,14 +40,14 @@
   let name = $state(untrack(() => (account ? account.name || t.accounts.mainName : '')))
   /** Lives only while the dialog is open. */
   let key = $state('')
-  let checked = $state(false)
 
   const put = (next: string | undefined): SettingsQuestion => ({ type: 'putAccount', id, engine, name: name.trim(), key: next })
 
-  async function check() {
-    await asking.run(() => app.change({ type: 'settings' }))
-    checked = true
-  }
+  const install = () =>
+    void asking.run(async () => {
+      await tools.ask(app, { type: 'installTool', id: engine })
+      onwatch(engine)
+    })
 </script>
 
 <ItemDialog
@@ -63,7 +76,7 @@
     {/snippet}
   </Field>
   {#if !account}
-    {#if signsIn}<p class="text-13 text-muted">{t.accounts.saveForCommand}</p>{/if}
+    {#if signsIn}<p class="text-13 text-muted">{t.accounts.saveToEnter}</p>{/if}
   {:else if account.account === 'key'}
     <div class="flex items-center justify-between gap-3">
       <p class="text-13 text-muted">{t.models.keyEnding(account.keyEnd ?? '')}</p>
@@ -74,20 +87,25 @@
         onremove={() => void asking.run(() => app.change(put('')))}
       />
     </div>
+  {:else if account.command !== undefined && (!installed || broken)}
+    <Button class="h-10 self-start px-4.5 max-mid:h-11" aria-busy={asking.busy} onclick={install}>
+      {broken ? t.accounts.repair : t.otherTools.install}
+    </Button>
   {:else if !installed}
     <p class="text-13 text-muted">{t.models.install}</p>
     <Command command={installCommands[account.engine]} />
-  {:else if account.command !== undefined}
+  {:else if account.command !== undefined && account.account === 'login'}
     <div class="flex flex-col gap-2">
-      <p class="text-13 text-muted">{t.accounts.signIn}</p>
-      <Command command={account.command} />
-      <div class="flex items-center justify-between gap-3">
-        <p class="text-13 text-muted" role="status">
-          {account.account === 'login' ? t.accounts.signedIn : checked ? t.accounts.notYet : ''}
-        </p>
-        <Button class="h-9 px-3.5 max-mid:h-11" aria-busy={asking.busy} onclick={() => void check()}>{t.accounts.check}</Button>
+      <div class="flex gap-2">
+        <Button class="h-10 flex-1 max-mid:h-11" onclick={onenter}>{t.accounts.switchAccount}</Button>
+        <Button look="quiet" class="h-10 flex-1 max-mid:h-11" aria-busy={asking.busy} onclick={() => void asking.run(() => app.change({ type: 'accountLeave', id }))}>
+          {t.accounts.leave}
+        </Button>
       </div>
+      <p class="text-13 text-muted">{t.accounts.leaveNote}</p>
     </div>
+  {:else if account.command !== undefined}
+    <Button class="h-10 self-start px-4.5 max-mid:h-11" onclick={onenter}>{t.otherTools.enter}</Button>
   {/if}
   {#if account && !account.chosen}
     <Button

@@ -1,6 +1,6 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt};
 
 use anarchy_core::{
     Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
@@ -482,6 +482,26 @@ pub(crate) enum Command {
     },
     Connect {
         engine: Engine,
+    },
+    /// Signs an account in from the app, or gives how the sign-in that runs stands.
+    AccountEnter {
+        id: AccountId,
+    },
+    AccountEntry {
+        id: AccountId,
+    },
+    /// The code the page of the maker showed.
+    AccountCode {
+        id: AccountId,
+        code: Secret,
+    },
+    /// Ends the sign-in of an account, or puts away one that ended.
+    AccountStop {
+        id: AccountId,
+    },
+    /// Signs an account out by its tool's own command.
+    AccountLeave {
+        id: AccountId,
     },
     /// Creates an account, or changes its name or key.
     PutAccount {
@@ -2041,6 +2061,8 @@ pub(crate) struct Findings {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
+    /// Nothing when no sign-in of the account is kept, as after the server started again.
+    Entry(Option<EntryInfo>),
     Older(Older),
     /// The id of the notes that began.
     NotingId(MeetingId),
@@ -2532,6 +2554,9 @@ pub(crate) struct EngineInfo {
     pub(crate) installed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) version: Option<String>,
+    /// Its program is there and does not open.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) broken: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) account: Option<Account>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2564,6 +2589,9 @@ pub(crate) struct AccountInfo {
     /// What the person types to sign it in. Absent where only API keys are taken.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) command: Option<String>,
+    /// It may also sign in in a window on this computer, which is where the tab is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) window: bool,
     /// When a limit it reached comes back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) resets_at: Option<i64>,
@@ -3782,6 +3810,7 @@ pub(crate) struct Tools {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) installing: Option<InstallationInfo>,
     pub(crate) own_allowed: bool,
+    pub(crate) programs: Vec<ProgramNewer>,
 }
 
 #[derive(Debug, Serialize)]
@@ -3840,6 +3869,32 @@ pub(crate) struct InstallationInfo {
     pub(crate) step: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) failed: Option<&'static str>,
+}
+
+/// How signing an account in goes. Nothing of it is written down.
+#[derive(Serialize)]
+pub(crate) struct EntryInfo {
+    pub(crate) id: AccountId,
+    pub(crate) engine: Engine,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) address: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
+    pub(crate) step: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failure: Option<&'static str>,
+}
+
+impl fmt::Debug for EntryInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("EntryInfo")
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ProgramNewer {
+    pub(crate) engine: Engine,
+    pub(crate) newer: String,
 }
 
 #[derive(Debug, Serialize)]
