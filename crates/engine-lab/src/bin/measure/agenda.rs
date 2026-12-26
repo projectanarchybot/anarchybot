@@ -6,7 +6,7 @@ use anarchy_core::Span;
 use anarchy_store::{Engine, PersonId, Place, RoutineId, RoutinePlan, Rules, When};
 use anyhow::{Result, ensure};
 use engine_lab::Team;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use super::{fake_cli, report_percentiles};
 
@@ -44,7 +44,7 @@ pub(crate) async fn calendar() -> Result<()> {
             .save_routine(project, plan, PersonId::owner())
             .await?;
     }
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     let today = now.date().to_string();
     let mut times = Vec::with_capacity(ASKED);
     for _ in 0..ASKED {

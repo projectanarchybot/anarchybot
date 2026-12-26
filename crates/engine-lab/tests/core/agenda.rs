@@ -89,13 +89,20 @@ async fn each_of_several_hours_runs_once() -> Result<()> {
     Ok(())
 }
 
+/// Begins a run and reaches the next time while it is going: no second run begins. Gives what is
+/// going and that next time.
+async fn find_it_busy(team: &Team, first: i64) -> Result<(Vec<RoutineRun>, i64)> {
+    let runs = due(team, first).await?;
+    let second = following(team).await?;
+    assert_eq!(due(team, second).await?.len(), 1);
+    Ok((runs, second))
+}
+
 #[tokio::test]
 async fn a_time_that_finds_it_busy_waits_for_its_turn() -> Result<()> {
     let (team, nina, _, first) = with_hours("slow", &["07:00", "08:00"], None).await?;
 
-    let runs = due(&team, first).await?;
-    let second = following(&team).await?;
-    assert_eq!(due(&team, second).await?.len(), 1);
+    let (runs, second) = find_it_busy(&team, first).await?;
     assert!(following(&team).await? > second);
 
     // Nothing else is due until tomorrow: the end of the run is what begins the one that waited.
@@ -110,9 +117,7 @@ async fn a_time_that_finds_it_busy_may_be_skipped() -> Result<()> {
     let skip = Some(Overlap::Skip);
     let (team, nina, _, first) = with_hours("slow", &["07:00", "08:00"], skip).await?;
 
-    let runs = due(&team, first).await?;
-    let second = following(&team).await?;
-    assert_eq!(due(&team, second).await?.len(), 1);
+    let (runs, second) = find_it_busy(&team, first).await?;
     let routine = kept(&team).await?;
     assert!(routine.skipped_busy && routine.skipped_at.is_some());
 
