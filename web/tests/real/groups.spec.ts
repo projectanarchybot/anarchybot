@@ -48,7 +48,8 @@ test('a group keeps to its ways, and tells one person what is theirs alone', asy
   await say(bia, 'whisper')
   const only = bia.getByRole('region', { name: 'Só você vê' })
   await expect(only).toContainText(TOLD)
-  await expect(page.getByText('whisper', { exact: true })).toBeVisible()
+  // The list beside has the word too, as the latest said.
+  await expect(page.locator('article').getByText('whisper', { exact: true })).toBeVisible()
   await expect(page.locator('body')).not.toContainText(TOLD)
   await photos(bia, 'so-voce')
 
