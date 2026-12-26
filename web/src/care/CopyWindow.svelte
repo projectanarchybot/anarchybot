@@ -95,7 +95,6 @@
   }
 
   function again() {
-    ahead = undefined
     step = 'choose'
     sent = false
   }
@@ -107,7 +106,7 @@
   submitLabel={going ? undefined : ahead ? t.care.moments.go : t.copies.next}
   cancelLabel={going ? t.close : t.cancel}
   busy={asking.busy}
-  onback={!going && (ahead || step !== 'choose') ? again : undefined}
+  onback={!ahead && step !== 'choose' ? again : undefined}
   {onclose}
   onsubmit={submit}
 >
