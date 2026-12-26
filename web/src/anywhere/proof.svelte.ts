@@ -5,6 +5,9 @@ import { toSite } from './returning'
 
 const AGAIN_MS = 3000
 
+/** A command that asks whether the person is there. The one of leaving is written beside the one of joining. */
+type Proven = Extract<Question, { type: Exclude<Sensitive, 'leaveAccount'> }> | { type: 'leaveAccount' }
+
 /**
  * In place of the code of the program, once this computer is of an account: the person says on its
  * site that it is them. Made where a component starts.
@@ -27,7 +30,7 @@ export class Proof {
   }
 
   /** Goes to the site, and `command` is done on the way back. */
-  async go(command: Extract<Question, { type: Sensitive }>): Promise<void> {
+  async go(command: Proven): Promise<void> {
     this.stop()
     try {
       toSite(await this.#app.ask({ type: 'confirmPerson', action: command.type }), command)
