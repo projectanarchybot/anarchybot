@@ -3,7 +3,21 @@
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::{ConversationId, MessageId, PersonId, ReportReason, Store, StoreError};
+use crate::{
+    ConversationId, MessageId, Onward, PersonId, ReportReason, Store, StoreError, reports_out,
+};
+
+/// What somebody reports.
+#[derive(Debug, Clone)]
+pub struct NewReport {
+    pub conversation_id: ConversationId,
+    pub message_id: MessageId,
+    pub person: PersonId,
+    pub reason: ReportReason,
+    pub note: String,
+    /// To who makes anarchy too, when there is where.
+    pub onward: Option<Onward>,
+}
 
 /// One report, with what was answered as it is now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -20,22 +34,22 @@ pub struct AnswerReport {
 }
 
 impl Store {
-    /// Keeps the report of `person` about an answer of a bot, over the one they made before of the
-    /// same answer. `true` when it is new.
+    /// Keeps the report of a person about an answer of a bot, over the one they made before of the
+    /// same answer. `true` when it is new, and only then is it kept to go onward.
     ///
     /// # Errors
     ///
     /// Fails when there is no such answer in that conversation.
-    pub async fn report_answer(
-        &self,
-        conversation_id: ConversationId,
-        message_id: MessageId,
-        person: PersonId,
-        reason: ReportReason,
-        note: String,
-        at: i64,
-    ) -> Result<bool, StoreError> {
+    pub async fn report_answer(&self, report: NewReport, at: i64) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
+            let NewReport {
+                conversation_id,
+                message_id,
+                person,
+                reason,
+                note,
+                onward,
+            } = report;
             let sql = "SELECT seq FROM messages
                 WHERE id = ?1 AND conversation_id = ?2 AND agent_id IS NOT NULL";
             let message: i64 = connection
@@ -52,6 +66,9 @@ impl Store {
             let sql = "INSERT INTO answer_reports (message, person, reason, note, at)
                 VALUES (?1, ?2, ?3, ?4, ?5)";
             connection.execute(sql, params![message, person, reason, note, at])?;
+            if let Some(onward) = onward {
+                reports_out::keep(connection, message, &person, reason, &note, &onward, at)?;
+            }
             Ok(true)
         };
         self.writer.write(change).await

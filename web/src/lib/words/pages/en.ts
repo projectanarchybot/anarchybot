@@ -88,6 +88,8 @@ const en: PageWords = {
   report: {
     menu: 'Report answer',
     who: 'Whoever takes care of this server gets the answer, the reason and your name. It only leaves the server if they send it.',
+    whoOnward: 'Whoever takes care of this server gets the answer, the reason and your name. Who makes anarchy gets only the reason and what you write, without your name.',
+    alsoAnswer: "Also send the bot's answer to who makes anarchy",
     why: 'Why?',
     reasons: { offensive: 'Offensive or improper', dangerous: 'Dangerous', wrong: 'Wrong', other: 'Another reason' },
     more: 'Say more, if you like',

@@ -6,7 +6,7 @@ Esta é a política de privacidade do **anarchy**, o app de Android (celular e r
 
 ## Em poucas palavras
 
-O anarchy é um cliente do **seu próprio servidor**: o programa roda num computador de que você, ou alguém que você conhece, cuida. O projeto não mantém servidor para você, não guarda conta sua e não recebe nada do que você escreve, fala ou mostra. O app não tem propaganda nem biblioteca de análise de uso.
+O anarchy é um cliente do **seu próprio servidor**: o programa roda num computador de que você, ou alguém que você conhece, cuida. O projeto não mantém servidor para você, não guarda conta sua e não recebe nada do que você escreve, fala ou mostra, a não ser o que você denunciar ([abaixo](#denunciar-uma-resposta)). O app não tem propaganda nem biblioteca de análise de uso.
 
 ## O que fica no seu celular
 
@@ -50,7 +50,7 @@ Um servidor pode avisar, uma vez por dia, que existe, sem dizer de quem é: a ve
 
 ## Denunciar uma resposta
 
-No menu de uma resposta, **Denunciar resposta** envia a resposta, o motivo que você escolheu, o que você escreveu e o seu nome a quem cuida do seu servidor. Só sai do servidor se essa pessoa enviar adiante.
+No menu de uma resposta, **Denunciar resposta** envia a resposta, o motivo que você escolheu, o que você escreveu e o seu nome a quem cuida do seu servidor. Quando o projeto tiver o endereço que as recebe (hoje não há, e nada é enviado), o motivo e o que você escrever chegam também a quem faz o anarchy, sem o seu nome nem nada que identifique você ou o servidor; a resposta do bot vai junto só se você ligar essa opção na janela. O que vai e como desligar: [denúncias](../denuncias.md).
 
 ## Por quanto tempo fica, e como apagar a sua conta
 

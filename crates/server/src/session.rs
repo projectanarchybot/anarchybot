@@ -14,9 +14,9 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
-    FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NoticeWay,
-    PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId,
-    PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
+    FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NewReport,
+    NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId,
+    ProviderId, PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -994,10 +994,27 @@ impl Session {
                 message_id,
                 reason,
                 note,
+                answer,
             } => {
-                let person = self.who.person.clone();
-                core.report_answer(conversation_id, message_id, person, reason, &note)
-                    .await?;
+                let out = &self.app.reports_out;
+                let onward = out.on().then(|| Onward {
+                    browser: self.who.browser.clone(),
+                    answer,
+                });
+                core.report_answer(NewReport {
+                    conversation_id,
+                    message_id,
+                    person: self.who.person.clone(),
+                    reason,
+                    note,
+                    onward,
+                })
+                .await?;
+                out.new.notify_one();
+            }
+            Command::ReportsOnward => {
+                let on = self.app.reports_out.on();
+                return Ok(Some(Payload::ReportsOnward(on)));
             }
             Command::AnswerReports => {
                 let reports = core.answer_reports().await?;

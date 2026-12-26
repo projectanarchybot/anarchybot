@@ -89,6 +89,8 @@ const pt = {
   report: {
     menu: 'Denunciar resposta',
     who: 'Quem cuida deste servidor recebe a resposta, o motivo e o seu nome. Só sai do servidor se essa pessoa enviar.',
+    whoOnward: 'Quem cuida deste servidor recebe a resposta, o motivo e o seu nome. Quem faz o anarchy recebe só o motivo e o que você escrever, sem o seu nome.',
+    alsoAnswer: 'Mandar também a resposta do bot para quem faz o anarchy',
     why: 'Por quê?',
     reasons: { offensive: 'Ofende ou é impróprio', dangerous: 'É perigoso', wrong: 'Está errado', other: 'Outro motivo' },
     more: 'Conte mais, se quiser',

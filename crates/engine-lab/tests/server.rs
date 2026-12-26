@@ -118,7 +118,7 @@ use anarchy_platform::{
     program,
 };
 use anarchy_server::{
-    AnywhereSetting, Config, PING_EVERY, Programs, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Updates, UsageMapSetting,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -233,6 +233,8 @@ impl Folders {
                 ..AnywhereSetting::default()
             },
             usage_map: UsageMapSetting::default(),
+            reports: ReportsSetting::default(),
+            maker: None,
             https: None,
             autostart: None,
             awake: None,

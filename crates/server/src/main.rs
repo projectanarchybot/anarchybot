@@ -16,9 +16,9 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check,
-    end_visits, export, guard, guard_if_watching, hand_over, link, restore, restore_elsewhere,
-    try_out, usage_map_choice, use_numbers, visit_link,
+    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates, UsageMapSetting,
+    back_up, check, end_visits, export, guard, guard_if_watching, hand_over, link, restore,
+    restore_elsewhere, try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -544,11 +544,16 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             off: asked_off("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
+        reports: ReportsSetting {
+            off: asked_off("ANARCHY_NO_REPORTS"),
+            ..ReportsSetting::default()
+        },
+        maker: None,
         https,
     })
 }
 
-/// Who hosts the server turns a thing off with a variable of the environment.
+/// Whether whoever installs it asked, by this variable, for something to stay off.
 fn asked_off(variable: &str) -> bool {
     env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
 }

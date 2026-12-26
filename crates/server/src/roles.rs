@@ -21,6 +21,7 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 | Command::Typing { .. }
                 | Command::Watching { .. }
                 | Command::ReportAnswer { .. }
+                | Command::ReportsOnward
                 | Command::EraseAccount
         ),
         // Looks after how the server works and reads nothing of anyone. What is not listed here
@@ -150,6 +151,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ForgetServer { .. }
         // Whoever reads an answer may say something is wrong with it, and anybody may leave.
         | Command::ReportAnswer { .. }
+        | Command::ReportsOnward
         | Command::EraseAccount => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
@@ -519,7 +521,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 460);
+        assert_eq!(kinds.len(), 461);
         Ok(())
     }
 

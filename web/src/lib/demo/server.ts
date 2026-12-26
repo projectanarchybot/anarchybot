@@ -703,6 +703,8 @@ export class DemoServer implements Connection {
       case 'answerReports':
       case 'closeAnswerReport':
         return []
+      case 'reportsOnward':
+        return false
       case 'leaving':
       case 'leaveOld':
       case 'keepOld':

@@ -72,7 +72,7 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_server::{
-    AnywhereSetting, Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, Figures, PING_EVERY, ReportsSetting, Server, Updates, UsageMapSetting,
 };
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
@@ -435,6 +435,8 @@ fn config(folder: &Path) -> Result<Config> {
             ..AnywhereSetting::default()
         },
         usage_map: UsageMapSetting::default(),
+        reports: ReportsSetting::default(),
+        maker: None,
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,
         preview_port: None,

@@ -9,14 +9,15 @@
 #   sh install-server.sh uninstall [--delete-data] [--yes]
 #
 # `ANARCHY_NO_MAP=1` before it keeps the server from ever saying that it exists, and
-# `ANARCHY_NO_ACCOUNTS=1` out of the service of accounts.
+# `ANARCHY_NO_ACCOUNTS=1` out of the service of accounts. `ANARCHY_NO_REPORTS=1` keeps what people
+# report of an answer from going any further than who takes care of the server.
 # `--version 1.2.0` takes that version instead of the last, and `--from <archive>` one already here,
 # with its `SHA256SUMS` and `SHA256SUMS.sig` beside it. Nothing is compiled on the server: the image
 # is made from the program already packed, checked by its sum, and the sums by who signed them
 # where the system has OpenSSL 3. This script itself is taken on trust of HTTPS the first time.
 set -eu
 
-[ "$(id -u)" = 0 ] || exec sudo --preserve-env=ANARCHY_NO_MAP,ANARCHY_NO_ACCOUNTS -- sh "$0" "$@"
+[ "$(id -u)" = 0 ] || exec sudo --preserve-env=ANARCHY_NO_MAP,ANARCHY_NO_ACCOUNTS,ANARCHY_NO_REPORTS -- sh "$0" "$@"
 
 releases=https://github.com/projectanarchybot/anarchybot/releases
 # The public keys that sign the sums, written here by the packaging from release-keys.txt. With
@@ -298,6 +299,7 @@ docker-compose-plugin and docker-buildx-plugin (on Ubuntu's own, docker-compose-
     put SIGN_IN_WITH "sudo docker compose -p anarchy exec --user node team"
     [ -z "${ANARCHY_NO_MAP:-}" ] || put ANARCHY_NO_MAP "$ANARCHY_NO_MAP"
     [ -z "${ANARCHY_NO_ACCOUNTS:-}" ] || put ANARCHY_NO_ACCOUNTS "$ANARCHY_NO_ACCOUNTS"
+    [ -z "${ANARCHY_NO_REPORTS:-}" ] || put ANARCHY_NO_REPORTS "$ANARCHY_NO_REPORTS"
     guard
     start || stop "it did not get well: see docker compose -p anarchy logs"
     link

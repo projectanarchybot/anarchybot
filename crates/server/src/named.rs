@@ -562,6 +562,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemovePage { .. }
         | Command::RemovePerson { .. }
         | Command::AnswerReports
+        | Command::ReportsOnward
         | Command::CloseAnswerReport { .. }
         | Command::EraseAccount
         | Command::RemoveProvider { .. }

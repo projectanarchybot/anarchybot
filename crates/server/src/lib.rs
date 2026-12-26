@@ -40,6 +40,7 @@ mod listeners;
 mod live_pages;
 mod lockout;
 mod mail;
+mod maker;
 mod meetings;
 mod moving;
 mod named;
@@ -52,6 +53,7 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod reports_out;
 mod roles;
 mod server_name;
 mod session;
@@ -106,6 +108,7 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
+pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
 pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over};
 pub use usage_map::UsageMapSetting;
@@ -215,6 +218,10 @@ pub struct Config {
     pub awake: Option<Awake>,
     /// Saying once a day that the server exists.
     pub usage_map: UsageMapSetting,
+    /// Sending on to who makes the program what people report.
+    pub reports: ReportsSetting,
+    /// Another place of who makes the program, of this machine, to test with.
+    pub maker: Option<String>,
     /// Reaching this computer from anywhere with an account.
     pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
@@ -276,6 +283,7 @@ pub(crate) struct App {
     data: PathBuf,
     program: updating::Program,
     usage_map: usage_map::UsageMap,
+    reports_out: reports_out::ReportsOut,
     /// The one of the bots, when the machine has one.
     browser: Option<PathBuf>,
     autostart: Option<Autostart>,
@@ -482,7 +490,13 @@ impl Server {
             attachments,
         )?;
         program.restore_store_list(&core);
-        let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
+        let maker = config.maker.as_deref();
+        let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
+        let reports_out = reports_out::ReportsOut::new(&config.reports, maker, contained)?;
+        // Nothing is kept to be sent later.
+        if !reports_out.on() {
+            core.forget_reports_out().await?;
+        }
         let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
         if first_start && usage_map.exists() && core.usage_map().await?.on {
             usage_map.notice = Some(usage_map::notice());
@@ -541,6 +555,7 @@ impl Server {
             data,
             program,
             usage_map,
+            reports_out,
             loads_outside,
             seen: general::Seen::default(),
             certificates,
@@ -569,6 +584,9 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        if app.reports_out.on() {
+            app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
+        }
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
         app.spawn(awake::keep(Arc::clone(&app)));
         app.spawn(visits::watch(Arc::clone(&app)));
