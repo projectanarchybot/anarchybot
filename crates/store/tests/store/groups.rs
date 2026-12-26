@@ -140,7 +140,7 @@ async fn a_bot_is_stopped_in_one_group_alone() -> Result<()> {
 
     assert_eq!(
         store.stopped_here(house.group.clone()).await?,
-        [ivo.clone()]
+        std::slice::from_ref(&ivo)
     );
     let alone = house.fixture.conversation.id.clone();
     assert!(store.stopped_here(alone.clone()).await?.is_empty());
@@ -267,7 +267,7 @@ async fn who_read_is_told_only_by_who_tells() -> Result<()> {
     store
         .read_by(house.bia.clone(), house.group.clone(), 1000)
         .await?;
-    assert_eq!(readers().await?, [house.bia.clone()]);
+    assert_eq!(readers().await?, std::slice::from_ref(&house.bia));
     let not_theirs = store.readers(
         house.group.clone(),
         id.clone(),
