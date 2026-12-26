@@ -187,6 +187,38 @@ for number, recording in enumerate((1, 1, 2), 1):
     with wave.open(os.path.abspath(f"{data}/said-{recording}.wav"), "rb") as file:
         call(number, file.readframes(file.getnframes()))
 
+# The sentences of one answer, asked one after the other as a call does, and played as they arrive.
+QUIET = 250
+
+
+def audible(samples):
+    loud = [at for at, one in enumerate(samples) if abs(one) > QUIET]
+    return (loud[0], loud[-1] + 1) if loud else (len(samples), len(samples))
+
+
+ANSWER = ["Pronto, anotei.", "Amanhã de manhã eu aviso.", "A conta de luz vence na sexta.", "Mais alguma coisa?"]
+plays_until, silences, tail = None, [], 0.0
+for sentence in ANSWER:
+    request = ask(ask="speak", text=sentence, language="pt")
+    pieces = []
+    while True:
+        reply, sound = answer(request)
+        if reply["tell"] == "done":
+            break
+        pieces.append((time.monotonic(), struct.unpack(f"<{len(sound) // 2}h", sound[: len(sound) // 2 * 2])))
+    samples = [one for _, piece in pieces for one in piece]
+    start, end = audible(samples)
+    arrived = pieces[0][0]
+    begins = arrived if plays_until is None else max(plays_until, arrived)
+    if plays_until is not None:
+        silences.append((begins - plays_until + tail + start / 24_000) * 1000)
+    plays_until = begins + len(samples) / 24_000
+    tail = (len(samples) - end) / 24_000
+report.append(
+    f"Silence between the sentences of an answer: {', '.join(f'{one:.0f}' for one in silences)} ms "
+    f"(most {max(silences):.0f} ms)"
+)
+
 report.append(f"Word error over all: {100 * missed / total:.1f}%")
 report.append(f"Most memory held, MB: {peak_memory()}")
 process.stdin.close()
