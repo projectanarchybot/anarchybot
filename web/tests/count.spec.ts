@@ -15,7 +15,7 @@ test('how many wait is on the tab and on the icon of the app, up and back to non
 
   // Two conversations that something happened in after this page was opened, and are not on screen.
   const updatedAt = await page.evaluate(() => Date.now())
-  const news = ['c2', 'c3'].map((id) => ({ id, title: id, agentIds: ['nina'], updatedAt }))
+  const news = ['c2', 'c3'].map((id) => ({ id, title: id, agentIds: ['nina'], latest: 'Agora', updatedAt }))
   server.send({ type: 'workspace', workspace: { ...workspace, conversations: [...workspace.conversations, ...news] } })
   await expect(page).toHaveTitle(/^\(2\) .*anarchy$/)
   await expect.poll(() => counted(page)).toBe(2)
