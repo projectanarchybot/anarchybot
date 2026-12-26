@@ -483,26 +483,6 @@ pub(crate) enum Command {
     Connect {
         engine: Engine,
     },
-    /// Signs an account in from the app, or gives how the sign-in that runs stands.
-    AccountEnter {
-        id: AccountId,
-    },
-    AccountEntry {
-        id: AccountId,
-    },
-    /// The code the page of the maker showed.
-    AccountCode {
-        id: AccountId,
-        code: Secret,
-    },
-    /// Ends the sign-in of an account, or puts away one that ended.
-    AccountStop {
-        id: AccountId,
-    },
-    /// Signs an account out by its tool's own command.
-    AccountLeave {
-        id: AccountId,
-    },
     /// Creates an account, or changes its name or key.
     PutAccount {
         id: AccountId,
@@ -1629,6 +1609,9 @@ pub(crate) enum Command {
     /// Reaching this computer with an account of the service.
     #[serde(untagged)]
     Account(AccountCommand),
+    /// Signing the accounts of Claude Code and Codex in and out.
+    #[serde(untagged)]
+    Entry(EntryCommand),
     /// The general settings, apart so that they are one everywhere else.
     #[serde(untagged)]
     General(GeneralCommand),
@@ -1648,6 +1631,26 @@ pub(crate) enum Command {
     Files(FilesCommand),
     #[serde(untagged)]
     Call(CallCommand),
+}
+
+/// What a tab asks of the signing in of an account.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type")]
+pub(crate) enum EntryCommand {
+    /// Signs an account in from the app, or gives how the sign-in that runs stands.
+    #[serde(rename = "accountEnter")]
+    Start { id: AccountId },
+    #[serde(rename = "accountEntry")]
+    Look { id: AccountId },
+    /// The code the page of the maker showed.
+    #[serde(rename = "accountCode")]
+    Code { id: AccountId, code: Secret },
+    /// Ends the sign-in of an account, or puts away one that ended.
+    #[serde(rename = "accountStop")]
+    Stop { id: AccountId },
+    /// Signs an account out by its tool's own command.
+    #[serde(rename = "accountLeave")]
+    Leave { id: AccountId },
 }
 
 /// What a tab asks of a call with a bot. The sound goes in binary frames.

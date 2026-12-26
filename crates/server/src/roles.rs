@@ -395,11 +395,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetDailyBackup { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
-        | Command::AccountEnter { .. }
-        | Command::AccountEntry { .. }
-        | Command::AccountCode { .. }
-        | Command::AccountStop { .. }
-        | Command::AccountLeave { .. }
+        | Command::Entry(_)
         | Command::ConnectTelegram { .. }
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }

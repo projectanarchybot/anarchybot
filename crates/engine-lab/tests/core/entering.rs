@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_core::{AccountEntry, EntryFailure, EntryStep, InstallFailure, InstallStep, Secret};
 use anarchy_store::{AccountId, ProviderId};
-use engine_lab::install_fake;
+use engine_lab::{Serving, install_fake};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 use tracing_subscriber::{filter::LevelFilter, util::SubscriberInitExt};
@@ -42,6 +42,34 @@ async fn new_account(team: &Team, engine: Engine) -> Result<AccountId> {
         .put_account(id.clone(), engine, "Work", None)
         .await?;
     Ok(id)
+}
+
+/// A new account of a tool, with its sign-in just asked for.
+async fn begun(team: &Team, engine: Engine) -> Result<(AccountId, AccountEntry)> {
+    let id = new_account(team, engine).await?;
+    let entry = team.core.enter_account(id.clone()).await?;
+    Ok((id, entry))
+}
+
+/// A bot of Claude at work on a turn that ends only when stopped, with its conversation.
+async fn at_work(team: &Team) -> Result<(ConversationId, AgentId)> {
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let mut events = team.core.watch();
+    let conversation = team.converse(&[&nina], "wait").await?;
+    let working = |state: &ActivityState| matches!(state, ActivityState::Working { .. });
+    until_state(&mut events, &conversation, &nina, working).await?;
+    Ok((conversation, nina))
+}
+
+/// A team that asks a site of ours for a Claude Code that starts, which is up while it is held.
+async fn with_newest() -> Result<(Team, Serving, Vec<u8>)> {
+    let program = fs::read(fake())?;
+    let (site, _) = makers(FAKE, &program, program.clone()).await?;
+    let team = Team::start_with(fake(), 4, |settings| {
+        settings.tool_site = Some(site.origin.clone());
+    })
+    .await?;
+    Ok((team, site, program))
 }
 
 async fn entry_at(team: &Team, id: &AccountId, wanted: EntryStep) -> Result<AccountEntry> {
@@ -109,9 +137,8 @@ async fn the_code_of_the_page_signs_the_account_in_and_is_written_nowhere() -> R
     // Of this thread, where all of the core of this test runs.
     let _capture = subscriber.set_default();
     let (team, _folder, _) = own_fake(|_| {}).await?;
-    let id = new_account(&team, Engine::Claude).await?;
 
-    let entry = team.core.enter_account(id.clone()).await?;
+    let (id, entry) = begun(&team, Engine::Claude).await?;
     assert_eq!(entry.step, EntryStep::Waiting);
     assert_eq!(entry.code, None);
     let address = entry.address.context("no page")?;
@@ -145,8 +172,7 @@ async fn the_code_of_the_page_signs_the_account_in_and_is_written_nowhere() -> R
 #[tokio::test]
 async fn a_code_that_is_wrong_or_late_is_said_and_it_may_begin_again() -> Result<()> {
     let (team, _folder, _) = own_fake(|_| {}).await?;
-    let id = new_account(&team, Engine::Claude).await?;
-    team.core.enter_account(id.clone()).await?;
+    let (id, _) = begun(&team, Engine::Claude).await?;
     team.core.type_account_code(&id, &typed("spent"))?;
     entry_at(&team, &id, EntryStep::Failed(EntryFailure::Code)).await?;
     assert!(!signed_in(&team, &id).await?);
@@ -166,8 +192,7 @@ async fn a_code_that_is_wrong_or_late_is_said_and_it_may_begin_again() -> Result
 #[tokio::test]
 async fn a_sign_in_that_is_cancelled_is_gone() -> Result<()> {
     let (team, _folder, _) = own_fake(|_| {}).await?;
-    let id = new_account(&team, Engine::Claude).await?;
-    team.core.enter_account(id.clone()).await?;
+    let (id, _) = begun(&team, Engine::Claude).await?;
     team.core.stop_entry(&id);
     assert!(team.core.account_entry(&id).is_none());
     assert!(team.core.type_account_code(&id, &typed(CODE)).is_err());
@@ -211,8 +236,7 @@ async fn codex_gives_the_code_to_type_on_its_page_and_is_waited_for() -> Result<
 #[tokio::test]
 async fn a_program_that_is_not_there_is_said_and_keys_alone_sign_nothing_in() -> Result<()> {
     let team = Team::start(Path::new("/no/such/program"), 1).await?;
-    let id = new_account(&team, Engine::Claude).await?;
-    let entry = team.core.enter_account(id.clone()).await?;
+    let (id, entry) = begun(&team, Engine::Claude).await?;
     assert_eq!(entry.step, EntryStep::Failed(EntryFailure::Missing));
 
     let team = team
@@ -228,16 +252,11 @@ async fn a_program_that_is_not_there_is_said_and_keys_alone_sign_nothing_in() ->
 #[tokio::test]
 async fn an_account_is_left_once_who_answers_with_it_ended() -> Result<()> {
     let (team, _folder, _) = own_fake(|_| {}).await?;
-    let id = new_account(&team, Engine::Claude).await?;
-    team.core.enter_account(id.clone()).await?;
+    let (id, _) = begun(&team, Engine::Claude).await?;
     team.core.type_account_code(&id, &typed(CODE))?;
     entry_at(&team, &id, EntryStep::Done).await?;
     team.core.use_account(id.clone()).await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
-    let mut events = team.core.watch();
-    let conversation = team.converse(&[&nina], "wait").await?;
-    let working = |state: &ActivityState| matches!(state, ActivityState::Working { .. });
-    until_state(&mut events, &conversation, &nina, working).await?;
+    let (conversation, nina) = at_work(&team).await?;
 
     let left = team.core.leave_account(id.clone());
     tokio::pin!(left);
@@ -279,12 +298,7 @@ async fn claude(team: &Team) -> Result<(String, bool, Option<String>)> {
 #[tokio::test]
 async fn a_program_is_installed_and_a_version_that_does_not_start_leaves_the_one_before()
 -> Result<()> {
-    let program = fs::read(fake())?;
-    let (site, _) = makers(FAKE, &program, program.clone()).await?;
-    let team = Team::start_with(fake(), 4, |settings| {
-        settings.tool_site = Some(site.origin.clone());
-    })
-    .await?;
+    let (team, _site, program) = with_newest().await?;
     assert_eq!(install(&team).await?, None);
     assert_eq!(claude(&team).await?, (FAKE.to_owned(), true, None));
 
@@ -313,17 +327,8 @@ async fn a_program_is_installed_and_a_version_that_does_not_start_leaves_the_one
 
 #[tokio::test]
 async fn an_installation_waits_for_the_turn_that_runs_and_may_be_stopped() -> Result<()> {
-    let program = fs::read(fake())?;
-    let (site, _) = makers(FAKE, &program, program.clone()).await?;
-    let team = Team::start_with(fake(), 4, |settings| {
-        settings.tool_site = Some(site.origin.clone());
-    })
-    .await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
-    let mut events = team.core.watch();
-    let conversation = team.converse(&[&nina], "wait").await?;
-    let working = |state: &ActivityState| matches!(state, ActivityState::Working { .. });
-    until_state(&mut events, &conversation, &nina, working).await?;
+    let (team, _site, _) = with_newest().await?;
+    let (conversation, nina) = at_work(&team).await?;
 
     let waits = async || -> Result<()> {
         team.core.install_tool("claude".parse()?, None)?;

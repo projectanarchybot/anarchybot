@@ -36,8 +36,8 @@ use crate::{
     talking, team_care, tools,
     wire::{
         AutomationsShown, CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing,
-        Findings, GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap,
-        Refusal, Shown, Stamped, Topic, TriedRead, Written, frame,
+        EntryCommand, Findings, GeneralCommand, Listed, Notice, OfferingSet, Older, Payload,
+        Reason, Recap, Refusal, Shown, Stamped, Topic, TriedRead, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -421,24 +421,24 @@ impl Session {
                 return self.settings_later(request, true, connected);
             }
             // The tool takes a while to say where to sign in.
-            Command::AccountEnter { id } => {
+            Command::Entry(EntryCommand::Start { id }) => {
                 return self.later(request, |app, _| async move {
                     app.core.enter_account(id).await.map(account_entry::told)
                 });
             }
-            Command::AccountEntry { id } => Ok(Some(
+            Command::Entry(EntryCommand::Look { id }) => Ok(Some(
                 core.account_entry(&id)
                     .map_or(Payload::Entry(None), account_entry::told),
             )),
-            Command::AccountCode { id, code } => core
+            Command::Entry(EntryCommand::Code { id, code }) => core
                 .type_account_code(&id, &code)
                 .map(|entry| Some(account_entry::told(entry))),
-            Command::AccountStop { id } => {
+            Command::Entry(EntryCommand::Stop { id }) => {
                 core.stop_entry(&id);
                 Ok(None)
             }
             // Waits for who is answering with the account.
-            Command::AccountLeave { id } => {
+            Command::Entry(EntryCommand::Leave { id }) => {
                 let app = Arc::clone(&self.app);
                 let left = async move { app.core.leave_account(id).await };
                 return self.settings_later(request, true, left);
@@ -2012,11 +2012,7 @@ impl Session {
             | Command::Inside(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
-            | Command::AccountEnter { .. }
-            | Command::AccountEntry { .. }
-            | Command::AccountCode { .. }
-            | Command::AccountStop { .. }
-            | Command::AccountLeave { .. }
+            | Command::Entry(_)
             | Command::PutAccount { .. }
             | Command::UseAccount { .. }
             | Command::MoveAccount { .. }

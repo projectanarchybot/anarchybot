@@ -2,7 +2,7 @@
 //! yet ended included, since a question does not end its line, and lines are written to it. None
 //! of it is logged.
 
-use std::{future::pending, io, process::ExitStatus};
+use std::{future::pending, process::ExitStatus};
 
 use anarchy_platform::process::Tree;
 use tokio::{
@@ -11,7 +11,7 @@ use tokio::{
     time::{Duration, timeout},
 };
 
-use crate::{EngineError, Launch, process::command};
+use crate::{EngineError, Launch, process::spawn_piped};
 
 /// Far more than a sign-in says. Only its end is kept beyond this.
 const MOST_SAID: usize = 32 * 1024;
@@ -32,13 +32,7 @@ impl Dialogue {
     ///
     /// Fails when the program cannot be started.
     pub fn start(launch: &Launch, args: &[&str]) -> Result<Self, EngineError> {
-        let spawn_error = |source| launch.spawn_error(source);
-        let mut command = command(launch, args).map_err(spawn_error)?;
-        command.stdin(std::process::Stdio::piped());
-        let mut tree = Tree::spawn(command).map_err(spawn_error)?;
-        let (stdin, stdout, stderr) = tree
-            .take_pipes()
-            .ok_or_else(|| spawn_error(io::Error::other("a pipe is missing")))?;
+        let (tree, stdin, stdout, stderr) = spawn_piped(launch, args)?;
         Ok(Self {
             tree,
             stdin,

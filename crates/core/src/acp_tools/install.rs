@@ -26,7 +26,12 @@ use super::{
     list::{self, KIMI, Source},
     pinned,
 };
-use crate::{Core, CoreError, Event, Inner, engines::Access, in_day::program_of, log, now};
+use crate::{
+    Core, CoreError, Event, Inner,
+    engines::Access,
+    in_day::{clear, program_of},
+    log, now,
+};
 
 /// Room left on the disk after it is downloaded and unpacked, in sizes of its file.
 const ROOM: u64 = 4;
@@ -386,10 +391,7 @@ pub(crate) fn make_room(
 
 /// Puts what was downloaded in the folder of its version: unpacked, or as the program it is.
 fn put(listed: &Listed, file: &Path, into: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(into) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    clear(into)?;
     let name = file.to_string_lossy().to_ascii_lowercase();
     if name.ends_with(".zip") || name.ends_with(".tar.gz") {
         archive::unpack(file, into)?;

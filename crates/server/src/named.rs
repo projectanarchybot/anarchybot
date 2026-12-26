@@ -432,11 +432,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ConfirmFact { .. }
         | Command::Computer
         | Command::Connect { .. }
-        | Command::AccountEnter { .. }
-        | Command::AccountEntry { .. }
-        | Command::AccountCode { .. }
-        | Command::AccountStop { .. }
-        | Command::AccountLeave { .. }
+        | Command::Entry(_)
         | Command::ConnectTelegram { .. }
         | Command::ConnectWhatsapp { .. }
         | Command::CorrectFact { .. }

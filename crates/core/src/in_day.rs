@@ -493,13 +493,18 @@ fn program_file(engine: Engine) -> String {
     format!("{}{}", engine.name(), std::env::consts::EXE_SUFFIX)
 }
 
+/// Takes away a folder a download is about to be put in, when one was left there.
+pub(crate) fn clear(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// Puts what was downloaded in the folder of its version: unpacked, or as the program it is. Read
 /// and run by whoever runs the tools, who cannot write it.
 fn put(engine: Engine, file: &Path, into: &Path, program: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(into) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
+    clear(into)?;
     if engine == Engine::Codex {
         archive::unpack(file, into)?;
         fs::remove_file(file)?;
