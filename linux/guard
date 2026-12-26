@@ -34,8 +34,11 @@ table inet anarchy_bot {
         # On the machine itself, who listens is seen only as it answers: an answer to a bot that
         # comes from neither a bot nor the server goes no further.
         oifname "lo" meta skuid $bots ct direction original ct mark set 0x616e
-        # Names are still answered, by whoever answers them here.
-        oifname "lo" ct mark 0x616e ct direction reply meta skuid != { $bots, $server } ct original proto-dst != 53 drop
+        # Names are still answered, by whoever answers them here. One rule for each protocol, or the
+        # nft of Debian 12 does not know that what it reads is a port.
+        oifname "lo" ct mark 0x616e ct direction reply meta l4proto udp ct original proto-dst 53 accept
+        oifname "lo" ct mark 0x616e ct direction reply meta l4proto tcp ct original proto-dst 53 accept
+        oifname "lo" ct mark 0x616e ct direction reply meta skuid != { $bots, $server } drop
     }
 }
 RULES
