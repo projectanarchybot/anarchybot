@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AccountId, AgentId, ConversationId, Engine, FailureKind, Store, StoreError, TurnId, Via,
-    accounts, agents::agent,
+    accounts, turns,
 };
 
 /// What answers when the provider of the first one fails.
@@ -262,6 +262,7 @@ pub(crate) fn held(
     conversation_id: &ConversationId,
     agent_id: &AgentId,
     at: i64,
+    codex_models: Option<&[String]>,
 ) -> Result<Option<i64>, StoreError> {
     // Nothing is held by most: then nothing else is read.
     let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE held_until > ?1)";
@@ -271,7 +272,14 @@ pub(crate) fn held(
     if !any || !unattended(connection, conversation_id, i64::MAX)? {
         return Ok(None);
     }
-    let profile = agent(connection, agent_id)?.profile;
+    let profile = turns::agent_of_run(
+        connection,
+        conversation_id,
+        i64::MAX,
+        agent_id,
+        codex_models,
+    )?
+    .profile;
     let Via::Account(account) = accounts::via(connection, profile.engine, &profile.model)? else {
         return Ok(None);
     };
