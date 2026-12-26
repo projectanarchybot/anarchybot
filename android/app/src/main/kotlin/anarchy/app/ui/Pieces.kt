@@ -6,6 +6,7 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSize
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.Geist
+import anarchy.shared.look.GeistMono
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -16,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -45,6 +48,7 @@ import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -192,6 +196,46 @@ fun IconButton(
             .semantics { contentDescription = label },
         Alignment.Center,
     ) { Icon(art, ink, size = drawn) }
+}
+
+/** A name and what is said under it, with a drawing before and a button after. */
+@Composable
+fun Entry(
+    title: String,
+    detail: String,
+    open: (() -> Unit)? = null,
+    wrong: Boolean = false,
+    weight: FontWeight = FontWeight.Medium,
+    lead: @Composable () -> Unit = {},
+    end: @Composable () -> Unit = {},
+) {
+    val colors = LocalColors.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        lead()
+        Column(Modifier.weight(1f).then(if (open == null) Modifier else Modifier.clickable(onClick = open))) {
+            Say(title, weight = weight, lines = 2)
+            Say(detail, size = LetterSizes.s13, color = if (wrong) colors.redInk else colors.muted)
+        }
+        end()
+    }
+}
+
+/** A line between the parts of a card. */
+@Composable
+fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalColors.current.line))
+
+/** What is run in a terminal, or what a bot asks to run: whole however long. */
+@Composable
+fun CommandText(text: String) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 200.dp)
+            .background(LocalColors.current.field, RoundedCornerShape(14.dp))
+            .verticalScroll(rememberScrollState())
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) { Say(text, size = LetterSizes.s13, family = GeistMono) }
 }
 
 @Composable

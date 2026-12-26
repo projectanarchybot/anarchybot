@@ -61,7 +61,7 @@ const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
-  'otherTools.failed',
+  'otherTools.failed', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Set(['things.kinds'])
@@ -77,7 +77,9 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
   'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
   'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
-  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo']
+  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo',
+  'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
+  'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.windowCode', 'places.noWindow']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 

@@ -301,6 +301,7 @@ fun ChatScreen(
             }
             OnCall(activity, state, way)
             refused?.let { Failure(w.unsent_said(w.refusal[it.first] ?: it.first)) }
+            if (state.participates && state.workspace?.botsPaused == true) PausedNotice(activity, state)
             activities.forEach { doing -> Pill(state, doing) { graph.tell { if (id != null) stopOrResume(id, doing) } } }
             if (working != null) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

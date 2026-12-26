@@ -38,6 +38,18 @@ fun took(ms: Long): String {
     }
 }
 
+/** The time something took, by the minute and the hour: "40 s", "52 min", "3 h 12". */
+fun workTime(ms: Long): String {
+    val minutes = (ms / 60_000.0).roundToInt()
+    val rest = minutes % 60
+    return when {
+        ms < 60_000 -> took(ms)
+        minutes < 60 -> "$minutes min"
+        rest == 0 -> "${minutes / 60} h"
+        else -> String.format(Locale.ROOT, "%d h %02d", minutes / 60, rest)
+    }
+}
+
 /** An hour of the day, as the system writes it. */
 @Composable
 fun timeOf(at: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
@@ -72,6 +84,14 @@ fun Words.shortDay(day: LocalDate): String {
     val locale = Locale.forLanguageTag(language)
     return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(day)
 }
+
+/** The day something of the past was, on its own: "Hoje", "Ontem" or a date. */
+fun Words.pastDay(day: LocalDate): String =
+    when (ChronoUnit.DAYS.between(day, LocalDate.now())) {
+        0L -> capitalized(today)
+        1L -> capitalized(yesterday)
+        else -> shortDay(day)
+    }
 
 /** The day something is for, `YYYY-MM-DD`: "Hoje", "Quinta" or a date (dayFor of board/board.ts). */
 fun Words.dayFor(day: String): String {

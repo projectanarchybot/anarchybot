@@ -145,6 +145,15 @@ class Choices(
         kept.edit { putBoolean("notices", value) }
     }
 
+    /** The last time the server was out that was read here. */
+    var outRead by mutableStateOf(kept.getLong("outRead", 0))
+        private set
+
+    fun outRead(at: Long) {
+        outRead = at
+        kept.edit { putLong("outRead", at) }
+    }
+
     /** The folders of bots this device keeps closed. */
     var shut by mutableStateOf(kept.getStringSet("shut", emptySet()).orEmpty().toSet())
         private set

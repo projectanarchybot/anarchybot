@@ -211,6 +211,37 @@ data class Workspace(
     val serverName: String? = null,
     /** The account of the service, for the owner of a program that has one. */
     val anywhere: Anywhere? = null,
+    val botsPaused: Boolean = false,
+    /** For the owners, while the server is being removed. */
+    val removal: Removing? = null,
+    /** Set while the program is about to start again. */
+    val restarting: Restarting? = null,
+    /** For an hour after the server was out. */
+    val wasOut: WasOut? = null,
+)
+
+/** `at` is when the erasing starts, absent while the copy is made. `command` takes the program away
+ * where the server may not. */
+@Serializable
+data class Removing(
+    val at: Long? = null,
+    val download: Boolean = false,
+    val erasing: Boolean = false,
+    val programGoes: Boolean = false,
+    val command: String? = null,
+)
+
+@Serializable
+data class Restarting(
+    val at: Long,
+    val update: Boolean = false,
+)
+
+@Serializable
+data class WasOut(
+    val from: Long,
+    val at: Long,
+    val why: String? = null,
 )
 
 /** Who came with a ticket of the account and waits to be let in, oldest first. */

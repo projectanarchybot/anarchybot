@@ -273,11 +273,14 @@ fun Inside(
                 is Place.Page -> PageScreen(activity, state, way, place)
             }
         }
+        RestartNews(activity, state, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         // The call that goes on follows the person through the other screens.
         if (way.here !is Place.Call && way.here !is Place.Chat) {
             OnCall(activity, state, way, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
+    val removal = state.workspace?.removal
+    if (removal != null && !graph.locked) RemovalSheet(activity, state, removal)
     // It waits while the bot it needs is being made.
     val shared = activity.shared
     if (shared != null && way.here != Place.NewBot && !graph.locked) {

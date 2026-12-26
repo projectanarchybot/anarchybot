@@ -31,12 +31,12 @@ class ContractTest {
 
     @Test
     fun theServerHasEveryCommandTheAppSends() {
-        // Some are kept apart, each with its subject, and those of a call and of a meeting with their names written.
+        // Some are kept apart, each with its subject, and those of a call, of a meeting and of the server with their names written.
         val written =
-            listOf("CallCommand", "MeetingCommand").flatMap { enum ->
+            listOf("CallCommand", "MeetingCommand", "GeneralCommand").flatMap { enum ->
                 Regex("rename = \"(\\w+)\"").findAll(body(enum)).map { it.groupValues[1] }
             }
-        val known = listOf("Command", "CareCommand", "TeamCareCommand", "FilesCommand", "AccountCommand").flatMap { variants(it) } + written
+        val known = listOf("Command", "CareCommand", "GeneralCommand", "TeamCareCommand", "FilesCommand", "AccountCommand").flatMap { variants(it) } + written
         assertEquals(emptyList<String>(), COMMANDS_SENT - known)
     }
 
