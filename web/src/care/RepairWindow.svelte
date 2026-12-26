@@ -103,7 +103,8 @@
   {#if !fixing && asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
   {#snippet actions()}
     <Button look="quiet" onclick={onclose}>{t.close}</Button>
-    {#if !fixing?.running}
+    <!-- One asked while the line fell is asked no more: it can be asked again. -->
+    {#if !fixing?.running || asking.failure}
       <Button aria-busy={asking.busy} onclick={() => void start()}>{words.again}</Button>
     {/if}
   {/snippet}
