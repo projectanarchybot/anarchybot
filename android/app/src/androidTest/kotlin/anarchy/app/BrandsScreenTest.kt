@@ -69,5 +69,4 @@ class BrandsScreenTest {
 }
 
 @Composable
-private fun Page(content: @Composable () -> Unit) =
-    Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) { content() }
+private fun Page(content: @Composable () -> Unit) = Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) { content() }
