@@ -112,6 +112,11 @@ settings! {
     RoadTime = "road_time",
     RoutineModel = "routine_model",
     RoutineLimit = "routine_limit",
+    RoutineMissed = "routine_missed",
+    RoutineWindow = "routine_window",
+    RoutinePerDay = "routine_per_day",
+    RoutineRemember = "routine_remember",
+    RoutineBots = "routine_bots",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -152,6 +157,11 @@ impl Setting {
                 | Self::RoutineBot
                 | Self::RoutineModel
                 | Self::RoutineLimit
+                | Self::RoutineMissed
+                | Self::RoutineWindow
+                | Self::RoutinePerDay
+                | Self::RoutineRemember
+                | Self::RoutineBots
         )
     }
 
@@ -230,7 +240,12 @@ impl Setting {
                 "automação automações automation pausar ligar apagar",
             ),
             Self::AutomationBot => row(Shown, Member, "bot name", "automação bot automation"),
-            Self::Flow => row(Shown, Member, "removed", "fluxo fluxos flow apagar"),
+            Self::Flow => row(
+                Shown,
+                Member,
+                "paused|on|removed; paused: nothing begins it by itself",
+                "fluxo fluxos flow pausar continuar apagar pause resume",
+            ),
             Self::Pin => row(
                 Now,
                 Viewer,
@@ -396,6 +411,37 @@ impl Setting {
                 "1-600 minutes; which: routine name",
                 "rotina tempo máximo demora passar routine time limit timeout longer",
             ),
+            Self::RoutineMissed => row(
+                Shown,
+                Member,
+                "run lost while the server was off: default (under 6 h)|always|recent (under \
+                 2 h)|skip; which: routine name",
+                "rotina perdida desligado voltar pular routine missed offline",
+            ),
+            Self::RoutineWindow => row(
+                Shown,
+                Member,
+                "HH:MM-HH:MM|off, of one that repeats every so long; which: routine name",
+                "rotina entre horas janela das até routine between hours window",
+            ),
+            Self::RoutinePerDay => row(
+                Shown,
+                Member,
+                "most runs a day, 1-100|off; which: routine name",
+                "rotina máximo vezes por dia routine most runs per day limit",
+            ),
+            Self::RoutineRemember => row(
+                Shown,
+                Member,
+                "on|off: tells only what changed since the last time; which: routine name",
+                "rotina lembrar mudou novidade routine remember changed",
+            ),
+            Self::RoutineBots => row(
+                Shown,
+                Member,
+                "its bots, up to 6: Lia,Nina; which: routine name",
+                "rotina vários bots routine several bots",
+            ),
         }
     }
 
@@ -560,7 +606,9 @@ mod tests {
             assert_eq!(setting.level("on"), Level::Shown);
             assert_eq!(setting.level("removed"), Level::Shown);
         }
-        assert_eq!(Setting::Flow.level("removed"), Level::Shown);
+        for to in ["paused", "removed"] {
+            assert_eq!(Setting::Flow.level(to), Level::Shown);
+        }
         assert_eq!(Setting::PlanFirst.level("on"), Level::Now);
         assert_eq!(Setting::PlanFirst.level("off"), Level::Shown);
     }

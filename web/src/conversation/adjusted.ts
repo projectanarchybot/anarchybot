@@ -47,6 +47,10 @@ export function valueOf(setting: string, value: string): string {
   if (setting === MOVES) return value || t.adjust.stopped
   if (value.startsWith(UNTIL)) return t.adjust.until(shortDay(new Date(`${value.slice(UNTIL.length)}T00:00`)))
   if (setting === 'routine_model' && value === 'bot') return t.inside.sameAsBot
+  if (setting === 'routine_missed') return t.routinesPage.missedWhen[value as keyof typeof t.routinesPage.missedWhen]
+  if (setting === 'routine_per_day' && value === 'off') return t.routinesPage.noMost
+  if (setting === 'routine_window' && value === 'off') return t.routinesPage.allDay
+  if (setting === 'routine_bots') return value.replaceAll(',', ', ')
   if ((setting === 'road_time' && value !== 'off') || setting === 'routine_limit') return `${value} min`
   if (['bot_model', 'reserve_bot', 'routine_model'].includes(setting) && value.includes(':')) {
     return capitalized(rest!.replace(/^@[^:]*:/, '') || value.split(':').pop() || word)
@@ -61,7 +65,7 @@ export function valueOf(setting: string, value: string): string {
   if (setting === 'routine' || setting === 'automation') return t.adjust.ofRoutine[value] ?? value
   if (setting === 'answer_length' && value === 'complete') return t.adjust.completeAnswers
   if (setting === 'routine_days') return value.split(',').map((day) => t.adjust.weekdays[Number(day) - 1]).join(', ')
-  if (setting === 'quiet' && value.includes('-')) {
+  if ((setting === 'quiet' || setting === 'routine_window') && value.includes('-')) {
     const [from = '', to = ''] = value.split('-')
     return t.adjust.hours(hour(from), hour(to))
   }

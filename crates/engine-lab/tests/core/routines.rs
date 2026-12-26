@@ -137,7 +137,7 @@ async fn a_run_that_needs_permission_waits_for_the_person() -> Result<()> {
 
 #[tokio::test]
 async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
-    let every = When::Every { minutes: 240 };
+    let every = When::every(240);
     let (team, nina, plan) = with_routine("echo Hora certa.", every).await?;
     let first = kept(&team).await?.next.context("never")?;
 
@@ -182,7 +182,7 @@ async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()
             profile.folder = Some(folder);
         })
         .await?;
-    let plan = plan(&nina, "echo oi", When::Every { minutes: 60 });
+    let plan = plan(&nina, "echo oi", When::every(60));
     save(&team, &plan).await?;
 
     fs::remove_dir(&own)?;

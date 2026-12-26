@@ -58,7 +58,7 @@ pub(crate) fn automation_tool() -> OfferedTool {
                 "with",
                 json!({"type": "object", "description":
                 "Only these: kind, list, type (image, text, other), bot or calendar (name), \
-                 after (hours; minutes for bot_waits), before (minutes)"}),
+                 after (hours; minutes for bot_waits, quiet), before (minutes)"}),
             ),
             ("if", text_property("Condition, when there is one")),
             ("then", json!({"type": "array", "items": step})),
@@ -324,6 +324,7 @@ impl Proposer {
                 hand: proposal.hand,
             },
             proposed: true,
+            paused: false,
         };
         // A proposal keeps no version, so who it would be of does not matter.
         store.put_flow(flow, PersonId::owner(), now()).await?;

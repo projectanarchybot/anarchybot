@@ -54,6 +54,7 @@ const FREE: &str = "SELECT c.id FROM conversations c
         AND NOT EXISTS (SELECT 1 FROM items WHERE conversation_id = c.id AND done_at IS NULL
             AND kind IN ('appointment', 'task', 'reminder', 'bill'))
         AND NOT EXISTS (SELECT 1 FROM routines WHERE conversation_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM routine_bots WHERE conversation_id = c.id)
         AND NOT EXISTS (SELECT 1 FROM automations WHERE conversation_id = c.id)
         AND NOT EXISTS (SELECT 1 FROM flow_runs
             WHERE conversation_id = c.id AND state = 'running')

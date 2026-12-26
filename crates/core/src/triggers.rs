@@ -83,6 +83,11 @@ pub(crate) const TRIGGERS: &[Trigger] = &[
         example: AN_ANSWER,
     },
     Trigger {
+        name: QUIET,
+        fields: &["bot", AFTER],
+        example: AN_ANSWER,
+    },
+    Trigger {
         name: EVENT_SOON,
         fields: &["calendar", BEFORE],
         example: AN_EVENT,

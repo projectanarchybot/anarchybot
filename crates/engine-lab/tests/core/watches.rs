@@ -27,7 +27,7 @@ pub(super) fn ticket(reais: u32) -> String {
 }
 
 pub(super) fn price_watch(nina: &AgentId, address: &str) -> RoutinePlan {
-    let mut plan = plan(nina, "echo Caiu.", When::Every { minutes: 60 });
+    let mut plan = plan(nina, "echo Caiu.", When::every(60));
     plan.rules = Rules {
         only_news: true,
         check: Some(Check {

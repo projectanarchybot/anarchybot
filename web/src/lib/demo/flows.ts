@@ -46,6 +46,7 @@ function keep(versions: Versions, flow: Flow): Flow {
 export function changeFlows(list: Flow[], question: FlowQuestion, versions: Versions): Flow[] {
   if (question.type === 'flows') return list
   if (question.type === 'removeFlow') return without(list, question.id)
+  if (question.type === 'pauseFlow') return list.map((one) => (one.id === question.id ? { ...one, paused: question.paused || undefined } : one))
   if (question.type === 'acceptFlow') return list.map((one) => (one.id === question.id ? { ...one, proposed: undefined } : one))
   const known = list.find((one) => one.id === question.id)
   if (known && !versions.has(known.id)) keep(versions, known)

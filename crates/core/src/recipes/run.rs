@@ -173,7 +173,7 @@ impl Inner {
             Outcome::Nothing | Outcome::Call => None,
         };
         let task = routine.plan.task.clone();
-        let firing = routines::firing(routine, task, next, None, runner, None);
+        let firing = routines::firing(routine, task, next, None, runner, None, at);
         let message = firing.message.clone();
         let order = self.order.lock().await;
         let done = self

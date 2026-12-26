@@ -170,8 +170,8 @@ pub use automations::{
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, Expecting, FILE_ARRIVED, Gathering,
     HOURLY, Happening, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, MAIL_ARRIVED,
     MAIL_FROM, MAIL_SUBJECT, MEETING_ENDED, Missing, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED,
-    PRICE_UNDER, PastEntry, PastVerdict, Pending, RunBack, RunEntry, RunSpan, SPENT_OVER, TELEGRAM,
-    Taken, Tally, Timed, UNDER, item_data,
+    PRICE_UNDER, PastEntry, PastVerdict, Pending, QUIET, RunBack, RunEntry, RunSpan, SPENT_OVER,
+    TELEGRAM, Taken, Tally, Timed, UNDER, item_data,
 };
 pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
 pub use backup::{Backup, back_up, backups, readable, restore};
@@ -272,8 +272,8 @@ pub use registrations::{GoogleLogin, Registration};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routines::{
-    Check, Fired, Firing, MOST_MINUTES, Routine, RoutineModel, RoutinePlan, RoutineRun, Rules,
-    Unattended, When,
+    Check, Fired, Firing, MOST_MINUTES, MOST_TOLD_BYTES, Missed, Routine, RoutineModel,
+    RoutinePlan, RoutineRun, Rules, Unattended, When,
 };
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Filters, Found, FoundKind, Transcript, Within};

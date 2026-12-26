@@ -38,6 +38,8 @@
         </span>
         {#if flow.proposed}
           <Tag tone="blue">{t.flows.proposed}</Tag>
+        {:else if flow.paused && !run}
+          <Tag tone="orange">{t.flows.paused}</Tag>
         {:else if run?.waiting}
           <Tag tone="orange">{t.flows.waiting}</Tag>
         {:else if run}

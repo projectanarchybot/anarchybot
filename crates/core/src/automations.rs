@@ -33,6 +33,7 @@ const LONGEST_FIELD: usize = 120;
 const LATE_AFTER: i64 = 1;
 /// The hour at which a thing with a date and no hour is due.
 const MORNING: i8 = 9;
+const QUIET_PASSED: i64 = 24 * 60 * 60 * 1000;
 const HOUR: i64 = 60 * 60 * 1000;
 /// Of what an event carries, what is for the server and not for the bot to read.
 const INTERNAL: [&str; 4] = ["item", "bot", "file", "watch"];
@@ -186,7 +187,8 @@ impl Inner {
         let gathering = self.next_gathering().await?;
         let missing = self.next_missing(through).await?;
         let crossing = self.store.next_crossing().await?;
-        let others = [request, event, gathering, missing, crossing];
+        let quiet = self.store.next_quiet(through).await?;
+        let others = [request, event, gathering, missing, crossing, quiet];
         Ok(others.into_iter().flatten().chain(item).min())
     }
 
@@ -255,6 +257,11 @@ impl Inner {
     async fn note_times(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
         self.store.note_waits(at).await?;
         self.store.settle_places(at).await?;
+        // One noticed a day late, by a server that was off, is let go.
+        let passed = self.noted_through.load(Ordering::Relaxed);
+        self.store
+            .note_quiet(passed.max(at - QUIET_PASSED), at)
+            .await?;
         for timed in self.store.timed_items().await? {
             let time = time_of(&timed.event, &timed.with, &timed.item);
             let due = time.is_some_and(|time| time <= at && time >= timed.since);

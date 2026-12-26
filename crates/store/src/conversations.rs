@@ -898,6 +898,7 @@ pub(crate) fn remove(
         "DELETE FROM changes WHERE conversation_id = ?1",
         // The next run starts another.
         "UPDATE routines SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE routine_bots SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE automations SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE automation_runs SET conversation_id = NULL WHERE conversation_id = ?1",
         // What was kept stays, and no longer leads here.

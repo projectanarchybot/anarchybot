@@ -13,6 +13,9 @@ data class When(
     /** With `monthDay`, once a year, in this month. */
     val month: Int? = null,
     val minutes: Int = 0,
+    /** Of `every`, with `to`: it runs only between these, on the `days` a window begins on. */
+    val from: String? = null,
+    val to: String? = null,
 )
 
 @Serializable
@@ -71,6 +74,11 @@ data class Routine(
     val ring: Boolean = false,
     val check: Check? = null,
     val watch: Watch? = null,
+    /** The other bots that do it too. */
+    val also: List<String> = emptyList(),
+    val missed: String? = null,
+    val remember: Boolean = false,
+    val perDay: Int? = null,
     val next: Long? = null,
     /** Why it turned itself off. */
     val off: String? = null,

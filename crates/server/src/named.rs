@@ -286,10 +286,14 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             .iter_mut()
             .filter_map(|step| step.agent_id.as_mut().map(Bot))
             .collect(),
-        Command::PutRoutine { routine } => vec![
-            Made(Named::Routine(routine.id.clone())),
-            Bot(&mut routine.agent_id),
-        ],
+        Command::PutRoutine { routine } => {
+            let mut things = vec![
+                Made(Named::Routine(routine.id.clone())),
+                Bot(&mut routine.agent_id),
+            ];
+            things.extend(routine.rules.also.iter_mut().map(Bot));
+            things
+        }
         Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
         | Command::AnswerRecipe { id, .. }
@@ -547,6 +551,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveCalendar { .. }
         | Command::RemoveConnector { .. }
         | Command::RemoveFlow { .. }
+        | Command::PauseFlow { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveInvite { .. }
         | Command::RemoveItem { .. }

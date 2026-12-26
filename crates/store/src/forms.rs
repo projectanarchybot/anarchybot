@@ -250,13 +250,14 @@ impl Store {
     pub async fn linked_form(&self, token: String) -> Result<LinkedForm, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT f.flow_id, l.project_id, f.person_id, f.title, f.line, f.questions,
-                    f.per_day
+                    f.per_day, l.paused
                 FROM flow_forms f JOIN flows l ON l.id = f.flow_id
                 WHERE f.token = ?1 AND f.receiving";
             let found = connection
                 .prepare_cached(sql)?
                 .query_row([&token], |row| {
-                    Ok(LinkedForm {
+                    let paused: bool = row.get(7)?;
+                    let linked = LinkedForm {
                         flow_id: row.get(0)?,
                         project_id: row.get(1)?,
                         person_id: row.get(2)?,
@@ -268,12 +269,14 @@ impl Store {
                         },
                         bots: Vec::new(),
                         able: false,
-                    })
+                    };
+                    Ok((linked, paused))
                 })
                 .optional()?;
-            let mut linked = found.ok_or(StoreError::NotFound("form"))?;
+            let (mut linked, paused) = found.ok_or(StoreError::NotFound("form"))?;
             linked.bots = bots(connection, &linked.flow_id)?;
-            linked.able = able(connection, &linked.flow_id, &linked.person_id)?;
+            // A flow that waits takes nothing that arrives by itself.
+            linked.able = !paused && able(connection, &linked.flow_id, &linked.person_id)?;
             Ok(linked)
         })
         .await

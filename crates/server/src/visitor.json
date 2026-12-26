@@ -269,6 +269,7 @@
     "removeExample",
     "removeFileFolder",
     "removeFlow",
+    "pauseFlow",
     "removeFolder",
     "removeGroup",
     "removeInvite",

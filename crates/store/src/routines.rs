@@ -24,6 +24,13 @@ const SHOWN_RUNS: u32 = 5;
 const KEPT: u32 = 100;
 /// Failures in a row after which a routine turns itself off.
 const FAILURES: u32 = 3;
+/// The most of its last answer a routine that remembers keeps.
+pub const MOST_TOLD_BYTES: usize = 1_500;
+/// Whether a routine has a bot that is not paused.
+const SOME_BOT_WORKS: &str = "(agent_id NOT IN
+    (SELECT id FROM agents WHERE paused_until IS NOT NULL) OR EXISTS
+    (SELECT 1 FROM routine_bots b JOIN agents a ON a.id = b.agent_id
+        WHERE b.routine_id = routines.id AND a.paused_until IS NULL))";
 
 /// When a routine runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,8 +53,18 @@ pub enum When {
         #[serde(skip_serializing_if = "Option::is_none")]
         month: Option<u8>,
     },
+    /// Every so long: all the time, or between two hours of the chosen days.
     Every {
         minutes: u32,
+        /// `HH:MM`, where each window begins, and the runs are counted from. With `to`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+        /// `HH:MM`, the last moment of a window. Before `from`, the window ends the next day.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        /// The days on which a window begins, 1 is Monday. None: every day.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        days: Vec<u8>,
     },
     /// When its address is called.
     Call,
@@ -71,7 +88,32 @@ macro_rules! json_columns {
     )+};
 }
 
-json_columns!(When, Check, Watch, WatchState, News, MadeFile);
+/// What is done with a run that was not made because the server was off. Without one, it is made
+/// when the server is back if it is not six hours old.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Missed {
+    /// Made once when it is back, however many were lost and however old.
+    Always,
+    /// Made only if it is less than two hours old.
+    Recent,
+    Skip,
+}
+
+impl When {
+    /// Every so long, all the time.
+    #[must_use]
+    pub fn every(minutes: u32) -> Self {
+        Self::Every {
+            minutes,
+            from: None,
+            to: None,
+            days: Vec::new(),
+        }
+    }
+}
+
+json_columns!(When, Check, Watch, WatchState, News, MadeFile, Missed);
 
 /// A model a routine runs on, in place of the one of its bot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +151,17 @@ pub struct Rules {
     /// The most a run may take, in minutes; without one, [`MOST_MINUTES`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_minutes: Option<u32>,
+    /// The other bots that do it too, each in a conversation of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<AgentId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Missed>,
+    /// Its bots are told what they said the last time, to tell only what changed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remember: bool,
+    /// The most runs a day it makes by itself. A run of the person does not count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_day: Option<u32>,
 }
 
 /// What a run may take when its routine says nothing of it: one that is stuck must not hold the
@@ -159,19 +212,37 @@ pub struct Routine {
     pub learned: Option<RoutineLearned>,
     /// The latest first.
     pub runs: Vec<RoutineRun>,
+    /// Its flow waits, and nothing of it begins by itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flow_paused: bool,
+    /// The latest time a run of it was skipped for being over the runs of a day.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_at: Option<i64>,
+    /// The bots that failed too often to be asked again until it is saved.
+    #[serde(skip)]
+    pub given_up: Vec<AgentId>,
 }
 
 impl Routine {
     /// Its latest run has not ended.
     #[must_use]
     pub fn is_busy(&self) -> bool {
-        self.runs.first().is_some_and(|run| {
-            matches!(
-                run.status,
-                TurnState::Queued | TurnState::Running | TurnState::Waiting | TurnState::Paused
-            )
-        })
+        busy(&self.runs)
     }
+
+    /// The bots that do it, the first one first.
+    pub fn bots(&self) -> impl Iterator<Item = &AgentId> {
+        std::iter::once(&self.plan.agent_id).chain(&self.plan.rules.also)
+    }
+}
+
+fn busy(runs: &[RoutineRun]) -> bool {
+    runs.first().is_some_and(|run| {
+        matches!(
+            run.status,
+            TurnState::Queued | TurnState::Running | TurnState::Waiting | TurnState::Paused
+        )
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -188,6 +259,9 @@ pub struct RoutineRun {
     /// It found nothing to tell: its messages are gone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+    /// Whose it was, of a routine of several bots.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<AgentId>,
 }
 
 /// A run written without the bot.
@@ -212,6 +286,10 @@ pub struct Firing {
     pub runner: Option<PersonId>,
     /// The change of what is watched that began it.
     pub news: Option<News>,
+    /// Whose it is, of a routine of several bots. Absent: the first one, which is the only one.
+    pub bot: Option<AgentId>,
+    /// The day it is in the zone of the routine, `YYYY-MM-DD`, by which the runs are counted.
+    pub day: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -225,6 +303,10 @@ pub enum Fired {
     Busy,
     /// The call had already arrived.
     Repeated,
+    /// The routine made as many as it may in a day. It is noted the first time of each day.
+    Full,
+    /// Its flow waits.
+    Paused,
 }
 
 impl Store {
@@ -262,9 +344,8 @@ impl Store {
         self.read(move |connection| {
             // One of a paused bot waits, and runs once when the pause ends, as after a program
             // that was off.
-            let filter = "next_at <= ?1 AND agent_id NOT IN
-                (SELECT id FROM agents WHERE paused_until IS NOT NULL) ORDER BY next_at";
-            Ok(select(connection, filter, [at])?)
+            let filter = format!("next_at <= ?1 AND {SOME_BOT_WORKS} ORDER BY next_at");
+            Ok(select(connection, &filter, [at])?)
         })
         .await
     }
@@ -306,10 +387,11 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn next_routine_at(&self) -> Result<Option<i64>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT min(next_at) FROM routines WHERE next_at IS NOT NULL
-                AND agent_id NOT IN (SELECT id FROM agents WHERE paused_until IS NOT NULL)";
+            let sql = format!(
+                "SELECT min(next_at) FROM routines WHERE next_at IS NOT NULL AND {SOME_BOT_WORKS}"
+            );
             Ok(connection
-                .prepare_cached(sql)?
+                .prepare_cached(&sql)?
                 .query_row([], |row| row.get(0))?)
         })
         .await
@@ -513,21 +595,41 @@ impl Store {
         turn: TurnId,
     ) -> Result<Option<(String, FailureKind)>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT r.routine_id, t.state = 'failed', t.failure FROM turns t
-                JOIN routine_runs r ON r.turn = t.id OR r.run = t.run
+            let sql = "SELECT r.routine_id, t.state = 'failed', t.failure, r.agent_id, t.quiet,
+                    (SELECT text FROM messages WHERE seq = t.answer)
+                FROM turns t JOIN routine_runs r ON r.turn = t.id OR r.run = t.run
                 WHERE t.id = ?1 AND t.state IN ('done', 'failed')";
-            let run: Option<(RoutineId, bool, Option<FailureKind>)> = connection
+            let run = connection
                 .query_row(sql, [turn.0], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    Ok((
+                        row.get::<_, RoutineId>(0)?,
+                        row.get::<_, bool>(1)?,
+                        row.get::<_, Option<FailureKind>>(2)?,
+                        row.get::<_, AgentId>(3)?,
+                        row.get::<_, bool>(4)?,
+                        row.get::<_, Option<String>>(5)?,
+                    ))
                 })
                 .optional()?;
-            let Some((id, failed, failure)) = run else {
+            let Some((id, failed, failure, bot, quiet, answer)) = run else {
                 return Ok(None);
             };
-            let sql = "UPDATE routines SET failures = iif(?2, failures + 1, 0) WHERE id = ?1";
-            connection.execute(sql, params![id, failed])?;
+            for sql in [
+                "UPDATE routines SET failures = iif(?3, failures + 1, 0)
+                    WHERE id = ?1 AND agent_id = ?2",
+                "UPDATE routine_bots SET failures = iif(?3, failures + 1, 0)
+                    WHERE routine_id = ?1 AND agent_id = ?2",
+            ] {
+                connection.execute(sql, params![id, bot, failed])?;
+            }
+            if !failed && !quiet {
+                keep_told(connection, &id, &bot, answer.as_deref())?;
+            }
+            // One whose bots all gave up.
             let sql = "UPDATE routines SET enabled = 0, next_at = NULL
-                WHERE id = ?1 AND enabled AND failures >= ?2 RETURNING name";
+                WHERE id = ?1 AND enabled AND failures >= ?2 AND NOT EXISTS
+                    (SELECT 1 FROM routine_bots WHERE routine_id = ?1 AND failures < ?2)
+                RETURNING name";
             let off: Option<String> = connection
                 .query_row(sql, params![id, FAILURES], |row| row.get(0))
                 .optional()?;
@@ -607,7 +709,18 @@ impl Store {
     ///
     /// Fails when there is no such routine.
     pub async fn fire_routine(&self, firing: Firing) -> Result<Fired, StoreError> {
-        let change = move |connection: &Connection| fire(connection, &firing);
+        let change = move |connection: &Connection| fire_one(connection, firing);
+        self.writer.write(change).await
+    }
+
+    /// [`Store::fire_routine`] for the bots of one routine, all of one run of it, which counts
+    /// once of the day.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such routine.
+    pub async fn fire_routine_bots(&self, firings: Vec<Firing>) -> Result<Vec<Fired>, StoreError> {
+        let change = move |connection: &Connection| fire_all(connection, &firings);
         self.writer.write(change).await
     }
 
@@ -628,14 +741,14 @@ impl Store {
             if !recipes::in_use(connection, &firing.routine_id, &recipe)? {
                 return Ok(None);
             }
-            let fired = fire(connection, &firing)?;
+            let fired = fire_one(connection, firing.clone())?;
             let sql = "SELECT r.turn FROM routine_runs r JOIN messages m ON m.seq = r.message
                 WHERE m.id = ?1";
             let turn = match &fired {
                 Fired::Started { .. } => {
                     TurnId(connection.query_row(sql, [&firing.message.id], |row| row.get(0))?)
                 }
-                Fired::Busy | Fired::Repeated => TurnId(0),
+                _ => TurnId(0),
             };
             if matches!(fired, Fired::Started { .. }) {
                 answer_alone(connection, turn, &firing, answer.as_ref())?;
@@ -677,6 +790,9 @@ fn answer_alone(
     let Some((id, text)) = answer else {
         return Ok(leave_quietly(connection, turn)?);
     };
+    let sql = "SELECT agent_id FROM turns WHERE id = ?1";
+    let bot: AgentId = connection.query_row(sql, [turn.0], |row| row.get(0))?;
+    keep_told(connection, &firing.routine_id, &bot, Some(text))?;
     let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
         SELECT ?2, conversation_id, agent_id, ?3, ?4 FROM turns WHERE id = ?1";
     connection.execute(sql, params![turn.0, id, at, text])?;
@@ -691,7 +807,7 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
     let mut leads = HashMap::new();
     let mut fired = Vec::with_capacity(firings.len());
     for firing in firings {
-        let one = fire(connection, firing)?;
+        let one = fire_one(connection, firing.clone())?;
         if let Fired::Started {
             conversation_id, ..
         } = &one
@@ -726,39 +842,122 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
     Ok(fired)
 }
 
-fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
+fn fire_one(connection: &Connection, firing: Firing) -> Result<Fired, StoreError> {
+    let fired = fire_all(connection, std::slice::from_ref(&firing))?;
+    fired
+        .into_iter()
+        .next()
+        .ok_or(StoreError::NotFound("routine"))
+}
+
+/// Fires one run of a routine: the message of each of its bots that does it. What holds the whole
+/// of it back is looked at once.
+fn fire_all(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fired>, StoreError> {
+    let Some(first) = firings.first() else {
+        return Ok(Vec::new());
+    };
     let Firing {
         routine_id,
         message,
-        conversation_id,
         next,
         delivery,
         runner,
-        news,
-    } = firing;
+        day,
+        ..
+    } = first;
     let routine = one(connection, routine_id)?;
     if let Some(next) = next {
         set_next(connection, routine_id, *next)?;
     }
+    let held = |fired: Fired| Ok(vec![fired; firings.len()]);
     if let Some(delivery) = delivery {
         let sql = "SELECT EXISTS (SELECT 1 FROM routine_deliveries
             WHERE routine_id = ?1 AND delivery = ?2)";
         if connection.query_row(sql, params![routine_id, delivery], |row| row.get(0))? {
-            return Ok(Fired::Repeated);
+            return held(Fired::Repeated);
         }
     }
-    let flow_id = routine.plan.flow_id.as_ref();
+    // By hand a routine runs a flow that waits, and more often than it does by itself.
+    let by_itself = runner.is_none();
+    if by_itself && routine.flow_paused {
+        return held(Fired::Paused);
+    }
+    if by_itself && let Some(most) = routine.plan.rules.per_day {
+        let sql = "SELECT iif(ran_day IS ?2, ran, 0) FROM routines WHERE id = ?1";
+        let ran: u32 = connection.query_row(sql, params![routine_id, day], |row| row.get(0))?;
+        if ran >= most {
+            let sql = "UPDATE routines SET skipped_day = ?2, skipped_at = ?3
+                WHERE id = ?1 AND skipped_day IS NOT ?2";
+            connection.execute(sql, params![routine_id, day, message.at])?;
+            return held(Fired::Full);
+        }
+    }
+    let mut fired = Vec::with_capacity(firings.len());
+    for firing in firings {
+        fired.push(fire(connection, &routine, firing)?);
+    }
+    if !fired.iter().any(|one| matches!(one, Fired::Started { .. })) {
+        return Ok(fired);
+    }
+    if by_itself {
+        let sql = "UPDATE routines SET ran = iif(ran_day IS ?2, ran, 0) + 1, ran_day = ?2
+            WHERE id = ?1";
+        connection.execute(sql, params![routine_id, day])?;
+    }
+    if let Some(delivery) = delivery {
+        let sql = "INSERT INTO routine_deliveries (routine_id, delivery, at) VALUES (?1, ?2, ?3)";
+        connection.execute(sql, params![routine_id, delivery, message.at])?;
+    }
+    for sql in [
+        "DELETE FROM routine_runs WHERE routine_id = ?1 AND rowid NOT IN (
+            SELECT rowid FROM routine_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2)",
+        "DELETE FROM quiet_runs WHERE routine_id = ?1 AND rowid NOT IN (
+            SELECT rowid FROM quiet_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2)",
+        "DELETE FROM routine_deliveries WHERE routine_id = ?1 AND delivery NOT IN (
+            SELECT delivery FROM routine_deliveries WHERE routine_id = ?1
+            ORDER BY at DESC LIMIT ?2)",
+    ] {
+        connection.execute(sql, params![routine_id, KEPT])?;
+    }
+    Ok(fired)
+}
+
+fn fire(connection: &Connection, routine: &Routine, firing: &Firing) -> Result<Fired, StoreError> {
+    let Firing {
+        routine_id,
+        message,
+        conversation_id,
+        runner,
+        news,
+        bot,
+        ..
+    } = firing;
+    let plan = &routine.plan;
+    let flow_id = plan.flow_id.as_ref();
     // One run of a flow at a time by a routine, whichever routine it is.
     let sql = "SELECT EXISTS (SELECT 1 FROM flow_runs
         WHERE flow_id = ?1 AND state = 'running' AND routine_id IS NOT NULL)";
-    if routine.is_busy() || connection.query_row(sql, [flow_id], |row| row.get(0))? {
+    // Each bot of several waits for its own run, not for those of the others.
+    let waits = match bot {
+        Some(bot) => busy(&runs(connection, routine_id, Some(bot), false)?),
+        None => routine.is_busy(),
+    };
+    if waits || connection.query_row(sql, [flow_id], |row| row.get(0))? {
         return Ok(Fired::Busy);
     }
-    let plan = &routine.plan;
-    let kept = routine
-        .conversation_id
-        .filter(|_| plan.place == Place::Same);
-    let conversation_id = match kept {
+    let agent_id = bot.as_ref().unwrap_or(&plan.agent_id);
+    let other = *agent_id != plan.agent_id;
+    let kept = if other {
+        let sql = "SELECT conversation_id FROM routine_bots
+            WHERE routine_id = ?1 AND agent_id = ?2";
+        connection
+            .query_row(sql, params![routine_id, agent_id], |row| row.get(0))
+            .optional()?
+            .flatten()
+    } else {
+        routine.conversation_id.clone()
+    };
+    let conversation_id = match kept.filter(|_| plan.place == Place::Same) {
         Some(kept) => kept,
         None => {
             let sql = "SELECT owner FROM routines WHERE id = ?1";
@@ -772,8 +971,13 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
                 message.at,
                 owner.as_ref(),
             )?;
-            let sql = "UPDATE routines SET conversation_id = ?2 WHERE id = ?1";
-            connection.execute(sql, params![routine_id, conversation_id])?;
+            let sql = if other {
+                "UPDATE routine_bots SET conversation_id = ?2
+                    WHERE routine_id = ?1 AND agent_id = ?3"
+            } else {
+                "UPDATE routines SET conversation_id = ?2 WHERE id = ?1 AND agent_id = ?3"
+            };
+            connection.execute(sql, params![routine_id, conversation_id, agent_id])?;
             conversation_id.clone()
         }
     };
@@ -787,7 +991,7 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
     };
     let answering = match flow_id {
         Some(_) => &[],
-        None => std::slice::from_ref(&plan.agent_id),
+        None => std::slice::from_ref(agent_id),
     };
     let mut joined = match receive(connection, &conversation_id, message, answering, asker)? {
         Sent::New { joined } => joined,
@@ -807,7 +1011,7 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
                 Some(routine_id),
                 None,
             )?;
-            joined.push(plan.agent_id.clone());
+            joined.push(agent_id.clone());
             Some(run_id)
         }
         None => None,
@@ -823,30 +1027,9 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
     connection.execute(
         sql,
         params![
-            routine_id,
-            message.at,
-            plan.agent_id,
-            message.id,
-            run_id,
-            asker,
-            news
+            routine_id, message.at, agent_id, message.id, run_id, asker, news
         ],
     )?;
-    if let Some(delivery) = delivery {
-        let sql = "INSERT INTO routine_deliveries (routine_id, delivery, at) VALUES (?1, ?2, ?3)";
-        connection.execute(sql, params![routine_id, delivery, message.at])?;
-    }
-    for sql in [
-        "DELETE FROM routine_runs WHERE routine_id = ?1 AND rowid NOT IN (
-            SELECT rowid FROM routine_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2)",
-        "DELETE FROM quiet_runs WHERE routine_id = ?1 AND rowid NOT IN (
-            SELECT rowid FROM quiet_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2)",
-        "DELETE FROM routine_deliveries WHERE routine_id = ?1 AND delivery NOT IN (
-            SELECT delivery FROM routine_deliveries WHERE routine_id = ?1
-            ORDER BY at DESC LIMIT ?2)",
-    ] {
-        connection.execute(sql, params![routine_id, KEPT])?;
-    }
     let team = if joined.is_empty() {
         None
     } else {
@@ -859,6 +1042,32 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
         conversation_id,
         team,
     })
+}
+
+/// Keeps the start of what a run told, for a routine that remembers it.
+fn keep_told(
+    connection: &Connection,
+    id: &RoutineId,
+    bot: &AgentId,
+    answer: Option<&str>,
+) -> rusqlite::Result<()> {
+    let Some(answer) = answer.filter(|answer| !answer.trim().is_empty()) else {
+        return Ok(());
+    };
+    let mut end = answer.len().min(MOST_TOLD_BYTES);
+    while !answer.is_char_boundary(end) {
+        end -= 1;
+    }
+    for sql in [
+        "UPDATE routines SET last_told = ?3 WHERE id = ?1 AND agent_id = ?2 AND remember",
+        "UPDATE routine_bots SET last_told = ?3 WHERE routine_id = ?1 AND agent_id = ?2
+            AND (SELECT remember FROM routines WHERE id = ?1)",
+    ] {
+        connection
+            .prepare_cached(sql)?
+            .execute(params![id, bot, &answer[..end]])?;
+    }
+    Ok(())
 }
 
 fn set_next(connection: &Connection, id: &RoutineId, next: Option<i64>) -> rusqlite::Result<()> {
@@ -881,7 +1090,9 @@ fn select(
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
-            check_seen, watch, ring, model_engine, model, max_minutes, model_effort
+            check_seen, watch, ring, model_engine, model, max_minutes, model_effort, missed,
+            remember, per_day, skipped_at,
+            (SELECT paused FROM flows f WHERE f.id = routines.flow_id), failures >= {FAILURES}
         FROM routines WHERE {filter}"
     );
     connection
@@ -894,8 +1105,27 @@ fn select(
                 Some(_) => row.get(16)?,
                 None => None,
             };
+            let mut also = Vec::new();
+            let mut given_up = Vec::new();
+            let sql = "SELECT agent_id, failures >= ?2 FROM routine_bots
+                WHERE routine_id = ?1 ORDER BY position";
+            let mut others = connection.prepare_cached(sql)?;
+            let mut others = others.query(params![id, FAILURES])?;
+            while let Some(other) = others.next()? {
+                let agent: AgentId = other.get(0)?;
+                if other.get(1)? {
+                    given_up.push(agent.clone());
+                }
+                also.push(agent);
+            }
+            if row.get(28)? {
+                given_up.push(row.get(2)?);
+            }
             Ok(Routine {
-                runs: runs(connection, &id)?,
+                runs: runs(connection, &id, None, !also.is_empty())?,
+                flow_paused: row.get::<_, Option<bool>>(27)?.unwrap_or_default(),
+                skipped_at: row.get(26)?,
+                given_up,
                 learned: recipes::learned(connection, &id)?,
                 plan: RoutinePlan {
                     id,
@@ -915,6 +1145,10 @@ fn select(
                         ring: row.get(18)?,
                         model: model_of_routine(row.get(19)?, row.get(20)?, row.get(22)?),
                         max_minutes: row.get(21)?,
+                        also,
+                        missed: row.get(23)?,
+                        remember: row.get(24)?,
+                        per_day: row.get(25)?,
                     },
                 },
                 project_id: row.get(8)?,
@@ -930,7 +1164,18 @@ fn select(
 
 /// How a run went is how the last turn that answered its message went: the one that was in line
 /// for it, or a later try of it, before the person or the routine said anything else.
-fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<RoutineRun>> {
+/// Those of one bot when `of` says which. With `several`, of each as many as of a routine of one,
+/// and each says whose it is.
+fn runs(
+    connection: &Connection,
+    id: &RoutineId,
+    of: Option<&AgentId>,
+    several: bool,
+) -> rusqlite::Result<Vec<RoutineRun>> {
+    let shown_runs = match several {
+        true => SHOWN_RUNS * 3,
+        false => SHOWN_RUNS,
+    };
     let sql = "SELECT r.at,
             CASE WHEN f.state = 'running' AND EXISTS (
                     SELECT 1 FROM turns s JOIN approvals a ON a.turn = s.id
@@ -944,7 +1189,7 @@ fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<Routine
                 ELSE f.ended_at - f.started_at END,
             CASE WHEN f.id IS NULL THEN t.cost_usd
                 ELSE (SELECT sum(cost_usd) FROM turns WHERE run = f.id) END,
-            m.conversation_id, m.id, 0
+            m.conversation_id, m.id, 0, r.agent_id
         FROM routine_runs r JOIN messages m ON m.seq = r.message
         LEFT JOIN flow_runs f ON f.id = r.run
         LEFT JOIN turns t ON t.id = (
@@ -954,27 +1199,33 @@ fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<Routine
                     SELECT 1 FROM messages p
                     WHERE p.conversation_id = x.conversation_id AND p.agent_id IS NULL
                         AND p.seq > r.message AND p.seq <= ifnull(x.seen, 9223372036854775807)))))
-        WHERE r.routine_id = ?1 ORDER BY r.rowid DESC LIMIT ?2";
+        WHERE r.routine_id = ?1 AND (?3 IS NULL OR r.agent_id = ?3)
+        ORDER BY r.rowid DESC LIMIT ?2";
     let mut shown = connection
         .prepare_cached(sql)?
-        .query_map(params![id, SHOWN_RUNS], read_run)?
+        .query_map(params![id, shown_runs, of], read_run)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let sql = "SELECT at, 'done', took_ms, cost_usd, conversation_id, message_id, 1
-        FROM quiet_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2";
+    let sql = "SELECT at, 'done', took_ms, cost_usd, conversation_id, message_id, 1, agent_id
+        FROM quiet_runs WHERE routine_id = ?1 AND (?3 IS NULL OR agent_id = ?3)
+        ORDER BY rowid DESC LIMIT ?2";
     let mut query = connection.prepare_cached(sql)?;
-    for run in query.query_map(params![id, SHOWN_RUNS], read_run)? {
+    for run in query.query_map(params![id, shown_runs, of], read_run)? {
         shown.push(run?);
     }
     shown.sort_by_key(|run| std::cmp::Reverse(run.at));
-    shown.truncate(SHOWN_RUNS as usize);
+    shown.truncate(shown_runs as usize);
+    if !several {
+        shown.iter_mut().for_each(|run| run.agent_id = None);
+    }
     Ok(shown)
 }
 
 /// Takes away what a run with nothing to tell wrote, keeping it in the history of its routine.
 pub(crate) fn leave_quietly(connection: &Connection, turn: TurnId) -> rusqlite::Result<()> {
     let sql = "INSERT INTO quiet_runs
-            (routine_id, at, conversation_id, message_id, took_ms, cost_usd)
-        SELECT r.routine_id, r.at, m.conversation_id, m.id, t.ended_at - t.started_at, t.cost_usd
+            (routine_id, at, conversation_id, message_id, took_ms, cost_usd, agent_id)
+        SELECT r.routine_id, r.at, m.conversation_id, m.id, t.ended_at - t.started_at, t.cost_usd,
+            r.agent_id
         FROM routine_runs r JOIN messages m ON m.seq = r.message JOIN turns t ON t.id = r.turn
         WHERE r.turn = ?1";
     connection.execute(sql, [turn.0])?;
@@ -1003,6 +1254,7 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<RoutineRun> {
         conversation_id: row.get(4)?,
         message_id: row.get(5)?,
         quiet: row.get(6)?,
+        agent_id: row.get(7)?,
     })
 }
 
@@ -1078,8 +1330,10 @@ pub(crate) fn write_routine(
     }
     let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL
         AND retired_at IS NULL)";
-    if !connection.query_row(sql, [&plan.agent_id], |row| row.get::<_, bool>(0))? {
-        return Err(StoreError::NotFound("agent"));
+    for agent_id in std::iter::once(&plan.agent_id).chain(&plan.rules.also) {
+        if !connection.query_row(sql, [agent_id], |row| row.get::<_, bool>(0))? {
+            return Err(StoreError::NotFound("agent"));
+        }
     }
     let schedule = serde_json::to_string(&plan.when).unwrap_or_default();
     let check = plan.rules.check.as_ref();
@@ -1107,20 +1361,30 @@ pub(crate) fn write_routine(
             plan.flow_id
         ],
     )?;
+    if !plan.rules.also.is_empty() {
+        // What several bots do is not learned as what one does.
+        let sql = "DELETE FROM routine_recipes WHERE routine_id = ?1";
+        connection.execute(sql, [&plan.id])?;
+    }
+    // What was told was of what was asked: asked something else, all is told again.
+    let sql = "UPDATE routine_bots SET last_told = NULL WHERE routine_id = ?1 AND NOT EXISTS
+        (SELECT 1 FROM routines WHERE id = ?1 AND task = ?2)";
+    connection.execute(sql, params![plan.id, plan.task])?;
     // Saved by the person, it starts over: no failures counted, and not paused.
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
             only_news, check_first, watch, owner, ring, model_engine, model, max_minutes,
-            model_effort)
+            model_effort, missed, remember, per_day)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21, ?22, ?23)
+            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
         ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                 person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
             off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
             flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
             check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
             check_first = ?16, watch = ?17, ring = ?19, model_engine = ?20, model = ?21,
-            max_minutes = ?22, model_effort = ?23";
+            max_minutes = ?22, model_effort = ?23, missed = ?24, remember = ?25, per_day = ?26,
+            last_told = iif(?25 AND task = ?5 AND agent_id = ?3, last_told, NULL)";
     connection.execute(
         sql,
         params![
@@ -1149,10 +1413,50 @@ pub(crate) fn write_routine(
             plan.rules
                 .model
                 .as_ref()
-                .and_then(|one| one.effort.as_ref())
+                .and_then(|one| one.effort.as_ref()),
+            // Only names, which always become JSON.
+            plan.rules
+                .missed
+                .and_then(|missed| serde_json::to_string(&missed).ok()),
+            plan.rules.remember,
+            plan.rules.per_day
         ],
     )?;
+    write_bots(connection, &plan)?;
     // Whoever saves a routine is there: nothing is left to be answered.
     connection.execute("DELETE FROM away WHERE person_id = ?1", params![by])?;
+    Ok(())
+}
+
+/// Keeps the bots after the first, each with where it writes and what it told while it is kept.
+fn write_bots(connection: &Connection, plan: &RoutinePlan) -> rusqlite::Result<()> {
+    let sql = "DELETE FROM routine_bots WHERE routine_id = ?1
+        AND agent_id NOT IN (SELECT value FROM json_each(?2))";
+    let kept = serde_json::to_string(&plan.rules.also).unwrap_or_default();
+    connection.execute(sql, params![plan.id, kept])?;
+    let sql = "INSERT INTO routine_bots (routine_id, agent_id, position) VALUES (?1, ?2, ?3)
+        ON CONFLICT (routine_id, agent_id) DO UPDATE SET position = ?3, failures = 0";
+    for (position, agent_id) in (1_i64..).zip(&plan.rules.also) {
+        connection
+            .prepare_cached(sql)?
+            .execute(params![plan.id, agent_id, position])?;
+    }
+    Ok(())
+}
+
+/// Takes a bot out of the routines it shares with others: they go on without it. Where it was the
+/// first, the second takes its place.
+pub(crate) fn leave_shared(connection: &Connection, agent: &AgentId) -> rusqlite::Result<()> {
+    let sql = "DELETE FROM routine_bots WHERE agent_id = ?1";
+    connection.execute(sql, [agent])?;
+    let sql = "UPDATE routines SET (agent_id, conversation_id, last_told, failures) =
+            (SELECT agent_id, conversation_id, last_told, failures FROM routine_bots
+                WHERE routine_id = routines.id ORDER BY position LIMIT 1)
+        WHERE agent_id = ?1
+            AND EXISTS (SELECT 1 FROM routine_bots WHERE routine_id = routines.id)";
+    connection.execute(sql, [agent])?;
+    let sql = "DELETE FROM routine_bots WHERE (routine_id, agent_id) IN
+        (SELECT id, agent_id FROM routines)";
+    connection.execute(sql, [])?;
     Ok(())
 }

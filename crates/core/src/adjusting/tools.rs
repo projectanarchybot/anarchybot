@@ -27,7 +27,7 @@ use crate::{
     general::MOST_AT_ONCE,
     now,
     planning::PLAN,
-    routines::LONGEST_RUN,
+    routines::{LONGEST_RUN, MOST_BOTS, MOST_PER_DAY},
     service_offers::OFFER_SERVICE,
     toolbox::{asker_of, own_reply, own_use},
     turn_asked::TurnAsked,
@@ -502,16 +502,8 @@ impl Adjuster {
             Setting::Manner => one_of(&["direct", "close", "formal"]),
             Setting::Length => one_of(&["short", "medium", "complete"]),
             Setting::CallsMe => Ok(asked.to_owned()),
-            Setting::Quiet => match lower.split_once('-') {
-                None => one_of(&["off"]),
-                Some((from, to)) => {
-                    let (from, to) = (time(from), time(to));
-                    match (from, to) {
-                        (Some(from), Some(to)) if from != to => Ok(format!("{from}-{to}")),
-                        _ => Err(refused),
-                    }
-                }
-            },
+            Setting::Quiet if lower == "off" => Ok(lower),
+            Setting::Quiet => between(&lower).ok_or(refused),
             Setting::Routine | Setting::Automation => one_of(&["on", "off", "removed"]),
             Setting::RoutineTime => time(&lower).ok_or(refused),
             Setting::RoutineDays => {
@@ -536,7 +528,29 @@ impl Adjuster {
                 let found = agents.into_iter().find(|agent| agent.id == id);
                 Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
             }
-            Setting::Flow => one_of(&["removed"]),
+            Setting::Flow => one_of(&["paused", "on", "removed"]),
+            Setting::RoutineMissed => one_of(&["default", "always", "recent", "skip"]),
+            Setting::RoutineRemember => one_of(&["on", "off"]),
+            Setting::RoutinePerDay if lower == "off" => Ok(lower),
+            Setting::RoutinePerDay => wanted_minutes(&lower, MOST_PER_DAY).ok_or(refused),
+            Setting::RoutineWindow if lower == "off" => Ok(lower),
+            Setting::RoutineWindow => between(&lower).ok_or(refused),
+            Setting::RoutineBots => {
+                let mut names = Vec::new();
+                for one in asked.split(',') {
+                    let id = self.inner.bot_named(person, one.trim()).await?;
+                    let agents = self.inner.store.agents().await?;
+                    let found = agents.into_iter().find(|agent| agent.id == id);
+                    let name = found.map(|agent| agent.profile.name).unwrap_or_default();
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
+                }
+                if names.len() > MOST_BOTS {
+                    return Err(refused);
+                }
+                Ok(names.join(","))
+            }
             Setting::Pin | Setting::Pause | Setting::Hide => one_of(&["on", "off"]),
             Setting::Place => wanted_place(asked),
             Setting::TimeZone if lower == AUTO => Ok(lower),
@@ -1013,6 +1027,13 @@ fn time(text: &str) -> Option<String> {
 }
 
 /// A count of minutes from one up to `most`.
+/// Two different times of the day, as `HH:MM-HH:MM`.
+fn between(asked: &str) -> Option<String> {
+    let (from, to) = asked.split_once('-')?;
+    let (from, to) = (time(from)?, time(to)?);
+    (from != to).then(|| format!("{from}-{to}"))
+}
+
 fn wanted_minutes(asked: &str, most: u32) -> Option<String> {
     let minutes = asked.parse::<u32>().ok()?;
     (1..=most).contains(&minutes).then(|| minutes.to_string())

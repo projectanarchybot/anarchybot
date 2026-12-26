@@ -1111,6 +1111,11 @@ pub(crate) enum Command {
     RemoveFlow {
         id: FlowId,
     },
+    /// Has a flow wait, so that nothing begins it by itself, or go on. The answer is the flows.
+    PauseFlow {
+        id: FlowId,
+        paused: bool,
+    },
     /// Runs a flow with what is asked, in a conversation made for it.
     RunFlow {
         id: FlowId,

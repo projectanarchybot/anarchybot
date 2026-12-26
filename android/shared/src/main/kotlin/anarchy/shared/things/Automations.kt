@@ -28,6 +28,7 @@ val EVENT_FIELDS =
         "bot_done" to listOf("bot"),
         "bot_failed" to listOf("bot"),
         "bot_waits" to listOf("bot", "after"),
+        "quiet" to listOf("after", "bot"),
         "event_soon" to listOf("calendar", "before"),
         "event_changed" to listOf("calendar"),
         "call" to emptyList(),
