@@ -2,6 +2,8 @@
  * The marks of companies, each a file its company published, untouched: `docs/brands.md` says where it came from.
  * They only tell which service is which, and are never drawn by us nor used as part of our own look.
  */
+import { urlOf } from '../browser/address'
+
 const files = import.meta.glob<string>('../brands/*.webp', { eager: true, query: '?url&no-inline', import: 'default' })
 
 /** Each by what its file is called. */
@@ -39,7 +41,7 @@ export const markOf = (known: string): string | undefined => brands[ALSO[known] 
 
 /** The mark of who answers at an address. The name the person gave it proves nothing. */
 export function markAt(address: string): string | undefined {
-  const host = URL.canParse(address) ? new URL(address).hostname : ''
+  const host = urlOf(address)?.hostname ?? ''
   const end = Object.keys(HOSTS).find((one) => host === one || host.endsWith(`.${one}`))
   return end && brands[HOSTS[end]!]
 }
