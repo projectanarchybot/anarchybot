@@ -67,6 +67,7 @@ mod learning;
 mod leaving;
 mod limit;
 mod limits;
+mod link_password;
 mod linking;
 mod listening;
 mod live_pages;
@@ -130,6 +131,7 @@ mod shortcuts;
 mod signin;
 mod site_icons;
 mod sites;
+mod sized;
 mod skill_tidying;
 mod skills;
 mod sources;
@@ -267,7 +269,7 @@ pub use registrations::{Provider, Registering, RegistrationStatus};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
-    CellSaved, CellView, Content, Hand, Merge, SheetView, TextView,
+    CellSaved, CellView, Content, Hand, Merge, SheetView, ShownLink, TextView,
     cloud::{CloudFile, CloudFiles, PictureMaker},
 };
 pub use signin::{

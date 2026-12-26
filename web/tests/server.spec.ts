@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openNewConversation } from './organize'
 import { emptySettings } from '../src/lib/demo/settings'
 import { openConversation, Server, workspace } from './imitated'
+import { press } from './named'
 import { composer, sayRefused } from './steer'
 import { CONTRACT, LEAST_CONTRACT, type FailureKind, type Profile } from '../src/lib/protocol'
 import { problemsOf } from './problems'
@@ -176,6 +177,18 @@ test('files dropped or pasted are sent, refusals are told, and the list removes'
   await expect(page.getByRole('link', { name: 'nota.txt' })).toHaveAttribute('href', '/files/a1')
   await page.getByRole('button', { name: 'Tirar nota.txt' }).click()
   expect(await server.reply('removeAttachment')).toMatchObject({ conversationId: 'c1', id: 'a1' })
+})
+
+test('a sending the network drops says so and goes again', async ({ page }) => {
+  let tries = 0
+  await page.route('**/files?*', (route) => (tries++ === 0 ? route.abort() : route.fulfill({ status: 201, json: {} })))
+  await openConversation(page)
+
+  await give(page, 'drop', 'nota.txt')
+  await expect(page.getByRole('alert')).toHaveText('A rede caiu no meio do envio.')
+  await press(page, 'Tentar de novo')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(tries).toBe(2)
 })
 
 test('a conversation is renamed and deleted by command, and leaves when the server says', async ({ page }) => {

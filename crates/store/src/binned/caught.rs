@@ -21,6 +21,7 @@ const LET_GO: &[&str] = &[
     "changes",
     "changed_files",
     "page_links",
+    "shelf_links",
     "transcripts",
     "held_notices",
     "event_log",

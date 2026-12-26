@@ -1,36 +1,30 @@
 //! The link to look at a page from outside. Its token has 256 random bits and is kept only as a
-//! hash; the password only as what PBKDF2 makes of it.
-
-use std::num::NonZeroU32;
+//! hash.
 
 use anarchy_store::{
     AttachmentKind, Block, Body, LinkRow, LivePage, LivePageId, PersonId, StoreError,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use ring::pbkdf2;
 use serde_json::{Value, json};
 
 use crate::{
-    Core, CoreError, Event, now,
-    vault::{Secret, digest, from_hex, hex},
+    Core, CoreError, Event,
+    link_password::{self, Typed},
+    now,
+    vault::{Secret, digest},
 };
 
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+pub(crate) const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long a link may last, in days.
-const LASTS: [u32; 3] = [1, 7, 30];
-const LONGEST_PASSWORD: usize = 200;
-/// Slow enough to make guessing dear, quick enough for who knows it.
-const ROUNDS: NonZeroU32 = NonZeroU32::MIN.saturating_add(199_999);
-const HASH: pbkdf2::Algorithm = pbkdf2::PBKDF2_HMAC_SHA256;
-const HASH_BYTES: usize = 32;
+pub(crate) const LASTS: [u32; 3] = [1, 7, 30];
 /// The biggest picture a copy takes along.
 const LARGEST_PICTURE: i64 = 1024 * 1024;
 
 /// What opening a link gives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Visit {
-    /// The copy of the page, as JSON.
-    Page(String),
+    /// The copy of the page, or what the link of files holds, as JSON.
+    Opened(String),
     /// It has a password, and none was given.
     Asks,
     Wrong,
@@ -55,7 +49,7 @@ impl Core {
             return Err(CoreError::Invalid("a link lasts 1, 7 or 30 days"));
         }
         let password = match password {
-            Some(password) => Some(sealed(password).await?),
+            Some(password) => Some(link_password::sealed(password).await?),
             None => None,
         };
         let until = now() + i64::from(days) * DAY_MS;
@@ -90,14 +84,19 @@ impl Core {
         Ok(())
     }
 
-    /// The hash a link is kept by, when there is one still good for this token.
+    /// The hash a link is kept by, when there is one still good for this token: of a page, or of
+    /// files.
     ///
     /// # Errors
     ///
-    /// Fails as for a page that is not there when there is none.
+    /// Fails as for a link that never was when there is none.
     pub async fn link_of(&self, token: &str) -> Result<String, CoreError> {
         let kept = digest(token);
-        self.inner.store.opened_link(kept.clone(), now()).await?;
+        let store = &self.inner.store;
+        match store.opened_link(kept.clone(), now()).await {
+            Err(StoreError::NotFound(_)) => drop(store.linked(kept.clone(), now()).await?),
+            page => drop(page?),
+        }
         Ok(kept)
     }
 
@@ -105,26 +104,17 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails as for a page that is not there when the link is off or past its date.
+    /// Fails as for a link that never was when it is off or past its date.
     pub async fn visit(&self, kept: String, password: Option<Secret>) -> Result<Visit, CoreError> {
-        let link = self.inner.store.opened_link(kept, now()).await?;
-        let Some(hash) = link.password else {
-            return Ok(Visit::Page(link.copy));
+        let link = match self.inner.store.opened_link(kept.clone(), now()).await {
+            Err(StoreError::NotFound(_)) => return self.visit_files(kept, password).await,
+            link => link?,
         };
-        let Some(password) = password.filter(|typed| !typed.expose().is_empty()) else {
-            return Ok(Visit::Asks);
-        };
-        let salt = from_hex(&link.salt).ok_or(CoreError::Crypto)?;
-        let hash = from_hex(&hash).ok_or(CoreError::Crypto)?;
-        let right = tokio::task::spawn_blocking(move || {
-            let typed = password.expose().as_bytes();
-            pbkdf2::verify(HASH, ROUNDS, &salt, typed, &hash).is_ok()
-        });
-        let right = right.await.map_err(|_| CoreError::Crypto)?;
-        Ok(if right {
-            Visit::Page(link.copy)
-        } else {
-            Visit::Wrong
+        let typed = link_password::typed(password, &link.salt, link.password.as_deref()).await?;
+        Ok(match typed {
+            Typed::Right => Visit::Opened(link.copy),
+            Typed::Missing => Visit::Asks,
+            Typed::Wrong => Visit::Wrong,
         })
     }
 
@@ -187,24 +177,4 @@ impl Core {
 
 fn as_json(block: &Block) -> Result<Value, CoreError> {
     serde_json::to_value(block).map_err(|_| CoreError::Invalid("the page could not be copied"))
-}
-
-/// The salt and hash of a password, as they are kept. An empty one is no password.
-async fn sealed(password: Secret) -> Result<(String, Option<String>), CoreError> {
-    if password.expose().is_empty() {
-        return Ok((String::new(), None));
-    }
-    if password.expose().len() > LONGEST_PASSWORD {
-        return Err(CoreError::Invalid("the password is too long"));
-    }
-    let mut salt = [0; 16];
-    getrandom::fill(&mut salt).map_err(|_| CoreError::Crypto)?;
-    let hash = tokio::task::spawn_blocking(move || {
-        let mut hash = [0; HASH_BYTES];
-        let typed = password.expose().as_bytes();
-        pbkdf2::derive(HASH, ROUNDS, &salt, typed, &mut hash);
-        hex(&hash)
-    });
-    let hash = hash.await.map_err(|_| CoreError::Crypto)?;
-    Ok((hex(&salt), Some(hash)))
 }

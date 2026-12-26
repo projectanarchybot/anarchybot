@@ -886,7 +886,19 @@ export type Attachment = {
 export const LARGEST_FILE = 25 * 1024 * 1024
 
 /** A file on its way to the server, as this tab sees it. */
-export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true; stoppable?: true }
+export type Upload = {
+  id: number
+  name: string
+  bytes: number
+  sent: number
+  refusal?: Reason
+  done?: true
+  stoppable?: true
+  /** The connection fell on the way. */
+  dropped?: true
+  /** Sends it again, going on from what arrived where the file goes in pieces. */
+  again?: () => void
+}
 
 /** Where the person stopped, told when they come back after days. */
 export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
@@ -1554,9 +1566,60 @@ export type FileEntry = {
   made: boolean
   changedBy?: { person?: string; agent?: string }
   folder?: string
+  /** The shared and common folders it is in, as others keep it. */
+  shared?: string[]
+  favourite?: boolean
+  /** When the person last opened it. */
+  openedAt?: number
 }
 
-export type FileFolder = { id: string; name: string; parent?: string; count: number }
+export type FileFolder = {
+  id: string
+  name: string
+  parent?: string
+  count: number
+  /** Whose it is, when another shares it. */
+  of?: string
+  /** The project whose bots all put and take in it. */
+  common?: string
+  favourite?: boolean
+  openedAt?: number
+}
+
+/** A file, or a folder of the app of files. */
+export type FileThing = { id: string; folder: boolean }
+
+/** One person, or one bot, a file or a folder is shared with. */
+export type FileShare = { person?: string; agent?: string; changes: boolean }
+
+export type HousePerson = { id: string; name: string; role: Role; roleName?: string }
+
+/** Who sees and who changes a thing. */
+export type FileSharing = {
+  name: string
+  /** Absent when it is of everybody. */
+  owner?: string
+  /** Whether whoever asks says who else sees it. */
+  sets: boolean
+  /** All of them for who sets it, and their own line for anyone else. */
+  entries: FileShare[]
+  /** The folder it is in, when someone sees it and not the folder. */
+  widerThan?: string
+  house: HousePerson[]
+}
+
+/** Whether a link can be made here, and the one there is. */
+export type FileLinkState = { linkable: boolean; link?: SentLink }
+
+/** A link to a file or a folder, for who has no account. */
+export type SentLink = {
+  link: string
+  /** Absent for one that does not end. */
+  until?: number
+  password: boolean
+  opened: number
+  openedAt?: number
+}
 
 /** `total` counts every file the person sees, whatever was asked. */
 export type FileList = { folders: FileFolder[]; total: number; files: FileEntry[] }
@@ -1601,6 +1664,16 @@ export type FilesQuestion =
   | { type: 'saveText'; fileId: string; text: string; base: number }
   | { type: 'restoreText'; fileId: string; seq: number }
   | { type: 'fileChanges'; fileId: string }
+  | { type: 'makeCommonFolder'; projectId: string }
+  | { type: 'takeFromCommon'; fileId: string; folderId: string }
+  | ({ type: 'markFile'; favourite: boolean } & FileThing)
+  | ({ type: 'openedFile' } & FileThing)
+  | ({ type: 'fileAccess' } & FileThing)
+  | ({ type: 'setFileAccess'; entries: FileShare[] } & FileThing)
+  | ({ type: 'fileLink' } & FileThing)
+  /** `days` of zero does not end; absent leaves what there is, as `password` does, where empty takes it off. */
+  | ({ type: 'linkFile'; days?: number; password?: string } & FileThing)
+  | ({ type: 'unlinkFile' } & FileThing)
 
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
@@ -3855,6 +3928,8 @@ type ReplyData = {
   cellSaved: CellSaved
   textFile: TextFile
   fileChanges: ShelfChange[]
+  fileSharing: FileSharing
+  fileLink: FileLinkState
   imported: number
   findings: Findings
   skills: Skills

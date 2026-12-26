@@ -1021,6 +1021,9 @@ export class DemoServer implements Connection {
       case 'sheet':
       case 'fileText':
       case 'fileChanges':
+      case 'fileAccess':
+      case 'fileLink':
+      case 'openedFile':
         return this.#files.answer(question)
       case 'putFileFolder':
       case 'removeFileFolder':
@@ -1028,7 +1031,13 @@ export class DemoServer implements Connection {
       case 'setCell':
       case 'undoCell':
       case 'saveText':
-      case 'restoreText': {
+      case 'restoreText':
+      case 'makeCommonFolder':
+      case 'takeFromCommon':
+      case 'markFile':
+      case 'setFileAccess':
+      case 'linkFile':
+      case 'unlinkFile': {
         const answer = this.#files.answer(question)
         this.#filesChanged()
         return answer

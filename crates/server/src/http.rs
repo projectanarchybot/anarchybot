@@ -161,6 +161,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .post(public::open)
                 .layer(DefaultBodyLimit::max(LARGEST_BODY)),
         )
+        .route("/p/{token}/{ticket}/{file}", get(public::download))
         .route(form_page::STYLE, get(form_page::style))
         .route(form_page::SCRIPT, get(form_page::script))
         .route(

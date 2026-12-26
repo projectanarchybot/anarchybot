@@ -900,6 +900,7 @@ fn asked_by_name(prompt: &str) -> Option<&str> {
         "tool alarm_",
         "tool offer_service ",
         "use bash ",
+        "tool file_",
     ];
     let asked = matches!(text, "slow" | "tools") || used.iter().any(|tool| text.starts_with(tool));
     (name != "the person" && asked).then_some(text)

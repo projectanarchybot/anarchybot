@@ -153,9 +153,15 @@ impl Gone<'_> {
                 "SELECT title, NULL, owner, EXISTS (SELECT 1 FROM page_links WHERE page_id = ?1)
                 FROM pages WHERE id = ?1"
             }
-            Self::Folder(_) => "SELECT name, NULL, person_id, 0 FROM shelf_folders WHERE id = ?1",
+            Self::Folder(_) => {
+                "SELECT name, NULL, person_id,
+                    EXISTS (SELECT 1 FROM shelf_links WHERE thing_id = ?1)
+                FROM shelf_folders WHERE id = ?1"
+            }
             Self::File(_) => {
-                "SELECT a.name, a.extension, c.owner, 0 FROM attachments a
+                "SELECT a.name, a.extension, c.owner,
+                    EXISTS (SELECT 1 FROM shelf_links WHERE thing_id = ?1)
+                FROM attachments a
                 LEFT JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?1"
             }
         };

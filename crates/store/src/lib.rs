@@ -118,6 +118,9 @@ mod service_offers;
 mod shares;
 mod sharing;
 mod shelf;
+mod shelf_common;
+mod shelf_links;
+mod shelf_sharing;
 mod sites;
 mod skill_examples;
 mod skill_files;
@@ -290,9 +293,12 @@ pub use service_offers::{NewServiceOffer, Resumed, ServiceKept, ServiceLinked, S
 pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
 pub use shelf::{
-    ChangedBy, FileList, FilesAsked, Kept as KeptFile, NewChange, ShelfChange, ShelfFile,
+    ChangedBy, FileList, FilesAsked, Kept as KeptFile, Marks, NewChange, ShelfChange, ShelfFile,
     ShelfFolder,
 };
+pub use shelf_common::BotFiles;
+pub use shelf_links::{KeptLink, LinkOpened, LinkedFile, NewLink};
+pub use shelf_sharing::{FileSharing, HousePerson, Mark, Shared, Thing};
 pub use sites::{
     CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
 };

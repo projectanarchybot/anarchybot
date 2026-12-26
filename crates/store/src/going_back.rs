@@ -102,6 +102,19 @@ INSERT INTO main.agent_folders
 -- A Codex thread keeps what it was allowed when it began.
 DELETE FROM main.sessions WHERE engine = 'codex';
 
+-- Who sees each file and the links to them. What was shared stays no wider than it is today.
+DELETE FROM main.shelf_links;
+INSERT INTO main.shelf_links SELECT * FROM today.shelf_links;
+DELETE FROM main.shelf_access;
+INSERT INTO main.shelf_access SELECT * FROM today.shelf_access;
+UPDATE main.shelf_folders SET owner = coalesce(n.owner, main.shelf_folders.owner)
+    FROM today.shelf_folders n WHERE n.id = main.shelf_folders.id;
+DELETE FROM main.common_files WHERE (folder_id, file_id) NOT IN
+    (SELECT folder_id, file_id FROM today.common_files);
+DELETE FROM main.shelf_places WHERE folder_id IN (SELECT thing_id FROM main.shelf_access)
+    AND (person_id, file_id, folder_id) NOT IN
+        (SELECT person_id, file_id, folder_id FROM today.shelf_places);
+
 DELETE FROM main.app_keys WHERE id NOT IN (SELECT id FROM today.app_keys);
 UPDATE main.app_keys SET name = n.name, bots = n.bots, until = n.until
     FROM today.app_keys n WHERE n.id = main.app_keys.id;
