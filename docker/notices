@@ -86,6 +86,9 @@ HEARING = {
     ],
 }
 
+# Published with the text of the licence only at the head of a source file.
+AT_THE_HEAD = {"qrcodegen": "src/lib.rs"}
+
 # Not shipped: the person downloads them from who makes them. Their licence asks for the credit.
 DOWNLOADED = """\
 The voice is only downloaded when it is turned on, from who makes it:
@@ -193,6 +196,9 @@ def main():
         name = f"{package['name']} {package['version']}"
         check(name, package["license"])
         texts = texts_in(folders[package["id"]])
+        if not texts and package["name"] in AT_THE_HEAD:
+            source = folders[package["id"]] / AT_THE_HEAD[package["name"]]
+            texts = [source.read_text(encoding="utf-8").split("*/")[0].lstrip("/* \n")]
         if not texts:
             # Published without the text of the licence it names.
             if not all("Apache-2.0" in part for part in choices(package["license"])):
