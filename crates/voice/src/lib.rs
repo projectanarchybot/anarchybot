@@ -28,7 +28,7 @@ pub use protocol::{
 };
 pub use recording::recording;
 pub use serve::{IDLE, program, serve};
-pub use wav::{Wav, WavError, wav_file};
+pub use wav::{Wav, WavError, join, wav_file};
 
 /// The processors a model that hears is given. Two of what a machine tells of are most often one
 /// real processor, and a model that asks for all of them waits for itself: on a machine that told

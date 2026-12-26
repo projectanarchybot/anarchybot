@@ -15,7 +15,8 @@ use std::{
 };
 
 use anarchy_voice::{
-    Engine, Failure, HEARD_RATE, Heard, Language, Part, PartKind, Pause, State, Status, program,
+    Engine, Failure, HEARD_RATE, Heard, Language, Part, PartKind, Pause, State, Status, join,
+    program,
 };
 use tokio::{
     sync::mpsc::{Receiver, Sender},
@@ -97,10 +98,8 @@ impl Engine for Fake {
         if self.slow.exists() {
             sleep(SLOW).await;
         }
-        let heard = match from {
-            Some(from) => format!("[00:{:02}] {HEARD}", from % 60),
-            None => HEARD.to_owned(),
-        };
+        let mut heard = String::new();
+        join(&mut heard, HEARD, from);
         Ok(files.iter().map(|_| heard.clone()).collect())
     }
 

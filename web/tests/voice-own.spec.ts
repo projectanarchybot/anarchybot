@@ -92,11 +92,15 @@ test('by the keys, a dictation begins and ends', async ({ page }) => {
 test('by the keys, the conversation of the next bot and back', async ({ page }) => {
   await page.goto(VOICE)
   await expect(composer(page)).toBeVisible()
-  const first = page.url()
+  // From a bot's own conversation and back to it: the one opened here may be another of the same bot.
+  const opened = page.url()
   await page.keyboard.press('Control+Shift+Period')
-  await expect(page).not.toHaveURL(first)
+  await expect(page).not.toHaveURL(opened)
+  const next = page.url()
+  await page.keyboard.press('Control+Shift+Period')
+  await expect(page).not.toHaveURL(next)
   await page.keyboard.press('Control+Shift+Comma')
-  await expect(page).toHaveURL(first)
+  await expect(page).toHaveURL(next)
 })
 
 test('an answer is read by itself only for who asked for that', async ({ page }) => {
