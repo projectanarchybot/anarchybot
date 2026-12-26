@@ -2,7 +2,7 @@
  * Passwords and keys in what is about to be sent, looked for on this side alone. The shapes of the keys are the same
  * table the server covers them by; on top of it, what is written right after "senha:" and the like.
  */
-import said from '../../../crates/store/src/said.json' with { type: 'json' }
+import table from '../../../crates/store/src/said.json' with { type: 'json' }
 import shapes from '../../../crates/store/src/shapes.json' with { type: 'json' }
 
 export type Found = { from: number; to: number }
@@ -26,8 +26,8 @@ const anyOf = (words: string[]): string => words.map((word) => word.replace(/[.*
 
 /** The word that says what comes, what may stand between it and the mark, the mark and what was written after it. */
 const SAID = new RegExp(
-  `(?<!\\p{L})(?:${anyOf(said.labels)})(?!\\p{L})(?:[ \\t]+[\\p{L}\\p{N}.-]+){0,${said.words}}?[ \\t]*` +
-    `(${anyOf(said.marks)}|(?<=[ \\t])(?:${anyOf(said.verbs)})(?!\\p{L}))[ \\t]*("[^"\\n]{3,}"|'[^'\\n]{3,}'|“[^”\\n]{3,}”|\\S+)`,
+  `(?<!\\p{L})(?:${anyOf(table.labels)})(?!\\p{L})(?:[ \\t]+[\\p{L}\\p{N}.-]+){0,${table.words}}?[ \\t]*` +
+    `(${anyOf(table.marks)}|(?<=[ \\t])(?:${anyOf(table.verbs)})(?!\\p{L}))[ \\t]*("[^"\\n]{3,}"|'[^'\\n]{3,}'|“[^”\\n]{3,}”|\\S+)`,
   'dgiu',
 )
 
@@ -47,7 +47,7 @@ function said(text: string): Found[] {
     while (to > from && /[.,;:!?)\]]/.test(text[to - 1]!)) to -= 1
     const value = text.slice(from, to)
     // Alone to the end of its line, after a colon or an equals sign, even a plain word is what was asked.
-    const alone = said.marks.includes(match[1]!) && value.length >= 4 && /^[.!]?[ \t]*(?:\n|$)/.test(text.slice(to))
+    const alone = table.marks.includes(match[1]!) && value.length >= 4 && /^[.!]?[ \t]*(?:\n|$)/.test(text.slice(to))
     return !standsForOne(value) && (alone || looksMade(value)) ? [{ from, to }] : []
   })
 }
