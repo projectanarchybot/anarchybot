@@ -5,7 +5,6 @@ package anarchy.app
 
 import anarchy.app.notify.Alive
 import anarchy.shared.contract.Command
-import anarchy.testing.argument
 import anarchy.testing.keep
 import anarchy.testing.outputs
 import anarchy.testing.shell
@@ -28,12 +27,10 @@ import androidx.test.uiautomator.Until
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -74,7 +71,7 @@ private class Picture(
 
 @RunWith(AndroidJUnit4::class)
 class ProofTest : Walking("proof") {
-    private val page get() = argument("proofPage")
+    private val page get() = argument("page")
     private lateinit var talk: String
     private val measures get() = File(outputs(), "proof-measures.md")
 
@@ -255,8 +252,13 @@ class ProofTest : Walking("proof") {
             found =
                 manager.activeNotifications
                     // Of the call itself, not one left of an answer of the bot.
-                    .find { it.tag == talk && pages.browser_proof in it.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString() }
-                    ?.notification
+                    .find {
+                        it.tag == talk &&
+                            pages.browser_proof in
+                            it.notification.extras
+                                .getCharSequence(Notification.EXTRA_TEXT)
+                                .toString()
+                    }?.notification
                     ?.contentIntent
             found != null
         }
@@ -351,7 +353,7 @@ class ProofTest : Walking("proof") {
                 """(() => { const c = document.querySelector('canvas'); if (!c) return null; const r = c.getBoundingClientRect();
                 return [c.getAttribute('role') === 'application' ? 1 : 0, r.x, r.y, r.width, c.parentElement.clientWidth, c.width, innerWidth] })()""",
             ) ?: return null
-        val of = said.jsonArray.map { it.jsonPrimitive.content.toFloat() }
+        val of = said.map { it.jsonPrimitive.content.toFloat() }
         return Picture(of[0] == 1f, of[1], of[2], of[3], of[4], of[5].toInt(), of[6])
     }
 
