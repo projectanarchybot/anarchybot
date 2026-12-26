@@ -199,7 +199,9 @@ async fn nothing_is_kept_or_written_after_it_in_the_same_answer() -> Result<()> 
     let remember = r#"tool propose_memory {"title":"Segredo","text":"segredo-guardado"}"#;
     let group = group(&format!("all whisper && echo depois && {remember}")).await?;
 
-    let said = messages(&group.team, &group.id).await?;
+    // What was asked has the word too.
+    let mut said = messages(&group.team, &group.id).await?;
+    said.retain(|one| one.agent_id.is_some());
     ensure!(!format!("{said:?}").contains("depois"), "{said:?}");
     let project = group.team.project_id.clone();
     let owner = Some(PersonId::owner());

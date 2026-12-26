@@ -32,8 +32,9 @@ async fn told_only_to_one_it_reaches_no_tab_of_another() -> Result<()> {
         "message": written("oi")});
     owner.done(begun).await?;
     owner.until(done).await?;
-    // The end of that answer reaches her too, before she asks.
-    bia.until(done).await?;
+    // A tab is told of a conversation from when it opens it.
+    bia.done(json!({"type": "open", "conversationId": group}))
+        .await?;
 
     let asked = json!({"type": "send", "conversationId": group, "message": written("whisper")});
     let mut hers = bia.done(asked).await?;
@@ -80,7 +81,8 @@ async fn told_only_to_one_it_is_in_no_notice() -> Result<()> {
         "message": written("oi")});
     team.tab.done(begun).await?;
     team.tab.until(done).await?;
-    bia.until(done).await?;
+    bia.done(json!({"type": "open", "conversationId": group}))
+        .await?;
     // The owner is told of that answer, all there is to tell them.
     fake.first_push("ok").await?;
     tokio::time::sleep(Duration::from_millis(500)).await;
