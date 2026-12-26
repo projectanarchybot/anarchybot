@@ -7,7 +7,7 @@ mod list;
 mod trial;
 
 use std::{
-    collections::HashMap,
+    collections::BTreeMap,
     env,
     ffi::OsString,
     path::{Path, PathBuf},
@@ -47,7 +47,7 @@ pub(crate) struct AcpTools {
     looking: AtomicBool,
     /// When a newer version of a program of a tool with accounts was last looked for, and the one
     /// found.
-    news: sync::Mutex<HashMap<Engine, (Instant, Option<String>)>>,
+    news: sync::Mutex<BTreeMap<Engine, (Instant, Option<String>)>>,
 }
 
 impl AcpTools {
@@ -62,7 +62,7 @@ impl AcpTools {
         }
     }
 
-    pub(crate) fn news(&self) -> MutexGuard<'_, HashMap<Engine, (Instant, Option<String>)>> {
+    pub(crate) fn news(&self) -> MutexGuard<'_, BTreeMap<Engine, (Instant, Option<String>)>> {
         // Nothing done under this lock can panic.
         self.news.lock().unwrap_or_else(PoisonError::into_inner)
     }

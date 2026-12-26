@@ -5,7 +5,7 @@ mod records;
 const HELPERS: &str = "ultracode";
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     ffi::OsString,
     io,
     path::{Path, PathBuf},
@@ -14,8 +14,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    BOT_VARIABLE, ClaudePool, Conversation as _, EngineError, FailureKind, OfferedTool, TokenUsage,
-    TurnFailure, TurnOutcome, TurnStatus,
+    BOT_VARIABLE, ClaudePool, Conversation as _, EngineError, FailureKind, Launch, OfferedTool,
+    TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
     acp::{AcpConversation, AcpOptions, AcpPool},
     claude::{ClaudeConversation, ClaudeOptions},
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
@@ -68,7 +68,7 @@ pub(crate) struct Engines {
     /// The programs the server was started with.
     programs: Programs,
     /// Those installed from the app, which take their place. They change while the server runs.
-    installed: sync::RwLock<HashMap<Engine, PathBuf>>,
+    installed: sync::RwLock<BTreeMap<Engine, PathBuf>>,
     /// Each turn that is being answered, by its tool and account.
     answering: watch::Sender<Vec<(Engine, String)>>,
     /// Where Codex keeps its own things, apart from the person's.

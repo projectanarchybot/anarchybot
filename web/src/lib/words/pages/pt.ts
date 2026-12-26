@@ -1112,7 +1112,7 @@ const pt = {
     spent: 'Este código não serve mais',
     spentText: 'Abra o site de novo para receber outro.',
     failed: 'Não deu para entrar',
-    refused: (engine: string) =>
+    refused: (engine: string): string =>
       engine === 'codex'
         ? 'A conta não aceitou. Ligue a entrada por código nos ajustes de segurança do ChatGPT.'
         : 'A conta não aceitou a entrada.',
