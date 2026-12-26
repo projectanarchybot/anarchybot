@@ -99,14 +99,17 @@
       {:else}
         <ul class="flex flex-col gap-1">
           {#each found as entry (entry.id)}
-            <li class="flex min-h-16 items-center gap-3">
+            <!-- What does not leave room for the words goes under them, as on a phone. -->
+            <li class="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-1">
               <Icon name={LOOKS[entry.kind].icon} color={LOOKS[entry.kind].color} size={36} />
-              <span class="flex min-w-0 flex-1 flex-col">
+              <span class="flex min-w-0 flex-1 basis-30 flex-col max-mid:basis-40">
                 <span class="leading-5 font-semibold wrap-anywhere">{nameOf(entry)}</span>
                 <span class="text-13 text-muted">{detail(entry)}</span>
               </span>
-              <Button class="h-11 px-4" aria-label="{t.bin.back}: {nameOf(entry)}" inert={asking.busy} onclick={() => back(entry)}>{t.bin.back}</Button>
-              <RowMenu label="{t.bin.erase}: {nameOf(entry)}" items={[{ name: t.bin.erase, icon: 'trash', danger: true, chosen: () => (going = entry) }]} />
+              <span class="ml-auto flex items-center gap-1">
+                <Button class="h-11 px-4" aria-label="{t.bin.back}: {nameOf(entry)}" inert={asking.busy} onclick={() => back(entry)}>{t.bin.back}</Button>
+                <RowMenu label="{t.bin.erase}: {nameOf(entry)}" items={[{ name: t.bin.erase, icon: 'trash', danger: true, chosen: () => (going = entry) }]} />
+              </span>
             </li>
           {/each}
         </ul>
