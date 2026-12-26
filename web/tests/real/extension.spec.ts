@@ -87,6 +87,8 @@ const test = base.extend<Fixtures>({
 async function linkedPanel(server: RealServer, { context, id, trigger }: Fixtures['browser2']): Promise<Page> {
   const home = await context.newPage()
   await home.goto(server.link)
+  // A server with no bot yet shows its preparing at the root.
+  await go(home, '#/configuracoes')
   await expect(home.getByRole('link', { name: 'Bots' })).toBeVisible()
   const panel = await context.newPage()
   // What goes wrong in the panel is said with the test: its context leaves no trace.
