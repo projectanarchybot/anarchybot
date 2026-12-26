@@ -212,26 +212,7 @@ jobs:
           wait %1 || [ "$RUNNER_OS" = Windows ]
       - name: Pack it
         shell: bash
-        run: |
-          cp LICENSE.md NOTICES.txt target/release/
-          # The installers go with the public keys, which check what they get afterwards.
-          keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
-          sed -i.was "s|^keys=''\$|keys='$keys'|" linux/install.sh
-          # Without the end of the line, which a checkout of Windows writes its own way.
-          sed -i.was "s|^    \$keys = ''|    \$keys = '$keys'|" windows/install.ps1
-          grep -qF "keys='$keys'" linux/install.sh && grep -qF "keys = '$keys'" windows/install.ps1
-          if [ "$RUNNER_OS" = Windows ]; then
-            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/{anarchy-bot.exe,anarchy-botw.exe,anarchy-voice.exe,LICENSE.md,NOTICES.txt} ./windows/install.ps1
-          else
-            # On Linux, also what installs it, with Docker or without.
-            server=()
-            if [ "$RUNNER_OS" = Linux ]; then
-              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/compose.address.yaml docker/guard-network
-                linux/{install.sh,start,as-agent,guard,anarchy-bot} web/public/icon.svg)
-            fi
-            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt "${server[@]}"
-          fi
-          ls -l target/release/anarchy-bot* target/release/anarchy-voice* anarchy-bot-*
+        run: .github/scripts/pack.sh ${{ matrix.name }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anarchy-bot-${{ matrix.name }}

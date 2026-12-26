@@ -41,6 +41,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         if ($colour -and -not $env:NO_COLOR) { Write-Host $text -ForegroundColor $colour } else { Write-Host $text }
     }
     function Item([string]$text) { Say "  - $text" }
+    function Step([string]$english, [string]$other) { Say "$([char]0x2713) $(T $english $other)" Green }
 
     $options = @{ command = 'install' }
     $Words = @($Words | Where-Object { $_ })
@@ -185,6 +186,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             throw (T "the sum of $file is not the one published: nothing was changed" `
                     "a soma de $file n&atilde;o &eacute; a publicada: nada foi alterado")
         }
+        Step 'Program checked' 'Programa conferido'
         $path
     }
 
@@ -219,7 +221,9 @@ function Invoke-AnarchyInstall([string[]]$Words) {
                 "`$env:CODEX_INSTALL_DIR='$bin'; `$env:CODEX_NON_INTERACTIVE='1'; " +
                 "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm $($tool.from) | iex"
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $script | Out-Host
-            if (-not (Test-Path (Join-Path $bin "$($tool.file).exe"))) {
+            if (Test-Path (Join-Path $bin "$($tool.file).exe")) {
+                Step "$($tool.name) installed" "$($tool.name) instalado"
+            } else {
                 Say (T "$($tool.name) did not get installed: run anarchy-bot setup again later." `
                         "$($tool.name) n&atilde;o foi instalado: rode anarchy-bot setup de novo mais tarde.") Yellow
             }
@@ -277,7 +281,8 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             Say (T 'Updated.' 'Atualizado.') Green
             return
         }
-        $after = "$(ProgramSays $folder @('schema'))"
+        # A program that does not even say this is one whose data is put back.
+        $after = try { "$(ProgramSays $folder @('schema'))" } catch { '' }
         & $stop
         SetAside $folder
         Copy-Item (Join-Path $previous '*.exe') $folder -Force
@@ -318,7 +323,6 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     function PutProgram([string]$from) {
         $null = New-Item -ItemType Directory -Force $programs
         Copy-Item (Join-Path $from '*') $programs -Recurse -Force
-        (Get-FileHash (Join-Path $from "$name.exe")).Hash | Set-Content (Join-Path $programs 'sum')
     }
 
     function Quoted([string]$text) { if ($text -match '\s') { "`"$text`"" } else { $text } }
@@ -399,7 +403,8 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             throw (T 'the server did not get well: see anarchy-bot logs' `
                     'o servidor n&atilde;o ficou de p&eacute;: veja anarchy-bot logs')
         }
-        Say (T 'anarchy-bot is on.' 'O anarchy-bot est&aacute; no ar.') Green
+        Step 'HTTPS on' 'HTTPS ligado'
+        Step 'It comes back by itself after a restart' 'Volta sozinho se reiniciar'
         & (Join-Path $programs "$name.exe") welcome | Out-Host
         # What this server says by itself, and how to stop it, told once.
         if ($fresh) { & (Join-Path $programs "$name.exe") map --data $data | Out-Host }
@@ -407,7 +412,8 @@ function Invoke-AnarchyInstall([string[]]$Words) {
 
     function UpdateServer {
         $unpacked = Unpack
-        if ((Get-FileHash (Join-Path $unpacked "$name.exe")).Hash -eq (Get-Content (Join-Path $programs 'sum') -ErrorAction SilentlyContinue)) {
+        $installed = (Get-FileHash (Join-Path $programs "$name.exe")).Hash
+        if ((Get-FileHash (Join-Path $unpacked "$name.exe")).Hash -eq $installed) {
             Say (T 'Already up to date.' 'J&aacute; est&aacute; atualizado.')
             return
         }
@@ -446,10 +452,10 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             [Environment]::SetEnvironmentVariable('Path', "$path;$mine", 'User')
         }
         PutTools $env:USERPROFILE
-        Say (T 'anarchy-bot is installed. It is in the Start menu.' `
-                'O anarchy-bot est&aacute; instalado. Ele est&aacute; no menu Iniciar.') Green
+        Step 'Icon in the Start menu' '&Iacute;cone no menu Iniciar'
         if ([Environment]::UserInteractive -and -not $options['yes']) {
             Start-Process (Join-Path $mine "${name}w.exe") -ArgumentList 'open'
+            Step 'Open' 'Aberto'
         } else {
             $null = RunToTheEnd (Join-Path $mine "${name}w.exe") @('start')
         }
@@ -477,6 +483,13 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     # --- What was asked ------------------------------------------------------------------------------
 
     function Explain([string]$kind) {
+        if ($kind -eq 'computer') {
+            Say (T 'I will install it for you, with an icon in the Start menu.' `
+                    'Vou instalar s&oacute; para voc&ecirc;, com &iacute;cone no menu Iniciar.')
+        } else {
+            Say (T 'This machine is a server. I will leave it always on, with HTTPS.' `
+                    'Aqui &eacute; um servidor. Vou deixar sempre ligado e com HTTPS.')
+        }
         Say (T 'This will:' 'Isto vai:')
         if ($kind -eq 'computer') {
             Item (T "install anarchy-bot for you only, with an icon in the Start menu, starting with Windows" `
@@ -511,7 +524,9 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             $kind = if ($asked) { $asked } elseif ($onServer) { 'server' } else { 'computer' }
             while ($true) {
                 Explain $kind
-                if ((Confirm (T 'Enter goes on, m changes, n stops' 'Enter continua, m muda, n para')) -eq 'yes') { break }
+                $question = T 'Enter installs as recommended. M changes something, n stops' `
+                    'Enter instala do jeito recomendado. M muda algo, n para'
+                if ((Confirm $question) -eq 'yes') { break }
                 $kind = if ($kind -eq 'server') { 'computer' } else { 'server' }
             }
         }

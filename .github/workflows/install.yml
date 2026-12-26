@@ -1,0 +1,175 @@
+name: Install
+
+# The installers, tried on machines of each system they are for, with a program built quickly from
+# this commit. The package workflow tries them again with the program of a release.
+on:
+  push:
+    branches-ignore: [empacotar, vozes, servidor-nucleo, main]
+    paths: ['linux/**', 'windows/**', 'docker/**', Dockerfile, 'crates/**', Cargo.toml, Cargo.lock, .github/workflows/install.yml, '.github/scripts/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Nothing of this is kept, and without the last optimising it is built much sooner.
+  CARGO_PROFILE_RELEASE_LTO: "false"
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+
+jobs:
+  scripts:
+    name: The scripts, and the icon of Windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck linux/install.sh linux/start linux/guard linux/anarchy-bot linux/as-agent docker/guard-network
+      - name: As the shell of Debian reads them
+        run: |
+          for script in linux/{install.sh,start,guard,anarchy-bot,as-agent}; do
+            dash -n "$script"
+            sh -n "$script"
+          done
+      - name: The icon of Windows, from the mark of the screen
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet --no-install-recommends imagemagick librsvg2-bin
+          rsvg-convert --width 256 --height 256 web/public/icon.svg | convert png:- -define icon:auto-resize=256,64,48,32,24,16 anarchy-bot.ico
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: icon
+          path: anarchy-bot.ico
+          retention-days: 1
+
+  build:
+    name: Program for ${{ matrix.name }}
+    needs: scripts
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm }
+          - { name: windows-x64, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build, with a page of nothing for the screen
+        shell: bash
+        run: |
+          mkdir screen && echo '<!doctype html><title>anarchy</title>' >screen/index.html
+          windows=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            windows=(--bin anarchy-botw --features anarchy-server/windowless)
+          fi
+          ANARCHY_WEB=$PWD/screen cargo build --release --locked --bin anarchy-bot --bin anarchy-voice "${windows[@]}"
+          echo 'Built to be tried.' >NOTICES.txt
+          .github/scripts/pack.sh ${{ matrix.name }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: icon
+          path: windows
+      - name: The setup of Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=0.0.0" "/DBuild=$PWD\target\release" windows\anarchy-bot.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target\release\anarchy-bot-setup-x64.exe .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: anarchy-bot-${{ matrix.name }}
+          path: |
+            anarchy-bot-${{ matrix.name }}.*
+            anarchy-bot-setup-x64.exe
+          retention-days: 1
+
+  server:
+    name: Server on ${{ matrix.system }}, ${{ matrix.program }} ${{ matrix.tools }}
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: 'debian:12', program: linux-x64, os: ubuntu-24.04 }
+          - { system: 'debian:13', program: linux-x64, os: ubuntu-24.04, tools: tools }
+          - { system: 'ubuntu:22.04', program: linux-x64, os: ubuntu-24.04 }
+          - { system: 'ubuntu:24.04', program: linux-x64, os: ubuntu-24.04 }
+          - { system: 'ubuntu:26.04', program: linux-x64, os: ubuntu-24.04 }
+          - { system: 'debian:13', program: linux-arm64, os: ubuntu-24.04-arm }
+          - { system: 'ubuntu:24.04', program: linux-arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - &program
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: anarchy-bot-${{ matrix.program }}
+      - run: sudo env "PATH=$PATH" .github/scripts/server-install-try.sh "${{ matrix.system }}" "anarchy-bot-${{ matrix.program }}.tar.gz" ${{ matrix.tools }}
+
+  docker:
+    name: Server with Docker, old and new
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: anarchy-bot-linux-x64
+      - run: sudo env "PATH=$PATH" .github/scripts/docker-install-try.sh debian:12 anarchy-bot-linux-x64.tar.gz
+
+  computer:
+    name: A computer of Linux
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: anarchy-bot-linux-x64
+      - name: With the services of the person, as on a computer where they are signed in
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          for _ in $(seq 30); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+          .github/scripts/computer-install-try.sh anarchy-bot-linux-x64.tar.gz
+
+  windows:
+    name: ${{ matrix.os }}
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: anarchy-bot-windows-x64
+      - shell: pwsh
+        run: .github/scripts/windows-command-try.ps1 -Setup "$PWD\anarchy-bot-setup-x64.exe" -Zip "$PWD\anarchy-bot-windows-x64.zip"

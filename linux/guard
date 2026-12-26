@@ -34,7 +34,8 @@ table inet anarchy_bot {
         # On the machine itself, who listens is seen only as it answers: an answer to a bot that
         # comes from neither a bot nor the server goes no further.
         oifname "lo" meta skuid $bots ct direction original ct mark set 0x616e
-        oifname "lo" ct mark 0x616e ct direction reply meta skuid != { $bots, $server } th sport != 53 drop
+        # Names are still answered, by whoever answers them here.
+        oifname "lo" ct mark 0x616e ct direction reply meta skuid != { $bots, $server } ct original proto-dst != 53 drop
     }
 }
 RULES

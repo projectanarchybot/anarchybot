@@ -59,6 +59,7 @@ painted() {
     fi
 }
 done_well() { painted 32 "$@"; }
+step() { done_well "✓ $(t "$1" "$2")"; }
 warn() { painted 33 "$@" >&2; }
 stop() {
     painted 31 "anarchy-bot: $*" >&2
@@ -312,6 +313,7 @@ fetch() {
     sha256sum "$packed/$file" | cut -d' ' -f1 >"$1/new/sum"
     chmod 755 "$1" "$1/new"
     rm -rf "$packed"
+    step 'Program checked' 'Programa conferido'
 }
 first_fetch() {
     [ ! -f "$1/current/sum" ] || return 0
@@ -322,6 +324,8 @@ first_fetch() {
 
 apt_install() {
     export DEBIAN_FRONTEND=noninteractive
+    # What a run stopped in the middle left half done.
+    dpkg --configure -a
     apt-get update --quiet
     apt-get install --yes --quiet --no-install-recommends "$@"
 }
@@ -382,12 +386,17 @@ put_tools() {
             rm -f "$(tools_home)/.local/bin/claude"
             warn "$(t 'Claude Code was not what its makers published, and was taken away.' \
                 'O Claude Code não era o que o fabricante publicou, e foi retirado.')"
+        else
+            step 'Claude Code installed' 'Claude Code instalado'
         fi
     fi
     if ! has_tool codex; then
         say "$(t 'Codex, by its official installer...' 'Codex, pelo instalador oficial...')"
-        from_official https://chatgpt.com/codex/install.sh env CODEX_NON_INTERACTIVE=1 sh ||
+        if from_official https://chatgpt.com/codex/install.sh env CODEX_NON_INTERACTIVE=1 sh; then
+            step 'Codex installed' 'Codex instalado'
+        else
             warn "$(t "Codex did not get installed: $later." "O Codex não foi instalado: $later.")"
+        fi
     fi
 }
 
@@ -577,8 +586,9 @@ install_server() {
     check_room 1500 "$state"
     choose_port
 
-    apt_install curl ca-certificates openssl git ripgrep nftables iproute2 gpg gpg-agent
+    command -v curl >/dev/null || apt_install curl ca-certificates
     check_internet
+    apt_install curl ca-certificates openssl git ripgrep nftables iproute2 gpg gpg-agent
     put KIND server
     put ADDRESS "$name"
     put PORT "$port"
@@ -603,7 +613,8 @@ install_server() {
         stop "$(t 'the server did not get well: see anarchy-bot logs' \
             'o servidor não ficou de pé: veja anarchy-bot logs')"
     }
-    done_well "$(t 'anarchy-bot is on.' 'O anarchy-bot está no ar.')"
+    step 'HTTPS on' 'HTTPS ligado'
+    step 'It comes back by itself after a restart' 'Volta sozinho se reiniciar'
     as_server "$home/current/anarchy-bot" welcome
     # What this server says by itself, and how to stop it, told once.
     [ -z "$fresh" ] || as_server "$home/current/anarchy-bot" map --data "$data/private"
@@ -761,13 +772,14 @@ install_computer() {
             'Ele não vai iniciar sozinho quando você entrar: este sistema não tem serviços de usuário.')"
     browser_here >/dev/null || warn "$(t 'For the bots to browse, install Chromium or Google Chrome.' \
         'Para os bots navegarem, instale o Chromium ou o Google Chrome.')"
-    done_well "$(t 'anarchy-bot is installed. It is in your menu.' 'O anarchy-bot está instalado. Ele está no seu menu.')"
+    step 'Icon in the menu' 'Ícone no menu'
     case :$PATH: in
         *":$HOME/.local/bin:"*) ;;
         *) say "$(t 'In a terminal:' 'No terminal:') $HOME/.local/bin/anarchy-bot" ;;
     esac
     if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         computer_program open
+        step 'Open' 'Aberto'
     else
         computer_start && computer_program welcome
     fi
@@ -927,6 +939,16 @@ parse() {
 
 # What would be done, said before it is.
 explain() {
+    case $1 in
+        computer)
+            say "$(t 'This computer has a screen. I will install it for you, with an icon in the menu.' \
+                'Este computador tem tela. Vou instalar só para você, com ícone no menu.')"
+            ;;
+        *)
+            say "$(t 'This machine is a server. I will leave it always on, with HTTPS.' \
+                'Este servidor não tem tela. Vou deixar sempre ligado e com HTTPS.')"
+            ;;
+    esac
     say "$(t 'This will:' 'Isto vai:')"
     case $1 in
         computer)
@@ -984,7 +1006,8 @@ choose() {
         [ -z "$yes" ] || return 0
         has_terminal || stop "$(t 'say --yes to go on without being asked' \
             'diga --yes para continuar sem perguntas')"
-        answer_to "$(t 'Enter goes on, m changes, n stops:' 'Enter continua, m muda, n para:')"
+        answer_to "$(t 'Enter installs as recommended. M changes something, n stops:' \
+            'Enter instala do jeito recomendado. M muda algo, n para:')"
         case $answer in
             '' | y | Y | s | S) return 0 ;;
             m | M)
