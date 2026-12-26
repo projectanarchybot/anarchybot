@@ -174,7 +174,8 @@ test('what a routine learned is told once and undone with one touch', async ({ p
 
 /** A routine every so long, held to some hours and of one bot more, with what it was asked at the end of the form. */
 async function hours(page: Page) {
-  await open(page)
+  // A phone has no sidebar to go by.
+  await page.goto('/?scene=still#/rotinas')
   await inList(page, 'Conferir os testes da noite').click()
   await page.getByRole('radio', { name: 'Intervalo' }).check()
   await page.getByRole('switch', { name: 'Só em alguns horários' }).check()
