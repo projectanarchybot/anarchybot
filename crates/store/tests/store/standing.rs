@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anarchy_store::{
-    Answer, Area, Autonomy, CardCode, Chat, CodeTried, Connector, ConnectorId, Language, Leave,
-    Level, NoticeWay, PersonId, RequestWaits, Sealed, SecondChange, SecondStep, ServiceLevel,
-    SitePassword, SitePasswordId, Trust, Weight,
+    Answer, Area, Audience, Autonomy, CardCode, Chat, CodeTried, Connector, ConnectorId, Language,
+    Leave, Level, NoticeWay, PersonId, RequestWaits, Sealed, SecondChange, SecondStep,
+    ServiceLevel, SitePassword, SitePasswordId, Trust, Weight,
 };
 use anyhow::{Context, Result};
 
@@ -141,7 +141,13 @@ async fn every_leave_is_listed_and_taking_all_back_leaves_none() -> Result<()> {
         ["alone", "app", "area", "pays", "site", "spends", "yes"]
     );
 
-    // Who has nothing to do with them sees none, and takes none.
+    // Who has nothing to do with them sees none, and takes none: the bot is kept to the owner,
+    // as a bot of everybody would be theirs to set too.
+    let kept = fixture.nina.clone();
+    fixture
+        .store
+        .set_bot_users(kept, owner.clone(), Audience::Chosen, Vec::new())
+        .await?;
     let stranger = PersonId::random();
     assert!(fixture.store.standing(stranger.clone()).await?.is_empty());
     let key = held.first().context("nothing held")?.key.clone();

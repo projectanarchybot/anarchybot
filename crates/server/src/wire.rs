@@ -3475,7 +3475,8 @@ pub(crate) enum Change {
     Approval {
         conversation_id: ConversationId,
         message_id: MessageId,
-        approval: Approval,
+        /// Boxed, as a message is.
+        approval: Box<Approval>,
     },
     Activities {
         conversation_id: ConversationId,
@@ -3787,7 +3788,7 @@ impl Change {
                 Self::Approval {
                     conversation_id,
                     message_id,
-                    approval,
+                    approval: Box::new(approval),
                 },
             ),
             Event::Activities {
