@@ -149,7 +149,7 @@ impl Done {
 }
 
 /// A rectangle of the page, where something was done.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Area {
     pub x: f64,
     pub y: f64,

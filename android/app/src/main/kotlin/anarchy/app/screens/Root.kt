@@ -94,6 +94,11 @@ sealed interface Place {
         val conversationId: String,
     ) : Place
 
+    /** The browser of the bot of a conversation, which the person is called to. */
+    data class Browser(
+        val conversationId: String,
+    ) : Place
+
     /** Where the meeting of a group is marked. */
     data class Meeting(
         val conversationId: String,
@@ -186,8 +191,7 @@ private suspend fun Graph.firstScreen() {
 private fun placeOf(address: String): Place? {
     val parts = address.removePrefix("#/").split('/')
     return when (parts.first()) {
-        // The app has no browser of its own: its conversation shows behind the one opened on the web.
-        "conversa", "navegador" -> Place.Chat(parts[1])
+        "conversa" -> Place.Chat(parts[1])
         "ligacao" -> Place.Call(parts[1])
         "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
         "pedidos" -> Place.Requests
@@ -205,14 +209,22 @@ fun Inside(
 ) {
     val way = remember { Way(mutableStateListOf(Place.Home)) }
     val asked = activity.asked
+    // Whether what is asked came with the start, when there is nowhere the person was.
+    val starting = remember { booleanArrayOf(activity.asked != null) }
     LaunchedEffect(asked) {
+        val cold = starting[0]
+        starting[0] = false
         if (asked == null) return@LaunchedEffect
-        way.tab(Place.Home)
-        // The box of the first screen listens.
-        if (asked.endsWith("/falar")) activity.talking = true
-        placeOf(asked)?.let(way::go)
-        val server = activity.graph.session?.server
-        if (server != null && asked.startsWith(BROWSER_PLACE)) open(activity, "${server.origin}/$asked")
+        if (asked.startsWith(BROWSER_PLACE)) {
+            val session = activity.graph.session ?: return@LaunchedEffect
+            val id = asked.removePrefix(BROWSER_PLACE)
+            if (!showBrowser(activity.graph, session, way, id, cold)) return@LaunchedEffect
+        } else {
+            way.tab(Place.Home)
+            // The box of the first screen listens.
+            if (asked.endsWith("/falar")) activity.talking = true
+            placeOf(asked)?.let(way::go)
+        }
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }
@@ -266,6 +278,7 @@ fun Inside(
                 Place.Agenda -> AgendaScreen(activity, state, way)
                 is Place.Chat -> ChatScreen(activity, state, way, place)
                 is Place.Call -> CallPlace(activity, state, way, place.conversationId)
+                is Place.Browser -> BotBrowser(activity, state, place.conversationId) { if (way.here == place) way.back() }
                 is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
                 is Place.Page -> PageScreen(activity, state, way, place)
             }

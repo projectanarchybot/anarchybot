@@ -2148,6 +2148,9 @@ export type BrowserState = {
   height: number
   /** Where the agent last acted. */
   mark: { x: number; y: number; width: number; height: number } | null
+  /** The box of the proof the person was called to do, while they have the browser. `framed`: it is
+   * the frame of the service that asks, whose own box is smaller. */
+  proof?: { x: number; y: number; width: number; height: number; framed: boolean }
   log: { deed: BrowserDeed; on: string; ok: boolean | null; afterMs: number }[]
   tabs: BrowserTab[]
   /** Everything is fetched at the site shown, advertising included. */

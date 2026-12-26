@@ -19,6 +19,7 @@ use crate::{
     act::{Area, Intent, site_of},
     page::{Frame, Page, Place, Size, TabSeen},
     pool::{Running, key_of},
+    proof::ProofBox,
     use_of::Use,
 };
 
@@ -52,6 +53,8 @@ pub struct View {
     pub held: bool,
     /// Where the agent last acted.
     pub mark: Option<Area>,
+    /// The box of the proof the person was called to do, while they have the browser.
+    pub proof: Option<ProofBox>,
     pub tabs: Vec<TabSeen>,
     pub replay: Option<Replay>,
     /// Whether everything is fetched at the site shown, advertising included.
@@ -97,6 +100,8 @@ struct State {
     touched: Option<(Instant, String)>,
     /// The pages the person was called to prove themselves on, one for each call that waits.
     proofs: Vec<Arc<Page>>,
+    /// Where the box of the proof last stood.
+    proof_box: Option<ProofBox>,
     /// What is being repeated, with what stops it.
     replay: Option<(Replay, CancellationToken)>,
     /// Where the page was when its browser was closed to make room.
@@ -146,6 +151,7 @@ impl Drop for Asking {
         if let Some(at) = at {
             state.proofs.swap_remove(at);
         }
+        state.proof_box = None;
     }
 }
 
@@ -381,6 +387,13 @@ impl Window {
         }
     }
 
+    pub(crate) fn found_proof(&self, at: Option<ProofBox>) {
+        let changed = std::mem::replace(&mut self.state().proof_box, at) != at;
+        if changed {
+            self.tell();
+        }
+    }
+
     pub(crate) fn asks_proof(&self, page: &Arc<Page>) -> bool {
         self.state().proofs.iter().any(|one| Arc::ptr_eq(one, page))
     }
@@ -442,6 +455,7 @@ impl Window {
                 .unwrap_or_default(),
             open: shown.is_some(),
             held: self.is_held(),
+            proof: state.proof_box.filter(|_| self.is_held()),
             mark: state
                 .mark
                 .as_ref()

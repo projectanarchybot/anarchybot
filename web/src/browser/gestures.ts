@@ -9,6 +9,8 @@ export const WHOLE: Zoom = { by: 1, x: 0, y: 0 }
 export const MOST_ZOOM = 4
 /** A finger that goes further than this is not holding or tapping. */
 const STILL = 8
+/** The least side a box is pressed by a finger with, in pixels of the screen. */
+const TOUCH = 44
 
 /** Where a page of this size stands in the room: its scale, and where its corner is. */
 export function placed({ by, x, y }: Zoom, room: Box, page: Box) {
@@ -40,6 +42,17 @@ export function pinched(zoom: Zoom, before: [Point, Point], after: [Point, Point
   const x = to.x - room.width / 2 - (from.x - room.width / 2 - zoom.x) * grown
   const y = to.y - room.height / 2 - (from.y - room.height / 2 - zoom.y) * grown
   return kept({ by, x, y }, room, page)
+}
+
+/** The page brought to a box of it and enlarged until a finger can press it, never past the room.
+ * What is inside a frame cannot be measured, and is smaller than the frame: it fills the room. */
+export function onto(box: Box & Point & { framed: boolean }, room: Box, page: Box): Zoom {
+  const whole = placed(WHOLE, room, page).scale
+  const fits = Math.min(room.width / (box.width * whole), room.height / (box.height * whole))
+  const wanted = box.framed ? fits : TOUCH / (Math.min(box.width, box.height) * whole)
+  const by = Math.min(MOST_ZOOM, Math.max(1, Math.min(wanted, fits)))
+  const from = (side: 'width' | 'height', start: number) => (page[side] / 2 - start - box[side] / 2) * whole * by
+  return kept({ by, x: from('width', box.x), y: from('height', box.y) }, room, page)
 }
 
 export const moved = (from: Point, to: Point): boolean => apart(from, to) > STILL

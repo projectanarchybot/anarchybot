@@ -7,7 +7,7 @@ use tokio::task::JoinHandle;
 use std::io::Write;
 
 use super::{person::pointer, *};
-use crate::{MouseKind, Viewer, proof::Looking};
+use crate::{MouseKind, Seen, Viewer, proof::Looking};
 
 /// The box to mark, at the corner, so that where to press it is known.
 const BOX: &str = "<input type=\"checkbox\" class=\"captcha\" aria-label=\"I am not a robot\" \
@@ -39,12 +39,18 @@ const FRAMING: &str = "<title>Framed</title><body style=\"margin:0\">\
     <script>addEventListener('message', e => answer.value = e.data);\
     document.querySelector('iframe').src = 'http://localhost:' + location.port + '/widget'</script>";
 
+/// A small box far below what shows of the page.
+const LOW: &str = "<title>Low</title><div style=\"height:3000px\"></div>\
+    <input type=\"checkbox\" class=\"captcha\" style=\"width:22px;height:22px;margin:0\">\
+    <div style=\"height:3000px\"></div>";
+
 fn widget() -> String {
     format!("<body style=\"margin:0\">{BOX} onclick=\"parent.postMessage('proven', '*')\">")
 }
 
 async fn proofs() -> Result<Ground> {
     let router = Router::new()
+        .route("/low", get(|| async { Html(LOW) }))
         .route("/going", get(|| async { Html(going()) }))
         .route("/waiting", get(|| async { Html(waiting()) }))
         .route("/again", get(|| async { Html(again()) }))
@@ -195,6 +201,35 @@ async fn the_bot_cannot_touch_the_proof_it_asked_the_person_for() -> Result<()> 
     Ok(())
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn who_takes_it_is_taken_to_the_box() -> Result<()> {
+    let ground = proofs().await?;
+    let (watching, mut viewer) = called(&ground, "/low").await?;
+
+    viewer.take_over();
+    let at = timeout(Duration::from_secs(20), async {
+        loop {
+            if let Seen::View(view) = viewer.next().await
+                && let Some(at) = view.proof
+            {
+                break (at, view.size);
+            }
+        }
+    })
+    .await
+    .context("the box was not told")?;
+
+    let (at, size) = at;
+    assert!(!at.framed, "{at:?}");
+    assert!(
+        at.area.y >= 0.0 && at.area.y + at.area.height <= f64::from(size.height),
+        "out of what shows: {at:?} of {size:?}"
+    );
+    watching.abort();
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
 /// Whether the page read is one that asks to look for another way first.
 async fn told_to_look_elsewhere(ground: &Ground) -> Result<bool> {
     let done = ground.run("nina", Request::Read { part: 1 }).await;
@@ -252,12 +287,12 @@ async fn a_look_at_a_page_is_cheap() -> Result<()> {
     let window = ground.browsers.window("with-nina");
     let shown = window.shown().context("no page")?;
     let mut looking = Looking::new(&shown.page);
-    looking.look().await.context("nothing seen")?;
+    looking.look(false).await.context("nothing seen")?;
 
     let looks = 100;
     let began = Instant::now();
     for _ in 0..looks {
-        looking.look().await.context("nothing seen")?;
+        looking.look(false).await.context("nothing seen")?;
     }
     let each = began.elapsed() / looks;
 

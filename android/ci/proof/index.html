@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Check</title>
+<body style="margin:0;height:2000px">
+<p>Are you a person?</p>
+<!-- A proof imitated for the walk of the app: a small box, which goes once somebody marks it. -->
+<input type="checkbox" class="captcha" aria-label="I am not a robot"
+  style="position:absolute;left:40px;top:300px;width:22px;height:22px;margin:0"
+  onclick="setTimeout(() => { this.remove(); document.title = 'Passed' }, 100)">

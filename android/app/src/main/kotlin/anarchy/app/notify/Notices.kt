@@ -50,7 +50,7 @@ private val BY_VOICE = setOf("read", "search", "web", "ask")
 private const val FACE_PX = 128
 private const val CONVERSATION = "#/conversa/"
 
-/** The browser of a conversation, which the app opens on the web. */
+/** The browser of a conversation. */
 const val BROWSER_PLACE = "#/navegador/"
 
 class Notice(

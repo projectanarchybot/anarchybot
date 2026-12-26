@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{Area, Did, Frame, Input, Replay, Seen, Size, Step, TabSeen, View, Viewer};
+use anarchy_browser::{
+    Area, Did, Frame, Input, ProofBox, Replay, Seen, Size, Step, TabSeen, View, Viewer,
+};
 use anarchy_core::{Who, bot_of_profile};
 use anarchy_engine::Deed;
 use anarchy_store::{AgentId, BrowserId, ConversationId, TaughtId};
@@ -121,6 +123,8 @@ enum Told<'a> {
         width: u32,
         height: u32,
         mark: Option<Area>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        proof: Option<ProofBox>,
         log: Vec<Line<'a>>,
         tabs: &'a [TabSeen],
         whole: bool,
@@ -211,6 +215,7 @@ fn state(view: &View) -> Message {
         width: view.size.width,
         height: view.size.height,
         mark: view.mark,
+        proof: view.proof,
         log: view.log.iter().map(Line::from).collect(),
         tabs: &view.tabs,
         whole: view.whole,

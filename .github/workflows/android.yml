@@ -71,6 +71,10 @@ jobs:
 
       - name: Server with the imitated engine
         run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      # What the app shows for the browser of a bot, for the walk of the proof.
+      - name: The screen of the web
+        run: npm run build
+        working-directory: web
       - name: Start a server for each of the tries
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
@@ -83,6 +87,10 @@ jobs:
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
+          # That of the walk of the proof serves the screen of the web, and its bot browses an
+          # imitated page of this machine.
+          echo "PROOF_CODE=$(ANARCHY_WEB=$PWD/web/dist android/ci/serve 4231)" >> "$GITHUB_ENV"
+          nohup python3 -m http.server 4241 --bind 127.0.0.1 --directory android/ci/proof > /dev/null 2>&1 < /dev/null &
           # The calendar and the e-mail the walks link, which say where they are once they listen.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
           for _ in $(seq 50); do
@@ -204,7 +212,7 @@ jobs:
       # Without a server there is nothing to try, and no emulator to start.
       - name: Flows and pictures
         if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
-        timeout-minutes: 40
+        timeout-minutes: 48
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
