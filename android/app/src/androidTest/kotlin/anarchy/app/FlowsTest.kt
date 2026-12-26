@@ -69,7 +69,7 @@ class FlowsTest : Walking() {
     }
 
     private fun comingIn() {
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         picture("entrar")
         everythingIsNamed()
         enter()
@@ -466,7 +466,7 @@ class FlowsTest : Walking() {
     private fun leaving() {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()
-        await(hasText(words.enter_title))
+        await(hasText(words.app_account_title))
         // Nothing of the server stays for the widgets.
         assertTrue(
             graph.shelf.pending.isEmpty() &&

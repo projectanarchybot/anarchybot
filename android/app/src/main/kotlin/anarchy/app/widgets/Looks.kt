@@ -140,7 +140,7 @@ object Looks {
         val shelf = context.graph.shelf
         val me = session.state.value.me
         val now = System.currentTimeMillis()
-        val mine = shelf.pending.filter { it.server == session.server.origin && it.person == me }
+        val mine = shelf.pending.filter { it.server == session.server.key && it.person == me }
         val settled = mutableListOf<Pending>()
         // What is of another server or person, or too old to still be meant, is let go.
         settled += shelf.pending.filter { it !in mine || now - it.made > DAY_MS }
@@ -300,7 +300,7 @@ private suspend fun Session.read(
         val body = reply.body["agenda"] ?: return null
         agenda = Wire.decodeFromJsonElement(Agenda.serializer(), body)
     }
-    return Fetched(server.origin, me, items, agenda, System.currentTimeMillis(), spent, week, routines, heard)
+    return Fetched(server.key, me, items, agenda, System.currentTimeMillis(), spent, week, routines, heard)
 }
 
 class Look(

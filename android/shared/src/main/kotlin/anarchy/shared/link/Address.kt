@@ -1,41 +1,5 @@
-// The address of the server, as the person typed it or a code showed it.
+// What never leaves the house.
 package anarchy.shared.link
-
-import java.net.URI
-
-sealed interface Address {
-    /** `origin` as a browser says it, and `path` with its query, for the link of a pairing. */
-    class Good(
-        val origin: String,
-        val path: String,
-    ) : Address {
-        val encrypted get() = origin.startsWith("https://")
-        val host: String get() = URI(origin).host
-        val port: Int get() = URI(origin).port.takeIf { it > 0 } ?: if (encrypted) HTTPS_PORT else HTTP_PORT
-    }
-
-    /** Over http and not of the house: whatever is sent there could be read on the way. */
-    data object Open : Address
-
-    data object Bad : Address
-}
-
-private const val HTTPS_PORT = 443
-private const val HTTP_PORT = 80
-
-/** Without a scheme, an address of the house is taken as http and any other as https. */
-fun addressOf(written: String): Address {
-    val text = written.trim()
-    val whole = if ("://" in text) text else "//$text"
-    val uri = runCatching { URI(whole) }.getOrNull() ?: return Address.Bad
-    val host = uri.host?.lowercase() ?: return Address.Bad
-    val scheme = uri.scheme?.lowercase() ?: if (isOfTheHouse(host)) "http" else "https"
-    if (uri.userInfo != null || (scheme != "http" && scheme != "https")) return Address.Bad
-    if (scheme == "http" && !isOfTheHouse(host)) return Address.Open
-    val port = if (uri.port > 0) ":${uri.port}" else ""
-    val query = uri.rawQuery?.let { "?$it" }.orEmpty()
-    return Address.Good("$scheme://$host$port", uri.rawPath.orEmpty() + query)
-}
 
 /** The private ranges, `.local` and this machine: what never leaves the house. */
 fun isOfTheHouse(host: String): Boolean {
