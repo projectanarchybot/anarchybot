@@ -17,6 +17,30 @@ struct SheetBox<Content: View, Foot: View>: View {
     @State var under = 0.0
 
     var body: some View {
+        footed
+            .foregroundStyle(Tint.ink)
+            .presentationDetents([.height(height + under)])
+            .presentationCornerRadius(40)
+            .presentationBackground(Tint.panel)
+            .presentationDragIndicator(.hidden)
+    }
+
+    /// A sheet with no foot must not be given an inset: its empty view, painted, took the whole screen.
+    @ViewBuilder private var footed: some View {
+        if Foot.self == EmptyView.self {
+            scrolling
+        } else {
+            scrolling.safeAreaInset(edge: .bottom, spacing: 0) {
+                foot
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 20)
+                    .background(Tint.panel)
+                    .onGeometryChange(for: Double.self, of: { $0.size.height }) { under = $0 }
+            }
+        }
+    }
+
+    private var scrolling: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if !title.isEmpty { Title(title, size: Letters.s18) }
@@ -28,18 +52,6 @@ struct SheetBox<Content: View, Foot: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            foot
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
-                .background(Tint.panel)
-                .onGeometryChange(for: Double.self, of: { $0.size.height }) { under = $0 }
-        }
-        .foregroundStyle(Tint.ink)
-        .presentationDetents([.height(height + under)])
-        .presentationCornerRadius(40)
-        .presentationBackground(Tint.panel)
-        .presentationDragIndicator(.hidden)
     }
 }
 

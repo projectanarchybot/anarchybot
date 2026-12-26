@@ -116,6 +116,10 @@ final class FlowsTests: XCTestCase {
         return element
     }
 
+    func gone(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForNonExistence(timeout: patience), "still \(element)", file: file, line: line)
+    }
+
     func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         seen(element, file: file, line: line).tap()
     }
@@ -238,7 +242,7 @@ final class FlowsTests: XCTestCase {
         seen(element("stop"))
         picture("conversa-respondendo")
         tap(element("stop"))
-        XCTAssertTrue(element("stop").waitForNonExistence(timeout: patience))
+        gone(element("stop"))
     }
 
     private func answering() throws {
@@ -259,7 +263,7 @@ final class FlowsTests: XCTestCase {
         picture("pedidos")
         try everythingIsNamed()
         tap(element("allow"))
-        XCTAssertTrue(element("allow").waitForNonExistence(timeout: patience))
+        gone(element("allow"))
         back()
         tap(tab("conversas"))
         tap(contact("Nina"))
@@ -274,7 +278,7 @@ final class FlowsTests: XCTestCase {
         picture("conversa-sem-rede")
         try wall.up()
         seen(text("depois"))
-        XCTAssertTrue(text(said.app_queued).waitForNonExistence(timeout: patience))
+        gone(text(said.app_queued))
         // Said once, not twice.
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'echo depois'")).count, 1)
     }

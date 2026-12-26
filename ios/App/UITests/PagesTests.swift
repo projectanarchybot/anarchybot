@@ -110,7 +110,7 @@ extension FlowsTests {
         let notNow = app.buttons["Not Now"]
         if notNow.waitForExistence(timeout: 2 * patience) {
             notNow.tap()
-            XCTAssertTrue(notNow.waitForNonExistence(timeout: patience))
+            gone(notNow)
         }
     }
 
@@ -129,7 +129,7 @@ extension FlowsTests {
         }
         picture("quadro-sem-rede")
         try wall.up()
-        XCTAssertTrue(element("offline").waitForNonExistence(timeout: patience))
+        gone(element("offline"))
         seen(labelled("Ligar para a escola"))
         picture("quadro")
         try everythingIsNamed()
@@ -138,6 +138,7 @@ extension FlowsTests {
         picture("quadro-opcoes")
         try everythingIsNamed()
         tap(button(said.board_finish))
+        gone(button(said.board_finish))
         tap(element("column-done"))
         seen(labelled("Regar as plantas"))
         picture("quadro-feitas")
@@ -174,7 +175,7 @@ extension FlowsTests {
 
     private func hangUp() {
         tap(element("hangUp"))
-        XCTAssertTrue(element("hangUp").waitForNonExistence(timeout: patience))
+        gone(element("hangUp"))
     }
 
     /// What `see` walks to, again in the dark and with the largest letters.

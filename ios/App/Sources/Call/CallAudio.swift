@@ -104,8 +104,10 @@ final class CallAudio: NSObject, Sounding, @unchecked Sendable {
         let input = engine.inputNode
         try? input.setVoiceProcessingEnabled(true)
         let taken = input.outputFormat(forBus: 0)
-        // A machine without a microphone, as a simulator may be, gives a format of nothing.
-        guard taken.sampleRate > 0, let microphone = Microphone(rate: taken.sampleRate) else { return }
+        // A machine without a microphone, as a simulator may be, gives a format of nothing, and a tap on it
+        // ends the app.
+        guard taken.sampleRate > 0, taken.channelCount > 0, let microphone = Microphone(rate: taken.sampleRate)
+        else { return }
         input.installTap(onBus: 0, bufferSize: tapped, format: taken) { [weak self] buffer, _ in
             guard let self else { return }
             let pieces = microphone.take(buffer)
