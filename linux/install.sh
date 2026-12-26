@@ -549,7 +549,9 @@ apply_server() {
     install -m 755 "$home/current/linux/anarchy-bot" /usr/local/bin/anarchy-bot
     server_units
     systemctl enable --quiet anarchy-bot-guard.service anarchy-bot.service
-    systemctl restart anarchy-bot-guard.service
+    systemctl restart anarchy-bot-guard.service || stop "$(t \
+        'the rules that keep the bots from what is near did not load: see journalctl -u anarchy-bot-guard' \
+        'as regras que mantêm os bots longe da rede local não carregaram: veja journalctl -u anarchy-bot-guard')"
 }
 
 newest_backup() {
