@@ -5,7 +5,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ApprovalId, Ceilings, PersonId, Sealed, SitePasswordId, Store, StoreError,
+    AgentId, ApprovalId, Ceilings, ConversationId, PersonId, Sealed, SitePasswordId, Store,
+    StoreError,
     secrets::{grant, granted_to},
 };
 
@@ -22,6 +23,21 @@ pub struct SitePassword {
     /// Changed only by a [`SecondChange`]; what is given here when saving is not read.
     #[serde(flatten)]
     pub second: SecondStep,
+    /// When a bot last wrote it. Not read when saving.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used: Option<LastUse>,
+}
+
+/// The last time a bot wrote a password into a page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastUse {
+    pub at: i64,
+    /// Absent once the bot or the conversation is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<String>,
 }
 
 /// How the sign-in with a password goes beyond it, as its person is shown it.
@@ -32,6 +48,8 @@ pub struct SecondStep {
     pub has_key: bool,
     /// The code that comes by e-mail is read.
     pub by_mail: bool,
+    /// The person says yes to each use.
+    pub ask_each: bool,
 }
 
 /// What a person changes of the second step when they save a password. Absent stays as it is.
@@ -40,6 +58,7 @@ pub struct SecondChange {
     /// `Some(None)` takes the key away.
     pub key: Option<Option<Sealed>>,
     pub by_mail: Option<bool>,
+    pub ask_each: Option<bool>,
 }
 
 /// What signing in beyond the password takes, with the key as sealed.
@@ -83,6 +102,20 @@ pub struct PersonalData {
     pub postcode: String,
 }
 
+/// From the columns of a password and its value, as they are asked in this order.
+fn secret_of(row: &Row<'_>) -> rusqlite::Result<SiteSecret> {
+    Ok(SiteSecret {
+        id: row.get(0)?,
+        site: row.get(1)?,
+        user: row.get(2)?,
+        sealed: Sealed {
+            nonce: row.get(3)?,
+            value: row.get(4)?,
+            tail: String::new(),
+        },
+    })
+}
+
 fn password_of(row: &Row<'_>) -> rusqlite::Result<SitePassword> {
     Ok(SitePassword {
         id: row.get(0)?,
@@ -92,7 +125,18 @@ fn password_of(row: &Row<'_>) -> rusqlite::Result<SitePassword> {
         second: SecondStep {
             has_key: row.get(3)?,
             by_mail: row.get(4)?,
+            ask_each: row.get(5)?,
         },
+        used: row
+            .get::<_, Option<i64>>(6)?
+            .map(|at| {
+                Ok::<_, rusqlite::Error>(LastUse {
+                    at,
+                    bot: row.get(7)?,
+                    conversation: row.get(8)?,
+                })
+            })
+            .transpose()?,
     })
 }
 
@@ -103,23 +147,88 @@ impl Store {
     ///
     /// Fails when the database cannot be read.
     pub async fn site_passwords(&self, owner: PersonId) -> Result<Vec<SitePassword>, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let sql = "SELECT s.password_id, s.agent_id FROM site_password_agents s
                 JOIN site_passwords p ON p.id = s.password_id AND p.owner = ?1
                 JOIN agents a ON a.id = s.agent_id AND a.removed_at IS NULL
                 ORDER BY a.created_at, a.id";
             let mut allowed = granted_to::<SitePasswordId>(connection, sql, [&owner])?;
-            let sql = "SELECT id, site, user, code_value IS NOT NULL, code_by_mail
-                FROM site_passwords WHERE owner = ?1 ORDER BY changed_at, site, user";
+            let sql = "SELECT p.id, p.site, p.user, p.code_value IS NOT NULL, p.code_by_mail,
+                    p.ask_each, p.used_at, a.name, c.title
+                FROM site_passwords p
+                LEFT JOIN agents a ON a.id = p.used_bot AND a.removed_at IS NULL
+                LEFT JOIN conversations c ON c.id = p.used_in
+                WHERE p.owner = ?1 ORDER BY p.changed_at, p.site, p.user";
             let mut query = connection.prepare_cached(sql)?;
             let passwords = query.query_map([&owner], password_of)?;
             passwords
                 .map(|found| {
                     let mut password = found?;
                     password.agent_ids = allowed.remove(&password.id).unwrap_or_default();
+                    let title = password
+                        .used
+                        .as_mut()
+                        .and_then(|used| used.conversation.as_mut());
+                    if let Some(title) = title {
+                        mask.hide(title);
+                    }
                     Ok(password)
                 })
                 .collect()
+        })
+        .await
+    }
+
+    /// Whether the person says yes to each use of this one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn asks_each_use(&self, id: SitePasswordId) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT ask_each FROM site_passwords WHERE id = ?1";
+            let mut query = connection.prepare_cached(sql)?;
+            Ok(query
+                .query_row([&id], |row| row.get(0))
+                .optional()?
+                .unwrap_or_default())
+        })
+        .await
+    }
+
+    /// Notes that a bot wrote a password just now.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn site_password_used(
+        &self,
+        id: SitePasswordId,
+        agent_id: AgentId,
+        conversation_id: Option<ConversationId>,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE site_passwords SET used_at = ?2, used_bot = ?3, used_in = ?4
+                WHERE id = ?1";
+            connection.execute(sql, params![id, at, agent_id, conversation_id])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Every password kept, with whose it is and its value as sealed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn sealed_passwords(&self) -> Result<Vec<(PersonId, SiteSecret)>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT id, site, user, nonce, value, owner FROM site_passwords";
+            let mut query = connection.prepare_cached(sql)?;
+            let found = query.query_map([], |row| Ok((row.get(5)?, secret_of(row)?)))?;
+            Ok(found.collect::<Result<_, _>>()?)
         })
         .await
     }
@@ -141,18 +250,7 @@ impl Store {
                 WHERE p.owner = ?1 AND p.site = ?2
                 ORDER BY p.changed_at DESC, p.user LIMIT 1";
             let mut query = connection.prepare_cached(sql)?;
-            let found = query.query_row(params![owner, site, agent_id], |row| {
-                Ok(SiteSecret {
-                    id: row.get(0)?,
-                    site: row.get(1)?,
-                    user: row.get(2)?,
-                    sealed: Sealed {
-                        nonce: row.get(3)?,
-                        value: row.get(4)?,
-                        tail: String::new(),
-                    },
-                })
-            });
+            let found = query.query_row(params![owner, site, agent_id], secret_of);
             Ok(found.optional()?)
         })
         .await
@@ -210,8 +308,9 @@ impl Store {
                 return Err(StoreError::NotFound("password"));
             }
             let sql = "UPDATE site_passwords SET refused = 0, called = NULL,
-                code_by_mail = ifnull(?2, code_by_mail) WHERE id = ?1";
-            connection.execute(sql, params![id, second.by_mail])?;
+                code_by_mail = ifnull(?2, code_by_mail), ask_each = ifnull(?3, ask_each)
+                WHERE id = ?1";
+            connection.execute(sql, params![id, second.by_mail, second.ask_each])?;
             if let Some(key) = second.key {
                 let (nonce, value) = key.map(|key| (key.nonce, key.value)).unzip();
                 let sql = "UPDATE site_passwords

@@ -643,6 +643,7 @@ fn did(kind: StepKind) -> &'static str {
         StepKind::SignIn => "signed in on",
         StepKind::Pay => "paid on",
         StepKind::Details => "filled in the details on",
+        StepKind::Password => "used the password of",
         StepKind::Confirm => "pressed the last button",
     }
 }

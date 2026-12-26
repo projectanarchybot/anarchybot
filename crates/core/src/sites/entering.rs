@@ -263,6 +263,9 @@ impl Way<'_> {
             code: code.as_ref().map(Secret::expose),
         };
         let filled = self.desk.fill(self.site, fill).await?;
+        if let Which::Kept(id) = &self.id {
+            self.desk.used(id.clone()).await;
+        }
         let mut entry = Entry {
             names: self.names.clone(),
             at: now(),

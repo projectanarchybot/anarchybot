@@ -590,6 +590,8 @@ text_enums! {
         Details = "details",
         /// The last button of something: what sends, buys, books or signs.
         Confirm = "confirm",
+        /// A password the person wants to be asked about at each use.
+        Password = "password",
     }
     StepStatus {
         Running = "running",

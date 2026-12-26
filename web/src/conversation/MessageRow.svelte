@@ -21,6 +21,9 @@
   const madeFiles = lazy(() => import('./MadeFiles.svelte'))
   // Only where a form opened by a link brought something.
   const formCard = lazy(() => import('./FormCard.svelte'))
+  const coveredRow = lazy(() => import('./Covered.svelte'))
+  /** What the server writes where it covers a password or a key. */
+  const SECRET_MARK = '●●●●●●'
   // Only under an answer whose notice was asked about.
   const whyNotice = lazy(() => import('./WhyNotice.svelte'))
   // Only under a task that has just ended.
@@ -201,6 +204,9 @@
         {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
       {:else if message.blocks.length > 0}
         <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} cards />
+      {/if}
+      {#if !message.open && message.text.includes(SECRET_MARK)}
+        {#await coveredRow() then { default: Covered }}<Covered conversationId={conversation.id} messageId={message.id} />{/await}
       {/if}
       {#if link}
         {#key link}

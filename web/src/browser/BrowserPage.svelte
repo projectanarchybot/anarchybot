@@ -18,6 +18,7 @@
   import Screen from './Screen.svelte'
   import { BrowserSession } from './session.svelte'
   import Tabs from './Tabs.svelte'
+  import Visited from './Visited.svelte'
 
   /** How long the room has to stay still before the page is laid out in it again. */
   const SETTLED_MS = 200
@@ -30,6 +31,7 @@
   let screen = $state<ReturnType<typeof Screen>>()
   /** What is being written in the address, while it is. */
   let typed = $state<string>()
+  const offered = $props.id()
 
   const page = $derived(session.page)
   const agentId = $derived(page.agentId ?? conversation.agentIds.find((id) => app.agent(id).browses) ?? conversation.agentIds[0] ?? '')
@@ -92,9 +94,12 @@
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
+            list={offered}
+            onfocus={() => session.offerVisited()}
             oninput={(event) => (typed = event.currentTarget.value)}
             onblur={() => (typed = undefined)}
           />
+          <Visited id={offered} addresses={session.visited} />
         </form>
         {#if page.open}<Tabs tabs={page.tabs} whole={page.whole} send={session.send} />{/if}
         {#if page.held}<Clipboard {session} center={() => screen?.center()} />{/if}

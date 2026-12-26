@@ -126,6 +126,28 @@ impl Store {
         .await
     }
 
+    /// A message of a bot as it was written, with nothing taken out.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the conversation has no such message of a bot.
+    pub async fn said_by_a_bot(
+        &self,
+        conversation_id: ConversationId,
+        id: MessageId,
+    ) -> Result<String, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT text FROM messages WHERE id = ?1 AND conversation_id = ?2
+                AND (agent_id IS NOT NULL OR origin IS NOT NULL)";
+            let found = connection
+                .prepare_cached(sql)?
+                .query_row(params![id, conversation_id], |row| row.get(0))
+                .optional()?;
+            found.ok_or(StoreError::NotFound("message"))
+        })
+        .await
+    }
+
     /// Whether nothing is being done or waits to be read here, and this message is not kept yet:
     /// no turn in line or running, and no file given since the last message.
     ///
@@ -396,7 +418,7 @@ impl Store {
             messages.reverse();
             for message in &mut messages {
                 // One still being written may end in half of a word: it comes with the rest.
-                if message.open && !mask.is_empty() {
+                if message.open {
                     message.text = HiddenStream::default().push(&mask, &message.text);
                 }
                 mask.message(message);

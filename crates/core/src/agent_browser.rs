@@ -149,6 +149,7 @@ impl Inner {
             // Without knowing what waits for the person, nothing is closed for room.
             Err(error) => log("could not read what waits for the person", &error),
         }
+        self.keep_signed().await;
     }
 
     /// The name under which the browser keeps the profile of a bot for one person.
@@ -176,8 +177,9 @@ impl Inner {
         };
         for name in self.store.gone_browsers(kept).await? {
             // One that cannot go is tried again at the next removal and start.
-            if let Err(error) = self.browsers.forget(&name).await {
-                log("could not erase the browser of who was removed", &error);
+            match self.browsers.forget(&name).await {
+                Ok(()) => self.store.forget_browser_logins(name).await?,
+                Err(error) => log("could not erase the browser of who was removed", &error),
             }
         }
         Ok(())

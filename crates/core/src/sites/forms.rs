@@ -63,7 +63,7 @@ impl Inner {
             StepKind::SignIn | StepKind::Pay | StepKind::Location => Err(CoreError::Invalid(
                 "this is written in the form of the request",
             )),
-            StepKind::Details => {
+            StepKind::Details | StepKind::Password => {
                 let person = by.cloned().unwrap_or_else(PersonId::owner);
                 let is_theirs = self.store.turn_asker(turn).await? == Some(person);
                 if answer != Answer::Once || !is_theirs {
@@ -129,6 +129,7 @@ impl Inner {
             user,
             agent_ids: Vec::new(),
             second: Default::default(),
+            used: None,
         });
         if !entry.agent_ids.contains(&form.asked.agent_id) {
             entry.agent_ids.push(form.asked.agent_id.clone());
@@ -139,7 +140,8 @@ impl Inner {
             .seal(&password_id(&entry.id), password)?;
         let second = SecondChange::default();
         let store = &self.store;
-        Ok(store
+        let id = entry.id.clone();
+        store
             .put_site_password(
                 form.person.clone(),
                 entry,
@@ -147,7 +149,15 @@ impl Inner {
                 second,
                 crate::now(),
             )
-            .await?)
+            .await?;
+        // The bot that asked had it written just now.
+        let agent = form.asked.agent_id.clone();
+        let conversation = Some(form.asked.conversation_id);
+        store
+            .site_password_used(id, agent, conversation, crate::now())
+            .await?;
+        self.cover_kept().await;
+        Ok(())
     }
 }
 

@@ -84,6 +84,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Routine, SkillProposal, Table,
     };
     match command {
+        Command::Uncover {
+            conversation_id, ..
+        } => vec![Conversation(conversation_id)],
         Command::Open { conversation_id }
         | Command::Older {
             conversation_id, ..
@@ -582,6 +585,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveRule { .. }
         | Command::RemoveSecret { .. }
         | Command::KeptForPages
+        | Command::SignedInSites
+        | Command::LeaveSite { .. }
+        | Command::VisitedAddresses
         | Command::BrowserProfiles
         | Command::RemoveBrowserProfile { .. }
         | Command::RemoveSitePassword { .. }

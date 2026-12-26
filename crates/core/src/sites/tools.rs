@@ -175,6 +175,16 @@ impl SiteDesk {
             .map_err(unwritten)
     }
 
+    /// Notes on a password kept that this bot wrote it just now.
+    pub(super) async fn used(&self, id: SitePasswordId) {
+        let store = &self.inner.store;
+        let (agent, conversation) = (self.agent.clone(), Some(self.conversation));
+        let noted = store.site_password_used(id, agent, conversation, crate::now());
+        if let Err(error) = noted.await {
+            log("could not keep when a password was used", &error);
+        }
+    }
+
     async fn details(&self, person: PersonId) -> Result<PersonalData, String> {
         let data = self.inner.store.personal_data(person).await;
         let data = data.map_err(|error| failed("could not read details", &error.into()))?;
@@ -235,14 +245,19 @@ impl SiteDesk {
                     .site_secret(person.clone(), site.clone(), self.agent.clone())
                     .await
                     .map_err(|error| unread(error.into()))?;
-                let kept = match kept {
-                    Some(_) => true,
+                // Whether there is one to write, and whether the person says yes to each use.
+                let (kept, asks) = match kept {
+                    Some(one) => {
+                        let asks = inner.store.asks_each_use(one.id).await;
+                        (true, asks.map_err(|error| unread(error.into()))?)
+                    }
                     None => {
                         let outside = inner.outside_login(&person, &self.agent, &site);
-                        outside.await.map_err(unread)?.is_some()
+                        (outside.await.map_err(unread)?.is_some(), false)
                     }
                 };
                 let ask = match kept {
+                    true if asks => SiteAsk::Yes,
                     true => SiteAsk::Nothing,
                     false if self.survey(&site, Want::SignIn).await?.password => SiteAsk::Form,
                     false => {
@@ -454,22 +469,28 @@ impl SiteDesk {
             user: user.clone(),
             agent_ids: vec![self.agent.clone()],
             second: Default::default(),
+            used: None,
         };
         let second = SecondChange::default();
         store
             .put_site_password(person.clone(), entry, Some(sealed), second, crate::now())
             .await
             .map_err(|error| failed("could not keep a password", &error.into()))?;
+        self.inner.cover_kept().await;
+        let kept_as = id.clone();
         let fill = Fill::NewPassword {
             user: &user,
             password: password.expose(),
         };
         match self.fill(site, fill).await {
-            Ok(filled) => Ok((
-                "A strong password was made, kept for the person and written. Check the rest of \
-                 the form and create the account. The page now:",
-                filled.page,
-            )),
+            Ok(filled) => {
+                self.used(kept_as).await;
+                Ok((
+                    "A strong password was made, kept for the person and written. Check the rest \
+                     of the form and create the account. The page now:",
+                    filled.page,
+                ))
+            }
             Err(why) => {
                 // Nothing was written, so there is nothing to remember.
                 if let Err(error) = store.remove_site_password(person, id).await {

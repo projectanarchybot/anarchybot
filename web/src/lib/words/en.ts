@@ -121,6 +121,7 @@ const en: Words = {
     details: ['Filling in your details on', 'Filled in your details on', 'Fill in your details on'],
     location: ['Asking where you are:', 'Asked where you are:', 'Ask where you are:'],
     confirm: ['Pressing the last button:', 'Pressed the last button:', 'Press the last button:'],
+    password: ['Using the password of', 'Used the password of', 'Use the password of'],
   },
   requestNames: {
     step: 'Begin the step',
@@ -141,6 +142,7 @@ const en: Words = {
     details: 'Fill in your details',
     location: 'Know where you are',
     confirm: 'Press the last button',
+    password: 'Use a password of yours',
   },
   panelNames: { terminal: 'Terminal', preview: 'App preview', browser: 'Browser' },
   changes: 'Changes',

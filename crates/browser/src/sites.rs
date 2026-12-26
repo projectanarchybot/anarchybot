@@ -35,7 +35,7 @@ pub fn site_named(typed: &str) -> Option<String> {
 
 /// The host of a web address, as a browser reads it: what follows a backslash is not of it, and
 /// one with a name before an `@`, or with anything a browser would drop or decode, is refused.
-fn host_of(url: &str) -> Option<String> {
+pub(crate) fn host_of(url: &str) -> Option<String> {
     if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
@@ -66,7 +66,7 @@ fn is_port(port: &str) -> bool {
 }
 
 /// An address in numbers has nothing under it.
-fn covers(site: &str, host: &str) -> bool {
+pub(crate) fn covers(site: &str, host: &str) -> bool {
     let numbers = site.contains(':') || site.bytes().all(|b| b.is_ascii_digit() || b == b'.');
     host == site
         || !numbers

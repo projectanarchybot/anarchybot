@@ -111,7 +111,7 @@ import { learnedConversations, learnedRoutines, learnedWorkspace } from './learn
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { ACCOUNTS, DemoLife, lifeThings, lifeWorkspace } from './life'
-import { DemoKept, nearbyConversations, nearbyProfiles, nearbyWorkspace, paidConversations, paidWorkspace, sitesConversations, sitesWorkspace } from './sites'
+import { DemoKept, DemoKeptAside, nearbyConversations, nearbyProfiles, nearbyWorkspace, paidConversations, paidWorkspace, sitesConversations, sitesWorkspace } from './sites'
 import { DemoFiles } from './files'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoOffers } from './offers'
@@ -227,6 +227,7 @@ export class DemoServer implements Connection {
   #things: DemoThings
   #files: DemoFiles
   #forPages: DemoKept
+  #aside: DemoKeptAside
   #board: DemoBoard
   #browser = new DemoBrowser()
   #general: DemoGeneral
@@ -328,6 +329,7 @@ export class DemoServer implements Connection {
     this.#things = new DemoThings(scene === 'things')
     this.#files = new DemoFiles(scene === 'things')
     this.#forPages = new DemoKept(isNew)
+    this.#aside = new DemoKeptAside(isNew)
     this.#trust = new DemoTrust(scene === 'paid')
     this.#tools = new DemoTools(scene === 'broken', (engine) => (this.#settings = toolInstalled(this.#settings, engine)))
     // The drawing names Rui, who is not in every demonstration.
@@ -893,6 +895,11 @@ export class DemoServer implements Connection {
       case 'putBrowserProfile':
       case 'removeBrowserProfile':
         return (this.#browserProfiles = changedProfiles(this.#browserProfiles, question))
+      case 'signedInSites':
+      case 'leaveSite':
+      case 'visitedAddresses':
+      case 'uncover':
+        return this.#aside.ask(question)
       case 'writeSignIn':
         return this.#answer(question.approvalId, 'once')
       case 'writePayment':

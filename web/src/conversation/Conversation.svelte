@@ -60,6 +60,7 @@
   import LineCount from '../ui/LineCount.svelte'
   import Ongoing from '../shell/Ongoing.svelte'
   import Composer from './Composer.svelte'
+  import { heldOf, writtenIn } from './held.svelte'
   import DayLine from './DayLine.svelte'
   import Groups from './Groups.svelte'
   import { yesOrNo } from './describe'
@@ -175,11 +176,16 @@
 
   function stopAndSend() {
     const text = conversation.draft.trim()
-    if (!answering || text === '') return
-    conversation.draft = ''
-    app.stopAndSend(conversation, text, answering, asked())
-    follower.toEnd()
-    if (!touch.current) field?.focus()
+    const held = heldOf(conversation)
+    if (!answering || text === '' || held.now) return
+    const current = conversation
+    const stopped = answering
+    held.send(text, writtenIn(current, 'draft'), (going) => {
+      if (current.draft.trim() === going) current.draft = ''
+      app.stopAndSend(current, going, stopped, asked())
+      follower.toEnd()
+      if (!touch.current) field?.focus()
+    })
   }
 
   function send(text: string) {

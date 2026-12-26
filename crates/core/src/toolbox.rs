@@ -13,8 +13,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, HIDDEN_WORD, Mask,
-    MeetingPart, MessageId, PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, Mask, MeetingPart, MessageId,
+    PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
     Http, REQUEST_TOOL, SecretRequest, request_tool,
@@ -906,10 +906,7 @@ impl Toolbox {
                 && (CalendarRequest::parse(tool, input).is_some()
                     || NoteRequest::parse(tool, input).is_some());
         let of_a_page = tool == memory::PROPOSE && input["title"].is_string();
-        writes
-            && !of_a_page
-            && !self.inner.store.mask().is_empty()
-            && input.to_string().contains(HIDDEN_WORD)
+        writes && !of_a_page && self.inner.store.mask().marks(&input.to_string())
     }
 
     /// The one place where an answer of a tool of ours that is too long is cut.

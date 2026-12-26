@@ -178,6 +178,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BrowserProfiles
         | Command::PutBrowserProfile { .. }
         | Command::RemoveBrowserProfile { .. }
+        // What the browsers keep of who asks, and what is covered in what they may read.
+        | Command::SignedInSites
+        | Command::LeaveSite { .. }
+        | Command::VisitedAddresses
+        | Command::Uncover { .. }
         // What each person keeps of their own to be filled into pages.
         | Command::KeptForPages
         | Command::PutSitePassword { .. }
@@ -543,7 +548,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 482);
+        assert_eq!(kinds.len(), 486);
         Ok(())
     }
 

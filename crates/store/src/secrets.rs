@@ -85,6 +85,28 @@ impl Store {
         .await
     }
 
+    /// Every secret with its value as sealed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn sealed_secrets(&self) -> Result<Vec<(SecretId, Sealed)>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT id, nonce, value, tail FROM secrets";
+            let mut query = connection.prepare_cached(sql)?;
+            let sealed = query.query_map([], |row| {
+                let sealed = Sealed {
+                    nonce: row.get(1)?,
+                    value: row.get(2)?,
+                    tail: row.get(3)?,
+                };
+                Ok((row.get(0)?, sealed))
+            })?;
+            Ok(sealed.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
     /// The secrets one agent may use, by name, each with its value as sealed.
     ///
     /// # Errors

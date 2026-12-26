@@ -6,6 +6,7 @@
   import type { NewMessage } from '../lib/protocol'
   import { newId } from '../lib/route'
   import RowMenu from '../ui/RowMenu.svelte'
+  import { heldOf, writtenIn } from './held.svelte'
   import LaterDialog from './LaterDialog.svelte'
   import { tell } from './tell'
 
@@ -44,7 +45,12 @@
   ])
 
   function schedule(when: number, text = conversation.draft.trim()) {
-    if (text === '') return
+    const held = heldOf(conversation)
+    if (text === '' || held.now) return
+    held.send(text, writtenIn(conversation, 'draft'), (going) => keep(when, going))
+  }
+
+  function keep(when: number, text: string) {
     const { quotes, uses } = asked()
     const message = { id: newId(), text, ...(quotes?.length && { quotes }), ...(uses?.length && { uses }) }
     conversation.draft = ''

@@ -19,6 +19,7 @@
   import Screen from './Screen.svelte'
   import type { BrowserSession } from './session.svelte'
   import TabList from './TabList.svelte'
+  import Visited from './Visited.svelte'
 
   type Props = {
     session: BrowserSession
@@ -31,7 +32,7 @@
 
   const app = useApp()
   const id = $props.id()
-  const [tabsId, copyId, moreId, howId] = [`${id}-tabs`, `${id}-copy`, `${id}-more`, `${id}-how`]
+  const [tabsId, copyId, moreId, howId, offeredId] = [`${id}-tabs`, `${id}-copy`, `${id}-more`, `${id}-how`, `${id}-offered`]
   let tabsSheet = $state<HTMLElement>()
   let copySheet = $state<HTMLElement>()
   let moreSheet = $state<HTMLElement>()
@@ -165,7 +166,8 @@
       }}
     >
       {#if page.url.startsWith('https:')}<span class="flex text-muted"><Icon name={more.lock} size={15} /></span>{/if}
-      <input name="url" class="min-w-0 flex-1 bg-transparent font-mono text-13" aria-label={t.browser.address} value={bare(page.url)} autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <input name="url" class="min-w-0 flex-1 bg-transparent font-mono text-13" aria-label={t.browser.address} value={bare(page.url)} autocomplete="off" autocapitalize="off" spellcheck="false" list={offeredId} onfocus={() => session.offerVisited()} />
+      <Visited id={offeredId} addresses={session.visited} />
       <IconButton icon="retry" label={t.browser.reload} size={36} iconSize={16} disabled={!page.open} onclick={() => session.send({ type: 'reload' })} />
     </form>
     <div class="flex gap-2 py-2">

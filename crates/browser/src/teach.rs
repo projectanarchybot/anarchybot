@@ -253,6 +253,7 @@ impl Recording {
         let Some(backend) = page.node_of(FOCUSED.to_owned()).await? else {
             return Ok(None);
         };
+        page.mark_masked().await?;
         let (dom, secrets) = page.dom().await?;
         let Some(element) = dom.element(backend).filter(|one| one.is_typed_in()) else {
             return Ok(None);

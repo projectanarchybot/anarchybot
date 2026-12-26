@@ -831,6 +831,25 @@ function siteScreens(): Screen[] {
         await expect(form.getByRole('listitem')).toHaveCount(2)
       },
     },
+    {
+      name: 'senhas-logins',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        const logins = page.getByRole('region', { name: 'Sites com login' })
+        await expect(logins).toContainText('mercado.exemplo.com')
+        await logins.scrollIntoViewIfNeeded()
+      },
+    },
+    {
+      name: 'senhas-antes-de-mandar',
+      path: '/?scene=sites#/conversa/petshop',
+      prepare: async (page) => {
+        await write('a senha do mercado é Girassol#2026')(page)
+        await press(page, 'Enviar')
+        await expect(page.getByRole('alertdialog', { name: 'Isto parece uma senha' })).toBeVisible()
+        await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('a senha do mercado é ••••••••')
+      },
+    },
     { name: 'senhas-entrar', path: '/?scene=sites#/conversa/luz', prepare: signing },
     { name: 'senhas-pagar', path: '/?scene=sites#/conversa/petshop', prepare: (page) => expect(page.getByText('Cartão final 4021')).toBeVisible() },
     { name: 'senhas-inicio', path: '/?scene=sites', prepare: (page) => expect(page.getByLabel('Código de trás do cartão')).toBeVisible() },

@@ -131,7 +131,8 @@ DELETE FROM main.site_passwords WHERE id NOT IN (SELECT id FROM today.site_passw
 UPDATE main.site_passwords SET user = id;
 UPDATE main.site_passwords SET site = n.site, user = n.user, nonce = n.nonce, value = n.value,
     changed_at = n.changed_at, code_nonce = n.code_nonce, code_value = n.code_value,
-    code_by_mail = n.code_by_mail, code_step = n.code_step, refused = n.refused, called = n.called
+    code_by_mail = n.code_by_mail, code_step = n.code_step, refused = n.refused, called = n.called,
+    ask_each = n.ask_each, used_at = n.used_at, used_bot = n.used_bot, used_in = n.used_in
     FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
 DELETE FROM main.site_password_agents WHERE (password_id, agent_id) NOT IN
     (SELECT password_id, agent_id FROM today.site_password_agents);
@@ -154,6 +155,13 @@ UPDATE main.personal_data SET data = n.data
     FROM today.personal_data n WHERE n.owner = main.personal_data.owner;
 DELETE FROM main.personal_data_sites WHERE (owner, site) NOT IN
     (SELECT owner, site FROM today.personal_data_sites);
+
+-- What the folders of the browser are signed in to, and what was opened in it, are of this
+-- machine as it is today.
+DELETE FROM main.browser_logins;
+INSERT INTO main.browser_logins SELECT * FROM today.browser_logins;
+DELETE FROM main.browser_visits;
+INSERT INTO main.browser_visits SELECT * FROM today.browser_visits;
 
 -- The profiles of the browser: whose they are, who is private and where each goes out by.
 DELETE FROM main.browser_profiles WHERE id NOT IN (SELECT id FROM today.browser_profiles);

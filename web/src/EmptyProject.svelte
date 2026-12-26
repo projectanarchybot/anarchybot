@@ -1,4 +1,6 @@
 <script lang="ts">
+  import HeldBack from './conversation/HeldBack.svelte'
+  import { Held, writtenIn } from './conversation/held.svelte'
   import { untrack } from 'svelte'
   import MentionField from './conversation/MentionField.svelte'
   import { useApp } from './lib/app.svelte'
@@ -23,8 +25,13 @@
   let chosen = $state<string[]>(untrack(() => latestTeam(workspace)))
   const team = $derived(chosen.filter((id) => agents.some((agent) => agent.id === id)))
 
+  const held = new Held()
+
   function start() {
-    if (!app.startConversation(team)) field?.focus()
+    if (held.now) return
+    held.send(app.newRequest, writtenIn(app, 'newRequest'), () => {
+      if (!app.startConversation(team)) field?.focus()
+    })
   }
 </script>
 
@@ -43,6 +50,7 @@
       <h1 class="text-center text-34 font-semibold text-balance max-mid:text-22">{t.emptyTitle(workspace.project.name)}</h1>
 
       {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
+      <HeldBack {held} />
       <div class="box">
         <MentionField
           class="max-h-[40vh] min-h-16 w-full px-2.5 pt-2 text-16 leading-[26px] mid:text-[calc(17px*var(--letters,1))]"
@@ -51,6 +59,7 @@
           placeholder={t.emptyPlaceholder}
           autofocus
           inline
+          readonly={held.now !== undefined}
           presentIds={team}
           onpick={(agent) => (chosen = [...new Set([...chosen, agent.id])])}
           bind:value={app.newRequest}

@@ -33,6 +33,7 @@ mod connectors;
 mod contacts;
 mod conversations;
 mod conversing;
+mod covering;
 mod day;
 mod deeds;
 mod defaults;
@@ -128,6 +129,7 @@ mod service_offers;
 mod sharing;
 mod shelf;
 mod shortcuts;
+mod signed_in;
 mod signin;
 mod site_icons;
 mod sites;
@@ -272,6 +274,7 @@ pub use shelf::{
     CellSaved, CellView, Content, Hand, Merge, SheetView, ShownLink, TextView,
     cloud::{CloudFile, CloudFiles, PictureMaker},
 };
+pub use signed_in::SignedSite;
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
@@ -766,6 +769,8 @@ impl Core {
             summaries: settings.summaries,
             summarizing: AtomicBool::new(false),
         });
+        // Before anything is read to be shown.
+        inner.cover_kept().await;
         // Before the first turn, which may answer with it.
         inner.place_included().await?;
         inner.sweep_files().await?;
@@ -814,6 +819,7 @@ impl Core {
         self.inner.tasks.close();
         self.inner.tasks.wait().await;
         self.inner.browsers.shutdown().await;
+        self.inner.keep_signed().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
             let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
         }

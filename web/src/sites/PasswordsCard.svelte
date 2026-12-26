@@ -1,7 +1,8 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import { list } from '../lib/format'
+  import { roughNow } from '../lib/clock.svelte'
+  import { list, since } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { AgentColor, Brought, SitePassword } from '../lib/protocol'
   import SettingsCard from '../settings/SettingsCard.svelte'
@@ -42,6 +43,11 @@
     return what.length > 0 ? `${list(what)}, ${use}` : use
   }
 
+  function lastUse({ used }: SitePassword): string | undefined {
+    if (!used) return undefined
+    return [t.sites.lastUsed(since(used.at, roughNow())), used.bot, used.conversation].filter(Boolean).join(' · ')
+  }
+
   /** The file is read here: only what the person chooses is sent. */
   async function read(input: HTMLInputElement) {
     const file = input.files?.[0]
@@ -62,7 +68,7 @@
     <ul class="flex flex-col gap-2">
       {#each sites as one, place (one.id)}
         <li>
-          <KeptRow icon="globe" tone={TONES[place % TONES.length]!} title={shortSite(one.site)} detail={detail(one)}>
+          <KeptRow icon="globe" tone={TONES[place % TONES.length]!} title={shortSite(one.site)} detail={detail(one)} last={lastUse(one)}>
             {#snippet end()}
               <RowMenu
                 label={t.sites.more(shortSite(one.site))}

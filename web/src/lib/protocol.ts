@@ -540,7 +540,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm' | 'password'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -2957,6 +2957,7 @@ export type Question =
   | { type: 'writePayment'; approvalId: string; code: string }
   | BrowserQuestion
   | KeptQuestion
+  | KeptAsideQuestion
   | { type: 'home' }
   | { type: 'persona' }
   | { type: 'readyBots' }
@@ -3686,6 +3687,10 @@ export type SitePassword = {
   hasKey: boolean
   /** The code that comes by e-mail is read. */
   byMail: boolean
+  /** Each use waits for the person's yes. */
+  askEach: boolean
+  /** The last time a bot wrote it: who and where are absent once gone. */
+  used?: { at: number; bot?: string; conversation?: string }
 }
 
 /** What may be shown of the card. */
@@ -3706,7 +3711,7 @@ export type Brought = { site: string; user: string; password: string }
 export type KeptQuestion =
   | { type: 'keptForPages' }
   /** Without a password, the one there is stays; so does the key, which an empty one takes away. */
-  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean }
+  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean; askEach?: boolean }
   | { type: 'removeSitePassword'; id: string }
   | { type: 'importSitePasswords'; entries: Brought[] }
   | { type: 'putCard'; number: string; holder: string; expiry: string }
@@ -3807,6 +3812,17 @@ export type BrowserProfile = {
   agentIds: string[]
 }
 
+/** A site the bots of a person are signed in to: its name and since when, never more. */
+export type SignedSite = { site: string; agentIds: string[]; since: number; usedAt: number }
+
+/** What the browsers of the bots keep of who asks, and the values covered in what a bot said. */
+export type KeptAsideQuestion =
+  | { type: 'signedInSites' }
+  /** Without a site, every one. */
+  | { type: 'leaveSite'; site?: string }
+  | { type: 'visitedAddresses' }
+  | { type: 'uncover'; conversationId: string; messageId: string }
+
 /** Each of these is answered with the profiles of the browser after it. */
 export type BrowserQuestion =
   | { type: 'browserProfiles' }
@@ -3863,6 +3879,9 @@ type ReplyData = {
   usage: MonthUsage
   accountLimits: AccountLimit[]
   browserProfiles: BrowserProfile[]
+  signedSites: SignedSite[]
+  visited: string[]
+  uncovered: string[]
   flows: Flow[]
   flowSources: FlowSources
   flowVersions: FlowVersion[]

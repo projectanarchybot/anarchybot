@@ -157,6 +157,7 @@ impl Day {
             agent_ids: vec![self.nina.clone()],
             code_key: key.map(|key| Secret::new(key.to_owned())),
             by_mail: Some(by_mail),
+            ask_each: None,
         };
         let core = &self.team.core;
         Ok(core.put_site_password(PersonId::owner(), put).await?)

@@ -1,16 +1,16 @@
 /** The sites, the card and the details of the approved drawings of the passwords. */
-import type { Approval, BrowserProfile, Conversation, Kept, KeptQuestion, Request, Workspace } from '../protocol'
+import type { Approval, BrowserProfile, Conversation, Kept, KeptAsideQuestion, KeptQuestion, Request, SignedSite, Workspace } from '../protocol'
 import { at, models, workspace } from './data'
 import { replaced, without } from './settings'
 
 const none = { name: '', phone: '', email: '', street: '', city: '', region: '', postcode: '' }
 
 /** A password with no second step. */
-const plain = { hasKey: false, byMail: false }
+const plain = { hasKey: false, byMail: false, askEach: false }
 
 const drawn: Kept = {
   sites: [
-    { ...plain, id: 'mercado', site: 'https://mercadoexemplo.com', user: 'marina', agentIds: ['rui'] },
+    { ...plain, id: 'mercado', site: 'https://mercadoexemplo.com', user: 'marina', agentIds: ['rui'], used: { at: at(9, 12), bot: 'Rui', conversation: 'Compra da semana' } },
     { ...plain, id: 'luz', site: 'https://luz.exemplo.com', user: 'marina', agentIds: ['tobias'] },
     { ...plain, id: 'escola', site: 'https://escola.exemplo.com', user: 'marina', agentIds: [] },
   ],
@@ -153,9 +153,9 @@ export class DemoKept {
     const kept = this.#kept
     switch (question.type) {
       case 'putSitePassword': {
-        const { id, site, user, agentIds, codeKey, byMail } = question
+        const { id, site, user, agentIds, codeKey, byMail, askEach } = question
         const before = kept.sites.find((one) => one.id === id) ?? plain
-        const second = { hasKey: codeKey === undefined ? before.hasKey : codeKey !== '', byMail: byMail ?? before.byMail }
+        const second = { hasKey: codeKey === undefined ? before.hasKey : codeKey !== '', byMail: byMail ?? before.byMail, askEach: askEach ?? before.askEach }
         this.#kept = { ...kept, sites: replaced(kept.sites, { ...second, id, site: addressOf(site), user, agentIds }) }
         break
       }
@@ -202,3 +202,35 @@ export class DemoKept {
 }
 
 const addressOf = (site: string): string => (site.includes('://') ? site : `https://${site}`)
+
+const DAY = 86_400_000
+
+/** What the browsers of the bots and the messages keep aside, as the drawings have it. */
+export class DemoKeptAside {
+  #signed: SignedSite[]
+
+  constructor(isNew: boolean) {
+    const ago = (days: number) => Date.now() - days * DAY
+    this.#signed = isNew
+      ? []
+      : [
+          { site: 'mercado.exemplo.com', agentIds: ['dora'], since: ago(9), usedAt: ago(0) },
+          { site: 'escola.exemplo.com', agentIds: ['rui'], since: ago(3), usedAt: ago(3) },
+          { site: 'hospedagem.exemplo.com', agentIds: ['tobias'], since: ago(21), usedAt: ago(21) },
+        ]
+  }
+
+  ask(question: KeptAsideQuestion): SignedSite[] | string[] {
+    switch (question.type) {
+      case 'leaveSite':
+        this.#signed = question.site === undefined ? [] : this.#signed.filter((one) => one.site !== question.site)
+        return this.#signed
+      case 'signedInSites':
+        return this.#signed
+      case 'visitedAddresses':
+        return this.#signed.map((one) => one.site)
+      case 'uncover':
+        return ['exemplo-Senha-1234']
+    }
+  }
+}

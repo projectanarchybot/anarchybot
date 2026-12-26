@@ -2026,6 +2026,28 @@ impl Session {
             | Command::SetShare { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
+            Command::SignedInSites => {
+                let sites = core.signed_in_sites(self.who.person.clone()).await?;
+                return Ok(Some(Payload::SignedSites(sites)));
+            }
+            Command::LeaveSite { site } => {
+                let person = self.who.person.clone();
+                core.leave_sites(person.clone(), site).await?;
+                let sites = core.signed_in_sites(person).await?;
+                return Ok(Some(Payload::SignedSites(sites)));
+            }
+            Command::VisitedAddresses => {
+                let visited = core.visited_addresses(self.who.person.clone()).await?;
+                return Ok(Some(Payload::Visited(visited)));
+            }
+            Command::Uncover {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                let values = core.uncover(person, conversation_id, message_id).await?;
+                return Ok(Some(Payload::Uncovered(values)));
+            }
             command @ (Command::BrowserProfiles
             | Command::PutBrowserProfile { .. }
             | Command::RemoveBrowserProfile { .. }) => return self.profiles(command).await,

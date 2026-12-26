@@ -1,4 +1,6 @@
 <script lang="ts">
+  import HeldBack from './conversation/HeldBack.svelte'
+  import { Held, writtenIn } from './conversation/held.svelte'
   import { untrack } from 'svelte'
   import MentionField from './conversation/MentionField.svelte'
   import { foldersOf } from './folders/folders'
@@ -74,9 +76,14 @@
     files = [...files, ...more]
   }
 
+  const held = new Held()
+
   function start() {
-    const ids = team.map((agent) => agent.id)
-    if (!projectId || !app.startConversation(ids, { projectId, files, folderId: folderId || undefined })) field?.focus()
+    if (held.now) return
+    held.send(app.newRequest, writtenIn(app, 'newRequest'), () => {
+      const ids = team.map((agent) => agent.id)
+      if (!projectId || !app.startConversation(ids, { projectId, files, folderId: folderId || undefined })) field?.focus()
+    })
   }
 </script>
 
@@ -105,12 +112,14 @@
 >
   <div class="flex flex-col gap-4" {@attach takesFiles(app.canAttach ? add : undefined)}>
     {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
+    <HeldBack {held} />
     <MentionField
       class="control h-29 flex-none py-3.5 text-15 max-mid:h-30 max-mid:text-16"
       aria-label={t.request}
       placeholder={t.emptyPlaceholder}
       data-autofocus
       inline
+      readonly={held.now !== undefined}
       presentIds={chosen}
       onpick={(agent) => bring(agent.id)}
       bind:value={app.newRequest}

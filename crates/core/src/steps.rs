@@ -157,6 +157,8 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
         Action::Browser { deed, needs, .. } => agent_browser::step_kind(*deed, *needs),
         Action::Site { deed, ask, .. } => match deed {
             SiteDeed::SignIn if *ask == SiteAsk::Form => StepKind::SignIn,
+            // One the person asked to be asked about.
+            SiteDeed::SignIn if *ask == SiteAsk::Yes => StepKind::Password,
             SiteDeed::SignIn => StepKind::Press,
             SiteDeed::NewPassword => StepKind::Fill,
             SiteDeed::Pay => StepKind::Pay,

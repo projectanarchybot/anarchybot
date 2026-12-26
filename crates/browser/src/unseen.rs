@@ -8,7 +8,7 @@ use anarchy_tools::unseen::reads_on;
 use serde_json::{Value, json};
 
 /// The styles asked of every laid out node, in the order they are read.
-pub(crate) const STYLES: [&str; 16] = [
+pub(crate) const STYLES: [&str; 17] = [
     "opacity",
     "visibility",
     "font-size",
@@ -25,6 +25,7 @@ pub(crate) const STYLES: [&str; 16] = [
     "transition-duration",
     "background-color",
     "position",
+    "-webkit-text-security",
 ];
 /// Further than this from its place, in pixels, a thing is off the page.
 const FAR: f64 = -900.0;
@@ -175,6 +176,23 @@ impl<'a> Document<'a> {
     }
 }
 
+/// The nodes of a snapshot that hide what is in them, as a field of password does.
+pub(crate) fn masked(snapshot: &Value) -> HashSet<i64> {
+    let strings = list(&snapshot["strings"]);
+    let mut found = HashSet::new();
+    for document in list(&snapshot["documents"]) {
+        let page = Document::read(document, strings);
+        for (&node, &place) in &page.laid {
+            let masked = page.is_styled(place)
+                && !matches!(page.style(place, "-webkit-text-security"), "" | "none");
+            if masked {
+                found.extend(page.backends.get(node).and_then(Value::as_i64));
+            }
+        }
+    }
+    found
+}
+
 #[derive(Debug)]
 struct Colour {
     rgb: [u8; 3],
@@ -282,6 +300,18 @@ mod tests {
                 "blendedBackgroundColors": [behind, behind],
             },
         }]})
+    }
+
+    /// Catches a password asked in a field of text taken for one anybody may type in.
+    #[test]
+    fn what_hides_itself_is_told() {
+        const HERE: [f64; 4] = [10.0, 10.0, 200.0, 20.0];
+        let hidden = page(&[("-webkit-text-security", "disc")], &[], HERE);
+        assert!(masked(&hidden).contains(&10));
+        for shown in ["none", ""] {
+            let shown = page(&[("-webkit-text-security", shown)], &[], HERE);
+            assert!(masked(&shown).is_empty());
+        }
     }
 
     #[test]

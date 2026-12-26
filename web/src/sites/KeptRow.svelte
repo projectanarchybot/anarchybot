@@ -11,11 +11,13 @@
     lead?: Snippet
     title: string
     detail: string
+    /** What happened last to it, on a line of its own. */
+    last?: string
     /** Makes the whole row open something. */
     onopen?: () => void
     end: Snippet
   }
-  let { icon, tone, lead, title, detail, onopen, end }: Props = $props()
+  let { icon, tone, lead, title, detail, last, onopen, end }: Props = $props()
 </script>
 
 <!-- One thing kept, on a ground of its own. -->
@@ -32,6 +34,7 @@
   <span class="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
     <span class="leading-5 font-semibold">{title}</span>
     <span class="text-13 leading-[18px] text-muted">{detail}</span>
+    {#if last}<span class="text-13 leading-[18px] text-muted">{last}</span>{/if}
   </span>
   {@render end()}
 </svelte:element>

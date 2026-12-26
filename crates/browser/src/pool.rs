@@ -24,6 +24,7 @@ use crate::{
     hush::Hush,
     process::{self, Chromium},
     profile::{Profile, Proxy},
+    signed::{self, SignedIn},
     wall::{LocalPorts, Rule, Wall},
     window::Window,
 };
@@ -115,7 +116,7 @@ impl Drop for Busy {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // Nothing done under these locks can panic halfway.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -147,7 +148,9 @@ impl Running {
 pub struct Browsers {
     pub(crate) setup: Setup,
     /// By profile folder. Also what keeps two from being started at the same time.
-    running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
+    pub(crate) running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
+    /// What those closed were signed in to, until it is taken.
+    pub(crate) left: Mutex<Vec<SignedIn>>,
     /// By conversation.
     windows: Mutex<HashMap<String, Arc<Window>>>,
     /// By profile folder: what was written for a person into its pages.
@@ -172,6 +175,7 @@ impl Browsers {
         Arc::new(Self {
             setup,
             running: tokio::sync::Mutex::default(),
+            left: Mutex::default(),
             windows: Mutex::default(),
             hushed: Mutex::default(),
             whole: Arc::default(),
@@ -277,7 +281,11 @@ impl Browsers {
         Ok(started)
     }
 
-    async fn start(&self, key: &str, profile: &Profile) -> Result<Running, BrowserError> {
+    pub(crate) async fn start(
+        &self,
+        key: &str,
+        profile: &Profile,
+    ) -> Result<Running, BrowserError> {
         let program = self.setup.program.as_ref().ok_or(BrowserError::Missing)?;
         // Ids are ours, and hold nothing that leaves the folder.
         let folder = self.setup.profiles.join(key);
@@ -331,9 +339,13 @@ impl Browsers {
     }
 
     /// Closes a browser and leaves nothing of it behind.
-    async fn end(&self, running: &Arc<Running>) {
+    pub(crate) async fn end(&self, running: &Arc<Running>) {
         for window in self.windows() {
             window.lose(running);
+        }
+        let signed = tokio::time::timeout(CLOSE_WITHIN, signed::read(running)).await;
+        if let Ok(Some(signed)) = signed {
+            lock(&self.left).push(signed);
         }
         // Asked first, so that it writes what it keeps.
         running.cdp.tell(None, "Browser.close", json!({}));
@@ -444,6 +456,7 @@ impl Browsers {
             self.end(&one).await;
         }
         lock(&self.hushed).remove(key);
+        lock(&self.left).retain(|signed| signed.profile != key);
         // In a container the profile is of another user, so it is not removed from here.
         files::erase(&self.setup.find, &self.setup.profiles, key).await
     }

@@ -18,8 +18,8 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Spoken,
-    SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
+    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SignedSite, SkillVerdict, Sources,
+    Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -565,6 +565,19 @@ pub(crate) enum Command {
     RemoveSecret {
         id: SecretId,
     },
+    /// The sites the bots of who asks are signed in to.
+    SignedInSites,
+    /// Leaves a site, or every one without it.
+    LeaveSite {
+        site: Option<String>,
+    },
+    /// The addresses who asks opens most in the browser.
+    VisitedAddresses,
+    /// The passwords and keys covered in a message of a bot.
+    Uncover {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// The profiles of the browser of the bots.
     BrowserProfiles,
     PutBrowserProfile {
@@ -600,6 +613,8 @@ pub(crate) enum Command {
         code_key: Option<Secret>,
         /// Whether the code that comes by e-mail is read; without it, as it was.
         by_mail: Option<bool>,
+        /// Whether each use waits for a yes; without it, as it was.
+        ask_each: Option<bool>,
     },
     RemoveSitePassword {
         id: SitePasswordId,
@@ -2157,6 +2172,9 @@ pub(crate) enum Payload {
     Settings(Box<Settings>),
     Kept(Kept),
     BrowserProfiles(Vec<BrowserProfile>),
+    SignedSites(Vec<SignedSite>),
+    Visited(Vec<String>),
+    Uncovered(Vec<String>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Said(Spoken),

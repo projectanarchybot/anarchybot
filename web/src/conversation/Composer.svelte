@@ -14,6 +14,8 @@
   import FieldForm from '../ui/FieldForm.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Talk from '../voice/Talk.svelte'
+  import HeldBack from './HeldBack.svelte'
+  import { heldOf, writtenIn } from './held.svelte'
   import { loadConversing } from './loadConversing'
   import MentionField from './MentionField.svelte'
 
@@ -29,6 +31,7 @@
   let { conversation, field = $bindable(), onsend, onspeak, plus }: Props = $props()
 
   const app = useApp()
+  const held = $derived(heldOf(conversation))
 
   // Told once, and again when someone else is called, not at each letter.
   const calls = $derived(callsIn(conversation.draft))
@@ -37,10 +40,15 @@
   })
 
   function send() {
-    const text = conversation.draft.trim()
+    const current = conversation
+    const text = current.draft.trim()
+    if (held.now) return
     if (text !== '') {
-      onsend(text)
-      conversation.draft = ''
+      held.send(text, writtenIn(current, 'draft'), (going) => {
+        onsend(going)
+        // What was written while the message waited to be looked at stays.
+        if (current.draft.trim() === going) current.draft = ''
+      })
     }
     field?.focus()
   }
@@ -55,6 +63,7 @@
 
 <!-- What the box does by itself, there before much is written. -->
 {#await loadConversing() then { Writing }}<Writing {conversation} {field} add={plus?.add} />{/await}
+<HeldBack {held} />
 <Talk ondictate={write} {onspeak}>
   {#snippet children(end, talking)}
     <FieldForm hidden={talking} onsend={send}>
@@ -72,6 +81,7 @@
         rows={1}
         aria-label={t.ask}
         placeholder={t.ask}
+        readonly={held.now !== undefined}
         presentIds={conversation.agentIds}
         activities={conversation.activities}
         bind:value={conversation.draft}
