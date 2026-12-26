@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { photographed } from './photos'
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const inList = (page: Page, name: string) => page.getByRole('main').getByRole('link', { name: new RegExp(name) })
@@ -144,3 +145,23 @@ test('on a phone an automation opens on a screen of its own', async ({ page }) =
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Automações' })).toBeVisible()
 })
+
+async function quiet(page: Page) {
+  await open(page)
+  await inList(page, 'Chega e-mail da escola').click()
+  await press(page, 'O que acontece: e-mail')
+  await press(page, 'Uma conversa ficar quieta')
+}
+
+test('a conversation gone quiet is waited for, an hour unless another time is picked', async ({ page }) => {
+  await quiet(page)
+  const after = page.locator('select').filter({ has: page.getByRole('option', { name: '15 minutos' }) })
+  await expect(after).toHaveValue('60')
+  await after.selectOption('15')
+  await press(page, 'Salvar')
+  await inList(page, 'Mando foto de um recibo').click()
+  await inList(page, 'Chega e-mail da escola').click()
+  await expect(after).toHaveValue('15')
+})
+
+photographed('an automation of a quiet conversation', 'automation-quiet', quiet)
