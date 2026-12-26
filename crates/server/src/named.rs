@@ -865,6 +865,9 @@ mod tests {
         "removeBrowserProfile",
         // Notes of whoever asks: the core looks for them among that person's.
         "notingFinish",
+        // Folders of whoever asks, holding what that person arranged and is shown.
+        "routineFolders",
+        "automationFolders",
         // Of everybody.
         "project",
         "skill",
