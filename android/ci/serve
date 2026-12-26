@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Starts the real program with the imitated engine, in a home of its own, at the port given, with
 # whatever else is given after it, and says the code to come in with. ANARCHY_WEB is the screen it
-# serves; without it there is none.
+# serves; without it there is none. ANARCHY_HOME, where the caller has to know it, is that home.
 set -euo pipefail
 
 port=$1
-home=$(mktemp -d)
+home=${ANARCHY_HOME:-$(mktemp -d)}
 programs=$PWD/target/debug
 mkdir -p "$home/loja" "$home/web"
 echo '<!doctype html>' > "$home/web/index.html"
