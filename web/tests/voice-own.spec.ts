@@ -32,6 +32,9 @@ test('a message in audio can be heard before it goes, and goes only when sent', 
   await expect(page.getByText('Ainda não foi enviado.')).toBeVisible()
   await press(page, 'Tocar o áudio')
   await faultless(page, problems)
+  // The arrow is black on its white circle in the dark theme too.
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.getByRole('button', { name: 'Enviar o áudio' })).toHaveCSS('color', 'rgb(16, 18, 20)')
   await press(page, 'Enviar o áudio')
   await expect(composer(page)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()

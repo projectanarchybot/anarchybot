@@ -147,7 +147,7 @@
           />
         </span>
         <span class="flex-1 text-center text-18 font-medium text-pill-green tabular-nums">{stopwatch(player.key === HELD ? player.elapsed : elapsed)}</span>
-        <span class="flex rounded-full bg-white text-black">
+        <span class="flex rounded-full bg-white text-[#101214]">
           <IconButton icon="arrowUp" label={t.voice.send} size={44} onclick={() => void finish()} />
         </span>
       {:else}
@@ -159,7 +159,7 @@
           <span class="sr-only">{t.voice.recording}</span>
           {stopwatch(elapsed)}
         </span>
-        <span class="flex rounded-full bg-white text-black" data-talk-done>
+        <span class="flex rounded-full bg-white text-[#101214]" data-talk-done>
           <IconButton
             icon={mode === 'dictate' ? 'check' : 'arrowUp'}
             label={mode === 'dictate' ? t.voice.write : t.voice.send}
