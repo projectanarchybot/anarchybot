@@ -13,6 +13,8 @@ const KEY: &str = "identity";
 const LINKED: &str = "link.json";
 /// There while the person turned off getting in by e-mail: it holds for any account.
 const SURE_OFF: &str = "sure-off";
+/// Where the bridge last answered.
+const PORT: &str = "port";
 
 /// What the service said of this home.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +49,16 @@ pub(super) fn keep_sure(folder: &Path, on: bool) -> Result<()> {
         return https::keep(folder, SURE_OFF, &[]).context("could not keep the choice");
     }
     Ok(remove(&folder.join(SURE_OFF))?)
+}
+
+/// The port the bridge last answered at, when one ever did.
+pub(super) fn port(folder: &Path) -> Option<u16> {
+    fs::read_to_string(folder.join(PORT)).ok()?.parse().ok()
+}
+
+pub(super) fn keep_port(folder: &Path, port: u16) -> Result<()> {
+    create_private_folder(folder)?;
+    https::keep(folder, PORT, port.to_string().as_bytes()).context("could not keep the port")
 }
 
 /// The key of this home, made the first time it is asked for.

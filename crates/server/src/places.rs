@@ -91,11 +91,18 @@ impl Session {
                     .app
                     .anywhere
                     .ask_person(&self.who.browser, action, back);
-                let asked = asked.map_err(|error| {
-                    tracing::warn!(error = %format!("{error:#}"), "the person is not asked");
-                    Refused::As(Reason::Invalid, "it cannot be confirmed from here")
-                });
-                self.answer(request, asked.map(|url| Some(Payload::Link(url))));
+                let asked = match asked {
+                    Ok(Some(url)) => Ok(Some(Payload::Link(url))),
+                    Ok(None) => Err(Refused::As(Reason::Offline, "there is no internet")),
+                    Err(error) => {
+                        tracing::warn!(error = %format!("{error:#}"), "the person is not asked");
+                        Err(Refused::As(
+                            Reason::Invalid,
+                            "it cannot be confirmed from here",
+                        ))
+                    }
+                };
+                self.answer(request, asked);
             }
             AccountCommand::SetAccountSure { on, code } => {
                 let done = self.prove(code, Sensitive::SetAccountSure).and_then(|()| {
@@ -208,6 +215,8 @@ impl Session {
             private.trouble = trouble.or(private.trouble);
             let network = app.house.look().await;
             let network = network.map(|network| network.failing(barrier));
+            // The page that asked to join waits to hear where to go.
+            app.anywhere.link_for(&browser).await;
             let places = Places {
                 local: access.local().to_owned(),
                 private,

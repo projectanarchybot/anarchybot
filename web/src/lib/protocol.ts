@@ -2174,8 +2174,8 @@ export type AccountPlace = {
   strange?: boolean
   /** The public records of certificates could not be read for days. */
   unchecked?: boolean
-  /** Where the accounts are. */
-  site: string
+  /** Where the accounts are, once the computer ever reached them. */
+  site?: string
 }
 
 /** Where the server is reached from. */

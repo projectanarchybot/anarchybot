@@ -13,6 +13,7 @@ The service has a domain. The bridge answers at `bridge.<domain>`, and every hom
 The bridge listens on port 443, or on 4443 on a machine whose 443 is of other sites, and reads the server name of each TLS greeting:
 
 - `bridge.<domain>` with the ALPN `anarchy-line/1` is a line of a home.
+- `<domain>` is the site of the accounts, which answers on the same port.
 - The name of a home with a line up is a visitor of it: the bridge opens a connection inside that line and passes every byte both ways, the greeting included, whatever its ALPN.
 - Anything else is closed.
 
@@ -20,7 +21,7 @@ The bridge tells the home the address of each visitor. The home uses it only to 
 
 ## The connection
 
-TLS 1.3 to `bridge.<domain>`, ALPN `anarchy-line/1`. The home dials port 443 and, where no bridge answers there with a good certificate and that ALPN, port 4443 at once; it begins the next time with the one that answered. Nobody is asked for a port. The home checks the certificate of the bridge as any client would. Both sides send frames:
+TLS 1.3 to `bridge.<domain>`, ALPN `anarchy-line/1`. The home dials port 443 and, where no bridge answers there with a good certificate and that ALPN, port 4443 at once; it begins the next time with the one that answered, after a restart too. Nobody is asked for a port. The home checks the certificate of the bridge as any client would. Both sides send frames:
 
 | Field | Size | |
 | --- | --- | --- |
@@ -55,6 +56,14 @@ End closes one direction, as in TCP. A connection is over when both sides sent E
 The home sends a Ping every 45 seconds; the other side answers with a Pong. A side that hears nothing for 100 seconds lets the line go. A home whose line fell tries again after 1 second, then twice as long each time, up to 5 minutes, each wait shortened by chance by up to half. A line that lasted a minute starts the count again.
 
 A side that is leaving says `bye`: nothing new is opened, what is open ends, and then the connection closes. Who hears it opens nothing more, and closes its end once nothing is open. Who said it goes on writing until the other side closed its end or said `bye` too, so that a connection opened while the `bye` was on its way is answered with a Reset and nobody is left waiting.
+
+## The port of the site
+
+The site of the accounts answers on the **same port** the bridge does: whoever has one at 4443 has both there. That port is the one where the bridge answered with a good certificate and the ALPN of the line.
+
+A home puts it in every address of the site it gives (`/join`, `/link`, `/confirm` and `/sure`, and where the screen says the accounts are): `https://<domain>:4443/...`, and with no port when it is 443. It sends nobody to the site before the bridge answers, since an address with another port is of whatever else is there: while none does, the screen says there is no internet and the home goes on trying. Nobody is shown or asked a port.
+
+The apps find the site the same way, with no line: `https://<domain>` first and, where no answer of the service comes from there (no certificate of the domain, or not an answer of the table of the apps below), `https://<domain>:4443`. An app keeps the one that answered and begins there the next time, going back to the other when it stops answering.
 
 ## Messages
 

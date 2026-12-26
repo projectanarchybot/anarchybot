@@ -4,6 +4,8 @@
 
 use std::time::{Duration, Instant};
 
+use tokio::time::timeout;
+
 use anarchy_line::{Join, SiteAsk, challenge, is_this_computer, mark};
 use anarchy_store::BrowserId;
 use anyhow::{Context, Result, ensure};
@@ -13,6 +15,8 @@ use super::Anywhere;
 
 /// How long a code of the terminal is good, as the protocol says.
 pub(super) const CODE_GOOD: Duration = Duration::from_secs(10 * 60);
+/// How long a page that asked waits for the bridge to answer or not, at each of its ports.
+const BRIDGE_ANSWERS_WITHIN: Duration = Duration::from_secs(30);
 /// How long a page has to bring back what the site gave it.
 const SECRET_KEPT: Duration = Duration::from_secs(15 * 60);
 const CODE_LENGTH: usize = 6;
@@ -21,9 +25,10 @@ const CODE_MARKS: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 /// Longer than anything the site would give.
 const LONGEST_GRANT: usize = 256;
 
-/// The way to a page of the site, and what stays behind.
+/// What a page of the site is asked with, and what stays behind.
 pub(super) struct SitePage {
-    pub(super) url: String,
+    /// What comes after the address of the site.
+    pub(super) page: String,
     /// Of the secret, which the site is told.
     pub(super) challenge: String,
     /// Made for this page alone.
@@ -35,7 +40,8 @@ pub(super) enum Joining {
     /// grant of the site.
     Page {
         browser: BrowserId,
-        url: String,
+        /// What comes after the address of the site.
+        page: String,
         secret: String,
         grant: Option<String>,
         /// The bridge was given the grant.
@@ -45,7 +51,7 @@ pub(super) enum Joining {
     /// Asked at the terminal, whose code no page is shown.
     Terminal {
         code: String,
-        url: String,
+        page: String,
         sent: bool,
         until: Instant,
     },
@@ -80,14 +86,14 @@ impl Joining {
         }
     }
 
-    /// Where the page that asked goes, shown to no other.
-    pub(super) fn url_for(&self, browser: &BrowserId) -> Option<&str> {
+    /// The page of the site where the page that asked goes, shown to no other.
+    pub(super) fn page_for(&self, browser: &BrowserId) -> Option<&str> {
         match self {
             Self::Page {
                 browser: asked,
-                url,
+                page,
                 ..
-            } => (asked == browser).then_some(url),
+            } => (asked == browser).then_some(page),
             Self::Terminal { .. } => None,
         }
     }
@@ -102,11 +108,12 @@ impl Anywhere {
     /// Fails when there is no service, `back` is not of this computer, or the system gives no
     /// random numbers.
     pub(crate) fn join(&self, browser: &BrowserId, back: &str) -> Result<()> {
+        ensure!(self.exists(), "there is no service of accounts");
         ensure!(is_this_computer(back), "{back} is not of this computer");
         let asked = self.site_page("join", back)?;
         self.wait_for(Joining::Page {
             browser: browser.clone(),
-            url: asked.url,
+            page: asked.page,
             secret: asked.secret,
             grant: None,
             sent: false,
@@ -115,11 +122,27 @@ impl Anywhere {
         Ok(())
     }
 
+    /// Waits, while the page of `browser` waits for where to go, to hear whether the bridge is
+    /// reached: only then is the port of the site known.
+    pub(crate) async fn link_for(&self, browser: &BrowserId) {
+        let tried = self.tried.notified();
+        let waits = {
+            let state = self.state();
+            let joining = state.joining.as_ref();
+            let asked = joining.and_then(|joining| joining.page_for(browser));
+            asked.is_some() && !state.reached && state.trouble.is_none()
+        };
+        if waits {
+            // Without an answer, the screen shows what it knows.
+            let _ = timeout(BRIDGE_ANSWERS_WITHIN, tried).await;
+        }
+    }
+
     /// What a page goes to the site with, to `page`, which sends it back to `back`.
     ///
     /// # Errors
     ///
-    /// Fails when there is no service, or the system gives no random numbers.
+    /// Fails when the system gives no random numbers.
     pub(super) fn site_page(&self, page: &str, back: &str) -> Result<SitePage> {
         let secret = URL_SAFE_NO_PAD.encode(crate::access::random::<32>()?);
         let asked = SiteAsk {
@@ -128,24 +151,24 @@ impl Anywhere {
             back: back.to_owned(),
         };
         Ok(SitePage {
-            url: format!("{}{page}#{}", self.asked_of()?, asked.fragment()),
+            page: format!("{page}#{}", asked.fragment()),
             challenge: asked.challenge,
             secret,
         })
     }
 
-    /// Makes a code to be compared on the site, and the address it is compared at.
+    /// Makes a code to be compared on the site, and the page it is compared at.
     ///
     /// # Errors
     ///
-    /// Fails when there is no service, or the system gives no random numbers.
+    /// Fails when the system gives no random numbers.
     pub(super) fn join_by_code(&self) -> Result<()> {
         let code = code()?;
         // The site links the code only to the key of this mark, so no bridge can give it another.
-        let url = format!("{}link#{code}.{}", self.asked_of()?, self.mark()?);
+        let page = format!("link#{code}.{}", self.mark()?);
         self.wait_for(Joining::Terminal {
             code,
-            url,
+            page,
             sent: false,
             until: Instant::now() + CODE_GOOD,
         });
@@ -194,23 +217,28 @@ impl Anywhere {
     /// The bridge was given what it was to be asked. Where the terminal is to be told to go, when it
     /// is the one that asked.
     pub(super) fn sent(&self) -> Option<(String, String)> {
+        // It takes the lock of the state, so it is asked before.
+        let site = self.site();
         match self.state().joining.as_mut()? {
             Joining::Page { sent, .. } => {
                 *sent = true;
                 None
             }
             Joining::Terminal {
-                code, url, sent, ..
+                code, page, sent, ..
             } => {
                 *sent = true;
-                Some((url.clone(), code.clone()))
+                Some((format!("{}{page}", site?), code.clone()))
             }
         }
     }
 
-    /// The line a code went on is gone, and the code with it: it is good for one.
+    /// The line is gone, and with it what is known of where the bridge answers now. A code that
+    /// went on it goes too: it is good for one.
     pub(super) fn line_gone(&self) {
-        self.state()
+        let mut state = self.state();
+        state.reached = false;
+        state
             .joining
             .take_if(|joining| matches!(joining, Joining::Terminal { sent: true, .. }));
     }
@@ -218,15 +246,6 @@ impl Anywhere {
     /// The mark of the key of this home, which the site is told so that nobody else passes for it.
     pub(super) fn mark(&self) -> Result<String> {
         mark(&self.identity()?.public()).context("a key with no mark")
-    }
-
-    /// The site of the accounts.
-    ///
-    /// # Errors
-    ///
-    /// Fails when there is no service.
-    pub(super) fn asked_of(&self) -> Result<String> {
-        self.site().context("there is no service of accounts")
     }
 }
 
@@ -306,11 +325,36 @@ mod tests {
         home.join(&another, "127.0.0.1:4317")?;
         assert!(!home.granted(&page, grant()));
         assert!(
-            home.state()
-                .joining
-                .as_ref()
-                .is_some_and(|one| one.url_for(&page).is_none() && one.url_for(&another).is_some())
+            home.state().joining.as_ref().is_some_and(
+                |one| one.page_for(&page).is_none() && one.page_for(&another).is_some()
+            )
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_site_is_at_the_port_the_bridge_answered_and_remembered() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let first = home(data.path())?;
+        assert_eq!(first.site(), None, "no address before one answered");
+
+        first.answered_at(4443);
+
+        let other = Some("https://lab.test:4443/".to_owned());
+        assert_eq!(
+            (first.site(), first.site_now()),
+            (other.clone(), other.clone())
+        );
+        first.line_gone();
+        assert_eq!(
+            first.site_now(),
+            None,
+            "nobody is sent while it is not reached"
+        );
+        let again = home(data.path())?;
+        assert_eq!((again.site(), again.site_now()), (other, None));
+        again.answered_at(443);
+        assert_eq!(again.site_now(), Some("https://lab.test/".to_owned()));
         Ok(())
     }
 }

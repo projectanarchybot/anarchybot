@@ -222,6 +222,18 @@ impl Bridge {
         Ok(())
     }
 
+    /// Falls and comes back at another port, as a bridge whose machine gave the one it had to
+    /// another site.
+    ///
+    /// # Errors
+    ///
+    /// Fails when no other port is free.
+    pub async fn moved(&mut self) -> Result<()> {
+        self.down().await;
+        self.port = 0;
+        self.up().await
+    }
+
     /// Falls, cutting everything.
     pub async fn down(&mut self) {
         let Some((stop, tasks)) = self.up.take() else {
@@ -250,7 +262,7 @@ impl Bridge {
     /// Fails when the link has no mark, when no home comes to show its code, or when the key the
     /// bridge gives for the code is not the one of the mark.
     pub async fn confirm(&self, link: &str, label: &str) -> Result<String> {
-        let written = link.rsplit_once('#').map_or(link, |(_, written)| written);
+        let written = self.followed(link, "link")?;
         let (code, of_key) = written
             .split_once('.')
             .context("no mark: a code alone links nothing")?;
@@ -315,15 +327,9 @@ impl Bridge {
     /// Fails when the address is not of the site, or no home of this account has its mark.
     pub fn confirmation(&self, url: &str) -> Result<String> {
         let asked = self.asked(url, "confirm")?;
-        let of_mark = |key: &str| mark(key).as_deref() == Some(asked.mark.as_str());
-        let key = {
-            let homes = self.shared.homes();
-            let mut named = homes.iter().filter(|(_, home)| home.name.is_some());
-            let found = named.find(|(key, _)| of_mark(key));
-            found.map(|(key, _)| key.clone())
-        };
+        let (home, _) = self.of_mark(&asked.mark)?;
         let confirmation = Confirmation {
-            home: key.context("no home of the account has this mark")?,
+            home,
             id: self.shared.number().to_string(),
             until: self.shared.time() + TICKET,
             of: asked.challenge,
@@ -331,12 +337,37 @@ impl Bridge {
         Ok(confirmation.sign(&self.shared.tickets))
     }
 
+    /// The person opened the page of the e-mail from the door of a home and said it is them: the
+    /// ticket the site sends that same browser to the home with.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address is not of the site, or no home of this account has its mark.
+    pub fn sure_by_mail(&self, url: &str) -> Result<String> {
+        let (_, name) = self.of_mark(self.followed(url, "sure")?)?;
+        self.sure_ticket(&name)
+    }
+
+    /// The key and the name of the home of the account that has this mark.
+    fn of_mark(&self, of: &str) -> Result<(String, String)> {
+        let homes = self.shared.homes();
+        let mut marked = homes
+            .iter()
+            .filter(|(key, _)| mark(key).as_deref() == Some(of));
+        let found = marked.find_map(|(key, home)| Some((key.clone(), home.name.clone()?)));
+        found.context("no home of the account has this mark")
+    }
+
+    /// What comes after the `#` of the link to a page of the site, followed as a browser would:
+    /// the site answers only where the bridge does, on its port.
+    fn followed<'a>(&self, url: &'a str, page: &str) -> Result<&'a str> {
+        let start = format!("https://{}:{}/{page}#", self.shared.domain, self.port);
+        url.strip_prefix(&start)
+            .with_context(|| format!("nothing answers the page to {page} at {url}"))
+    }
+
     fn asked(&self, url: &str, page: &str) -> Result<SiteAsk> {
-        let start = format!("https://{}/{page}#", self.shared.domain);
-        let fragment = url
-            .strip_prefix(&start)
-            .with_context(|| format!("{url} is not the page to {page}"))?;
-        SiteAsk::read(fragment).context("nothing is asked there")
+        SiteAsk::read(self.followed(url, page)?).context("nothing is asked there")
     }
 
     /// What the name servers of the domain are to answer with.

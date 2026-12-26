@@ -14,6 +14,7 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 use super::Anywhere;
+use crate::https;
 
 /// How long the page has to come back.
 const WAITS: Duration = Duration::from_secs(15 * 60);
@@ -55,7 +56,8 @@ impl Questions {
 
 impl Anywhere {
     /// Where the page at `back` goes for the person to say they are there to do `action`. `back`
-    /// is a port of this computer, or the name of this home.
+    /// is a port of this computer, or the name of this home. `None` while the bridge is not
+    /// reached, when the site is not known to be anywhere.
     ///
     /// # Errors
     ///
@@ -65,15 +67,15 @@ impl Anywhere {
         browser: &BrowserId,
         action: Sensitive,
         back: &str,
-    ) -> Result<String> {
+    ) -> Result<Option<String>> {
         let linked = self.account().context("this computer is of no account")?;
-        let ours = match linked.port {
-            443 => linked.name,
-            port => format!("{}:{port}", linked.name),
-        };
+        let ours = https::authority(&linked.name, linked.port);
         if back != ours && !is_this_computer(back) {
             bail!("{back} is not this computer");
         }
+        let Some(site) = self.site_now() else {
+            return Ok(None);
+        };
         // Its secret is not kept: the site sends the confirmation to this very home, and the home
         // takes it from this very page.
         let asked = self.site_page("confirm", back)?;
@@ -86,7 +88,7 @@ impl Anywhere {
             until: now + WAITS,
         };
         questions.insert(browser.clone(), question);
-        Ok(asked.url)
+        Ok(Some(format!("{site}{}", asked.page)))
     }
 
     /// Whether `written` says the person is there to do `action`, asked by this page. Once.

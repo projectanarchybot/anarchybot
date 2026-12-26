@@ -180,8 +180,11 @@ pub(crate) async fn run(app: Arc<App>, stop: CancellationToken) {
     );
     let mut served = None;
     let mut failed = 0;
-    // Which port of the bridge answered last.
-    let mut bridge = 0;
+    // Which port of the bridge answered last, before a restart too.
+    let last = app.anywhere.state().port;
+    let mut bridge = last
+        .and_then(|port| service.bridges.iter().position(|one| one.port == port))
+        .unwrap_or(0);
     while !stop.is_cancelled() {
         follow(&app, service, &mut served);
         if !app.anywhere.wanted() {
@@ -248,7 +251,7 @@ async fn connect(
     let mut failed: Option<anyhow::Error> = None;
     for step in 0..service.bridges.len() {
         let at = (*bridge + step) % service.bridges.len();
-        let opened = match timeout(CONNECT, open(service, &service.bridges[at])).await {
+        let opened = match timeout(CONNECT, open(service, &service.bridges[at].at)).await {
             Ok(opened) => opened,
             Err(late) => Err(late.into()),
         };
@@ -300,6 +303,7 @@ async fn keep(
 ) -> Result<()> {
     let identity = app.anywhere.identity()?;
     let (connection, session) = connect(service, bridge).await?;
+    app.anywhere.answered_at(service.bridges[*bridge].port);
     let (line, mut events, driving) = anarchy_line::run(connection, LIMITS);
     let mut driving = pin!(driving);
     line.say(&Message::Hello {

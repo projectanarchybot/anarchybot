@@ -107,10 +107,15 @@ impl Https {
             Some(IpAddr::V6(address)) => format!("[{address}]"),
             _ => self.name.clone(),
         };
-        match self.port {
-            443 => format!("https://{host}"),
-            port => format!("https://{host}:{port}"),
-        }
+        format!("https://{}", authority(&host, self.port))
+    }
+}
+
+/// `host` and `port` as an address has them, where the usual port is left out.
+pub(crate) fn authority(host: &str, port: u16) -> String {
+    match port {
+        443 => host.to_owned(),
+        port => format!("{host}:{port}"),
     }
 }
 

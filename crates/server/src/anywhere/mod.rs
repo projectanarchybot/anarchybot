@@ -29,7 +29,7 @@ pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
 pub use terminal::{Setup, set_up};
 
-use crate::https::{Dns, Report};
+use crate::https::{self, Dns, Report};
 use confirming::Questions;
 use door::{ArrivalShown, Arriving, Door, Waits};
 use joining::Joining;
@@ -79,10 +79,17 @@ pub struct TestService {
     pub watch: Duration,
 }
 
+/// Where the line may be opened to. The site of the accounts answers on the same port.
+struct Bridge {
+    /// Its host and port, as they are dialled.
+    at: String,
+    port: u16,
+}
+
 struct Service {
     domain: String,
-    /// Each host and port the line may be opened to, the first tried first.
-    bridges: Vec<String>,
+    /// The first tried first, when none ever answered.
+    bridges: Vec<Bridge>,
     root: Option<PathBuf>,
     authority: String,
     /// Where the home may listen for who comes straight to it, the best first.
@@ -141,8 +148,9 @@ pub(crate) struct AccountPlace {
     /// The public records of the name could not be read for days.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unchecked: bool,
-    /// Where the accounts are.
-    site: String,
+    /// Where the accounts are, once the bridge ever answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<String>,
 }
 
 /// Where the page that asked to join goes.
@@ -174,6 +182,10 @@ enum Owes {
 #[derive(Default)]
 struct State {
     linked: Option<Linked>,
+    /// Where the bridge last answered, kept across starts.
+    port: Option<u16>,
+    /// The line is up, so that the port is the one of now.
+    reached: bool,
     /// Who the person confirmed by e-mail gets in without being asked about.
     sure: bool,
     joining: Option<Joining>,
@@ -193,6 +205,8 @@ pub(crate) struct Anywhere {
     state: Mutex<State>,
     /// Wakes the line when what is asked of it changes.
     asked: Notify,
+    /// Wakes who waits to hear whether the bridge is reached.
+    tried: Notify,
     pub(crate) door: Door,
     questions: Questions,
     /// The checks of the name by the DNS, on their way.
@@ -207,7 +221,12 @@ impl Anywhere {
         let service = match &setting.test {
             None => DOMAIN.map(|domain| Service {
                 domain: domain.to_owned(),
-                bridges: PORTS.map(|port| format!("bridge.{domain}:{port}")).into(),
+                bridges: PORTS
+                    .map(|port| Bridge {
+                        at: format!("bridge.{domain}:{port}"),
+                        port,
+                    })
+                    .into(),
                 root: None,
                 authority: instant_acme::LetsEncrypt::Production.url().to_owned(),
                 ports: PORTS.into(),
@@ -225,7 +244,12 @@ impl Anywhere {
                 );
                 Some(Service {
                     domain: test.domain.clone(),
-                    bridges: bridges.map(ToString::to_string).collect(),
+                    bridges: bridges
+                        .map(|at| Bridge {
+                            at: at.to_string(),
+                            port: at.port(),
+                        })
+                        .collect(),
                     root: Some(test.root.clone()),
                     authority: test.authority.clone(),
                     ports: vec![test.port],
@@ -240,15 +264,18 @@ impl Anywhere {
         let folder = data.join(FOLDER);
         let linked = service.as_ref().and_then(|_| kept::linked(&folder));
         let sure = kept::sure(&folder);
+        let port = service.as_ref().and_then(|_| kept::port(&folder));
         Ok(Self {
             service,
             folder,
             state: Mutex::new(State {
                 linked,
+                port,
                 sure,
                 ..State::default()
             }),
             asked: Notify::new(),
+            tried: Notify::new(),
             door: Door::default(),
             questions: Questions::default(),
             dns: Dns::default(),
@@ -285,9 +312,35 @@ impl Anywhere {
         Some((state.linked.as_ref()?.label.clone(), site))
     }
 
+    /// The site of the accounts, on the port the bridge last answered at. None while it never did:
+    /// an address with another port would be of whatever else is there.
     fn site(&self) -> Option<String> {
         let service = self.service.as_ref()?;
-        Some(format!("https://{}/", service.domain))
+        let port = self.state().port?;
+        Some(format!(
+            "https://{}/",
+            https::authority(&service.domain, port)
+        ))
+    }
+
+    /// The same, only while the bridge is reached: where a person may be sent now.
+    fn site_now(&self) -> Option<String> {
+        let reached = self.state().reached;
+        self.site().filter(|_| reached)
+    }
+
+    /// The bridge answered at `port`.
+    fn answered_at(&self, port: u16) {
+        let mut state = self.state();
+        state.reached = true;
+        if state.port != Some(port) {
+            state.port = Some(port);
+            if let Err(error) = kept::keep_port(&self.folder, port) {
+                tracing::warn!(error = %format!("{error:#}"), "the port of the bridge is not kept");
+            }
+        }
+        drop(state);
+        self.tried.notify_waiters();
     }
 
     /// Where on the site who waits at the door asks for the e-mail, while the home takes it.
@@ -318,7 +371,8 @@ impl Anywhere {
 
     /// What the screen shows of the account, to the page of `browser`.
     pub(crate) fn place(&self, browser: &BrowserId) -> Option<AccountPlace> {
-        let site = self.site()?;
+        self.service.as_ref()?;
+        let (site, site_now) = (self.site(), self.site_now());
         let linked = self.account();
         let name = linked.as_ref().map(|linked| linked.name.clone());
         let mut state = self.state();
@@ -331,13 +385,13 @@ impl Anywhere {
             Watched::default()
         };
         let joining = state.joining.as_ref();
-        let joining = joining.and_then(|joining| joining.url_for(browser));
+        let joining = joining.and_then(|joining| joining.page_for(browser));
         Some(AccountPlace {
             preparing: name.is_some() && !state.certified,
             name,
             trouble: state.trouble,
-            joining: joining.map(|url| Asking {
-                url: url.to_owned(),
+            joining: joining.zip(site_now).map(|(page, site)| Asking {
+                url: format!("{site}{page}"),
             }),
             account: linked.and_then(|linked| linked.account),
             sure: state.sure,
@@ -460,6 +514,8 @@ impl Anywhere {
             };
             state.trouble = Some(offline);
         }
+        drop(state);
+        self.tried.notify_waiters();
     }
 
     /// How the certificate of the name is. `true` when that is news.

@@ -75,6 +75,11 @@ impl World {
         })
     }
 
+    /// Where the accounts are: at the port of the bridge, which is never the usual one here.
+    fn site(&self) -> String {
+        format!("https://{DOMAIN}:{}/", self.bridge.port())
+    }
+
     /// A home of its own, in no account yet, and a tab of the person at its computer.
     async fn home(&self, tune: impl FnOnce(&mut Config)) -> Result<(Running, Tab)> {
         let folders = Folders::new()?;
@@ -150,6 +155,14 @@ impl World {
         Ok(sha256_hex(certificate.subject_public_key_info().as_ref()))
     }
 
+    /// Has the page of `tab` ask the person whether they are there to do `action`, follows where
+    /// it is sent and gives back what the site confirmed.
+    async fn confirms_on_the_site(&self, tab: &mut Tab, action: &str) -> Result<String> {
+        let ask = json!({"type": "confirmPerson", "action": action});
+        let url = tab.reply_to(ask, "link").await?;
+        self.bridge.confirmation(url.as_str().context("no page")?)
+    }
+
     /// Waits for the records to be read whole, from their beginning, after this was called.
     async fn read_again(&self) -> Result<()> {
         // One may be half way through.
@@ -165,8 +178,13 @@ impl World {
     /// Puts the home in the account, as a person at its computer does, and waits until it
     /// serves its name.
     async fn join(&self, owner: &mut Tab) -> Result<String> {
-        let url = Self::ask(owner).await?;
-        let grant = self.bridge.grant(&url, COMPUTER)?;
+        let url = self.ask(owner).await?;
+        self.signs_in_at(owner, &url).await
+    }
+
+    /// The person goes on at the page of `url`, and the home takes what the site gave.
+    async fn signs_in_at(&self, owner: &mut Tab, url: &str) -> Result<String> {
+        let grant = self.bridge.grant(url, COMPUTER)?;
         owner
             .places(json!({"type": "joinedAccount", "grant": grant}))
             .await?;
@@ -183,12 +201,12 @@ impl World {
 
     /// The page of the site that the page of the home goes to, to join: it says which home asks
     /// and where to come back, and shows no code.
-    async fn ask(owner: &mut Tab) -> Result<String> {
+    async fn ask(&self, owner: &mut Tab) -> Result<String> {
         let places = owner.places(json!({"type": "joinAccount"})).await?;
         let joining = &places["account"]["joining"];
         assert!(joining["code"].is_null(), "{joining}");
         let url = joining["url"].as_str().context("no link")?;
-        ensure!(url.starts_with(&format!("https://{DOMAIN}/join#")), "{url}");
+        ensure!(url.starts_with(&format!("{}join#", self.site())), "{url}");
         Ok(url.to_owned())
     }
 
@@ -370,6 +388,20 @@ impl Browser {
         Ok(session)
     }
 
+    /// Comes from another device and waits, and the person says in the e-mail that it is them:
+    /// the site sends that same browser to the home again, which lets it in.
+    async fn gets_in_by_mail(&self, world: &World) -> Result<()> {
+        let ticket = world.bridge.ticket(&self.name)?;
+        let held = self.arrives_with(&ticket, LAPTOP).await?;
+        let standing = self.stands(&held).await?;
+        assert_eq!(standing["arrival"], "waiting");
+        let page = standing["sure"].as_str().context("no page of the e-mail")?;
+        let ticket = world.bridge.sure_by_mail(page)?;
+        let held = self.arrives_with(&ticket, LAPTOP).await?;
+        self.let_in(&held).await?;
+        Ok(())
+    }
+
     /// What an app sends: its ticket in the body, and no `Origin`.
     async fn brings(&self, ticket: &str, kind: &str) -> Result<Answer> {
         let headers = [("Host", self.authority.as_str()), ("Content-Type", kind)];
@@ -433,10 +465,15 @@ async fn a_computer_of_an_account_is_used_whole_from_anywhere() -> Result<()> {
         .home(|config| config.voice = Some(voice.into()))
         .await?;
     let account = owner.account_where(|account| account.is_object()).await?;
-    assert_eq!(account["site"], format!("https://{DOMAIN}/"));
-    assert!(account["name"].is_null());
+    // Before the bridge answers, the port of the site is not known, and no address is said.
+    assert!(
+        account["site"].is_null() && account["name"].is_null(),
+        "{account}"
+    );
 
     let name = world.join(&mut owner).await?;
+    let account = owner.account_where(Value::is_object).await?;
+    assert_eq!(account["site"], world.site());
     let browser = world.browser(&name).await?;
 
     // Who has no ticket sees the page and nothing else, even before anybody came.
@@ -452,6 +489,7 @@ async fn a_computer_of_an_account_is_used_whole_from_anywhere() -> Result<()> {
     let standing = browser.stands("").await?;
     assert_eq!(standing["arrival"], "none");
     assert_eq!(standing["computer"], COMPUTER);
+    assert_eq!(standing["site"], world.site());
     assert_eq!(browser.typed(&running.server.code(), "").await?.status, 401);
     // Nor does the link of this computer's window give it a session made for here.
     let stolen = running.cookie.replacen("anarchy-", "__Host-anarchy-", 1);
@@ -687,7 +725,7 @@ async fn a_server_with_no_screen_is_joined_from_its_terminal() -> Result<()> {
         bail!("in an account already");
     };
     assert!(
-        url.starts_with(&format!("https://{DOMAIN}/link#{code}.")),
+        url.starts_with(&format!("{}link#{code}.", world.site())),
         "{url}"
     );
     // No page is shown the code.
@@ -711,10 +749,7 @@ async fn a_server_with_no_screen_is_joined_from_its_terminal() -> Result<()> {
     let Setup::Joined { label, site } = world.terminal(&running).await? else {
         bail!("not in the account");
     };
-    assert_eq!(
-        (label.as_str(), site),
-        (COMPUTER, format!("https://{DOMAIN}/"))
-    );
+    assert_eq!((label.as_str(), site), (COMPUTER, world.site()));
 
     // Who installed it picks up their telephone.
     let browser = world.browser(&name).await?;
@@ -730,7 +765,7 @@ async fn what_was_made_for_another_joins_nothing() -> Result<()> {
     let (mine, mut owner) = world.home(|_| {}).await?;
     let (theirs, mut other) = world.home(|_| {}).await?;
     // Somebody else has their computer ask, and sends the person the page to sign in at.
-    let url = World::ask(&mut other).await?;
+    let url = world.ask(&mut other).await?;
     let grant = world.bridge.grant(&url, COMPUTER)?;
     let given = json!({"type": "joinedAccount", "grant": grant});
 
@@ -740,7 +775,7 @@ async fn what_was_made_for_another_joins_nothing() -> Result<()> {
         "nothing to join with that"
     );
     // Or where one asked, with a secret of its own: the service takes it for nobody.
-    World::ask(&mut owner).await?;
+    world.ask(&mut owner).await?;
     owner.places(given.clone()).await?;
     let account = owner
         .account_where(|account| account["joining"].is_null())
@@ -775,7 +810,7 @@ async fn what_was_made_for_another_joins_nothing() -> Result<()> {
 async fn the_service_gone_in_the_middle_of_joining_takes_nothing() -> Result<()> {
     let mut world = World::new().await?;
     let (running, mut owner) = world.home(|_| {}).await?;
-    let url = World::ask(&mut owner).await?;
+    let url = world.ask(&mut owner).await?;
     let grant = world.bridge.grant(&url, COMPUTER)?;
     world.bridge.down().await;
 
@@ -865,20 +900,7 @@ async fn the_time_of_the_first_ends_with_the_program() -> Result<()> {
 #[tokio::test]
 async fn who_the_person_confirmed_by_e_mail_gets_in_while_the_home_takes_it() -> Result<()> {
     let (world, running, mut owner, name, browser) = joined().await?;
-    let ticket = world.bridge.ticket(&name)?;
-    let held = browser.arrives_with(&ticket, LAPTOP).await?;
-    let standing = browser.stands(&held).await?;
-    assert_eq!(standing["arrival"], "waiting");
-    let page = standing["sure"].as_str().context("no page of the e-mail")?;
-    assert!(
-        page.starts_with(&format!("https://{DOMAIN}/sure#")),
-        "{page}"
-    );
-
-    // The site sends the same browser to the home once the person says it is them.
-    let ticket = world.bridge.sure_ticket(&name)?;
-    let held = browser.arrives_with(&ticket, LAPTOP).await?;
-    browser.let_in(&held).await?;
+    browser.gets_in_by_mail(&world).await?;
 
     let account = owner.account_where(Value::is_object).await?;
     assert_eq!(
@@ -954,7 +976,7 @@ async fn the_site_says_the_person_is_there_for_one_thing_of_one_page_once() -> R
     let url = tab.reply_to(ask.clone(), "link").await?;
     let url = url.as_str().context("no page")?;
     assert!(
-        url.starts_with(&format!("https://{DOMAIN}/confirm#")),
+        url.starts_with(&format!("{}confirm#", world.site())),
         "{url}"
     );
     assert!(url.ends_with(&format!(".{name}")), "{url}");
@@ -1037,7 +1059,7 @@ async fn website(world: &World) -> Result<SocketAddr> {
 }
 
 #[tokio::test]
-async fn the_bridge_is_found_at_its_other_port() -> Result<()> {
+async fn the_bridge_and_the_site_are_found_at_the_other_port() -> Result<()> {
     let world = World::new().await?;
     // Nothing answers at one, and another site at the next.
     let closed = SocketAddr::from((Ipv4Addr::LOCALHOST, free_port()?));
@@ -1050,7 +1072,65 @@ async fn the_bridge_is_found_at_its_other_port() -> Result<()> {
         })
         .await?;
 
-    world.join(&mut owner).await?;
+    // Each link the home gives is followed where it leads: joining, the e-mail and confirming.
+    let name = world.join(&mut owner).await?;
+    let browser = world.browser(&name).await?;
+    let held = browser.arrives(&world).await?;
+    let session = browser.let_in(&held).await?;
+    browser.gets_in_by_mail(&world).await?;
+    let mut tab = browser.tab(&session).await?;
+    world
+        .confirms_on_the_site(&mut tab, "setAccountSure")
+        .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bridge_that_moved_is_followed_after_a_restart() -> Result<()> {
+    let mut world = World::new().await?;
+    let (running, _, _) = world.joined_home().await?;
+    let before = world.bridge.port();
+    world.bridge.moved().await?;
+    assert_ne!(world.bridge.port(), before);
+
+    let (running, mut owner) = world
+        .restarted(running, None, |data| {
+            let kept = fs::read_to_string(data.join("anywhere").join("port"))?;
+            assert_eq!(kept, before.to_string());
+            Ok(())
+        })
+        .await?;
+
+    owner
+        .account_where(|account| account["site"] == world.site())
+        .await?;
+    world.confirms_on_the_site(&mut owner, "export").await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_no_bridge_to_reach_nobody_is_sent_to_the_site() -> Result<()> {
+    let mut world = World::new().await?;
+    let (running, mut owner) = world.home(|_| {}).await?;
+    world.bridge.down().await;
+
+    let places = owner.places(json!({"type": "joinAccount"})).await?;
+
+    let account = &places["account"];
+    assert_eq!(account["trouble"], "offline", "{account}");
+    assert!(
+        account["joining"].is_null() && account["site"].is_null(),
+        "{account}"
+    );
+    // The home goes on trying, and says where to go once it is answered.
+    world.bridge.up().await?;
+    let account = owner
+        .account_where(|account| account["joining"]["url"].is_string())
+        .await?;
+    let url = account["joining"]["url"].as_str().context("no link")?;
+    world.signs_in_at(&mut owner, url).await?;
     running.server.shutdown().await;
     Ok(())
 }
