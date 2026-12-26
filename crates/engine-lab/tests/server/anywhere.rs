@@ -1000,6 +1000,9 @@ async fn the_site_says_the_person_is_there_for_one_thing_of_one_page_once() -> R
         "{url}"
     );
     assert!(url.ends_with(&format!(".{name}")), "{url}");
+    // As when the welcome took seconds to arrive, and this home takes the service for earlier
+    // than it is: what was signed for a minute is still good.
+    world.bridge.set_clock(-3600 + 3);
     let confirmation = world.bridge.confirmation(url)?;
 
     // For another thing, from another page, or made as a ticket, it is nothing.

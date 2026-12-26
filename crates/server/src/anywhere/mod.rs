@@ -54,6 +54,10 @@ const CERTIFICATE_RETRY: Duration = Duration::from_secs(60);
 const SETTLE: Duration = line::LOOK_EVERY.saturating_mul(2);
 /// Longer than any e-mail, masked or not.
 const LONGEST_EMAIL: usize = 320;
+/// Added to the time the service tells, which comes in whole seconds and after a while on the way.
+/// A home that takes it for earlier than it is finds that what was just signed for a minute lives
+/// too long, and refuses it.
+const ON_THE_WAY: i64 = 5;
 
 /// What a start of the server is told about it.
 #[derive(Debug, Clone, Default)]
@@ -511,7 +515,7 @@ impl Anywhere {
         state.linked = Some(said);
         state.joining = None;
         state.trouble = None;
-        state.ahead = time - now() / 1000;
+        state.ahead = ahead_of(time);
         // Whoever installed it picks up their telephone.
         if joined {
             self.door.open_first(Instant::now());
@@ -531,7 +535,7 @@ impl Anywhere {
         state.linked = None;
         state.certified = false;
         state.trouble = None;
-        state.ahead = time - now() / 1000;
+        state.ahead = ahead_of(time);
         Ok(())
     }
 
@@ -631,6 +635,11 @@ impl Anywhere {
         // Nothing done under this lock can panic halfway.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// How far the service, which says it is `time` there, is ahead of this computer.
+fn ahead_of(time: i64) -> i64 {
+    time - now() / 1000 + ON_THE_WAY
 }
 
 /// A length up to `most`, by chance, so that homes do not all ask at once.
