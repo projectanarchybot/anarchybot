@@ -165,6 +165,7 @@ impl Core {
             steps,
             on_fail,
             proposed: false,
+            paused: false,
         };
         self.inner.store.put_flow(flow, by, now()).await?;
         self.inner.tell(Event::Flows);
@@ -179,6 +180,19 @@ impl Core {
     pub async fn accept_flow(&self, id: FlowId, by: PersonId) -> Result<(), CoreError> {
         self.inner.store.accept_flow(id, by, now()).await?;
         self.inner.tell(Event::Flows);
+        Ok(())
+    }
+
+    /// Has a flow wait, so that nothing begins it by itself, or go on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such flow.
+    pub async fn pause_flow(&self, id: FlowId, paused: bool) -> Result<(), CoreError> {
+        self.inner.store.pause_flow(id, paused).await?;
+        self.inner.tell(Event::Flows);
+        // The routines that run it say so.
+        self.inner.tell(Event::Routines);
         Ok(())
     }
 

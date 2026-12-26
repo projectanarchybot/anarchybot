@@ -502,6 +502,9 @@ fn file_routine(routine: &Routine, agent_id: &AgentId) -> Option<FileRoutine> {
         place: plan.place,
         until: plan.rules.until.clone(),
         only_news: plan.rules.only_news,
+        missed: plan.rules.missed,
+        remember: plan.rules.remember,
+        per_day: plan.rules.per_day,
     })
 }
 
@@ -579,6 +582,10 @@ fn arriving(
                     ring: false,
                     model: None,
                     max_minutes: None,
+                    also: Vec::new(),
+                    missed: routine.missed,
+                    remember: routine.remember,
+                    per_day: routine.per_day,
                 },
             };
             routines.push(routines::checked(plan)?.0);

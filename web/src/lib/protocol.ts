@@ -102,7 +102,7 @@ export type Deed = {
 
 /** The form of a new routine or automation, filled from a sentence. */
 export type FilledForm =
-  | { kind: 'routine'; name: string; agentId: string; task: string; when: When }
+  | ({ kind: 'routine'; name: string; agentId: string; task: string; when: When } & Pick<RoutinePlan, 'also' | 'missed' | 'remember' | 'perDay' | 'onlyNews'>)
   | { kind: 'automation'; plan: AutomationPlan }
 
 /** Whom an agent may ask to do a part of its work. */
@@ -284,6 +284,8 @@ export type Flow = {
   onFail?: OnFail
   /** A bot proposed it: it does not run until the person accepts it. */
   proposed?: true
+  /** Nothing begins it by itself. By hand it still runs. */
+  paused?: true
 }
 
 export type RunStep = Omit<PathStep, 'ways'> & {
@@ -1100,7 +1102,8 @@ export type Older = { messages: Message[]; hasOlder: boolean }
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
 export type When =
   | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
-  | { kind: 'every'; minutes: number }
+  /** With `from` and `to`, `HH:MM`, only between them, on the `days` a window begins on; none, every day. */
+  | { kind: 'every'; minutes: number; from?: string; to?: string; days?: number[] }
   | { kind: 'call' }
 
 /** What a block of a page holds. Never markup, a style nor an address. */
@@ -1203,6 +1206,14 @@ export type RoutinePlan = {
   model?: ModelOfRoutine
   /** The most a run may take, in minutes; an hour without one. */
   maxMinutes?: number
+  /** The other bots that do it too, each in a conversation of its own. */
+  also?: string[]
+  /** What is done with a run lost while the server was off; without one, made if under six hours old. */
+  missed?: 'always' | 'recent' | 'skip'
+  /** Its bots are told what they said the last time, to tell only what changed. */
+  remember?: boolean
+  /** The most runs a day it makes by itself. */
+  perDay?: number
 }
 
 export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
@@ -1259,7 +1270,7 @@ export type Wait = {
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
 
 /** A `quiet` one found nothing to tell, and its messages are gone. */
-export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
+export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true; /** Whose, of a routine of several bots. */ agentId?: string }
 
 export type Routine = RoutinePlan & {
   learned?: RoutineLearned
@@ -1272,6 +1283,10 @@ export type Routine = RoutinePlan & {
   state?: WatchState
   /** The latest first. */
   runs: Run[]
+  /** Its flow waits, and nothing of it begins by itself. */
+  flowPaused?: true
+  /** The latest time a run was skipped for being over the runs of a day. */
+  skippedAt?: number
 }
 
 /** What an automation asks to be so. A sentence is judged by the first bot, a comparison by the server. */
@@ -1288,6 +1303,7 @@ export type AutomationEvent =
   | 'bot_done'
   | 'bot_failed'
   | 'bot_waits'
+  | 'quiet'
   | 'event_soon'
   | 'event_changed'
   | 'mail_arrived'
@@ -3016,6 +3032,7 @@ export type FlowQuestion =
   | { type: 'putFlow'; id: string; name: string; steps: PathStep[]; onFail?: OnFail }
   | { type: 'acceptFlow'; id: string }
   | { type: 'removeFlow'; id: string }
+  | { type: 'pauseFlow'; id: string; paused: boolean }
   /** Saves again what a version held. */
   | { type: 'restoreFlow'; id: string; number: number }
 

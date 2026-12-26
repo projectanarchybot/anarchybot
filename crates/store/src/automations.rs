@@ -40,6 +40,8 @@ pub const FILE_ARRIVED: &str = "file_arrived";
 pub const BOT_DONE: &str = "bot_done";
 pub const BOT_FAILED: &str = "bot_failed";
 pub const BOT_WAITS: &str = "bot_waits";
+/// A conversation in which nothing was said for a while, after the person said something.
+pub const QUIET: &str = "quiet";
 pub const CALLED: &str = "call";
 pub const TELEGRAM: &str = "telegram";
 pub const EVENT_SOON: &str = "event_soon";
@@ -685,7 +687,7 @@ impl Store {
                         WHERE state = 'skipped' AND conversation_id IS NOT NULL),
                 EXISTS (SELECT 1 FROM automations
                     WHERE enabled
-                        AND (event IN ('item_due', 'item_late', 'bot_waits', 'event_soon')
+                        AND (event IN ('item_due', 'item_late', 'bot_waits', 'event_soon', 'quiet')
                             OR missing IS NOT NULL OR gather IS NOT NULL))
                     OR EXISTS (SELECT 1 FROM places WHERE crossing_since IS NOT NULL)";
             Ok(connection
@@ -1273,4 +1275,98 @@ pub(crate) fn write_automation(
         forget_pending(connection, &plan.id)?;
     }
     Ok(())
+}
+
+/// The conversations that fall quiet for an automation that listens: one the person spoke in, with
+/// nothing under way. Nothing from before the automation counts.
+const QUIETING: &str = "FROM automations a
+    JOIN conversations c ON c.updated_at >= a.since AND c.removed_at IS NULL
+        AND c.app_key IS NULL AND (c.owner IS NULL OR c.owner = a.person_id)
+    WHERE a.enabled AND a.event = 'quiet' AND c.id NOT IN unkept
+        AND EXISTS (SELECT 1 FROM messages p WHERE p.conversation_id = c.id
+            AND p.agent_id IS NULL AND p.routine IS NULL AND p.automation IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.conversation_id = c.id
+            AND t.state IN ('queued', 'running', 'waiting', 'limit', 'paused'))";
+/// The moment one of them has been quiet for as long as asked: an hour when nothing says it.
+const QUIET_AT: &str =
+    "c.updated_at + CAST(ifnull(json_extract(a.fields, '$.after'), 60) AS INTEGER) * 60000";
+
+impl Store {
+    /// Notes each conversation that has, after `after` and by `at`, been quiet for as long as
+    /// some automation says: once for what the person said last in it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn note_quiet(&self, after: i64, at: i64) -> Result<(), StoreError> {
+        // Without one that listens, the writer is never bothered.
+        if self.next_quiet(after).await?.is_none_or(|next| next > at) {
+            return Ok(());
+        }
+        let mask = self.mask();
+        let change = move |connection: &Connection| {
+            let sql = format!(
+                "SELECT a.id, c.id,
+                    (SELECT max(p.seq) FROM messages p WHERE p.conversation_id = c.id
+                        AND p.agent_id IS NULL AND p.routine IS NULL AND p.automation IS NULL),
+                    (SELECT m.seq FROM messages m WHERE m.conversation_id = c.id
+                        AND m.agent_id IS NOT NULL ORDER BY m.seq DESC LIMIT 1),
+                    c.title
+                {QUIETING} AND {QUIET_AT} > ?1 AND {QUIET_AT} <= ?2"
+            );
+            let quiet = connection
+                .prepare_cached(&sql)?
+                .query_map([after, at], |row| {
+                    Ok((
+                        row.get::<_, AutomationId>(0)?,
+                        row.get::<_, ConversationId>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, Option<i64>>(3)?,
+                        row.get::<_, String>(4)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for (id, conversation, said, answer, title) in quiet {
+                let sql = "SELECT g.id, g.name, m.text FROM messages m
+                    JOIN agents g ON g.id = m.agent_id WHERE m.seq = ?1";
+                let answer = connection
+                    .query_row(sql, [answer], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?))
+                    })
+                    .optional()?;
+                let (bot, name, mut text) = answer.unwrap_or_default();
+                mask.hide(&mut text);
+                let mut data = bot_data(bot, name, &text);
+                data.insert("title".to_owned(), Value::String(cut(&title)));
+                let key = format!("quiet:{conversation}:{said}");
+                for listener in listeners(connection, "id = ?1", [&id])? {
+                    let happening = Happening {
+                        event: QUIET,
+                        owner: None,
+                        conversation: Some(&conversation),
+                        key: Some(&key),
+                    };
+                    offer(connection, &listener, &happening, &data, at)?;
+                }
+            }
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// The first time after `after` at which a conversation has been quiet long enough for an
+    /// automation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn next_quiet(&self, after: i64) -> Result<Option<i64>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!("SELECT min({QUIET_AT}) {QUIETING} AND {QUIET_AT} > ?1");
+            Ok(connection
+                .prepare_cached(&sql)?
+                .query_row([after], |row| row.get(0))?)
+        })
+        .await
+    }
 }

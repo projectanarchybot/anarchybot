@@ -173,6 +173,10 @@ impl Mask {
             return;
         }
         self.lines(&mut turn.news);
+        // The answer of a bot, which may carry a word of another person's.
+        if let Some(told) = &mut turn.told_before {
+            self.hide(told);
+        }
         // What a teammate asks of it, in the words of that bot.
         if let Some(errand) = turn
             .errand

@@ -1122,7 +1122,11 @@ impl Inner {
             + &day
             + &call
             + &prompt::beside(&turn.beside)
-            + &prompt::waiting(&turn.waiting);
+            + &prompt::waiting(&turn.waiting)
+            + &turn
+                .told_before
+                .as_deref()
+                .map_or_else(String::new, prompt::told_before);
         // What goes with the message of a person, never with an answer to another.
         let looks = !draft.toolbox.guested && draft.together.is_none();
         let holds = Holds {

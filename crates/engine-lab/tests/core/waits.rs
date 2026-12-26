@@ -374,7 +374,7 @@ async fn a_run_with_nothing_new_leaves_only_its_history() -> Result<()> {
 
 #[tokio::test]
 async fn what_is_checked_first_starts_no_turn_until_it_holds() -> Result<()> {
-    let (team, _) = with_plan("echo veio", When::Every { minutes: 60 }, |plan| {
+    let (team, _) = with_plan("echo veio", When::every(60), |plan| {
         plan.rules.check = Some(Check {
             when: "file_exists".to_owned(),
             of: "sinal".to_owned(),
@@ -401,7 +401,7 @@ async fn what_is_checked_first_starts_no_turn_until_it_holds() -> Result<()> {
 
 #[tokio::test]
 async fn a_routine_past_its_last_day_has_no_next_time() -> Result<()> {
-    let (team, _) = with_plan("echo oi", When::Every { minutes: 60 }, |plan| {
+    let (team, _) = with_plan("echo oi", When::every(60), |plan| {
         plan.rules.until = Some("2000-01-01".to_owned());
     })
     .await?;
@@ -472,7 +472,7 @@ async fn the_answer_given_to_the_assistant_keeps_the_routines_on() -> Result<()>
 #[tokio::test]
 async fn an_automation_takes_the_place_of_a_routine_only_with_a_yes() -> Result<()> {
     let (team, new) = started().await?;
-    let every = When::Every { minutes: 60 };
+    let every = When::every(60);
     save(&team, &plan(&new.bot.agent_id, "echo oi", every)).await?;
     let proposal: Value = json!({"name": "Guardar recibo", "when": "file_arrived",
         "then": [{"bot": "lia", "do": "Anote"}], "replaces": "Avisos"});

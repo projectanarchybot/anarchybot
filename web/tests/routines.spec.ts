@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { opensWithSources } from './madeFile'
+import { photographed } from './photos'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome da rotina' })
 const task = (page: Page) => page.getByRole('textbox', { name: 'O que fazer' })
@@ -169,4 +170,40 @@ test('what a routine learned is told once and undone with one touch', async ({ p
   await page.getByRole('button', { name: 'Voltar a fazer com Rui' }).click()
   await expect(page.getByRole('region', { name: 'Faz sem gastar' })).toHaveCount(0)
   await expect(inList(page, 'Preço da passagem')).not.toContainText('Sem gastar')
+})
+
+/** A routine every so long, held to some hours and of one bot more, with what it was asked at the end of the form. */
+async function hours(page: Page) {
+  await open(page)
+  await inList(page, 'Conferir os testes da noite').click()
+  await page.getByRole('radio', { name: 'Intervalo' }).check()
+  await page.getByRole('switch', { name: 'Só em alguns horários' }).check()
+  await page.getByRole('switch', { name: /Outros bots também/ }).check()
+  await page.getByRole('group', { name: 'Quais também fazem' }).getByRole('switch', { name: /Tobias/ }).check()
+  await page.getByRole('switch', { name: /Só falar quando houver novidade/ }).check()
+  await page.getByRole('switch', { name: /Contar só o que mudou/ }).check()
+  await page.getByRole('combobox', { name: 'Se o servidor estiver desligado' }).selectOption('always')
+  await page.getByRole('combobox', { name: 'Máximo por dia' }).selectOption('3')
+}
+
+test('a routine keeps to hours, is of several bots and is duplicated, the copy off', async ({ page }) => {
+  await hours(page)
+  await save(page)
+  await expect(page.getByLabel('Das', { exact: true })).toHaveValue('08:00')
+
+  await page.getByRole('button', { name: /^(Opções de|Mais sobre) Conferir os testes da noite$/ }).click()
+  await page.getByRole('button', { name: 'Duplicar' }).click()
+  await expect(name(page)).toHaveValue('Conferir os testes da noite (cópia)')
+  await save(page)
+  await expect(page.getByRole('switch', { name: 'Ligar Conferir os testes da noite (cópia)' })).not.toBeChecked()
+})
+
+photographed('the hours and the bots of a routine', 'routine-hours', async (page) => {
+  await hours(page)
+  await page.getByRole('switch', { name: 'Só em alguns horários' }).scrollIntoViewIfNeeded()
+})
+
+photographed('what else a routine is asked', 'routine-asked', async (page) => {
+  await hours(page)
+  await page.getByRole('combobox', { name: 'Máximo por dia' }).scrollIntoViewIfNeeded()
 })

@@ -96,6 +96,8 @@ mod recipes;
 mod registered;
 #[path = "core/routines.rs"]
 mod routines;
+#[path = "core/routines_more.rs"]
+mod routines_more;
 #[path = "core/service_offers.rs"]
 mod service_offers;
 #[path = "core/sharing.rs"]

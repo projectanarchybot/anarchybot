@@ -935,6 +935,7 @@ export class DemoServer implements Connection {
       case 'putFlow':
       case 'acceptFlow':
       case 'removeFlow':
+      case 'pauseFlow':
       case 'restoreFlow':
         this.#flows = changeFlows(this.#flows, question, this.#versions)
         this.#setWorkspace({ flowsRev: (this.#workspace.flowsRev ?? 0) + 1 })

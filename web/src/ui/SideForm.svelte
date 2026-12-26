@@ -6,6 +6,8 @@
   import Button from './Button.svelte'
   import Confirm from './Confirm.svelte'
   import IconButton from './IconButton.svelte'
+  import type { IconSource } from './icons'
+  import RowMenu from './RowMenu.svelte'
   import Unsaved from './Unsaved.svelte'
 
   type Props = {
@@ -25,11 +27,13 @@
     run?: { label: string; chosen: () => void }
     /** Absent while there is nothing to remove. */
     removal?: { name: string; text: string; confirmed: () => void }
+    /** What else can be done with it, behind a button beside the name. */
+    menu?: { name: string; icon: IconSource; chosen: () => void }[]
     /** What may be changed. */
     children: Snippet
     after: Snippet
   }
-  let { label, nameLabel, name = $bindable(), maxlength, list, failure, busy, dirty, blocked = false, onsave, run, removal, children, after }: Props = $props()
+  let { label, nameLabel, name = $bindable(), maxlength, list, failure, busy, dirty, blocked = false, onsave, run, removal, menu, children, after }: Props = $props()
 
   const app = useApp()
   let removing = $state(false)
@@ -59,6 +63,7 @@
         required
         bind:value={name}
       />
+      {#if menu}<RowMenu label={t.arrange.more(label)} size={44} items={menu} />{/if}
       {#if !narrow.current}<IconButton icon="x" label={t.close} href={list} />{/if}
     </header>
 

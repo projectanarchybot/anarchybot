@@ -65,6 +65,7 @@ internal fun eventWords(
         "bot_done" -> pages.automations_events_bot_done_lead to pages.automations_events_bot_done_word
         "bot_failed" -> pages.automations_events_bot_failed_lead to pages.automations_events_bot_failed_word
         "bot_waits" -> pages.automations_events_bot_waits_lead to pages.automations_events_bot_waits_word
+        "quiet" -> pages.automations_events_quiet_lead to pages.automations_events_quiet_word
         "event_soon" -> pages.automations_events_event_soon_lead to pages.automations_events_event_soon_word
         "event_changed" -> pages.automations_events_event_changed_lead to pages.automations_events_event_changed_word
         "call" -> pages.automations_events_call_lead to pages.automations_events_call_word
@@ -145,6 +146,7 @@ private val LOOKS: Map<String, Pair<Art, String>> =
         "bot_done" to (Icons.messageCircle to "green"),
         "bot_failed" to (Icons.triangleAlert to "orange"),
         "bot_waits" to (Icons.hand to "yellow"),
+        "quiet" to (Icons.messageCircle to "green"),
         "event_soon" to (Icons.calendarClock to "violet"),
         "event_changed" to (Icons.calendar to "violet"),
         "call" to (Icons.plug to "blue"),
@@ -450,7 +452,8 @@ private fun FieldPart(
         Modifier.fillMaxWidth(),
         keyboard = keyboard,
     )
-    if (counted) Say(if (field == "after" && draft.event != "bot_waits") pages.automations_hours else pages.automations_minutes)
+    val inHours = field == "after" && draft.event != "bot_waits" && draft.event != "quiet"
+    if (counted) Say(if (inHours) pages.automations_hours else pages.automations_minutes)
 }
 
 @Composable

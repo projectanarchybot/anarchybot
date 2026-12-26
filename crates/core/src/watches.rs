@@ -55,7 +55,7 @@ impl Inner {
         if !right || plan.flow_id.is_some() {
             return Err(CoreError::Invalid("this watch cannot be made"));
         }
-        if matches!(plan.when, When::Every { minutes } if minutes < LEAST_MINUTES) {
+        if matches!(plan.when, When::Every { minutes, .. } if minutes < LEAST_MINUTES) {
             return Err(CoreError::Invalid("look once an hour at the most"));
         }
         let words = [&watch.look_for, &watch.subject, &watch.detail];

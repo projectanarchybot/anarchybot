@@ -1400,6 +1400,10 @@ impl Session {
                 core.remove_flow(id).await?;
                 return self.flows().await;
             }
+            Command::PauseFlow { id, paused } => {
+                core.pause_flow(id, paused).await?;
+                return self.flows().await;
+            }
             Command::RunFlow {
                 id,
                 conversation_id,

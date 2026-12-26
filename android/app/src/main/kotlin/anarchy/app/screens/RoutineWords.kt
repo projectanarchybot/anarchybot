@@ -59,7 +59,13 @@ fun describeWhen(
     at: When,
 ): String {
     if (at.kind == "call") return pages.routinesPage_onCall
-    if (at.kind == "every") return pages.interval(at.minutes)
+    if (at.kind == "every") {
+        val (from, to) = at.from to at.to
+        if (from == null || to == null) return pages.interval(at.minutes)
+        val hours = pages.routinesPage_between(pages.interval(at.minutes), clock(from), clock(to))
+        if (at.days.isEmpty()) return hours
+        return "$hours, ${w.listed(at.days.map { w.dayName(it, TextStyle.SHORT) })}"
+    }
     val time = clock(at.at)
     val only = at.days.singleOrNull()
     return when {

@@ -59,7 +59,7 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::PutAutomation { .. }
         | Command::SetAutomation { .. }
         | Command::RemoveAutomation { .. } => Setting::Automation.role(),
-        Command::RemoveFlow { .. } => Setting::Flow.role(),
+        Command::RemoveFlow { .. } | Command::PauseFlow { .. } => Setting::Flow.role(),
         Command::Inside(command) => inside(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
@@ -520,7 +520,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 456);
+        assert_eq!(kinds.len(), 457);
         Ok(())
     }
 

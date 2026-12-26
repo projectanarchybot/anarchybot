@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, MOST_MINUTES, Manner, NoticeKinds,
-    NoticeWay, PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel, Scene,
-    StoreError, When,
+    Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, MOST_MINUTES, Manner, Missed,
+    NoticeKinds, NoticeWay, PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel,
+    Scene, StoreError, When,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -37,6 +37,7 @@ impl Current {
 
 const REMOVED: &str = "removed";
 pub(super) const ALL_BOTS: &str = "all";
+const PAUSED: &str = "paused";
 const OFF: &str = "off";
 /// What the computer or the browser says, rather than a choice.
 pub(super) const AUTO: &str = "auto";
@@ -99,6 +100,23 @@ fn days_of(text: &str) -> Vec<u8> {
     text.split(',')
         .filter_map(|day| day.trim().parse().ok())
         .collect()
+}
+
+/// The choice of what is done with a lost run, as it is asked for.
+fn missed_as_text(missed: Option<Missed>) -> Result<String, CoreError> {
+    let Some(missed) = missed else {
+        return Ok("default".to_owned());
+    };
+    let text = serde_json::to_value(missed).ok();
+    text.and_then(|text| text.as_str().map(str::to_owned))
+        .ok_or(CoreError::Invalid("this choice cannot be read"))
+}
+
+fn read_missed(value: &str) -> Result<Option<Missed>, CoreError> {
+    match value {
+        "default" => Ok(None),
+        _ => read::<Missed>(value).map(Some),
+    }
 }
 
 fn days_as_text(days: &[u8]) -> String {
@@ -227,6 +245,29 @@ impl Inner {
                     ),
                     (Setting::RoutineTime, When::Clock { at, .. }) => at.clone(),
                     (Setting::RoutineDays, When::Clock { days, .. }) => days_as_text(days),
+                    (Setting::RoutineDays, When::Every { from, days, .. }) if from.is_some() => {
+                        match days.is_empty() {
+                            true => days_as_text(&[1, 2, 3, 4, 5, 6, 7]),
+                            false => days_as_text(days),
+                        }
+                    }
+                    (Setting::RoutineWindow, When::Every { from, to, .. }) => match (from, to) {
+                        (Some(from), Some(to)) => format!("{from}-{to}"),
+                        _ => OFF.to_owned(),
+                    },
+                    (Setting::RoutineMissed, _) => missed_as_text(plan.rules.missed)?,
+                    (Setting::RoutinePerDay, _) => plan
+                        .rules
+                        .per_day
+                        .map_or_else(|| OFF.to_owned(), |most| most.to_string()),
+                    (Setting::RoutineRemember, _) => switched(plan.rules.remember).to_owned(),
+                    (Setting::RoutineBots, _) => {
+                        let mut names = Vec::new();
+                        for bot in std::iter::once(&plan.agent_id).chain(&plan.rules.also) {
+                            names.push(self.bot_name(bot).await?);
+                        }
+                        names.join(",")
+                    }
                     _ => return Err(CoreError::Invalid("this routine does not run at an hour")),
                 };
                 Current {
@@ -267,7 +308,7 @@ impl Inner {
                 match flows.into_iter().find(|flow| flow.id == id) {
                     Some(flow) => Current {
                         name: Some(flow.name),
-                        ..Current::of("kept")
+                        ..Current::of(if flow.paused { PAUSED } else { "on" })
                     },
                     None => Current::of(REMOVED),
                 }
@@ -429,16 +470,47 @@ impl Inner {
                             effort,
                         });
                     }
-                    _ => {
-                        let When::Clock { days, at, .. } = &mut plan.when else {
-                            return Err(CoreError::Invalid("this routine does not run at an hour"));
-                        };
-                        if setting == Setting::RoutineTime {
-                            value.clone_into(at);
-                        } else {
-                            *days = days_of(value);
+                    Setting::RoutineMissed => plan.rules.missed = read_missed(value)?,
+                    Setting::RoutinePerDay => plan.rules.per_day = value.parse().ok(),
+                    Setting::RoutineRemember => {
+                        plan.rules.remember = value == "on";
+                        plan.rules.only_news |= plan.rules.remember;
+                    }
+                    Setting::RoutineBots => {
+                        let mut bots = Vec::new();
+                        for name in value.split(',') {
+                            bots.push(self.bot_named(&person, name).await?);
+                        }
+                        if !bots.is_empty() {
+                            plan.agent_id = bots.remove(0);
+                            plan.rules.also = bots;
                         }
                     }
+                    _ => match (setting, &mut plan.when) {
+                        (Setting::RoutineTime, When::Clock { at, .. }) => value.clone_into(at),
+                        (Setting::RoutineDays, When::Clock { days, .. }) => *days = days_of(value),
+                        (Setting::RoutineDays, When::Every { from, days, .. })
+                            if from.is_some() =>
+                        {
+                            *days = days_of(value);
+                        }
+                        (Setting::RoutineWindow, When::Every { from, to, days, .. }) => {
+                            match value.split_once('-') {
+                                Some((start, end)) => {
+                                    *from = Some(start.to_owned());
+                                    *to = Some(end.to_owned());
+                                }
+                                None => {
+                                    *from = None;
+                                    *to = None;
+                                    days.clear();
+                                }
+                            }
+                        }
+                        _ => {
+                            return Err(CoreError::Invalid("this routine does not run at an hour"));
+                        }
+                    },
                 }
                 core.save_routine(of.project.clone(), plan, person).await?;
             }
@@ -466,10 +538,16 @@ impl Inner {
                 }
             }
             Setting::Flow => {
+                let id: FlowId = id_of(target)?;
                 if value == REMOVED {
-                    core.remove_flow(id_of(target)?).await?;
+                    core.remove_flow(id).await?;
                 } else {
-                    self.put_back(Removable::Flow, kept).await?;
+                    // One that was removed comes back first.
+                    let flows = self.store.flows(of.project.clone()).await?;
+                    if !flows.iter().any(|flow| flow.id == id) {
+                        self.put_back(Removable::Flow, kept).await?;
+                    }
+                    core.pause_flow(id, value == PAUSED).await?;
                 }
             }
             Setting::Pause => self.set_paused(of, target, value, kept).await?,

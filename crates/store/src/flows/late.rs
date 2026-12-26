@@ -183,6 +183,7 @@ mod tests {
             steps: vec![step],
             on_fail: OnFail::default(),
             proposed: false,
+            paused: false,
         };
         store.put_flow(saved, PersonId::owner(), 0).await?;
         let began = 1_000;

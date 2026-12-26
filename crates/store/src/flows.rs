@@ -155,6 +155,9 @@ pub struct Flow {
     /// A bot proposed it: it does not run until the person accepts it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub proposed: bool,
+    /// Nothing begins it by itself. By hand it still runs. Saving it does not change this.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
 }
 
 /// A run to begin.
@@ -260,8 +263,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn flows(&self, project_id: ProjectId) -> Result<Vec<Flow>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, proposed, retries, hand FROM flows WHERE project_id = ?1
-                ORDER BY name COLLATE NOCASE, id";
+            let sql = "SELECT id, name, proposed, retries, hand, paused FROM flows
+                WHERE project_id = ?1 ORDER BY name COLLATE NOCASE, id";
             let mut query = connection.prepare_cached(sql)?;
             let flows = query.query_map([&project_id], |row| {
                 let id = row.get(0)?;
@@ -269,6 +272,7 @@ impl Store {
                     steps: steps(connection, &id)?,
                     name: row.get(1)?,
                     proposed: row.get(2)?,
+                    paused: row.get(5)?,
                     on_fail: OnFail {
                         retries: row.get(3)?,
                         hand: row.get(4)?,
@@ -331,6 +335,23 @@ impl Store {
                 versions::keep(connection, &flow.id, Some(&by), at)?;
             }
             Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Has a flow wait, so that nothing begins it by itself, or has it go on. Saving it does
+    /// not change this.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such flow.
+    pub async fn pause_flow(&self, id: FlowId, paused: bool) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE flows SET paused = ?2 WHERE id = ?1";
+            match connection.execute(sql, params![id, paused])? {
+                0 => Err(StoreError::NotFound("flow")),
+                _ => Ok(()),
+            }
         };
         self.writer.write(change).await
     }

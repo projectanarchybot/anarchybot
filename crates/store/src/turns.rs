@@ -864,6 +864,7 @@ pub(crate) fn begin(
         down,
         held_since,
         max_minutes,
+        told_before,
     } = began(connection, id)?;
     let cut_by = match &before {
         _ if down.is_some() => down.map(|down| (CutBy::ServiceDown, down.since)),
@@ -929,6 +930,7 @@ pub(crate) fn begin(
         joined: Vec::new(),
         wake,
         only_news,
+        told_before,
         id,
         routine,
         alone: unattended || step.is_some(),
@@ -973,6 +975,8 @@ struct Began {
     down: Option<Down>,
     held_since: Option<i64>,
     max_minutes: Option<u32>,
+    /// What its routine, which remembers, told the last time.
+    told_before: Option<String>,
 }
 
 fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
@@ -984,7 +988,12 @@ fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
                 (SELECT routine_id FROM flow_runs WHERE id = turns.run),
                 (SELECT r.routine_id FROM routine_runs r WHERE r.message =
                     (SELECT max(m.seq) FROM messages m
-                        WHERE m.conversation_id = turns.conversation_id AND m.agent_id IS NULL))))
+                        WHERE m.conversation_id = turns.conversation_id AND m.agent_id IS NULL)))),
+            (SELECT iif(o.agent_id = turns.agent_id, o.last_told, (SELECT b.last_told
+                    FROM routine_bots b
+                    WHERE b.routine_id = o.id AND b.agent_id = turns.agent_id))
+                FROM routine_runs r JOIN routines o ON o.id = r.routine_id
+                WHERE r.turn = turns.id AND o.remember)
         FROM turns WHERE id = ?1";
     let params = params![id.0, routines::MOST_MINUTES];
     connection.prepare_cached(sql)?.query_row(params, |row| {
@@ -999,6 +1008,7 @@ fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
                 .map(|since| Down { since, tries }),
             held_since: row.get(6)?,
             max_minutes: row.get(7)?,
+            told_before: row.get(8)?,
         })
     })
 }

@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, ApprovalId, ConversationId, FlowRunId, ItemId, MessageId, PersonId, ProjectId,
     Removal, Store, StoreError, TurnId, access::seen, approvals, audience::turn_off_barred, board,
-    conversations, recipes, team,
+    conversations, recipes, routines, team,
 };
 
 /// The order a line begins in, for a query that joins its card as `i`.
@@ -561,6 +561,13 @@ fn bequeath(
         conversations::join(connection, conversation, heir)?;
     }
     for sql in [
+        // A routine of several keeps the heir once.
+        "DELETE FROM routine_bots WHERE agent_id = ?1 AND routine_id IN
+            (SELECT id FROM routines WHERE agent_id = ?2
+                UNION SELECT routine_id FROM routine_bots WHERE agent_id = ?2)",
+        "DELETE FROM routine_bots WHERE agent_id = ?2
+            AND routine_id IN (SELECT id FROM routines WHERE agent_id = ?1)",
+        "UPDATE routine_bots SET agent_id = ?2 WHERE agent_id = ?1",
         "UPDATE routines SET agent_id = ?2 WHERE agent_id = ?1",
         "UPDATE flow_steps SET agent_id = ?2 WHERE agent_id = ?1",
         "UPDATE automations SET steps = replace(steps, json_quote(?1), json_quote(?2))",
@@ -599,6 +606,7 @@ fn switch_off(
         AND id IN (SELECT r.id FROM flow_runs r JOIN flow_run_steps s ON s.run_id = r.id
             WHERE s.agent_id = ?1 AND s.state IN ('wait', 'on'))";
     connection.execute(sql, params![agent, at])?;
+    routines::leave_shared(connection, agent)?;
     for sql in [
         "UPDATE routines SET enabled = 0, off_reason = 'retired', next_at = NULL
             WHERE agent_id = ?1 AND enabled",

@@ -157,6 +157,7 @@ export const ANSWERED_IN = {
   flows: 'flows',
   putFlow: 'flows',
   removeFlow: 'flows',
+  pauseFlow: 'flows',
   acceptFlow: 'flows',
   restoreFlow: 'flows',
   flowSources: 'flowSources',

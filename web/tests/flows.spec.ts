@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { photographed } from './photos'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome do fluxo' })
 const path = (page: Page) => page.getByRole('region', { name: 'Caminho' })
@@ -177,3 +178,17 @@ test('a step that failed is tried again, and a late one gets more time', async (
   await late.getByRole('button', { name: 'Dar mais 1 hora' }).click()
   await expect(late).toHaveCount(0)
 })
+
+async function paused(page: Page) {
+  await page.goto('/?scene=still#/fluxos/publicar')
+  await page.getByRole('button', { name: 'Pausar', exact: true }).click()
+  await expect(page.getByText('Nada o começa sozinho. À mão, ele ainda roda.')).toBeVisible()
+}
+
+test('a flow is paused and goes on', async ({ page }) => {
+  await paused(page)
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pausar', exact: true })).toBeVisible()
+})
+
+photographed('a flow that waits', 'flow-paused', paused)

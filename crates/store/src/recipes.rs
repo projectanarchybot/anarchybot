@@ -80,8 +80,11 @@ impl Store {
         recipe: KeptRecipe,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
+            // What several bots do is not learned as what one does.
             let sql = "INSERT INTO routine_recipes (routine_id, id, state, kept, shown)
-                VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (routine_id) DO UPDATE
+                SELECT ?1, ?2, ?3, ?4, ?5
+                WHERE NOT EXISTS (SELECT 1 FROM routine_bots WHERE routine_id = ?1)
+                ON CONFLICT (routine_id) DO UPDATE
                 SET id = ?2, state = ?3, kept = ?4, shown = ?5 WHERE state = 'left'";
             write(connection, sql, &routine, &recipe)
         };

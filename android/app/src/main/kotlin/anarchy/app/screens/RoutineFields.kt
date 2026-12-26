@@ -245,7 +245,7 @@ private fun WhenPart(
         }
         "every" -> {
             val options = (INTERVALS + at.minutes).distinct().map { "$it" to pages.interval(it) }
-            Pick(pages.routinesPage_interval, options, "${at.minutes}") { change(When("every", minutes = it.toInt())) }
+            Pick(pages.routinesPage_interval, options, "${at.minutes}") { change(at.copy(minutes = it.toInt())) }
         }
         else -> Say(pages.routinesPage_callHint, size = LetterSizes.s13, color = colors.muted)
     }

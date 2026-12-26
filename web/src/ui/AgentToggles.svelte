@@ -4,11 +4,12 @@
   import Bot from './Bot.svelte'
   import SwitchLine from './SwitchLine.svelte'
 
-  type Props = { label: string; agentIds: string[] }
-  let { label, agentIds = $bindable() }: Props = $props()
+  /** `except` is left out of those to choose, and no more than `most` are chosen. */
+  type Props = { label: string; agentIds: string[]; except?: string; most?: number }
+  let { label, agentIds = $bindable(), except, most = Infinity }: Props = $props()
 
   const app = useApp()
-  const agents = $derived(choosable(app.workspace?.agents ?? []))
+  const agents = $derived(choosable(app.workspace?.agents ?? []).filter((agent) => agent.id !== except))
 </script>
 
 <fieldset class="flex flex-col gap-1">
@@ -19,6 +20,7 @@
       {lead}
       name={agent.name}
       help={agent.role}
+      disabled={!agentIds.includes(agent.id) && agentIds.length >= most}
       get={() => agentIds.includes(agent.id)}
       set={(on) => (agentIds = on ? [...agentIds, agent.id] : agentIds.filter((other) => other !== agent.id))}
     />
