@@ -93,7 +93,7 @@ test('who called a routine is told, and an automation is filed too', async ({ pa
 })
 
 /** A Wednesday at noon: some of the day has run and some is still to come. */
-const noon = (page: Page) => page.clock.setFixedTime(new Date('2027-01-06T12:00:00'))
+const noon = (page: Page) => page.clock.setFixedTime(new Date('2027-01-06T12:00:00-03:00'))
 
 const onTheDay = (page: Page, said: string) => main(page).getByRole('listitem').filter({ hasText: said })
 
