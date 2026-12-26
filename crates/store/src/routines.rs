@@ -14,7 +14,7 @@ use crate::{
     Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     automations,
-    bin::{self, Gone},
+    binned::{self, Gone},
     conversations::{insert, receive},
     flows, recipes,
 };
@@ -349,7 +349,7 @@ impl Store {
                 Ok(())
             };
             match &by {
-                Some(by) => bin::keeping(connection, Gone::Routine(&id), by, remove),
+                Some(by) => binned::keeping(connection, Gone::Routine(&id), by, remove),
                 None => remove(connection),
             }
         };

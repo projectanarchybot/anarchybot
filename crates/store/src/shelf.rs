@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::{
     AgentId, AttachmentKind, ConversationId, FileId, FolderId, PersonId, Sight, Store, StoreError,
     access::{SEEN, seen},
-    bin::{self, Gone},
+    binned::{self, Gone},
     search,
 };
 
@@ -440,7 +440,7 @@ impl Store {
         id: FolderId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            bin::keeping(connection, Gone::Folder(&id), &person, |connection| {
+            binned::keeping(connection, Gone::Folder(&id), &person, |connection| {
                 let sql = "DELETE FROM shelf_folders WHERE id = ?1 AND person_id = ?2";
                 connection.execute(sql, params![id, person])?;
                 Ok(())

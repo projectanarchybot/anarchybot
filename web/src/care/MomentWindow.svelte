@@ -12,6 +12,7 @@
   import { more } from '../ui/moreIcons'
   import Window from '../ui/Window.svelte'
   import DayHourFields, { clockOf, momentRefused, momentSaid } from './DayHourFields.svelte'
+  import WhileGoing from './WhileGoing.svelte'
 
   type Props = { onclose: () => void }
   let { onclose }: Props = $props()
@@ -54,10 +55,7 @@
 </script>
 
 <Window title={t.care.moments.title} {onclose} onsubmit={going ? onclose : go}>
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  {#if going}
-    <p role="status">{t.care.moments.going}</p>
-  {:else}
+  <WhileGoing failure={asking.failure} {going}>
     {#if moments?.went?.failed}<Alert>{t.care.moments.failed}</Alert>{/if}
     <DayHourFields bind:day bind:hour oninput={typed} />
     {#if wrong}<p class="text-13 text-red-ink" role="alert">{wrong}</p>{/if}
@@ -74,7 +72,7 @@
       </ul>
     {/if}
     <p class="text-13 text-muted">{moments && moments.earliest === undefined ? t.care.moments.none : t.care.moments.note}</p>
-  {/if}
+  </WhileGoing>
   {#snippet actions()}
     {#if going}
       <Button look="quiet" onclick={onclose}>{t.close}</Button>

@@ -328,7 +328,7 @@ impl Store {
                 if let Some(item) = removed {
                     let by = sight.clone().or_else(|| item.owner.clone());
                     let by = by.unwrap_or_else(PersonId::owner);
-                    bin::thing(connection, &item, &by)?;
+                    binned::thing(connection, &item, &by)?;
                 }
                 // Whose it is, even while everybody sees it.
                 if new && let Some(person) = &sight {
@@ -865,7 +865,7 @@ fn undo_latest(
         Some(mut before) => {
             // It is back, however it was asked: the bin no longer has it.
             if current.is_none() {
-                bin::drop_entry(connection, BinKind::Thing, id.as_str())?;
+                binned::drop_entry(connection, BinKind::Thing, id.as_str())?;
             }
             // Never an older number again: whoever holds the current one must notice.
             before.version = current.map_or(before.version, |current| current.version) + 1;

@@ -10,6 +10,7 @@ use crate::{
     BinId, BinKind, ConversationId, PersonId, RoutineId, StoreError,
     briefing::{self, Told, Whose},
     conversations::is_removed,
+    list,
     sharing::free,
 };
 
@@ -244,16 +245,8 @@ fn without_the_gone(
     let sql = "SELECT f.\"from\", f.\"table\", ifnull(f.\"to\", 'id')
         FROM pragma_foreign_key_list(?1) f
         JOIN pragma_table_info(?1) c ON c.name = f.\"from\" AND NOT c.\"notnull\"";
-    let links = connection
-        .prepare_cached(sql)?
-        .query_map([table], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let links: Vec<(String, String, String)> =
+        list(connection, sql, [table], |row| row.try_into())?;
     let mut row = row.to_owned();
     for (from, parent, to) in links {
         let sql = format!(
@@ -302,23 +295,12 @@ fn undo(
 ) -> Result<(), StoreError> {
     let sql = "SELECT o.key, o.type <> 'null', n.type = 'null' FROM json_each(?1) o
         JOIN json_each(?2) n ON n.key = o.key WHERE o.value IS NOT n.value";
-    let changed = connection
-        .prepare_cached(sql)?
-        .query_map([&row.old, new], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, bool>(1)?,
-                row.get::<_, bool>(2)?,
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let changed: Vec<(String, bool, bool)> =
+        list(connection, sql, [&row.old, new], |row| row.try_into())?;
     let table = &row.table;
     let there = columns(connection, table)?;
     let sql = "SELECT key FROM json_each(?1)";
-    let keys = connection
-        .prepare_cached(sql)?
-        .query_map([&row.key], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
+    let keys: Vec<String> = list(connection, sql, [&row.key], |row| row.get(0))?;
     let found: Vec<String> = keys
         .iter()
         .map(|key| format!("\"{key}\" IS json_extract(?3, '$.{key}')"))
@@ -349,14 +331,8 @@ fn undo(
 fn free_the_name(connection: &Connection, key: &str) -> Result<(), StoreError> {
     let sql = "SELECT id, name, ifnull(owner, '') FROM agents
         WHERE id = json_extract(?1, '$.id') AND removed_at IS NOT NULL";
-    let bot = connection
-        .query_row(sql, [key], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })
+    let bot: Option<(String, String, String)> = connection
+        .query_row(sql, [key], |row| row.try_into())
         .optional()?;
     let Some((id, name, owner)) = bot else {
         return Ok(());

@@ -435,7 +435,12 @@ fn next_save(log: &mut impl Read) -> io::Result<Option<Save>> {
     }))
 }
 
-fn filled(from: &mut impl Read, into: &mut [u8]) -> io::Result<bool> {
+/// Fills `into`, or says the file ends before.
+///
+/// # Errors
+///
+/// Fails when the file cannot be read.
+pub fn filled(from: &mut impl Read, into: &mut [u8]) -> io::Result<bool> {
     match from.read_exact(into) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(false),

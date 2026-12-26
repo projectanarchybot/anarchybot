@@ -7,7 +7,7 @@ use crate::{
     Tools, TurnId,
     access::{owner_of_new, used},
     approvals,
-    bin::{self, Gone},
+    binned::{self, Gone},
     board, items, preferences,
 };
 
@@ -175,7 +175,7 @@ impl Store {
             })
         };
         let change = move |connection: &Connection| {
-            bin::keeping(connection, Gone::Bot(&id), &by, |connection| {
+            binned::keeping(connection, Gone::Bot(&id), &by, |connection| {
                 remove(connection, &id)
             })
         };

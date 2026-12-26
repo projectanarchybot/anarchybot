@@ -16,6 +16,7 @@
   import BotRow from './BotRow.svelte'
   import ChoiceRow from './ChoiceRow.svelte'
   import DayHourFields, { clockOf, momentRefused, momentSaid } from './DayHourFields.svelte'
+  import WhileGoing from './WhileGoing.svelte'
 
   type Props = { copies: Backup['copies']; onclose: () => void }
   let { copies, onclose }: Props = $props()
@@ -111,51 +112,50 @@
   onsubmit={submit}
 >
   <div class="flex flex-col gap-2">
-    {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-    {#if going}
-      <p role="status">{t.care.moments.going}</p>
-    {:else if ahead}
-      <p>
-        {ahead.first === null ? t.copies.nothing : t.copies.leaves(ahead.messages, ahead.files, daysBetween(ahead.first, now()) === 0)}
-      </p>
-      <BotRow title={t.copies.stops} detail={t.copies.using(ahead.people)} wrap>
-        {#snippet lead()}<IconTile icon={more.triangleAlert} tone="orange" />{/snippet}
-      </BotRow>
-    {:else if step === 'moment'}
-      <DayHourFields bind:day bind:hour oninput={() => (wrong = undefined)} />
-      {#if wrong}<p class="text-13 text-red-ink" role="alert">{wrong}</p>{/if}
-    {:else if step === 'file'}
-      <Field label={t.copies.pick}>
-        {#snippet children(field)}
-          <input {...field} type="file" class="control h-12 py-2.5" accept=".anbcopy,.gz" required onchange={(event) => chosen(event.currentTarget)} />
-        {/snippet}
-      </Field>
-      {#if locked}
-        <Field label={t.copies.password}>
-          {#snippet children(field)}<PeekInput {field} bind:value={password} />{/snippet}
+    <WhileGoing failure={asking.failure} {going}>
+      {#if ahead}
+        <p>
+          {ahead.first === null ? t.copies.nothing : t.copies.leaves(ahead.messages, ahead.files, daysBetween(ahead.first, now()) === 0)}
+        </p>
+        <BotRow title={t.copies.stops} detail={t.copies.using(ahead.people)} wrap>
+          {#snippet lead()}<IconTile icon={more.triangleAlert} tone="orange" />{/snippet}
+        </BotRow>
+      {:else if step === 'moment'}
+        <DayHourFields bind:day bind:hour oninput={() => (wrong = undefined)} />
+        {#if wrong}<p class="text-13 text-red-ink" role="alert">{wrong}</p>{/if}
+      {:else if step === 'file'}
+        <Field label={t.copies.pick}>
+          {#snippet children(field)}
+            <input {...field} type="file" class="control h-12 py-2.5" accept=".anbcopy,.gz" required onchange={(event) => chosen(event.currentTarget)} />
+          {/snippet}
         </Field>
-      {/if}
-      {#if shut}<Alert>{t.copies.shut[shut]}</Alert>{/if}
-      {#if unsent}<Alert>{t.copies.notSent}</Alert>{/if}
-    {:else}
-      {#if moments?.went?.failed}<Alert>{t.care.moments.failed}</Alert>{/if}
-      <div class="flex flex-col gap-2" role="radiogroup" aria-label={t.copies.door}>
-        {#if point}
-          <ChoiceRow name={group} value={point.at} bind:picked title={momentSaid(point.at)} detail={t.care.moments.before(point.name)} class={PICKED} />
+        {#if locked}
+          <Field label={t.copies.password}>
+            {#snippet children(field)}<PeekInput {field} bind:value={password} />{/snippet}
+          </Field>
         {/if}
-        <ChoiceRow name={group} value="moment" bind:picked title={t.copies.moment} detail={t.copies.momentNote} class={PICKED} />
-        {#each copies as copy (copy.name)}
-          <ChoiceRow
-            name={group}
-            value={copy.at}
-            bind:picked
-            title={copy.before ? t.copies.before : t.copies.copy(dayOf(copy.at, now()).toLowerCase())}
-            detail={t.copies.checked(fileSize(copy.bytes))}
-            class={PICKED}
-          />
-        {/each}
-        <ChoiceRow name={group} value="file" bind:picked title={t.copies.file} detail={t.copies.fileNote} class={PICKED} />
-      </div>
-    {/if}
+        {#if shut}<Alert>{t.copies.shut[shut]}</Alert>{/if}
+        {#if unsent}<Alert>{t.copies.notSent}</Alert>{/if}
+      {:else}
+        {#if moments?.went?.failed}<Alert>{t.care.moments.failed}</Alert>{/if}
+        <div class="flex flex-col gap-2" role="radiogroup" aria-label={t.copies.door}>
+          {#if point}
+            <ChoiceRow name={group} value={point.at} bind:picked title={momentSaid(point.at)} detail={t.care.moments.before(point.name)} class={PICKED} />
+          {/if}
+          <ChoiceRow name={group} value="moment" bind:picked title={t.copies.moment} detail={t.copies.momentNote} class={PICKED} />
+          {#each copies as copy (copy.name)}
+            <ChoiceRow
+              name={group}
+              value={copy.at}
+              bind:picked
+              title={copy.before ? t.copies.before : t.copies.copy(dayOf(copy.at, now()).toLowerCase())}
+              detail={t.copies.checked(fileSize(copy.bytes))}
+              class={PICKED}
+            />
+          {/each}
+          <ChoiceRow name={group} value="file" bind:picked title={t.copies.file} detail={t.copies.fileNote} class={PICKED} />
+        </div>
+      {/if}
+    </WhileGoing>
   </div>
 </Dialog>

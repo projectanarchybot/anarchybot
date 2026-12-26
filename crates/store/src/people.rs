@@ -509,7 +509,7 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
     // What is theirs in the bin does not wait there: it goes now.
-    bin::forget_person(connection, id)?;
+    binned::forget_person(connection, id)?;
     Ok(ended)
 }
 

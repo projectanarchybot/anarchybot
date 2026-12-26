@@ -19,7 +19,7 @@ use crate::{
     AgentId, AskBefore, Attachment, AutomationId, AutomationState, ConversationId, FailureKind,
     FlowId, FlowRunId, FlowStep, Gather, Guard, Item, NewMessage, OffReason, Period, PersonId,
     ProjectId, RoutineId, Sealed, Store, StoreError, TurnId, TurnState, attachments,
-    bin::{self, Gone},
+    binned::{self, Gone},
     conversations::{author, insert, receive},
     flows::{OnFail, Opening, PathStep, open_run},
     items::{json, written},
@@ -425,7 +425,7 @@ impl Store {
         id: AutomationId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            bin::keeping(connection, Gone::Automation(&id), &person, |connection| {
+            binned::keeping(connection, Gone::Automation(&id), &person, |connection| {
                 let sql = "DELETE FROM automations WHERE id = ?2 AND person_id = ?1";
                 connection.execute(sql, params![person, id])?;
                 Ok(())

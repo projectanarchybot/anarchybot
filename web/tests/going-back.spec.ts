@@ -1,6 +1,7 @@
 /** The bin, going back to a copy and downloading one, as the drawing shows them. */
 
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { inMenu } from './conversationMenu'
 import { atCareHour } from './drawingDay'
 import { photographed } from './photos'
 import { problemsOf } from './problems'
@@ -49,8 +50,7 @@ async function download(page: Page) {
 
 async function removed(page: Page) {
   await page.goto('/?scene=still#/conversa/pix')
-  await page.getByRole('button', { name: 'Mais opções' }).click()
-  await page.getByRole('button', { name: 'Apagar conversa' }).click()
+  await inMenu(page, 'Apagar conversa')
   await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Conversa na lixeira' })).toBeVisible()
 }

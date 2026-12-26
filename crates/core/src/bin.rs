@@ -6,7 +6,7 @@ use std::{collections::HashSet, fs, io, path::Path, sync::Arc, time::Duration};
 use anarchy_platform::files::create_private_folder;
 use anarchy_store::{
     BIN_FILES, BinEntry, BinId, BinKind, BroughtBack, ConversationId, Filed, PersonId, RoutineId,
-    make_folder,
+    folder_entries, make_folder,
 };
 use tokio::time::sleep;
 
@@ -158,18 +158,10 @@ impl Inner {
 
 /// The conversations that have a folder in the bin.
 fn folders_named(bin: &Path) -> io::Result<Vec<ConversationId>> {
-    let names = entries(bin)?
+    let names = folder_entries(bin)?
         .into_iter()
         .filter_map(|entry| entry.file_name().to_str()?.parse().ok());
     Ok(names.collect())
-}
-
-fn entries(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
-    match fs::read_dir(folder) {
-        Ok(entries) => entries.collect(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(error),
-    }
 }
 
 /// What a file is of: its name up to the first dot, which what was made from it shares.
@@ -180,7 +172,7 @@ fn of_file(entry: &fs::DirEntry) -> Option<String> {
 }
 
 fn settle(root: &Path, used: &Path, binned: &Path, filed: &Filed) -> io::Result<()> {
-    for entry in entries(used)? {
+    for entry in folder_entries(used)? {
         if of_file(&entry).is_some_and(|id| filed.binned.contains(&id)) {
             make_folder(root)?;
             // What is in the bin is not for the agents to read.
@@ -189,7 +181,7 @@ fn settle(root: &Path, used: &Path, binned: &Path, filed: &Filed) -> io::Result<
             fs::rename(entry.path(), binned.join(entry.file_name()))?;
         }
     }
-    for entry in entries(binned)? {
+    for entry in folder_entries(binned)? {
         match of_file(&entry) {
             Some(id) if filed.live.contains(&id) => {
                 make_folder(used)?;

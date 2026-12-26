@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::{
     AgentId, ConversationId, LivePageId, PersonId, Sight, Store, StoreError,
-    bin::{self, Gone},
+    binned::{self, Gone},
 };
 
 pub use blocks::{Block, Body, CheckLine, Dated, Number, Part, Tone};
@@ -263,7 +263,7 @@ impl Store {
         id: LivePageId,
     ) -> Result<(), StoreError> {
         let write = move |connection: &Connection| {
-            bin::keeping(connection, Gone::LivePage(&id), &person, |connection| {
+            binned::keeping(connection, Gone::LivePage(&id), &person, |connection| {
                 let sql = "DELETE FROM pages WHERE id = ?1 AND owner = ?2";
                 one(connection.execute(sql, params![id, person])?)
             })

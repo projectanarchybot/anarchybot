@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use anarchy_store::filled;
 use serde::Serialize;
 
 use super::{
@@ -115,40 +116,41 @@ pub(crate) fn open(
     }
 }
 
-/// Fills `into`, or says the file ends before.
-fn filled(from: &mut impl Read, into: &mut [u8]) -> io::Result<bool> {
-    match from.read_exact(into) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
 
     use anarchy_store::Store;
     use anyhow::{Result, ensure};
+    use tempfile::TempDir;
     use zeroize::Zeroizing;
 
     use super::*;
     use crate::DATABASE;
 
-    #[test]
-    fn a_locked_copy_opens_with_its_password_only_and_tells_a_change() -> Result<()> {
+    /// A folder with a database that says `data`, and where its copy goes.
+    fn kept() -> Result<(TempDir, PathBuf, PathBuf)> {
         let root = tempfile::tempdir()?;
         let database = root.path().join("anarchy-1.db");
         fs::write(&database, b"data")?;
         let file = root.path().join("carried");
+        Ok((root, database, file))
+    }
+
+    fn says_data(opened: Result<PathBuf, Shut>) -> bool {
+        opened.is_ok_and(|database| fs::read(database).is_ok_and(|data| data == b"data"))
+    }
+
+    #[test]
+    fn a_locked_copy_opens_with_its_password_only_and_tells_a_change() -> Result<()> {
+        let (root, database, file) = kept()?;
         let into = root.path().join("opened");
 
         write(&database, Some("a word kept"), File::create(&file)?)?;
 
         ensure!(open(&file, None, &into)? == Err(Shut::NeedsPassword));
         ensure!(open(&file, Some("another"), &into)? == Err(Shut::WrongPassword));
-        let opened = open(&file, Some("a word kept"), &into)?;
-        ensure!(opened.is_ok_and(|database| fs::read(database).is_ok_and(|data| data == b"data")));
+        ensure!(says_data(open(&file, Some("a word kept"), &into)?));
 
         let mut bytes = fs::read(&file)?;
         let last = bytes.len() - 1;
@@ -165,15 +167,11 @@ mod tests {
 
     #[test]
     fn an_unlocked_copy_comes_back() -> Result<()> {
-        let root = tempfile::tempdir()?;
-        let database = root.path().join("anarchy-1.db");
-        fs::write(&database, b"data")?;
-        let file = root.path().join("carried");
+        let (root, database, file) = kept()?;
 
         write(&database, None, File::create(&file)?)?;
 
-        let opened = open(&file, None, &root.path().join("opened"))?;
-        ensure!(opened.is_ok_and(|database| fs::read(database).is_ok_and(|data| data == b"data")));
+        ensure!(says_data(open(&file, None, &root.path().join("opened"))?));
         Ok(())
     }
 

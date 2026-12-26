@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{
     AgentId, Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, FILE_ARRIVED,
     Happening, MessageId, PersonId, Store, StoreError, TurnId, automations,
-    bin::{self, Gone},
+    binned::{self, Gone},
     conversations::is_removed,
     moving::column,
 };
@@ -201,7 +201,7 @@ impl Store {
                         (SELECT id FROM conversations WHERE unkept_of IS NOT NULL)))";
             match connection.query_row(sql, [&id], |row| row.get::<_, bool>(0))? {
                 true => remove(connection),
-                false => bin::keeping(connection, Gone::File(&id), &by, remove),
+                false => binned::keeping(connection, Gone::File(&id), &by, remove),
             }
         };
         self.writer.write(change).await

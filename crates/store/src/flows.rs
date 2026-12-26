@@ -32,7 +32,7 @@ use crate::{
     TurnId,
     access::{owner_of_new, seen, used},
     approvals,
-    bin::{self, Gone},
+    binned::{self, Gone},
     conversations::{author, insert, receive, sender},
     items::{json, written},
     proposals::MOST_WAITING,
@@ -343,7 +343,7 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn remove_flow(&self, id: FlowId, by: PersonId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            bin::keeping(connection, Gone::Flow(&id), &by, |connection| {
+            binned::keeping(connection, Gone::Flow(&id), &by, |connection| {
                 for sql in [
                     "DELETE FROM flows WHERE id = ?1",
                     "UPDATE routines SET enabled = 0, off_reason = 'flow', next_at = NULL

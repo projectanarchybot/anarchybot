@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AgentId, ConversationId, PageId, PersonId, ProjectId, Sight, Store, StoreError,
     access::{owner_of_new, seen},
-    bin::{self, Gone},
+    binned::{self, Gone},
     briefing::{self, Whose},
     fuzzy::{self, Vocabulary},
     search::{AROUND, END, MOST, RANKED, START, parts},
@@ -132,7 +132,7 @@ impl Store {
         by: PersonId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            bin::keeping(connection, Gone::Page(&id), &by, |connection| {
+            binned::keeping(connection, Gone::Page(&id), &by, |connection| {
                 let sql = "DELETE FROM memory_pages WHERE id = ?1 AND project_id = ?2";
                 if connection.execute(sql, params![id, project_id])? > 0 {
                     briefing::forget(connection, Whose::Project(project_id.as_str()))?;

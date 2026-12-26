@@ -10,7 +10,7 @@ use crate::{
     Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
     approvals, attachments, bin,
-    bin::Gone,
+    binned::Gone,
     board, conversing,
     items::json,
     long, queue, steps, team, transcripts,
@@ -240,7 +240,7 @@ impl Store {
         at: i64,
     ) -> Result<Option<Removed>, StoreError> {
         let change = move |connection: &Connection| match &by {
-            Some(by) => bin::keeping(connection, Gone::Conversation(&id), by, |connection| {
+            Some(by) => binned::keeping(connection, Gone::Conversation(&id), by, |connection| {
                 remove(connection, &id, at)
             }),
             None => remove(connection, &id, at),
