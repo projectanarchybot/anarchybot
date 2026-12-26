@@ -1,6 +1,6 @@
 //! Reaching this computer from anywhere with an account of the service: a line to its bridge, a
-//! name and a certificate of its own, and a door where the home says who gets in. While the
-//! program has no service, none of it exists.
+//! name and a certificate of its own, and a door where the home says who gets in. Nothing of it
+//! is reached until a person asks to join, and a server started without accounts has none of it.
 
 mod confirming;
 mod door;
@@ -35,8 +35,8 @@ use door::{ArrivalShown, Arriving, Door, Waits};
 use joining::Joining;
 use kept::Linked;
 
-/// The domain of the service. While there is none, nothing of this is shown nor tried.
-const DOMAIN: Option<&str> = None;
+/// The domain of the service.
+const DOMAIN: &str = "anarchybot.click";
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 const FOLDER: &str = "anywhere";
 const RETRY: Duration = Duration::from_secs(1);
@@ -58,6 +58,8 @@ const LONGEST_EMAIL: usize = 320;
 /// What a start of the server is told about it.
 #[derive(Debug, Clone, Default)]
 pub struct AnywhereSetting {
+    /// Without the service of accounts.
+    pub off: bool,
     /// A service of this machine in the place of the one of the program, to test with.
     pub test: Option<TestService>,
 }
@@ -234,11 +236,11 @@ impl Anywhere {
     /// Fails when a bridge is given that is not of this machine.
     pub(crate) fn new(setting: &AnywhereSetting, data: &Path) -> Result<Self> {
         let service = match &setting.test {
-            None => DOMAIN.map(|domain| Service {
-                domain: domain.to_owned(),
+            None => (!setting.off).then(|| Service {
+                domain: DOMAIN.to_owned(),
                 bridges: PORTS
                     .map(|port| Bridge {
-                        at: format!("bridge.{domain}:{port}"),
+                        at: format!("bridge.{DOMAIN}:{port}"),
                         port,
                     })
                     .into(),

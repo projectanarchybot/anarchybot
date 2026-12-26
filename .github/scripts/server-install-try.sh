@@ -13,7 +13,8 @@ work=$(mktemp -d)
 check() { echo "ok: $1"; }
 # In the machine.
 inside() { docker exec machine "$@"; }
-install_server() { inside sh /root/install-server.sh "$@"; }
+# A test never talks to the real service of accounts.
+install_server() { inside env ANARCHY_NO_ACCOUNTS=1 sh /root/install-server.sh "$@"; }
 compose() {
     inside docker compose --env-file /etc/anarchy-bot/server.env \
         --file /opt/anarchy-bot/current/docker/compose.yaml "$@"

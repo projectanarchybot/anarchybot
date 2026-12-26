@@ -539,14 +539,26 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             contained: in_a_container(),
             ..Updates::default()
         },
-        anywhere: AnywhereSetting::default(),
+        anywhere: account_service(),
         usage_map: UsageMapSetting {
-            off: env::var_os("ANARCHY_NO_MAP")
-                .is_some_and(|value| !value.is_empty() && value != "0"),
+            off: asked_off("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
         https,
     })
+}
+
+/// Who hosts the server turns a thing off with a variable of the environment.
+fn asked_off(variable: &str) -> bool {
+    env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+/// With the service of accounts, unless `ANARCHY_NO_ACCOUNTS` keeps the server out of it.
+fn account_service() -> AnywhereSetting {
+    AnywhereSetting {
+        off: asked_off("ANARCHY_NO_ACCOUNTS"),
+        ..AnywhereSetting::default()
+    }
 }
 
 /// The voice program that is shipped beside this one.

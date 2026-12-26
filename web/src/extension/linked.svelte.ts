@@ -27,7 +27,7 @@ export class Panel {
   /** The tab in sight. Its `url` is said only once the person gave it. */
   tab = $state<chrome.tabs.Tab>()
   /** The site of the accounts, where who is on no page of their server is sent. */
-  readonly site = chrome.runtime.getManifest().homepage_url
+  readonly site = chrome.runtime.getManifest().homepage_url!
   /** Entering by the account found no server in the tab: its site lists them, or is not reached. */
   account = $state<'elsewhere' | 'offline'>()
 
@@ -78,11 +78,6 @@ export class Panel {
   }
 
   async #openSite(): Promise<void> {
-    // Built with no site of accounts, only the page of the server itself gives the way in.
-    if (!this.site) {
-      this.account = 'elsewhere'
-      return
-    }
     const address = await siteNow(this.site)
     if (address) {
       this.account = 'elsewhere'

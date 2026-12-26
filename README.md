@@ -50,6 +50,8 @@ O backup também pode ser guardado fora daqui (em **Configurações › Backup**
 
 Em **Configurações › Usar de qualquer lugar**, entre na sua conta: daí em diante o servidor se abre em qualquer aparelho em que você entrar com ela, sem instalar mais nada. A senha é digitada só no site das contas, e cada aparelho que entra pode ser tirado na mesma tela.
 
+O serviço das contas fica em `anarchybot.click`, e o programa só fala com ele depois que alguém pede para entrar. Quem hospeda e não quer o serviço inicia o programa com `ANARCHY_NO_ACCOUNTS=1` no ambiente (no `install-server.sh`, `ANARCHY_NO_ACCOUNTS=1 sh install-server.sh`; no `docker run`, `-e ANARCHY_NO_ACCOUNTS=1`).
+
 ### Neste computador
 
 - **Custa:** nada além das contas do Claude ou do Codex.

@@ -88,7 +88,8 @@ export class RealServer {
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       args,
-      { env: { ...process.env, ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
+      // A test never talks to the real service of accounts.
+      { env: { ...process.env, ANARCHY_NO_ACCOUNTS: '1', ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     this.code = ''

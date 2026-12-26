@@ -55,7 +55,8 @@ const test = base.extend<Fixtures>({
     const context = await chromium.launchPersistentContext(home, {
       channel: 'chrome',
       locale: 'pt-BR',
-      args: ['--enable-unsafe-extension-debugging'],
+      // Its sites are all of this computer, and the site of the accounts is never reached from a test.
+      args: ['--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'],
       ignoreDefaultArgs: ['--disable-extensions'],
     })
     let path = EXTENSION
@@ -92,10 +93,10 @@ async function linkedPanel(server: RealServer, { context, id, trigger }: Fixture
   panel.on('pageerror', (error) => console.log(`panel: ${error}`))
   panel.on('console', (message) => console.log(`panel: ${message.text()}`))
   await panel.goto(`chrome-extension://${id}/panel.html`)
-  await press(panel, 'Entrar com a minha conta')
-  await expect(panel.getByText('Abra o seu servidor numa aba')).toBeVisible()
+  // The server is in the tab in sight before entering, so that no site is asked for.
   await home.bringToFront()
   await trigger(home)
+  await press(panel, 'Entrar com a minha conta')
   // A device is written and a second Chrome is at work: a machine of Windows took over 5 s of it.
   await expect(panel.getByText('Nunca entra em banco')).toBeVisible({ timeout: 20_000 })
   return panel

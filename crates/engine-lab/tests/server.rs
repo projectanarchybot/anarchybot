@@ -227,7 +227,11 @@ impl Folders {
             browser_sandbox: true,
             voice: None,
             updates: Updates::default(),
-            anywhere: AnywhereSetting::default(),
+            // Never the real service: who tries the accounts imitates one.
+            anywhere: AnywhereSetting {
+                off: true,
+                ..AnywhereSetting::default()
+            },
             usage_map: UsageMapSetting::default(),
             https: None,
             autostart: None,
