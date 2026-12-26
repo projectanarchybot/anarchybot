@@ -159,7 +159,8 @@ class ProofTest : Walking("proof") {
         val notice = noticed()
         measured("with the app closed") { notice.send() }
         passes()
-        touch("""[aria-label="${pages.browser_leave}"]""")
+        // The web's own way back: its words are not among the ones the apps are given.
+        touch("main header button")
         await(tag("ask"))
         // The proof is over: the same touch opens the conversation, and no browser.
         leaveTheScreen()
@@ -192,9 +193,9 @@ class ProofTest : Walking("proof") {
         notice.send()
         enlarged()
         wall.shut()
-        until("nothing says the browser was lost") { pages.browser_lost in web("document.body.innerText") }
+        until("nothing says the browser was lost") { lost() }
         wall.open()
-        until("the browser did not come back") { pages.browser_lost !in web("document.body.innerText") }
+        until("the browser did not come back") { !lost() }
         enlarged()
         passes()
         device.pressBack()
@@ -327,6 +328,9 @@ class ProofTest : Walking("proof") {
         waitOnScreen("no browser on screen") { webViewNow() != null }
         return requireNotNull(webViewNow())
     }
+
+    /** The web says in an alert that it lost the browser. */
+    private fun lost() = web("!!document.querySelector('[role=alert]')") == "true"
 
     /** What a script gives in the page shown, as JSON; `null` where there is no page. */
     private fun web(script: String): String {
