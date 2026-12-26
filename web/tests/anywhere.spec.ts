@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
@@ -12,6 +12,15 @@ async function open(page: Page, places = '') {
   await expect(card(page)).toContainText('localhost:4317')
 }
 
+/** A wrong code of the window is refused in what `asked` for it, and the right one is left typed. */
+async function typeWindowCode(page: Page, asked: Locator) {
+  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
+  await code.fill('000000')
+  await page.keyboard.press('Enter')
+  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
+  await code.fill('482917')
+}
+
 test('the private network waits for the code of the window, and goes off again', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page)
@@ -19,11 +28,7 @@ test('the private network waits for the code of the window, and goes off again',
   await press(page, 'Ligar')
   const asked = dialog(page, 'Ligar nos seus aparelhos?')
   await expect(asked).toContainText('casa.rede-exemplo.ts.net')
-  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
-  await code.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
-  await code.fill('482917')
+  await typeWindowCode(page, asked)
   await asked.getByRole('button', { name: 'Ligar' }).click()
   await expect(asked).toHaveCount(0)
   await expect(card(page)).toContainText('casa.rede-exemplo.ts.net')
@@ -177,11 +182,7 @@ test('a computer open to others takes the code of its window before joining', as
   await openAccount(page, 'away')
   await press(page, 'Entrar')
   const asked = dialog(page, 'Entrar na sua conta?')
-  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
-  await code.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
-  await code.fill('482917')
+  await typeWindowCode(page, asked)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
 })
