@@ -8,7 +8,8 @@ async function open(page: Page, scene: 'signin' | 'broken' = 'signin') {
   return card(page, 'Contas')
 }
 
-const row = (page: Page, name: string) => card(page, 'Contas').getByRole('listitem').filter({ hasText: name })
+/** A row of the accounts, the first list of the card: the versions in use are listed below it. */
+const row = (page: Page, name: string) => card(page, 'Contas').getByRole('list').first().getByRole('listitem').filter({ hasText: name })
 
 const enterWork = (page: Page) => page.getByRole('button', { name: 'Entrar: Claude, Trabalho' }).click()
 
