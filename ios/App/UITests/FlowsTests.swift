@@ -173,6 +173,7 @@ final class FlowsTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         // The bar of suggestions stands on the keys, and it is of the system.
         let keys = keyboard.exists ? keyboard.frame.minY - 60 : .infinity
+        let before = nameless.count
         try app.performAccessibilityAudit(
             for: [.sufficientElementDescription, .elementDetection, .trait, .hitRegion]
         ) { issue in
@@ -184,6 +185,8 @@ final class FlowsTests: XCTestCase {
             self.nameless.append("\(screen): \(issue.compactDescription) \(place)")
             return true
         }
+        // Said at once too: a walk that stops before its end would tell nothing of what was found.
+        for found in nameless.dropFirst(before) { XCTContext.runActivity(named: found) { _ in } }
     }
 
     func comingIn(_ code: String) throws {

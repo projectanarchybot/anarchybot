@@ -39,7 +39,9 @@ final class CallSystem: NSObject {
     /// A bot calls: the system rings, over the lock too.
     func ringing(_ call: LiveCall, name: String) {
         let uuid = take(call)
-        provider.reportNewIncomingCall(with: uuid, update: update(name)) { @Sendable _ in }
+        #if !targetEnvironment(simulator)
+            provider.reportNewIncomingCall(with: uuid, update: update(name)) { @Sendable _ in }
+        #endif
     }
 
     func answer() {
@@ -95,10 +97,16 @@ final class CallSystem: NSObject {
     }
 
     private func request(_ action: CXCallAction, refused: @escaping @MainActor @Sendable () -> Void) {
-        controller.request(CXTransaction(action: action)) { @Sendable error in
-            guard error != nil else { return }
-            Task { @MainActor in refused() }
-        }
+        // A simulator has no telephone to hold a call: it takes one and ends it seconds later. There the app holds
+        // its own, as where the system refuses.
+        #if targetEnvironment(simulator)
+            Task { refused() }
+        #else
+            controller.request(CXTransaction(action: action)) { @Sendable error in
+                guard error != nil else { return }
+                Task { @MainActor in refused() }
+            }
+        #endif
     }
 
     private func sound() {
@@ -125,18 +133,13 @@ extension CallSystem: @preconcurrency CXProviderDelegate {
     func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         action.fulfill()
         provider.reportCall(with: action.callUUID, updated: update(action.handle.value))
-        // A simulator does not always give the sound it was asked for.
-        #if targetEnvironment(simulator)
-            sound()
-        #endif
+        // A bot takes the call at once: the system counts its time from here.
+        provider.reportOutgoingCall(with: action.callUUID, connectedAt: nil)
     }
 
     func provider(_: CXProvider, perform action: CXAnswerCallAction) {
         call?.answered()
         action.fulfill()
-        #if targetEnvironment(simulator)
-            sound()
-        #endif
     }
 
     func provider(_: CXProvider, perform action: CXEndCallAction) {

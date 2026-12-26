@@ -218,6 +218,15 @@ jobs:
           xcrun simctl launch "$DEVICE" anarchy.app
           sleep 10
           xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/pictures/system-dark.png"
+      # What ends a call or an app is often said only in the log of the simulator.
+      - name: What the simulator said
+        if: ${{ failure() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/standstill"
+          xcrun simctl spawn "$DEVICE" log show --last 15m --style compact \
+            --predicate 'process == "Anarchy" OR process == "callservicesd"' |
+            tail -n 20000 > "$RUNNER_TEMP/standstill/simulator.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
