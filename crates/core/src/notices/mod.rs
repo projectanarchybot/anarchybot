@@ -681,7 +681,7 @@ impl Inner {
                 name,
                 conversation_id,
             } => Notice {
-                routine_id: self.routine_of(conversation_id.as_ref()).await?,
+                routine_id: self.last_routine(conversation_id.as_ref()).await?,
                 conversation_id,
                 routine: true,
                 ..Notice::of(Kind::WatchStopped, name)
@@ -735,7 +735,7 @@ impl Inner {
                 conversation_id,
                 failure,
             } => Notice {
-                routine_id: self.routine_of(Some(&conversation_id)).await?,
+                routine_id: self.last_routine(Some(&conversation_id)).await?,
                 conversation_id: Some(conversation_id),
                 routine: true,
                 ..Notice::of(Kind::GaveUp(failure), name)
@@ -821,7 +821,7 @@ impl Inner {
         self.send_notice(&notice, &answered).await
     }
 
-    async fn routine_of(
+    async fn last_routine(
         &self,
         conversation_id: Option<&ConversationId>,
     ) -> Result<Option<RoutineId>, CoreError> {
@@ -850,7 +850,7 @@ impl Inner {
         if seen || settled {
             return Ok(());
         }
-        self.send_to(&notice, &answered, &To::Only(person)).await
+        self.send_ways(&notice, &answered, &To::Only(person)).await
     }
 
     /// The notice of a request that waits.
@@ -968,10 +968,10 @@ impl Inner {
                 inner.notices.happened(Happened::Waited(Box::new(waited)));
             });
         }
-        self.send_to(notice, answered, &To::AllBut(held)).await
+        self.send_ways(notice, answered, &To::AllBut(held)).await
     }
 
-    async fn send_to(
+    async fn send_ways(
         self: &Arc<Self>,
         notice: &Notice,
         answered: &[(NoticeWay, PersonId)],
