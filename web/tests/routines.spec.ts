@@ -40,18 +40,18 @@ test('a routine takes a model of its own, and gives it back', async ({ page }) =
   await open(page)
   await pick(page, 'Conferir os testes da noite')
   const field = (chosen: string) => page.getByRole('button', { name: new RegExp(`^Modelo: ${chosen}`, 'i') })
-  const pick = async (from: string, option: string) => {
+  const choose = async (from: string, option: string) => {
     await field(from).click()
     await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${option}`, 'i') }).click()
     // Picking closes the window.
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
 
-  await pick('O mesmo do bot', 'Haiku')
+  await choose('O mesmo do bot', 'Haiku')
   await save(page)
   await expect(field('Haiku')).toBeVisible()
 
-  await pick('Haiku', 'O mesmo do bot')
+  await choose('Haiku', 'O mesmo do bot')
   await save(page)
   await expect(field('O mesmo do bot')).toBeVisible()
 })
