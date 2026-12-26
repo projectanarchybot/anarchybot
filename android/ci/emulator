@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
-# MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, or `watch`,
+# MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, `proof`, or `watch`,
 # the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, STOREPT_CODE, STOREEN_CODE, ASSIST_CODE, ACCOUNT_CODE, PROOF_CODE, CALLS_CODE, MEASURE_CODE,
 # WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
 # limit of its own, short of the one of the step, so that the script ends and says what held it.
@@ -50,7 +50,6 @@ case $1 in
     adb reverse tcp:9201 tcp:4201
     adb reverse tcp:9211 tcp:4211
     adb reverse tcp:9221 tcp:4221
-    adb reverse tcp:9231 tcp:4231
     try 26 :app:connectedDirectDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
       "$runner.pagesPort=4151" "$runner.pagesBehind=9151" "$runner.pagesCode=$PAGES_CODE" \
@@ -67,14 +66,17 @@ case $1 in
       "$runner.assistPort=4161" "$runner.assistBehind=9161" "$runner.assistCode=$ASSIST_CODE" \
       "$runner.timeout_msec=420000"
     keep assist
-    # By itself too: its server has the screen of the web, which the app shows for the browser of a
-    # bot, and a browser of its own.
-    try 8 :app:connectedDirectDebugAndroidTest "$runner.class=anarchy.app.ProofTest" \
+    store phone
+    ;;
+  proof)
+    # On an emulator of its own, whose webview is new enough to show the web: the server of this walk
+    # has the screen of the web, which the app shows for the browser of a bot, and a browser of its own.
+    adb reverse tcp:9231 tcp:4231
+    try 10 :app:connectedDirectDebugAndroidTest "$runner.class=anarchy.app.ProofTest" \
       "$runner.proofPort=4231" "$runner.proofBehind=9231" "$runner.proofCode=$PROOF_CODE" \
       "$runner.proofPage=http://127.0.0.1:4241/" "$runner.timeout_msec=420000"
     keep proof
     find app/build/outputs/additional-proof -name proof-measures.md -exec cat {} + | tee -a "$GITHUB_STEP_SUMMARY"
-    store phone
     ;;
   calls)
     call=("$runner.port=4141" "$runner.code=$CALLS_CODE" "$runner.timeout_msec=900000")

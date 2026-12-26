@@ -213,7 +213,7 @@ jobs:
       # Without a server there is nothing to try, and no emulator to start.
       - name: Flows and pictures
         if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
-        timeout-minutes: 48
+        timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -224,6 +224,20 @@ jobs:
           cores: 4
           disable-animations: true
           script: android/ci/emulator flows
+      # The walk of the proof shows the web inside the app, which the webview of API 34's image is
+      # too old for.
+      - name: The walk of the proof
+        if: ${{ !cancelled() && env.PROOF_CODE != '' }}
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          disable-animations: true
+          script: android/ci/emulator proof
       # The calls and meetings, and, where it is measured, ten minutes of one.
       - name: Calls
         if: ${{ !cancelled() && env.CALLS_CODE != '' }}

@@ -11,10 +11,12 @@ import anarchy.app.ui.Button
 import anarchy.app.ui.Opening
 import anarchy.shared.contract.CallCommands
 import anarchy.shared.link.LinkState
+import anarchy.shared.link.showsTheWeb
 import anarchy.shared.look.AnarchyTheme
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import android.graphics.Color
+import android.webkit.WebView
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
@@ -194,7 +196,7 @@ private suspend fun Graph.firstScreen() {
 private fun placeOf(address: String): Place? {
     val parts = address.removePrefix("#/").split('/')
     return when (parts.first()) {
-        "conversa" -> Place.Chat(parts[1])
+        "conversa", "navegador" -> Place.Chat(parts[1])
         "ligacao" -> Place.Call(parts[1])
         "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
         "pedidos" -> Place.Requests
@@ -218,7 +220,8 @@ fun Inside(
         val cold = starting[0]
         starting[0] = false
         if (asked == null) return@LaunchedEffect
-        if (asked.startsWith(BROWSER_PLACE)) {
+        val browser = asked.startsWith(BROWSER_PLACE)
+        if (browser && showsTheWeb(WebView.getCurrentWebViewPackage()?.versionName)) {
             val session = activity.graph.session ?: return@LaunchedEffect
             val id = asked.removePrefix(BROWSER_PLACE)
             if (!showBrowser(activity.graph, session, way, id, cold)) return@LaunchedEffect
@@ -227,6 +230,9 @@ fun Inside(
             // The box of the first screen listens.
             if (asked.endsWith("/falar")) activity.talking = true
             placeOf(asked)?.let(way::go)
+            // On a webview too old for the web, the browser of the phone opens it, over its conversation.
+            val server = activity.graph.session?.server
+            if (browser && server != null) open(activity, "${server.origin}/$asked")
         }
         activity.asked = null
     }
