@@ -565,7 +565,8 @@ async fn the_person_says_who_gets_in_and_a_ticket_is_good_once() -> Result<()> {
     let ticket = world.bridge.ticket(&name)?;
     let path = format!("/enter?ticket={ticket}");
     assert!(browser.get(&path, "").await?.head.contains("set-cookie"));
-    let late = world.bridge.ticket_until(&name, world.bridge.time() - 1)?;
+    // The clock of the home is behind by what the word of the bridge took to arrive.
+    let late = world.bridge.ticket_until(&name, world.bridge.time() - 30)?;
     let long = world
         .bridge
         .ticket_until(&name, world.bridge.time() + 3600)?;

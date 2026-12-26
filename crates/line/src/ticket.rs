@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{Identity, Purpose, verify};
 
-/// The longest a ticket may still have to live when it arrives, in seconds.
+/// The longest one may still have to live when it arrives, in seconds. The service gives a minute;
+/// the rest is for the clock of a home, which runs behind that of the service by what the word of
+/// the bridge took to arrive.
 const LONGEST: i64 = 2 * 60;
-/// The same of a confirmation.
-const LONGEST_CONFIRMED: i64 = 60;
 /// The longest one read, so that nothing large is decoded.
 const LARGEST: usize = 1024;
 
@@ -62,8 +62,8 @@ fn opened<T: DeserializeOwned>(written: &str, purpose: Purpose, key: &str) -> Op
     serde_json::from_slice(&body).ok()
 }
 
-fn in_time(until: i64, now: i64, longest: i64) -> bool {
-    now <= until && until.saturating_sub(now) <= longest
+fn in_time(until: i64, now: i64) -> bool {
+    now <= until && until.saturating_sub(now) <= LONGEST
 }
 
 impl Ticket {
@@ -76,7 +76,7 @@ impl Ticket {
     #[must_use]
     pub fn read(written: &str, key: &str, home: &str, now: i64) -> Option<Self> {
         let ticket: Self = opened(written, Purpose::Ticket, key)?;
-        (in_time(ticket.until, now, LONGEST) && ticket.home == home).then_some(ticket)
+        (in_time(ticket.until, now) && ticket.home == home).then_some(ticket)
     }
 }
 
@@ -91,7 +91,7 @@ impl Confirmation {
     #[must_use]
     pub fn read(written: &str, key: &str, home: &str, now: i64) -> Option<Self> {
         let confirmation: Self = opened(written, Purpose::Confirm, key)?;
-        let good = in_time(confirmation.until, now, LONGEST_CONFIRMED);
+        let good = in_time(confirmation.until, now);
         (good && confirmation.home == home).then_some(confirmation)
     }
 }
@@ -170,7 +170,9 @@ mod tests {
 
         assert_eq!(read(1000), Some(confirmation.clone()));
         assert_eq!(read(1001), None, "late");
-        assert_eq!(read(1000 - LONGEST_CONFIRMED - 1), None, "lives too long");
+        // One of a whole minute, at a home whose clock is behind.
+        assert_eq!(read(1000 - 60 - 5), Some(confirmation));
+        assert_eq!(read(1000 - LONGEST - 1), None, "lives too long");
         assert_eq!(Confirmation::read(&written, &key, "another", 990), None);
         // Of the same home and signed by the same key, and still not one.
         assert_eq!(Ticket::read(&written, &key, "home", 990), None);
