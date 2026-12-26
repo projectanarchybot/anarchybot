@@ -231,6 +231,20 @@ async fn the_calendar_tells_the_times_the_clock_runs() -> Result<()> {
     Ok(())
 }
 
+/// One change to the folders of routines of the owner.
+async fn arrange(team: &Team, change: FolderChange) -> Result<(), CoreError> {
+    let core = &team.core;
+    core.arrange_folders(PersonId::owner(), Listing::Routines, change)
+        .await
+}
+
+/// What each folder of routines of the owner holds.
+async fn held(team: &Team) -> Result<Vec<Vec<String>>, CoreError> {
+    let core = &team.core;
+    let folders = core.list_folders(PersonId::owner(), Listing::Routines);
+    Ok(folders.await?.into_iter().map(|one| one.items).collect())
+}
+
 #[tokio::test]
 async fn folders_are_of_one_person_and_let_go_of_what_is_removed() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
@@ -240,46 +254,37 @@ async fn folders_are_of_one_person_and_let_go_of_what_is_removed() -> Result<()>
     save(&team, &two).await?;
     let owner = PersonId::owner();
     let folder = FolderId::random();
-    let arrange = async |change: FolderChange| {
-        team.core
-            .arrange_folders(owner.clone(), Listing::Routines, change)
-            .await
-    };
     let file = |item: &RoutineId, before: Option<&RoutineId>| FolderChange::File {
         item: item.to_string(),
         folder: Some(folder.clone()),
         before: before.map(ToString::to_string),
     };
-    let held = async || {
-        let folders = team.core.list_folders(owner.clone(), Listing::Routines);
-        Ok::<_, CoreError>(
-            folders
-                .await?
-                .into_iter()
-                .map(|one| one.items)
-                .collect::<Vec<_>>(),
-        )
-    };
 
     let name = "Casa".to_owned();
-    arrange(FolderChange::Save {
-        id: folder.clone(),
-        name,
-    })
+    arrange(
+        &team,
+        FolderChange::Save {
+            id: folder.clone(),
+            name,
+        },
+    )
     .await?;
-    arrange(file(&one.id, None)).await?;
-    arrange(file(&two.id, Some(&one.id))).await?;
-    arrange(file(&RoutineId::random(), None)).await?;
-    assert_eq!(held().await?, [[two.id.to_string(), one.id.to_string()]]);
+    arrange(&team, file(&one.id, None)).await?;
+    arrange(&team, file(&two.id, Some(&one.id))).await?;
+    arrange(&team, file(&RoutineId::random(), None)).await?;
+    assert_eq!(
+        held(&team).await?,
+        [[two.id.to_string(), one.id.to_string()]]
+    );
     let others = team.core.list_folders(owner.clone(), Listing::Automations);
     assert!(others.await?.is_empty());
 
     team.core
         .remove_routine(two.id.clone(), owner.clone())
         .await?;
-    assert_eq!(held().await?, [[one.id.to_string()]]);
-    arrange(FolderChange::Remove { id: folder.clone() }).await?;
-    assert!(held().await?.is_empty());
+    assert_eq!(held(&team).await?, [[one.id.to_string()]]);
+    arrange(&team, FolderChange::Remove { id: folder.clone() }).await?;
+    assert!(held(&team).await?.is_empty());
     Ok(())
 }
 
@@ -314,33 +319,20 @@ async fn a_routine_that_comes_back_returns_to_its_folder_and_waits_for_nothing()
         .new_call_secret(one.id.clone(), owner.clone())
         .await?;
     team.core.called_without_proof(one.id.clone()).await?;
-    let change = FolderChange::Save {
+    let name = "Casa".to_owned();
+    let save = FolderChange::Save {
         id: folder.clone(),
-        name: "Casa".to_owned(),
+        name,
     };
-    team.core
-        .arrange_folders(owner.clone(), Listing::Routines, change)
-        .await?;
-    let change = FolderChange::File {
+    arrange(&team, save).await?;
+    let file = FolderChange::File {
         item: one.id.to_string(),
         folder: Some(folder.clone()),
         before: None,
     };
-    team.core
-        .arrange_folders(owner.clone(), Listing::Routines, change)
-        .await?;
+    arrange(&team, file).await?;
     // A time is left waiting for the run that is going.
     let (_, second) = find_it_busy(&team, first).await?;
-    let held = async || {
-        let folders = team.core.list_folders(owner.clone(), Listing::Routines);
-        Ok::<_, CoreError>(
-            folders
-                .await?
-                .into_iter()
-                .map(|one| one.items)
-                .collect::<Vec<_>>(),
-        )
-    };
     let remove_and_bring_back = async || -> Result<()> {
         team.core
             .remove_routine(one.id.clone(), owner.clone())
@@ -351,7 +343,7 @@ async fn a_routine_that_comes_back_returns_to_its_folder_and_waits_for_nothing()
     };
 
     remove_and_bring_back().await?;
-    assert_eq!(held().await?, [[one.id.to_string()]]);
+    assert_eq!(held(&team).await?, [[one.id.to_string()]]);
     assert_eq!(team.core.routine_calls(one.id.clone()).await?.len(), 1);
     // The time that waited does not come back with it: the end of the run begins nothing.
     let going = kept(&team).await?.runs;
@@ -363,12 +355,10 @@ async fn a_routine_that_comes_back_returns_to_its_folder_and_waits_for_nothing()
         .remove_routine(one.id.clone(), owner.clone())
         .await?;
     let gone = FolderChange::Remove { id: folder.clone() };
-    team.core
-        .arrange_folders(owner.clone(), Listing::Routines, gone)
-        .await?;
+    arrange(&team, gone).await?;
     let entry = one.id.to_string().parse()?;
     team.core.restore_from_bin(owner.clone(), entry).await?;
-    assert!(held().await?.is_empty());
+    assert!(held(&team).await?.is_empty());
     assert_eq!(kept(&team).await?.plan.id, one.id);
     Ok(())
 }

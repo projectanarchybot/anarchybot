@@ -136,6 +136,7 @@ async fn a_removed_flow_turns_its_routine_back_on_when_it_comes_back() -> Result
             at: "09:00".to_owned(),
             month_day: None,
             month: None,
+            also: Vec::new(),
         },
         zone: "UTC".to_owned(),
         place: Place::Same,
