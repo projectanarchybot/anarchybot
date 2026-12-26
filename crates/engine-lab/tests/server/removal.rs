@@ -1,0 +1,165 @@
+//! "Remover o servidor": nothing is erased before the time to give up, nor without its copy, and
+//! what is erased is only what the server made. Each test removes a server it made itself.
+
+use std::fs;
+
+use anarchy_server::{Uninstall, finish_removal};
+
+use super::{care::care, moving::download, *};
+
+/// A server with one bot, taken off the machine as `uninstall` says.
+async fn started(uninstall: Uninstall) -> Result<(Running, Tab, String)> {
+    let folders = Folders::new()?;
+    let mut config = folders.config(PING_EVERY);
+    config.uninstall = uninstall;
+    let running = Running::configured(folders, config).await?;
+    let mut tab = running.tab().await?;
+    tab.new_agent("Nina").await?;
+    let called = tab.workspace["serverName"].as_str().unwrap_or("anarchy");
+    let called = called.to_owned();
+    Ok((running, tab, called))
+}
+
+fn remove(name: &str, copy: bool) -> Value {
+    json!({"type": "removeServer", "name": name, "copy": copy})
+}
+
+#[tokio::test]
+async fn removing_takes_the_name_of_the_server_and_can_be_given_up() -> Result<()> {
+    let (running, mut tab, called) = started(Uninstall {
+        command: Some("sudo anarchy-bot uninstall --delete-data"),
+        ..Uninstall::default()
+    })
+    .await?;
+    let data = running.folders.root.path().join("data");
+
+    let refused = tab.refusal(remove("another", false)).await?;
+    assert_eq!(refused.1, "invalid");
+    // However its capitals are typed.
+    tab.done(remove(&called.to_uppercase(), false)).await?;
+    let told = tab
+        .workspace_where(|workspace| workspace["removal"]["at"].is_i64())
+        .await?;
+    assert_eq!(
+        told["removal"]["command"],
+        "sudo anarchy-bot uninstall --delete-data"
+    );
+    // One at a time.
+    assert_eq!(tab.refusal(remove(&called, false)).await?.1, "busy");
+    tab.done(json!({"type": "giveUpRemoval"})).await?;
+    tab.workspace_where(|workspace| workspace["removal"].is_null())
+        .await?;
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    assert!(finish_removal(&data)?.is_none(), "something was asked");
+    assert!(data.join("anarchy.db").is_file());
+    drop(folders);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_server_is_erased_once_its_copy_went_out_and_the_installer_is_run() -> Result<()> {
+    let installer = tempfile::tempdir()?;
+    let (name, script) = if cfg!(windows) {
+        (
+            "install.ps1",
+            "$args -join ' ' | Set-Content (Join-Path $PSScriptRoot 'ran')\n",
+        )
+    } else {
+        ("install.sh", "echo \"$@\" > \"$(dirname \"$0\")/ran\"\n")
+    };
+    fs::write(installer.path().join(name), script)?;
+    let (running, mut tab, called) = started(Uninstall {
+        installer: Some(installer.path().join(name)),
+        wait: Some(Duration::from_millis(500)),
+        ..Uninstall::default()
+    })
+    .await?;
+    let data = running.folders.root.path().join("data");
+    let asked = running.server.restart_asked();
+
+    // Answered only once the copy is out.
+    let removal = tab.ask(remove(&called, true)).await?;
+    let made = care(&mut tab, json!({"type": "downloadCopy"})).await?;
+    let address = made["address"].as_str().context("no address")?;
+    let (status, _, copy) = download(&running, address).await?;
+    assert_eq!(status, 200);
+    assert!(!copy.is_empty());
+    let frames = tab.until(|frame| frame["request"] == removal).await?;
+    let reply = frames.last().context("no reply")?;
+    assert!(reply["error"].is_null(), "refused: {reply}");
+    timeout(PATIENCE, asked).await?;
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    assert!(data.join("anarchy.db").is_file(), "erased while in use");
+    let left = finish_removal(&data)?.context("nothing was asked")?;
+    let kept: Vec<_> = fs::read_dir(&data)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(kept.is_empty(), "left behind: {kept:?}");
+    left.take_program_away()?;
+    let ran = installer.path().join("ran");
+    timeout(PATIENCE, async {
+        while !fs::read_to_string(&ran).is_ok_and(|said| said.ends_with('\n')) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await?;
+    assert_eq!(
+        fs::read_to_string(&ran)?.trim(),
+        "uninstall --delete-data --yes"
+    );
+    drop(folders);
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_is_erased_when_the_copy_is_not_kept() -> Result<()> {
+    let (running, mut tab, called) = started(Uninstall::default()).await?;
+    let data = running.folders.root.path().join("data");
+    let backups = data.join("backups");
+    // The first copy is made soon after the start: only then is nothing writing there.
+    timeout(PATIENCE, async {
+        let made = || {
+            fs::read_dir(&backups).is_ok_and(|files| {
+                files
+                    .flatten()
+                    .any(|file| file.path().extension().is_some_and(|kind| kind == "db"))
+            })
+        };
+        while !made() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await?;
+    // As a disk that takes no more: the copy cannot be written.
+    fs::remove_dir_all(&backups)?;
+    fs::write(&backups, "in the way")?;
+
+    let removal = tab.ask(remove(&called, true)).await?;
+    let made = care(&mut tab, json!({"type": "downloadCopy"})).await?;
+    let address = made["address"].as_str().context("no address")?;
+    let (status, ..) = download(&running, address).await?;
+    assert_eq!(status, 500);
+    let frames = tab.until(|frame| frame["request"] == removal).await?;
+    let reply = frames.last().context("no reply")?;
+    assert_eq!(reply["reason"], "notCopied", "{reply}");
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    assert!(finish_removal(&data)?.is_none(), "something was asked");
+    assert!(data.join("anarchy.db").is_file());
+    drop(folders);
+    Ok(())
+}
