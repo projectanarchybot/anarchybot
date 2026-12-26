@@ -389,7 +389,11 @@ impl Talk<'_> {
                     account,
                     leaving: false,
                 };
-                anywhere.welcomed(said, time)?;
+                if !anywhere.welcomed(said, time)? {
+                    // What there is to ask waits for the answer to this.
+                    self.line.say(&Message::Leave {});
+                    return Ok(true);
+                }
             }
             Event::Said(Message::Certifying { value }) => {
                 anywhere.dns.published(&value);

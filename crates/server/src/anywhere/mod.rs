@@ -440,13 +440,14 @@ impl Anywhere {
         }
     }
 
-    /// The bridge says this home is of an account.
+    /// The bridge says this home is of an account. `false` when nobody here asked for it, and it
+    /// is to be left.
     ///
     /// # Errors
     ///
     /// Fails on a name or a port the service may not give, on another key for the tickets than the
     /// one of the day it joined, or when it cannot be kept.
-    fn welcomed(&self, mut said: Linked, time: i64) -> Result<()> {
+    fn welcomed(&self, mut said: Linked, time: i64) -> Result<bool> {
         let domain = self.service.as_ref().map(|service| &service.domain);
         ensure!(
             domain.is_some_and(|domain| of_service(&said.name, domain)),
@@ -468,11 +469,10 @@ impl Anywhere {
                 linked.ticket_key == said.ticket_key,
                 "the tickets are signed by another than when this computer joined"
             ),
-            // Nor is it put in an account no person asked for: it has none until they do.
+            // Nor is it put in an account no person asked for.
             None if !state.joining.as_ref().is_some_and(Joining::is_sent) => {
                 tracing::warn!("welcomed to an account nobody asked for");
-                state.trouble = None;
-                return Ok(());
+                return Ok(false);
             }
             None => {}
         }
@@ -485,7 +485,7 @@ impl Anywhere {
         if joined {
             self.door.open_first(Instant::now());
         }
-        Ok(())
+        Ok(true)
     }
 
     /// The bridge says this home is of no account.

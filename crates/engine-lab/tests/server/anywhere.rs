@@ -1104,12 +1104,14 @@ async fn a_home_is_put_in_no_account_nobody_asked_for() -> Result<()> {
         })
         .await?;
 
-    // The bridge still welcomes it as soon as there is a line, before the person went to the site.
+    // The bridge still welcomes it as soon as there is a line, before the person went to the site,
+    // and is told to forget it.
     let url = world.ask(&mut owner).await?;
     sleep(Duration::from_secs(1)).await;
     let account = owner.account_where(Value::is_object).await?;
     assert!(account["name"].is_null(), "{account}");
     assert!(account["joining"].is_object(), "{account}");
+    assert!(world.bridge.said().contains(&Said::Leave {}));
 
     world.signs_in_at(&mut owner, &url).await?;
     running.server.shutdown().await;
