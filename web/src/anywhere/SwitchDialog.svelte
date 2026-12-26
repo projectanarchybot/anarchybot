@@ -6,27 +6,22 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import CodeField from '../ui/CodeField.svelte'
-  import IconTile from '../ui/IconTile.svelte'
-  import { more } from '../ui/moreIcons'
   import Window from '../ui/Window.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import PlaceRow from './PlaceRow.svelte'
   import { Proof } from './proof.svelte'
   import ProofNote from './ProofNote.svelte'
-  import type { Address } from './switching.svelte'
 
   type Props = {
-    /** Turning on shows what it opens, and the address it will have. */
+    /** Turning on shows what it does. */
     on: boolean
-    /** Which address, starting with the computer, keeping it awake, or the account. */
-    of: Address | 'computer' | 'awake' | 'account'
-    name?: string
+    /** Starting with the computer, keeping it awake, or the account. */
+    of: 'computer' | 'awake' | 'account'
     busy: boolean
     failure?: string
     onclose: () => void
     onconfirm: (code: string) => void
   }
-  let { on, of, name, busy, failure, onclose, onconfirm }: Props = $props()
+  let { on, of, busy, failure, onclose, onconfirm }: Props = $props()
 
   const app = useApp()
   const computer = $derived(computerSaid(app.workspace))
@@ -39,7 +34,7 @@
 
   /** What the site of the account is asked to say yes to. */
   const command = () =>
-    of === 'account' ? ({ type: 'leaveAccount' } as const) : ({ type: ({ computer: 'setAutostart', awake: 'setAwake', devices: 'setPrivate', house: 'setNetwork' } as const)[of], on } as const)
+    of === 'account' ? ({ type: 'leaveAccount' } as const) : ({ type: ({ computer: 'setAutostart', awake: 'setAwake' } as const)[of], on } as const)
 
   function confirm() {
     if (proof.byAccount) void proving.run(() => proof.go(command()))
@@ -54,13 +49,6 @@
 >
   {#if on}
     <p class="text-15 leading-[22px] text-muted">{words.text}</p>
-    {#if name}
-      <ul class="flex flex-col">
-        <PlaceRow title={name} detail={t.places.willBe}>
-          {#snippet start()}<IconTile {...of === 'house' ? { icon: 'wifi', tone: 'blue' } : { icon: more.smartphone, tone: 'violet' }} />{/snippet}
-        </PlaceRow>
-      </ul>
-    {/if}
   {/if}
   {#if proof.byAccount}
     <ProofNote {proof} />

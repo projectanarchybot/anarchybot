@@ -1,5 +1,5 @@
-//! Where the server is reached from: what the screen shows of it, turning the private network on
-//! and off, and bringing another device in.
+//! Where the server is reached from: what the screen shows of it, the account it is in, and
+//! bringing another device in.
 
 use std::{sync::Arc, time::Instant};
 
@@ -10,10 +10,8 @@ use crate::{
     access::{PAIR_LASTS, host_of},
     anywhere::{self, AccountPlace, Sensitive},
     desk::Refused,
-    house::{self, Network},
     https::Report,
     session::{Session, reply},
-    tailnet::{PrivateNetwork, Trouble},
     wire::{AccountCommand, Command, Payload, Reason},
 };
 
@@ -22,10 +20,6 @@ use crate::{
 pub(crate) struct Places {
     /// The address at the computer of the server.
     local: String,
-    private: PrivateNetwork,
-    /// Of the house. Absent where it cannot be reached from, such as a container.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    network: Option<Network>,
     /// The name of the address given at the start, of a server of one's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     own: Option<String>,
@@ -35,7 +29,7 @@ pub(crate) struct Places {
     /// The account of the service. Absent while the program has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     account: Option<AccountPlace>,
-    /// Turning the private network off takes the code of the window from here.
+    /// Joining an account from here takes the code of the window.
     needs_code: bool,
 }
 
@@ -50,19 +44,10 @@ pub(crate) struct Pairing {
     pub(crate) url: Option<String>,
 }
 
-/// One that is turned on and off from the screen.
-#[derive(Debug, Clone, Copy)]
-enum Address {
-    Private,
-    House,
-}
-
 impl Session {
     pub(crate) fn places(&self, request: u64, command: Command) {
         match command {
-            Command::Places => self.places_later(request, None),
-            Command::SetPrivate { on, code } => self.turn(request, Address::Private, on, code),
-            Command::SetNetwork { on, code } => self.turn(request, Address::House, on, code),
+            Command::Places => self.places_later(request),
             Command::Pair => self.answer(request, self.pair().map(Some).map_err(Into::into)),
             Command::Account(command) => self.account(request, command),
             // The connection brings no other here.
@@ -82,7 +67,7 @@ impl Session {
             }
             AccountCommand::CancelJoin => {
                 self.app.anywhere.cancel();
-                self.places_later(request, None);
+                self.places_later(request);
             }
             AccountCommand::LeaveAccount { code } => self.leave_account(request, code),
             AccountCommand::ConfirmPerson { action } => {
@@ -125,18 +110,7 @@ impl Session {
     /// How the account stands now, or why what was asked of it did not go through.
     fn account_done(&self, request: u64, done: Result<(), Refused>) {
         match done {
-            Ok(()) => self.places_later(request, None),
-            Err(refused) => self.answer(request, Err(refused)),
-        }
-    }
-
-    fn turn(&self, request: u64, address: Address, on: bool, code: Option<String>) {
-        let action = match address {
-            Address::Private => Sensitive::SetPrivate,
-            Address::House => Sensitive::SetNetwork,
-        };
-        match self.allowed_to_turn(on, code, action) {
-            Ok(()) => self.places_later(request, Some((address, on))),
+            Ok(()) => self.places_later(request),
             Err(refused) => self.answer(request, Err(refused)),
         }
     }
@@ -186,7 +160,7 @@ impl Session {
         let paired = access.pair(Instant::now());
         let (code, link) = paired.map_err(|_| anarchy_core::CoreError::Crypto)?;
         let url = access
-            .outside()
+            .web_address()
             .map(|origin| format!("{origin}/enter?pair={link}"));
         Ok(Payload::Pairing(Pairing {
             code,
@@ -195,32 +169,18 @@ impl Session {
         }))
     }
 
-    /// Turns the private network as asked, and tells how it all is. Its program may take a
-    /// while, and the tab goes on meanwhile.
-    fn places_later(&self, request: u64, turn: Option<(Address, bool)>) {
+    /// Tells how it all is. The page that asked to join waits to hear where to go, and the tab
+    /// goes on meanwhile.
+    fn places_later(&self, request: u64) {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
         let needs_code = self.needs_code();
         let browser = self.who.browser.clone();
         self.app.spawn(async move {
-            let (mut trouble, mut barrier) = (None, None);
-            match turn {
-                Some((Address::Private, on)) => trouble = turned(&app, on).await.err(),
-                Some((Address::House, on)) => barrier = house::turn(&app, on).await,
-                None => {}
-            }
-            let access = &app.access;
-            let mut private = app.tailnet.look(access.private().is_some()).await;
-            // What did not work now says more than how it is.
-            private.trouble = trouble.or(private.trouble);
-            let network = app.house.look().await;
-            let network = network.map(|network| network.failing(barrier));
-            // The page that asked to join waits to hear where to go.
             app.anywhere.link_for(&browser).await;
+            let access = &app.access;
             let places = Places {
                 local: access.local().to_owned(),
-                private,
-                network,
                 own: access.given().and_then(host_of).map(str::to_owned),
                 certificate: app.certificates.as_ref().map(|one| one.report()),
                 account: app.anywhere.place(&browser),
@@ -228,24 +188,5 @@ impl Session {
             };
             sender.send(reply(request, Ok(Some(Payload::Places(places)))));
         });
-    }
-}
-
-pub(crate) async fn turned(app: &Arc<App>, on: bool) -> Result<(), Trouble> {
-    if on {
-        let origin = app.tailnet.turn_on().await?;
-        let certifying = (Arc::clone(app), origin.clone());
-        app.access.set_private(Some(origin));
-        app.spawn(async move {
-            let (app, origin) = certifying;
-            if let Some(name) = host_of(&origin) {
-                app.tailnet.certify(name).await;
-            }
-        });
-        Ok(())
-    } else {
-        // Refused from now, whether or not its program turns it off.
-        app.access.set_private(None);
-        app.tailnet.turn_off().await
     }
 }

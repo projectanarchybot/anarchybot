@@ -2,7 +2,7 @@
 import type { Activity, ExtensionBot, ExtensionSaid, ExtensionTold } from '../lib/protocol'
 import { forbidden } from '../../../extension/forbidden'
 import { codeOfTab, isHome, siteNow } from '../../../extension/home'
-import { channel, forgetLink, keepLink, linked, serverOf, type Channel, type Linked } from '../../../extension/link'
+import { channel, forgetLink, keepLink, linked, type Channel, type Linked } from '../../../extension/link'
 import { answerTo, hold, release } from './tab'
 
 const FIRST_WAIT = 1000
@@ -26,7 +26,7 @@ export class Panel {
   notice = $state<Notice>()
   /** The tab in sight. Its `url` is said only once the person gave it. */
   tab = $state<chrome.tabs.Tab>()
-  /** The site of the accounts, while the program has a service: then nothing is typed. */
+  /** The site of the accounts, where who is on no page of their server is sent. */
   readonly site = chrome.runtime.getManifest().homepage_url
   /** Entering by the account found no server in the tab: its site lists them, or is not reached. */
   account = $state<'elsewhere' | 'offline'>()
@@ -65,7 +65,7 @@ export class Panel {
 
   async #enterFromTab(): Promise<boolean> {
     const { id, url } = this.tab ?? {}
-    if (!this.site || id === undefined || !url || !isHome(url, this.site)) return false
+    if (id === undefined || !url || !isHome(url, this.site)) return false
     // A page the browser lets nothing be put in gives no code.
     const code = await codeOfTab(id).catch((error: unknown) => void console.warn(error))
     if (!code) return false
@@ -78,7 +78,12 @@ export class Panel {
   }
 
   async #openSite(): Promise<void> {
-    const address = await siteNow(this.site!)
+    // Built with no site of accounts, only the page of the server itself gives the way in.
+    if (!this.site) {
+      this.account = 'elsewhere'
+      return
+    }
+    const address = await siteNow(this.site)
     if (address) {
       this.account = 'elsewhere'
       await chrome.tabs.create({ url: address })
@@ -86,17 +91,6 @@ export class Panel {
       this.account = 'offline'
       this.#retry = setTimeout(() => void this.#openSite(), LONGEST_WAIT)
     }
-  }
-
-  /** Links with the code the program showed. `false` when the address will not do. */
-  link(address: string, code: string): boolean {
-    const server = serverOf(address)
-    if (!server) return false
-    this.refused = this.unreachable = false
-    this.server = server
-    this.stage = 'linking'
-    this.#open({ type: 'link', code: code.trim() })
-    return true
   }
 
   #connect({ server, key }: Linked): void {

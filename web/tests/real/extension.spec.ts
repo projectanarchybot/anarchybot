@@ -82,27 +82,20 @@ const test = base.extend<Fixtures>({
   },
 })
 
-/** A code asked for in Configurações, as the person does. */
-async function codeFrom(page: Page): Promise<string> {
-  await go(page, '#/configuracoes')
-  const card = page.getByRole('region', { name: 'No seu Chrome' })
-  await card.getByRole('button', { name: 'Pedir um código' }).click()
-  const code = card.getByText(/^\d{6}$/)
-  await expect(code).toBeVisible()
-  return (await code.textContent()) ?? ''
-}
-
-async function linkedPanel(page: Page, server: RealServer, context: BrowserContext, id: string): Promise<Page> {
-  const code = await codeFrom(page)
+/** The panel, entered as the person does it: with the page of their server open and the icon clicked on it. */
+async function linkedPanel(server: RealServer, { context, id, trigger }: Fixtures['browser2']): Promise<Page> {
+  const home = await context.newPage()
+  await home.goto(server.link)
+  await expect(home.getByRole('link', { name: 'Bots' })).toBeVisible()
   const panel = await context.newPage()
   // What goes wrong in the panel is said with the test: its context leaves no trace.
   panel.on('pageerror', (error) => console.log(`panel: ${error}`))
   panel.on('console', (message) => console.log(`panel: ${message.text()}`))
   await panel.goto(`chrome-extension://${id}/panel.html`)
-  await expect(panel.locator('body')).toContainText('Ligar ao anarchy')
-  await panel.getByRole('textbox', { name: 'Endereço' }).fill(new URL(server.link).origin)
-  await panel.getByRole('textbox', { name: 'Código' }).fill(code)
-  await press(panel, 'Ligar')
+  await press(panel, 'Entrar com a minha conta')
+  await expect(panel.getByText('Abra o seu servidor numa aba')).toBeVisible()
+  await home.bringToFront()
+  await trigger(home)
   // A device is written and a second Chrome is at work: a machine of Windows took over 5 s of it.
   await expect(panel.getByText('Nunca entra em banco')).toBeVisible({ timeout: 20_000 })
   return panel
@@ -124,13 +117,13 @@ async function answered(panel: Page, page: Page, text: string): Promise<void> {
   await expect(page.locator('article').last()).toContainText(text)
 }
 
-async function giveTab(page: Page, server: RealServer, { context, id, trigger }: Fixtures['browser2'], url: string): Promise<{ tab: Page; panel: Page }> {
+async function giveTab(page: Page, server: RealServer, browser2: Fixtures['browser2'], url: string): Promise<{ tab: Page; panel: Page }> {
   await enter(page, server)
   await createAgent(page, 'Nina')
-  const panel = await linkedPanel(page, server, context, id)
-  const tab = await context.newPage()
+  const panel = await linkedPanel(server, browser2)
+  const tab = await browser2.context.newPage()
   await tab.goto(url)
-  await trigger(tab)
+  await browser2.trigger(tab)
   await expect(panel.getByRole('button', { name: 'Resumir esta página' })).toBeEnabled()
   return { tab, panel }
 }
@@ -188,7 +181,7 @@ test('a server that goes and comes back, and a device ended in "Acesso"', async 
   const row = page.getByRole('listitem').filter({ hasText: 'Extensão do' })
   await row.getByRole('button', { name: 'Encerrar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Encerrar' }).click()
-  await expect(panel.getByRole('heading', { name: 'Ligar ao anarchy' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Seus bots nesta aba' })).toBeVisible()
 })
 
 test('a second window takes the tab from the first', async ({ page, server, browser2, sites }) => {
@@ -216,7 +209,7 @@ test.describe('learning from what the person browses', () => {
 
   test('keeps the pages of the chosen site alone, and none with a password', async ({ page, server, browser2, sites }) => {
     await enter(page, server)
-    await linkedPanel(page, server, browser2.context, browser2.id)
+    await linkedPanel(server, browser2)
     const options = await browser2.context.newPage()
     await options.goto(`chrome-extension://${browser2.id}/options.html`)
     await options.getByRole('textbox', { name: 'Endereço do site' }).fill(new URL(sites.plain).origin)

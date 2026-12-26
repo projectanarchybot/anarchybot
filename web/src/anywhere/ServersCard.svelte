@@ -1,13 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { KeptServer, Question } from '../lib/protocol'
   import SettingsCard from '../settings/SettingsCard.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import LockNote from '../ui/LockNote.svelte'
   import { more } from '../ui/moreIcons'
@@ -15,17 +14,15 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import Tag from '../ui/Tag.svelte'
   import PlaceRow from './PlaceRow.svelte'
-  import ServerForm from './ServerForm.svelte'
 
   /** The servers the person goes between. This one is the address it is being seen by. */
   const app = useApp()
   const changing = new Asking()
 
   let kept = $state.raw<KeptServer[]>([])
-  let adding = $state(false)
   let renaming = $state.raw<KeptServer>()
 
-  // With an account, the other servers of the person are listed on its site, and none is typed here.
+  // The other servers of the person are listed on the site of the account, and none is typed here.
   const rev = $derived(app.workspace?.anywhere?.rev)
   let site = $state<string>()
   $effect(() => {
@@ -65,11 +62,6 @@
 {/snippet}
 
 <SettingsCard group="servidores">
-  {#snippet action()}
-    {#if rev === undefined}
-      <IconButton icon="plus" label={t.servers.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (adding = true)} />
-    {/if}
-  {/snippet}
   {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
     <PlaceRow title={here?.name ?? app.workspace?.serverName ?? t.servers.thisOne} detail={location.host}>
@@ -96,25 +88,12 @@
   {#if others.length > 0}
     <LockNote text={t.servers.apart} />
   {/if}
-  {#if rev !== undefined}
-    <p class="text-13 text-muted">{t.servers.ofAccount}</p>
-    {#if site}
-      <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => location.assign(site ?? '')}>{t.door.site}</Button>
-    {/if}
-  {:else if others.length === 0}
-    <p class="text-13 text-muted">{t.servers.alone}</p>
+  <p class="text-13 text-muted">{t.servers.ofAccount}</p>
+  {#if site}
+    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => location.assign(site ?? '')}>{t.door.site}</Button>
   {/if}
 </SettingsCard>
 
-{#if adding}
-  <ServerForm
-    onclose={() => (adding = false)}
-    onkept={() => {
-      adding = false
-      void changing.inTurn('kept', load)
-    }}
-  />
-{/if}
 {#if renaming}
   {const server = $derived(renaming)}
   <NameDialog title={t.folders.rename} name={server.name} onclose={() => (renaming = undefined)} onsave={(name) => rename(server, name)} />

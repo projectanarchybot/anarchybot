@@ -86,14 +86,6 @@ pub fn open_in_browser(what: &str) -> io::Result<()> {
     }
 }
 
-/// The program of Tailscale: in `PATH`, or inside its app.
-#[must_use]
-pub fn tailscale() -> Option<PathBuf> {
-    let app = cfg!(target_os = "macos")
-        .then(|| PathBuf::from("/Applications/Tailscale.app/Contents/MacOS/Tailscale"));
-    find(Path::new("tailscale")).or_else(|| app.filter(|program| program.is_file()))
-}
-
 #[must_use]
 pub fn default_shell() -> PathBuf {
     env::var_os("SHELL").map_or_else(|| "/bin/sh".into(), PathBuf::from)

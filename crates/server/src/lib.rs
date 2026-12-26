@@ -58,7 +58,6 @@ mod settings;
 mod setup;
 mod shelf;
 mod space;
-mod tailnet;
 mod talking;
 mod team_care;
 mod terminal;
@@ -116,11 +115,9 @@ use anywhere::Anywhere;
 use backups::Backups;
 use files::Screen;
 use home::Home;
-use house::House;
 use hub::Hub;
 use moving::{Moving, Source};
 use preview::Preview;
-use tailnet::Tailnet;
 use terminal::Terminals;
 
 pub const PING_EVERY: Duration = Duration::from_secs(20);
@@ -211,8 +208,6 @@ pub struct Config {
     pub updates: Updates,
     /// HTTPS by the program itself, for one name. Its origin is then the `address`.
     pub https: Option<Https>,
-    /// The program of the private network, when not the one found on this computer.
-    pub tailscale: Option<PathBuf>,
     /// The program as it starts with the computer, where it may be made to.
     pub autostart: Option<Autostart>,
     /// How the computer is kept from sleeping. `None` where it is not for the program to hold.
@@ -296,13 +291,11 @@ pub(crate) struct App {
     seen: general::Seen,
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
-    tailnet: Tailnet,
     anywhere: Anywhere,
     /// What takes room on the disk.
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
-    house: House,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -371,21 +364,17 @@ impl Server {
         };
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
-        let tailnet = Tailnet::new(config.tailscale, port, &data);
-        let private = tailnet.kept();
         let contained = config.updates.contained;
-        let house = House::new(config.listen, port, &data, contained);
         let anywhere = Anywhere::new(&config.anywhere, &data)?;
         let name = anywhere.name().map(|name| format!("https://{name}"));
-        let closed_hosts = [&address, &preview_address, &private, &name]
+        let closed_hosts = [&address, &preview_address, &name]
             .into_iter()
             .flatten()
             .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
-            // Before it is turned on too, since that takes no new start.
+            // Where devices of the same network reach it straight.
             .chain(house::address().map(|at| at.to_string()))
             .collect();
         let access = Access::new(port, address, ports.is_some(), data.join(links::FOLDER))?;
-        access.set_private(private);
         let mut settings = Settings::new(config.programs, data.clone(), turns_at_once());
         if let Some(api) = config.telegram_api {
             settings.telegram_api = api;
@@ -554,11 +543,9 @@ impl Server {
             loads_outside,
             seen: general::Seen::default(),
             certificates,
-            tailnet,
             anywhere,
             folders,
             went,
-            house,
             pulse,
             figures,
             tested_origin: config.push_service,
@@ -586,9 +573,6 @@ impl Server {
         app.spawn(visits::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
         app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));
-        if !contained {
-            app.spawn(house::follow(Arc::clone(&app)));
-        }
         if app.anywhere.exists() {
             // Not given up halfway: it says goodbye by itself when the server stops.
             app.tasks

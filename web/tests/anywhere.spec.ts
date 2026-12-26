@@ -1,7 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
-
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
 const card = (page: Page, name = 'Usar de qualquer lugar') => page.getByRole('region', { name })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
@@ -12,99 +10,12 @@ async function open(page: Page, places = '') {
   await expect(card(page)).toContainText('localhost:4317')
 }
 
-/** A wrong code of the window is refused in what `asked` for it, and the right one is left typed. */
-async function typeWindowCode(page: Page, asked: Locator) {
-  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
-  await code.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
-  await code.fill('482917')
-}
-
-test('the private network waits for the code of the window, and goes off again', async ({ page }) => {
-  const problems = problemsOf(page)
-  await open(page)
-  await expect(card(page)).toContainText('Nada fica aberto na internet sem o seu sim.')
-  await press(page, 'Ligar')
-  const asked = dialog(page, 'Ligar nos seus aparelhos?')
-  await expect(asked).toContainText('casa.rede-exemplo.ts.net')
-  await typeWindowCode(page, asked)
-  await asked.getByRole('button', { name: 'Ligar' }).click()
-  await expect(asked).toHaveCount(0)
-  await expect(card(page)).toContainText('casa.rede-exemplo.ts.net')
-
-  await press(page, 'Copiar o endereço')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://casa.rede-exemplo.ts.net')
-  await press(page, 'Desligar')
-  await expect(card(page)).toContainText('Em casa e na rua, só para você')
-  expect(problems).toEqual([])
-})
-
-test('the Wi-Fi at home waits for the code too, and shows where to open it', async ({ page }) => {
-  const problems = problemsOf(page)
-  await open(page)
-  const house = card(page).getByRole('switch', { name: 'No Wi-Fi de casa' })
-  await house.click()
-  const asked = dialog(page, 'Ligar no Wi-Fi de casa?')
-  await expect(asked).toContainText('192.168.0.10:4317')
-  // Left without the code, it stays off.
-  await asked.getByRole('button', { name: 'Agora não' }).click()
-  await expect(house).not.toBeChecked()
-  await house.click()
-  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill('482917')
-  await page.keyboard.press('Enter')
-  await expect(asked).toHaveCount(0)
-  await expect(house).toBeChecked()
-  await expect(card(page)).toContainText('192.168.0.10:4317')
-  await expect(card(page).getByRole('button', { name: 'Entrar em outro aparelho' })).toBeVisible()
-  await house.click()
-  await expect(card(page)).toContainText('Pelo IP, só na rede de casa')
-  expect(problems).toEqual([])
-})
-
-test('a computer without the program of the private network says what to install', async ({ page }) => {
-  await open(page, 'missing')
-  await press(page, 'Ligar')
-  const missing = dialog(page, 'Falta um programa')
-  await expect(missing.getByRole('listitem')).toHaveCount(3)
-  await missing.getByRole('button', { name: 'Já instalei' }).click()
-  await expect(missing).toBeVisible()
-  await missing.getByRole('button', { name: 'Fechar' }).click()
-  await expect(missing).toHaveCount(0)
-})
-
-test('what is failing is said in the card, with what to do', async ({ page }) => {
+test('a certificate that is not replaced is said in the card, with what to do', async ({ page }) => {
   await open(page, 'failing')
   await expect(card(page)).toContainText('O que já estava aberto continua funcionando.')
-  const see = card(page).getByRole('button', { name: 'Ver' })
-  await expect(card(page)).toContainText('O Tailscale saiu da conta')
-  await see.first().click()
-  await expect(dialog(page, 'O Tailscale saiu da conta')).toContainText('entre na sua conta')
-  await page.keyboard.press('Escape')
   await expect(card(page)).toContainText('O cadeado vence em 6 dias')
-  await see.last().click()
+  await press(page, 'Ver')
   await expect(dialog(page, 'O cadeado do site')).toContainText('porta 443')
-})
-
-test('a server of one’s own is explained with the line to run on it', async ({ page }) => {
-  await open(page)
-  await press(page, 'Como fazer')
-  await expect(dialog(page, 'Num servidor seu')).toContainText('sh install-server.sh')
-})
-
-test('another device enters from “Acesso” by a drawing and a code, when there is where', async ({ page }) => {
-  await open(page, 'on')
-  await card(page, 'Acesso').getByRole('button', { name: 'Entrar em outro aparelho' }).click()
-  const pairing = dialog(page, 'Entrar em outro aparelho')
-  await expect(pairing.getByRole('img', { name: 'Desenho para a câmera do outro aparelho' })).toBeVisible()
-  await expect(pairing).toContainText('482 913')
-  await expect(pairing).toContainText(/Vale por (5:00|4:5\d)\./)
-  await pairing.getByRole('button', { name: 'Fechar' }).click()
-
-  await open(page)
-  await card(page, 'Acesso').getByRole('button', { name: 'Entrar em outro aparelho' }).click()
-  await expect(pairing).toContainText('Ainda não há um endereço que outro aparelho alcance.')
-  await expect(pairing.getByRole('img')).toHaveCount(0)
 })
 
 /** The card of a program with a service of accounts, which shows no address. */
@@ -122,7 +33,6 @@ test('the computer joins the account on its site, which sends it back in, and le
   await openAccount(page, 'account')
   await expect(card(page)).toContainText('Com ela você abre este servidor de qualquer lugar.')
   await expect(card(page)).not.toContainText('localhost')
-  await expect(card(page)).not.toContainText('Nos seus aparelhos')
   await press(page, 'Entrar')
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
 
@@ -131,7 +41,7 @@ test('the computer joins the account on its site, which sends it back in, and le
   await expect(card(page)).toContainText('Ligado')
   await expect(page).toHaveURL(/#\/configuracoes\/lugar$/)
   await expect(card(page)).toContainText('Para usar em outro aparelho, entre nele com esta conta.')
-  await expect(card(page).getByRole('button', { name: /Copiar|Entrar em outro aparelho|Desligar/ })).toHaveCount(0)
+  await expect(card(page).getByRole('button', { name: /Copiar|Desligar/ })).toHaveCount(0)
   await press(page, 'Sair da conta')
   await expect(card(page)).toContainText('Com ela você abre este servidor')
   expect(problems).toEqual([])
@@ -182,7 +92,11 @@ test('a computer open to others takes the code of its window before joining', as
   await openAccount(page, 'away')
   await press(page, 'Entrar')
   const asked = dialog(page, 'Entrar na sua conta?')
-  await typeWindowCode(page, asked)
+  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
+  await code.fill('000000')
+  await page.keyboard.press('Enter')
+  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
+  await code.fill('482917')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
 })
@@ -254,13 +168,6 @@ test('a line that is down is said on the row of the server', async ({ page }) =>
   await expect(card(page)).toContainText('Parado')
   await expect(card(page)).toContainText('Neste computador continua funcionando.')
   await expect(card(page).getByRole('button', { name: 'Sair da conta' })).toHaveCount(0)
-
-  await openAccount(page, 'both')
-  await expect(card(page)).toContainText('Nos seus aparelhos')
-  await expect(card(page)).not.toContainText('rede-exemplo')
-  await press(page, 'Desligar')
-  await expect(card(page)).not.toContainText('Nos seus aparelhos')
-  await expect(card(page)).toContainText('Ligado')
 })
 
 test('who may pretend to be the computer is said with what to do, and records unread only quietly', async ({ page }) => {

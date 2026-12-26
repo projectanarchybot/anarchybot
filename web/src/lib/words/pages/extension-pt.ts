@@ -1,15 +1,6 @@
 /** What the panel and the options of the extension say. */
 const pt = {
   title: 'anarchy',
-  link: {
-    title: 'Ligar ao anarchy',
-    how: 'No programa, abra Configurações e peça um código para a extensão.',
-    address: 'Endereço',
-    code: 'Código',
-    link: 'Ligar',
-    refused: 'O código não vale mais. Peça outro no programa.',
-    badAddress: 'Este endereço não serve.',
-  },
   account: {
     title: 'Seus bots nesta aba',
     what: 'Um bot trabalha só na aba que você der, e você assume quando quiser.',
@@ -45,6 +36,7 @@ const pt = {
     title: 'Aprender com o que você navega',
     how: 'Só nos sites que você escolher aqui. Fica guardado o título e o endereço das páginas, nunca o que está escrito nelas. Nunca em janela anônima, páginas com senha, bancos nem saúde.',
     site: 'Endereço do site',
+    badAddress: 'Este endereço não serve.',
     choose: 'Aprender com este site',
     none: 'Nenhum site escolhido.',
     drop: (site: string) => `Parar de aprender com ${site}`,

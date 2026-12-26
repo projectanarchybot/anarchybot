@@ -37,7 +37,6 @@ O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
 | `--domain` | Nome na internet, ou o IP público, em que o próprio programa atende por HTTPS | sem HTTPS |
 | `--certificate`, `--certificate-key` | Certificado e chave seus para o endereço de `--domain` | o programa pede um ao Let's Encrypt |
-| `--tailscale` | Programa do Tailscale | o instalado no computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
 | `--browser` | Chrome, Chromium ou Edge que os bots usam | o primeiro que achar |
@@ -49,23 +48,15 @@ O backup também pode ser guardado fora daqui (em **Configurações › Backup**
 
 ## De onde usar
 
-Os três jeitos valem juntos: cada endereço entra e é conferido por si, e qualquer outro é recusado. Em **Configurações › Usar de qualquer lugar** a tela mostra os que valem. Para pôr outro aparelho para dentro, use **Entrar em outro aparelho**: um desenho para a câmera (e um código para digitar) que vale por cinco minutos, uma vez só.
+Em **Configurações › Usar de qualquer lugar**, entre na sua conta: daí em diante o servidor se abre em qualquer aparelho em que você entrar com ela, sem instalar mais nada. A senha é digitada só no site das contas, e cada aparelho que entra pode ser tirado na mesma tela.
 
 ### Neste computador
 
 - **Custa:** nada além das contas do Claude ou do Codex.
 - **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
-- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo). Vale também para a rede particular.
+- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo).
 
 No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. Quando a tela pedir o código da janela e não houver janela, `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
-
-### De qualquer lugar, pela rede particular
-
-Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular, na mesma conta, e os [certificados HTTPS](https://tailscale.com/kb/1153/enabling-https) ligados na sua rede, o botão **Ligar** da tela dá um endereço `https://nome.sua-rede.ts.net`. Ele pede o código da janela do programa; sem janela, o de `anarchy-bot code`.
-
-- **Custa:** o Tailscale é grátis para uso pessoal.
-- **Abre:** só para os aparelhos da sua rede particular. O anarchy usa apenas o `tailscale serve`, na porta 443 da rede particular; nunca o `funnel`, que abriria para a internet, e não instala nada.
-- No Linux, se o Tailscale disser que não há permissão, rode uma vez `sudo tailscale set --operator=$USER`.
 
 ### Num servidor seu
 

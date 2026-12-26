@@ -6,7 +6,6 @@
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
-  import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import Logo from '../ui/Logo.svelte'
   import type { IconSource } from '../ui/icons'
@@ -17,9 +16,6 @@
 
   const words = extensionWords(window.language)
 
-  let address = $state('')
-  let code = $state('')
-  let badAddress = $state(false)
   /** What is to be done in the tab, being written. */
   let asked = $state<string>()
 
@@ -55,11 +51,6 @@
     panel.notice === 'kept' ? words.kept : panel.notice === 'page' ? words.forbidden : panel.notice === 'noBot' ? words.noBot : panel.notice && words.failed,
   )
 
-  function link(event: SubmitEvent) {
-    event.preventDefault()
-    badAddress = !panel.link(address, code)
-  }
-
   function act(event: SubmitEvent) {
     event.preventDefault()
     const text = asked?.trim()
@@ -77,7 +68,7 @@
 {/snippet}
 
 <main class="flex h-full flex-col gap-3.5 overflow-y-auto bg-panel p-5">
-  {#if (panel.stage === 'unlinked' || panel.stage === 'linking') && panel.site}
+  {#if panel.stage === 'unlinked' || panel.stage === 'linking'}
     <div class="flex flex-1 flex-col items-center justify-center gap-3.5 text-center">
       <Logo size={56} />
       <h1 class="text-20 font-semibold">{words.account.title}</h1>
@@ -89,25 +80,6 @@
       {#if panel.refused}<Alert>{words.account.refused}</Alert>{/if}
       <Button look="strong" class="h-12 w-full px-4.5" aria-busy={panel.stage === 'linking'} onclick={() => void panel.enter()}>{words.account.enter}</Button>
     </div>
-  {:else if panel.stage === 'unlinked' || panel.stage === 'linking'}
-    <h1 class="text-18 font-semibold">{words.link.title}</h1>
-    <p class="text-13 text-muted">{words.link.how}</p>
-    <form class="flex flex-col gap-3.5" onsubmit={link}>
-      <Field label={words.link.address}>
-        {#snippet children(field)}
-          <input class="control h-12" autocomplete="off" spellcheck="false" required placeholder="http://localhost:4317" {...field} bind:value={address} />
-        {/snippet}
-      </Field>
-      <Field label={words.link.code}>
-        {#snippet children(field)}
-          <input class="control h-12 tabular-nums" inputmode="numeric" autocomplete="one-time-code" required maxlength="6" {...field} bind:value={code} />
-        {/snippet}
-      </Field>
-      {#if badAddress}<Alert>{words.link.badAddress}</Alert>{/if}
-      {#if panel.refused}<Alert>{words.link.refused}</Alert>{/if}
-      {#if panel.unreachable}<Alert>{words.unreachable}</Alert>{/if}
-      <Button type="submit" look="strong" class="h-11 px-4.5" disabled={panel.stage === 'linking'}>{words.link.link}</Button>
-    </form>
   {:else}
     <h1 class="sr-only">{words.title}</h1>
     <div role="status" class="contents">

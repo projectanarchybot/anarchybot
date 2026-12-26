@@ -203,7 +203,7 @@ export class DemoServer implements Connection {
   #care: DemoCare
   #computer = new DemoComputer()
   #trust: DemoTrust
-  #keptServers = new DemoKeptServers()
+  #keptServers: DemoKeptServers
   #life: DemoLife
   /** There is e-mail not seen yet, as the dot on its way in shows. */
   #newMail: boolean
@@ -247,6 +247,7 @@ export class DemoServer implements Connection {
     this.#offers = new DemoOffers(scene === 'offers')
     this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
+    this.#keptServers = new DemoKeptServers(places === 'linked')
     const devices = this.#places.sessions
     if (devices.length > 0) this.#settings = { ...demoSettings, sessions: [demoSettings.sessions[0]!, ...devices] }
     this.#care = new DemoCare(copies)
@@ -541,12 +542,9 @@ export class DemoServer implements Connection {
   #respond(question: Question): unknown {
     switch (question.type) {
       case 'places':
-      case 'setPrivate':
-      case 'setNetwork':
       case 'confirmPerson':
       case 'setAccountSure':
       case 'linkExtension':
-      case 'pair':
         return this.#places.ask(question)
       case 'joinAccount':
       case 'cancelJoin':

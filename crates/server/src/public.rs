@@ -33,7 +33,7 @@ struct Typed {
 
 /// The screen, which says nothing of whether the link is good.
 pub(crate) async fn screen(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if app.access.outside().is_none() {
+    if app.access.web_address().is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
     closed(files::named(&app, SCREEN, &headers).await, POLICY)
@@ -45,7 +45,7 @@ pub(crate) async fn open(
     Path(token): Path<String>,
     body: Bytes,
 ) -> Response {
-    if app.access.outside().is_none() {
+    if app.access.web_address().is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
     let Ok(Typed { password }) = serde_json::from_slice(&body) else {

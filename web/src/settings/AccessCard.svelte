@@ -1,5 +1,4 @@
 <script lang="ts">
-  import PairDialog from '../anywhere/PairDialog.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
@@ -23,7 +22,6 @@
   const asking = new Asking()
 
   let confirming = $state(false)
-  let pairing = $state(false)
   /** Shown once, and gone with the screen. */
   let code = $state<string>()
 
@@ -73,17 +71,9 @@
       set={(on) => void asking.inTurn(on, () => app.change({ type: 'setLinkCards', on }))}
     />
     {#if app.advanced}<TerminalSwitch {terminal} />{/if}
-    <!-- With an account, another device comes in by signing in on it. -->
-    {#if !app.workspace?.anywhere}
-      <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (pairing = true)}>{t.places.pair}</Button>
-    {/if}
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
   {/if}
 </SettingsCard>
-
-{#if pairing}
-  <PairDialog onclose={() => (pairing = false)} />
-{/if}
 
 {#if confirming}
   <Confirm

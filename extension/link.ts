@@ -11,8 +11,8 @@ export async function linked(): Promise<Linked | undefined> {
 export const keepLink = (link: Linked): Promise<void> => chrome.storage.local.set(link)
 export const forgetLink = (): Promise<void> => chrome.storage.local.remove(['server', 'key'])
 
-/** The address of the program as typed, without a path. Without a scheme it is the one of this computer's kind. */
-export function serverOf(typed: string): string | undefined {
+/** The origin of an address as typed. Without a scheme it is the one of this computer's kind. */
+export function originOf(typed: string): string | undefined {
   const written = typed.trim()
   try {
     const url = new URL(written.includes('://') ? written : `http://${written}`)

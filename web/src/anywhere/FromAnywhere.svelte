@@ -20,7 +20,7 @@
   type Props = {
     account: AccountPlace
     accounting: Accounting
-    /** Rows of what was opened before there was an account, while it is on. */
+    /** What else is wrong with reaching it, in rows. */
     children: Snippet
   }
   let { account, accounting, children }: Props = $props()

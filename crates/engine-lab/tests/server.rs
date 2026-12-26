@@ -230,7 +230,6 @@ impl Folders {
             anywhere: AnywhereSetting::default(),
             usage_map: UsageMapSetting::default(),
             https: None,
-            tailscale: None,
             autostart: None,
             awake: None,
             internet: Vec::new(),

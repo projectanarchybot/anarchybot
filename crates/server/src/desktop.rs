@@ -48,7 +48,6 @@ const PATHS: [&str; 11] = [
 const PROGRAMS: [&str; 8] = [
     "--browser",
     "--voice",
-    "--tailscale",
     "--run-tools-with",
     "--shell",
     "--find",

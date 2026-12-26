@@ -6,10 +6,10 @@ const ANSWERS_WITHIN = 5000
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
 
 /** A page of this computer, or of a name under the domain of the service: no other is asked. */
-export function isHome(address: string, site: string): boolean {
+export function isHome(address: string, site?: string): boolean {
   const { protocol, hostname } = new URL(address)
   if (LOOPBACK.includes(hostname)) return protocol === 'http:' || protocol === 'https:'
-  return protocol === 'https:' && hostname.endsWith(`.${new URL(site).hostname}`)
+  return site !== undefined && protocol === 'https:' && hostname.endsWith(`.${new URL(site).hostname}`)
 }
 
 /** Run in the page. It is sent as written, so it reads nothing from outside itself. */

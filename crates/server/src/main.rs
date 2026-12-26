@@ -33,7 +33,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--included-ai <address> --included-ai-token <file>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
-                   [--voice <program>] [--tailscale <program>]
+                   [--voice <program>]
                    [--tools <folder>] [--run-tools-with <program>]
                    [--domain team.example.com|203.0.113.5 [--certificate <file> --certificate-key <file>]]
        anarchy-bot start|open|stop|code|setup [the options above]
@@ -405,7 +405,6 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut domain = None;
     let mut certificate = None;
     let mut certificate_key = None;
-    let mut tailscale = None;
     let mut tools = None;
     let mut tool_runner = None;
     while let Some(option) = args.next() {
@@ -431,7 +430,6 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--browser") => browser = Some(named(value)?),
             Some("--browser-data") => browser_data = Some(path::absolute(value)?),
             Some("--voice") => voice = Some(named(value)?),
-            Some("--tailscale") => tailscale = Some(named(value)?),
             Some("--domain") => domain = Some(text("--domain", value)?),
             Some("--certificate") => certificate = Some(path::absolute(value)?),
             Some("--certificate-key") => certificate_key = Some(path::absolute(value)?),
@@ -548,7 +546,6 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             ..UsageMapSetting::default()
         },
         https,
-        tailscale,
     })
 }
 

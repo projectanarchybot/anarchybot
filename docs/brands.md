@@ -27,7 +27,6 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 | `openrouter` | OpenRouter | openrouter.ai |
 | `qwen` | Qwen (Alibaba) | qwen.ai |
 | `slack` | Slack | App Store |
-| `tailscale` | Tailscale | App Store |
 | `telegram` | Telegram | App Store |
 | `whatsapp` | WhatsApp (Meta) | App Store |
 

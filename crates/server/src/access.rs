@@ -40,13 +40,9 @@ pub(crate) struct Access {
     given: Option<String>,
     /// The program serves `given` with its own HTTPS, so nothing else answers to it.
     encrypts: bool,
-    /// The address of the private network, turned on and off from the screen.
-    private: RwLock<Option<String>>,
-    /// The address in the network of the house, turned on and off from the screen.
-    house: RwLock<Option<String>>,
     /// The name of this computer in an account of the service, while it has one.
     account: RwLock<Option<String>>,
-    /// Those of this computer. With the four above, the only ones the server answers to, which
+    /// Those of this computer. With `given` and `account`, the only ones the server answers to, which
     /// stops pages that rebind a name to it.
     here: [String; 2],
 }
@@ -66,8 +62,6 @@ pub(crate) struct Place {
 pub(crate) enum Door {
     /// The HTTPS of the program.
     Encrypted,
-    /// The network of the house.
-    House,
     /// The name of this computer in the account: by the bridge, or straight.
     Anywhere,
 }
@@ -131,8 +125,6 @@ impl Access {
             made,
             given,
             encrypts,
-            private: RwLock::default(),
-            house: RwLock::default(),
             account: RwLock::default(),
             here,
         })
@@ -141,13 +133,7 @@ impl Access {
     /// Where someone on another machine would reach the server, or this computer's address when
     /// there is no other.
     pub(crate) fn address(&self) -> String {
-        self.outside().unwrap_or_else(|| self.here[0].clone())
-    }
-
-    /// The address others reach the server at, when there is one.
-    pub(crate) fn outside(&self) -> Option<String> {
-        let web = self.web_address();
-        web.or_else(|| self.private()).or_else(|| self.house())
+        self.web_address().unwrap_or_else(|| self.here[0].clone())
     }
 
     /// The address at the computer of the server, as people write it.
@@ -168,22 +154,6 @@ impl Access {
     /// the name of the account.
     pub(crate) fn web_address(&self) -> Option<String> {
         self.given.clone().or_else(|| read(&self.account))
-    }
-
-    pub(crate) fn private(&self) -> Option<String> {
-        read(&self.private)
-    }
-
-    pub(crate) fn set_private(&self, origin: Option<String>) {
-        write(&self.private, origin);
-    }
-
-    fn house(&self) -> Option<String> {
-        read(&self.house)
-    }
-
-    pub(crate) fn set_house(&self, origin: Option<String>) {
-        write(&self.house, origin);
     }
 
     pub(crate) fn set_account(&self, origin: Option<String>) {
@@ -291,17 +261,9 @@ impl Access {
             here,
             anywhere: door == Some(Door::Anywhere),
         };
-        let house = || {
-            let house = self.house().filter(|house| asked(&house))?;
-            Some(place(&house, false))
-        };
         if door == Some(Door::Anywhere) {
             let account = read(&self.account).filter(|account| asked(&account))?;
             return Some(place(&account, false));
-        }
-        // Whoever comes by the house and says to be at the computer is not.
-        if door == Some(Door::House) {
-            return house();
         }
         if door == Some(Door::Encrypted) {
             let ours = self.given.as_ref().filter(|_| self.encrypts);
@@ -313,11 +275,7 @@ impl Access {
             return Some(place(origin, !passed_on));
         }
         let proxied = self.given.as_ref().filter(|_| !self.encrypts);
-        if let Some(origin) = proxied.filter(asked) {
-            return Some(place(origin, false));
-        }
-        let private = self.private().filter(|private| asked(&private));
-        private.map(|private| place(&private, false)).or_else(house)
+        proxied.filter(asked).map(|origin| place(origin, false))
     }
 
     /// Whether this is the query of the link. It is too long to be guessed, so it is not counted.
@@ -502,7 +460,7 @@ fn cookie(app: &App, at: &Place, token: &str, seconds: impl Display) -> String {
 }
 
 /// What is kept of a token. One given by the name of the account is good there alone, so that a
-/// token seen in the network of the house, where nothing is encrypted, opens nothing from outside.
+/// token seen where the server is reached without it opens nothing from outside.
 fn kept(token: &str, at: &Place) -> [u8; 32] {
     match at.anywhere {
         true => hash(&format!("outside:{token}")),
@@ -698,27 +656,15 @@ mod tests {
     fn each_port_answers_only_to_its_own_addresses() -> Result<()> {
         let given = address("https://team.example.com")?;
         let access = Access::new(4317, Some(given), true, PathBuf::new())?;
-        let private = "https://house.example.ts.net";
-        assert_eq!(at(&access, "house.example.ts.net", None), None);
-
-        access.set_private(Some(private.to_owned()));
 
         assert!(at(&access, "team.example.com", Some(Door::Encrypted)).is_some());
         for (host, door) in [
             ("team.example.com", None),
             ("localhost:4317", Some(Door::Encrypted)),
-            ("house.example.ts.net", Some(Door::Encrypted)),
-            ("house.example.ts.net", Some(Door::House)),
             ("other.example.com", None),
         ] {
             assert_eq!(at(&access, host, door), None, "{host}");
         }
-        assert_eq!(
-            at(&access, "house.example.ts.net", None),
-            Some((private.to_owned(), false))
-        );
-        access.set_private(None);
-        assert_eq!(at(&access, "house.example.ts.net", None), None);
         Ok(())
     }
 
@@ -737,7 +683,7 @@ mod tests {
         );
         assert_eq!(at(&access, "q4x7.example.org", None), None);
         assert_eq!(at(&access, "localhost:4317", door), None);
-        assert_eq!(access.outside().as_deref(), Some(name));
+        assert_eq!(access.web_address().as_deref(), Some(name));
         Ok(())
     }
 
@@ -753,31 +699,6 @@ mod tests {
 
         assert_ne!(access.try_code(&code, now, true), Attempt::Accepted);
         assert_eq!(access.try_code(&code, now, false), Attempt::Accepted);
-        Ok(())
-    }
-
-    #[test]
-    fn who_comes_by_the_house_is_never_at_the_computer() -> Result<()> {
-        let access = Access::new(4317, None, false, PathBuf::new())?;
-        let house = "http://192.168.0.10:4317";
-        assert_eq!(at(&access, "192.168.0.10:4317", Some(Door::House)), None);
-        assert_eq!(access.outside(), None);
-
-        access.set_house(Some(house.to_owned()));
-
-        for door in [Some(Door::House), None] {
-            let found = at(&access, "192.168.0.10:4317", door);
-            assert_eq!(found, Some((house.to_owned(), false)));
-        }
-        assert_eq!(at(&access, "localhost:4317", Some(Door::House)), None);
-        assert_eq!(
-            at(&access, "192.168.0.10:4317", Some(Door::Encrypted)),
-            None
-        );
-        assert_eq!(access.outside().as_deref(), Some(house));
-        access.set_private(Some("https://house.example.ts.net".to_owned()));
-        let better = access.outside();
-        assert_eq!(better.as_deref(), Some("https://house.example.ts.net"));
         Ok(())
     }
 
