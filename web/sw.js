@@ -60,10 +60,20 @@ self.addEventListener('push', (event) => event.waitUntil(tell(event.data.json())
 // One of the same tag takes the place of the one before, and is told again unless it is quiet. What
 // was answered is taken down: a push has to show something, so one that only takes down is shown
 // without a sound and closed at once.
-async function tell({ title, body, tag, url, quiet = false, close = [] }) {
-  const options = { body, tag, renotify: !quiet, silent: close.includes(tag), icon: '/icon-192.png', data: { url } }
+async function tell({ title, body, tag, url, quiet = false, close = [], waits = 0 }) {
+  const options = { body, tag, renotify: !quiet, silent: close.includes(tag), icon: '/icon-192.png', data: { url, waits } }
   await self.registration.showNotification(title, options)
   for (const gone of close) for (const shown of await self.registration.getNotifications({ tag: gone })) shown.close()
+  await countOnIcon()
+}
+
+// The icon of the installed app counts what the notices up say waits. An open page knows more, and counts by itself.
+async function countOnIcon() {
+  const pages = await self.clients.matchAll({ type: 'window' })
+  if (pages.some((page) => page.visibilityState === 'visible')) return
+  const shown = await self.registration.getNotifications()
+  const waits = shown.reduce((sum, one) => sum + (one.data?.waits ?? 0), 0)
+  await (waits ? self.navigator.setAppBadge?.(waits) : self.navigator.clearAppBadge?.())
 }
 
 self.addEventListener('notificationclick', (event) => {

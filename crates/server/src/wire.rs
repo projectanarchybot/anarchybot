@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, fmt};
 use anarchy_core::{
     Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
     GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring,
-    SendCopies, Way, now,
+    SendCopies, Trial, Way, WhyNotice, now,
 };
 
 use crate::programs::ProgramsPlace;
@@ -778,6 +778,9 @@ pub(crate) enum Command {
     /// The conversation a visible tab shows. None while the tab is out of sight.
     Watching {
         conversation_id: Option<ConversationId>,
+        /// The tab is in sight and was just touched, or went out of sight.
+        #[serde(default)]
+        here: Option<bool>,
     },
     /// Tells this browser through its push service from now on.
     Subscribe {
@@ -804,6 +807,26 @@ pub(crate) enum Command {
     },
     SetNoticeText {
         on: bool,
+    },
+    /// Whether what was not read after a while is reminded in Telegram.
+    SetRemindUnread {
+        on: bool,
+    },
+    /// Sends a notice to every place of whoever asks, and says how each went.
+    TestNotices {
+        language: Language,
+    },
+    /// Why an answer was brought to whoever asks.
+    WhyNotice {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        language: Language,
+    },
+    /// Turns off what the routine behind an answer tells whoever asks, or back on.
+    QuietNotice {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        quiet: bool,
     },
     ConnectTelegram {
         token: Secret,
@@ -983,10 +1006,13 @@ pub(crate) enum Command {
         before: Option<String>,
     },
     /// Turns the notices of a bot or a group off for whoever asks, or without `lasting` back on.
+    /// With `routines`, only what their routines tell.
     Mute {
         kind: MutedKind,
         id: String,
         lasting: Option<MuteSpan>,
+        #[serde(default)]
+        routines: bool,
     },
     /// Keeps a bot of whoever asks in a folder, or without one out of every folder.
     Shelve {
@@ -1992,6 +2018,10 @@ pub(crate) enum Notice<'a> {
     Workspace {
         workspace: Workspace<'a>,
     },
+    /// Another tab of this person looked at a conversation.
+    Looked {
+        conversation_id: ConversationId,
+    },
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
     Arranged {
         order: &'a Arrangement,
@@ -2167,6 +2197,8 @@ pub(crate) enum Payload {
     Revealed(String),
     Quiet(Option<Quiet>),
     Offering(OfferingState),
+    WhyNotice(WhyNotice),
+    Trials(Vec<Trial>),
     General(General),
     Retiring(Retiring),
     /// The bots a change of several left as they were.
@@ -3523,6 +3555,7 @@ impl Change {
             | Event::Connectors
             | Event::Tables
             | Event::Arranged { .. }
+            | Event::Looked { .. }
             // The hub has the conversation read anew, which is no change of it.
             | Event::Rewritten { .. }
             | Event::Background { .. }

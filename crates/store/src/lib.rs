@@ -134,6 +134,7 @@ mod trust;
 mod turns;
 mod types;
 mod unkept;
+mod unread;
 mod uploads;
 mod usage;
 mod usage_map;
@@ -323,6 +324,7 @@ pub use types::{
     StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
     TurnId, TurnResult, TurnState, Usage, Versions, Voice, WaitId, Why,
 };
+pub use unread::UnreadAnswer;
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use usage_map::{MapNote, choose_usage_map};

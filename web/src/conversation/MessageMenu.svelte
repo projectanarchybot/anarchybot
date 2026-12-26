@@ -21,8 +21,8 @@
   import { excerpt, piecesOf, quote, selectedIn } from './quoting'
 
   /** `row`: the message on screen, where its words are read. `held`: asked for by a held finger. */
-  type Props = { agent: Agent; conversation: ConversationView; message: MessageView; row: HTMLElement; listens: boolean; held: boolean }
-  let { agent, conversation, message, row, listens, held }: Props = $props()
+  type Props = { agent: Agent; conversation: ConversationView; message: MessageView; row: HTMLElement; listens: boolean; held: boolean; onwhy: () => void }
+  let { agent, conversation, message, row, listens, held, onwhy }: Props = $props()
 
   // Only when asked to learn from an answer.
   const learnDialog = lazy(() => import('./LearnDialog.svelte'))
@@ -79,10 +79,14 @@
   }
 
   /** What the person wrote last before this answer. */
-  function asked(): string | undefined {
+  function askedBefore(): MessageView | undefined {
     const before = conversation.messages.slice(0, conversation.messages.indexOf(message))
-    return before.findLast((one) => one.agentId === undefined)?.plainText
+    return before.findLast((one) => one.agentId === undefined)
   }
+  const asked = () => askedBefore()?.plainText
+
+  /** Only what a routine brought has something written of why it came. */
+  const brought = () => askedBefore()?.routine !== undefined
 
   const all = $derived([
     ...(app.participates
@@ -107,6 +111,7 @@
     // What is not kept leaves nothing behind, so nothing is learned from it.
     ...(app.participates && conversation.title !== '' ? [{ name: t.sharing.learn, icon: 'bookOpen' as const, chosen: () => (learning = true) }] : []),
     ...(app.participates && conversation.title !== '' && asked() ? [{ name: t.skills.keepAsExample, icon: 'listChecks' as const, chosen: () => (example = asked()) }] : []),
+    ...(app.participates && message.agentId !== undefined && brought() ? [{ name: t.notices.why, icon: 'bell' as const, chosen: onwhy }] : []),
     ...(message.agentId !== undefined ? [{ name: t.report.menu, icon: more.triangleAlert, chosen: () => (reporting = true) }] : []),
   ])
 

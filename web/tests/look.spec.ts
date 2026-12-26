@@ -1015,9 +1015,13 @@ function contactScreens(): Screen[] {
     // Only the chosen line shows what Enter does; the other's arrow is let go before the picture.
     await expect(page.getByRole('option').last().locator('.icon')).toBeHidden()
   }
+  const mutingRoutines = async (page: Page) => {
+    await muting(page)
+    await page.getByRole('radio', { name: 'Só as rotinas' }).check()
+  }
   const shelved = (page: Page) => expect(contacts(page).getByRole('list', { name: 'Casa' })).toBeVisible()
   return SIZES.flatMap(({ prefix, size }) =>
-    Object.entries({ 'bots-por-assunto': shelved, calar: muting, 'o-que-falta-ler': calling }).map(([name, prepare]): Screen => ({
+    Object.entries({ 'bots-por-assunto': shelved, calar: muting, 'calar-rotinas': mutingRoutines, 'o-que-falta-ler': calling }).map(([name, prepare]): Screen => ({
       name: `${prefix}${name}`,
       path: '/?scene=contacts#/conversas',
       size,
@@ -1825,6 +1829,27 @@ screens.push(
     { name: 'tablet-conversa-modelo', prepare: modelList },
     { name: 'tablet-bot-detalhes', prepare: botDetails },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=inside#/conversa/dentista', setup: atCareHour, size: tablet })),
+)
+
+/** Why a routine's answer was told, asked in its menu, and a notice tried in the places it goes. */
+const whyAsked = async (page: Page) => {
+  await chooseIn(page, messageOf(page, 't2'), 'Por que este aviso')
+  await expect(page.getByRole('button', { name: 'Não avise de Contas da semana' })).toBeVisible()
+}
+const noticeTried = async (page: Page) => {
+  await press(page, 'Mandar um aviso de teste')
+  const arrived = page.getByText('Chegou: este navegador.')
+  await arrived.scrollIntoViewIfNeeded()
+  await expect(arrived).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: 'aviso-por-que', path: '/?scene=inside#/conversa/contas', prepare: whyAsked },
+    { name: 'aviso-de-teste', path: '/?scene=still#/configuracoes/avisos', prepare: noticeTried },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: atCareHour },
+    { ...screen, name: `celular-${screen.name}`, setup: atCareHour, size: phone },
+  ]),
 )
 
 /** The meeting of a group: marked, going on and ended, as the drawings show it. */

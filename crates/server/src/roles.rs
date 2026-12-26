@@ -53,7 +53,9 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::SetMode { .. } => Setting::Mode.role(),
         Command::Quiet { .. } => Setting::Quiet.role(),
         Command::SetNotices { .. } => Setting::Notices.role(),
-        Command::SetNoticeText { .. } => Setting::NoticeText.role(),
+        Command::SetNoticeText { .. } | Command::SetRemindUnread { .. } => {
+            Setting::NoticeText.role()
+        }
         Command::SetPersona { .. } => Setting::Manner.role(),
         Command::PutRoutine { .. } | Command::RemoveRoutine { .. } => Setting::Routine.role(),
         Command::PutAutomation { .. }
@@ -124,6 +126,10 @@ pub(crate) fn least(command: &Command) -> Role {
         // arranges theirs too.
         | Command::Arrange { .. }
         | Command::Mute { .. }
+        // Each person's own places and their own silence.
+        | Command::TestNotices { .. }
+        | Command::WhyNotice { .. }
+        | Command::QuietNotice { .. }
         | Command::Shelve { .. }
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
@@ -521,7 +527,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 462);
+        assert_eq!(kinds.len(), 466);
         Ok(())
     }
 

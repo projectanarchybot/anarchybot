@@ -48,6 +48,9 @@ fn pace_of(reach: Often) -> (u32, u32) {
 pub struct OfferingState {
     pub on: bool,
     pub reach: Often,
+    /// The last ones were ignored, so half as many are made until one is taken.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub halved: bool,
 }
 
 /// The words of an offer about two plans that clash.
@@ -135,10 +138,12 @@ impl Core {
     ///
     /// Fails when the database cannot be read.
     pub async fn offering(&self, person: PersonId) -> Result<OfferingState, CoreError> {
-        let kept = self.inner.store.offering(person).await?;
+        let store = &self.inner.store;
+        let kept = store.offering(person.clone()).await?;
         Ok(OfferingState {
             on: kept.on,
             reach: kept.pace,
+            halved: store.offers_ignored(person, now()).await?,
         })
     }
 
@@ -348,7 +353,15 @@ impl Inner {
             return Ok(Some(at + 60 * 60 * 1000));
         }
         let today = here.date().to_string();
-        if self.store.offers_on(person.clone(), today).await? >= pace_of(reach).0 {
+        let mut made = self.store.offers_on(person.clone(), today).await?;
+        // Half as often: what a day holds is for two days.
+        if self.store.offers_ignored(person.clone(), at).await?
+            && let Ok(yesterday) = here.date().yesterday()
+        {
+            let before = self.store.offers_on(person.clone(), yesterday.to_string());
+            made += before.await?;
+        }
+        if made >= pace_of(reach).0 {
             return Ok(Some(next_morning(&zone, at)));
         }
         Ok(None)

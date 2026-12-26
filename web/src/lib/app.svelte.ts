@@ -397,14 +397,27 @@ export class App {
     return this.#connection.photoAddress?.(taken)
   }
 
-  /** What a visible tab shows, so that no notice is sent about it. */
-  watching(conversationId?: string): void {
+  /** What a visible tab shows, so that no notice is sent about it. `here: false` when it goes out of sight. */
+  watching(conversationId?: string, here?: boolean): void {
     untrack(() => {
       this.#see(this.#watched)
       this.#see(conversationId)
     })
     this.#watched = conversationId
-    this.#connection.watching?.(conversationId)
+    this.#connection.watching?.(conversationId, here)
+  }
+
+  /** The tab in sight was just touched, so the phone may wait a little before it rings. */
+  touched(): void {
+    this.#connection.watching?.(this.#watched, true)
+  }
+
+  /** How many wait for the person: their requests, and the answers not looked at yet. `shown` is on screen. */
+  waitingFor(shown?: string): number {
+    const requests = this.workspace?.requests ?? []
+    const asking = new Set(requests.map((one) => one.conversationId))
+    const unread = this.workspace?.conversations.filter((one) => one.id !== shown && !asking.has(one.id) && this.hasNews(one))
+    return requests.length + (unread?.length ?? 0)
   }
 
   showPanel(panel: PanelName): void {
@@ -721,6 +734,7 @@ export class App {
     }
     if (event.type === 'appearance') return wear(event)
     if (event.type === 'arranged') return this.#arranged(event.order)
+    if (event.type === 'looked') return this.#see(event.conversationId)
     if (event.type === 'background') {
       this.background = event.background
       return

@@ -49,6 +49,7 @@ import {
   type LinkQuality,
   type MeetingQuestion,
   type NotingQuestion,
+  type WhyNotice,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -181,6 +182,9 @@ type Turn = { conversationId: string; agentId: string; text: string }
 /** A tool takes a moment to read what it is told. */
 const READ_AFTER_MS = 600
 const COORDINATOR_MS = 800
+
+/** What the server says of an answer the routine of the bills brought. */
+const DEMO_WHY: WhyNotice = { line: 'Avisei porque você pediu na rotina “Contas da semana”.', subject: 'Contas da semana', off: false }
 
 /** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
@@ -1249,6 +1253,12 @@ export class DemoServer implements Connection {
         this.#away = undefined
         if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))
         return this.#setWorkspace({ routinesRev: (this.#workspace.routinesRev ?? 0) + 1 })
+      case 'testNotices':
+        return [{ way: 'push', here: true }, { way: 'telegram' }]
+      case 'whyNotice':
+        return DEMO_WHY
+      case 'quietNotice':
+        return
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

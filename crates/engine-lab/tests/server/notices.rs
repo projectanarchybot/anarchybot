@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use engine_lab::{FakeAway, PUSH_KEYS};
 
-use super::{people::restrict, *};
+use super::{people::restrict, routines::put, *};
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
@@ -591,6 +591,94 @@ async fn a_chat_holds_what_waits_in_one_message_and_an_answer_there_lowers_the_n
     assert_ne!(told[2], told[1], "{told:?}");
     assert_eq!(told[3], told[2], "{told:?}");
     assert_eq!(fake.calls("sendMessage").len(), 2);
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_notice_waits_for_whoever_is_at_the_computer_and_goes_if_not_seen() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let at_it = json!({"type": "watching", "here": true});
+    team.tab.done(at_it).await?;
+    let (seen, _) = team.answered("echo um").await?;
+    team.answered("echo dois").await?;
+    tokio::time::sleep(SETTLED).await;
+    // Only what tying the chat was answered with: both are held.
+    assert_eq!(fake.calls("sendMessage").len(), 1);
+
+    let looks = json!({"type": "watching", "conversationId": seen, "here": true});
+    team.tab.done(looks).await?;
+    // Longer than a notice is held.
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    assert_eq!(fake.calls("sendMessage").len(), 2);
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_test_notice_says_where_it_arrived_and_why_it_did_not() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let ask = json!({"type": "testNotices", "language": "pt"});
+    let off = team.tab.reply_to(ask.clone(), "trials").await?;
+    assert_eq!(
+        off,
+        json!([{"way": "push", "here": true, "why": "off"}, {"way": "telegram"}])
+    );
+
+    team.tab.done(subscribe(&fake.endpoint("ok"))).await?;
+    let on = team.tab.reply_to(ask, "trials").await?;
+    assert_eq!(
+        on,
+        json!([{"way": "push", "here": true}, {"way": "telegram"}])
+    );
+    fake.first_push("ok").await?;
+    let told = fake.called("sendMessage", 3).await?;
+    assert_eq!(told["text"], "anarchy: Este é um aviso de teste.");
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_a_routine_told_says_why_and_can_be_told_no_more() -> Result<()> {
+    let (_, mut team) = away().await?;
+    let routine = new_id();
+    team.tab.done(put(&routine, &team.nina, true)).await?;
+    team.tab
+        .done(json!({"type": "runRoutine", "id": routine}))
+        .await?;
+    team.tab.ran(1).await?;
+    let run = team.tab.routines().await?[0]["runs"][0].clone();
+    let conversation = run["conversationId"].as_str().context("no conversation")?;
+    let mut view = View::default();
+    let opened = json!({"type": "open", "conversationId": conversation});
+    let frames = team.tab.done(opened).await?;
+    view.take_all(conversation, &frames);
+    let answer = &view.messages.last().context("no answer")?.0;
+
+    let mut asked =
+        json!({"type": "whyNotice", "conversationId": conversation, "messageId": answer});
+    asked["language"] = json!("pt");
+    let quieted = |quiet: bool| {
+        json!({"type": "quietNotice", "conversationId": conversation, "messageId": answer,
+            "quiet": quiet})
+    };
+    let why = team.tab.reply_to(asked.clone(), "whyNotice").await?;
+    let line = "Avisei porque você pediu na rotina “Avisos”.";
+    assert_eq!(
+        why,
+        json!({"line": line, "subject": "Avisos", "off": false})
+    );
+    for quiet in [true, false] {
+        team.tab.done(quieted(quiet)).await?;
+        let why = team.tab.reply_to(asked.clone(), "whyNotice").await?;
+        assert_eq!(why["off"], quiet);
+    }
+
+    // An answer nobody set to come on its own has nothing written of why.
+    let (asked, view) = team.answered("echo ola").await?;
+    let answer = &view.messages.last().context("no answer")?.0;
+    let why = json!({"type": "whyNotice", "conversationId": asked, "messageId": answer, "language": "pt"});
+    team.tab.refused(why).await?;
     team.running.server.shutdown().await;
     Ok(())
 }

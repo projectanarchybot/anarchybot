@@ -181,3 +181,26 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
     assert_eq!(stopped().await?, []);
     Ok(())
 }
+
+#[tokio::test]
+async fn three_offers_let_end_in_a_row_are_noticed_until_one_is_taken() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let (store, nina) = (&fixture.store, &fixture.nina);
+    let me = PersonId::owner();
+    let ignored = |at: i64| store.offers_ignored(PersonId::owner(), at);
+    for (day, subject) in ["relatorio", "luz", "agua"].into_iter().enumerate() {
+        let at = NOW + i64::try_from(day)? * DAY;
+        store.add_offer(offer(nina, subject, at), 9).await?;
+    }
+    // The last one still shows, so only two were let end.
+    assert!(!ignored(NOW + 2 * DAY).await?);
+    assert!(ignored(NOW + 4 * DAY).await?);
+
+    let later = NOW + 5 * DAY;
+    store.add_offer(offer(nina, "gas", later), 9).await?;
+    let shown = store.open_offer(me.clone(), later).await?;
+    let shown = shown.context("nothing shown")?;
+    store.answer_offer(me, shown.id, true, later).await?;
+    assert!(!ignored(later).await?);
+    Ok(())
+}

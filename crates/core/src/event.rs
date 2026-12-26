@@ -12,6 +12,12 @@ use crate::{AlarmAsked, Changes, Offer, Phone};
 pub enum Event {
     /// The projects, the agents or the list of conversations changed.
     Workspace,
+    /// A person looked at a conversation, by one of their tabs.
+    Looked {
+        person: PersonId,
+        conversation_id: ConversationId,
+        viewer: u64,
+    },
     /// A routine was made, changed, removed or run.
     Routines,
     /// A flow was made, changed or removed.
