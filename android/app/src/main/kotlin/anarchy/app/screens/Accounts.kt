@@ -185,7 +185,11 @@ internal fun AccountsCard(
         if (signsIn) {
             tools.value?.programs.orEmpty().filter { it.engine != installing?.id }.forEach { one ->
                 val name = TOOL_NAMES[one.engine] ?: one.engine
-                val now = settings.engines.find { it.engine == one.engine }?.version.orEmpty()
+                val now =
+                    settings.engines
+                        .find { it.engine == one.engine }
+                        ?.version
+                        .orEmpty()
                 AccountRow(name, pages.accounts_newer(now, one.newer), null) {
                     RowButton(pages.otherTools_update, name) { ask(SettingsCommands.updateTool(one.engine)) }
                 }
@@ -325,7 +329,7 @@ private fun EnterSheet(
                 Button(pages.entry_again, ::enter, Modifier.fillMaxWidth())
             }
 
-            going && entry != null -> {
+            going -> {
                 val address = entry.address.orEmpty()
                 val site =
                     address
