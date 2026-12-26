@@ -229,20 +229,22 @@ async fn what_was_missed_is_offered_after_a_long_absence_and_for_a_while() -> Re
     let house = house().await?;
     let store = &house.fixture.store;
     let owner = PersonId::owner();
-    let view = |at: i64| store.long_view(house.group.clone(), house.bia.clone(), at - 4 * HOUR, at);
-    view(1000).await?;
+    let comes = |at: i64| store.read_by(house.bia.clone(), house.group.clone(), at);
+    comes(1000).await?;
     for number in 0..19 {
         house.says(&owner, &format!("recado {number}")).await?;
     }
-    assert_eq!(view(1000 + 5 * HOUR).await?.missed, None);
+    assert_eq!(comes(1000 + 5 * HOUR).await?, None);
 
     for number in 0..20 {
         house.says(&owner, &format!("mais {number}")).await?;
     }
     let back = 1000 + 10 * HOUR;
-    let missed = view(back).await?.missed.context("not offered")?;
+    let missed = comes(back).await?.context("not offered")?;
     assert_eq!(missed.count, 20);
     assert_eq!(missed.since, 1000 + 5 * HOUR);
+    let opened = store.long_view(house.group.clone(), house.bia.clone(), 0, back);
+    assert_eq!(opened.await?.missed, Some(missed));
     let soon = store.missed(house.group.clone(), house.bia.clone(), back + HOUR / 6);
     assert!(soon.await?.is_some());
     let gone = store.missed(house.group.clone(), house.bia.clone(), back + HOUR);
@@ -263,7 +265,7 @@ async fn who_read_is_told_only_by_who_tells() -> Result<()> {
     assert!(readers().await?.is_empty());
 
     store
-        .long_view(house.group.clone(), house.bia.clone(), 0, 1000)
+        .read_by(house.bia.clone(), house.group.clone(), 1000)
         .await?;
     assert_eq!(readers().await?, [house.bia.clone()]);
     let not_theirs = store.readers(
