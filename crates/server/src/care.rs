@@ -17,11 +17,13 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    App, apps, carrying, checkup,
+    App,
+    anywhere::Sensitive,
+    apps, carrying, checkup,
     elsewhere::{CopyKey, carried::Shut},
     errors, fixing, going_back,
     happened::{Mark, What},
-    now, pulse,
+    now, pulse, removal,
     session::Session,
     space,
     wire::{CareCommand, Payload},
@@ -82,6 +84,9 @@ pub(crate) enum Care {
         text: String,
     },
     Fixing(fixing::Run),
+    Removal {
+        removal: Option<removal::Shown>,
+    },
     /// The newest first.
     Happened {
         marks: Vec<Mark>,
@@ -218,6 +223,12 @@ impl From<ConnectorUse> for Used {
 impl Session {
     /// Measuring and checking take a while.
     pub(crate) fn care(&self, request: u64, command: CareCommand) {
+        // From outside the computer of the server, removing it takes entering again.
+        if let CareCommand::RemoveServer { code, .. } = &command
+            && let Err(refused) = self.prove(code.clone(), Sensitive::RemoveServer)
+        {
+            return self.answer(request, Err(refused));
+        }
         self.later(request, |app, who| async move {
             asked(&app, &who, command).await.map(Payload::Care)
         });
@@ -229,6 +240,19 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
     let core = &app.core;
     match command {
         CareCommand::Space => space_of(app).await,
+        CareCommand::RemoveServer { name, copy, .. } => {
+            removal::ask(app, &name, copy).await?;
+            Ok(Care::Removal {
+                removal: app.removal.shown(),
+            })
+        }
+        CareCommand::GiveUpRemoval => {
+            app.removal.give_up()?;
+            app.hub.mark_changed();
+            Ok(Care::Removal {
+                removal: app.removal.shown(),
+            })
+        }
         CareCommand::Fix => Ok(Care::Fixing(fixing::begin(app))),
         CareCommand::Fixing => Ok(Care::Fixing(fixing::state(app).clone())),
         CareCommand::Happened => {

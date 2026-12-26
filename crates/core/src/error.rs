@@ -13,6 +13,9 @@ pub enum CoreError {
     /// Every bot was paused at once.
     #[error("every bot is paused")]
     Paused,
+    /// The copy from before removing the server.
+    #[error("the copy before removing was not kept, and nothing was erased")]
+    NotCopied,
     /// A call without the secret of the address it came to.
     #[error("the call was not accepted")]
     Denied,

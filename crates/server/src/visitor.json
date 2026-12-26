@@ -76,6 +76,8 @@
     "happened",
     "fix",
     "fixing",
+    "removeServer",
+    "giveUpRemoval",
     "closeAnswerReport",
     "closeTerminal",
     "computer",

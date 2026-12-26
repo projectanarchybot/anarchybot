@@ -386,6 +386,8 @@
     {"type": "happened"},
     {"type": "fix"},
     {"type": "fixing"},
+    {"type": "removeServer", "name": "Casa", "copy": true},
+    {"type": "giveUpRemoval"},
     {"type": "moments"},
     {"type": "goBack", "at": 1},
     {"type": "ahead", "at": 1},

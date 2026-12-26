@@ -110,6 +110,22 @@ impl Store {
         self.read(|connection| Ok(paused_at(connection)?)).await
     }
 
+    /// Every conversation there is, by the name of its folder of attached files.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn conversation_ids(&self) -> Result<Vec<String>, StoreError> {
+        self.read(|connection| {
+            let ids = connection
+                .prepare("SELECT id FROM conversations")?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(ids)
+        })
+        .await
+    }
+
     /// Pauses every bot at once. What one was doing stops and is put back in line.
     ///
     /// # Errors

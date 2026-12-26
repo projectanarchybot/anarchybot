@@ -120,7 +120,8 @@ use anarchy_platform::{
     program,
 };
 use anarchy_server::{
-    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Uninstall, Updates,
+    UsageMapSetting,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -241,6 +242,7 @@ impl Folders {
             autostart: None,
             awake: None,
             internet: Vec::new(),
+            uninstall: Uninstall::default(),
         }
     }
 }

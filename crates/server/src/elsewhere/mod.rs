@@ -19,7 +19,11 @@ use anarchy_platform::files::create_private_folder;
 use anarchy_store::{Backup, PlaceKind};
 use anarchy_tools::{Http, Place};
 use anyhow::{Context as _, Result};
-use tokio::{sync::Notify, task::spawn_blocking, time::sleep};
+use tokio::{
+    sync::{Mutex, Notify},
+    task::spawn_blocking,
+    time::sleep,
+};
 use zeroize::Zeroizing;
 
 pub(crate) use receive::{LARGEST_PART, list, read, remove, write};
@@ -40,6 +44,8 @@ pub(crate) struct Copies {
     received: PathBuf,
     /// Told when the place changes.
     woken: Notify,
+    /// Held while one is sent.
+    sending: Mutex<()>,
 }
 
 impl Copies {
@@ -48,6 +54,7 @@ impl Copies {
             folder: data.join(FOLDER),
             received: data.join(RECEIVED),
             woken: Notify::new(),
+            sending: Mutex::default(),
         }
     }
 
@@ -74,7 +81,7 @@ pub(crate) async fn follow(app: Arc<App>) {
 }
 
 async fn look(app: &App) {
-    let Err(error) = keep_elsewhere(app).await else {
+    let Err(error) = send_now(app).await else {
         return;
     };
     tracing::warn!("could not keep a copy elsewhere: {error:#}");
@@ -86,7 +93,10 @@ async fn look(app: &App) {
     }
 }
 
-async fn keep_elsewhere(app: &App) -> Result<()> {
+/// Sends the latest copy where copies go, when it is not there yet.
+pub(crate) async fn send_now(app: &App) -> Result<()> {
+    // One at a time: sending clears the folder the locked copy waits in.
+    let _turn = app.copies.sending.lock().await;
     let Some(to) = app.core.copy_place().await? else {
         return Ok(());
     };

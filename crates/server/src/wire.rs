@@ -9,6 +9,7 @@ use anarchy_core::{
 };
 
 use crate::programs::ProgramsPlace;
+use crate::removal;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
 use anarchy_core::{
@@ -1860,6 +1861,15 @@ pub(crate) enum CareCommand {
     Fix,
     /// How far that went.
     Fixing,
+    /// Erases everything the server kept, after the time to give up, and after a copy unless
+    /// told not to. `name` is the one of the server, typed by the person.
+    RemoveServer {
+        name: String,
+        copy: bool,
+        code: Option<String>,
+    },
+    /// Gives up a removal that did not start erasing.
+    GiveUpRemoval,
     Moments,
     /// Puts everything back as it was at `at`, and starts again.
     GoBack {
@@ -2132,6 +2142,8 @@ pub(crate) enum Reason {
     Busy,
     /// Every bot is paused.
     Paused,
+    /// The copy before removing the server was not kept.
+    NotCopied,
     Limit,
     Changed,
     NoRoom,
@@ -2914,6 +2926,9 @@ pub(crate) struct Workspace<'a> {
     /// Every bot is paused: what is sent waits.
     #[serde(rename = "botsPaused", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) bots_paused: bool,
+    /// The server is being removed, which only owners see.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) removal: Option<removal::Shown>,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,

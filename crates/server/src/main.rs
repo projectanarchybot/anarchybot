@@ -18,9 +18,10 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates, UsageMapSetting,
-    back_up, check, end_visits, export, guard, guard_if_watching, hand_over, link,
-    restore_elsewhere, restore_taken_out, try_out, usage_map_choice, use_numbers, visit_link,
+    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Uninstall, Updates,
+    UsageMapSetting, back_up, check, end_visits, export, finish_removal, guard, guard_if_watching,
+    hand_over, link, restore_elsewhere, restore_taken_out, try_out, usage_map_choice, use_numbers,
+    visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -188,6 +189,11 @@ pub(crate) async fn serve(words: Vec<OsString>) -> Result<Option<Again>> {
     let config = config(words.iter().skip(usize::from(service)).cloned())?;
     program::leave_start_folder();
     process::end_all_with_this()?;
+    // Before anything of the data is opened: a removal that was asked is done, or done again.
+    if let Some(left) = finish_removal(&config.data)? {
+        left.take_program_away()?;
+        return Ok(None);
+    }
     let chosen =
         Some(config.data.clone()).filter(|data| program::default_data().as_ref() != Some(data));
     // Before it starts, so that it can be asked to end from the moment it answers.
@@ -574,7 +580,9 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     } else {
         None
     };
+    let data = or_default(data)?;
     Ok(Config {
+        uninstall: uninstall_of(&data, managed),
         autostart,
         awake,
         internet: INTERNET.map(str::to_owned).to_vec(),
@@ -589,7 +597,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         preview_address,
         shell,
         find,
-        data: or_default(data)?,
+        data,
         files: kept,
         project: path::absolute(project)?,
         assistant,
@@ -629,6 +637,31 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         maker: None,
         https,
     })
+}
+
+/// How this program is taken away when its owner removes the server on the screen. The installer
+/// does it only for the server it installed, on the computer of a person: elsewhere the program is
+/// of whoever runs the machine, and what they type is said.
+fn uninstall_of(data: &Path, managed: bool) -> Uninstall {
+    let Some(note) = cli::installed::note() else {
+        return Uninstall::default();
+    };
+    if managed {
+        let command = if cfg!(windows) {
+            "anarchy-bot uninstall --delete-data"
+        } else {
+            "sudo anarchy-bot uninstall --delete-data"
+        };
+        return Uninstall {
+            command: Some(command),
+            ..Uninstall::default()
+        };
+    }
+    let installed = default_data().is_ok_and(|usual| usual == data) && !in_a_container();
+    Uninstall {
+        installer: note.installer.filter(|_| installed),
+        ..Uninstall::default()
+    }
 }
 
 /// Whether whoever installs it asked, by this variable, for something to stay off.

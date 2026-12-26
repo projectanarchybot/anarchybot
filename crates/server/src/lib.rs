@@ -57,6 +57,7 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod removal;
 mod reports_out;
 mod roles;
 mod server_name;
@@ -116,6 +117,7 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
+pub use removal::{Left, Uninstall, finish_removal, installer_run};
 pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
 pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
@@ -234,6 +236,8 @@ pub struct Config {
     pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
     pub internet: Vec<String>,
+    /// How this server is taken off the machine, when its owner asks on the screen.
+    pub uninstall: Uninstall,
 }
 
 /// Where the AI account that comes with the server answers, and the file with its token.
@@ -321,6 +325,7 @@ pub(crate) struct App {
     history: happened::History,
     /// "Consertar", while it looks and after.
     fixing: Mutex<fixing::Run>,
+    removal: removal::Removal,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -492,8 +497,11 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program =
-            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
+        let program = updating::Program::new(
+            config.updates,
+            data.join(updating::FOLDER),
+            attachments.clone(),
+        )?;
         program.restore_store_list(&core);
         let maker = config.maker.as_deref();
         let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
@@ -549,6 +557,7 @@ impl Server {
             visits: visits::Visits::new(&data),
             history: happened::History::new(&data),
             fixing: Mutex::default(),
+            removal: removal::Removal::new(config.uninstall, attachments.clone()),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),

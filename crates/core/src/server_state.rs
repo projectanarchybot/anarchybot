@@ -18,6 +18,15 @@ impl Core {
         Ok(self.inner.store.is_whole().await?)
     }
 
+    /// Every conversation there is, by the name of its folder of attached files.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn conversation_ids(&self) -> Result<Vec<String>, CoreError> {
+        Ok(self.inner.store.conversation_ids().await?)
+    }
+
     /// # Errors
     ///
     /// Fails when the database cannot be read.

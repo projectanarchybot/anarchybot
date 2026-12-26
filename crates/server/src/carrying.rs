@@ -52,12 +52,12 @@ pub(crate) async fn download(
     };
     app.backups.make(&app.core, &app.history).await;
     let latest = app.backups.kept().await.map(|mut kept| kept.pop());
-    let Ok(Some(copy)) = latest else {
+    let latest = latest.ok().flatten();
+    let failed = app.backups.failed().await;
+    let Some(copy) = latest.filter(|_| !failed) else {
+        app.removal.downloaded(false);
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    if app.backups.failed().await {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    }
     let extension = if password.is_some() {
         "anbcopy"
     } else {
@@ -67,7 +67,10 @@ pub(crate) async fn download(
     let name = format!("{}.{extension}", stem.to_string_lossy());
     downloads::file(&name, "application/octet-stream", move |into| {
         let password = password.as_ref().map(Secret::expose);
-        carried::write(&copy.path, password, into)
+        let written = carried::write(&copy.path, password, into);
+        // A removal that waits for this copy goes on only with all of it gone out.
+        app.removal.downloaded(written.is_ok());
+        written
     })
 }
 

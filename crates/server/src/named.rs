@@ -699,6 +699,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::Happened
             | CareCommand::Fix
             | CareCommand::Fixing
+            | CareCommand::RemoveServer { .. }
+            | CareCommand::GiveUpRemoval
             | CareCommand::Moments
             | CareCommand::GoBack { .. }
             | CareCommand::Ahead { .. }
