@@ -25,8 +25,8 @@
 <Button class="h-11 self-start px-4.5" inert={sending} onclick={() => void send()}>{sending ? t.notices.testing : t.notices.test}</Button>
 {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
 <!-- There before the answer, so that a screen reader hears it arrive. -->
-<ul class="flex flex-col gap-1 text-13 empty:hidden" role="status">
+<div class="flex flex-col gap-1 text-13 empty:hidden" role="status">
   {#each trials as trial (trial)}
-    <li class={trial.why ? 'text-red-ink' : 'text-muted'}>{trial.why ? t.notices.missed(placeOf(trial), t.notices.missedWhy[trial.why]) : t.notices.arrived(placeOf(trial))}</li>
+    <p class={trial.why ? 'text-red-ink' : 'text-muted'}>{trial.why ? t.notices.missed(placeOf(trial), t.notices.missedWhy[trial.why]) : t.notices.arrived(placeOf(trial))}</p>
   {/each}
-</ul>
+</div>
