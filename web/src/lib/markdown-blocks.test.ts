@@ -167,3 +167,20 @@ describe('anything written', () => {
     },
   )
 })
+
+describe('formulas and drawn blocks', () => {
+  it('takes a formula of its own, closed or still being written', () => {
+    expect(parse('antes\n$$\nx^2\n$$\ndepois').map((block) => block.type)).toEqual(['paragraph', 'formula', 'paragraph'])
+    expect(parse('$$\nx^2')).toMatchObject([{ type: 'formula', open: true }])
+  })
+
+  it('takes one in the line, and leaves money alone', () => {
+    expect(JSON.stringify(parse('a área é \\(\\pi r^2\\).'))).toContain('"type":"formula"')
+    expect(JSON.stringify(parse('de R$ 10 a R$ 20'))).not.toContain('formula')
+  })
+
+  it('says the language of a block and whether it was closed', () => {
+    expect(parse('```Mermaid title\nA\n```')).toMatchObject([{ type: 'code', lang: 'mermaid' }])
+    expect(parse('```mermaid\nA')).toMatchObject([{ type: 'code', open: true }])
+  })
+})
