@@ -122,3 +122,9 @@ photographed('another conversation chosen', '113-context', async (page) => {
   await page.getByText('Outra conversa', { exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Outra conversa' }).getByText('Viagem de julho')).toBeVisible()
 })
+
+photographed('the drawing, the formulas and the table', '113-drawing', async (page) => {
+  await answered(page)
+  await answer(page).getByRole('group', { name: 'Diagrama' }).evaluate((drawn) => drawn.scrollIntoView({ block: 'start' }))
+  await expect(answer(page).locator('math munderover')).toBeInViewport()
+})
