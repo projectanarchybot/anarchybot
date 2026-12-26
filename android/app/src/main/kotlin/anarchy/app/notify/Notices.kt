@@ -182,6 +182,9 @@ object Notices {
                 .setOnlyAlertOnce(notice.quiet)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .addExtras(Bundle().apply { putBoolean(SAID_BACK, notice.replied != null) })
+        // Out of the bundle the system folds an app's notices into: a touch on a line of one opens the
+        // app where it was, and the proof is one touch away.
+        if (notice.place.startsWith(BROWSER_PLACE)) builder.setGroup(notice.tag)
         val bot = botOf(context, notice)
         if (bot == null) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
