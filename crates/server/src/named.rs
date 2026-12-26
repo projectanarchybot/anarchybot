@@ -845,6 +845,11 @@ mod tests {
     const ELSEWHERE: &[&str] = &[
         // Of whoever asks, and of nothing anyone else has.
         "linkExtension",
+        // The store looks for them among what was told to who asks, or what waits for one who
+        // left them in their place.
+        "showApart",
+        "dropApart",
+        "answerFor",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",

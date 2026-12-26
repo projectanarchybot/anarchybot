@@ -6,25 +6,31 @@ use anyhow::{Context, Result, ensure};
 use engine_lab::{Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
 
-use super::{fake, joined, last_text, messages};
+use super::{fake, joined, last_text, messages, state_in};
 
 /// What the fake tool tells apart, which no message of these tests says.
 const TOLD: &str = "oitenta reais";
 
-/// A group of two bots, in a house of the owner and Marina, who asks.
+/// A group of two bots, in a house of the owner, who began it, and Marina, who asks.
 struct Group {
     team: Team,
     marina: PersonId,
+    lia: AgentId,
+    tobias: AgentId,
     id: ConversationId,
     /// Everything told while Marina's first request was answered.
     events: Vec<Event>,
 }
 
-async fn done(events: &mut Receiver<Event>, id: &ConversationId) -> Result<Vec<Event>> {
+/// Everything told up to the end of the answer of `agent`: what another ended before stays in the
+/// activities, and would end the wait too soon.
+async fn done(
+    events: &mut Receiver<Event>,
+    id: &ConversationId,
+    agent: &AgentId,
+) -> Result<Vec<Event>> {
     events_until(events, |event| {
-        matches!(event, Event::Activities { conversation_id, activities, .. }
-            if conversation_id == id
-                && activities.iter().any(|one| matches!(one.state, ActivityState::Done { .. })))
+        matches!(state_in(event, id, agent), Some(ActivityState::Done { .. }))
     })
     .await
 }
@@ -39,31 +45,35 @@ async fn group(asked: &str) -> Result<Group> {
     let team = Team::start(fake(), 4).await?;
     let [lia, tobias] = bots(&team).await?;
     let marina = joined(&team, "Marina").await?;
+    // Begun by the owner, so that both read it: what Marina begins is hers alone.
     let mut events = team.core.watch();
-    let id = ConversationId::random();
-    let mut first = request(asked);
-    first.by = Some(marina.clone());
-    let project = team.project_id.clone();
-    team.core
-        .create_conversation(id.clone(), project, vec![lia, tobias], first)
-        .await?;
-    let events = done(&mut events, &id).await?;
-    Ok(Group {
+    let id = team.converse(&[&lia, &tobias], "oi").await?;
+    done(&mut events, &id, &lia).await?;
+    let mut group = Group {
         team,
         marina,
+        lia,
+        tobias,
         id,
-        events,
-    })
+        events: Vec::new(),
+    };
+    group.events = group.ask(&group.marina, &group.lia, asked).await?;
+    Ok(group)
 }
 
 impl Group {
-    /// What a message of `person` is answered with.
-    async fn says(&self, person: &PersonId, text: &str) -> Result<String> {
+    /// Everything told while `agent` answers a message of `person`.
+    async fn ask(&self, person: &PersonId, agent: &AgentId, text: &str) -> Result<Vec<Event>> {
         let mut events = self.team.core.watch();
         let mut asked = request(text);
         asked.by = Some(person.clone());
         self.team.core.send(self.id.clone(), asked).await?;
-        done(&mut events, &self.id).await?;
+        done(&mut events, &self.id, agent).await
+    }
+
+    /// What a message of `person` is answered with.
+    async fn says(&self, person: &PersonId, agent: &AgentId, text: &str) -> Result<String> {
+        self.ask(person, agent, text).await?;
         last_text(&self.team, &self.id).await
     }
 
@@ -96,6 +106,23 @@ async fn it_is_seen_by_who_asked_and_by_nobody_else() -> Result<()> {
     Ok(())
 }
 
+/// The card is shown after a message: the answer of the bot, left with no words, goes at its end
+/// and would take the card from the screen.
+#[tokio::test]
+async fn it_stands_after_a_message_that_stays() -> Result<()> {
+    let group = group("whisper").await?;
+
+    let live = group.events.iter().find_map(|event| match event {
+        Event::Apart { answers, .. } => answers.first(),
+        _ => None,
+    });
+    let after = live.context("nothing was told apart")?.after.clone();
+    let said = messages(&group.team, &group.id).await?;
+    let stays = said.iter().any(|one| Some(&one.id) == after.as_ref());
+    ensure!(stays, "{after:?} is not in {said:?}");
+    Ok(())
+}
+
 #[tokio::test]
 async fn it_goes_in_no_event_but_the_one_of_who_asked() -> Result<()> {
     let group = group("whisper").await?;
@@ -122,7 +149,8 @@ async fn the_next_answer_to_another_person_reads_nothing_of_it() -> Result<()> {
     let group = group("whisper").await?;
 
     // The fake bot answers a plain message with all it was given.
-    let given = group.says(&PersonId::owner(), "o que foi dito?").await?;
+    let owner = PersonId::owner();
+    let given = group.says(&owner, &group.lia, "o que foi dito?").await?;
 
     ensure!(given.contains("o que foi dito?"), "{given}");
     ensure!(!given.contains(TOLD), "{given}");
@@ -133,9 +161,8 @@ async fn the_next_answer_to_another_person_reads_nothing_of_it() -> Result<()> {
 async fn the_other_bot_of_the_group_reads_nothing_of_it() -> Result<()> {
     let group = group("whisper").await?;
 
-    let given = group
-        .says(&PersonId::owner(), "@Tobias o que foi dito?")
-        .await?;
+    let asked = "@Tobias o que foi dito?";
+    let given = group.says(&PersonId::owner(), &group.tobias, asked).await?;
 
     ensure!(given.contains("o que foi dito?"), "{given}");
     ensure!(!given.contains(TOLD), "{given}");
@@ -227,7 +254,7 @@ async fn where_nobody_else_reads_there_is_nothing_to_tell_apart() -> Result<()> 
     let mut events = team.core.watch();
 
     let id = team.converse(&[&lia, &tobias], "whisper").await?;
-    done(&mut events, &id).await?;
+    done(&mut events, &id, &lia).await?;
 
     let told = last_text(&team, &id).await?;
     ensure!(told.starts_with("error:"), "{told}");

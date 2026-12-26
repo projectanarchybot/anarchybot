@@ -54,10 +54,13 @@ impl Store {
             if !others_read(connection, &conversation_id, &person)? {
                 return Err(refused("nobody else reads this conversation: just answer"));
             }
+            // After something that stays: an answer with no words yet may go when it ends, and
+            // the card would go from the screen with it.
             let sql = "INSERT INTO apart_answers
                     (id, conversation_id, person_id, agent_id, turn, after_seq, at, text)
                 SELECT ?1, ?2, ?3, ?4, ?5, ifnull(max(seq), 0), ?6, ?7
-                    FROM messages WHERE conversation_id = ?2";
+                    FROM messages WHERE conversation_id = ?2
+                        AND (agent_id IS NULL OR text <> '')";
             connection.execute(
                 sql,
                 params![id, conversation_id, person, agent_id, turn.0, at, text],

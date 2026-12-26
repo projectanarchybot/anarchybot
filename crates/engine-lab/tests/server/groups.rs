@@ -21,9 +21,15 @@ async fn told_only_to_one_it_reaches_no_tab_of_another() -> Result<()> {
     let lia = owner.new_agent("Lia").await?;
     let tobias = owner.new_agent("Tobias").await?;
     let group = new_id();
-    let asked = json!({"type": "create", "conversationId": group, "agentIds": [lia, tobias],
-        "message": written("whisper")});
+    // Begun by the owner, so that both read it: what Bia begins is hers alone.
+    let begun = json!({"type": "create", "conversationId": group, "agentIds": [lia, tobias],
+        "message": written("oi")});
+    owner.done(begun).await?;
+    owner.until(done).await?;
+    // The end of that answer reaches her too, before she asks.
+    bia.until(done).await?;
 
+    let asked = json!({"type": "send", "conversationId": group, "message": written("whisper")});
     let mut hers = bia.done(asked).await?;
     hers.extend(bia.until(done).await?);
     let others = owner.until(done).await?;

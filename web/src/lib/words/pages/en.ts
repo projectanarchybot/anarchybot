@@ -4509,7 +4509,7 @@ const en: PageWords = {
     chosen: 'Only who you choose',
     nobody: 'Choose at least one person.',
     bots: 'Bots of the group',
-    botOptions: (name) => `Options of ${name} in this group`,
+    botOptions: (name) => `${name} in this group`,
     stop: 'Stop in this group',
     resume: 'Bring back to this group',
     stopped: 'Stopped in this group',

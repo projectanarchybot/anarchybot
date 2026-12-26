@@ -38,7 +38,7 @@ test('a group keeps to its ways, and tells one person what is theirs alone', asy
   await ways.getByRole('button', { name: 'Salvar' }).click()
   await expect(ways).toHaveCount(0)
 
-  await press(page, 'Opções de Nina neste grupo')
+  await press(page, 'Nina neste grupo')
   await press(page, 'Parar neste grupo')
   await expect(page.getByText('Parado neste grupo')).toBeVisible()
 
