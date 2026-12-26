@@ -37,7 +37,7 @@ async fn a_picture_is_kept_with_the_conversation_and_where_it_came_from() -> Res
         .core
         .attachment(&PersonId::owner(), picture.id.clone(), false)
         .await?;
-    assert_eq!(std::fs::read(path)?, PNG);
+    assert_eq!(fs::read(path)?, PNG);
     Ok(())
 }
 
