@@ -134,7 +134,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn search_notes(
+    pub async fn search_note_files(
         &self,
         person: PersonId,
         typed: String,

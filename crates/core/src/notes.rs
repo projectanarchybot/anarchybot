@@ -381,7 +381,7 @@ impl NotesDesk {
         let root = self.inner.noted(&self.person).await?;
         let store = &self.inner.store;
         let found = store
-            .search_notes(self.person.clone(), words.clone())
+            .search_note_files(self.person.clone(), words.clone())
             .await?;
         if found.is_empty() {
             return Ok("No note has those words.".to_owned());

@@ -25,7 +25,7 @@ impl Taker for Answering {
         match input.get("text").and_then(Value::as_str).map(str::trim) {
             Some(text) if !text.is_empty() => {
                 self.0 = Some(text.chars().take(LONGEST_ANSWER).collect());
-                ToolReply::ok("Sent.")
+                ToolReply::done("Sent.")
             }
             _ => ToolReply::failed("Write what to say in `text`."),
         }
