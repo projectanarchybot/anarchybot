@@ -37,6 +37,7 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.min
 
 /** Where the box of the imitated page is, and its side, in the pixels of the page. */
 private const val BOX_X = 40
@@ -64,9 +65,16 @@ private class Picture(
     val pixels: Int,
     /** The width of the web's own page. */
     val web: Float,
+    /** Pixels of the phone's screen for each of the web's page. */
+    val density: Float,
 ) {
-    /** How much the page is enlarged: it is laid out as wide as the room. */
-    val by get() = width / room
+    /** How wide the bot's page is laid out, in its own pixels: its pictures have at most two for each. */
+    private val page get() = pixels / min(density, 2f)
+
+    /** What one pixel of the bot's page is, in those of the web. */
+    val by get() = width / page
+
+    override fun toString() = "held $held, at $left $top, $width wide in $room, $pixels pixels, web $web at $density"
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -278,10 +286,16 @@ class ProofTest : Walking("proof") {
     }
 
     /** The box, in their hands, is as large as a finger. */
-    private fun enlarged() =
-        until("the box was not brought to the person: ${picture()?.by}", BOT_MS) {
-            picture()?.let { it.held && it.by * BOX_SIDE >= TOUCH - 1 && it.by < 3 } == true
+    private fun enlarged() {
+        try {
+            until("the box was not brought to the person", BOT_MS) {
+                picture()?.let { it.held && it.pixels != UNPAINTED && it.by * BOX_SIDE in TOUCH - 1f..3f * TOUCH } == true
+            }
+        } catch (error: AssertionError) {
+            keep("prova-falhou", instrumentation.uiAutomation.takeScreenshot())
+            throw AssertionError("${error.message}: ${picture()}", error)
         }
+    }
 
     /** The person marks the box; the browser goes back to the bot by itself. */
     private fun passes() {
@@ -355,10 +369,10 @@ class ProofTest : Walking("proof") {
         val said =
             numbers(
                 """(() => { const c = document.querySelector('canvas'); if (!c) return null; const r = c.getBoundingClientRect();
-                return [c.getAttribute('role') === 'application' ? 1 : 0, r.x, r.y, r.width, c.parentElement.clientWidth, c.width, innerWidth] })()""",
+                return [c.getAttribute('role') === 'application' ? 1 : 0, r.x, r.y, r.width, c.parentElement.clientWidth, c.width, innerWidth, devicePixelRatio] })()""",
             ) ?: return null
         val of = said.map { it.jsonPrimitive.content.toFloat() }
-        return Picture(of[0] == 1f, of[1], of[2], of[3], of[4], of[5].toInt(), of[6])
+        return Picture(of[0] == 1f, of[1], of[2], of[3], of[4], of[5].toInt(), of[6], of[7])
     }
 
     /** A finger on the screen, where this point of the web's page is. */
