@@ -323,9 +323,11 @@ async fn going_back_sends_no_e_mail_about_a_wait_a_second_time() -> Result<()> {
     assert_eq!(store.take_request_mails(due).await?.len(), 1);
     store.close();
 
-    go_back(&database, &files, &copies, 1_000, 2_000)?;
+    // A copy is as old as its file: the latest one is the one made above.
+    go_back(&database, &files, &copies, i64::MAX, 2_000)?;
 
     let store = Store::open(&database)?;
+    assert_eq!(store.waiting_requests().await?.len(), 1);
     assert!(store.take_request_mails(due).await?.is_empty());
     Ok(())
 }
