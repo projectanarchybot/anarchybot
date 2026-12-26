@@ -3,7 +3,8 @@ import type { App } from '../lib/app.svelte'
 import { speakPages } from '../lib/page-texts'
 import { speak } from '../lib/texts'
 import pt from '../lib/words/pt'
-import { addressOf, CARDS, findCards, titleOf } from './findable'
+import { t } from '../lib/page-texts'
+import { addressOf, CARDS, findCards, noteOf, titleOf } from './findable'
 import type { Findable } from './finding.svelte'
 
 const all = Object.keys(CARDS) as Findable[]
@@ -31,6 +32,12 @@ describe('the search of the settings', () => {
     expect(findCards(person({}), 'celular')).toContain('instalar')
     expect(findCards(person({}), 'preco')).toContain('limite')
     expect(findCards(person({}), '   ')).toEqual([])
+  })
+
+  // Catches the list a card is found by being written under its name.
+  it('never shows the words a card is found by', () => {
+    for (const name of all) expect(noteOf(name, person({})) ?? '', name).not.toBe(t.finding.words[name])
+    expect(noteOf('limite', person({}))).toBeUndefined()
   })
 
   // Catches a result that leads to a card this person does not have.

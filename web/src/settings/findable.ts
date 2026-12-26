@@ -69,6 +69,24 @@ export function titleOf(name: Findable): string {
   return name in own ? own[name as keyof typeof own] : t.settingsPage.groups[name as keyof typeof t.settingsPage.groups]
 }
 
+/**
+ * The sentence a card already has about what is in it, under its name in a result. The words it is
+ * found by are never shown: they are for finding it, not for reading.
+ */
+export function noteOf(name: Findable, app: App): string | undefined {
+  const notes: Partial<Record<Findable, string>> = {
+    modo: t.mode.help,
+    cofre: t.vault.note,
+    senhas: t.sites.listNote,
+    dados: t.sites.dataNote,
+    pessoas: app.manages ? t.people.note : t.divides.title,
+    lugar: t.places.note,
+    regras: t.rules.help,
+    ajuda: t.helpDesk.note,
+  }
+  return notes[name]
+}
+
 /** The cards that have every word typed, in their name or in what people call what is in them. */
 export function findCards(app: App, typed: string): Findable[] {
   const words = plain(typed).split(/\s+/).filter(Boolean)

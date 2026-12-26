@@ -3,7 +3,7 @@
   import { t } from '../lib/page-texts'
   import LinkRow from '../ui/LinkRow.svelte'
   import SearchField from '../ui/SearchField.svelte'
-  import { addressOf, findCards, titleOf } from './findable'
+  import { addressOf, findCards, noteOf, titleOf } from './findable'
   import { sought, type Findable } from './finding.svelte'
   import { groupLooks, type CardName, type Look } from './groups'
 
@@ -33,7 +33,7 @@
   {#if found.length > 0}
     <ul class="flex flex-col rounded-3xl surface">
       {#each found as name (name)}
-        <li><LinkRow onclick={() => go(name)} {...lookOf(name)} title={titleOf(name)} note={t.finding.words[name]} /></li>
+        <li><LinkRow onclick={() => go(name)} {...lookOf(name)} title={titleOf(name)} note={noteOf(name, app)} /></li>
       {/each}
     </ul>
   {:else if typed.trim() !== ''}

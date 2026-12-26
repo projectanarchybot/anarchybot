@@ -41,6 +41,9 @@ test('the month is not told in the middle of it', async ({ page }) => {
 test('the search of the settings leads to the card and marks it', async ({ page }) => {
   await settings(page)
   await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('gastar')
+  // Seen or heard, a result never carries the words it is found by.
+  await expect(page.getByText('gasto dinheiro teto')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Limite de todos/ })).toHaveAccessibleName('Limite de todos')
   await page.getByRole('button', { name: /^Limite de todos/ }).click()
   await expect(page.getByRole('region', { name: 'Limite de todos' })).toBeFocused()
   await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('xyzw')
