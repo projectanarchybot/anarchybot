@@ -494,9 +494,9 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
 
 #[tokio::test]
 async fn five_requests_of_a_person_are_one_notice_and_no_other_person_is_in_it() -> Result<()> {
-    let (fake, team) = away().await?;
+    let (fake, mut team) = away().await?;
+    let (mut bia, _) = team.running.member(&mut team.tab, "Bia").await?;
     let (running, mut owner, nina) = (team.running, team.tab, team.nina);
-    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
     owner.done(subscribe(&fake.endpoint("ok"))).await?;
     bia.done(subscribe(&fake.endpoint("bia"))).await?;
     // Only what is asked is told: what the answers bring about stays out of the count.

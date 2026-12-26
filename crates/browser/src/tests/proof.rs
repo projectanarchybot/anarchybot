@@ -57,11 +57,16 @@ async fn proofs() -> Result<Ground> {
     Ground::on(serve(router).await?).await
 }
 
+/// The program waiting for the person to pass the proof of the page.
+fn waiting_to_pass(ground: &Ground) -> JoinHandle<Option<String>> {
+    let browsers = Arc::clone(&ground.browsers);
+    tokio::spawn(async move { browsers.passed_proof("with-nina").await })
+}
+
 /// The bot at a proof, the program waiting for it and the person looking.
 async fn called(ground: &Ground, path: &str) -> Result<(JoinHandle<Option<String>>, Viewer)> {
     ground.open("nina", path).await?;
-    let browsers = Arc::clone(&ground.browsers);
-    let watching = tokio::spawn(async move { browsers.passed_proof("with-nina").await });
+    let watching = waiting_to_pass(ground);
     let mut viewer = ground.browsers.watch("with-nina", true, "ana");
     viewer.next().await;
     // The program sees the page as it is before anybody touches it.
@@ -167,8 +172,7 @@ async fn the_bot_cannot_touch_the_proof_it_asked_the_person_for() -> Result<()> 
         pressed.text
     );
 
-    let browsers = Arc::clone(&ground.browsers);
-    let watching = tokio::spawn(async move { browsers.passed_proof("with-nina").await });
+    let watching = waiting_to_pass(&ground);
     sleep(Duration::from_millis(500)).await;
     let away = Request::Open {
         url: ground.url("/in"),
@@ -204,8 +208,7 @@ async fn another_site_is_opened_beside_the_page_the_person_was_called_to() -> Re
     ground.open("nina", "/waiting").await?;
     assert!(told_to_look_elsewhere(&ground).await?);
 
-    let browsers = Arc::clone(&ground.browsers);
-    let watching = tokio::spawn(async move { browsers.passed_proof("with-nina").await });
+    let watching = waiting_to_pass(&ground);
     sleep(Duration::from_millis(500)).await;
     let elsewhere = |path: &str| Request::Open {
         url: format!("http://localhost:{}{path}", ground.port),

@@ -1029,7 +1029,7 @@ impl Inner {
                 Some(held) => *held,
                 None => {
                     let held = self.kept_from(notice, person.clone(), "push").await?;
-                    quiet.insert(person, held);
+                    quiet.insert(person.clone(), held);
                     held
                 }
             };

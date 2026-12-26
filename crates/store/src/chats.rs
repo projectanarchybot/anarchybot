@@ -411,11 +411,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE chat_messages SET approval_id = NULL WHERE approval_id = ?1
                 RETURNING way, chat, message_id";
-            let mut query = connection.prepare_cached(sql)?;
-            let messages = query.query_map([&approval_id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })?;
-            Ok(messages.collect::<Result<_, _>>()?)
+            messages_of(connection, sql, &approval_id)
         };
         self.writer.write(change).await
     }
@@ -549,11 +545,7 @@ impl Store {
     ) -> Result<Vec<(NoticeWay, String, String)>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT way, chat, message_id FROM chat_waiting WHERE approval_id = ?1";
-            let mut query = connection.prepare_cached(sql)?;
-            let messages = query.query_map([&approval_id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })?;
-            Ok(messages.collect::<Result<_, _>>()?)
+            messages_of(connection, sql, &approval_id)
         })
         .await
     }
@@ -710,6 +702,19 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+/// The messages a statement about one request names: the way, the chat and the message.
+fn messages_of(
+    connection: &Connection,
+    sql: &str,
+    approval_id: &ApprovalId,
+) -> Result<Vec<(NoticeWay, String, String)>, StoreError> {
+    let mut query = connection.prepare_cached(sql)?;
+    let messages = query.query_map([approval_id], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?;
+    Ok(messages.collect::<Result<_, _>>()?)
 }
 
 /// Takes chats away, with what was remembered of them.
