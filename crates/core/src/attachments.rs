@@ -171,6 +171,11 @@ impl Files {
     }
 
     /// Where the files of a conversation are.
+    /// Where the folders of the conversations are.
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub(crate) fn of(&self, conversation_id: &ConversationId) -> PathBuf {
         self.folder.join(conversation_id.to_string())
     }
@@ -332,10 +337,12 @@ impl Files {
             }
         }
         for conversation in fs::read_dir(&self.folder)? {
-            let conversation = conversation?.path();
-            if conversation.ends_with(INCOMING) {
+            let conversation = conversation?;
+            // Where uploads arrive and where the bin keeps files are not of a conversation.
+            if conversation.file_name().to_string_lossy().starts_with('.') {
                 continue;
             }
+            let conversation = conversation.path();
             for file in fs::read_dir(&conversation)? {
                 let file = file?.path();
                 let id = file.file_stem().and_then(|stem| stem.to_str());
@@ -571,13 +578,18 @@ impl Core {
         &self,
         conversation_id: ConversationId,
         id: AttachmentId,
+        by: PersonId,
     ) -> Result<(), CoreError> {
         let removed = self
             .inner
             .store
-            .remove_attachment(conversation_id.clone(), id)
+            .remove_attachment(conversation_id.clone(), id, by)
             .await?;
         if let Some(removed) = removed {
+            // Kept in the bin, it is moved there; what was made from it here then goes.
+            self.inner
+                .settle_bin_files(vec![conversation_id.clone()])
+                .await?;
             self.inner.files.remove(&conversation_id, &removed).await?;
             self.inner.tell(Event::Files);
             self.inner.tell_attachments(conversation_id).await?;

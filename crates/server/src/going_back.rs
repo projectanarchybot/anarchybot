@@ -6,6 +6,7 @@ use std::{
     fs, io,
     io::Write,
     path::{Path, PathBuf},
+    time::UNIX_EPOCH,
 };
 
 use anarchy_platform::files::private_options;
@@ -18,6 +19,12 @@ use crate::{BACKUPS, DATABASE, now};
 const ASKED: &str = "going-back";
 /// In place of a time: the newest copy that is whole, for a database found damaged.
 const LAST_COPY: &str = "copy";
+/// In place of a time: the copy the person brought, opened in [`OPENED`].
+const OPENED_COPY: &str = "opened";
+/// The file the person brought, as it came.
+pub(crate) const BROUGHT: &str = "brought-copy";
+/// The folder of the data it is opened into.
+pub(crate) const OPENED: &str = "own-copy";
 
 /// How the last time it was asked went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -39,6 +46,11 @@ pub(crate) fn ask_for_copy(data: &Path) -> io::Result<()> {
     keep(data, LAST_COPY)
 }
 
+/// Notes that the database is to give way to the copy the person brought, at the next start.
+pub(crate) fn ask_for_opened(data: &Path) -> io::Result<()> {
+    keep(data, OPENED_COPY)
+}
+
 fn keep(data: &Path, request: &str) -> io::Result<()> {
     let unfinished = data.join(format!("{ASKED}.unfinished"));
     let mut file = private_options()
@@ -58,11 +70,22 @@ fn asked(data: &Path) -> PathBuf {
 /// Does what was asked, when something was. Before the database is opened.
 pub(crate) fn at_start(data: &Path, files: &Path) -> Option<Went> {
     let request = asked(data);
-    let written = fs::read_to_string(&request).ok()?;
+    let Ok(written) = fs::read_to_string(&request) else {
+        // A copy opened and left is not kept: it can be read by whoever reads the folder.
+        forget_opened(data);
+        // One brought and never opened goes too.
+        if let Err(error) = fs::remove_file(data.join(BROUGHT))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            tracing::error!(%error, "could not remove the copy that was brought");
+        }
+        return None;
+    };
     let database = data.join(DATABASE);
     let copies = data.join(BACKUPS);
     let (at, went) = match written.trim() {
         LAST_COPY => newest_whole(&database, files, &copies),
+        OPENED_COPY => opened_copy(data, &database, files, &copies),
         time => {
             let at = time.parse().ok()?;
             let went = anarchy_store::go_back(&database, files, &copies, at, now());
@@ -79,15 +102,50 @@ pub(crate) fn at_start(data: &Path, files: &Path) -> Option<Went> {
     if let Err(error) = fs::remove_file(request) {
         tracing::error!(%error, "could not forget what was asked");
     }
+    forget_opened(data);
     Some(Went {
         at,
         failed: went.is_err(),
     })
 }
 
+/// Puts the copy the person opened in the place of the database, and says of when it was.
+fn opened_copy(
+    data: &Path,
+    database: &Path,
+    files: &Path,
+    copies: &Path,
+) -> (i64, Result<(), StoreError>) {
+    let opened = data.join(OPENED).join(DATABASE);
+    let at = made_at(&opened).unwrap_or_else(now);
+    let went = anarchy_store::go_back_to(database, files, copies, &opened, now());
+    (at, went)
+}
+
+/// When a file was last written, which for an opened copy is when the copy was made.
+pub(crate) fn made_at(file: &Path) -> Option<i64> {
+    let modified = fs::metadata(file).ok()?.modified().ok()?;
+    let since = modified.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_millis()).ok()
+}
+
+fn forget_opened(data: &Path) {
+    match fs::remove_dir_all(data.join(OPENED)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            tracing::error!(%error, "could not remove the copy that was opened");
+        }
+        _ => {}
+    }
+}
+
 /// Puts the newest copy that passes the check in the place of the database, and says of when it
 /// was.
 fn newest_whole(database: &Path, files: &Path, copies: &Path) -> (i64, Result<(), StoreError>) {
+    // The last minutes too, when the changes kept still make a whole database.
+    let latest = now();
+    if anarchy_store::go_back_damaged(database, files, copies, latest).is_ok() {
+        return (latest, Ok(()));
+    }
     let mut found = match backups(copies) {
         Ok(found) => found,
         Err(error) => return (now(), Err(error)),

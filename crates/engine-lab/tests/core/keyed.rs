@@ -333,7 +333,7 @@ async fn a_routine_reads_it_without_asking_and_then_without_its_bot() -> Result<
 
     // A bot that was removed reads nothing, by its routine or otherwise.
     let before = service.seen().len();
-    team.core.remove_agent(nina).await?;
+    team.core.remove_agent(nina, PersonId::owner()).await?;
     assert!(
         team.core
             .run_routine(plan.id, PersonId::owner())

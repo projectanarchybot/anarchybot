@@ -144,6 +144,7 @@ fn copy(backup: &Backup) -> Copy {
         name: name.to_string_lossy().into_owned(),
         at: backup.at,
         bytes: backup.bytes,
+        before: backup.before,
     }
 }
 

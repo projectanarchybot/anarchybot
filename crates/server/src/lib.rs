@@ -11,10 +11,12 @@ mod backups;
 mod browsing;
 mod calls;
 mod care;
+mod carrying;
 mod checkup;
 mod connection;
 mod contract;
 mod desk;
+mod downloads;
 mod elsewhere;
 mod entry;
 mod errors;
@@ -84,7 +86,7 @@ use std::{
 use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
     Extension,
     http::{HeaderValue, Uri},
@@ -97,6 +99,9 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use zeroize::Zeroizing;
+
+use crate::elsewhere::carried::{self, Shut};
 
 pub use anarchy_core::Programs;
 pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
@@ -258,6 +263,7 @@ pub(crate) struct App {
     backups: Backups,
     copies: elsewhere::Copies,
     moving: Moving,
+    carrying: carrying::Carrying,
     /// Where the links made beside the server wait.
     links: PathBuf,
     calls: Limit,
@@ -540,6 +546,7 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             copies: elsewhere::Copies::new(&data),
             moving: Moving::new(moving),
+            carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
@@ -866,10 +873,51 @@ pub async fn restore_elsewhere(
         .await
         .context("could not bring the copy back")?;
     let restored = restore(data, files, &database);
-    if let Err(error) = std::fs::remove_dir_all(&fetched) {
-        tracing::warn!(%error, "could not remove what was fetched");
-    }
+    discard(&fetched);
     restored
+}
+
+/// [`restore`] from a copy taken out by the screen as well. `password` is asked only when the
+/// file is locked with one.
+///
+/// # Errors
+///
+/// Fails, changing nothing, when the file stays shut or cannot be restored.
+pub fn restore_taken_out(
+    data: &Path,
+    files: Option<&Path>,
+    file: &Path,
+    password: impl FnOnce() -> Result<Zeroizing<String>>,
+) -> Result<Option<PathBuf>> {
+    private_folder(data)?;
+    // Apart from where a running server opens one.
+    let folder = data.join("restoring-copy");
+    discard(&folder);
+    let unread = || format!("could not read {}", file.display());
+    let opened = match carried::open(file, None, &folder).with_context(unread)? {
+        Err(Shut::NeedsPassword) => {
+            carried::open(file, Some(&password()?), &folder).with_context(unread)?
+        }
+        opened => opened,
+    };
+    let restored = match opened {
+        Ok(database) => restore(data, files, &database),
+        // Not one taken out: a backup as the server writes it.
+        Err(Shut::NotACopy) => restore(data, files, file),
+        Err(Shut::WrongPassword) => Err(anyhow!("wrong password for {}", file.display())),
+        Err(_) => Err(anyhow!("{} is damaged or not whole", file.display())),
+    };
+    discard(&folder);
+    restored
+}
+
+/// Removes a folder a copy was opened into, when it is there.
+fn discard(folder: &Path) {
+    if let Err(error) = std::fs::remove_dir_all(folder)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "could not remove what was opened");
+    }
 }
 
 /// Makes a backup of the database of `data` at once, with a server running or not, where the

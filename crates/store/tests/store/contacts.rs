@@ -46,7 +46,9 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
         .mute(owner.clone(), kind, gone.clone(), for_good)
         .await?;
     assert!(muted(nina, i64::MAX - 1).await?);
-    store.remove_agent(nina.clone(), NOW).await?;
+    store
+        .remove_agent(nina.clone(), PersonId::owner(), NOW)
+        .await?;
     assert!(store.arrangement(owner.clone()).await?.muted.is_empty());
     // One that is gone is not muted again.
     assert!(!store.mute(owner.clone(), kind, gone, for_good).await?);
@@ -121,7 +123,9 @@ async fn a_bot_is_kept_in_a_folder_until_one_of_them_goes() -> Result<()> {
     assert!(store.arrangement(owner.clone()).await?.shelved.is_empty());
     store.put_folder(folder.clone(), owner.clone()).await?;
     shelve(nina, Some(&folder.id)).await?;
-    store.remove_agent(nina.clone(), NOW).await?;
+    store
+        .remove_agent(nina.clone(), PersonId::owner(), NOW)
+        .await?;
     assert!(store.arrangement(owner.clone()).await?.shelved.is_empty());
     Ok(())
 }

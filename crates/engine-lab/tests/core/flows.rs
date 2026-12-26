@@ -237,7 +237,7 @@ async fn a_flow_goes_on_after_a_restart_without_repeating_a_step() -> Result<()>
 async fn removing_the_agent_of_a_step_ends_the_flow() -> Result<()> {
     let (team, _, ivo, _, _) = waiting_to_go_on().await?;
 
-    team.core.remove_agent(ivo).await?;
+    team.core.remove_agent(ivo, PersonId::owner()).await?;
 
     assert_eq!(state_of_run(&team).await?, (RunState::Failed, 1));
     Ok(())

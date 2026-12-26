@@ -126,7 +126,7 @@ pub(crate) fn too_big(headers: &HeaderMap) -> bool {
 }
 
 /// What is announced to weigh.
-fn declared(headers: &HeaderMap) -> u64 {
+pub(crate) fn declared(headers: &HeaderMap) -> u64 {
     headers
         .get(header::CONTENT_LENGTH)
         .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())
@@ -143,14 +143,19 @@ async fn refused(app: &App, bytes: u64) -> Option<Response> {
     if bytes > largest {
         return Some(StatusCode::PAYLOAD_TOO_LARGE.into_response());
     }
+    let crowds = crowds_the_disk(app, bytes).await;
+    crowds.then(|| StatusCode::INSUFFICIENT_STORAGE.into_response())
+}
+
+/// Whether a big file of this weight would take the room the disk keeps free. A small one is
+/// taken on any disk.
+pub(crate) async fn crowds_the_disk(app: &App, bytes: u64) -> bool {
     if bytes <= LARGEST_FILE {
-        return None;
+        return false;
     }
     let data = app.folders.data.clone();
     let disk = tokio::task::spawn_blocking(move || space::disk(&data)).await;
-    let full =
-        matches!(disk, Ok(Ok((used, total))) if space::is_full(used.saturating_add(bytes), total));
-    full.then(|| StatusCode::INSUFFICIENT_STORAGE.into_response())
+    matches!(disk, Ok(Ok((used, total))) if space::is_full(used.saturating_add(bytes), total))
 }
 
 #[derive(Deserialize)]

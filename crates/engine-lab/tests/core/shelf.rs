@@ -127,7 +127,7 @@ async fn a_file_removed_in_the_conversation_is_gone_from_who_had_it_open() -> Re
 
     let attachment = id.to_string().parse()?;
     team.core
-        .remove_attachment(conversation, attachment)
+        .remove_attachment(conversation, attachment, PersonId::owner())
         .await?;
 
     assert!(team.core.file_text(&me(), mine(), id).await.is_err());

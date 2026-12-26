@@ -25,18 +25,18 @@ use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
     AnswerTimes, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId,
     Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch,
-    BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card,
-    Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document,
-    Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList, Filters, Finding, FindingId,
-    Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group,
-    GroupId, Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer,
-    KindCount, Language, Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
-    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
-    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
+    BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
+    CalendarId, Call, CallId, Card, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
+    ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
+    Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan,
+    Former, Found, Group, GroupId, Handoff, Home, InitialColor, InvitationId, Item, ItemChange,
+    ItemId, KeptServer, KindCount, Language, Leaving, Linked, ListChange, LivePage, LivePageId,
+    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId,
+    MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
     ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
     Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign,
     SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
@@ -821,6 +821,17 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         id: AttachmentId,
     },
+    /// What the person removed or was theirs, and can still be brought back.
+    Bin,
+    /// Brings back an entry of the bin, named by its id or by what it was.
+    BinBack {
+        id: BinId,
+    },
+    /// Deletes an entry of the bin for good.
+    BinErase {
+        id: BinId,
+    },
+    BinEmpty,
     WholeFile {
         conversation_id: ConversationId,
         path: String,
@@ -1807,6 +1818,20 @@ pub(crate) enum CareCommand {
     GoBack {
         at: i64,
     },
+    /// What going back to `at` would leave out.
+    Ahead {
+        at: i64,
+    },
+    /// The address that downloads a copy of now, locked with a password when one is given.
+    DownloadCopy {
+        password: Option<Secret>,
+    },
+    /// Opens the file brought, and tells what going back to it would leave out.
+    OpenCopy {
+        password: Option<Secret>,
+    },
+    /// Puts everything back as the file opened has it, and starts again.
+    GoBackOpened,
     ToolsInDay,
     SetToolsInDay {
         on: bool,
@@ -2129,6 +2154,8 @@ pub(crate) enum Payload {
     Usage(MonthUsage),
     Routines(Listed<Routine>),
     Automations(Box<AutomationsShown>),
+    Bin(Vec<BinEntry>),
+    BroughtBack(BroughtBack),
     AutomationPast(Box<Tally>),
     AutomationRuns(Vec<RunBack>),
     /// What a run that was taken back left as it was.
@@ -2731,6 +2758,9 @@ pub(crate) struct Copy {
     pub(crate) name: String,
     pub(crate) at: i64,
     pub(crate) bytes: u64,
+    /// Made just before going back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) before: bool,
 }
 
 #[derive(Debug, Serialize)]

@@ -2068,7 +2068,7 @@ export type Backup = {
   failed?: true
   /** Where the copies are, on the computer of the server. */
   folder: string
-  copies: { name: string; at: number; bytes: number }[]
+  copies: { name: string; at: number; bytes: number; before?: true }[]
 }
 
 /**
@@ -2369,6 +2369,14 @@ export type Space = { total: number; used: number; files: number; backups: numbe
 /** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
 export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
 
+/**
+ * What going back to `at` leaves out, the first of it of when, and how many are using the server.
+ */
+export type Ahead = { at: number; messages: number; files: number; first: number | null; people: number }
+
+/** Why a file brought does not open. */
+export type CopyShut = 'needsPassword' | 'wrongPassword' | 'damaged' | 'notACopy' | 'newer'
+
 export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
 
 export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail'
@@ -2388,6 +2396,27 @@ export type ServerHealth = {
   unanswered: boolean
   figures: boolean
 }
+
+export type BinKind = 'conversation' | 'bot' | 'routine' | 'automation' | 'flow' | 'note' | 'page' | 'livePage' | 'folder' | 'file' | 'thing'
+
+/**
+ * One thing in the bin. `subject` is the id of what was removed. `sort` is the extension of a file
+ * or the kind of a thing. `by` is who removed it, when it was not who reads.
+ */
+export type BinEntry = { id: string; kind: BinKind; subject: string; name: string; sort?: string; at: number; by?: string }
+
+/** What an entry pointed to that was gone when it came back. */
+export type BinMissing = 'bot' | 'flow' | 'conversation' | 'folder' | 'link'
+
+export type BroughtBack = { kind: BinKind; subject: string; missing: BinMissing[]; conversationId?: string }
+
+/** What each person removed or was theirs, which stays thirty days. */
+export type BinQuestion =
+  | { type: 'bin' }
+  /** Named by the entry, or by what was removed. */
+  | { type: 'binBack'; id: string }
+  | { type: 'binErase'; id: string }
+  | { type: 'binEmpty' }
 
 /** How many things are in order, and each that is not. `days`: since the last copy. */
 export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[]; server?: ServerHealth }
@@ -2422,6 +2451,10 @@ type CareAnswers = {
   cleanSpace: Space
   moments: Moments
   goBack: Moments
+  ahead: Ahead
+  downloadCopy: { address: string }
+  openCopy: Ahead | { why: CopyShut }
+  goBackOpened: Moments
   toolsInDay: ToolsInDay
   setToolsInDay: ToolsInDay
   checkup: Checkup
@@ -2452,6 +2485,13 @@ export type CareQuestion =
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }
+  | { type: 'ahead'; at: number }
+  /** The address that downloads a copy of now, locked when a password is given. */
+  | { type: 'downloadCopy'; password?: string }
+  /** Opens the file sent to `/own-copy`. */
+  | { type: 'openCopy'; password?: string }
+  /** Starts the server again, as the file opened has it. */
+  | { type: 'goBackOpened' }
   | { type: 'toolsInDay' }
   | { type: 'setToolsInDay'; on: boolean }
   | { type: 'checkup' }
@@ -2750,6 +2790,7 @@ export type ConversationQuestion =
   | { type: 'sendOn'; conversationId: string; messageId: string; targets: { conversationId: string; messageId: string }[] }
 
 export type Question =
+  | BinQuestion
   | SaidQuestion
   | ConversationQuestion
   | NotingQuestion
@@ -3835,6 +3876,8 @@ type ReplyData = {
   leaving: Leaving
   answerReports: AnswerReport[]
   reportsOnward: boolean
+  bin: BinEntry[]
+  broughtBack: BroughtBack
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers

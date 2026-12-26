@@ -85,6 +85,14 @@ export class DemoCare {
       case 'goBack':
         this.#went = { at: question.at, failed: false }
         return this.#moments()
+      case 'ahead':
+        return { at: question.at, messages: 14, files: 2, first: Date.now(), people: 2 }
+      case 'downloadCopy':
+        return { address: '/own-copy/demo' }
+      case 'openCopy':
+        return { at: at(3, 10), messages: 14, files: 2, first: Date.now(), people: 1 }
+      case 'goBackOpened':
+        return this.#moments()
       case 'moments':
         return this.#moments()
       case 'setToolsInDay':
