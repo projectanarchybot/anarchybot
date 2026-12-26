@@ -290,7 +290,7 @@ pub use shelf::{
     ShelfFolder,
 };
 pub use shelf_common::BotFiles;
-pub use shelf_links::{KeptLink, Linked, LinkedFile, NewLink};
+pub use shelf_links::{KeptLink, LinkOpened, LinkedFile, NewLink};
 pub use shelf_sharing::{FileSharing, HousePerson, Mark, Shared, Thing};
 pub use sites::{
     CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,

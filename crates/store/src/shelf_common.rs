@@ -102,6 +102,13 @@ fn reached(
     Ok(BotFiles { common, files })
 }
 
+/// A file the person put in a folder of theirs.
+struct Placed {
+    folder: FolderId,
+    name: String,
+    extension: String,
+}
+
 /// The words of a name that may say what it is about, without its ending.
 fn words(name: &str) -> Vec<String> {
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
@@ -113,25 +120,21 @@ fn words(name: &str) -> Vec<String> {
 }
 
 /// The folder where the latest files like `name` are: those that share a word of it, or else
-/// those of its kind. `placed` is `(folder, name, extension)` from the newest.
-fn folder_alike<'a>(
-    placed: &'a [(FolderId, String, String)],
-    name: &str,
-    extension: &str,
-) -> Option<&'a FolderId> {
+/// those of its kind. `placed` comes from the newest.
+fn folder_alike<'a>(placed: &'a [Placed], name: &str, extension: &str) -> Option<&'a FolderId> {
     let wanted = words(name);
     let shares = |other: &str| words(other).iter().any(|word| wanted.contains(word));
     let mut alike: Vec<&FolderId> = placed
         .iter()
-        .filter(|(_, other, _)| shares(other))
-        .map(|(folder, _, _)| folder)
+        .filter(|one| shares(&one.name))
+        .map(|one| &one.folder)
         .take(ALIKE)
         .collect();
     if alike.is_empty() {
         alike = placed
             .iter()
-            .filter(|(_, _, other)| other == extension)
-            .map(|(folder, _, _)| folder)
+            .filter(|one| one.extension == extension)
+            .map(|one| &one.folder)
             .take(ALIKE)
             .collect();
     }
@@ -257,7 +260,11 @@ impl Store {
             let placed = connection
                 .prepare_cached(sql)?
                 .query_map(params![person, file_id, LOOKED_AT], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                    Ok(Placed {
+                        folder: row.get(0)?,
+                        name: row.get(1)?,
+                        extension: row.get(2)?,
+                    })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let Some(folder) = folder_alike(&placed, &name, &extension) else {
@@ -286,14 +293,17 @@ mod tests {
     #[test]
     fn a_new_file_goes_with_those_alike_or_stays_loose() -> Result<()> {
         let folder = |id: &str| id.parse::<FolderId>();
+        let held = |id: &str, name: &str, extension: &str| {
+            folder(id).map(|folder| Placed {
+                folder,
+                name: name.to_owned(),
+                extension: extension.to_owned(),
+            })
+        };
         let placed = [
-            (folder("fotos")?, "praia.jpg".to_owned(), "jpg".to_owned()),
-            (folder("notas")?, "lista.md".to_owned(), "md".to_owned()),
-            (
-                folder("contas")?,
-                "relatorio-maio.md".to_owned(),
-                "md".to_owned(),
-            ),
+            held("fotos", "praia.jpg", "jpg")?,
+            held("notas", "lista.md", "md")?,
+            held("contas", "relatorio-maio.md", "md")?,
         ];
 
         let by_word = folder_alike(&placed, "relatorio-junho.pdf", "pdf");

@@ -1270,7 +1270,8 @@ const screens: Screen[] = [
       path: '/?scene=things#/arquivos',
       setup: atDrawingHour,
       prepare: async (page: Page) => {
-        await press(page, 'Opções de Viagem')
+        // Exact: a file is called "Viagem para Recife".
+        await page.getByRole('button', { name: 'Opções de Viagem', exact: true }).click()
         await press(page, 'Quem vê e quem edita')
         await expect(page.getByRole('dialog')).toContainText('Dono')
       },

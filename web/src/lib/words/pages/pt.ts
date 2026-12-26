@@ -2401,7 +2401,7 @@ const pt = {
     openedTimes: (count: number) => (count === 0 ? 'Ainda não foi aberto' : count === 1 ? 'Aberto 1 vez' : `Aberto ${count} vezes`),
     lastOpened: (when: string) => `A última ${when}`,
     endLink: 'Desligar',
-    commonFolder: 'Pasta comum do projeto',
+    commonFolder: 'Pasta comum dos bots',
     makeCommon: 'Criar',
     takeFromCommon: 'Tirar da pasta comum',
     position: (at: number, total: number) => `${at} de ${total}`,

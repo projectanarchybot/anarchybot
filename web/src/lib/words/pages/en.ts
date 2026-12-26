@@ -2387,7 +2387,7 @@ const en: PageWords = {
     openedTimes: (count) => (count === 0 ? 'Not opened yet' : count === 1 ? 'Opened once' : `Opened ${count} times`),
     lastOpened: (when) => `Last time ${when}`,
     endLink: 'Turn off',
-    commonFolder: 'Common folder of the project',
+    commonFolder: 'Common folder of the bots',
     makeCommon: 'Create',
     takeFromCommon: 'Take out of the common folder',
     position: (at, total) => `${at} of ${total}`,

@@ -55,7 +55,7 @@ pub struct LinkedFile {
 
 /// What a link that is still good opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Linked {
+pub struct LinkOpened {
     pub title: String,
     pub salt: String,
     pub password: Option<String>,
@@ -245,7 +245,7 @@ impl Store {
     ///
     /// Fails as for a link that never was when it ended, is past its date, gives nothing any
     /// more, or its maker is no longer let to send it.
-    pub async fn linked(&self, hash: String, now: i64) -> Result<Linked, StoreError> {
+    pub async fn linked(&self, hash: String, now: i64) -> Result<LinkOpened, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT l.person_id, l.thing_id, l.folder, l.salt, l.password
                 FROM shelf_links l JOIN people p ON p.id = l.person_id
@@ -270,7 +270,7 @@ impl Store {
                 return Err(gone);
             }
             let title = named(connection, &thing)?.0;
-            Ok(Linked {
+            Ok(LinkOpened {
                 title,
                 salt,
                 password,
