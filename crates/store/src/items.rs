@@ -16,7 +16,7 @@ use crate::{
     Stage, Store, StoreError,
     access::SEEN,
     automations::{self, item_data},
-    bin, board, documents,
+    binned, board, documents,
     fuzzy::{self, Vocabulary},
     parts,
     search::query,

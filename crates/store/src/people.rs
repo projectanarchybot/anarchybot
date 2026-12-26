@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Browser, BrowserId, ConversationId, InvitationId, PersonId, Role, RoleId, Store, StoreError,
-    audience, bin, browsers, chats, named_roles,
+    audience, binned, browsers, chats, named_roles,
 };
 
 /// Invitations waiting at the same time.

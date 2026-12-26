@@ -9,7 +9,7 @@ use crate::{
     NewMessage, News, Page, PersonId, ProjectId, SentFrom, Sight, Store, StoreError, SwitchWhy,
     Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
-    approvals, attachments, bin,
+    approvals, attachments, binned,
     binned::Gone,
     board, conversing,
     items::json,
