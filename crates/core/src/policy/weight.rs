@@ -12,8 +12,10 @@ use super::{
 use crate::{adjusting, planning};
 
 /// Words of a last button that spends money.
-const PAY: [&str; 16] = [
+const PAY: [&str; 18] = [
     "pagar",
+    "pagamento",
+    "payment",
     "pague",
     "pay",
     "comprar",
@@ -92,9 +94,9 @@ fn of_action(doing: &Doing<'_>, input: &Value, known: bool) -> Weight {
             last,
             ..
         } => {
-            let spends = last
-                .as_ref()
-                .is_some_and(|last| last.bill.is_some() || last.total.is_some());
+            // A sum the server read with no doubt is being paid. A total a page only shows
+            // is not: its last button keeps the yes it always had.
+            let spends = last.as_ref().is_some_and(|last| last.bill.is_some());
             let words = words(on);
             let erases_all = any_of(&words, &ERASE) && any_of(&words, &ALL);
             if spends || any_of(&words, &PAY) || any_of(&words, &PUBLISH) || erases_all {
@@ -232,6 +234,7 @@ fn names_somebody(value: &Value) -> bool {
 mod tests {
     use std::path::Path;
 
+    use anarchy_engine::{Bill, Deed, LastPress};
     use anarchy_store::ConnectorId;
     use serde_json::json;
 
@@ -304,6 +307,32 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn a_last_button_is_held_when_it_pays_or_says_so_and_not_for_a_total_alone() {
+        let press = |on: &str, bill: Option<Bill>| {
+            let action = Action::Browser {
+                deed: Deed::Click,
+                on: on.to_owned(),
+                at: "https://loja.exemplo.com".to_owned(),
+                needs: Needs::Confirm,
+                last: Some(Box::new(LastPress {
+                    total: Some("R$ 1.480,00".to_owned()),
+                    bill,
+                    ..LastPress::default()
+                })),
+            };
+            of("browser_press", &action, &Value::Null)
+        };
+        let bill = Bill {
+            site: "https://loja.exemplo.com:443".to_owned(),
+            currency: "BRL",
+            cents: 148_000,
+        };
+        assert_eq!(press("Reservar", None), Weight::Alone);
+        assert_eq!(press("Reservar", Some(bill)), Weight::Hold);
+        assert_eq!(press("Confirmar pagamento", None), Weight::Hold);
     }
 
     #[test]
