@@ -207,9 +207,9 @@
     />
   </div>
   {#if pictures.length > 1}
-    <ul class="flex flex-none gap-2" aria-label={t.shelf.pictures}>
+    <ul class="flex flex-none justify-center gap-2" aria-label={t.shelf.pictures}>
       {#each pictures.slice(first, first + THUMBS) as one, index (one.id)}
-        <li class="min-w-0 flex-1">
+        <li class="max-w-18 min-w-0 flex-1">
           <button
             type="button"
             class={['block h-13 w-full overflow-hidden rounded-[10px]', first + index === at && 'outline-2 -outline-offset-2 outline-white']}

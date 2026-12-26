@@ -140,6 +140,9 @@ test('a picture takes the whole screen, goes to the next one, and the way back c
   await press(page, 'Ver Convite do jantar em tela cheia')
   const viewer = page.getByRole('dialog')
   await expect(viewer).toContainText('1 de 2')
+  // Small tiles as drawn, however wide the screen and however few the pictures.
+  const tile = await viewer.getByRole('button', { name: 'Convite do jantar' }).boundingBox()
+  expect(tile?.width).toBeLessThanOrEqual(72)
   await page.keyboard.press('ArrowRight')
   await expect(viewer).toContainText('2 de 2')
   await viewer.getByRole('button', { name: 'Convite do jantar' }).click()
