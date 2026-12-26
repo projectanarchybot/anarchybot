@@ -208,8 +208,11 @@ const DAY = 86_400_000
 /** What the browsers of the bots and the messages keep aside, as the drawings have it. */
 export class DemoKeptAside {
   #signed: SignedSite[]
+  /** Only the scene of the passwords has addresses opened before. */
+  #opened: boolean
 
-  constructor(isNew: boolean) {
+  constructor(isNew: boolean, opened: boolean) {
+    this.#opened = opened
     const ago = (days: number) => Date.now() - days * DAY
     this.#signed = isNew
       ? []
@@ -228,7 +231,7 @@ export class DemoKeptAside {
       case 'signedInSites':
         return this.#signed
       case 'visitedAddresses':
-        return this.#signed.map((one) => one.site)
+        return this.#opened ? this.#signed.map((one) => one.site) : []
       case 'uncover':
         return ['exemplo-Senha-1234']
     }

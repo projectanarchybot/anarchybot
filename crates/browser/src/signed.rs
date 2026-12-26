@@ -3,6 +3,7 @@
 
 use std::{
     collections::BTreeSet,
+    net::IpAddr,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -133,7 +134,10 @@ async fn erase(cdp: &Cdp, site: Option<&str>) -> Result<(), BrowserError> {
         cdp.call(session, "Network.deleteCookies", gone).await?;
     }
     for host in hosts {
-        for origin in [format!("https://{host}"), format!("https://www.{host}")] {
+        // A number is no name to put "www." before: the browser refuses such an address.
+        let numbered = host.starts_with('[') || host.parse::<IpAddr>().is_ok();
+        let www = (!numbered).then(|| format!("https://www.{host}"));
+        for origin in std::iter::once(format!("https://{host}")).chain(www) {
             let data = json!({"origin": origin, "storageTypes": "all"});
             cdp.call(session, "Storage.clearDataForOrigin", data)
                 .await?;

@@ -241,3 +241,10 @@ test('a site is left one at a time or all at once', async ({ page }) => {
   await dialog(page, 'Sair de todos os sites?').getByRole('button', { name: 'Sair de todos' }).click()
   await expect(logins).toContainText('Os bots não estão com login em nenhum site.')
 })
+
+test('the address of the browser offers what was opened before', async ({ page }) => {
+  await page.goto('/?scene=sites#/navegador/luz')
+  await page.getByRole('textbox', { name: 'Endereço' }).click()
+  await expect(page.getByRole('combobox', { name: 'Endereço' })).toBeFocused()
+  await expect(page.locator('datalist option')).toHaveCount(3)
+})

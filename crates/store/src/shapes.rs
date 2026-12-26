@@ -44,6 +44,27 @@ impl Chars {
 static SHAPES: LazyLock<Vec<Shape>> =
     LazyLock::new(|| serde_json::from_str(include_str!("shapes.json")).unwrap_or_default());
 
+/// The two characters something of the table, or the number of a bot, may begin with. All but a
+/// few places of a long text are told apart by them alone.
+static OPENINGS: LazyLock<Vec<bool>> = LazyLock::new(|| {
+    let mut openings = vec![false; 1 << 16];
+    for shape in SHAPES.iter() {
+        if let [first, second, ..] = shape.prefix.as_bytes() {
+            openings[pair(*first, *second)] = true;
+        }
+    }
+    for first in b'0'..=b'9' {
+        for second in b'0'..=b'9' {
+            openings[pair(first, second)] = true;
+        }
+    }
+    openings
+});
+
+fn pair(first: u8, second: u8) -> usize {
+    usize::from(u16::from_be_bytes([first, second]))
+}
+
 /// The key of a bot of Telegram: its number, a colon and these many characters.
 const BOT_NUMBER: Range<usize> = 8..11;
 const BOT_KEY: usize = 35;
@@ -131,15 +152,16 @@ fn in_addresses(text: &str, found: &mut Vec<Range<usize>>) {
 pub(crate) fn find(text: &str) -> Vec<Range<usize>> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        if starts_a_token(bytes, at)
+    let openings = OPENINGS.as_slice();
+    let mut past = 0;
+    for (at, two) in bytes.windows(2).enumerate() {
+        if openings[pair(two[0], two[1])]
+            && at >= past
+            && starts_a_token(bytes, at)
             && let Some(end) = key_at(bytes, at)
         {
             found.push(at..end);
-            at = end;
-        } else {
-            at += 1;
+            past = end;
         }
     }
     if text.contains(BEGIN) {

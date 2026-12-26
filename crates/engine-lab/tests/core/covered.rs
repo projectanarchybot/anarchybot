@@ -49,9 +49,13 @@ async fn what_another_keeps_is_never_uncovered() -> Result<()> {
             false => vec![key()],
         };
         ensure!(found == expected, "{found:?}");
-        // Nor is it read through a conversation of somebody else.
         if person.is_owner() {
-            let reached = team.core.uncover(lia.clone(), id, answer.id).await;
+            // What was said to everybody is read by another, who is not shown what is not theirs.
+            let theirs = team.core.uncover(lia.clone(), id, answer.id).await?;
+            ensure!(theirs == [key()], "{theirs:?}");
+        } else {
+            // What another keeps to themselves is not even reached.
+            let reached = team.core.uncover(PersonId::owner(), id, answer.id).await;
             ensure!(reached.is_err());
         }
     }

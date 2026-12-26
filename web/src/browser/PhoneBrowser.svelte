@@ -166,7 +166,7 @@
       }}
     >
       {#if page.url.startsWith('https:')}<span class="flex text-muted"><Icon name={more.lock} size={15} /></span>{/if}
-      <input name="url" class="min-w-0 flex-1 bg-transparent font-mono text-13" aria-label={t.browser.address} value={bare(page.url)} autocomplete="off" autocapitalize="off" spellcheck="false" list={offeredId} onfocus={() => session.offerVisited()} />
+      <input name="url" class="min-w-0 flex-1 bg-transparent font-mono text-13" aria-label={t.browser.address} value={bare(page.url)} autocomplete="off" autocapitalize="off" spellcheck="false" list={session.visited.length > 0 ? offeredId : undefined} onfocus={() => session.offerVisited()} />
       <Visited id={offeredId} addresses={session.visited} />
       <IconButton icon="retry" label={t.browser.reload} size={36} iconSize={16} disabled={!page.open} onclick={() => session.send({ type: 'reload' })} />
     </form>

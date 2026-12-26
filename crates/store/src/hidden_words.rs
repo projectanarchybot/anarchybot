@@ -465,11 +465,10 @@ impl Mask {
 
     /// Where the end of a text that goes on may still turn out to be a kept value.
     fn kept_may_begin(&self, text: &str) -> Option<usize> {
+        // From one letter on: what is cut right after it would otherwise be shown whole.
         let starts = |value: &String| {
-            let begun = text.char_indices().map(|(at, _)| at);
-            begun
-                .filter(|&at| value.len() > text.len() - at && value.starts_with(&text[at..]))
-                .find(|&at| text.len() - at >= 2)
+            let mut begun = text.char_indices().map(|(at, _)| at);
+            begun.find(|&at| value.len() > text.len() - at && value.starts_with(&text[at..]))
         };
         self.kept.iter().filter_map(starts).min()
     }

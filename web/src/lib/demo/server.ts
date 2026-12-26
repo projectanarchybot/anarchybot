@@ -329,7 +329,7 @@ export class DemoServer implements Connection {
     this.#things = new DemoThings(scene === 'things')
     this.#files = new DemoFiles(scene === 'things')
     this.#forPages = new DemoKept(isNew)
-    this.#aside = new DemoKeptAside(isNew)
+    this.#aside = new DemoKeptAside(isNew, scene === 'sites')
     this.#trust = new DemoTrust(scene === 'paid')
     this.#tools = new DemoTools(scene === 'broken', (engine) => (this.#settings = toolInstalled(this.#settings, engine)))
     // The drawing names Rui, who is not in every demonstration.

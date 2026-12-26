@@ -31,7 +31,9 @@
   let screen = $state<ReturnType<typeof Screen>>()
   /** What is being written in the address, while it is. */
   let typed = $state<string>()
-  const offered = $props.id()
+  const listId = $props.id()
+  // Without anything to offer the field stays a plain one.
+  const offered = $derived(session.visited.length > 0 ? listId : undefined)
 
   const page = $derived(session.page)
   const agentId = $derived(page.agentId ?? conversation.agentIds.find((id) => app.agent(id).browses) ?? conversation.agentIds[0] ?? '')
@@ -99,7 +101,7 @@
             oninput={(event) => (typed = event.currentTarget.value)}
             onblur={() => (typed = undefined)}
           />
-          <Visited id={offered} addresses={session.visited} />
+          <Visited id={listId} addresses={session.visited} />
         </form>
         {#if page.open}<Tabs tabs={page.tabs} whole={page.whole} send={session.send} />{/if}
         {#if page.held}<Clipboard {session} center={() => screen?.center()} />{/if}
