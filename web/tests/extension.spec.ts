@@ -25,6 +25,23 @@ test('links with a code, and asks again when it is refused', async ({ page }) =>
   expect(server.said.map((one) => one.type)).toEqual(['link', 'link'])
 })
 
+test('with a service of accounts, enters by the server in the tab, and nothing is typed', async ({ page }) => {
+  const server = await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', url: 'https://casa-marina.exemplo.com/', code: '482913' })
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
+  await expect(page.getByRole('button', { name: 'Resumir esta página' })).toBeEnabled()
+  expect(server.said).toMatchObject([{ type: 'link', code: '482913' }])
+})
+
+test('on another site, the extension asks nothing of the page and opens the site of the account', async ({ page }) => {
+  await page.route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
+  const server = await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', code: '482913' })
+  await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
+  await expect(page.getByText('Abra o seu servidor numa aba')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-opened', 'https://exemplo.com/')
+  expect(server.said).toEqual([])
+})
+
 test('gives the tab, shows the bot in it and takes it back', async ({ page }) => {
   const server = await imitatedPanel(page)
   await givenAsDrawn(page)

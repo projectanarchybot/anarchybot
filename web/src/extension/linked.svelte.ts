@@ -1,6 +1,7 @@
 /** What the panel knows: the server it is linked to, the tab in sight and the one a bot holds. */
 import type { Activity, ExtensionBot, ExtensionSaid, ExtensionTold } from '../lib/protocol'
 import { forbidden } from '../../../extension/forbidden'
+import { codeOfTab, isHome, siteNow } from '../../../extension/home'
 import { channel, forgetLink, keepLink, linked, serverOf, type Channel, type Linked } from '../../../extension/link'
 import { answerTo, hold, release } from './tab'
 
@@ -25,6 +26,10 @@ export class Panel {
   notice = $state<Notice>()
   /** The tab in sight. Its `url` is said only once the person gave it. */
   tab = $state<chrome.tabs.Tab>()
+  /** The site of the accounts, while the program has a service: then nothing is typed. */
+  readonly site = chrome.runtime.getManifest().homepage_url
+  /** Entering by the account found no server in the tab: its site lists them, or is not reached. */
+  account = $state<'elsewhere' | 'offline'>()
 
   #channel: Channel | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
@@ -49,6 +54,38 @@ export class Panel {
   async look(): Promise<void> {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     this.tab = tab
+  }
+
+  /** Enters by the account: with the server in the tab, or by way of the site. */
+  async enter(): Promise<void> {
+    clearTimeout(this.#retry)
+    await this.look()
+    if (!(await this.#enterFromTab())) await this.#openSite()
+  }
+
+  async #enterFromTab(): Promise<boolean> {
+    const { id, url } = this.tab ?? {}
+    if (!this.site || id === undefined || !url || !isHome(url, this.site)) return false
+    // A page the browser lets nothing be put in gives no code.
+    const code = await codeOfTab(id).catch((error: unknown) => void console.warn(error))
+    if (!code) return false
+    this.account = undefined
+    this.refused = this.unreachable = false
+    this.server = new URL(url).origin
+    this.stage = 'linking'
+    this.#open({ type: 'link', code })
+    return true
+  }
+
+  async #openSite(): Promise<void> {
+    const address = await siteNow(this.site!)
+    if (address) {
+      this.account = 'elsewhere'
+      await chrome.tabs.create({ url: address })
+    } else {
+      this.account = 'offline'
+      this.#retry = setTimeout(() => void this.#openSite(), LONGEST_WAIT)
+    }
   }
 
   /** Links with the code the program showed. `false` when the address will not do. */
@@ -210,7 +247,8 @@ export class Panel {
     chrome.runtime.onMessage.addListener((message, sender) => {
       const { type } = message as { type?: string }
       // The icon was clicked: the tab in sight may be given now.
-      if (type === 'clicked') void this.look()
+      // Who was sent to the site to find their server is on it by now.
+      if (type === 'clicked') void this.look().then(() => this.account && this.#enterFromTab())
       // While it waits for the person, using the page is their part.
       else if (type === 'touched' && sender.id === chrome.runtime.id && sender.tab?.id === this.held?.tabId && this.working) this.take('touched')
     })

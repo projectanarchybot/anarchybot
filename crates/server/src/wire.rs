@@ -2715,6 +2715,9 @@ pub(crate) struct BrowserSession {
     /// The extension of a browser.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) extension: bool,
+    /// Came in through the account.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) anywhere: bool,
 }
 
 #[derive(Debug, Serialize)]

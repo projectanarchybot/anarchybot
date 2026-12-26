@@ -112,7 +112,8 @@ function careScreens(): Screen[] {
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
   const card = (page: Page) => page.getByRole('region', { name: 'Usar de qualquer lugar' })
-  const loaded = (page: Page) => expect(card(page)).toContainText('localhost:4317')
+  const says = (text: string) => (page: Page) => expect(card(page)).toContainText(text)
+  const loaded = says('localhost:4317')
   const press = (name: string) => async (page: Page) => {
     await card(page).getByRole('button', { name, exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -145,12 +146,25 @@ function anywhereScreens(): Screen[] {
     { name: 'config-lugar-par', path: at('&places=on'), prepare: press('Entrar em outro aparelho') },
     { name: 'celular-config-lugar-par', path: at('&places=on'), size: phone, prepare: press('Entrar em outro aparelho') },
     ...[
-      { name: 'config-acesso-conta', path: at('&places=account'), prepare: loaded },
-      { name: 'config-acesso-conta-ligada', path: at('&places=linked'), prepare: loaded },
-      { name: 'config-acesso-conta-parada', path: at('&places=offline'), prepare: loaded },
-      { name: 'config-acesso-conta-e-rede', path: at('&places=both'), prepare: loaded },
-      { name: 'config-acesso-conta-ligar', path: at('&places=account'), prepare: press('Ligar') },
-      { name: 'config-acesso-conta-ligar-de-fora', path: at('&places=away'), prepare: press('Ligar') },
+      { name: 'config-acesso-conta', path: at('&places=account'), prepare: says('Com ela você abre') },
+      { name: 'config-acesso-conta-ligada', path: at('&places=linked'), prepare: says('Chrome · Android') },
+      { name: 'config-acesso-conta-parada', path: at('&places=offline'), prepare: says('Sem internet') },
+      { name: 'config-acesso-conta-e-rede', path: at('&places=both'), prepare: says('Nos seus aparelhos') },
+      {
+        name: 'config-acesso-conta-sem-internet',
+        path: at('&places=unreached'),
+        prepare: async (page: Page) => {
+          await card(page).getByRole('button', { name: 'Entrar', exact: true }).click()
+          await says('Sem internet')(page)
+        },
+      },
+      { name: 'config-acesso-conta-ligar-de-fora', path: at('&places=away'), prepare: press('Entrar') },
+      { name: 'primeira-conta', path: '/?scene=first&places=account#/', prepare: appears('heading', 'Entre na sua conta') },
+      { name: 'primeira-conta-sem-internet', path: '/?scene=first&places=unreached#/', prepare: async (page: Page) => {
+        await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+        await expect(page.getByRole('button', { name: 'Agora não' })).toBeVisible()
+      } },
+      { name: 'acesso-conta-entrou', path: '/?scene=still&places=entered#/', prepare: async (page: Page) => expect(page.getByText('Celular Android entrou')).toBeVisible() },
       { name: 'acesso-conta-chegada', path: '/?scene=still&places=arrival#/', prepare: appears('dialog', 'É você entrando?') },
     ].flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   ]
@@ -2140,6 +2154,15 @@ for (const theme of ['light', 'dark'] as const) {
         await looked(page, `${name}-${theme}`, problems)
       })
     }
+    const account = `${prefix}extensao-conta`
+    test(`${account}, ${theme}`, async ({ page }) => {
+      const problems = problemsOf(page)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.setViewportSize(size)
+      await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/' })
+      await expect(page.getByRole('button', { name: 'Entrar com a minha conta' })).toBeVisible()
+      await looked(page, `${account}-${theme}`, problems)
+    })
   }
   for (const [prefix, size] of [['', undefined], ['tablet-', tablet], ['celular-', phone]] as const) {
     const name = `${prefix}extensao-codigo`

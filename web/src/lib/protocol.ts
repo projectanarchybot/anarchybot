@@ -498,6 +498,8 @@ export type Workspace = {
     joined?: boolean
     /** Who came with a ticket and waits to be let in, oldest first. */
     arrivals: Arrival[]
+    /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
+    gotIn?: { device: string; at: number }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -2028,8 +2030,11 @@ export type Backup = {
   copies: { name: string; at: number; bytes: number }[]
 }
 
-/** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
-export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
+/**
+ * `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs.
+ * `anywhere` marks one that came in through the account.
+ */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true; anywhere?: true }
 
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp' | 'slack' | 'discord'
 
@@ -3881,6 +3886,10 @@ export interface Connection {
   callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }
+
+/** What the extension and a page of the program say to each other in its tab, to enter by the account. */
+export const EXTENSION_ASKS = 'link-extension'
+export const EXTENSION_ANSWERS = 'extension-code'
 
 /** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
 export type ExtensionSaid =

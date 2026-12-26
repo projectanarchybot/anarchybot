@@ -12,7 +12,7 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError, Who};
-use anarchy_store::PersonId;
+use anarchy_store::{BrowserId, PersonId};
 use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
@@ -434,14 +434,20 @@ pub(crate) fn host_of(origin: &str) -> Option<&str> {
     after("https://").or_else(|| after("http://"))
 }
 
-/// Gives a new token to the browser asking, as one of the owner, and returns the cookie that
-/// carries it.
-pub(crate) async fn admit(app: &App, headers: &HeaderMap, at: &Place) -> Result<String> {
+/// Gives a new token to the browser asking, as one of the owner, and returns which it is with the
+/// cookie that carries it.
+pub(crate) async fn admit(
+    app: &App,
+    headers: &HeaderMap,
+    at: &Place,
+) -> Result<(BrowserId, String)> {
     let token = random_hex::<TOKEN_BYTES>()?;
-    app.core
-        .add_browser(kept(&token, at), described(headers))
-        .await?;
-    Ok(cookie(app, at, &token, COOKIE_SECONDS))
+    let (hash, name) = (kept(&token, at), described(headers));
+    let browser = match at.anywhere {
+        true => app.core.add_browser_by_account(hash, name).await?,
+        false => app.core.add_browser(hash, name).await?,
+    };
+    Ok((browser, cookie(app, at, &token, COOKIE_SECONDS)))
 }
 
 /// Spends the link of a visit and returns the cookie that carries it, which dies with it. `None`

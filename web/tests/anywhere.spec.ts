@@ -102,94 +102,180 @@ test('another device enters from “Acesso” by a drawing and a code, when ther
   await expect(pairing.getByRole('img')).toHaveCount(0)
 })
 
-const joining = (page: Page) => dialog(page, 'Ligar com a sua conta?')
-const compared = (page: Page) => joining(page).getByRole('textbox', { name: 'Código para conferir no site' })
+/** The card of a program with a service of accounts, which shows no address. */
+async function openAccount(page: Page, places: string) {
+  await page.goto(`/?scene=still&places=${places}#/configuracoes/lugar`)
+  await expect(card(page)).toBeVisible()
+}
 
-test('the computer joins the account by a code compared on its site, and leaves it', async ({ page }) => {
-  await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
+/** The made-up site of the accounts. Where the page was sent is in its address. */
+const site = (page: Page) => page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
+
+test('the computer joins the account on its site, which sends it back in, and leaves it', async ({ page }) => {
+  await site(page)
   const problems = problemsOf(page)
-  await open(page, 'account')
-  await expect(card(page)).toContainText('Sem instalar mais nada')
-  await expect(card(page)).toContainText('Nada fica aberto na internet sem o seu sim.')
+  await openAccount(page, 'account')
+  await expect(card(page)).toContainText('Com ela você abre este servidor de qualquer lugar.')
+  await expect(card(page)).not.toContainText('localhost')
   await expect(card(page)).not.toContainText('Nos seus aparelhos')
+  await press(page, 'Entrar')
+  await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
 
-  // Left as it is, the code is given up, and another is asked for.
-  await press(page, 'Ligar')
-  await expect(compared(page)).toHaveValue('KD7 4MQ')
-  await joining(page).getByRole('button', { name: 'Agora não' }).click()
-  await expect(joining(page)).toHaveCount(0)
-  await press(page, 'Ligar')
-  await expect(compared(page)).toHaveValue('KD7 4MQ')
-  await joining(page).getByRole('button', { name: 'Copiar link' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://exemplo.com/link#KD74MQ.Zmh6rfhivXdsj8GL')
-
-  const [site] = await Promise.all([page.waitForEvent('popup'), joining(page).getByRole('button', { name: 'Abrir o site' }).click()])
-  await expect(site).toHaveURL('https://exemplo.com/link#KD74MQ.Zmh6rfhivXdsj8GL')
-  await site.close()
-  // Confirmed there, the question leaves and the card has the address.
-  await expect(joining(page)).toHaveCount(0)
-  await expect(card(page)).toContainText('casa-marina.exemplo.com')
-  await press(page, 'Copiar o endereço')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://casa-marina.exemplo.com')
-  await expect(card(page).getByRole('button', { name: 'Entrar em outro aparelho' })).toBeVisible()
-  await press(page, 'Desligar')
-  await expect(card(page)).toContainText('Sem instalar mais nada')
+  await page.goto('/?scene=still&places=account#/joined/de-fora')
+  await expect(card(page)).toContainText('ma…a@exemplo.com')
+  await expect(card(page)).toContainText('Ligado')
+  await expect(page).toHaveURL(/#\/configuracoes\/lugar$/)
+  await expect(card(page)).toContainText('Para usar em outro aparelho, entre nele com esta conta.')
+  await expect(card(page).getByRole('button', { name: /Copiar|Entrar em outro aparelho|Desligar/ })).toHaveCount(0)
+  await press(page, 'Sair da conta')
+  await expect(card(page)).toContainText('Com ela você abre este servidor')
   expect(problems).toEqual([])
 })
 
-test('from another device, joining and leaving the account take the code of the window', async ({ page }) => {
-  await open(page, 'away')
-  await press(page, 'Ligar')
-  const code = dialog(page, 'Ligar com a sua conta?').getByRole('textbox', { name: 'Código da janela do programa' })
-  await code.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(joining(page).getByRole('alert')).toHaveText('Esse código não confere.')
-  await code.fill('482917')
-  await page.keyboard.press('Enter')
-  await expect(compared(page)).toHaveValue('KD7 4MQ')
-  await expect(joining(page)).toHaveCount(0)
-
-  await press(page, 'Desligar')
-  const leaving = dialog(page, 'Desligar a entrada pela sua conta?')
-  await leaving.getByRole('textbox', { name: 'Código da janela do programa' }).fill('482917')
-  await page.keyboard.press('Enter')
-  await expect(leaving).toHaveCount(0)
-  await expect(card(page)).toContainText('Sem instalar mais nada')
+test('the devices that came in through the account are listed, and each one leaves', async ({ page }) => {
+  const problems = problemsOf(page)
+  await openAccount(page, 'linked')
+  await expect(card(page)).toContainText('Chrome · Android')
+  await expect(card(page)).toContainText('Chrome · Windows')
+  await card(page).getByRole('button', { name: 'Sair', exact: true }).first().click()
+  const asked = dialog(page, 'Encerrar Chrome · Android?')
+  await expect(asked).toContainText('entrar nele com a sua conta')
+  await asked.getByRole('button', { name: 'Sair', exact: true }).click()
+  await expect(card(page)).not.toContainText('Chrome · Android')
+  await expect(card(page)).toContainText('Chrome · Windows')
+  // No other device is brought in by a code, nor a server by what is typed.
+  await expect(card(page, 'Acesso').getByRole('button', { name: 'Entrar em outro aparelho' })).toHaveCount(0)
+  await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Pôr um servidor' })).toHaveCount(0)
+  await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Abrir o site' })).toBeVisible()
+  expect(problems).toEqual([])
 })
 
-test('a line that is down is said on its row, and the private network stays for who has it', async ({ page }) => {
-  await open(page, 'offline')
+test('from another device, leaving is confirmed with the account, once', async ({ page }) => {
+  await site(page)
+  await openAccount(page, 'remote')
+  await press(page, 'Sair da conta')
+  const leaving = dialog(page, 'Sair da conta?')
+  await expect(leaving).toContainText('confirme que é você com a sua conta')
+  await expect(leaving.getByRole('textbox')).toHaveCount(0)
+  await leaving.getByRole('button', { name: 'Confirmar com a minha conta' }).click()
+  await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/confirm#/)
+
+  await page.goto('/?scene=still&places=remote#/confirmed/sim.assinado')
+  await expect(card(page)).toContainText('Com ela você abre este servidor')
+  await expect(page).toHaveURL(/#\/configuracoes\/lugar$/)
+
+  // What was kept is gone: another confirmation, of a page loaded again, does nothing.
+  await page.goto('about:blank')
+  await page.goto('/?scene=still&places=remote#/confirmed/outro.assinado')
+  await expect(page).not.toHaveURL(/confirmed/)
+  await page.evaluate(() => (location.hash = '#/configuracoes/lugar'))
+  await expect(card(page)).toContainText('Ligado')
+})
+
+test('a computer open to others takes the code of its window before joining', async ({ page }) => {
+  await site(page)
+  await openAccount(page, 'away')
+  await press(page, 'Entrar')
+  const asked = dialog(page, 'Entrar na sua conta?')
+  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
+  await code.fill('000000')
+  await page.keyboard.press('Enter')
+  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
+  await code.fill('482917')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
+})
+
+test('without internet, joining says so and is given up without a dead button', async ({ page }) => {
+  await openAccount(page, 'unreached')
+  await press(page, 'Entrar')
+  await expect(card(page)).toContainText('Sem internet. Tentando de novo')
+  await press(page, 'Agora não')
+  await expect(card(page).getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
+})
+
+test('a new server asks for the account first, and goes on once in it', async ({ page }) => {
+  await site(page)
+  const problems = problemsOf(page)
+  await page.goto('/?scene=first&places=account#/')
+  await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta' })).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
+
+  await page.goto('/?scene=first&places=account#/joined/de-fora')
+  await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta da IA' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('a new server with no internet goes on without the account when asked', async ({ page }) => {
+  await page.goto('/?scene=first&places=unreached#/')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Sem internet. Tentando de novo')
+  await page.getByRole('button', { name: 'Agora não' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta da IA' })).toBeVisible()
+})
+
+test('who got in is told on any page, until answered', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=still&places=entered#/')
+  await expect(page.getByRole('status').filter({ hasText: 'Celular Android entrou' })).toContainText('Se não foi você')
+  await page.getByRole('button', { name: 'Sou eu' }).click()
+  await expect(page.getByText('Celular Android entrou')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByText('Celular Android entrou')).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
+test('the extension asking in the tab is answered with a code good once', async ({ page }) => {
+  await page.goto('/?scene=still&places=linked#/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const code = await page.evaluate(
+    () =>
+      new Promise<string>((done) => {
+        addEventListener('message', (event) => {
+          const said = event.data as { anarchy?: string; code?: string }
+          if (said.anarchy === 'extension-code' && said.code) done(said.code)
+        })
+        // Asked until heard: the page starts to listen a moment after it is drawn.
+        const ask = () => postMessage({ anarchy: 'link-extension' }, location.origin)
+        setInterval(ask, 200)
+        ask()
+      }),
+  )
+  expect(code).toBe('482913')
+})
+
+test('a line that is down is said on the row of the server', async ({ page }) => {
+  await openAccount(page, 'offline')
   await expect(card(page)).toContainText('Sem internet. Tentando de novo')
   await expect(card(page)).toContainText('Parado')
-  await expect(card(page)).toContainText('Em casa continua funcionando.')
-  await expect(card(page).getByRole('button', { name: 'Entrar em outro aparelho' })).toHaveCount(0)
+  await expect(card(page)).toContainText('Neste computador continua funcionando.')
+  await expect(card(page).getByRole('button', { name: 'Sair da conta' })).toHaveCount(0)
 
-  await open(page, 'both')
-  await expect(card(page)).toContainText('casa-marina.exemplo.com')
-  await expect(card(page)).toContainText('casa.rede-exemplo.ts.net')
-  const offs = card(page).getByRole('button', { name: 'Desligar' })
-  await expect(offs).toHaveCount(2)
-  // The one of the row is of the private network.
-  await offs.first().click()
+  await openAccount(page, 'both')
+  await expect(card(page)).toContainText('Nos seus aparelhos')
+  await expect(card(page)).not.toContainText('rede-exemplo')
+  await press(page, 'Desligar')
   await expect(card(page)).not.toContainText('Nos seus aparelhos')
-  await expect(card(page)).toContainText('casa-marina.exemplo.com')
+  await expect(card(page)).toContainText('Ligado')
 })
 
 test('who may pretend to be the computer is said with what to do, and records unread only quietly', async ({ page }) => {
   const problems = problemsOf(page)
-  await open(page, 'pretender')
-  await expect(card(page).getByRole('alert')).toContainText('Desligue a entrada pela sua conta')
+  await openAccount(page, 'pretender')
+  await expect(card(page).getByRole('alert')).toContainText('Saia da conta')
   await expect(card(page)).toContainText('Alguém pode se passar por este computador')
   await expect(card(page)).not.toContainText('Parado')
-  await expect(card(page).getByRole('button', { name: 'Copiar o endereço' })).toHaveCount(0)
-  await press(page, 'Desligar')
-  await expect(card(page)).toContainText('Sem instalar mais nada')
+  await press(page, 'Sair da conta')
+  await expect(card(page)).toContainText('Com ela você abre este servidor')
   await expect(card(page).getByRole('alert')).toHaveCount(0)
 
-  await open(page, 'unchecked')
+  await openAccount(page, 'unchecked')
   await expect(card(page)).toContainText('não dá para conferir os cadeados')
   await expect(card(page).getByRole('alert')).toHaveCount(0)
-  await expect(card(page)).toContainText('casa-marina.exemplo.com')
+  await expect(card(page)).toContainText('Ligado')
   expect(problems).toEqual([])
 })
 

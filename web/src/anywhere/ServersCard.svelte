@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -23,6 +24,14 @@
   let kept = $state.raw<KeptServer[]>([])
   let adding = $state(false)
   let renaming = $state.raw<KeptServer>()
+
+  // With an account, the other servers of the person are listed on its site, and none is typed here.
+  const rev = $derived(app.workspace?.anywhere?.rev)
+  let site = $state<string>()
+  $effect(() => {
+    if (rev === undefined) return
+    untrack(() => void app.ask({ type: 'places' }).then((places) => (site = places.account?.site), () => {}))
+  })
 
   const load = () => app.ask({ type: 'keptServers' }).then((told) => (kept = told))
   void changing.run(load)
@@ -57,7 +66,9 @@
 
 <SettingsCard group="servidores">
   {#snippet action()}
-    <IconButton icon="plus" label={t.servers.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (adding = true)} />
+    {#if rev === undefined}
+      <IconButton icon="plus" label={t.servers.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (adding = true)} />
+    {/if}
   {/snippet}
   {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
@@ -84,7 +95,13 @@
   </ul>
   {#if others.length > 0}
     <LockNote text={t.servers.apart} />
-  {:else}
+  {/if}
+  {#if rev !== undefined}
+    <p class="text-13 text-muted">{t.servers.ofAccount}</p>
+    {#if site}
+      <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => location.assign(site ?? '')}>{t.door.site}</Button>
+    {/if}
+  {:else if others.length === 0}
     <p class="text-13 text-muted">{t.servers.alone}</p>
   {/if}
 </SettingsCard>

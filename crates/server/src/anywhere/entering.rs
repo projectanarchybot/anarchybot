@@ -4,6 +4,7 @@
 use std::{net::IpAddr, sync::Arc, time::Instant};
 
 use anarchy_core::now;
+use anarchy_store::BrowserId;
 use axum::{
     Json,
     http::{HeaderMap, StatusCode, header},
@@ -109,9 +110,15 @@ pub(crate) fn waiting(app: &App, headers: &HeaderMap) -> Option<[u8; 32]> {
 }
 
 /// Who waited got in with a code.
-pub(crate) fn got_in(app: &App, headers: &HeaderMap, key: &[u8; 32]) {
+pub(crate) fn got_in(app: &App, headers: &HeaderMap, key: &[u8; 32], browser: BrowserId) {
     app.anywhere.door.leave(key, Instant::now());
-    app.core.someone_got_in(access::described(headers));
+    told(app, browser, access::described(headers));
+}
+
+/// Who was already in is told, on the devices and on the screen, that `device` got in.
+fn told(app: &App, browser: BrowserId, device: String) {
+    app.core.someone_got_in(device.clone());
+    app.anywhere.entered(browser, device);
     changed(app);
 }
 
@@ -161,10 +168,9 @@ async fn stands_of(
             Waits::Refused => arrival = "refused",
             Waits::LetIn { device } => {
                 return match access::admit(app, headers, at).await {
-                    Ok(session) => {
+                    Ok((browser, session)) => {
                         // The others are told, whichever way got this one in.
-                        app.core.someone_got_in(device);
-                        changed(app);
+                        told(app, browser, device);
                         (
                             StatusCode::NO_CONTENT,
                             AppendHeaders([

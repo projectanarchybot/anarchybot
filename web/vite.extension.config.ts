@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type BuildOptions, type Plugin } from 'vite'
+import { SERVICE_SITE } from './service'
 import { VERSION } from './version'
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)))
@@ -19,7 +20,8 @@ const asFunction: Plugin = {
 const asWritten: Plugin = {
   name: 'as-written',
   generateBundle() {
-    const manifest = { ...JSON.parse(String(read('../extension/manifest.json'))), version: VERSION }
+    // With a service of accounts, the panel enters by it, and reads its site here.
+    const manifest = { ...JSON.parse(String(read('../extension/manifest.json'))), version: VERSION, homepage_url: SERVICE_SITE }
     this.emitFile({ type: 'asset', fileName: 'manifest.json', source: JSON.stringify(manifest, undefined, 2) })
     const files: Record<string, string> = {
       '_locales/en/messages.json': '../extension/_locales/en/messages.json',

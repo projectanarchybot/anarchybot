@@ -335,7 +335,10 @@ async fn read(
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
         visit: visit(app),
-        anywhere: app.anywhere.shown().filter(|_| who.role == Role::Owner),
+        anywhere: app
+            .anywhere
+            .shown(&who.browser)
+            .filter(|_| who.role == Role::Owner),
         preparing: common.preparing,
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),

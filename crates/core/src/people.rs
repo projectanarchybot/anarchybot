@@ -178,6 +178,7 @@ impl Core {
             seen_at: now(),
             person_id: PersonId::random(),
             extension: false,
+            anywhere: false,
         };
         let accepted = self
             .inner

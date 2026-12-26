@@ -38,6 +38,7 @@ fn browser(seen_at: i64) -> Browser {
         seen_at,
         person_id: PersonId::random(),
         extension: false,
+        anywhere: false,
     }
 }
 

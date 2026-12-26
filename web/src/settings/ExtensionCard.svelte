@@ -10,6 +10,9 @@
 
   const app = useApp()
   const asking = new Asking()
+  /** With an account, the extension enters with it, in the tab of this page. */
+  const byAccount = $derived(app.workspace?.anywhere !== undefined)
+  const steps = $derived(byAccount ? [...t.extension.steps.slice(0, -1), t.extension.enter] : t.extension.steps)
 
   /** Good once and for a little while: gone with the screen. */
   let pairing = $state<Pairing>()
@@ -20,7 +23,7 @@
 <SettingsCard group="extensao">
   <p class="text-13 text-muted">{t.extension.what}</p>
   <ol class="flex list-decimal flex-col gap-1.5 pl-4.5 text-13">
-    {#each t.extension.steps as step (step)}
+    {#each steps as step (step)}
       <li>{step}</li>
     {/each}
   </ol>
@@ -43,5 +46,7 @@
       <p class="text-13 text-muted">{t.extension.once}</p>
     {/if}
   </div>
-  <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={ask}>{t.extension.link}</Button>
+  {#if !byAccount}
+    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={ask}>{t.extension.link}</Button>
+  {/if}
 </SettingsCard>
