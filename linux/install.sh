@@ -242,6 +242,8 @@ check_name() {
         stop "$(t "$name leads to $there and not to this server, which is at" \
             "$name leva a $there e não a este servidor, que está em") $(printf '%s' "$public" | tr '\n' ' ')"
     fi
+    # Without a domain of their own, a server is reached through the account, which needs no port.
+    [ -z "$domain" ] && [ -z "$(printenv ANARCHY_NO_ACCOUNTS)" ] && return 0
     warn "$(t "This server is behind a router: ports 80 and 443 of $there have to reach it." \
         "Este servidor está atrás de um roteador: as portas 80 e 443 de $there precisam chegar a ele.")"
 }
