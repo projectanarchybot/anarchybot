@@ -641,13 +641,7 @@ impl Adjuster {
         }
         let named: Vec<(String, String, Option<String>)> = match setting {
             Setting::Notices => return Ok(which.map(str::to_lowercase)),
-            Setting::Routine
-            | Setting::RoutineTime
-            | Setting::RoutineDays
-            | Setting::RoutineBot
-            | Setting::RoutineSkip
-            | Setting::RoutineModel
-            | Setting::RoutineLimit => self
+            setting if setting.of_a_routine() || setting == Setting::RoutineSkip => self
                 .inner
                 .store
                 .routines(of.project.clone(), Some(of.person.clone()))
@@ -1026,7 +1020,6 @@ fn time(text: &str) -> Option<String> {
     Some(format!("{hour:02}:{minute:02}"))
 }
 
-/// A count of minutes from one up to `most`.
 /// Two different times of the day, as `HH:MM-HH:MM`.
 fn between(asked: &str) -> Option<String> {
     let (from, to) = asked.split_once('-')?;
@@ -1034,6 +1027,7 @@ fn between(asked: &str) -> Option<String> {
     (from != to).then(|| format!("{from}-{to}"))
 }
 
+/// A count of minutes from one up to `most`.
 fn wanted_minutes(asked: &str, most: u32) -> Option<String> {
     let minutes = asked.parse::<u32>().ok()?;
     (1..=most).contains(&minutes).then(|| minutes.to_string())

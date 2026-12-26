@@ -235,6 +235,12 @@ mod tests {
             .collect()
     }
 
+    /// [`runs`], each as it is read.
+    fn shown_runs(when: &When, zone: &TimeZone, from: i64, to: i64) -> Result<Vec<String>> {
+        let found = runs(when, zone, from, to).into_iter();
+        found.map(|one| shown(zone, Some(one))).collect()
+    }
+
     #[test]
     fn runs_on_the_chosen_days() -> Result<()> {
         let zone = zone("America/Sao_Paulo")?;
@@ -253,12 +259,8 @@ mod tests {
         let from = at(&zone, "2027-01-01T00:00")?;
         let to = at(&zone, "2027-05-02T00:00")?;
 
-        let found = runs(&clock(&[], "08:00", Some(31)), &zone, from, to);
+        let found = shown_runs(&clock(&[], "08:00", Some(31)), &zone, from, to)?;
 
-        let found = found
-            .into_iter()
-            .map(|one| shown(&zone, Some(one)))
-            .collect::<Result<Vec<_>>>()?;
         assert_eq!(
             found,
             [
@@ -444,12 +446,8 @@ mod tests {
         // A Friday afternoon.
         let from = at(&zone, "2027-01-01T15:30")?;
 
-        let found = runs(&when, &zone, from, at(&zone, "2027-01-04T11:00")?);
+        let found = shown_runs(&when, &zone, from, at(&zone, "2027-01-04T11:00")?)?;
 
-        let found = found
-            .into_iter()
-            .map(|one| shown(&zone, Some(one)))
-            .collect::<Result<Vec<_>>>()?;
         assert_eq!(
             found,
             [
@@ -469,12 +467,8 @@ mod tests {
         let when = every(120, Some(("22:00", "02:00")), &[5]);
         let from = at(&zone, "2027-01-01T23:00")?;
 
-        let found = runs(&when, &zone, from, at(&zone, "2027-01-09T00:00")?);
+        let found = shown_runs(&when, &zone, from, at(&zone, "2027-01-09T00:00")?)?;
 
-        let found = found
-            .into_iter()
-            .map(|one| shown(&zone, Some(one)))
-            .collect::<Result<Vec<_>>>()?;
         assert_eq!(
             found,
             ["2027-01-02 00:00", "2027-01-02 02:00", "2027-01-08 22:00"]
