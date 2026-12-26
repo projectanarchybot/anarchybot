@@ -16,7 +16,7 @@ use anarchy_engine::{
     acp::{AcpConversation, Greeting},
 };
 use anarchy_platform::{files, machine};
-use anarchy_store::{AcpRelease, ProviderId};
+use anarchy_store::{AcpRelease, ProviderId, remove_folder};
 use anarchy_tools::{DownloadError, Http, Wanted, archive, download, read};
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
@@ -26,12 +26,7 @@ use super::{
     list::{self, KIMI, Source},
     pinned,
 };
-use crate::{
-    Core, CoreError, Event, Inner,
-    engines::Access,
-    in_day::{clear, program_of},
-    log, now,
-};
+use crate::{Core, CoreError, Event, Inner, engines::Access, in_day::program_of, log, now};
 
 /// Room left on the disk after it is downloaded and unpacked, in sizes of its file.
 const ROOM: u64 = 4;
@@ -391,7 +386,7 @@ pub(crate) fn make_room(
 
 /// Puts what was downloaded in the folder of its version: unpacked, or as the program it is.
 fn put(listed: &Listed, file: &Path, into: &Path) -> io::Result<()> {
-    clear(into)?;
+    remove_folder(into)?;
     let name = file.to_string_lossy().to_ascii_lowercase();
     if name.ends_with(".zip") || name.ends_with(".tar.gz") {
         archive::unpack(file, into)?;
