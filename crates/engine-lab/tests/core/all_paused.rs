@@ -54,12 +54,13 @@ async fn answered(team: &Team, id: &ConversationId) -> Result<usize> {
 async fn pausing_all_stops_what_runs_and_it_goes_on_after() -> Result<()> {
     let (team, nina, ivo) = team_of_two(4).await?;
     let (mut events, first) = busy(&team, &nina).await?;
-    let (_, second) = busy(&team, &ivo).await?;
+    // One watcher each: waiting for one would read past what is said of the other.
+    let (mut others, second) = busy(&team, &ivo).await?;
 
     pause_all(&team).await?;
     assert!(team.core.bots_paused());
     until_state(&mut events, &first, &nina, is_in_line).await?;
-    until_state(&mut events, &second, &ivo, is_in_line).await?;
+    until_state(&mut others, &second, &ivo, is_in_line).await?;
 
     resume_all(&team).await?;
     assert!(!team.core.bots_paused());
