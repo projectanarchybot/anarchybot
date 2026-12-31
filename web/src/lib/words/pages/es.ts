@@ -4595,6 +4595,8 @@ const es: PageWords = {
     color: 'Color',
     colors: { pink: 'Rosa', blue: 'Azul', violet: 'Violeta', green: 'Verde', orange: 'Naranja', red: 'Rojo' },
     name: 'Tu nombre',
+    tellReading: 'Contar cuándo leí',
+    tellReadingHelp: 'Desactivado, tú tampoco ves quién leyó.',
     nameNeeded: 'Escribe tu nombre.',
     callsMe: 'Cómo te llaman los bots',
     callsMeHelp: 'Vacío, usan tu nombre.',
@@ -4606,8 +4608,6 @@ const es: PageWords = {
     nearer: 'Acercar',
     farther: 'Alejar',
     photoFailed: 'No pude abrir esta foto. Prueba con otra.',
-    tellReading: 'Contar cuándo leí',
-    tellReadingHelp: 'Desactivado, tú tampoco ves quién leyó.',
   },
   projects: {
     open: 'Abrir otra carpeta',
