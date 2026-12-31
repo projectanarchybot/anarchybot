@@ -333,7 +333,7 @@ fn check(piece: &BoardPiece) -> Result<(), CoreError> {
     let near = |one: i32| (-FARTHEST..=FARTHEST).contains(&one);
     let sized = |one: i32| (0..=BIGGEST).contains(&one);
     let drawn = piece.points.len() <= MOST_POINTS
-        && piece.points.len() % 2 == 0
+        && piece.points.len().is_multiple_of(2)
         && piece.points.iter().copied().all(near);
     let pictured = (piece.kind == BoardPieceKind::Picture) == piece.picture.is_some();
     if named
