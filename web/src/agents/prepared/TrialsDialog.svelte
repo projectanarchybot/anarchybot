@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../lib/app.svelte'
+  import type { AskedOfBot } from './asked'
   import { Asking } from '../../lib/asking.svelte'
   import { usd } from '../../lib/format'
   import { t } from '../../lib/page-texts'
@@ -10,8 +11,7 @@
   import IconButton from '../../ui/IconButton.svelte'
 
   /** Questions with what is expected, asked of the bot after a change to it. */
-  type Props = { agentId: string; name: string; projectId: string; onclose: () => void }
-  let { agentId, name, projectId, onclose }: Props = $props()
+  let { agentId, name, projectId, onclose }: AskedOfBot = $props()
 
   const app = useApp()
   const asking = new Asking()

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../../lib/app.svelte'
+  import type { AskedOfBot } from './asked'
   import { Asking } from '../../lib/asking.svelte'
   import { t } from '../../lib/page-texts'
   import type { Learnt } from '../../lib/protocol'
@@ -8,8 +9,7 @@
   import Field from '../../ui/Field.svelte'
 
   /** What the person gives the bot to read before it begins, and what it learned of it. */
-  type Props = { agentId: string; name: string; projectId: string; onclose: () => void }
-  let { agentId, name, projectId, onclose }: Props = $props()
+  let { agentId, name, projectId, onclose }: AskedOfBot = $props()
 
   const app = useApp()
   const asking = new Asking()

@@ -12,8 +12,9 @@
   import IconTile from '../ui/IconTile.svelte'
 
   /** Which bots use a skill, chosen all at once, with how much each one used it. */
-  type Props = { workspace: Workspace; id: string; name: string; onclose: () => void }
-  let { workspace, id, name, onclose }: Props = $props()
+  /** `using` are the bots that use it as the dialog opens. */
+  type Props = { workspace: Workspace; id: string; name: string; using: string[]; onclose: () => void }
+  let { workspace, id, name, using, onclose }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -25,7 +26,7 @@
   void asking.run(async () => {
     told = await app.ask({ type: 'skillUsers', id })
     everyone = told.everyone
-    for (const bot of bots) if (bot.skills.includes(id)) chosen.add(bot.id)
+    for (const bot of bots) if (using.includes(bot.id)) chosen.add(bot.id)
   })
 
   const uses = (agentId: string) => told?.used.find((one) => one.agentId === agentId)?.uses ?? 0

@@ -174,8 +174,8 @@ fn words(text: &str) -> BTreeSet<String> {
 fn label(latest: &str, common: &BTreeSet<&String>) -> String {
     let has = |piece: &&str| common.iter().any(|one| **one == word(piece));
     let pieces: Vec<&str> = split(latest).collect();
-    let first = pieces.iter().position(|piece| has(piece));
-    let last = pieces.iter().rposition(|piece| has(piece));
+    let first = pieces.iter().position(has);
+    let last = pieces.iter().rposition(has);
     let Some((first, last)) = first.zip(last) else {
         return cut_line(latest, LONGEST_LABEL);
     };

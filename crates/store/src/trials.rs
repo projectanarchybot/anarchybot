@@ -80,7 +80,7 @@ impl Store {
                     (agent_id, person_id, position, ask, expect, answer, former)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
             let mut insert = connection.prepare_cached(sql)?;
-            for (position, (ask, expect)) in trials.into_iter().enumerate() {
+            for (position, (ask, expect)) in (0_i64..).zip(trials) {
                 let ask = mask.unmask(&originals, ask)?;
                 let expect = mask.unmask(&originals, expect)?;
                 let same = before.iter().find(|one| one.ask == ask);

@@ -9,6 +9,7 @@ use anarchy_store::Sight;
 use serde_json::json;
 
 use super::assistant::started;
+use super::known::keeping;
 use super::skills::draft;
 use super::*;
 
@@ -136,12 +137,7 @@ async fn a_skill_for_everyone_is_also_of_the_bots_that_come() -> Result<()> {
 
 #[tokio::test]
 async fn a_shared_memory_another_changed_waits_for_who_wrote_it() -> Result<()> {
-    let team = Team::start(fake(), 4).await?;
-    let nina = team
-        .agent_with("Nina", Engine::Claude, |profile| {
-            profile.autonomy = Autonomy::Act;
-        })
-        .await?;
+    let (team, nina) = keeping().await?;
     let kept = json!({"text": "Reunião às 9"});
     converse_and_wait(&team, &nina, &format!("tool propose_memory {kept}")).await?;
     let bia = joined(&team, "Bia").await?;

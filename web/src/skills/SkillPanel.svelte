@@ -102,5 +102,5 @@
     </div>
   {/if}
   {#if narrow.current}<Tabs />{/if}
-  {#if choosing && card}<UsersDialog {workspace} {id} name={card.name} onclose={() => (choosing = false)} />{/if}
+  {#if choosing && card}<UsersDialog {workspace} {id} name={card.name} using={card.agentIds} onclose={() => (choosing = false)} />{/if}
 </svelte:element>

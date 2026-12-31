@@ -37,7 +37,8 @@
 {#if offer}
   <section class="flex flex-col gap-3 rounded-[18px] bg-field px-3.5 py-3" aria-label={t.prepared.offer(offer.label, offer.times)}>
     <div class="flex items-center gap-3">
-      <Bot agent={app.agent(app.assistantId)} size={36} still />
+      <!-- Offered only where the main bot is alone, so it is the one of the talk. -->
+      <Bot agent={app.agent(conversation.agentIds[0]!)} size={36} still />
       <p class="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <span class="block font-semibold">{t.prepared.offer(offer.label, offer.times)}</span>
         <span class="block text-13 text-muted">{t.prepared.offerNote}</span>
