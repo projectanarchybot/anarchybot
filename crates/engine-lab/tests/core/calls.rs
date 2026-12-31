@@ -1031,12 +1031,27 @@ impl Call {
     }
 }
 
+/// A call that is on, waiting for what the person says.
+async fn listening() -> Result<Call> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    Ok(call)
+}
+
+/// A call where the person has just begun to hold, and how many messages there were before.
+async fn holding() -> Result<(Call, usize)> {
+    let call = listening().await?;
+    let before = messages(&call.team, &call.conversation).await?.len();
+    call.control(CallControl::Hold(true)).await?;
+    sleep(Duration::from_millis(200)).await;
+    Ok((call, before))
+}
+
 /// Catches a recording that loses a side of the call, or what was said in it, or that the bot
 /// is handed as a file sent to it.
 #[tokio::test]
 async fn a_recording_keeps_both_sides_and_what_was_said() -> Result<()> {
-    let mut call = called(CallTimes::default()).await?;
-    call.state(CallState::Listening).await?;
+    let mut call = listening().await?;
     call.record().await?;
     call.speak();
     call.sound().await?;
@@ -1081,8 +1096,7 @@ async fn a_recording_keeps_both_sides_and_what_was_said() -> Result<()> {
 /// not come back from the bin as the recording it was.
 #[tokio::test]
 async fn a_recording_is_kept_when_the_call_ends_and_comes_back_from_the_bin() -> Result<()> {
-    let mut call = called(CallTimes::default()).await?;
-    call.state(CallState::Listening).await?;
+    let mut call = listening().await?;
     call.record().await?;
     call.hang_up().await?;
     let file = call.recorded().await?;
@@ -1107,11 +1121,7 @@ async fn a_recording_is_kept_when_the_call_ends_and_comes_back_from_the_bin() ->
 /// Catches what is held to be said leaving in pieces, at each silence.
 #[tokio::test]
 async fn what_is_held_is_sent_whole_when_let_go() -> Result<()> {
-    let mut call = called(CallTimes::default()).await?;
-    call.state(CallState::Listening).await?;
-    let before = messages(&call.team, &call.conversation).await?.len();
-    call.control(CallControl::Hold(true)).await?;
-    sleep(Duration::from_millis(200)).await;
+    let (mut call, before) = holding().await?;
     call.speak();
     call.told_heard(HEARD, false).await?;
     call.speak();
@@ -1133,10 +1143,7 @@ async fn what_is_held_is_sent_whole_when_let_go() -> Result<()> {
 /// never sends, and a press with nothing said becoming a message.
 #[tokio::test]
 async fn letting_go_sends_at_once_and_nothing_when_nothing_was_said() -> Result<()> {
-    let mut call = called(CallTimes::default()).await?;
-    call.state(CallState::Listening).await?;
-    let before = messages(&call.team, &call.conversation).await?.len();
-    call.control(CallControl::Hold(true)).await?;
+    let (mut call, before) = holding().await?;
     call.control(CallControl::Hold(false)).await?;
     sleep(Duration::from_millis(500)).await;
     let after = messages(&call.team, &call.conversation).await?.len();
@@ -1153,10 +1160,7 @@ async fn letting_go_sends_at_once_and_nothing_when_nothing_was_said() -> Result<
 /// Catches the answer to a first letting go sending what is being held again.
 #[tokio::test]
 async fn holding_again_right_away_sends_nothing_until_let_go() -> Result<()> {
-    let mut call = called(CallTimes::default()).await?;
-    call.state(CallState::Listening).await?;
-    call.control(CallControl::Hold(true)).await?;
-    sleep(Duration::from_millis(200)).await;
+    let (mut call, _) = holding().await?;
     call.loud();
     for held in [false, true] {
         call.control(CallControl::Hold(held)).await?;
