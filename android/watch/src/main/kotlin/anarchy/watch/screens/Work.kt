@@ -10,8 +10,10 @@ import anarchy.shared.contract.Listed
 import anarchy.shared.contract.Routine
 import anarchy.shared.generated.Icons
 import anarchy.shared.link.LinkState
+import anarchy.shared.look.BrandMark
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.brand
 import anarchy.watch.Page
 import anarchy.watch.data.dayName
 import anarchy.watch.data.time
@@ -34,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.builtins.ListSerializer
@@ -161,19 +164,32 @@ fun Here.Usage() {
     val window = account?.windows?.maxByOrNull { it.usedPercent ?: 0.0 }
     // The name the person gave it, or else that of the tool.
     val called = account?.run { name.ifEmpty { engine.orEmpty().replaceFirstChar(Char::uppercase) } }
+    val brand = account?.brand()
     Screen(gap = 10.dp) {
         val used = window?.usedPercent
         if (account == null || used == null) {
             Strong(appName("uso"), 15f, 20f)
-            called?.let { Small(it) }
+            called?.let { Called(it, brand) }
             Say("—", color = Colors.muted)
         } else {
             Ring((used / 100).toFloat(), Colors.green, 150.dp) {
                 Strong("${used.roundToInt()}%", 30f, 38f)
-                called?.let { Small(it) }
+                called?.let { Called(it, brand) }
             }
             window.resetsAt?.let { Small(w.app_watch_renews("${day(it)}, ${time(it)}")) }
         }
+    }
+}
+
+/** The name of an account, with the mark of whose it is. */
+@Composable
+private fun Called(
+    name: String,
+    brand: String?,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        BrandMark(brand, 14.dp, Colors.line)
+        Small(name)
     }
 }
 

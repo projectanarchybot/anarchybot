@@ -18,6 +18,10 @@ const CHANGES: [&str; 42] = [
     "invite", "react", "comment", "submit", "approve", "assign", "upsert", "save", "make", "put",
     "patch", "replace", "archive",
 ];
+/// Words of a tool by which something reaches somebody.
+const REACHES: [&str; 8] = [
+    "send", "post", "reply", "forward", "share", "invite", "comment", "react",
+];
 const PAYS: [&str; 22] = [
     "pay",
     "payment",
@@ -88,6 +92,21 @@ const MEDIA: [&str; 12] = [
 ];
 /// Words after which anything may happen.
 const ANYTHING: [&str; 4] = ["run", "execute", "exec", "sql"];
+/// Words of a tool that publishes or deals with a password.
+const OWNERS_ALONE: [&str; 12] = [
+    "publish",
+    "post",
+    "share",
+    "upload",
+    "comment",
+    "tweet",
+    "password",
+    "passwords",
+    "credential",
+    "credentials",
+    "senha",
+    "publicar",
+];
 /// What, with a word that erases, takes everything with it.
 const EVERYTHING: [&str; 4] = ["all", "everything", "account", "database"];
 
@@ -129,7 +148,7 @@ const AREAS: [(Area, &[&str]); 5] = [
 ];
 
 /// The words of a name, however they are joined.
-fn words(name: &str) -> Vec<String> {
+pub(crate) fn words(name: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut lower = false;
@@ -147,7 +166,7 @@ fn words(name: &str) -> Vec<String> {
     words
 }
 
-fn any_of(words: &[String], list: &[&str]) -> bool {
+pub(crate) fn any_of(words: &[String], list: &[&str]) -> bool {
     words.iter().any(|word| list.contains(&word.as_str()))
 }
 
@@ -165,6 +184,12 @@ pub(crate) fn needed(tool: &str) -> Reach {
     }
 }
 
+/// Whether its name says that it only looks or changes something where it is: it erases nothing,
+/// runs nothing and reaches nobody.
+pub(crate) fn stays_put(tool: &str) -> bool {
+    needed(tool) != Reach::All && !any_of(&words(tool), &REACHES)
+}
+
 /// Whether using it may spend money, which is always asked. `moves_money` is of a service that
 /// deals in it, where more names, and a name that says nothing, are taken as doing so.
 pub(crate) fn pays(tool: &str, moves_money: bool) -> bool {
@@ -173,6 +198,12 @@ pub(crate) fn pays(tool: &str, moves_money: bool) -> bool {
     need != Reach::Reads
         && (any_of(&words, &PAYS)
             || moves_money && (need == Reach::All || any_of(&words, &AT_MONEY)))
+}
+
+/// Whether it pays, deletes, publishes or touches a password, or its name does not say what it
+/// does: none of these is answered by who stands in for the person.
+pub(crate) fn keeps_to_owner(tool: &str) -> bool {
+    needed(tool) == Reach::All || pays(tool, false) || any_of(&words(tool), &OWNERS_ALONE)
 }
 
 /// Whether its name says that using it spends credits: it buys, or makes pictures, video or

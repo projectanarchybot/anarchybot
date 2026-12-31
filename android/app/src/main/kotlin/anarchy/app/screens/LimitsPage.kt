@@ -22,8 +22,10 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
 import anarchy.shared.glance.locale
+import anarchy.shared.look.BrandMark
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.brand
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
@@ -89,7 +91,7 @@ fun LimitsScreen(
 }
 
 @Composable
-private fun AccountCard(
+internal fun AccountCard(
     pages: PageWords,
     account: AccountLimit,
     use: () -> Unit,
@@ -110,9 +112,12 @@ private fun AccountCard(
             else -> account.plan?.let(pages::limits_plan) ?: pages.limits_noPlan
         }
     Card {
-        Column {
-            Say(title, weight = FontWeight.SemiBold, lines = 2)
-            Say(under, size = LetterSizes.s13, color = colors.muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BrandMark(account.brand(), 40.dp) { Tile(Icons.key, "violet", 40.dp) }
+            Column(Modifier.weight(1f)) {
+                Say(title, weight = FontWeight.SemiBold, lines = 2)
+                Say(under, size = LetterSizes.s13, color = colors.muted)
+            }
         }
         when {
             account.state == "limited" ->

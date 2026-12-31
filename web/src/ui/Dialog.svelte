@@ -23,11 +23,13 @@
     aside?: Snippet
     /** A step on the way to the submit, or another way out, beside it. */
     middle?: Snippet
+    /** In place of the two ways out, where the window only shows. */
+    actions?: Snippet
     /** Narrower than usual, for a form of a few short lines. */
     width?: number
     children: Snippet
   }
-  let { title, submitLabel, cancelLabel = t.cancel, busy = false, dimmed = false, onback, onclose, onsubmit, aside, middle, width, children }: Props = $props()
+  let { title, submitLabel, cancelLabel = t.cancel, busy = false, dimmed = false, onback, onclose, onsubmit, aside, middle, actions, width, children }: Props = $props()
 
   const titleId = $props.id()
 </script>
@@ -43,10 +45,14 @@
   >
     <DialogHeader {title} id={titleId} {onclose} {onback} />
     <div class="min-h-0 overflow-y-auto px-6 pb-4.5 max-mid:px-5">{@render children()}</div>
-    {#if submitLabel !== undefined || !narrow.current}
+    {#if actions || submitLabel !== undefined || !narrow.current}
       <footer class="flex flex-none items-center justify-end gap-2 px-6 py-4.5 max-mid:px-5 max-mid:pt-0 max-mid:pb-5 mid:border-t mid:border-line">
         {#if aside}<div class="mr-auto">{@render aside()}</div>{/if}
-        {#if !narrow.current}<Button look="quiet" onclick={onclose}>{cancelLabel}</Button>{/if}
+        {#if actions}
+          {@render actions()}
+        {:else if !narrow.current}
+          <Button look="quiet" onclick={onclose}>{cancelLabel}</Button>
+        {/if}
         {@render middle?.()}
         {#if submitLabel !== undefined}
           <Button look="strong" class={['h-10 px-4.5 max-mid:h-13 max-mid:flex-1 max-mid:text-16', dimmed && busy && 'opacity-60']} type="submit" aria-busy={busy} aria-disabled={dimmed && busy}>

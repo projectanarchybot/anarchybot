@@ -102,8 +102,9 @@ impl Core {
         &self,
         project_id: ProjectId,
         id: PageId,
+        by: PersonId,
     ) -> Result<(), CoreError> {
-        self.inner.store.remove_page(project_id, id).await?;
+        self.inner.store.remove_page(project_id, id, by).await?;
         self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
@@ -174,8 +175,13 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_memory_note(&self, sight: Sight, id: NoteId) -> Result<(), CoreError> {
-        self.inner.store.remove_note(sight, id).await?;
+    pub async fn remove_memory_note(
+        &self,
+        sight: Sight,
+        id: NoteId,
+        by: PersonId,
+    ) -> Result<(), CoreError> {
+        self.inner.store.remove_note(sight, id, by).await?;
         self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())

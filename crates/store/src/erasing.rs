@@ -425,6 +425,7 @@ fn delete_files(
     let mut deleted = Vec::new();
     for file in files {
         let sql = "SELECT EXISTS (SELECT 1 FROM shelf_places WHERE file_id = ?1)
+            OR EXISTS (SELECT 1 FROM common_files WHERE file_id = ?1)
             OR EXISTS (SELECT 1 FROM pages WHERE instr(blocks, ?1) > 0
                 AND (kept OR conversation_id IS NOT ?2))";
         let used: bool = connection

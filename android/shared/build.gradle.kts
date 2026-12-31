@@ -26,7 +26,7 @@ android {
 
 kotlin { compilerOptions { allWarningsAsErrors = true } }
 
-/** The words, colours, icons, faces and mark of the web, written again as Kotlin and resources. */
+/** The words, colours, icons, faces, mark and marks of companies of the web, written again as Kotlin and resources. */
 abstract class FromWeb : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -69,6 +69,7 @@ val fromWeb =
             repository.resolve("web/src/lib/protocol.ts"),
             repository.resolve(".github/scripts/contract.mjs"),
             repository.resolve("web/src/app.css"),
+            repository.resolve("web/src/brands"),
             repository.resolve("web/src/ui"),
             repository.resolve("web/src/opening"),
             repository.resolve("web/public/icon.svg"),

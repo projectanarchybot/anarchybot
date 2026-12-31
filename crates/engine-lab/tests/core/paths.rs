@@ -226,7 +226,7 @@ async fn a_bot_removed_from_a_way_not_taken_changes_nothing() -> Result<()> {
     let id = run(&team, steps).await?;
     let asked = asked_of_person(&mut events).await?;
 
-    team.core.remove_agent(dora).await?;
+    team.core.remove_agent(dora, PersonId::owner()).await?;
     answer_with(&team, asked, 3, "").await?;
     over(&team, &mut events).await?;
 

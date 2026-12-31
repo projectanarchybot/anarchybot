@@ -165,6 +165,12 @@ impl SiteDesk {
             return self.sign_in_from_vault(person, site, called).await;
         };
         let store = &self.inner.store;
+        // By a leave the person gave: the password is of this bot.
+        store.leaves_used(vec![format!(
+            "site:{}:{}",
+            id.as_str(),
+            self.agent.as_str()
+        )]);
         let waits = store.site_call_waits(id.clone(), now()).await;
         if waits.map_err(|error| failed("could not look for a call", &error.into()))? {
             return Err(CALLED.to_owned());

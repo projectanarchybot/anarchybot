@@ -360,6 +360,22 @@ impl Hub {
             | Event::Approval { .. }
             | Event::Adjusted { .. }
             | Event::Sourced { .. } => {}
+            Event::Looked {
+                person,
+                conversation_id,
+                viewer,
+            } => {
+                let told = frame(&Notice::Looked {
+                    conversation_id: conversation_id.clone(),
+                });
+                let others = state
+                    .tabs
+                    .iter()
+                    .filter(|(id, tab)| tab.who.person == *person && **id != *viewer);
+                for (_, tab) in others {
+                    tab.push(told.clone());
+                }
+            }
             Event::Arranged {
                 person,
                 arrangement,
@@ -391,6 +407,33 @@ impl Hub {
                     conversation_id: conversation_id.clone(),
                     scheduled: scheduled.clone(),
                 });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            Event::Apart {
+                person,
+                conversation_id,
+                answers,
+            } => {
+                let told = frame(&Notice::Apart {
+                    conversation_id: conversation_id.clone(),
+                    answers: answers.clone(),
+                });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            Event::Missed {
+                person,
+                conversation_id,
+                missed,
+            } => {
+                let told = frame(&Notice::Missed {
+                    conversation_id: conversation_id.clone(),
+                    missed: *missed,
+                });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            // What it is now is asked for by whoever shows it.
+            Event::Away { person } => {
+                let told = frame(&Notice::Away);
                 state.send_where(&told, |tab| tab.who.person == *person);
             }
             Event::Phone { person, phone } => {

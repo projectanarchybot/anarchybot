@@ -1,10 +1,10 @@
 //! What a bot is given when a turn of a meeting is its own: the agenda, what was decided, its
 //! notes and what was just said. Never the whole meeting.
 
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::TOLD;
-use crate::{AgentId, ConversationId, MeetingId, MeetingPart, PointKind, TurnId};
+use crate::{AgentId, ConversationId, MeetingId, MeetingPart, PointKind, TurnId, list};
 
 /// Open tasks of a bot it is reminded of at most.
 const TASKS: u32 = 8;
@@ -65,18 +65,6 @@ struct Seat {
     agent: AgentId,
     conversation: ConversationId,
     first: i64,
-}
-
-fn list<T>(
-    connection: &Connection,
-    sql: &str,
-    params: impl Params,
-    read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
-) -> rusqlite::Result<Vec<T>> {
-    connection
-        .prepare_cached(sql)?
-        .query_map(params, read)?
-        .collect()
 }
 
 pub(crate) fn brief(

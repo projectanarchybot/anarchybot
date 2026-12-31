@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { SvelteSet } from 'svelte/reactivity'
   import type { Agent, ConversationFolder, Workspace } from '../lib/protocol'
-  import { remembered } from '../lib/storage'
   import { t } from '../lib/page-texts'
   import BotStack from '../ui/BotStack.svelte'
   import Count from '../ui/Count.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { shutFolders } from '../folders/shut.svelte'
   import { more } from '../ui/moreIcons'
   import { takesBot } from './arranging'
   import BotRow from './BotRow.svelte'
@@ -14,24 +13,13 @@
   type Props = { workspace: Workspace; shelves: { folder: ConversationFolder; bots: Agent[] }[]; pinned: Set<string> }
   let { workspace, shelves, pinned }: Props = $props()
 
-  /** A bot put in a folder does not go out of sight: which ones are shut is of this device alone. */
-  const shut = new SvelteSet<string>()
-  const key = (id: string) => `bot-folder:${id}`
-  $effect.pre(() => {
-    for (const { folder } of shelves) if (remembered.read(key(folder.id))) shut.add(folder.id)
-  })
-
-  function turn(id: string) {
-    const shutting = !shut.has(id)
-    if (shutting) shut.add(id)
-    else shut.delete(id)
-    remembered.write(key(id), shutting ? 'shut' : undefined)
-  }
+  /** A bot put in a folder does not go out of sight, shut or not. */
+  const { isShut, turn } = shutFolders('bot-folder', () => shelves.map(({ folder }) => folder.id))
 </script>
 
 <!-- The bots of the person by subject, each folder over what it holds. -->
 {#each shelves as { folder, bots } (folder.id)}
-  {const open = $derived(!shut.has(folder.id))}
+  {const open = $derived(!isShut(folder.id))}
   {const waiting = $derived(workspace.requests.filter((one) => bots.some((bot) => bot.id === one.agentId)).length)}
   <button
     type="button"

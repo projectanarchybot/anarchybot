@@ -4,8 +4,12 @@
 mod accounts;
 #[path = "core/adjusting.rs"]
 mod adjusting;
+#[path = "core/agenda.rs"]
+mod agenda;
 #[path = "core/alarms.rs"]
 mod alarms;
+#[path = "core/apart_answers.rs"]
+mod apart_answers;
 #[path = "core/assistant.rs"]
 mod assistant;
 #[path = "core/automations.rs"]
@@ -98,6 +102,8 @@ mod recall;
 mod recipes;
 #[path = "core/registered.rs"]
 mod registered;
+#[path = "core/requests.rs"]
+mod requests;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/routines_more.rs"]
@@ -811,7 +817,9 @@ async fn what_arrives_twice_is_done_once() -> Result<()> {
 async fn removing_an_agent_stops_it_and_frees_the_line() -> Result<()> {
     let (team, nina, ivo, mut events, id) = ivo_behind_nina().await?;
 
-    team.core.remove_agent(nina.clone()).await?;
+    team.core
+        .remove_agent(nina.clone(), PersonId::owner())
+        .await?;
 
     until_done(&mut events, &id, &ivo).await?;
     let opened = open(&team, &id).await?;
@@ -828,7 +836,7 @@ async fn removing_an_agent_that_waits_tells_the_conversation() -> Result<()> {
     let (mut events, _) = busy(&team, &nina).await?;
     let second = team.converse(&[&ivo], "echo nunca").await?;
 
-    team.core.remove_agent(ivo).await?;
+    team.core.remove_agent(ivo, PersonId::owner()).await?;
 
     events_until(&mut events, |event| {
         matches!(event, Event::Activities { conversation_id, activities, .. }
@@ -884,8 +892,10 @@ async fn refuses_what_does_not_make_sense() -> Result<()> {
         .await?;
     assert_eq!(older.messages, []);
 
-    team.core.remove_agent(nina.clone()).await?;
-    let again = team.core.remove_agent(nina).await;
+    team.core
+        .remove_agent(nina.clone(), PersonId::owner())
+        .await?;
+    let again = team.core.remove_agent(nina, PersonId::owner()).await;
     assert!(matches!(
         again,
         Err(CoreError::Store(StoreError::NotFound(_)))

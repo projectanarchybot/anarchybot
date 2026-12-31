@@ -73,6 +73,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         if let Err(error) = inner.tell_held(now()).await {
             log("could not tell what the quiet hours held", &error);
         }
+        if let Err(error) = inner.tell_unread(now()).await {
+            log("could not remind of what was not read", &error);
+        }
         if let Err(error) = inner.run_automations(now()).await {
             log("could not run the automations", &error);
         }
@@ -129,6 +132,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let quiet = inner.store.next_quieted(now()).await?;
     let old = inner.next_old_at().await?;
     let scheduled = inner.store.next_scheduled().await?;
+    let unread = inner.store.next_unread_at().await?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
         .chain(calendar)
@@ -142,6 +146,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(quiet)
         .chain(old)
         .chain(scheduled)
+        .chain(unread)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }

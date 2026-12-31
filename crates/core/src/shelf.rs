@@ -10,6 +10,7 @@ pub(crate) mod cloud;
 mod csv;
 mod grid;
 mod merge;
+mod sharing;
 mod sheets;
 pub(crate) mod tools;
 mod xlsx;
@@ -20,13 +21,14 @@ use std::{io, path::PathBuf, sync::Arc};
 
 use anarchy_store::{
     AgentId, Attachment, AttachmentId, AttachmentKind, ConversationId, Document, FileId, FileList,
-    FilesAsked, FolderId, KeptFile, NewChange, PersonId, ShelfChange, Sight, StoreError,
+    FilesAsked, FolderId, KeptFile, May, NewChange, PersonId, ShelfChange, Sight, StoreError,
     make_folder, open_to_agents,
 };
 use serde::Serialize;
 
 pub use grid::Merge;
 pub(crate) use grid::column_name;
+pub use sharing::ShownLink;
 pub(crate) use sheets::Cache;
 pub use sheets::{CellSaved, CellView, Content, SheetView};
 pub(crate) use zipped::is_zip;
@@ -102,6 +104,17 @@ pub struct TextView {
 pub(super) struct Opened {
     kept: KeptFile,
     path: PathBuf,
+    may: May,
+}
+
+impl Opened {
+    /// Refuses to change what the person, or their bot, was only given to read.
+    fn writable(&self) -> Result<(), CoreError> {
+        if self.may == May::Change {
+            return Ok(());
+        }
+        Err(StoreError::Refused("this file may only be read".to_owned()).into())
+    }
 }
 
 impl Core {
@@ -173,41 +186,29 @@ impl Core {
         id: FileId,
         folder: Option<FolderId>,
     ) -> Result<(), CoreError> {
-        self.file_of(&person, sight, id.clone()).await?;
-        self.inner.store.place_file(person, id, folder).await?;
+        self.file_of(&person, sight, id.clone(), None).await?;
+        let store = &self.inner.store;
+        store.place_file(person, id, folder, now()).await?;
         self.inner.tell(Event::Files);
         Ok(())
     }
 
-    /// The one place that says whether a file is reached, and where its bytes are.
+    /// Where the bytes of a file are, for who the store says reaches it.
     pub(super) async fn file_of(
         &self,
         person: &PersonId,
         sight: Sight,
         id: FileId,
+        agent: Option<&AgentId>,
     ) -> Result<Opened, CoreError> {
-        let kept = self.inner.store.shelf_file(sight, id).await?;
-        let path = match &kept.conversation_id {
-            Some(conversation) => {
-                // One that may not be seen answers as one that does not exist.
-                self.reach(person, conversation)
-                    .await
-                    .map_err(|error| match error {
-                        CoreError::Store(StoreError::NotFound(_)) => {
-                            StoreError::NotFound("file").into()
-                        }
-                        other => other,
-                    })?;
-                let name = format!("{}.{}", kept.id, kept.extension);
-                self.inner.files.of(conversation).join(name)
-            }
-            None => {
-                let id = kept.id.as_str().parse().map_err(|_| unreadable())?;
-                let name = Document::file_name(&id, &kept.extension);
-                self.inner.documents.join(name)
-            }
-        };
-        Ok(Opened { kept, path })
+        let store = &self.inner.store;
+        let (kept, may) = store
+            .shelf_file(person.clone(), sight, id, agent.cloned())
+            .await?;
+        let path =
+            self.inner
+                .kept_path(&kept.id, &kept.extension, kept.conversation_id.as_ref())?;
+        Ok(Opened { kept, path, may })
     }
 
     /// The name and all the bytes of a file, to go with something else.
@@ -217,7 +218,7 @@ impl Core {
         sight: Sight,
         id: FileId,
     ) -> Result<(String, Vec<u8>), CoreError> {
-        let opened = self.file_of(person, sight, id).await?;
+        let opened = self.file_of(person, sight, id, None).await?;
         if tokio::fs::metadata(&opened.path).await?.len() > self.largest_file().await? {
             return Err(CoreError::TooBig);
         }
@@ -236,7 +237,7 @@ impl Core {
         sight: Sight,
         id: FileId,
     ) -> Result<TextView, CoreError> {
-        let opened = self.file_of(person, sight, id).await?;
+        let opened = self.file_of(person, sight, id, None).await?;
         let _order = self.inner.shelf.lock().await;
         self.inner.text_view(&opened, false).await
     }
@@ -254,7 +255,9 @@ impl Core {
         text: &str,
         base: i64,
     ) -> Result<TextView, CoreError> {
-        let opened = self.file_of(&hand.person, sight, id).await?;
+        let agent = hand.agent.as_ref();
+        let opened = self.file_of(&hand.person, sight, id, agent).await?;
+        opened.writable()?;
         if text.len() as u64 > LONGEST_TEXT {
             return Err(CoreError::TooBig);
         }
@@ -327,7 +330,7 @@ impl Core {
         sight: Sight,
         id: FileId,
     ) -> Result<Vec<ShelfChange>, CoreError> {
-        self.file_of(person, sight, id.clone()).await?;
+        self.file_of(person, sight, id.clone(), None).await?;
         Ok(self.inner.store.shelf_changes(id).await?)
     }
 }
@@ -342,6 +345,25 @@ async fn read_text(opened: &Opened) -> Result<String, CoreError> {
 }
 
 impl Inner {
+    /// Where the bytes of a file are: in the folder of its conversation, or among the documents.
+    pub(crate) fn kept_path(
+        &self,
+        id: &FileId,
+        extension: &str,
+        conversation: Option<&ConversationId>,
+    ) -> Result<PathBuf, CoreError> {
+        Ok(match conversation {
+            Some(conversation) => self
+                .files
+                .of(conversation)
+                .join(format!("{id}.{extension}")),
+            None => {
+                let id = id.as_str().parse().map_err(|_| unreadable())?;
+                self.documents.join(Document::file_name(&id, extension))
+            }
+        })
+    }
+
     async fn text_view(&self, opened: &Opened, merged: bool) -> Result<TextView, CoreError> {
         let history = self.store.shelf_changes(opened.kept.id.clone()).await?;
         Ok(TextView {
@@ -432,7 +454,7 @@ impl Core {
         };
         let inner = &self.inner;
         let id: FileId = attachment.id.as_str().parse().map_err(|_| unreadable())?;
-        match &kept.conversation_id {
+        let id = match &kept.conversation_id {
             Some(conversation) => {
                 make_folder(&inner.files.of(conversation))?;
                 let path = inner.files.of(conversation).join(attachment.file_name());
@@ -443,7 +465,7 @@ impl Core {
                     .add_attachment(conversation.clone(), attachment, hand.person.clone(), now())
                     .await?;
                 inner.told_file(Some(conversation.clone())).await?;
-                Ok(id)
+                id
             }
             None => {
                 let input = ItemInput {
@@ -468,9 +490,16 @@ impl Core {
                     .keep_document(document, String::new(), now())
                     .await?;
                 inner.tell(Event::Files);
-                Ok(id)
+                id
             }
-        }
+        };
+        // Who saw the file sees what was kept in its place.
+        let original = kept.id.clone();
+        let store = &inner.store;
+        store
+            .share_alike(original, id.clone(), hand.person.clone())
+            .await?;
+        Ok(id)
     }
 }
 

@@ -1,5 +1,8 @@
 <script lang="ts">
   import { computerSaid } from '../lib/computer'
+  import BinDoor from '../bin/BinDoor.svelte'
+  import CopyWindow from '../care/CopyWindow.svelte'
+  import DownloadWindow from '../care/DownloadWindow.svelte'
   import MomentWindow from '../care/MomentWindow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -12,6 +15,8 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
+  import LinkRow from '../ui/LinkRow.svelte'
+  import { more } from '../ui/moreIcons'
   import MoveOutDialog from './MoveOutDialog.svelte'
   import SwitchRow from './general/SwitchRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
@@ -28,6 +33,8 @@
   let restoring = $state(false)
   let movingOut = $state(false)
   let goingBack = $state(false)
+  let toCopy = $state(false)
+  let downloading = $state(false)
 </script>
 
 <SettingsCard group="backup" {wanted}>
@@ -63,7 +70,11 @@
     </Button>
     <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" onclick={() => (goingBack = true)}>{t.care.moments.button}</Button>
   </div>
-  <Button look="quiet" class="h-10 self-start px-2.5 max-mid:h-11" onclick={() => (movingOut = true)}>{t.move.button}</Button>
+  <div class="flex flex-wrap gap-1">
+    <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" onclick={() => (movingOut = true)}>{t.move.button}</Button>
+    <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" onclick={() => (downloading = true)}>{t.download.title}</Button>
+  </div>
+  {#if downloading}<DownloadWindow onclose={() => (downloading = false)} />{/if}
   {#if movingOut}<MoveOutDialog onclose={() => (movingOut = false)} />{/if}
   {#if goingBack}<MomentWindow onclose={() => (goingBack = false)} />{/if}
   {#if restoring}
@@ -81,4 +92,9 @@
       </ul>
     </div>
   {/if}
+  <div class="-mx-3.5">
+    <LinkRow icon={more.history} tone="blue" title={t.copies.door} note={t.copies.doorNote} onclick={() => (toCopy = true)} />
+    <BinDoor />
+  </div>
+  {#if toCopy}<CopyWindow copies={backup.copies} onclose={() => (toCopy = false)} />{/if}
 </SettingsCard>

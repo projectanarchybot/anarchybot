@@ -10,16 +10,26 @@
 
   const app = useApp()
   let lasting = $state<MuteSpan>('today')
+  let what = $state<'everything' | 'routines'>('everything')
 
   function mute() {
     onclose()
     // A refusal is already logged by the connection, and the notices go on as they were.
-    void app.ask({ type: 'mute', kind, id, lasting }).catch(() => {})
+    void app.ask({ type: 'mute', kind, id, lasting, routines: what === 'routines' }).catch(() => {})
   }
 </script>
 
 <Dialog title={t.contacts.muteTitle(name)} submitLabel={t.contacts.mute} width={420} {onclose} onsubmit={mute}>
   <div class="flex flex-col gap-3.5">
+    <Segmented
+      label={t.contacts.what}
+      fill
+      options={[
+        { value: 'everything', label: t.contacts.everything },
+        { value: 'routines', label: t.contacts.routinesOnly },
+      ]}
+      bind:value={what}
+    />
     <Segmented
       label={t.contacts.lasting}
       fill

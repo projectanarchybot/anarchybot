@@ -109,7 +109,7 @@ async fn what_the_memory_gave_is_told_only_to_whoever_may_see_it() -> Result<()>
     let note = note.context("no note")?.id.clone();
     let sight = Some(PersonId::owner());
     team.core
-        .remove_memory_note(sight.clone(), note.clone())
+        .remove_memory_note(sight.clone(), note.clone(), PersonId::owner())
         .await?;
     assert!(mine(&team, &id).await?.is_empty());
     team.core.restore_fact(sight, note).await?;
@@ -172,7 +172,9 @@ async fn a_memory_forgotten_takes_its_title_out_and_a_conversation_opened_is_tol
     let again = converse_and_wait(&team, &nina, &format!("tool search_memory {search}")).await?;
     let fact = team.core.facts(owner.clone(), false, 0).await?;
     let fact = fact.first().context("nothing kept")?.id.clone();
-    team.core.remove_memory_note(owner, fact).await?;
+    team.core
+        .remove_memory_note(owner, fact, PersonId::owner())
+        .await?;
     assert!(
         mine(&team, &again)
             .await?

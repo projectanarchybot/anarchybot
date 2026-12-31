@@ -4,16 +4,23 @@
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
 use anarchy_core::{CoreError, Secret, Visit};
-use anarchy_store::StoreError;
+use anarchy_store::{FileId, StoreError};
 use axum::{
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use futures_util::StreamExt as _;
 use serde::Deserialize;
+use tokio::{fs::File, sync::Semaphore};
 
-use crate::{App, entry, files, lockout::Lockout};
+use crate::{
+    App,
+    attachments::{NOTHING_RUNS, content_disposition, kept_headers, read_out},
+    entry, files,
+    lockout::Lockout,
+};
 
 pub(crate) const PUBLIC: &str = "/p";
 /// The screen of a link, built apart from that of the program.
@@ -25,6 +32,14 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; f
 /// Wrong passwords of each link. Held while one is looked at, so that guesses wait in line and
 /// never take more than one processor.
 pub(crate) type Guesses = tokio::sync::Mutex<HashMap<String, Lockout>>;
+
+/// The files of links given at the same moment: a link sent around must not take the server from
+/// who lives on it.
+pub(crate) type Downloads = Arc<Semaphore>;
+
+pub(crate) fn downloads() -> Downloads {
+    Arc::new(Semaphore::new(8))
+}
 
 #[derive(Deserialize)]
 struct Typed {
@@ -51,12 +66,48 @@ pub(crate) async fn open(
     let Ok(Typed { password }) = serde_json::from_slice(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let response = match visit(&app, &token, password).await {
+    closed(answered(visit(&app, &token, password).await), POLICY)
+}
+
+/// One file of a link that was opened, always to be kept and never to be shown as a page.
+pub(crate) async fn download(
+    State(app): State<Arc<App>>,
+    Path((token, ticket, file)): Path<(String, String, FileId)>,
+) -> Response {
+    if app.access.web_address().is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    closed(
+        answered(given(&app, &token, &ticket, &file).await),
+        NOTHING_RUNS,
+    )
+}
+
+/// A link that ended and one that never was answer the same.
+fn answered(response: Result<Response, CoreError>) -> Response {
+    match response {
         Ok(response) => response,
         Err(CoreError::Store(StoreError::NotFound(_))) => StatusCode::NOT_FOUND.into_response(),
         Err(error) => entry::failed(&error),
+    }
+}
+
+async fn given(app: &App, token: &str, ticket: &str, id: &FileId) -> Result<Response, CoreError> {
+    let Ok(turn) = Arc::clone(&app.downloads).try_acquire_owned() else {
+        let headers = [(header::RETRY_AFTER, "5")];
+        return Ok((StatusCode::TOO_MANY_REQUESTS, headers).into_response());
     };
-    closed(response, POLICY)
+    let (name, path) = app.core.linked_file(token, ticket, id).await?;
+    let file = File::open(path).await?;
+    let length = file.metadata().await?.len();
+    let disposition = content_disposition("attachment", &name);
+    let headers = kept_headers("application/octet-stream", disposition, length);
+    // The turn is given up when the last piece went.
+    let pieces = read_out(file, length).into_data_stream().map(move |piece| {
+        let _held = &turn;
+        piece
+    });
+    Ok((headers, Body::from_stream(pieces)).into_response())
 }
 
 async fn visit(app: &App, token: &str, password: Option<Secret>) -> Result<Response, CoreError> {
@@ -71,7 +122,7 @@ async fn visit(app: &App, token: &str, password: Option<Secret>) -> Result<Respo
         return Ok((StatusCode::TOO_MANY_REQUESTS, headers).into_response());
     }
     Ok(match app.core.visit(kept, password).await? {
-        Visit::Page(copy) => {
+        Visit::Opened(copy) => {
             let headers = [(header::CONTENT_TYPE, "application/json")];
             (headers, copy).into_response()
         }

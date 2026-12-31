@@ -45,16 +45,20 @@ struct Chat {
     id: i64,
     #[serde(rename = "type", default)]
     kind: String,
+    title: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Person {
     id: i64,
+    first_name: Option<String>,
+    username: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Referred {
     message_id: i64,
+    from: Option<Person>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +66,30 @@ struct File {
     file_id: String,
     file_name: Option<String>,
     file_size: Option<u64>,
+}
+
+/// Something written in a group the bot is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupSaid {
+    /// What tells it from any other that arrives, for never doing it twice.
+    pub key: String,
+    pub chat: String,
+    pub title: String,
+    /// Who wrote, and what they are called there.
+    pub user: String,
+    pub name: String,
+    /// When it was written, in milliseconds, when the service says.
+    pub at: Option<i64>,
+    pub text: String,
+    /// The user name of the bot whose message it replies to.
+    pub replies_to: Option<String>,
+}
+
+/// What arrived, from a chat with one person or from a group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Heard {
+    Own(Box<Inbound>),
+    Group(Box<GroupSaid>),
 }
 
 /// Something written to the bot.
@@ -87,6 +115,30 @@ struct Incoming {
 }
 
 impl Incoming {
+    /// What it says, from a chat with one person or from a group.
+    fn heard(self, key: String) -> Option<Heard> {
+        match self.chat.kind.as_str() {
+            "group" | "supergroup" => self.in_group(key).map(Box::new).map(Heard::Group),
+            _ => self.inbound(key).map(Box::new).map(Heard::Own),
+        }
+    }
+
+    /// Only words are heard in a group: nothing sent there is fetched.
+    fn in_group(self, key: String) -> Option<GroupSaid> {
+        let from = self.from?;
+        let replied = self.reply_to_message.and_then(|one| one.from);
+        Some(GroupSaid {
+            key,
+            chat: self.chat.id.to_string(),
+            title: self.chat.title.unwrap_or_default(),
+            user: from.id.to_string(),
+            name: from.first_name.unwrap_or_default(),
+            at: self.date.map(|seconds| seconds.saturating_mul(1000)),
+            text: self.text.or(self.caption)?,
+            replies_to: replied.and_then(|person| person.username),
+        })
+    }
+
     /// What it says, when it came from a chat with one person and says something.
     fn inbound(mut self, key: String) -> Option<Inbound> {
         let from = self.from.as_ref().filter(|_| self.chat.kind == "private")?;
@@ -257,7 +309,7 @@ impl Bot {
     /// # Errors
     ///
     /// Fails when Telegram does not answer or does not take the token.
-    pub async fn updates(&self, offset: i64) -> Result<Vec<(i64, Option<Inbound>)>, ChatError> {
+    pub async fn updates(&self, offset: i64) -> Result<Vec<(i64, Option<Heard>)>, ChatError> {
         let body = json!({
             "offset": offset,
             "timeout": HOLD_SECONDS,
@@ -270,11 +322,12 @@ impl Bot {
             let pressed = update
                 .callback_query
                 .and_then(|press| serde_json::from_value::<Press>(press).ok())
-                .and_then(|press| press.inbound(key.clone()));
+                .and_then(|press| press.inbound(key.clone()))
+                .map(|press| Heard::Own(Box::new(press)));
             let written = update
                 .message
                 .and_then(|message| serde_json::from_value::<Incoming>(message).ok())
-                .and_then(|message| message.inbound(key));
+                .and_then(|message| message.heard(key));
             (update.update_id, pressed.or(written))
         };
         Ok(updates.into_iter().map(read).collect())

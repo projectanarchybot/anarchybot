@@ -5,10 +5,14 @@
 //! the person and the salt, under its place in the file and whether it is the last, so that one
 //! moved, missing or cut off at the end does not open.
 
-use std::io::{self, Read, Write};
+use std::{
+    io::{self, Read, Write},
+    num::NonZeroU32,
+};
 
 use chacha20poly1305::{ChaCha20Poly1305, KeyInit, Nonce, aead::Aead};
 use hmac::{Hmac, Mac};
+use ring::pbkdf2;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
@@ -54,6 +58,22 @@ impl CopyKey {
             *byte = u8::from_str_radix(pair, 16).ok()?;
         }
         Some(Self(key))
+    }
+
+    /// The one a password gives, after `rounds` of work, which make guessing slow.
+    pub(crate) fn from_password(password: &str, salt: &[u8], rounds: NonZeroU32) -> Self {
+        let mut key = Zeroizing::new([0; BYTES]);
+        let way = pbkdf2::PBKDF2_HMAC_SHA256;
+        pbkdf2::derive(way, rounds, salt, password.as_bytes(), key.as_mut_slice());
+        Self(key)
+    }
+
+    /// What tells this key from another, and says nothing of it.
+    pub(crate) fn check(&self) -> io::Result<[u8; BYTES]> {
+        let mut mac =
+            Hmac::<Sha256>::new_from_slice(self.0.as_slice()).map_err(io::Error::other)?;
+        mac.update(b"check");
+        Ok(mac.finalize().into_bytes().into())
     }
 
     fn cipher(&self, salt: &[u8]) -> io::Result<ChaCha20Poly1305> {

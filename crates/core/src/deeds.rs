@@ -128,7 +128,8 @@ impl Core {
             },
             "note" => {
                 let note: NoteId = name.parse().map_err(|_| nothing())?;
-                self.remove_memory_note(Some(person), note).await
+                self.remove_memory_note(Some(person.clone()), note, person)
+                    .await
             }
             _ => Err(nothing()),
         }

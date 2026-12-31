@@ -395,7 +395,7 @@ impl Core {
         (from, count): (u32, u32),
         comma: bool,
     ) -> Result<SheetView, CoreError> {
-        let opened = self.file_of(&hand.person, sight, id).await?;
+        let opened = self.file_of(&hand.person, sight, id, None).await?;
         let mut cache = self.inner.shelf.lock().await;
         let loaded = self.inner.load(&mut cache, &opened, tab, comma).await?;
         let history = self
@@ -446,7 +446,9 @@ impl Core {
         seen: Option<&str>,
         comma: bool,
     ) -> Result<CellSaved, CoreError> {
-        let mut opened = self.file_of(&hand.person, sight.clone(), id).await?;
+        let agent = hand.agent.as_ref();
+        let mut opened = self.file_of(&hand.person, sight.clone(), id, agent).await?;
+        opened.writable()?;
         let mut cache = self.inner.shelf.lock().await;
         let mut saved = CellSaved {
             id: opened.kept.id.clone(),
@@ -480,7 +482,7 @@ impl Core {
                 let name = copy_name(&opened.kept, comma);
                 let id = self.keep_copy(hand, &opened, name, &bytes).await?;
                 opened = self
-                    .file_of(&hand.person, sight.clone(), id.clone())
+                    .file_of(&hand.person, sight.clone(), id.clone(), agent)
                     .await?;
                 saved.id = id;
                 saved.copy = true;
@@ -515,7 +517,9 @@ impl Core {
         id: FileId,
         comma: bool,
     ) -> Result<(), CoreError> {
-        let opened = self.file_of(&hand.person, sight, id).await?;
+        let agent = hand.agent.as_ref();
+        let opened = self.file_of(&hand.person, sight, id, agent).await?;
+        opened.writable()?;
         let mut cache = self.inner.shelf.lock().await;
         let history = self
             .inner

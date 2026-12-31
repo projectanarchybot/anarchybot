@@ -99,7 +99,7 @@ impl Inner {
             }
         };
         for id in ids {
-            if let Err(error) = self.remove_conversation(id).await {
+            if let Err(error) = self.remove_conversation(id, None).await {
                 log("could not end a conversation", &error);
             }
         }

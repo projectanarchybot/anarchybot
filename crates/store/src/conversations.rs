@@ -9,7 +9,9 @@ use crate::{
     NewMessage, News, Page, PersonId, ProjectId, SentFrom, Sight, Store, StoreError, SwitchWhy,
     Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
-    approvals, attachments, board, conversing,
+    approvals, attachments, binned,
+    binned::Gone,
+    board, conversing, group_pages,
     items::json,
     long, queue, steps, team, transcripts,
     turns::enqueue,
@@ -225,7 +227,8 @@ impl Store {
     }
 
     /// Takes away everything a conversation holds, but not what its turns spent. Unfinished turns
-    /// are stopped. `None` when there was nothing left to remove.
+    /// are stopped. `None` when there was nothing left to remove. When `by` is a person who
+    /// removes it, it is kept in the bin; what the server removes by itself is not.
     ///
     /// # Errors
     ///
@@ -233,11 +236,16 @@ impl Store {
     pub async fn remove_conversation(
         &self,
         id: ConversationId,
+        by: Option<PersonId>,
         at: i64,
     ) -> Result<Option<Removed>, StoreError> {
-        self.writer
-            .write(move |connection| remove(connection, &id, at))
-            .await
+        let change = move |connection: &Connection| match &by {
+            Some(by) => binned::keeping(connection, Gone::Conversation(&id), by, |connection| {
+                remove(connection, &id, at)
+            }),
+            None => remove(connection, &id, at),
+        };
+        self.writer.write(change).await
     }
 
     /// The conversations of a project that `sight` sees, the most recently used first.
@@ -548,7 +556,8 @@ pub(crate) fn summaries(
             substr(iif(m.form IS NULL, m.text, m.form ->> 'title'), 1, ?2),
             (SELECT count(*) FROM approvals a
                 WHERE a.answer IS NULL AND a.conversation_id = c.id),
-            c.folder_id, c.rowid
+            c.folder_id, c.rowid,
+            (SELECT taken FROM group_pages g WHERE g.conversation_id = c.id)
         FROM conversations c LEFT JOIN messages m
             ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
                 AND text <> '' ORDER BY seq DESC LIMIT 1)
@@ -579,6 +588,7 @@ pub(crate) fn summaries(
             updated_at: row.get(2)?,
             folder_id: row.get(6)?,
             first: false,
+            photo: row.get(8)?,
             conversation: Conversation {
                 agent_ids: participants(connection, &id)?,
                 project_id: project_id.clone(),
@@ -761,6 +771,8 @@ pub(crate) fn receive(
     if is_removed(connection, conversation_id)? {
         return Err(StoreError::Removed);
     }
+    // Every message of a person comes through here, by whatever way they sent it.
+    group_pages::may_write(connection, conversation_id, author(message))?;
     // One an app began is the person's too once they write in it.
     let sql = "UPDATE conversations SET app_key = NULL WHERE id = ?1 AND app_key IS NOT NULL";
     connection.prepare_cached(sql)?.execute([conversation_id])?;
@@ -891,6 +903,10 @@ pub(crate) fn remove(
         "DELETE FROM scheduled WHERE conversation_id = ?1",
         "DELETE FROM messages WHERE conversation_id = ?1",
         "DELETE FROM participants WHERE conversation_id = ?1",
+        "DELETE FROM group_pages WHERE conversation_id = ?1",
+        "DELETE FROM apart_answers WHERE conversation_id = ?1",
+        "DELETE FROM read_marks WHERE conversation_id = ?1",
+        "DELETE FROM missed_summaries WHERE conversation_id = ?1",
         "DELETE FROM sessions WHERE conversation_id = ?1",
         "DELETE FROM kept_results WHERE conversation_id = ?1",
         "DELETE FROM learning_marks WHERE conversation_id = ?1",

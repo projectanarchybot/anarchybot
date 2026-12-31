@@ -25,7 +25,7 @@ pub(super) struct Speaker {
 }
 
 impl Speaker {
-    pub(super) fn new(client: Option<Client>, language: Language) -> Self {
+    pub(super) fn new(client: Option<Client>, language: Language, speed: u16) -> Self {
         let (sentences, mut queue) = mpsc::channel::<(String, Voice)>(SENTENCES);
         let (made, voiced) = mpsc::channel(PIECES);
         tokio::spawn(async move {
@@ -36,7 +36,7 @@ impl Speaker {
                 if made.send(Voiced::Begins(sentence.clone())).await.is_err() {
                     return;
                 }
-                match spoken(&client, sentence, language, voice).await {
+                match spoken(&client, sentence, language, voice, speed).await {
                     Ok((mut speech, mut first)) => {
                         // A sample may arrive halved between two pieces.
                         let mut half = None;
@@ -78,14 +78,15 @@ async fn spoken(
     sentence: String,
     language: Language,
     voice: Voice,
+    speed: u16,
 ) -> Result<(Speech, Option<Result<Vec<u8>, ClientError>>), ClientError> {
     let mut speech = client
-        .speak(sentence.clone(), language, voice.as_str())
+        .speak(sentence.clone(), language, voice.as_str(), speed)
         .await?;
     let first = speech.next().await;
     if matches!(first, Some(Err(_))) && voice != Voice::Eve {
         let mut speech = client
-            .speak(sentence, language, Voice::Eve.as_str())
+            .speak(sentence, language, Voice::Eve.as_str(), speed)
             .await?;
         let first = speech.next().await;
         return Ok((speech, first));

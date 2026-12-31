@@ -65,7 +65,7 @@ async fn a_long_result_goes_in_cut_and_the_rest_is_asked_for() -> Result<()> {
     assert!(refused.starts_with("error:"), "{refused}");
 
     assert_eq!(count(&team, "SELECT count(*) FROM kept_results")?, 1);
-    team.core.remove_conversation(id).await?;
+    team.core.remove_conversation(id, PersonId::owner()).await?;
     assert_eq!(count(&team, "SELECT count(*) FROM kept_results")?, 0);
     Ok(())
 }
@@ -127,6 +127,7 @@ fn at_noon(agent: &AgentId, name: &str, task: &str) -> (RoutinePlan, PersonId) {
         at: "12:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     let plan = RoutinePlan {
         name: name.to_owned(),

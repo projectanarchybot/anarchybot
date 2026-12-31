@@ -32,7 +32,7 @@
       <span class="absolute top-[97px] left-5 h-1 rounded-full bg-line" style:width="{line.width - 20}px" aria-hidden="true"></span>
       <span class="absolute top-[97px] left-5 h-1 rounded-full bg-blue" style:width="{here - 20}px" aria-hidden="true"></span>
       <ol>
-        {#each line.placed as one (one.id)}
+        {#each line.placed as one (`${one.id} ${one.minutes}`)}
           <li class={['absolute flex w-36 -translate-x-1/2 flex-col items-center gap-1 text-center', !one.above && 'top-27']} style:left="{one.x}px">
             <span class={['w-full truncate text-13 leading-[18px] font-medium', !one.above && 'order-2']}>{one.name}</span>
             <span class="order-1"><Bot agent={app.agent(one.agentId)} size={48} state={one.state} still={one.state !== 'working'} /></span>

@@ -1,9 +1,15 @@
 <script module lang="ts">
   import { lazy } from '../lib/lazy'
 
+  // Only for who has several waiting.
+  const requestGroup = lazy(() => import('../requests/RequestGroup.svelte'))
   // Only for who has something offered or numbers chosen.
   const helpCard = lazy(() => import('./HelpCard.svelte'))
   const weekCard = lazy(() => import('./WeekCard.svelte'))
+  // The first weeks only, and the last day of a month with the two after.
+  const firstSteps = lazy(() => import('./FirstSteps.svelte'))
+  const monthCard = lazy(() => import('./MonthCard.svelte'))
+  const standIns = lazy(() => import('./StandIns.svelte'))
 </script>
 
 <script lang="ts">
@@ -12,10 +18,11 @@
   import { underWay } from '../flows/under-way'
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
+  import { together } from '../conversation/describe'
   import { roughNow } from '../lib/clock.svelte'
   import { since } from '../lib/format'
   import { comingIn, dateOf } from '../lib/page-format'
-  import type { Home, Item, Workspace } from '../lib/protocol'
+  import type { Home, Item, Month, Workspace } from '../lib/protocol'
   import { conversationHref, newConversationHref, ROUTINES } from '../lib/route'
   import { remembered } from '../lib/storage'
   import { t } from '../lib/page-texts'
@@ -30,6 +37,7 @@
   import { more } from '../ui/moreIcons'
   import AskBox from './AskBox.svelte'
   import AwayCard from './AwayCard.svelte'
+  import { enough, monthShown } from './month'
   import Today from './Today.svelte'
   import WorkCard from './WorkCard.svelte'
 
@@ -51,6 +59,26 @@
   let asking = $state<HTMLElement>()
   // Asked again after an answer, so that what was answered leaves at once.
   let answered = $state(0)
+  /** Closed here: it leaves at once, without waiting for the server. */
+  let stepsClosed = $state(false)
+  let month = $state.raw<{ from: number; numbers: Month }>()
+
+  $effect(() => {
+    void today
+    const span = monthShown(roughNow())
+    month = undefined
+    if (!span) return
+    app.ask({ type: 'month', ...span }).then(
+      (numbers) => (month = enough(numbers) ? { from: span.from, numbers } : undefined),
+      () => {},
+    )
+  })
+
+  function closeSteps() {
+    stepsClosed = true
+    heading?.focus()
+    void app.ask({ type: 'closeFirstSteps' }).then(() => answered++, () => (stepsClosed = false))
+  }
 
   // Anything that happens may have changed it, and so may midnight.
   $effect(() => {
@@ -94,6 +122,7 @@
   const inFlows = $derived(new Set(going.flatMap((run) => underWay(run).map((step) => step.agentId))))
   const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
   const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0 && !home?.away)
+  const several = $derived(app.participates && workspace.requests.filter((one) => together(one.approval)).length > 1)
   const hour = $derived(new Date(roughNow()).getHours())
   const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || app.myName))
 
@@ -101,12 +130,12 @@
   $effect.pre(() => {
     void workspace.requests
     void home?.away
-    const cards = [...(asking?.querySelectorAll('article') ?? [])]
+    const cards = [...(asking?.querySelectorAll('article, [data-waits]') ?? [])]
     const at = cards.findIndex((card) => card.contains(document.activeElement))
     if (at < 0) return
     void tick().then(() => {
       if (asking?.contains(document.activeElement)) return
-      const left = asking?.querySelectorAll('article') ?? []
+      const left = asking?.querySelectorAll('article, [data-waits]') ?? []
       const card = left[Math.min(at, left.length - 1)]
       // Never on the button that allows: the next Enter would say yes to what was not read.
       const next = card?.querySelector<HTMLElement>('[data-safe]') ?? card?.querySelector('button')
@@ -122,7 +151,11 @@
 
 {#snippet waits()}
   <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
+    {#await standIns() then { default: StandIns }}<StandIns />{/await}
     {#if home?.away && main}<AwayCard agent={main} away={home.away} first={workspace.requests.length === 0} />{/if}
+    {#if several}
+      {#await requestGroup() then { default: RequestGroup }}<RequestGroup requests={workspace.requests} />{/await}
+    {/if}
     {#each workspace.requests as request, index (request.approval.id)}
       <RequestCard {request} first={index === 0} />
     {/each}
@@ -137,6 +170,12 @@
 
 <!-- What is over and what comes by itself. -->
 {#snippet around()}
+  {#if home?.firstSteps && !stepsClosed && app.participates}
+    {#await firstSteps() then { default: FirstSteps }}<FirstSteps steps={home.firstSteps} {workspace} onclose={closeSteps} />{/await}
+  {/if}
+  {#if month && main}
+    {#await monthCard() then { default: MonthCard }}<MonthCard month={month.numbers} from={month.from} {main} />{/await}
+  {/if}
   {#if home?.week && main}
     {#await weekCard() then { default: WeekCard }}<WeekCard week={home.week} onchange={app.participates ? () => suggest(t.offering.changeAsk) : undefined} />{/await}
   {/if}

@@ -9,9 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use axum::{
-    Router,
+    Json, Router,
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
@@ -145,6 +145,15 @@ impl FakeAway {
         let router = Router::new()
             .route("/push/{way}", post(take_push))
             .route("/ping", get(take_ping))
+            // An AI of this machine: it lists one model and takes requests for answers.
+            .route(
+                "/local-ai/v1/models",
+                get(|| async { Json(json!({ "data": [{ "id": "little:3b" }] })) }),
+            )
+            .route(
+                "/local-ai/v1/responses",
+                post(|| async { StatusCode::BAD_REQUEST }),
+            )
             .route("/{bot}/{method}", post(answer_bot))
             .route("/file/{bot}/docs/{id}", get(bot_file))
             .route("/v23.0/{id}", get(look_up))
@@ -258,7 +267,9 @@ impl FakeAway {
     ///
     /// Fails when they are not.
     pub async fn pushes(&self, way: &str, times: usize) -> Result<Vec<Pushed>> {
-        awaited(|| Some(self.pushed(way)).filter(|all| all.len() >= times)).await
+        awaited(|| Some(self.pushed(way)).filter(|all| all.len() >= times))
+            .await
+            .with_context(|| format!("{} of {times} pushed to {way}", self.pushed(way).len()))
     }
 }
 

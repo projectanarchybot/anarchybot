@@ -17,7 +17,12 @@ fn mine() -> Sight {
 
 impl Fixture {
     /// A note of a person, kept at once, and its id.
-    async fn knows(&self, person: PersonId, text: &str, subject: FactSubject) -> Result<NoteId> {
+    pub(super) async fn knows(
+        &self,
+        person: PersonId,
+        text: &str,
+        subject: FactSubject,
+    ) -> Result<NoteId> {
         let note = NewNote {
             agent_id: self.nina.clone(),
             owner: Some(person.clone()),
@@ -88,7 +93,9 @@ async fn what_one_person_told_never_comes_out_for_another() -> Result<()> {
         );
         let pinned = store.pin_fact(sight.clone(), id.clone(), true, 20).await;
         assert!(matches!(pinned, Err(StoreError::NotFound(_))), "{pinned:?}");
-        store.remove_note(sight, id.clone()).await?;
+        store
+            .remove_note(sight, id.clone(), PersonId::owner())
+            .await?;
     }
     assert_eq!(store.facts(Some(lia()?), false, 0).await?.len(), 1);
     Ok(())
@@ -112,7 +119,9 @@ async fn what_was_just_forgotten_comes_back_only_to_its_person() -> Result<()> {
             30,
         )
         .await?;
-    store.remove_note(sight.clone(), id.clone()).await?;
+    store
+        .remove_note(sight.clone(), id.clone(), PersonId::owner())
+        .await?;
     assert!(store.facts(sight.clone(), false, 0).await?.is_empty());
 
     for other in [mine(), None] {
@@ -284,7 +293,7 @@ async fn a_conversation_that_keeps_nothing_is_only_listed_to_its_owner() -> Resu
         assert!(!bytes.windows(8).any(|window| window == b"girassol"));
     }
 
-    store.remove_conversation(conversation.id, 50).await?;
+    store.remove_conversation(conversation.id, None, 50).await?;
     store.scrub().await?;
     for file in ["test.db", "test.db-wal"] {
         let bytes = std::fs::read(fixture.folder.path().join(file))?;

@@ -1,6 +1,6 @@
 # Marks of other companies
 
-The files of `web/src/brands/` are the marks of the services anarchy works with. They are shown only to tell which service is which, always beside its name, and never as part of the look of anarchy.
+The files of `web/src/brands/` are the marks of the services anarchy works with. They are shown only to tell which service is which, always beside its name, and never as part of the look of anarchy. The Android apps are built with the same files.
 
 - Each belongs to its owner. None is under the license of this repository, and none means a partnership or an endorsement.
 - Each is the file its owner published, only made smaller and, where it came without a ground, put on a white one. None is redrawn, recoloured or cut.

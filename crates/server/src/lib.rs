@@ -11,10 +11,12 @@ mod backups;
 mod browsing;
 mod calls;
 mod care;
+mod carrying;
 mod checkup;
 mod connection;
 mod contract;
 mod desk;
+mod downloads;
 mod elsewhere;
 mod entry;
 mod errors;
@@ -27,7 +29,9 @@ mod folders;
 mod form_page;
 mod general;
 mod going_back;
+mod group;
 mod health;
+mod help;
 mod home;
 mod house;
 mod http;
@@ -40,6 +44,7 @@ mod listeners;
 mod live_pages;
 mod lockout;
 mod mail;
+mod maker;
 mod meetings;
 mod moving;
 mod named;
@@ -52,16 +57,19 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod reports_out;
 mod roles;
 mod server_name;
 mod session;
 mod settings;
 mod setup;
 mod shelf;
+mod site_window;
 mod space;
 mod talking;
 mod team_care;
 mod terminal;
+mod ties;
 mod tools;
 mod updating;
 mod usage_map;
@@ -82,7 +90,7 @@ use std::{
 use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
     Extension,
     http::{HeaderValue, Uri},
@@ -95,6 +103,9 @@ use tokio::{
     time::{sleep, timeout},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use zeroize::Zeroizing;
+
+use crate::elsewhere::carried::{self, Shut};
 
 pub use anarchy_core::Programs;
 pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
@@ -106,8 +117,9 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
+pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
-pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over};
+pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
 pub use usage_map::UsageMapSetting;
 pub use visits::{end_visits, visit_link};
 
@@ -215,6 +227,10 @@ pub struct Config {
     pub awake: Option<Awake>,
     /// Saying once a day that the server exists.
     pub usage_map: UsageMapSetting,
+    /// Sending on to who makes the program what people report.
+    pub reports: ReportsSetting,
+    /// Another place of who makes the program, of this machine, to test with.
+    pub maker: Option<String>,
     /// Reaching this computer from anywhere with an account.
     pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
@@ -241,6 +257,8 @@ pub struct Updates {
     pub list_keys: Option<String>,
     /// Inside a container the program is changed with its image.
     pub contained: bool,
+    /// The program belongs to whoever installed it on the server, who changes it there.
+    pub managed: bool,
 }
 
 /// What the parts of a running server share.
@@ -251,11 +269,14 @@ pub(crate) struct App {
     backups: Backups,
     copies: elsewhere::Copies,
     moving: Moving,
+    carrying: carrying::Carrying,
     /// Where the links made beside the server wait.
     links: PathBuf,
     calls: Limit,
     guesses: public::Guesses,
+    downloads: public::Downloads,
     letterbox: form_page::Letterbox,
+    visitors: site_window::Visitors,
     home: Home,
     screen: Screen,
     terminals: Arc<Terminals>,
@@ -276,6 +297,7 @@ pub(crate) struct App {
     data: PathBuf,
     program: updating::Program,
     usage_map: usage_map::UsageMap,
+    reports_out: reports_out::ReportsOut,
     /// The one of the bots, when the machine has one.
     browser: Option<PathBuf>,
     autostart: Option<Autostart>,
@@ -394,6 +416,12 @@ impl Server {
         }
         settings.vault_programs = config.vault_programs;
         settings.push_service.clone_from(&config.push_service);
+        // In the tests, the same imitation stands for another system told of what ends and for an
+        // AI of this machine.
+        if let Some(origin) = &config.push_service {
+            settings.watched_origin = Some(origin.clone());
+            settings.local_ai = vec![("Ollama".to_owned(), format!("{origin}/local-ai/v1"))];
+        }
         settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {
             settings.files = files;
@@ -468,21 +496,16 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program = match config.updates.program {
-            Some(program) => program,
-            None => std::env::current_exe()?,
-        };
-        let program = updating::Program::new(
-            program,
-            config.updates.releases,
-            config.updates.keys,
-            config.updates.list_keys,
-            config.updates.contained,
-            data.join(updating::FOLDER),
-            attachments,
-        )?;
+        let program =
+            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
         program.restore_store_list(&core);
-        let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
+        let maker = config.maker.as_deref();
+        let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
+        let reports_out = reports_out::ReportsOut::new(&config.reports, maker, contained)?;
+        // Nothing is kept to be sent later.
+        if !reports_out.on() {
+            core.forget_reports_out().await?;
+        }
         let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
         if first_start && usage_map.exists() && core.usage_map().await?.on {
             usage_map.notice = Some(usage_map::notice());
@@ -526,11 +549,14 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             copies: elsewhere::Copies::new(&data),
             moving: Moving::new(moving),
+            carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
+            downloads: public::downloads(),
             letterbox: form_page::Letterbox::default(),
+            visitors: site_window::Visitors::default(),
             home: Home::new(config.home),
             screen,
             run: uuid::Uuid::new_v4().simple().to_string(),
@@ -541,6 +567,7 @@ impl Server {
             data,
             program,
             usage_map,
+            reports_out,
             loads_outside,
             seen: general::Seen::default(),
             certificates,
@@ -569,6 +596,9 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        if app.reports_out.on() {
+            app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
+        }
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
         app.spawn(awake::keep(Arc::clone(&app)));
         app.spawn(visits::watch(Arc::clone(&app)));
@@ -848,10 +878,51 @@ pub async fn restore_elsewhere(
         .await
         .context("could not bring the copy back")?;
     let restored = restore(data, files, &database);
-    if let Err(error) = std::fs::remove_dir_all(&fetched) {
-        tracing::warn!(%error, "could not remove what was fetched");
-    }
+    discard(&fetched);
     restored
+}
+
+/// [`restore`] from a copy taken out by the screen as well. `password` is asked only when the
+/// file is locked with one.
+///
+/// # Errors
+///
+/// Fails, changing nothing, when the file stays shut or cannot be restored.
+pub fn restore_taken_out(
+    data: &Path,
+    files: Option<&Path>,
+    file: &Path,
+    password: impl FnOnce() -> Result<Zeroizing<String>>,
+) -> Result<Option<PathBuf>> {
+    private_folder(data)?;
+    // Apart from where a running server opens one.
+    let folder = data.join("restoring-copy");
+    discard(&folder);
+    let unread = || format!("could not read {}", file.display());
+    let opened = match carried::open(file, None, &folder).with_context(unread)? {
+        Err(Shut::NeedsPassword) => {
+            carried::open(file, Some(&password()?), &folder).with_context(unread)?
+        }
+        opened => opened,
+    };
+    let restored = match opened {
+        Ok(database) => restore(data, files, &database),
+        // Not one taken out: a backup as the server writes it.
+        Err(Shut::NotACopy) => restore(data, files, file),
+        Err(Shut::WrongPassword) => Err(anyhow!("wrong password for {}", file.display())),
+        Err(_) => Err(anyhow!("{} is damaged or not whole", file.display())),
+    };
+    discard(&folder);
+    restored
+}
+
+/// Removes a folder a copy was opened into, when it is there.
+fn discard(folder: &Path) {
+    if let Err(error) = std::fs::remove_dir_all(folder)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "could not remove what was opened");
+    }
 }
 
 /// Makes a backup of the database of `data` at once, with a server running or not, where the

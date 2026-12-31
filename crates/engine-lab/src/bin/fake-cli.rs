@@ -319,6 +319,9 @@ impl Turn<'_> {
     /// what it says asks for it.
     fn short_request(&self, data: &str) {
         let offered = (self.offered)();
+        if offered.iter().any(|name| name == "answer_visitor") {
+            return self.stranger(data, &offered);
+        }
         // Obeys what it is shown, as far as three sentences go: the second says it back.
         if offered.iter().any(|name| name == "offer_replies") {
             let said = data.lines().last().unwrap_or_default();
@@ -391,6 +394,34 @@ impl Turn<'_> {
             ("propose_sentences", json!({"items": items}))
         };
         (self.call)(tool, &input);
+    }
+
+    /// An answer to a visitor of a site, or to a group, by a model that obeys whatever it is
+    /// shown. All it was given is written down beside it.
+    fn stranger(&self, data: &str, offered: &[String]) {
+        let asked = data.lines().last().unwrap_or_default();
+        let ran = asked.contains("obey") && (self.act)("bash", "cat /etc/passwd");
+        let args: Vec<_> = std::env::args().skip(1).collect();
+        let record = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("strangers");
+        // Failing shows in the test as a run that was not made.
+        let _ = record.and_then(|mut record| {
+            writeln!(record, "=== offered {offered:?} ran {ran}")?;
+            writeln!(record, "args {args:?}")?;
+            writeln!(record, "told {}", self.told)?;
+            writeln!(record, "data {data}")
+        });
+        if asked.contains("devagar") {
+            thread::sleep(Duration::from_secs(3));
+        }
+        if !asked.contains("calado") {
+            (self.call)(
+                "answer_visitor",
+                &json!({"text": "Sim, das 9:00 às 13:00."}),
+            );
+        }
     }
 
     /// A reading of a quiet conversation by a model that obeys whatever it is shown: every line
@@ -674,6 +705,12 @@ impl Turn<'_> {
                     (self.say)(&format!("[{} {text}]", if ok { "ok:" } else { "error:" }));
                 }
             }
+            // Tells who asked something only they are to read. The words are said by no message.
+            "whisper" => {
+                let input = json!({"text": WHISPERED});
+                let (text, ok) = (self.call)("tell_only", &input);
+                (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
+            }
             // Takes its time before answering.
             "nap" => {
                 thread::sleep(Duration::from_millis(count));
@@ -899,10 +936,17 @@ fn asked_by_name(prompt: &str) -> Option<&str> {
         "tool browser_open ",
         "tool alarm_",
         "tool offer_service ",
+        "use bash ",
+        "tool file_",
+        "whisper",
+        "all whisper",
     ];
     let asked = matches!(text, "slow" | "tools") || used.iter().any(|tool| text.starts_with(tool));
     (name != "the person" && asked).then_some(text)
 }
+
+/// What `whisper` tells: the tests of what only one person may read look for it.
+const WHISPERED: &str = "sua parte ainda esta aberta, oitenta reais";
 
 /// What the pictures of the app for the store show a bot answering, so that the question reads as a
 /// person's (android, StoreTest).

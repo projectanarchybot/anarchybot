@@ -1,10 +1,12 @@
 //! What each role may ask. The screen hides what it cannot do; this is what refuses.
 
 use anarchy_core::Setting;
-use anarchy_store::Role;
+use anarchy_store::{BinKind, Role};
 
 use crate::{
+    group::GroupCommand,
     inside::InsideCommand,
+    ties::TiesCommand,
     wire::{CallCommand, Command, GeneralCommand},
 };
 
@@ -21,6 +23,7 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 | Command::Typing { .. }
                 | Command::Watching { .. }
                 | Command::ReportAnswer { .. }
+                | Command::ReportsOnward
                 | Command::EraseAccount
         ),
         // Looks after how the server works and reads nothing of anyone. What is not listed here
@@ -53,7 +56,9 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::SetMode { .. } => Setting::Mode.role(),
         Command::Quiet { .. } => Setting::Quiet.role(),
         Command::SetNotices { .. } => Setting::Notices.role(),
-        Command::SetNoticeText { .. } => Setting::NoticeText.role(),
+        Command::SetNoticeText { .. } | Command::SetRemindUnread { .. } => {
+            Setting::NoticeText.role()
+        }
         Command::SetPersona { .. } => Setting::Manner.role(),
         Command::PutRoutine { .. } | Command::RemoveRoutine { .. } => Setting::Routine.role(),
         Command::PutAutomation { .. }
@@ -61,6 +66,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveAutomation { .. } => Setting::Automation.role(),
         Command::RemoveFlow { .. } | Command::PauseFlow { .. } => Setting::Flow.role(),
         Command::Inside(command) => inside(command),
+        Command::Ties(command) => ties(command),
+        Command::Group(command) => group(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -87,6 +94,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
+        | Command::RoutineCalendar(_)
+        | Command::RoutineCalls { .. }
+        // The person's own, as the order of their other lists.
+        | Command::RoutineFolders { .. }
+        | Command::AutomationFolders { .. }
         | Command::LivePages
         | Command::LivePage { .. }
         | Command::MadeBy { .. }
@@ -111,6 +123,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AlarmDone { .. }
         | Command::Usage { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
@@ -124,6 +138,10 @@ pub(crate) fn least(command: &Command) -> Role {
         // arranges theirs too.
         | Command::Arrange { .. }
         | Command::Mute { .. }
+        // Each person's own places and their own silence.
+        | Command::TestNotices { .. }
+        | Command::WhyNotice { .. }
+        | Command::QuietNotice { .. }
         | Command::Shelve { .. }
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
@@ -150,7 +168,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ForgetServer { .. }
         // Whoever reads an answer may say something is wrong with it, and anybody may leave.
         | Command::ReportAnswer { .. }
-        | Command::EraseAccount => Role::Viewer,
+        | Command::ReportsOnward
+        | Command::EraseAccount
+        // Of each person's own: what comes back is checked by what it is.
+        | Command::Bin
+        | Command::BinBack { .. }
+        | Command::BinErase { .. }
+        | Command::BinEmpty => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -332,6 +356,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UpdateAgent { .. }
         | Command::SetTrust { .. }
         | Command::SetPayAlone { .. }
+        // Each their own, which is nothing of who only reads.
+        | Command::Standing
+        | Command::TakeBack { .. }
+        | Command::RequestWaits
+        | Command::SetRequestWaits { .. }
+        | Command::AnswerCode { .. }
         | Command::AddRule { .. }
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
@@ -449,7 +479,20 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
+        // Each person's own card, numbers and lists.
+        Command::Help(_) => Role::Viewer,
         Command::Files(command) => command.role(),
+    }
+}
+
+/// Whether a role may have this back from its bin: what it may not make, it does not get to
+/// run again.
+pub(crate) fn may_bring_back(role: Role, kind: BinKind) -> bool {
+    role >= match kind {
+        BinKind::Routine => Setting::Routine.role(),
+        BinKind::Automation => Setting::Automation.role(),
+        BinKind::Flow => Setting::Flow.role(),
+        _ => Role::Viewer,
     }
 }
 
@@ -462,7 +505,28 @@ pub(crate) fn is_answer(command: &Command) -> bool {
             | Command::Call(CallCommand::CardShown { .. })
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }
+            | Command::AnswerCode { .. }
+            | Command::Group(GroupCommand::AnswerFor { .. })
     )
+}
+
+fn group(command: &GroupCommand) -> Role {
+    match command {
+        GroupCommand::Readers { .. } | GroupCommand::Away => Role::Viewer,
+        // Who may write restricts other people.
+        GroupCommand::SetWriters { .. } => Role::Admin,
+        GroupCommand::TellGroup { .. }
+        | GroupCommand::SetGroupPhoto { .. }
+        | GroupCommand::StopInGroup { .. }
+        | GroupCommand::ShowApart { .. }
+        | GroupCommand::DropApart { .. }
+        // It spends.
+        | GroupCommand::SumUpMissed { .. }
+        | GroupCommand::GoAway { .. }
+        | GroupCommand::ComeBack
+        | GroupCommand::AnswerStandIn { .. }
+        | GroupCommand::AnswerFor { .. } => Role::Member,
+    }
 }
 
 fn inside(command: &InsideCommand) -> Role {
@@ -489,6 +553,31 @@ fn inside(command: &InsideCommand) -> Role {
         | InsideCommand::SetModel { .. } => Role::Member,
         // What a bot sees of the server is for whoever keeps it.
         InsideCommand::SetBotFolders { .. } => Role::Owner,
+    }
+}
+
+fn ties(command: &TiesCommand) -> Role {
+    match command {
+        TiesCommand::TelegramGroups | TiesCommand::Tell => Role::Viewer,
+        // What strangers wrote is for whoever may change the bot. And who only reads has nothing
+        // done in their name.
+        TiesCommand::SiteDesk { .. }
+        | TiesCommand::SiteVisitors { .. }
+        | TiesCommand::SiteVisit { .. }
+        | TiesCommand::PutSiteDesk { .. }
+        | TiesCommand::AnswerVisitor { .. }
+        | TiesCommand::AllowTelegramGroup { .. }
+        | TiesCommand::PutTell { .. }
+        | TiesCommand::RemoveTell
+        | TiesCommand::SendTellAgain { .. }
+        | TiesCommand::WhyNotConnected { address: None, .. } => Role::Member,
+        // Of the machine of the server: what runs on it and what is kept in its folders.
+        TiesCommand::LocalAi
+        // An address typed is asked by the server: for who may add one.
+        | TiesCommand::WhyNotConnected { address: Some(_), .. }
+        | TiesCommand::DismissLocalAi { .. }
+        | TiesCommand::NotesFolder
+        | TiesCommand::SetNotesFolder { .. } => Role::Owner,
     }
 }
 
@@ -519,7 +608,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 460);
+        assert_eq!(kinds.len(), 525);
         Ok(())
     }
 

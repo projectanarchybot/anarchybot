@@ -5,6 +5,8 @@ use anarchy_store::{FailureKind, Language, News, Price, Proposed, Receipt};
 
 use crate::watches::money_of;
 
+mod es;
+
 /// What a note from one person of the house to another is said with.
 pub(crate) struct NoteWords {
     /// Before who sent it.
@@ -13,6 +15,10 @@ pub(crate) struct NoteWords {
     pub(crate) to: &'static str,
     /// When who sent it has no name.
     pub(crate) someone: &'static str,
+    /// Before the name of a note of their folder that would be made.
+    pub(crate) create: &'static str,
+    /// Before the name of one that would get more at its end.
+    pub(crate) add_to: &'static str,
 }
 
 /// What the person is told when only they can sign in on a site, and why.
@@ -44,6 +50,7 @@ pub(super) struct Words {
     pub(super) automation_off: &'static str,
     pub(super) no_access: &'static str,
     pub(super) not_sent: &'static str,
+    pub(super) visitor_waits: &'static str,
     pub(super) sign_in_ended: &'static str,
     /// A step past its deadline, the first item of a list ready and a list done, in the order
     /// of [`FlowNews`](super::FlowNews).
@@ -61,6 +68,9 @@ pub(super) struct Words {
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
     pub(super) answer_reported: &'static str,
+    pub(super) told_apart: &'static str,
+    pub(super) stand_asked: &'static str,
+    pub(super) standing: &'static str,
     pub(super) allow: &'static str,
     pub(super) refuse: &'static str,
     pub(super) allowed: &'static str,
@@ -110,6 +120,14 @@ pub(super) struct Words {
     pub(super) all_marked: &'static str,
     /// What only the person at the screen does, and how to get there without an address.
     pub(super) needs_you: &'static str,
+    /// Under a serious request, and said when its yes is pressed.
+    pub(super) code_first: &'static str,
+    /// Before the tries left.
+    pub(super) code_wrong: &'static str,
+    pub(super) code_over: &'static str,
+    pub(super) code_right: &'static str,
+    /// The e-mail about a long wait: its subject, and before the sort of what is asked.
+    pub(super) long_wait: [&'static str; 3],
     /// What a call for a proof of being human asks, whatever the bot wrote of it.
     pub(super) proof: &'static str,
     /// Of several requests told as one: what follows how many, what each sort of request is, one
@@ -118,6 +136,9 @@ pub(super) struct Words {
     pub(super) sorts: [[&'static str; 2]; 6],
     pub(super) and: &'static str,
     pub(super) nothing_waits: &'static str,
+    /// The reminder of an answer not looked at, and the notice asked for to try the ways.
+    pub(super) unread: &'static str,
+    pub(super) trial: &'static str,
     /// Before what a bot paid, before the site alone, between what was bought and the site, and
     /// before what is left of the day.
     paid: [&'static str; 4],
@@ -265,6 +286,7 @@ const PT: Words = Words {
     no_access: "Parou: você não usa mais um dos bots",
     not_sent: "A mensagem agendada não foi enviada: não há bot para responder. \
         O texto está guardado.",
+    visitor_waits: "Um visitante do site quer falar com uma pessoa.",
     sign_in_ended: "Encerrou a sua entrada. Entre de novo pela Loja.",
     flow: [
         "Um passo atrasou",
@@ -293,6 +315,9 @@ const PT: Words = Words {
     ],
     tool_kept: "A versão nova falhou no teste. Segue a anterior.",
     answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
+    told_apart: "Respondeu só para você",
+    stand_asked: "Pede que você responda os pedidos enquanto está fora",
+    standing: "Tem um pedido esperando a sua resposta",
     allow: "Autorizar uma vez",
     refuse: "Recusar",
     allowed: "Autorizado",
@@ -337,6 +362,8 @@ const PT: Words = Words {
         from: "Recado de",
         to: "Recado para",
         someone: "Recado",
+        create: "Criar a nota",
+        add_to: "Acrescentar na nota",
     },
     away: "Faz tempo que você não aparece. Manter as rotinas ligadas?",
     away_title: "Manter as rotinas ligadas?",
@@ -356,6 +383,15 @@ const PT: Words = Words {
     listed: "O que falta. Toque para marcar.",
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
+    code_first: "Para autorizar, responda com o código que está no programa, no Início.",
+    code_wrong: "Código errado. Tentativas que restam:",
+    code_over: "Esse código não vale mais. Peça outro no programa, no Início.",
+    code_right: "Certo.",
+    long_wait: [
+        "Um pedido espera você",
+        "espera a sua resposta para",
+        "Abra o programa para responder.",
+    ],
     proof: "Marque a caixinha e o trabalho continua.",
     wait_for_you: "coisas esperam você",
     sorts: [
@@ -368,6 +404,8 @@ const PT: Words = Words {
     ],
     and: "e",
     nothing_waits: "Nada mais espera você.",
+    unread: "Ainda por ler",
+    trial: "Este é um aviso de teste.",
     paid: ["Paguei", "Em", ", em", "Hoje ainda cabem"],
     open_the_program: "Abra o programa para continuar.",
     pick: "Ver opções",
@@ -453,6 +491,7 @@ const EN: Words = Words {
     no_access: "Stopped: you no longer use one of its bots",
     not_sent: "The scheduled message was not sent: no bot is there to answer. \
         Its text is kept.",
+    visitor_waits: "A visitor of the site wants to talk to a person.",
     sign_in_ended: "Ended your sign-in. Sign in again in the Store.",
     flow: [
         "A step is late",
@@ -481,6 +520,9 @@ const EN: Words = Words {
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
     answer_reported: "An answer of a bot was reported. See it in Settings.",
+    told_apart: "Answered only to you",
+    stand_asked: "Asks you to answer requests while away",
+    standing: "Has a request waiting for your answer",
     allow: "Allow once",
     refuse: "Refuse",
     allowed: "Allowed",
@@ -525,6 +567,8 @@ const EN: Words = Words {
         from: "A note from",
         to: "Note to",
         someone: "A note",
+        create: "Create the note",
+        add_to: "Add to the note",
     },
     away: "You have not been around. Keep the routines on?",
     away_title: "Keep the routines on?",
@@ -544,6 +588,15 @@ const EN: Words = Words {
     listed: "What is left. Press to mark.",
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
+    code_first: "To allow it, answer with the code the program shows, on Home.",
+    code_wrong: "Wrong code. Tries left:",
+    code_over: "That code no longer counts. Ask for another in the program, on Home.",
+    code_right: "Done.",
+    long_wait: [
+        "Something is waiting for you",
+        "is waiting for your answer about",
+        "Open the program to answer.",
+    ],
     proof: "Tick the box and the work goes on.",
     wait_for_you: "things are waiting for you",
     sorts: [
@@ -556,6 +609,8 @@ const EN: Words = Words {
     ],
     and: "and",
     nothing_waits: "Nothing else waits for you.",
+    unread: "Still unread",
+    trial: "This is a test notice.",
     paid: ["I paid", "At", ", at", "Left for today:"],
     open_the_program: "Open the program to go on.",
     pick: "See options",
@@ -652,6 +707,7 @@ pub(super) fn paid(language: Language, receipt: &Receipt) -> String {
 pub(super) const fn of(language: Language) -> &'static Words {
     match language {
         Language::Pt => &PT,
+        Language::Es => &es::ES,
         Language::En => &EN,
     }
 }

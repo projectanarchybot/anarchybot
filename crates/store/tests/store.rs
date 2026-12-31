@@ -4,6 +4,8 @@
 mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
+#[path = "store/bin.rs"]
+mod bin;
 #[path = "store/browser_profiles.rs"]
 mod browser_profiles;
 #[path = "store/contacts.rs"]
@@ -12,8 +14,12 @@ mod contacts;
 mod conversation_more;
 #[path = "store/firm.rs"]
 mod firm;
+#[path = "store/first_days.rs"]
+mod first_days;
 #[path = "store/going_back.rs"]
 mod going_back;
+#[path = "store/groups.rs"]
+mod groups;
 #[path = "store/history.rs"]
 mod history;
 #[path = "store/items.rs"]
@@ -36,6 +42,8 @@ mod parts;
 mod pay_alone;
 #[path = "store/sources.rs"]
 mod sources;
+#[path = "store/standing.rs"]
+mod standing;
 #[path = "store/team.rs"]
 mod team;
 #[path = "store/transcript.rs"]
@@ -50,7 +58,7 @@ use anarchy_store::{
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
     StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, backups, restore,
+    TurnState, Usage, Weight, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -569,7 +577,10 @@ async fn names_are_unique_until_the_agent_is_removed() -> Result<()> {
     };
     assert!(matches!(create("NINA").await, Err(StoreError::Taken)));
 
-    fixture.store.remove_agent(fixture.nina.clone(), 4).await?;
+    fixture
+        .store
+        .remove_agent(fixture.nina.clone(), PersonId::owner(), 4)
+        .await?;
 
     create("Nina").await?;
     assert_eq!(fixture.next().await?, None, "its turn left the queue");
@@ -664,6 +675,17 @@ impl Fixture {
         command: &str,
         expires_at: i64,
     ) -> Result<Option<Asked>> {
+        self.asking_weighed(turn, command, expires_at, Weight::default())
+            .await
+    }
+
+    async fn asking_weighed(
+        &self,
+        turn: &StartedTurn,
+        command: &str,
+        expires_at: i64,
+        weight: Weight,
+    ) -> Result<Option<Asked>> {
         let approval = Approval {
             change: None,
             id: ApprovalId::random(),
@@ -678,11 +700,17 @@ impl Fixture {
             each_time: false,
             cost: None,
             proof: false,
+            weight,
+            why: None,
+            worked: None,
+            origin: None,
+            coded: false,
         };
         Ok(self
             .store
             .ask(Ask {
                 picture: None,
+                delegable: false,
                 message_id: turn.answer.id.clone(),
                 conversation_id: turn.conversation_id.clone(),
                 agent_id: turn.agent.id.clone(),
@@ -725,7 +753,7 @@ async fn a_yes_after_a_restart_lets_only_that_pass_and_once() -> Result<()> {
     assert_eq!(again.asked.approval.answer, Some(Answer::Once));
     let turn = fixture.started().await?;
     assert_eq!(turn.answered.len(), 1);
-    assert!(turn.answered[0].allowed);
+    assert_eq!(turn.answered[0].answer, Answer::Once);
     assert!(!fixture.allowed("make install").await?);
     assert!(fixture.allowed("make").await?);
     assert!(!fixture.allowed("make").await?);
@@ -877,7 +905,10 @@ async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -
     let turn = fixture.started().await?;
     fixture.send("e você?", &fixture.ivo).await?;
 
-    let removed = fixture.store.remove_conversation(id.clone(), 30).await?;
+    let removed = fixture
+        .store
+        .remove_conversation(id.clone(), None, 30)
+        .await?;
     let removed = removed.context("nothing removed")?;
 
     assert_eq!(removed.running, [turn.id]);
@@ -914,7 +945,7 @@ async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -
         )
         .await?;
     assert!(!again);
-    assert_eq!(fixture.store.remove_conversation(id, 31).await?, None);
+    assert_eq!(fixture.store.remove_conversation(id, None, 31).await?, None);
 
     let spent = TurnEnd {
         usage: Usage {

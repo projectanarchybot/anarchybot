@@ -3,7 +3,7 @@
 use anarchy_core::{Look, Request, Secret};
 use anarchy_store::{
     Adjustment, Answer, Arrangeable, Arrangement, BrowserId, Engine, ItemFilter, Manner, Move,
-    SecretId, StepKind, When,
+    RoutinePlan, SecretId, StepKind, When,
 };
 use anyhow::Context;
 use engine_lab::FakeMcp;
@@ -108,6 +108,20 @@ impl Assistant {
     }
 }
 
+/// Saves a routine of hers that runs at eight on these days.
+async fn at_eight(at: &Assistant, days: Vec<u8>) -> Result<RoutinePlan> {
+    let daily = When::Clock {
+        days,
+        at: "08:00".to_owned(),
+        month_day: None,
+        month: None,
+        also: Vec::new(),
+    };
+    let routine = plan(&at.lia, "echo aviso", daily);
+    save(&at.team, &routine).await?;
+    Ok(routine)
+}
+
 #[tokio::test]
 async fn what_is_the_persons_is_done_at_once_and_undone_by_one_touch() -> Result<()> {
     let at = assistant().await?;
@@ -158,14 +172,7 @@ async fn what_somebody_changed_since_is_not_written_over() -> Result<()> {
 #[tokio::test]
 async fn pausing_is_at_once_turning_on_is_shown_and_what_is_removed_comes_back() -> Result<()> {
     let at = assistant().await?;
-    let daily = When::Clock {
-        days: vec![1, 2, 3],
-        at: "08:00".to_owned(),
-        month_day: None,
-        month: None,
-    };
-    let routine = plan(&at.lia, "echo aviso", daily);
-    save(&at.team, &routine).await?;
+    let routine = at_eight(&at, vec![1, 2, 3]).await?;
 
     at.say(&change_of("routine", "off", "8h")).await?;
     assert!(!kept(&at.team).await?.plan.on);
@@ -833,14 +840,7 @@ async fn several_at_once_take_one_yes_and_are_not_undone_over_a_later_change() -
 #[tokio::test]
 async fn holidays_skip_the_routines_and_hold_the_notices_until_the_day() -> Result<()> {
     let at = assistant().await?;
-    let daily = When::Clock {
-        days: vec![1, 2, 3, 4, 5, 6, 7],
-        at: "08:00".to_owned(),
-        month_day: None,
-        month: None,
-    };
-    let routine = plan(&at.lia, "echo aviso", daily);
-    save(&at.team, &routine).await?;
+    at_eight(&at, vec![1, 2, 3, 4, 5, 6, 7]).await?;
     let before = kept(&at.team).await?.next.context("no run")?;
     let holidays = several(&[
         json!({"what": "routine_skip", "to": "until:2999-01-05", "which": "all"}),

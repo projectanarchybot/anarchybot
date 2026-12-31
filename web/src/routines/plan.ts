@@ -5,11 +5,11 @@ import type { Routine, RoutinePlan, When, Workspace } from '../lib/protocol'
  * A plan with a place for each rule, so that one turned on and off again leaves it as it was:
  * what is absent is not sent.
  */
-export const withRules = (plan: RoutinePlan): RoutinePlan => ({ ...plan, until: plan.until, onlyNews: plan.onlyNews, check: plan.check, watch: plan.watch, model: plan.model, maxMinutes: plan.maxMinutes, also: plan.also, missed: plan.missed, remember: plan.remember, perDay: plan.perDay })
+export const withRules = (plan: RoutinePlan): RoutinePlan => ({ ...plan, until: plan.until, onlyNews: plan.onlyNews, check: plan.check, watch: plan.watch, model: plan.model, maxMinutes: plan.maxMinutes, also: plan.also, missed: plan.missed, remember: plan.remember, perDay: plan.perDay, overlap: plan.overlap })
 
 /** What of a routine the person decides, as it is sent back. */
-export function planOf({ id, name, agentId, flowId, task, on, when, zone, where, until, onlyNews, ring, check, watch, model, maxMinutes, also, missed, remember, perDay }: Routine): RoutinePlan {
-  const rules = { ...(until && { until }), ...(onlyNews && { onlyNews }), ...(ring && { ring }), ...(check && { check }), ...(watch && { watch }), ...(model && { model }), ...(maxMinutes && { maxMinutes }), ...(also?.length && { also }), ...(missed && { missed }), ...(remember && { remember }), ...(perDay && { perDay }) }
+export function planOf({ id, name, agentId, flowId, task, on, when, zone, where, until, onlyNews, ring, check, watch, model, maxMinutes, also, missed, remember, perDay, overlap }: Routine): RoutinePlan {
+  const rules = { ...(until && { until }), ...(onlyNews && { onlyNews }), ...(ring && { ring }), ...(check && { check }), ...(watch && { watch }), ...(model && { model }), ...(maxMinutes && { maxMinutes }), ...(also?.length && { also }), ...(missed && { missed }), ...(remember && { remember }), ...(perDay && { perDay }), ...(overlap && { overlap }) }
   return { id, name, agentId, ...(flowId && { flowId }), task, on, when, zone, where, ...rules }
 }
 

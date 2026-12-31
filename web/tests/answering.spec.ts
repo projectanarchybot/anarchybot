@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { emptySettings } from '../src/lib/demo/settings'
 import { openConversation, type Server } from './imitated'
 import { openLive } from './liveScene'
 import { say } from './steer'
@@ -138,6 +139,25 @@ test('the face smiles at the end and then rests', async ({ page }) => {
   await expect(face(page)).toHaveClass(/done/)
   await expect(page.locator('.caret')).toHaveCount(0)
   await expect(face(page)).not.toHaveClass(/done|working|thinking/, { timeout: 6000 })
+})
+
+test('notices are offered under the first task that ended, and not again once answered', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Notification, 'permission', { get: () => 'default' }))
+  const server = await answering(page)
+  step(server, 'a.rs', 'done')
+  text(server, 'Pronto.')
+  server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
+  server.activities({ agentId: 'nina', state: 'done', tookMs: 8000 })
+  await server.reply('settings', { settings: emptySettings })
+  const offer = page.getByRole('region', { name: 'Avisar neste navegador' })
+  await expect(offer).toContainText('Quer um aviso quando uma tarefa terminar?')
+  // It stays after the face stops saying it is done.
+  await expect(face(page)).not.toHaveClass(/done/, { timeout: 6000 })
+  await expect(offer).toBeVisible()
+
+  await offer.getByRole('button', { name: 'Agora não' }).click()
+  await expect(offer).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('noticeOffer'))).toBe('answered')
 })
 
 test('stopped in the middle, what was written stays and nothing moves', async ({ page }) => {

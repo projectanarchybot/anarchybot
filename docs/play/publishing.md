@@ -25,6 +25,6 @@ A version number is sent once: the next sending needs a newer version in `Cargo.
 
 ## What Google may question
 
-- **Reports of AI answers** reach whoever takes care of the server, not the developer. If Google asks for them to reach the developer, the app needs a way to send one on to the project, which it does not have.
+- **Reports of AI answers** reach the developer only once the project has the address that receives them (`ADDRESS` in `crates/server/src/maker.rs`, [reports](../denuncias.md)); until then only whoever takes care of the server.
 - **Data in transit** is not always encrypted: a server on the home network may be plain HTTP.
 - **Deleting an account without the app** is done on the person's own server or by whoever takes care of it: the project holds no accounts.

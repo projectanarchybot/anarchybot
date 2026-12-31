@@ -16,6 +16,7 @@
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import TelegramDialog from './TelegramDialog.svelte'
+  import TestNotice from './TestNotice.svelte'
   import WhatsappDialog from './WhatsappDialog.svelte'
 
   type Props = { notices: Notices; sessions: Session[] }
@@ -103,6 +104,7 @@
     {/each}
   </ul>
   {#if app.owns}<p class="text-13 text-muted">{t.notices.answerThere}</p>{/if}
+  <TestNotice />
 </SettingsCard>
 
 {#if connecting === 'telegram'}

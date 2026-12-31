@@ -122,7 +122,7 @@ async fn what_ran_to_its_end_is_nothing_to_tell() -> Result<()> {
         .allowed(id, fixture.nina.clone(), exact("make"), false, None)
         .await?
         .context("not allowed")?;
-    fixture.store.action_ended(yes);
+    fixture.store.action_ended(yes, true).await?;
     let fixture = fixture.restart_at(NOW).await?;
 
     assert!(fixture.started().await?.unfinished.is_empty());

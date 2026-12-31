@@ -97,6 +97,8 @@ export class App {
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   /** Open from the start where the address keeps its filters. */
   searching = $state(location.hash.includes(SEARCH_MARK))
+  /** The conversation just put in the bin, which the notice can bring back. */
+  binned = $state<string>()
   /** The quick note, asked from any page. */
   noting = $state(false)
   /** The window of the limits of the accounts. A phone gives them a screen of their own instead. */
@@ -173,6 +175,8 @@ export class App {
   botLater = $derived(this.#mode?.later === true)
   /** What the person likes to be called, or else the name they entered with. */
   myName = $derived(this.#mode?.callsMe || this.faceOf()?.name || '')
+  /** Grows when what is known of being away changed, for whoever shows it to ask again. */
+  awayRev = $state(0)
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */
   order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
   /** What this person chose for the background of their menu, once the server told it. */
@@ -210,6 +214,11 @@ export class App {
   /** Where the photo of someone is shown from, when they gave one. */
   faceAddress({ id, photo }: Face): string | undefined {
     return photo === undefined ? undefined : this.#connection.faceAddress?.(id, photo)
+  }
+
+  /** Where the picture of a group is shown from, once it has one. */
+  groupPhotoAddress(conversationId: string, taken: number | undefined): string | undefined {
+    return taken === undefined ? undefined : this.#connection.groupPhotoAddress?.(conversationId, taken)
   }
 
   /** The name of another person. Nothing for oneself, nor while only the owner ever entered. */
@@ -397,14 +406,27 @@ export class App {
     return this.#connection.photoAddress?.(taken)
   }
 
-  /** What a visible tab shows, so that no notice is sent about it. */
-  watching(conversationId?: string): void {
+  /** What a visible tab shows, so that no notice is sent about it. `here: false` when it goes out of sight. */
+  watching(conversationId?: string, here?: boolean): void {
     untrack(() => {
       this.#see(this.#watched)
       this.#see(conversationId)
     })
     this.#watched = conversationId
-    this.#connection.watching?.(conversationId)
+    this.#connection.watching?.(conversationId, here)
+  }
+
+  /** The tab in sight was just touched, so the phone may wait a little before it rings. */
+  touched(): void {
+    this.#connection.watching?.(this.#watched, true)
+  }
+
+  /** How many wait for the person: their requests, and the answers not looked at yet. `shown` is on screen. */
+  waitingFor(shown?: string): number {
+    const requests = this.workspace?.requests ?? []
+    const asking = new Set(requests.map((one) => one.conversationId))
+    const unread = this.workspace?.conversations.filter((one) => one.id !== shown && !asking.has(one.id) && this.hasNews(one))
+    return requests.length + (unread?.length ?? 0)
   }
 
   showPanel(panel: PanelName): void {
@@ -559,7 +581,7 @@ export class App {
   /** Ends one that keeps nothing, and all that was said in it goes. */
   endUnkept(conversation: ConversationView): void {
     if (unsent(conversation)) this.#leave(conversation.id)
-    else this.remove(conversation)
+    else this.#connection.remove(conversation.id)
   }
 
   /** Keeps a file as a document of the person. */
@@ -696,6 +718,8 @@ export class App {
   /** It leaves the screen when the server says it is gone, as it does in every other tab. */
   remove(conversation: ConversationView): void {
     this.#connection.remove(conversation.id)
+    // An empty one is not kept.
+    if (conversation.messages.length > 0) this.binned = conversation.id
   }
 
   attach(conversation: ConversationView, files: File[]): void {
@@ -721,6 +745,7 @@ export class App {
     }
     if (event.type === 'appearance') return wear(event)
     if (event.type === 'arranged') return this.#arranged(event.order)
+    if (event.type === 'looked') return this.#see(event.conversationId)
     if (event.type === 'background') {
       this.background = event.background
       return
@@ -764,6 +789,10 @@ export class App {
       return
     }
 
+    if (event.type === 'away') {
+      this.awayRev++
+      return
+    }
     // A conversation never opened here has nothing on screen to update.
     const conversation = this.#conversations.get(event.conversationId)
     if (!conversation) return
@@ -844,6 +873,12 @@ export class App {
         break
       case 'scheduled':
         conversation.scheduled = event.scheduled
+        break
+      case 'apart':
+        conversation.apart = event.answers
+        break
+      case 'missed':
+        conversation.missed = event.missed
         break
       case 'changes':
         conversation.changes = event.changes

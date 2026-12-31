@@ -13,7 +13,8 @@ import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
 import { tryOwnTool } from './ownTool'
 import { faultless, problemsOf } from './problems'
-import { publicCopy } from './publicCopy'
+import { filesCopy, publicCopy } from './publicCopy'
+import { servePictures } from './pictures'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { sharedScreen } from './sharedScreen'
@@ -655,6 +656,62 @@ function trustScreens(): Screen[] {
   ].flatMap(atEverySize)
 }
 
+/** What the bots ask, by the pieces of its board: several at once, the held button, the no with its
+ * reason, the answered ones and what stands without asking. */
+function requestScreens(): Screen[] {
+  let server: Server
+  let greeted: Promise<unknown>
+  // No chat is tied in the demo: the server imitated has the code to show, in place of the drawn hour.
+  const coded: Screen = {
+    name: 'f451-codigo',
+    path: '/',
+    // Greeted as the page connects, which is what puts the screen up.
+    setup: async (page: Page) => {
+      server = await Server.on(page)
+      greeted = server.welcome({ ...workspace, requests: [{ conversationId: 'c1', projectId: 'loja', title: 'Viagem', messageId: 'r1', agentId: 'nina', at: Date.now(), approval: { id: 'publicar', kind: 'tool', target: 'Publicar a página do bazar', expiresAt: Date.now() + 600_000, weight: 'hold', coded: true } }] })
+    },
+    prepare: async (page: Page) => {
+      await greeted
+      await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
+      await press(page, 'Mostrar o código')
+      await server.reply('answerCode', { answerCode: { code: { code: '482913', expiresAt: Date.now() + 300_000 } } })
+      await expect(page.getByText('482 913')).toBeVisible()
+    },
+  }
+  const paid = (page: Page) => expect(page.getByRole('button', { name: 'Segure para pagar' })).toBeVisible()
+  const drawn: Screen[] = [
+    { name: 'f443-grupo', path: '/?scene=asks', prepare: paid },
+    {
+      name: 'f445-segurando',
+      path: '/?scene=asks',
+      prepare: async (page: Page) => {
+        await paid(page)
+        // The second of the hold never ends, so the picture is of it filling. A faked clock would
+        // jump from the hour of the drawings, move the cards and take the button from the pointer.
+        await page.evaluate(() => {
+          const wait = window.setTimeout.bind(window)
+          Object.assign(window, { setTimeout: (run: () => void, ms?: number) => (ms === 1000 ? 0 : wait(run, ms)) })
+        })
+        await page.getByRole('button', { name: 'Segure para pagar' }).hover()
+        await page.mouse.down()
+        await expect(page.getByText('Pagando…')).toBeVisible()
+      },
+    },
+    {
+      name: 'f444-motivo',
+      path: '/?scene=still#/conversa/pix',
+      prepare: async (page: Page) => {
+        await press(page, 'Dizer por que não')
+        await page.getByRole('radio', { name: 'Está errado' }).check()
+        await page.getByRole('textbox', { name: 'motivo' }).fill('O nome da professora é Clara')
+      },
+    },
+    { name: 'f446-curto', path: '/?scene=asks#/conversa/escola', prepare: joinedRequests },
+    { name: 'f449-confianca', path: '/?scene=still#/configuracoes/confianca', prepare: showing('Sempre permitido') },
+  ]
+  return [...drawn.flatMap(atEverySize), ...atEverySize(coded).map((one) => ({ ...one, setup: coded.setup }))]
+}
+
 /** Paying alone, as its drawing has it: the row off and on, its dialog and what comes after a purchase. */
 function payingScreens(): Screen[] {
   const path = '/?scene=paid#/agentes/rui'
@@ -859,6 +916,17 @@ function voiceScreens(): Screen[] {
     },
     { name: 'voice-unable', path: '/?scene=still&voice=unable#/conversa/agenda', prepare: opening('Falar') },
     { name: 'voice-settings', path: '/?scene=still&voice=off#/configuracoes', prepare: settingsLoaded },
+    {
+      name: 'voice-own',
+      path: '/?scene=still&voice=on#/configuracoes',
+      prepare: (page) => page.getByRole('radiogroup', { name: 'Velocidade da fala' }).scrollIntoViewIfNeeded(),
+    },
+    { name: 'voice-heard-first', path: VOICE, prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Ouvir antes')) },
+    {
+      name: 'voice-cleaned',
+      path: `/?scene=still&voice=on&heard=${encodeURIComponent('É... quero quero um vaso.')}#/conversa/agenda`,
+      prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Pôr no campo')),
+    },
     { name: 'share', path: '/?scene=still', prepare: shareBill },
   ]
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
@@ -1016,9 +1084,13 @@ function contactScreens(): Screen[] {
     // Only the chosen line shows what Enter does; the other's arrow is let go before the picture.
     await expect(page.getByRole('option').last().locator('.icon')).toBeHidden()
   }
+  const mutingRoutines = async (page: Page) => {
+    await muting(page)
+    await page.getByRole('radio', { name: 'Só as rotinas' }).check()
+  }
   const shelved = (page: Page) => expect(contacts(page).getByRole('list', { name: 'Casa' })).toBeVisible()
   return SIZES.flatMap(({ prefix, size }) =>
-    Object.entries({ 'bots-por-assunto': shelved, calar: muting, 'o-que-falta-ler': calling }).map(([name, prepare]): Screen => ({
+    Object.entries({ 'bots-por-assunto': shelved, calar: muting, 'calar-rotinas': mutingRoutines, 'o-que-falta-ler': calling }).map(([name, prepare]): Screen => ({
       name: `${prefix}${name}`,
       path: '/?scene=contacts#/conversas',
       size,
@@ -1182,8 +1254,64 @@ const learnedScreens = (): Screen[] => {
   ])
 }
 
+/** The first days, the month told at its end, the search of the settings, the help and a problem told. */
+function firstDaysScreens(): Screen[] {
+  const monthEnd = (page: Page) => page.clock.setFixedTime(new Date('2026-12-31T12:00:00-03:00'))
+  const asked = async (page: Page) => {
+    await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('gastar')
+  }
+  const help = async (page: Page) => {
+    await page.getByRole('button', { name: /^Ajuda/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  const answers = async (page: Page) => {
+    await help(page)
+    await page.getByRole('button', { name: /^Como fazer/ }).click()
+    await page.getByRole('dialog').getByText('Como crio um bot?').click()
+  }
+  const problem = async (page: Page) => {
+    await help(page)
+    await page.getByRole('button', { name: /^Contar um problema/ }).click()
+  }
+  const settings = '/?scene=still#/configuracoes'
+  // What waits for the person comes first in the column: the card is brought whole into the picture.
+  const card = (name: string) => async (page: Page) => {
+    await page.getByRole('region', { name }).evaluate((section) => section.scrollIntoView({ block: 'end' }))
+  }
+  // The demo comes with the bot already tied: the drawing is there once it is connected again.
+  const drawing = async (page: Page) => {
+    await telegram(page)
+    const form = page.getByRole('dialog', { name: 'Telegram' })
+    await form.getByRole('button', { name: 'Desconectar' }).click()
+    await page.getByRole('dialog', { name: 'Desconectar o Telegram?' }).getByRole('button', { name: 'Desconectar' }).click()
+    await form.getByLabel('Token do bot').fill('123456:test-token')
+    await page.keyboard.press('Enter')
+    await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toBeVisible()
+  }
+  return [
+    { name: 'primeiros-passos', path: '/?scene=days&voice=on', setup: atDrawingHour, prepare: card('Primeiros passos') },
+    { name: 'seu-mes', path: '/?scene=days', setup: monthEnd, prepare: card('Seu dezembro') },
+    { name: 'telegram-desenho', path: '/?scene=still#/configuracoes/avisos', prepare: drawing },
+    // The same first days, read in Spanish.
+    {
+      name: 'espanhol-primeiros-passos',
+      path: '/?scene=days&voice=on',
+      setup: async (page: Page) => {
+        await atDrawingHour(page)
+        await page.addInitScript(() => localStorage.setItem('language', 'es'))
+      },
+      prepare: card('Primeros pasos'),
+    },
+    { name: 'config-busca', path: settings, prepare: asked },
+    { name: 'ajuda', path: settings, prepare: help },
+    { name: 'ajuda-respostas', path: settings, prepare: answers },
+    { name: 'contar-problema', path: settings, prepare: problem },
+  ].flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }])
+}
+
 const screens: Screen[] = [
   ...learnedScreens(),
+  ...firstDaysScreens(),
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },
@@ -1225,6 +1353,7 @@ const screens: Screen[] = [
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
   ...trustScreens(),
+  ...requestScreens(),
   ...['dinheiro', 'listas', 'saude'].flatMap((app): Screen[] => [
     { name: app, path: `/?scene=things#/${app}`, setup: atDrawingHour, prepare: appLoaded(app) },
     { name: `tablet-${app}`, path: `/?scene=things#/${app}`, size: tablet, setup: atDrawingHour, prepare: appLoaded(app) },
@@ -1256,6 +1385,51 @@ const screens: Screen[] = [
       },
     },
   ]),
+  // What the files have beside the list, at the width of a computer and of a phone.
+  ...[
+    {
+      name: 'arquivos-recentes',
+      path: '/?scene=things#/arquivos',
+      setup: atDrawingHour,
+      prepare: (page: Page) => page.getByRole('radio', { name: 'Recentes' }).check(),
+    },
+    {
+      name: 'arquivos-quem-ve',
+      path: '/?scene=things#/arquivos',
+      setup: atDrawingHour,
+      prepare: async (page: Page) => {
+        // Exact: a file is called "Viagem para Recife".
+        await page.getByRole('button', { name: 'Opções de Viagem', exact: true }).click()
+        await press(page, 'Quem vê e quem edita')
+        await expect(page.getByRole('dialog')).toContainText('Dono')
+      },
+    },
+    {
+      name: 'arquivos-link',
+      path: '/?scene=things#/arquivos',
+      setup: atDrawingHour,
+      prepare: async (page: Page) => {
+        await press(page, 'Opções de Passagens')
+        await press(page, 'Mandar por um link')
+        await expect(page.getByRole('dialog')).toContainText('Aberto 2 vezes')
+      },
+    },
+    {
+      name: 'arquivos-foto',
+      path: '/?scene=things#/arquivos/convite',
+      setup: async (page: Page) => {
+        await servePictures(page)
+        await atDrawingHour(page)
+      },
+      prepare: opening('Ver Convite do jantar em tela cheia'),
+    },
+    {
+      name: 'arquivos-link-aberto',
+      path: '/p/demo',
+      setup: (page: Page) => publicCopy(page, undefined, filesCopy),
+      prepare: appears('heading', 'Viagem'),
+    },
+  ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
   ...[
@@ -1826,6 +2000,27 @@ screens.push(
     { name: 'tablet-conversa-modelo', prepare: modelList },
     { name: 'tablet-bot-detalhes', prepare: botDetails },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=inside#/conversa/dentista', setup: atCareHour, size: tablet })),
+)
+
+/** Why a routine's answer was told, asked in its menu, and a notice tried in the places it goes. */
+const whyAsked = async (page: Page) => {
+  await chooseIn(page, messageOf(page, 't2'), 'Por que este aviso')
+  await expect(page.getByRole('button', { name: 'Não avise de Contas da semana' })).toBeVisible()
+}
+const noticeTried = async (page: Page) => {
+  await press(page, 'Mandar um aviso de teste')
+  const arrived = page.getByText('Chegou: este navegador.')
+  await arrived.scrollIntoViewIfNeeded()
+  await expect(arrived).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: 'aviso-por-que', path: '/?scene=inside#/conversa/contas', prepare: whyAsked },
+    { name: 'aviso-de-teste', path: '/?scene=still#/configuracoes/avisos', prepare: noticeTried },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: atCareHour },
+    { ...screen, name: `celular-${screen.name}`, setup: atCareHour, size: phone },
+  ]),
 )
 
 /** The meeting of a group: marked, going on and ended, as the drawings show it. */

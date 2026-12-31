@@ -121,7 +121,7 @@ async fn what_one_left_is_not_of_another_and_goes_with_the_conversation() -> Res
     assert_eq!(team.core.waits(Some(bia.clone())).await?, []);
     team.core.cancel_wait(bia, wait.id).await?;
     only_wait(&team).await?;
-    team.core.remove_conversation(id).await?;
+    team.core.remove_conversation(id, PersonId::owner()).await?;
 
     assert_eq!(waits(&team).await?, []);
     Ok(())

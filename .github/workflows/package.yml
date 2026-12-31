@@ -212,19 +212,7 @@ jobs:
           wait %1 || [ "$RUNNER_OS" = Windows ]
       - name: Pack it
         shell: bash
-        run: |
-          cp LICENSE.md NOTICES.txt target/release/
-          if [ "$RUNNER_OS" = Windows ]; then
-            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/{anarchy-bot.exe,anarchy-botw.exe,anarchy-voice.exe,LICENSE.md,NOTICES.txt}
-          else
-            # On Linux, also what makes the image of a server of one's own out of the program.
-            server=()
-            if [ "$RUNNER_OS" = Linux ]; then
-              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/compose.address.yaml docker/start docker/as-agent docker/guard-network)
-            fi
-            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt "${server[@]}"
-          fi
-          ls -l target/release/anarchy-bot* target/release/anarchy-voice* anarchy-bot-*
+        run: .github/scripts/pack.sh ${{ matrix.name }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anarchy-bot-${{ matrix.name }}
@@ -321,7 +309,12 @@ jobs:
           export ADDRESS=localhost
           # Something of the machine, that the agents must not reach.
           python3 -m http.server 8099 --bind 0.0.0.0 > /dev/null 2>&1 &
-          compose() { docker compose --file docker/compose.yaml "$@"; }
+          far=$(ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }')
+          # Some machines of the tests hold port 443 on an address of their own: published only on
+          # the one the machine answers at.
+          printf 'services:\n  https:\n    ports: !override ["%s:80:80", "%s:443:443", "%s:443:443/udp"]\n' \
+            "$far" "$far" "$far" >"$RUNNER_TEMP/here.yaml"
+          compose() { docker compose --file docker/compose.yaml --file "$RUNNER_TEMP/here.yaml" "$@"; }
           # Now and then something of the machine of the tests holds the door for a moment: who, is told.
           for try in 1 2 3 4 5; do
             compose up --detach --wait --no-build && break
@@ -329,7 +322,6 @@ jobs:
             [ "$try" -lt 5 ] && sleep 5
           done
           here=$(docker network inspect anarchy_team --format '{{(index .IPAM.Config 0).Gateway}}')
-          far=$(ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }')
           reach() { compose exec --user node team node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then(() => {}, () => process.exit(1))' "$1"; }
           reach "http://$here:8099"
           sudo docker/guard-network && sudo docker/guard-network
@@ -337,7 +329,8 @@ jobs:
             if reach "http://$near:8099" || reach "http://$near"; then echo "reached $near" && exit 1; fi
           done
           reach https://example.com
-          curl --fail --silent --insecure --retry 10 --retry-all-errors --retry-delay 1 https://localhost/ | grep --quiet '<title>'
+          curl --fail --silent --insecure --retry 10 --retry-all-errors --retry-delay 1 \
+            --connect-to "localhost:443:$far:443" https://localhost/ | grep --quiet '<title>'
           compose exec --user node team sh -c '! touch /usr/local/x'
           compose logs team | grep --quiet 'Open https://localhost/enter'
           compose down --volumes
@@ -420,8 +413,9 @@ jobs:
               mkdir screen && echo '<!doctype html><title>anarchy</title>' >screen/index.html
               git fetch --quiet --depth 1 origin main
               git worktree add --quiet ../main FETCH_HEAD
-              ANARCHY_WEB=$PWD/screen CARGO_TARGET_DIR=$PWD/target cargo build --locked --manifest-path ../main/Cargo.toml --bin anarchy-bot
-              cp target/debug/anarchy-bot old/main/
+              # A folder of its own: in that of the new one, cargo takes what it built of one for the other.
+              ANARCHY_WEB=$PWD/screen CARGO_TARGET_DIR=$PWD/target/of-main cargo build --locked --manifest-path ../main/Cargo.toml --bin anarchy-bot
+              cp target/of-main/debug/anarchy-bot old/main/
             else
               gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern anarchy-bot-linux-x64.tar.gz --dir "old/$version"
               tar -xzf "old/$version/anarchy-bot-linux-x64.tar.gz" -C "old/$version"
@@ -456,14 +450,16 @@ jobs:
           pattern: anarchy-bot-*
           merge-multiple: true
           path: files
-      - name: The installer of a server carries the public keys
+      - name: The installers, as the programs carry them
         run: |
-          keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
-          sed "s|^keys=''\$|keys='$keys'|" docker/install-server.sh > files/install-server.sh
+          tar -xzOf files/anarchy-bot-linux-x64.tar.gz linux/install.sh > files/install.sh
+          # The name it had, which installs a server.
+          cp files/install.sh files/install-server.sh
+          unzip -p files/anarchy-bot-windows-x64.zip install.ps1 > files/install.ps1
       - name: The file of the release, the list of the store and the sums
         run: |
           node .github/scripts/release.mjs channel files
-          cd files && sha256sum *.tar.gz *.zip *.exe install-server.sh > SHA256SUMS
+          cd files && sha256sum *.tar.gz *.zip *.exe *.sh *.ps1 > SHA256SUMS
       - name: It can be signed, tried with a key made and thrown away here
         run: |
           cp -r files "$RUNNER_TEMP/rehearsal" && cd "$RUNNER_TEMP/rehearsal"

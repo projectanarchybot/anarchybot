@@ -289,7 +289,7 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
             .is_empty()
     );
 
-    team.core.remove_conversation(id).await?;
+    team.core.remove_conversation(id, PersonId::owner()).await?;
     let data = team.folder().parent().context("no data folder")?.to_owned();
     assert_eq!(holding(&data, secret)?, Vec::<PathBuf>::new());
     Ok(())

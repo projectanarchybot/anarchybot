@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { dialog, heading, press } from './named'
 import { problemsOf } from './problems'
-import { publicCopy } from './publicCopy'
+import { filesCopy, publicCopy } from './publicCopy'
 
 async function open(page: Page, address: string, scene = 'pages') {
   await atDrawingHour(page)
@@ -116,6 +116,15 @@ test('with no page yet there are three ready ones to begin from', async ({ page 
   await press(page, 'Usar Uma viagem')
 
   await expect(dialog(page, 'Nova conversa').getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Faça uma página para planejar minha viagem.')
+})
+
+test('a link of files gives each one to keep', async ({ page }) => {
+  await publicCopy(page, undefined, filesCopy)
+  await page.goto('/p/demo')
+
+  await expect(heading(page, 'Viagem')).toBeVisible()
+  const one = page.getByRole('listitem').filter({ hasText: 'Passagens.pdf' })
+  await expect(one.getByRole('link', { name: 'Baixar' })).toHaveAttribute('href', '/p/demo/t-1/passagens')
 })
 
 test('a link asks for its password and shows a copy without buttons', async ({ page }) => {

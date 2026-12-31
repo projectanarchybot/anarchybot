@@ -134,7 +134,7 @@ async fn lived_in() -> Result<(Running, Tab)> {
 }
 
 /// The bytes of a download. Asked in HTTP/1.0, they come as they are, to the end.
-async fn download(running: &Running, path: &str) -> Result<(u16, String, Vec<u8>)> {
+pub(super) async fn download(running: &Running, path: &str) -> Result<(u16, String, Vec<u8>)> {
     let request = format!(
         "GET {path} HTTP/1.0\r\nHost: {}\r\nCookie: {}\r\n\r\n",
         running.host, running.cookie

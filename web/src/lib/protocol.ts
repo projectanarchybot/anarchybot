@@ -155,6 +155,16 @@ export type Profile = {
 export const VOICES = ['eve', 'mary', 'vera', 'charles', 'alba', 'caro_davy', 'peter_yearsley', 'bill_boerst', 'marius', 'javert'] as const
 export type Voice = (typeof VOICES)[number]
 
+/** How one person has the voice. */
+export type VoiceOwn = {
+  /** How long it waits until they finish what they are saying, in a call. */
+  wait: 'short' | 'normal' | 'long'
+  /** How fast it speaks, in hundredths. */
+  speed: number
+  /** Whether the answers of the conversation on the screen are read by themselves. */
+  reads: boolean
+}
+
 /** Paths under the home folder come shortened with `~`. */
 export type Project = { id: string; name: string; path: string }
 
@@ -177,6 +187,8 @@ export type ConversationSummary = {
   updatedAt?: number
   /** The first conversation this bot had alone: its main one. */
   first?: true
+  /** When the picture of a group was kept. Absent without one. */
+  photo?: number
 }
 
 /** This month, of everyone. */
@@ -434,6 +446,8 @@ export type Mode = {
   callsMe?: string
   /** They left their first bot for later. */
   later?: true
+  /** They tell nobody what they read, and so see nobody's. Said of who is at the tab only. */
+  hidesReading?: true
 }
 
 export type Workspace = {
@@ -665,7 +679,35 @@ export type Approval = Doing & {
   proof?: true
   /** What the bot said in other words, each time the person did not understand it. */
   explained?: string[]
+  /** How much care a yes takes: absent, it may be given with others; `hold`, only by holding the button. */
+  weight?: 'alone' | 'hold'
+  /** What the person wrote with their no. */
+  why?: string
+  /** Whether what was allowed worked, once it ended. */
+  worked?: boolean
+  origin?: RequestOrigin
+  /** A serious one while a chat is tied to the server: there is a code to show for it. */
+  coded?: true
 }
+
+/** What a request came from: a routine or a flow running by itself, or whoever asked. */
+export type RequestOrigin = { from: 'routine' | 'flow'; name: string } | { from: 'person'; person: string; at: number }
+
+/** One thing that goes without asking. `since` and `uses` are absent where they were not counted. */
+export type Leave = { key: string; agentId: string; since?: number; uses?: number } & (
+  | { kind: 'yes'; what: string }
+  | { kind: 'alone' }
+  | { kind: 'area'; area: Area }
+  | { kind: 'app'; name: string }
+  | { kind: 'spends'; name: string; tool: string }
+  | { kind: 'pays'; eachLimit: number; dayLimit: number; currency: string }
+  | { kind: 'site'; site: string }
+)
+
+/** How long what is asked waits, in milliseconds, and the e-mail about a long wait. */
+export type RequestWaits = { lasts: number; mail: boolean; mailAccount: boolean }
+
+export type ShownCode = { code: string; expiresAt: number }
 
 /** A request, with where it was made. */
 export type Request = {
@@ -697,7 +739,21 @@ export type Home = {
   stopped?: StoppedApp
   /** What makes their week a good one. */
   week?: WeekNumber[]
+  /** The card of the first steps, while the person has it. */
+  firstSteps?: FirstSteps
 }
+
+/** What a person has done so far, whoever did it and wherever. */
+export type FirstSteps = {
+  /** The bot they first asked something that was answered. */
+  asked?: string
+  photo: boolean
+  routine: boolean
+  called: boolean
+}
+
+/** What happened in one month for one person. `tasks` and `noted` are their things done and kept. */
+export type Month = { bots: number; answers: number; tasks: number; routines: number; noted: number }
 
 /** One thing offered, with one button. */
 export type HelpOffer = { id: string; agentId: string; title: string; detail: string; button: string }
@@ -706,7 +762,7 @@ export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; 
 export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
 /** How much the main bot looks for the person. */
 export type Often = 'calm' | 'normal' | 'active'
-export type Offering = { on: boolean; reach: Often }
+export type Offering = { on: boolean; reach: Often; /** The last ones were ignored, so half as many are made. */ halved?: boolean }
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {
@@ -886,7 +942,19 @@ export type Attachment = {
 export const LARGEST_FILE = 25 * 1024 * 1024
 
 /** A file on its way to the server, as this tab sees it. */
-export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true; stoppable?: true }
+export type Upload = {
+  id: number
+  name: string
+  bytes: number
+  sent: number
+  refusal?: Reason
+  done?: true
+  stoppable?: true
+  /** The connection fell on the way. */
+  dropped?: true
+  /** Sends it again, going on from what arrived where the file goes in pieces. */
+  again?: () => void
+}
 
 /** Where the person stopped, told when they come back after days. */
 export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
@@ -933,6 +1001,68 @@ export type Conversation = Beside & {
   favourites?: string[]
   /** What the person keeps for later here. */
   scheduled?: Scheduled[]
+  /** What bots told only the person here. */
+  apart?: ApartAnswer[]
+  /** Present where there is more than one bot. */
+  group?: GroupPage
+  /** What the person missed, offered for a while after they are back. */
+  missed?: Missed
+}
+
+/** How one group is: what its bots are told, who writes there, its picture and its stopped bots. */
+export type GroupPage = {
+  told: string
+  /** Absent while everybody writes. */
+  writers?: string[]
+  stopped: string[]
+  /** When its picture was kept. Absent without one. */
+  photo?: number
+}
+
+/** Something a bot told only the person in a group: nobody else sees it. */
+export type ApartAnswer = {
+  /** The id it takes as a message when the person shows it to all. */
+  id: string
+  agentId: string
+  /** The message it came after. Absent once that one is gone. */
+  after?: string
+  at: number
+  text: string
+}
+
+/** How much was said in a group while the person was away. */
+export type Missed = { count: number; since: number }
+
+/** One line of what was missed, which leads to its message. */
+export type MissedLine = {
+  kind: 'decided' | 'waits' | 'changed'
+  text: string
+  messageId: string
+  who?: string
+}
+
+/** One who is away. */
+export type StandIn = {
+  person: string
+  /** Who was asked to answer for them. */
+  delegate?: string
+  accepted: boolean
+  since: number
+  until: number
+  routines: boolean
+}
+
+/** All of being away that concerns one person. */
+export type Away = {
+  /** Their own, also once over, until they have seen what was answered for them. */
+  mine?: StandIn
+  answered: AnsweredRequest[]
+  /** Those who ask the person to answer for them. */
+  asking: StandIn[]
+  /** Those the person answers for now, with what waits. */
+  standing: (StandIn & { waiting: Request[] })[]
+  /** Who could be asked to answer for the person. */
+  helpers: string[]
 }
 
 /** A call that ended, as its conversation shows it. */
@@ -1094,16 +1224,22 @@ export type VoiceStatus = {
 export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 
 /** Where a recording is kept, and the message it is, once written down. Without it, it is only written down. */
-export type Keep = { conversationId: string; messageId?: string }
+export type Keep = {
+  conversationId: string
+  messageId?: string
+  /** Of the sound of a video: the second it begins at, so that what is written down says when. */
+  from?: number
+}
 
 /** What is played: a message spoken, or a recording kept. */
-export type Sound = { messageId: string; language: 'pt' | 'en'; piece?: string } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
+export type Sound = { messageId: string; language: Language; piece?: string } | { voice: Voice; language: Language } | { attachmentId: string }
 
 export type Older = { messages: Message[]; hasOlder: boolean }
 
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
 export type When =
-  | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
+  /** `also` are its other times of the day, `HH:MM`, later than `at`. */
+  | { kind: 'clock'; days: number[]; at: string; monthDay?: number; also?: string[] }
   /** With `from` and `to`, `HH:MM`, only between them, on the `days` a window begins on; none, every day. */
   | { kind: 'every'; minutes: number; from?: string; to?: string; days?: number[] }
   | { kind: 'call' }
@@ -1216,6 +1352,8 @@ export type RoutinePlan = {
   remember?: boolean
   /** The most runs a day it makes by itself. */
   perDay?: number
+  /** What a time of the clock does when the run before has not ended; without one, it waits. */
+  overlap?: 'skip' | 'together'
 }
 
 export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
@@ -1287,9 +1425,47 @@ export type Routine = RoutinePlan & {
   runs: Run[]
   /** Its flow waits, and nothing of it begins by itself. */
   flowPaused?: true
-  /** The latest time a run was skipped for being over the runs of a day. */
+  /** The latest time a run of it was skipped. */
   skippedAt?: number
+  /** That one was skipped for the run before still going, not for the runs of a day. */
+  skippedBusy?: true
 }
+
+/** A folder of the person, with the ids of what it holds, in their order. */
+export type ListFolder = { id: string; name: string; items: string[] }
+
+export type FolderChange =
+  | { do: 'save'; id: string; name: string }
+  | { do: 'remove'; id: string }
+  | { do: 'move'; id: string; before?: string }
+  | { do: 'file'; item: string; folder?: string; before?: string }
+
+/** What a day of the calendar holds. */
+export type RoutineDay = { date: string; agentIds: string[] }
+
+/** A run of the chosen day, or one still to come, which has no `status`. */
+export type RoutineEntry = {
+  kind: 'routine' | 'automation'
+  id: string
+  name: string
+  agentId: string
+  at: number
+  status?: RunStatus | 'pending' | 'skipped' | 'joined'
+  tookMs?: number
+  /** The first line of what it answered. */
+  gave?: string
+  conversationId?: string
+  quiet?: true
+  /** Too many times on the day to list: this is the first of them. */
+  repeats?: true
+}
+
+export type RoutineAgenda = { days: RoutineDay[]; entries: RoutineEntry[] }
+
+export type CallOutcome = 'ran' | 'repeated' | 'noProof' | 'wrongSecret' | 'off' | 'busy' | 'skipped' | 'flowPaused' | 'full' | 'held'
+
+/** One call to the address of a routine; `delivery` is the id its caller gave it. */
+export type RoutineCall = { at: number; outcome: CallOutcome; delivery?: string }
 
 /** What an automation asks to be so. A sentence is judged by the first bot, a comparison by the server. */
 export type Condition =
@@ -1554,9 +1730,60 @@ export type FileEntry = {
   made: boolean
   changedBy?: { person?: string; agent?: string }
   folder?: string
+  /** The shared and common folders it is in, as others keep it. */
+  shared?: string[]
+  favourite?: boolean
+  /** When the person last opened it. */
+  openedAt?: number
 }
 
-export type FileFolder = { id: string; name: string; parent?: string; count: number }
+export type FileFolder = {
+  id: string
+  name: string
+  parent?: string
+  count: number
+  /** Whose it is, when another shares it. */
+  of?: string
+  /** The project whose bots all put and take in it. */
+  common?: string
+  favourite?: boolean
+  openedAt?: number
+}
+
+/** A file, or a folder of the app of files. */
+export type FileThing = { id: string; folder: boolean }
+
+/** One person, or one bot, a file or a folder is shared with. */
+export type FileShare = { person?: string; agent?: string; changes: boolean }
+
+export type HousePerson = { id: string; name: string; role: Role; roleName?: string }
+
+/** Who sees and who changes a thing. */
+export type FileSharing = {
+  name: string
+  /** Absent when it is of everybody. */
+  owner?: string
+  /** Whether whoever asks says who else sees it. */
+  sets: boolean
+  /** All of them for who sets it, and their own line for anyone else. */
+  entries: FileShare[]
+  /** The folder it is in, when someone sees it and not the folder. */
+  widerThan?: string
+  house: HousePerson[]
+}
+
+/** Whether a link can be made here, and the one there is. */
+export type FileLinkState = { linkable: boolean; link?: SentLink }
+
+/** A link to a file or a folder, for who has no account. */
+export type SentLink = {
+  link: string
+  /** Absent for one that does not end. */
+  until?: number
+  password: boolean
+  opened: number
+  openedAt?: number
+}
 
 /** `total` counts every file the person sees, whatever was asked. */
 export type FileList = { folders: FileFolder[]; total: number; files: FileEntry[] }
@@ -1601,6 +1828,16 @@ export type FilesQuestion =
   | { type: 'saveText'; fileId: string; text: string; base: number }
   | { type: 'restoreText'; fileId: string; seq: number }
   | { type: 'fileChanges'; fileId: string }
+  | { type: 'makeCommonFolder'; projectId: string }
+  | { type: 'takeFromCommon'; fileId: string; folderId: string }
+  | ({ type: 'markFile'; favourite: boolean } & FileThing)
+  | ({ type: 'openedFile' } & FileThing)
+  | ({ type: 'fileAccess' } & FileThing)
+  | ({ type: 'setFileAccess'; entries: FileShare[] } & FileThing)
+  | ({ type: 'fileLink' } & FileThing)
+  /** `days` of zero does not end; absent leaves what there is, as `password` does, where empty takes it off. */
+  | ({ type: 'linkFile'; days?: number; password?: string } & FileThing)
+  | ({ type: 'unlinkFile' } & FileThing)
 
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
@@ -1626,10 +1863,11 @@ export type Findings = { list: Finding[]; every: TidyEvery }
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
 
 /** `public`: services outside the computer of the server can reach it. */
-export type Routines = { list: Routine[]; public: boolean }
+export type Routines = { list: Routine[]; public: boolean; folders?: ListFolder[] }
 export type Automations = {
   list: Automation[]
   public: boolean
+  folders?: ListFolder[]
   /** The pages and prices the person watches. */
   watches: { id: string; name: string; kind: 'price' | 'page' | 'news' }[]
   /** The places the person marked. Without any, nothing is set off by one. */
@@ -2068,7 +2306,7 @@ export type Backup = {
   failed?: true
   /** Where the copies are, on the computer of the server. */
   folder: string
-  copies: { name: string; at: number; bytes: number }[]
+  copies: { name: string; at: number; bytes: number; before?: true }[]
 }
 
 /**
@@ -2094,7 +2332,14 @@ export type GoogleAccount = { id: string; name: string; signedIn: boolean }
 export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
 
 /** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
-export type ChatBot = { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+export type ChatBot = {
+  name: string
+  tied: boolean
+  code?: string
+  error?: 'offline' | 'refused'
+  /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
+  phone?: { open: string; side: number; path: string }
+}
 
 /** What is worth a notice. */
 export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
@@ -2107,6 +2352,8 @@ export type Notices = {
   discord: NoticeKinds
   /** Whether a notice carries the beginning of what was said. */
   withText: boolean
+  /** Whether what was not read after a while is reminded in Telegram. */
+  remindUnread: boolean
   /** What a browser subscribes with. */
   pushKey: string
   /** Whether this browser is told. */
@@ -2372,6 +2619,14 @@ export type Space = { total: number; used: number; files: number; backups: numbe
 /** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
 export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
 
+/**
+ * What going back to `at` leaves out, the first of it of when, and how many are using the server.
+ */
+export type Ahead = { at: number; messages: number; files: number; first: number | null; people: number }
+
+/** Why a file brought does not open. */
+export type CopyShut = 'needsPassword' | 'wrongPassword' | 'damaged' | 'notACopy' | 'newer'
+
 export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
 
 export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail'
@@ -2391,6 +2646,27 @@ export type ServerHealth = {
   unanswered: boolean
   figures: boolean
 }
+
+export type BinKind = 'conversation' | 'bot' | 'routine' | 'automation' | 'flow' | 'note' | 'page' | 'livePage' | 'folder' | 'file' | 'thing'
+
+/**
+ * One thing in the bin. `subject` is the id of what was removed. `sort` is the extension of a file
+ * or the kind of a thing. `by` is who removed it, when it was not who reads.
+ */
+export type BinEntry = { id: string; kind: BinKind; subject: string; name: string; sort?: string; at: number; by?: string }
+
+/** What an entry pointed to that was gone when it came back. */
+export type BinMissing = 'bot' | 'flow' | 'conversation' | 'folder' | 'link'
+
+export type BroughtBack = { kind: BinKind; subject: string; missing: BinMissing[]; conversationId?: string }
+
+/** What each person removed or was theirs, which stays thirty days. */
+export type BinQuestion =
+  | { type: 'bin' }
+  /** Named by the entry, or by what was removed. */
+  | { type: 'binBack'; id: string }
+  | { type: 'binErase'; id: string }
+  | { type: 'binEmpty' }
 
 /** How many things are in order, and each that is not. `days`: since the last copy. */
 export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[]; server?: ServerHealth }
@@ -2425,6 +2701,10 @@ type CareAnswers = {
   cleanSpace: Space
   moments: Moments
   goBack: Moments
+  ahead: Ahead
+  downloadCopy: { address: string }
+  openCopy: Ahead | { why: CopyShut }
+  goBackOpened: Moments
   toolsInDay: ToolsInDay
   setToolsInDay: ToolsInDay
   checkup: Checkup
@@ -2455,6 +2735,13 @@ export type CareQuestion =
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }
+  | { type: 'ahead'; at: number }
+  /** The address that downloads a copy of now, locked when a password is given. */
+  | { type: 'downloadCopy'; password?: string }
+  /** Opens the file sent to `/own-copy`. */
+  | { type: 'openCopy'; password?: string }
+  /** Starts the server again, as the file opened has it. */
+  | { type: 'goBackOpened' }
   | { type: 'toolsInDay' }
   | { type: 'setToolsInDay'; on: boolean }
   | { type: 'checkup' }
@@ -2607,9 +2894,22 @@ export type Arrangement = {
   muted?: { id: string; until?: number }[]
   /** The bots they keep in a folder. */
   shelved?: { id: string; folder: string }[]
+  /** The models they keep out of the lists where one is chosen, as `engine:model`. */
+  models?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
+/** Another tab of this person looked at a conversation. */
+export type Looked = { type: 'looked'; conversationId: string }
+/** Why an answer was brought to the person. `subject` names what turning it off is about. */
+export type WhyNotice = { line: string; subject: string; off: boolean }
+/** How a notice asked for to try them went by one place. Without `why` it arrived. */
+export type Trial = { way: NoticeWay; here?: boolean; why?: 'off' | 'gone' | 'refused' | 'offline' | 'untied' | 'closed' | 'blocked' }
+/** What a person asks of the notices themselves. */
+export type NoticeQuestion =
+  | { type: 'testNotices'; language: Language }
+  | { type: 'whyNotice'; conversationId: string; messageId: string; language: Language }
+  | { type: 'quietNotice'; conversationId: string; messageId: string; quiet: boolean }
 
 /** Where the background of the menu shows: at its top, in the whole of it, or behind the first page too. */
 export type BackgroundWay = 'top' | 'menu' | 'home'
@@ -2645,10 +2945,15 @@ export type Move = { pinned: boolean; before?: string }
 export type OwnNews =
   | { type: 'favourites'; conversationId: string; messageIds: string[] }
   | { type: 'scheduled'; conversationId: string; scheduled: Scheduled[] }
+  | { type: 'apart'; conversationId: string; answers: ApartAnswer[] }
+  | { type: 'missed'; conversationId: string; missed: Missed }
 
 export type ServerEvent =
+  /** How the person stands with being away, or answering for who is, changed. */
+  | { type: 'away' }
   | OwnNews
   | Arranged
+  | Looked
   | BackgroundTold
   | Phoned
   | { type: 'link'; link: Link }
@@ -2667,6 +2972,7 @@ export type ServerFrame =
   | CallNews
   | OwnNews
   | Arranged
+  | Looked
   | BackgroundTold
   | Phoned
   | Appearance
@@ -2703,6 +3009,13 @@ export type TeamCareQuestion =
   | { type: 'changeBots'; projectId: string; changes: BotChange[] }
   | { type: 'boardLine' }
 
+/** The first days, the month and the models a person keeps out of their lists. */
+export type HelpQuestion =
+  | { type: 'closeFirstSteps' }
+  /** From `from` up to `to`, the month of the one who asks by their own clock. */
+  | { type: 'month'; from: number; to: number }
+  | { type: 'hideModel'; model: string; hidden: boolean }
+
 /** Notes of a meeting of people. The sound goes apart, by `Connection.notePiece`. */
 export type NotingQuestion =
   /** Only a touch of the person leads to this. */
@@ -2723,8 +3036,12 @@ export type SaidQuestion =
   /** `months` absent keeps every conversation. */
   | { type: 'leaveOld'; months?: number }
   | { type: 'keepOld'; conversationId: string }
-  /** Goes to who takes care of this server and no further, unless they send it on. */
-  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string }
+  /**
+   * Goes to who takes care of this server and, when `reportsOnward` says there is where, the reason
+   * and the note also to who makes anarchy; the answer of the bot goes there only with `answer`.
+   */
+  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string; answer?: boolean }
+  | { type: 'reportsOnward' }
   | { type: 'answerReports' }
   | { type: 'closeAnswerReport'; id: number }
   /** Takes the person asking out of the server, which the owner cannot be. */
@@ -2749,6 +3066,7 @@ export type ConversationQuestion =
   | { type: 'sendOn'; conversationId: string; messageId: string; targets: { conversationId: string; messageId: string }[] }
 
 export type Question =
+  | BinQuestion
   | SaidQuestion
   | ConversationQuestion
   | NotingQuestion
@@ -2758,6 +3076,7 @@ export type Question =
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
   | TeamCareQuestion
+  | HelpQuestion
   | InsideQuestion
   | MeetingQuestion
   /** Where an answer came from. */
@@ -2769,24 +3088,25 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
-  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
+  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' | 'voiceOwn' }
+  | { type: 'setVoiceOwn'; own: VoiceOwn }
   /** `english`: the voice of English too. */
   | { type: 'voiceInstall'; english: boolean }
-  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callStart'; conversationId: string; language: Language; phone: boolean }
   /** Takes the call that rings. */
-  | { type: 'callAnswer'; ringId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callAnswer'; ringId: string; language: Language; phone: boolean }
   | { type: 'callDecline'; ringId: string }
   /** Takes to this tab the call the person has on another device. */
-  | { type: 'callTake'; callId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callTake'; callId: string; language: Language; phone: boolean }
   | { type: 'callBack' | 'callHangUp'; callId: string }
   /** The latest sentence that began to sound, and whether all the sound has played. */
   | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
   /** The card of a request is on the screen. */
   | { type: 'callCardShown'; callId: string; approvalId: string }
   /** A yes or a no said to a request, by the rule of the yes of a call. */
-  | { type: 'answerSaid'; approvalId: string; said: string; language: 'pt' | 'en' }
+  | { type: 'answerSaid'; approvalId: string; said: string; language: Language }
   /** What the bots made that may be heard. Each piece is spoken at `/listen/{id}`. */
-  | { type: 'listening'; language: 'pt' | 'en' }
+  | { type: 'listening'; language: Language }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -2802,8 +3122,8 @@ export type Question =
   | { type: 'setMode'; advanced: boolean }
   /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
   | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
-  /** Turns the notices of a bot or a group off, or without `lasting` back on. */
-  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan }
+  /** Turns the notices of a bot or a group off, or without `lasting` back on. With `routines`, only what their routines tell. */
+  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan; routines?: boolean }
   /** Keeps a bot in a folder, or without one out of every folder. */
   | { type: 'shelve'; agentId: string; folderId?: string }
   /** The menu this browser already had, taken when the person has none on the server. */
@@ -2811,10 +3131,32 @@ export type Question =
   | ({ type: 'setBackground' } & BackgroundChoice)
   | { type: 'removeBackgroundPhoto' }
   /** What whoever asks writes about themselves. `photo` is a new one, in base64. */
-  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
+  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean; hidesReading?: boolean }
+  | { type: 'tellGroup'; conversationId: string; told: string }
+  /** Without `writers` everybody writes. */
+  | { type: 'setWriters'; conversationId: string; writers?: string[] }
+  /** `photo` in base64. Without it the picture is taken away. */
+  | { type: 'setGroupPhoto'; conversationId: string; photo?: string }
+  | { type: 'stopInGroup'; conversationId: string; agentId: string; stopped: boolean }
+  | { type: 'showApart'; id: string }
+  | { type: 'dropApart'; id: string }
+  | { type: 'readers'; conversationId: string; messageId: string }
+  | { type: 'sumUpMissed'; conversationId: string }
+  | { type: 'away' }
+  | { type: 'goAway'; until: number; delegate?: string; routines: boolean }
+  | { type: 'comeBack' }
+  | { type: 'answerStandIn'; person: string; accept: boolean }
+  | { type: 'answerFor'; approvalId: string; allow: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
-  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
+  /** `why` goes with a no. A yes said `together` counts only for a request that may be answered so. */
+  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number; why?: string; together?: true }
+  | { type: 'standing' }
+  /** Without `key`, all of them. */
+  | { type: 'takeBack'; key?: string }
+  | { type: 'requestWaits' }
+  | { type: 'setRequestWaits'; lasts: number; mail: boolean }
+  | { type: 'answerCode'; approvalId: string }
   /** Where the person is, told by their browser to the request that asked. */
   | { type: 'shareLocation'; approvalId: string; latitude: number; longitude: number }
   /** The latest requests already answered or expired, newest first. */
@@ -2913,6 +3255,80 @@ export type Question =
   | PeopleQuestion
   | DeskQuestion
   | FilesQuestion
+  | NoticeQuestion
+  | TiesQuestion
+
+/** Ties with other systems. Each is answered with how things stand after it. */
+export type TiesQuestion =
+  /** The bot at a site. */
+  | { type: 'siteDesk' | 'siteVisitors'; agentId: string }
+  | {
+      type: 'putSiteDesk'
+      agentId: string
+      live: boolean
+      site: string
+      document?: string
+      dailyUsd: number
+    }
+  | { type: 'siteVisit'; agentId: string; visit: string }
+  | { type: 'answerVisitor'; agentId: string; visit: string; text: string }
+  | { type: 'telegramGroups' | 'tell' | 'removeTell' | 'localAi' | 'notesFolder' }
+  | { type: 'allowTelegramGroup'; chat: string; allowed: boolean }
+  /** Without a link, the one kept stays. */
+  | { type: 'putTell'; link?: string; routines: boolean; flows: boolean; requests: boolean; newKey?: boolean }
+  | { type: 'sendTellAgain'; id: string }
+  | { type: 'whyNotConnected'; id: string; address?: string }
+  | { type: 'dismissLocalAi'; address: string }
+  | { type: 'setNotesFolder'; folder?: string }
+
+export type SiteDesk = {
+  desk: { live: boolean; site: string; document: string | null; dailyUsd: number } | null
+  /** The address of the window. Absent until the server is reached from the web. */
+  window: string | null
+  /** Whether the engine of the bot lets it face strangers. */
+  able: boolean
+}
+export type Visiting = {
+  id: string
+  startedAt: number
+  saidAt: number
+  wantsPerson: boolean
+  /** The last thing the visitor wrote. */
+  last: string
+  answered: boolean
+}
+export type SiteLine = { who: 'visitor' | 'bot' | 'person'; text: string; at: number }
+export type TelegramGroup = { chat: string; title: string; allowed: boolean }
+export type TellCall = {
+  id: string
+  kind: 'routine' | 'flow' | 'request'
+  name: string
+  result: 'done' | 'failed' | 'allowed' | 'refused'
+  at: number
+  state: 'waiting' | 'sent' | 'failed'
+  tries: number
+}
+export type Tell = {
+  telling: { host: string; routines: boolean; flows: boolean; requests: boolean } | null
+  calls: TellCall[]
+  /** The key that signs the calls, shown this once. */
+  key: string | null
+}
+export type LocalAi = { name: string; address: string; models: string[] }
+export type WhyNot =
+  | 'working'
+  | 'noName'
+  | 'closed'
+  | 'slow'
+  | 'certificate'
+  | 'unreachable'
+  | 'key'
+  | 'signIn'
+  | 'missing'
+  | 'failing'
+  | 'notAnApp'
+  | 'program'
+export type NotesFolder = { folder: string | null; readable: boolean; notes: number; found: string[] }
 
 /** What is inside a conversation, and what a bot keeps of itself there. */
 export type InsideQuestion =
@@ -3335,6 +3751,8 @@ export type ProgramState = {
   selfUpdate: boolean
   /** Changed with the image of its container, not by itself. */
   contained: boolean
+  /** With `contained`, changed by the command that installed it on a server, not by itself. */
+  managed?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
   problem?: 'unreachable' | 'checksum' | 'start' | 'write'
   /** Taken only between 2:00 and 5:00 of the house. */
@@ -3412,6 +3830,10 @@ export type RoutineQuestion =
   | { type: 'runRoutine'; id: string }
   /** What the person says of what a routine learned: with `keep` that they saw it, without that its bot is to do it again. */
   | { type: 'answerRecipe'; id: string; keep: boolean }
+  /** `first` and `chosen` are `YYYY-MM-DD`, days cut by `zone`; at most 62 `days`. */
+  | { type: 'routineCalendar'; first: string; days: number; chosen: string; zone: string }
+  | { type: 'routineCalls'; id: string }
+  | { type: 'routineFolders'; change: FolderChange }
 
 /** What the bots left for later, and the answer to whether to keep the routines on. */
 export type WaitQuestion =
@@ -3422,6 +3844,7 @@ export type WaitQuestion =
 /** Each of these but the test is answered with the automations as they stand after it. */
 export type AutomationQuestion =
   | { type: 'automations' }
+  | { type: 'automationFolders'; change: FolderChange }
   | { type: 'putAutomation'; automation: AutomationPlan }
   | { type: 'setAutomation'; id: string; on: boolean }
   | { type: 'removeAutomation'; id: string }
@@ -3626,6 +4049,8 @@ export type SettingsQuestion =
   | { type: 'unsubscribe' }
   | { type: 'setNotices'; way: NoticeWay; kinds: NoticeKinds }
   | { type: 'setNoticeText'; on: boolean }
+  /** Whether what was not read after a while is reminded in Telegram. */
+  | { type: 'setRemindUnread'; on: boolean }
   | { type: 'connectTelegram'; token: string; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
@@ -3697,6 +4122,14 @@ type ReplyData = {
   pins: Pin[]
   aside: { agentId: string; text: string }
   botRules: BotRules
+  desk: SiteDesk
+  visitors: Visiting[]
+  visit: SiteLine[]
+  telegramGroups: TelegramGroup[]
+  tell: Tell
+  localAi: LocalAi[]
+  whyNot: WhyNot
+  notesFolder: NotesFolder
   tables: BotTable[]
   table: { table: BotTable; rows: TableRow[] }
   csv: { name: string; text: string }
@@ -3706,6 +4139,9 @@ type ReplyData = {
   profile: Profile
   lines: DiffLine[]
   answered: AnsweredRequest[]
+  standing: { leaves: Leave[] }
+  requestWaits: RequestWaits
+  answerCode: { code?: ShownCode }
   home: Home
   persona: Persona
   readyBots: ReadyBot[]
@@ -3735,6 +4171,8 @@ type ReplyData = {
   flowVersions: FlowVersion[]
   flowForm: FlowForm
   routines: Routines
+  routineCalendar: RoutineAgenda
+  routineCalls: RoutineCall[]
   livePages: LivePageLine[]
   livePage: LivePage
   made: Made[]
@@ -3795,6 +4233,8 @@ type ReplyData = {
   cellSaved: CellSaved
   textFile: TextFile
   fileChanges: ShelfChange[]
+  fileSharing: FileSharing
+  fileLink: FileLinkState
   imported: number
   findings: Findings
   skills: Skills
@@ -3815,6 +4255,7 @@ type ReplyData = {
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
+  voiceOwn: VoiceOwn
   tools: ToolsStatus
   entry: AccountEntry | null
   toolTrial: ToolTrial
@@ -3827,12 +4268,21 @@ type ReplyData = {
   retiring: Retiring
   unchanged: string[]
   boardLine: string[]
+  month: Month
   kept: Kept
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null
   linked: LinkedNext
   leaving: Leaving
   answerReports: AnswerReport[]
+  reportsOnward: boolean
+  bin: BinEntry[]
+  broughtBack: BroughtBack
+  trials: Trial[]
+  whyNotice: WhyNotice
+  readers: string[]
+  missedLines: MissedLine[]
+  standIns: Away
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -3854,7 +4304,8 @@ export type TabFrame =
   | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
-  | { type: 'watching'; request: number; conversationId?: string }
+  /** `here`: the tab is in sight and was just touched, or went out of sight. */
+  | { type: 'watching'; request: number; conversationId?: string; here?: boolean }
   /** How this browser looks, said again with each connection. */
   | { type: 'setDevice'; request: number; look: Look }
 
@@ -3896,13 +4347,14 @@ export interface Connection {
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
   typing?(conversationId: string, text: string): void
-  watching?(conversationId?: string): void
+  watching?(conversationId?: string, here?: boolean): void
   device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   /** Keeps the person's photo for the background, with the colour of the menu under it. */
   keepPhoto?(photo: Blob, color: string): Promise<void>
   /** Where the photo of a person kept at `taken` is shown from. */
   faceAddress?(person: string, taken: number): string
+  groupPhotoAddress?(conversationId: string, taken: number): string
   /** Where the photo kept at `taken` is shown from. */
   photoAddress?(taken: number): string
   removeAttachment?(conversationId: string, id: string): void

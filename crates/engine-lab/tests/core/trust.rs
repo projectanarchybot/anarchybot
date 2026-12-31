@@ -249,6 +249,7 @@ async fn a_sentence_fills_a_form_and_turns_nothing_on() -> Result<()> {
         at: "18:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     assert_eq!(when, friday);
 

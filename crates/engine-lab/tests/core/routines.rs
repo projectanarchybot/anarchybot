@@ -91,7 +91,9 @@ async fn a_deleted_conversation_gives_way_to_another() -> Result<()> {
     let (team, _, plan) = with_routine("echo Nada de novo.", When::Call).await?;
     let first = run_and_wait(&team, &plan).await?;
 
-    team.core.remove_conversation(first.clone()).await?;
+    team.core
+        .remove_conversation(first.clone(), PersonId::owner())
+        .await?;
 
     let routine = kept(&team).await?;
     assert_eq!((routine.conversation_id, routine.runs.len()), (None, 0));
@@ -153,6 +155,7 @@ async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
         at: "07:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     save(
         &team,
@@ -198,7 +201,7 @@ async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()
 
     save(&team, &plan).await?;
     assert_eq!(kept(&team).await?.off, None);
-    team.core.remove_agent(nina).await?;
+    team.core.remove_agent(nina, PersonId::owner()).await?;
     let routine = kept(&team).await?;
     assert_eq!(routine.off, Some(OffReason::Agent));
     assert!(!routine.plan.on);
@@ -228,6 +231,7 @@ async fn a_routine_follows_the_time_zone_a_person_picks() -> Result<()> {
         at: "08:00".to_owned(),
         month_day: None,
         month: None,
+        also: Vec::new(),
     };
     let (team, _, _) = with_routine("echo oi", morning).await?;
     let before = kept(&team).await?.next.context("never")?;
@@ -282,7 +286,9 @@ async fn a_routine_with_a_model_of_its_own_runs_on_it_while_it_exists() -> Resul
     assert_eq!(kept(&team).await?.plan.rules.model, plan.rules.model);
 
     // One of a service that is no more, in a routine with a conversation of its own.
-    team.core.remove_routine(plan.id.clone()).await?;
+    team.core
+        .remove_routine(plan.id.clone(), PersonId::owner())
+        .await?;
     plan.id = RoutineId::random();
     plan.rules.model = Some(RoutineModel {
         engine: Engine::Codex,

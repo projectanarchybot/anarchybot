@@ -2,6 +2,7 @@ import { daysBetween, list, timeOfDay } from '../lib/format'
 import { minutesUntil } from '../lib/page-format'
 import type { Routine, When } from '../lib/protocol'
 import { t } from '../lib/page-texts'
+import { timesOf } from './day'
 
 const HOUR = 60
 
@@ -39,7 +40,7 @@ export function waitEnds(until: number, now: number): string {
 export const longDay = (at: number): string => longDate.format(at)
 
 /** A time of day as typed, `HH:MM`, without the zero before the hour. */
-const clockTime = (at: string): string => at.replace(/^0/, '')
+export const clockTime = (at: string): string => at.replace(/^0/, '')
 
 export const intervalName = (minutes: number): string =>
   minutes % HOUR === 0 ? t.routinesPage.everyHours(minutes / HOUR) : t.routinesPage.everyMinutes(minutes)
@@ -53,7 +54,7 @@ export function describeWhen(when: When): string {
     return days.length === 0 ? hours : `${hours}, ${list(days.map(shortName))}`
   }
   const { days, monthDay } = when
-  const time = clockTime(when.at)
+  const time = list(timesOf(when).map(clockTime))
   if (monthDay !== undefined) return t.routinesPage.monthly(monthDay, time)
   if (days.length === 7) return t.routinesPage.everyDay(time)
   if (days.join() === '1,2,3,4,5') return t.routinesPage.weekdays(time)
@@ -78,7 +79,7 @@ export function briefWhen(when: When): string {
     if (days.join() === '1,2,3,4,5') return t.routinesPage.workdays
     return capitalized(list(days.map(days.length > 2 ? shortName : dayName)))
   }
-  return `${on()}, ${clockTime(when.at)}`
+  return `${on()}, ${list(timesOf(when).map(clockTime))}`
 }
 
 const skippedToday = ({ skippedAt }: Routine, now: number): boolean => skippedAt !== undefined && daysBetween(skippedAt, now) === 0
@@ -97,6 +98,7 @@ export function cardStanding(routine: Routine, now: number): Standing {
   if (status === 'waiting' || status === 'paused') return say(t.routinesPage.status[status], 'waiting')
   if (!routine.on) return say(t.routinesPage.paused)
   if (routine.flowPaused) return say(t.routinesPage.flowPaused)
+  if (routine.skippedBusy && skippedToday(routine, now)) return say(t.routinesPage.skippedBusy, 'waiting')
   if (skippedToday(routine, now)) return say(t.routinesPage.skippedFull, 'waiting')
   if (status === 'failed' || status === 'limit') return say(t.routinesPage.status[status], 'failed')
   if (status === 'stopped') return say(t.routinesPage.status[status])
@@ -116,6 +118,6 @@ export function standing(routine: Routine, now: number): string {
   if (status === 'queued' || status === 'running' || status === 'waiting' || status === 'paused') return t.routinesPage.status[status]
   if (!routine.on) return t.routinesPage.off
   if (routine.flowPaused) return t.routinesPage.flowPaused
-  if (skippedToday(routine, now)) return t.routinesPage.skippedFull
+  if (skippedToday(routine, now)) return routine.skippedBusy ? t.routinesPage.skippedBusy : t.routinesPage.skippedFull
   return routine.next === undefined ? t.routinesPage.waiting : moment(routine.next, now)
 }

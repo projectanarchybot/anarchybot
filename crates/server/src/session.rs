@@ -10,28 +10,33 @@ use std::{
 use anarchy_core::{
     Accepted, AlarmAnswer, Along, ByKey, Changer, CoreError, ListPace, NewAssistant,
     OpenConversation, Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, Registering, Request, Secret,
-    Who,
+    Span, Who,
 };
 use anarchy_store::{
-    AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
-    FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NoticeWay,
-    PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId,
-    PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
+    AgentId, Answer, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine,
+    FindingId, FlowId, ItemFilter, ListFolder, Listing, LongView, May, Me, Message, MessageId,
+    Month, Move, Named, NewReport, NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId,
+    ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign, Skill,
+    StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::{
     App,
     access::Place,
-    account_entry, errors, folders, general, http,
+    account_entry, errors,
+    faces::sent_photo,
+    folders, general,
+    group::GroupCommand,
+    help, http,
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
     oauth,
     programs::ProgramsPlace,
-    roles, settings,
+    roles::{self, may_bring_back},
+    settings,
     shelf::{self, FilesCommand},
     talking, team_care, tools,
     wire::{
@@ -69,7 +74,7 @@ pub(crate) struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         // A tab that left shows nothing.
-        self.app.core.watching(self.tab.id(), None);
+        self.app.core.left(self.tab.id());
         self.app.core.device_left(&self.who.browser, self.tab.id());
     }
 }
@@ -486,6 +491,17 @@ impl Session {
                 let done = core.set_notice_text(on).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::SetRemindUnread { on } => {
+                let done = core.set_remind_unread(on).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            // The services of the browsers and of the chats take a while to answer.
+            Command::TestNotices { language } => {
+                return self.later(request, |app, who| async move {
+                    let tried = app.core.test_notices(&who.browser, &who.person, language);
+                    tried.await.map(Payload::Trials)
+                });
+            }
             // Telegram may take a while to answer.
             Command::ConnectTelegram { token, language } => {
                 let app = Arc::clone(&self.app);
@@ -617,6 +633,12 @@ impl Session {
             }) => return self.ask_apart(request, id, conversation_id, text),
             Command::Explain { approval_id } => return self.explain_request(request, approval_id),
             Command::Inside(command) => self.inside(command).await,
+            Command::Ties(command) => self.ties(command).await,
+            // A model is asked, which takes as long as an answer does.
+            Command::Group(GroupCommand::SumUpMissed { conversation_id }) => {
+                return self.sum_up_missed(request, conversation_id);
+            }
+            Command::Group(command) => self.group(command).await,
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -687,6 +709,22 @@ impl Session {
                 return Ok(Some(Payload::Trust(core.trust(agent_id).await?)));
             }
             Command::SetTrust { agent_id, trust } => core.set_trust(agent_id, trust).await?,
+            Command::Standing => {
+                let leaves = core.standing(person).await?;
+                return Ok(Some(Payload::Standing { leaves }));
+            }
+            Command::TakeBack { key } => core.take_back_leave(person, key).await?,
+            Command::RequestWaits => {
+                let waits = core.waiting_of_person(person).await?;
+                return Ok(Some(Payload::RequestWaits(waits)));
+            }
+            Command::SetRequestWaits { lasts, mail } => {
+                core.set_waiting(person, lasts, mail).await?;
+            }
+            Command::AnswerCode { approval_id } => {
+                let code = core.chat_code(person, approval_id).await?;
+                return Ok(Some(Payload::AnswerCode { code }));
+            }
             Command::PayAlone { agent_id } => {
                 let choice = core.pay_alone(person, agent_id).await?;
                 return Ok(Some(Payload::PayAlone { choice }));
@@ -960,7 +998,8 @@ impl Session {
             }
             Command::SetLinkCards { on } => core.set_link_cards(on).await?,
             Command::RemoveConversation { conversation_id } => {
-                core.remove_conversation(conversation_id).await?;
+                core.remove_conversation(conversation_id, self.who.person.clone())
+                    .await?;
             }
             Command::Mend {
                 conversation_id,
@@ -994,10 +1033,27 @@ impl Session {
                 message_id,
                 reason,
                 note,
+                answer,
             } => {
-                let person = self.who.person.clone();
-                core.report_answer(conversation_id, message_id, person, reason, &note)
-                    .await?;
+                let out = &self.app.reports_out;
+                let onward = out.on().then(|| Onward {
+                    browser: self.who.browser.clone(),
+                    answer,
+                });
+                core.report_answer(NewReport {
+                    conversation_id,
+                    message_id,
+                    person: self.who.person.clone(),
+                    reason,
+                    note,
+                    onward,
+                })
+                .await?;
+                out.new.notify_one();
+            }
+            Command::ReportsOnward => {
+                let on = self.app.reports_out.on();
+                return Ok(Some(Payload::ReportsOnward(on)));
             }
             Command::AnswerReports => {
                 let reports = core.answer_reports().await?;
@@ -1043,6 +1099,8 @@ impl Session {
                 answer,
                 text,
                 way,
+                why,
+                together,
             } => {
                 if let Some(to) = way {
                     core.choose_way(approval_id.clone(), to).await?;
@@ -1051,14 +1109,21 @@ impl Session {
                     core.add_to_step(approval_id.clone(), &text).await?;
                 }
                 let by = self.who.other_than_owner();
-                core.answer_by(approval_id, answer, by).await?;
-            }
-            Command::Watching { conversation_id } => {
-                self.tab.watching(conversation_id.clone());
-                // Notices go to the owner, and only what the owner has on screen holds them.
-                if self.who.role == Role::Owner {
-                    core.watching(self.tab.id(), conversation_id.clone());
+                match why {
+                    _ if together => core.answer_together(approval_id, answer, by).await?,
+                    Some(why) if answer == Answer::Refuse => {
+                        core.refuse_saying(approval_id, &why, by).await?;
+                    }
+                    _ => core.answer_by(approval_id, answer, by).await?,
                 }
+            }
+            Command::Watching {
+                conversation_id,
+                here,
+            } => {
+                self.tab.watching(conversation_id.clone());
+                let (person, shown) = (&self.who.person, conversation_id.clone());
+                core.watching(self.tab.id(), person, shown, here);
                 // Who only reads asks for nothing.
                 self.opening = conversation_id
                     .filter(|_| self.who.role > Role::Viewer)
@@ -1190,8 +1255,11 @@ impl Session {
             Command::UpdateAgent { agent_id, profile } => {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
-            Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::RemoveAgent { agent_id } => {
+                core.remove_agent(agent_id, self.who.person.clone()).await?;
+            }
             Command::TeamCare(command) => return team_care::run(core, &self.who, command).await,
+            Command::Help(command) => return help::run(core, &self.who, command).await,
             command @ (Command::BotFile { .. }
             | Command::DuplicateBot { .. }
             | Command::ReadBots { .. }
@@ -1214,8 +1282,31 @@ impl Session {
                 };
                 core.arrange(self.who.person.clone(), moved).await?;
             }
-            Command::Mute { kind, id, lasting } => {
-                core.mute(self.who.person.clone(), kind, id, lasting)
+            Command::WhyNotice {
+                conversation_id,
+                message_id,
+                language,
+            } => {
+                let person = self.who.person.clone();
+                let why = core.why_notice(person, conversation_id, message_id, language);
+                return Ok(Some(Payload::WhyNotice(why.await?)));
+            }
+            Command::QuietNotice {
+                conversation_id,
+                message_id,
+                quiet,
+            } => {
+                let person = self.who.person.clone();
+                core.quiet_notice(person, conversation_id, message_id, quiet)
+                    .await?;
+            }
+            Command::Mute {
+                kind,
+                id,
+                lasting,
+                routines,
+            } => {
+                core.mute(self.who.person.clone(), kind, id, lasting, routines)
                     .await?;
             }
             Command::Shelve {
@@ -1245,14 +1336,10 @@ impl Session {
                 color,
                 photo,
                 drop_photo,
+                hides_reading,
             } => {
                 let photo = match photo {
-                    Some(photo) => {
-                        let bytes = STANDARD.decode(photo).map_err(|_| {
-                            CoreError::Invalid("this is not a photo the screen made")
-                        })?;
-                        PhotoChange::New(bytes)
-                    }
+                    Some(photo) => PhotoChange::New(sent_photo(&photo)?),
                     None if drop_photo => PhotoChange::Drop,
                     None => PhotoChange::Same,
                 };
@@ -1261,11 +1348,19 @@ impl Session {
                     calls_me,
                     color,
                     photo,
+                    hides_reading,
                 };
                 core.set_me(self.who.person.clone(), me).await?;
             }
             Command::SetMode { advanced } => {
                 core.set_advanced(self.who.person.clone(), advanced).await?;
+            }
+            Command::VoiceOwn => {
+                let own = core.voice_own(self.who.person.clone()).await?;
+                return Ok(Some(Payload::VoiceOwn(own)));
+            }
+            Command::SetVoiceOwn { own } => {
+                core.set_voice_own(self.who.person.clone(), own).await?;
             }
             Command::Persona => {
                 let persona = core.persona(self.who.person.clone()).await?;
@@ -1311,7 +1406,10 @@ impl Session {
             Command::RemoveAttachment {
                 conversation_id,
                 id,
-            } => core.remove_attachment(conversation_id, id).await?,
+            } => {
+                core.remove_attachment(conversation_id, id, self.who.person.clone())
+                    .await?;
+            }
             Command::Profile { agent_id } => {
                 return Ok(Some(Payload::Profile(self.profile(&agent_id).await?)));
             }
@@ -1416,7 +1514,7 @@ impl Session {
                     .await?;
             }
             Command::RemoveFlow { id } => {
-                core.remove_flow(id).await?;
+                core.remove_flow(id, self.who.person.clone()).await?;
                 return self.flows().await;
             }
             Command::PauseFlow { id, paused } => {
@@ -1559,13 +1657,28 @@ impl Session {
             | Command::SwitchFlowForm { .. }
             | Command::NewFlowFormLink { .. }) => return self.flow_form(command).await,
             Command::Routines => return self.routines().await,
+            Command::RoutineCalendar(span) => return self.routine_calendar(span).await,
+            Command::RoutineCalls { id } => {
+                let calls = core.routine_calls(id).await?;
+                return Ok(Some(Payload::RoutineCalls(calls)));
+            }
+            Command::RoutineFolders { change } => {
+                core.arrange_folders(self.who.person.clone(), Listing::Routines, change)
+                    .await?;
+                return self.routines().await;
+            }
+            Command::AutomationFolders { change } => {
+                core.arrange_folders(self.who.person.clone(), Listing::Automations, change)
+                    .await?;
+                return self.automations().await;
+            }
             Command::PutRoutine { routine } => {
                 let by = self.who.person.clone();
                 core.save_routine(self.project()?, routine, by).await?;
                 return self.routines().await;
             }
             Command::RemoveRoutine { id } => {
-                core.remove_routine(id).await?;
+                core.remove_routine(id, self.who.person.clone()).await?;
                 return self.routines().await;
             }
             Command::RunRoutine { id } => {
@@ -1752,6 +1865,16 @@ impl Session {
             Command::KeepRoutines { keep } => {
                 core.keep_routines(self.who.person.clone(), keep).await?;
             }
+            Command::Bin => return self.bin().await,
+            Command::BinBack { id } => return self.restore_from_bin(id).await,
+            Command::BinErase { id } => {
+                core.erase_bin(self.who.person.clone(), Some(id)).await?;
+                return self.bin().await;
+            }
+            Command::BinEmpty => {
+                core.erase_bin(self.who.person.clone(), None).await?;
+                return self.bin().await;
+            }
             Command::Automations => return self.automations().await,
             Command::PutAutomation { automation } => {
                 let by = self.who.person.clone();
@@ -1828,7 +1951,8 @@ impl Session {
                 return Ok(Some(Payload::MemoryPage(page)));
             }
             Command::RemoveMemoryPage { id } => {
-                core.remove_memory_page(self.project()?, id).await?;
+                core.remove_memory_page(self.project()?, id, self.who.person.clone())
+                    .await?;
             }
             Command::MemoryVersions { id } => {
                 let versions = core.memory_versions(self.project()?, id).await?;
@@ -1850,7 +1974,8 @@ impl Session {
                 return Ok(Some(Payload::Notes(notes)));
             }
             Command::RemoveMemoryNote { id } => {
-                core.remove_memory_note(self.who.sight(), id).await?;
+                core.remove_memory_note(self.who.sight(), id, self.who.person.clone())
+                    .await?;
             }
             Command::AnswerProposal {
                 id,
@@ -1883,6 +2008,11 @@ impl Session {
             | Command::KeepDocument { .. }) => return self.known(command).await,
             command @ (Command::Trust { .. }
             | Command::SetTrust { .. }
+            | Command::Standing
+            | Command::TakeBack { .. }
+            | Command::RequestWaits
+            | Command::SetRequestWaits { .. }
+            | Command::AnswerCode { .. }
             | Command::PayAlone { .. }
             | Command::SetPayAlone { .. }
             | Command::AppTools { .. }
@@ -2010,6 +2140,8 @@ impl Session {
             | Command::Files(_)
             | Command::Care(_)
             | Command::Inside(_)
+            | Command::Ties(_)
+            | Command::Group(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::Entry(_)
@@ -2074,6 +2206,8 @@ impl Session {
             | Command::Unsubscribe
             | Command::SetNotices { .. }
             | Command::SetNoticeText { .. }
+            | Command::SetRemindUnread { .. }
+            | Command::TestNotices { .. }
             | Command::ConnectTelegram { .. }
             | Command::NewTelegramCode
             | Command::DisconnectTelegram
@@ -2195,6 +2329,26 @@ impl Session {
         }
     }
 
+    async fn bin(&self) -> Result<Option<Payload>, CoreError> {
+        let entries = self.app.core.bin(self.who.person.clone()).await?;
+        Ok(Some(Payload::Bin(entries)))
+    }
+
+    async fn restore_from_bin(&self, id: BinId) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let person = self.who.person.clone();
+        let entries = core.bin(person.clone()).await?;
+        let held = entries
+            .iter()
+            .find(|one| one.id == id || one.subject == id.as_str())
+            .is_some_and(|one| !may_bring_back(self.who.role, one.kind));
+        if held {
+            return Err(CoreError::Invalid("your role cannot bring this back"));
+        }
+        let back = core.restore_from_bin(person, id).await?;
+        Ok(Some(Payload::BroughtBack(back)))
+    }
+
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
         let core = &self.app.core;
         let flows = core.flows_shown(self.project()?, &self.who.person).await?;
@@ -2219,6 +2373,7 @@ impl Session {
             listed: Listed {
                 list: core.automations(self.who.sight()).await?,
                 public: self.app.access.web_address().is_some(),
+                folders: self.folders_of(Listing::Automations).await?,
             },
             watches,
             places,
@@ -2269,8 +2424,23 @@ impl Session {
         let routines = Listed {
             list,
             public: self.app.access.web_address().is_some(),
+            folders: self.folders_of(Listing::Routines).await?,
         };
         Ok(Some(Payload::Routines(routines)))
+    }
+
+    async fn folders_of(&self, list: Listing) -> Result<Vec<ListFolder>, CoreError> {
+        self.app
+            .core
+            .list_folders(self.who.person.clone(), list)
+            .await
+    }
+
+    async fn routine_calendar(&self, span: Span) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let (project, person) = (self.project()?, self.who.person.clone());
+        let agenda = core.routine_calendar(project, person, span, anarchy_core::now());
+        Ok(Some(Payload::RoutineCalendar(Box::new(agenda.await?))))
     }
 
     async fn new_call_address(&self, id: RoutineId) -> Result<Option<Payload>, CoreError> {
@@ -2366,7 +2536,8 @@ impl Session {
         let (app, who) = (Arc::clone(&self.app), self.who.clone());
         let sender = self.tab.sender();
         self.app.spawn(async move {
-            let done = shelf::run(&app.core, &who, command).await;
+            let outside = app.access.web_address();
+            let done = shelf::run(&app.core, &who, command, outside).await;
             sender.send(reply(request, done.map(Option::<Payload>::from)));
         });
     }
@@ -2724,6 +2895,9 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             waiting,
             favourites: beside.favourites,
             scheduled: beside.scheduled,
+            apart: beside.apart,
+            group: beside.group,
+            missed: beside.missed,
         }),
     };
     frame(&Stamped {

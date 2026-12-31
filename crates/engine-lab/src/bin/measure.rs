@@ -25,6 +25,8 @@
 //! measure tools <id>...                         installs real tools of our list, signed out
 //! ```
 
+#[path = "measure/agenda.rs"]
+mod agenda;
 #[path = "measure/bridge.rs"]
 mod bridge;
 #[path = "measure/brief.rs"]
@@ -72,7 +74,7 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_server::{
-    AnywhereSetting, Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, Figures, PING_EVERY, ReportsSetting, Server, Updates, UsageMapSetting,
 };
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
@@ -285,6 +287,7 @@ async fn core(limit: Option<Duration>) -> Result<()> {
     team.core.shutdown().await;
     open_a_long_conversation().await?;
     choose_who_answers()?;
+    agenda::calendar().await?;
     within(slowest, limit)
 }
 
@@ -435,6 +438,8 @@ fn config(folder: &Path) -> Result<Config> {
             ..AnywhereSetting::default()
         },
         usage_map: UsageMapSetting::default(),
+        reports: ReportsSetting::default(),
+        maker: None,
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,
         preview_port: None,

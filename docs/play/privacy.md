@@ -6,7 +6,7 @@ This is the privacy policy of **anarchy**, the Android app (phone and Wear OS wa
 
 ## The short of it
 
-anarchy is a client of **your own server**: the program runs on a computer that you, or somebody you know, takes care of. The project runs no server for you, keeps no account of yours and receives nothing you write, say or show. The app has no advertising and no analytics library.
+anarchy is a client of **your own server**: the program runs on a computer that you, or somebody you know, takes care of. The project runs no server for you, keeps no account of yours and receives nothing you write, say or show, except what you report ([below](#reporting-an-answer)). The app has no advertising and no analytics library.
 
 ## What stays on your phone
 
@@ -50,7 +50,7 @@ A server can tell, once a day, that it exists, without saying whose it is: the v
 
 ## Reporting an answer
 
-In the menu of an answer, **Report answer** sends the answer, the reason you chose, what you wrote and your name to whoever takes care of your server. It leaves the server only if that person sends it on.
+In the menu of an answer, **Report answer** sends the answer, the reason you chose, what you wrote and your name to whoever takes care of your server. Once the project has an address to receive them (today it has none, and nothing is sent), the reason and what you write also reach who makes anarchy, without your name or anything that says who you are or which server it is; the bot's answer goes too only if you turn that on in the window. What goes and how to turn it off: [reports](../denuncias.md).
 
 ## How long it is kept, and deleting your account
 

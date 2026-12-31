@@ -41,11 +41,7 @@ impl Core {
         };
         let calls_me = checked_calls_me(&me.calls_me)?;
         let photo = match me.photo {
-            PhotoChange::New(photo) if photo.len() > MOST_FACE => return Err(CoreError::TooBig),
-            PhotoChange::New(photo) => PhotoChange::New(
-                plain_square(photo, FACE_SIDE)
-                    .ok_or(CoreError::Invalid("this is not a photo the screen made"))?,
-            ),
+            PhotoChange::New(photo) => PhotoChange::New(kept_face(photo)?),
             kept => kept,
         };
         let me = Me {
@@ -72,4 +68,13 @@ impl Core {
     ) -> Result<Option<Vec<u8>>, CoreError> {
         Ok(self.inner.store.person_photo(person, taken).await?)
     }
+}
+
+/// A photo of a person or of a group as it is kept: small, square and with nothing of where or
+/// with what it was taken.
+pub(crate) fn kept_face(photo: Vec<u8>) -> Result<Vec<u8>, CoreError> {
+    if photo.len() > MOST_FACE {
+        return Err(CoreError::TooBig);
+    }
+    plain_square(photo, FACE_SIDE).ok_or(CoreError::Invalid("this is not a photo the screen made"))
 }

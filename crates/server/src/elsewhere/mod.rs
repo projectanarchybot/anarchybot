@@ -1,6 +1,7 @@
 //! The copy of the backup kept somewhere else too: sent after it is made, taken from another
 //! server of the person, and brought back to an empty one.
 
+pub(crate) mod carried;
 mod pack;
 mod receive;
 mod seal;

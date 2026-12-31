@@ -6,6 +6,7 @@ pub(crate) mod tools;
 use anarchy_store::{AgentId, LivePage, LivePageChange, LivePageId, LivePageLine, Made, PersonId};
 
 pub use links::Visit;
+pub(crate) use links::{DAY_MS, LASTS};
 
 use crate::{Core, CoreError, Event, now};
 

@@ -62,7 +62,7 @@ impl Core {
         sight: Sight,
         id: FileId,
     ) -> Result<(), CoreError> {
-        let opened = self.file_of(&hand.person, sight, id).await?;
+        let opened = self.file_of(&hand.person, sight, id, None).await?;
         cloud.store(&opened.kept.name, &opened.path).await
     }
 

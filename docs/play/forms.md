@@ -27,7 +27,7 @@ No ads. No advertising or analytics library: `android/gradle/libs.versions.toml`
 
 ## AI-generated content
 
-In-app reporting: the menu of an answer (hold the name of the bot) has **Report answer**, with a reason and a note (`android/app/src/main/kotlin/anarchy/app/screens/Message.kt`, `android/app/src/main/kotlin/anarchy/app/screens/Report.kt`, `crates/core/src/answer_reports.rs`). It reaches whoever takes care of that server, who sees it in Settings and may send it on. **Read before answering:** the policy speaks of reporting "to developers"; here a report does not reach the developer by itself, because the project runs no server and receives nothing. See [publishing.md](publishing.md), "What Google may question".
+In-app reporting: the menu of an answer (hold the name of the bot) has **Report answer**, with a reason and a note (`android/app/src/main/kotlin/anarchy/app/screens/Message.kt`, `android/app/src/main/kotlin/anarchy/app/screens/Report.kt`, `crates/core/src/answer_reports.rs`). It reaches whoever takes care of that server, who sees it in Settings, and, once the project has its address, also the developer: the reason and the note, and the answer only with the switch on (`crates/server/src/reports_out.rs`, [reports](../denuncias.md)). **Read before answering:** until that address is set, a report does not reach the developer by itself; answer the policy's "to developers" only with a build that has it.
 
 ## Data safety
 
@@ -38,6 +38,7 @@ In-app reporting: the menu of an answer (hold the name of the bot) has **Report 
 | Name | Yes, when invited | No | `crates/server/src/entry.rs` |
 | Email address, emails and calendar events (when the person links an e-mail or calendar) | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/screens/MailPage.kt`, `android/app/src/main/kotlin/anarchy/app/screens/MailLetter.kt`, `android/app/src/main/kotlin/anarchy/app/screens/CalendarLink.kt` |
 | Other info (the password of what is linked, kept on the server) | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/screens/MailPage.kt`, `android/app/src/main/kotlin/anarchy/app/screens/CalendarLink.kt` |
+| Other user-generated content (a report to the developer: reason, note and, if chosen, the bot's answer; only once the address is set) | Yes | Yes | `crates/server/src/reports_out.rs` |
 | Messages (other in-app messages) | Yes | No | `android/shared/src/main/kotlin/anarchy/shared/contract/Commands.kt` |
 | Photos, files and documents | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/screens/Attach.kt` |
 | Voice or sound recordings | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/call/LiveCall.kt`, `android/app/src/main/kotlin/anarchy/app/screens/Composer.kt` |

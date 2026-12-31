@@ -1,7 +1,7 @@
 use std::{
     fs::File,
     path::PathBuf,
-    sync::{Arc, mpsc},
+    sync::{Arc, mpsc, mpsc::RecvTimeoutError},
     thread::{self, JoinHandle},
 };
 
@@ -153,7 +153,7 @@ fn apply<T>(
 fn write_all(mut connection: Connection, waiting: &mpsc::Receiver<Work>) {
     let mut keeping = None;
     let mut next = None;
-    while let Some(work) = next.take().or_else(|| waiting.recv().ok()) {
+    while let Some(work) = next.take().or_else(|| next_work(waiting, &mut keeping)) {
         match work {
             Work::Alone(work) => work(&mut connection, &mut keeping),
             Work::Change(first) => {
@@ -168,6 +168,26 @@ fn write_all(mut connection: Connection, waiting: &mpsc::Receiver<Work>) {
                     keeping.follow(&connection, at);
                 }
             }
+        }
+    }
+}
+
+/// Waits for the next thing to do, and syncs what was saved once it waited long enough.
+fn next_work(waiting: &mpsc::Receiver<Work>, keeping: &mut Option<Keeping>) -> Option<Work> {
+    loop {
+        let due = keeping
+            .as_mut()
+            .and_then(|keeping| Some((keeping.sync_due_in()?, keeping)));
+        let Some((left, keeping)) = due else {
+            return waiting.recv().ok();
+        };
+        if left.is_zero() {
+            keeping.sync();
+            continue;
+        }
+        match waiting.recv_timeout(left) {
+            Err(RecvTimeoutError::Timeout) => {}
+            other => return other.ok(),
         }
     }
 }

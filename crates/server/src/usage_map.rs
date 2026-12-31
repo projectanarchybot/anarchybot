@@ -4,18 +4,14 @@
 use std::{env, time::Duration};
 
 use anarchy_core::{CoreError, MapNote, now};
+use anarchy_store::Language;
 use anarchy_tools::{Address, Http};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Serialize;
 
-use crate::App;
+use crate::{App, maker};
 
-/// Where it goes. While there is none, nothing is sent and nothing of it is shown.
-const ADDRESS: Option<&str> = None;
-const AGENT: &str = "anarchy-bot";
-/// How long the answer is waited for.
-const PATIENCE: Duration = Duration::from_secs(10);
 /// How often it is looked, while one is on its way, whether it was turned off.
 const HEED: Duration = Duration::from_millis(100);
 /// How long a new server waits, to be turned off before it says anything: nothing on the screen
@@ -26,8 +22,6 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 /// What a start of the server is told about it.
 #[derive(Debug, Clone, Default)]
 pub struct UsageMapSetting {
-    /// Another place, of this machine, to test with.
-    pub address: Option<String>,
     /// Whoever installs it asked for it to stay off.
     pub off: bool,
     /// How often the server looks at what it does by itself, when a test cannot wait an hour.
@@ -73,21 +67,14 @@ impl UsageMap {
     /// # Errors
     ///
     /// Fails when another place is given that is not of this machine.
-    pub(crate) fn new(setting: &UsageMapSetting, contained: bool) -> Result<Self> {
-        let address = match &setting.address {
-            None => counted(),
-            Some(other) => {
-                other
-                    .strip_prefix("http://127.0.0.1:")
-                    .context("the usage map is only told from this machine")?;
-                Some(other.as_str())
-            }
-        };
-        let address = address.map(Address::parse).transpose()?;
-        let system = if contained { "docker" } else { env::consts::OS };
+    pub(crate) fn new(
+        other: Option<&str>,
+        setting: &UsageMapSetting,
+        contained: bool,
+    ) -> Result<Self> {
         Ok(Self {
-            address,
-            system,
+            address: maker::place(other, "/map")?,
+            system: maker::system(contained),
             look_every: setting.look_every,
             notice: None,
         })
@@ -120,11 +107,6 @@ impl UsageMap {
             next: self.signal(note.sent_at, next),
         })
     }
-}
-
-/// The address that counts: never of a build of who writes the program, nor of its tests.
-fn counted() -> Option<&'static str> {
-    ADDRESS.filter(|_| !cfg!(debug_assertions) && env::var_os("CI").is_none())
 }
 
 /// The date of `at` in UTC.
@@ -186,7 +168,7 @@ async fn told(app: &App) -> Result<(), CoreError> {
         return Ok(());
     };
     let taken = tokio::select! {
-        taken = http.tell(address, json, AGENT, PATIENCE) => taken,
+        taken = http.tell(address, json, maker::AGENT, maker::PATIENCE) => taken,
         () = turned_off(app) => false,
     };
     if taken {
@@ -205,17 +187,24 @@ async fn turned_off(app: &App) {
     }
 }
 
-/// Whether the person of this terminal reads Portuguese.
-fn portuguese() -> bool {
+/// The language of the person of this terminal.
+fn terminal_language() -> Language {
     let chosen = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()));
-    chosen.is_some_and(|language| language.starts_with("pt"))
+    let chosen = chosen.unwrap_or_default();
+    if chosen.starts_with("pt") {
+        Language::Pt
+    } else if chosen.starts_with("es") {
+        Language::Es
+    } else {
+        Language::En
+    }
 }
 
 /// What the command about the map says, asked to change it or not, once it is `kept` so.
 pub(crate) fn told_on_a_terminal(asked: Option<bool>, kept: bool) -> Vec<&'static str> {
-    if counted().is_none() {
+    if maker::counted().is_none() {
         return Vec::new();
     }
     match (asked, kept) {
@@ -227,24 +216,29 @@ pub(crate) fn told_on_a_terminal(asked: Option<bool>, kept: bool) -> Vec<&'stati
 
 /// That this server is on the map, and how to leave it.
 pub(crate) fn notice() -> [&'static str; 2] {
-    match portuguese() {
-        true => [
+    terminal_language().pick(
+        [
             "Este servidor aparece no mapa de uso, sem dizer de quem é.",
             "Para desligar: anarchy-bot mapa desligar",
         ],
-        false => [
+        [
+            "Este servidor aparece en el mapa de uso, sin decir de quién es.",
+            "Para apagarlo: anarchy-bot map off",
+        ],
+        [
             "This server shows on the usage map, without saying whose it is.",
             "To turn it off: anarchy-bot map off",
         ],
-    }
+    )
 }
 
 /// What a terminal is told once it was turned off.
 fn off() -> &'static str {
-    match portuguese() {
-        true => "Desligado, nada é enviado",
-        false => "Off, nothing is sent",
-    }
+    terminal_language().pick(
+        "Desligado, nada é enviado",
+        "Apagado, no se envía nada",
+        "Off, nothing is sent",
+    )
 }
 
 #[cfg(test)]
@@ -328,19 +322,5 @@ mod tests {
         assert!(!due(sent, start + DAY + 1));
         assert!(due(sent, start + 2 * DAY));
         Ok(())
-    }
-
-    #[test]
-    fn only_a_place_of_this_machine_takes_the_place_of_ours() {
-        let given = |address: &str| {
-            let setting = UsageMapSetting {
-                address: Some(address.to_owned()),
-                ..UsageMapSetting::default()
-            };
-            UsageMap::new(&setting, false)
-        };
-
-        assert!(given("https://example.com/map").is_err());
-        assert!(given("http://127.0.0.1:1/map").is_ok_and(|map| map.exists()));
     }
 }

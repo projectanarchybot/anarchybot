@@ -85,10 +85,24 @@ const LEFT_HERE: &str = "
     DELETE FROM telegram;
     DELETE FROM whatsapp;
     DELETE FROM chats;
+    -- A window at a site answers at this server's address, and its code is put again.
+    UPDATE site_desks SET live = 0, token = lower(hex(randomblob(16)));
+    DELETE FROM telegram_groups;
+    -- The other system was told by this server, with a key sealed here.
+    DELETE FROM tell_calls;
+    DELETE FROM tells;
+    -- The folder of notes and the programs of AI are of this machine.
+    DELETE FROM note_words;
+    DELETE FROM note_links;
+    DELETE FROM note_files;
+    DELETE FROM note_folders;
+    DELETE FROM local_ai_dismissed;
     DELETE FROM chat_messages;
     DELETE FROM chat_waiting;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
+    DELETE FROM unread_notices;
+    DELETE FROM chat_codes;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
@@ -104,6 +118,8 @@ const LEFT_HERE: &str = "
     DELETE FROM calendar_feeds;
     UPDATE flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL;
     DELETE FROM flow_form_arrivals;
+    -- A link answers at this server's address, and is made again where it goes.
+    DELETE FROM shelf_links;
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     -- Nobody pays without asking on a server they did not choose it on.
@@ -117,6 +133,8 @@ const LEFT_HERE: &str = "
     -- A send that waits is this program's too, and so is what its bots sent in the last hour.
     UPDATE mail_drafts SET send_at = NULL, leaving = 0;
     DELETE FROM mail_bot_sends;
+    DELETE FROM reports_out;
+    DELETE FROM reports_out_days;
     -- The same of what happened and set an automation off a moment ago.
     DELETE FROM automation_runs WHERE state = 'pending';
     -- Waits and returns go, and happen there once. The times of files change when they are
@@ -334,7 +352,12 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 52] = [
+    const LEFT: [&str; 59] = [
+        // Another system is told by this server alone.
+        "tells.key",
+        "tells.key_nonce",
+        "tells.link",
+        "tells.link_nonce",
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -379,6 +402,9 @@ mod tests {
         "settings.figures_key",
         "settings.vapid_key",
         "settings.vapid_nonce",
+        "shelf_links.token_hash",
+        "shelf_links.token_nonce",
+        "shelf_links.token_sealed",
         "site_passwords.code_nonce",
         "site_passwords.code_value",
         "site_passwords.nonce",
@@ -389,11 +415,13 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 7] = [
+    const GOES: [&str; 8] = [
         // The person's own photo behind their menu.
         "background_photos.photo",
         // The picture of a site, as anyone finds it there.
         "connectors.icon",
+        // The picture of a group, which goes wherever it does.
+        "group_pages.photo",
         // The files put with a draft of an e-mail, which go wherever it does.
         "mail_draft_files.content",
         // A hash of the pairs the tidying last compared.

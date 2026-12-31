@@ -163,7 +163,7 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
 }
 
 /// All a guest may ask, which the rule of sight holds to their group.
-const OF_GUESTS: [&str; 8] = [
+const OF_GUESTS: [&str; 9] = [
     "start",
     "open",
     "older",
@@ -171,6 +171,7 @@ const OF_GUESTS: [&str; 8] = [
     "typing",
     "watching",
     "reportAnswer",
+    "reportsOnward",
     "eraseAccount",
 ];
 

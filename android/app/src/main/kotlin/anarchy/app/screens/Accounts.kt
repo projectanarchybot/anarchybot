@@ -25,9 +25,11 @@ import anarchy.shared.contract.SettingsCommands
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
+import anarchy.shared.look.BrandMark
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.brandOf
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import android.content.ClipData
@@ -155,7 +157,8 @@ internal fun AccountsCard(
                     !installed -> pages.accounts_notInstalled
                     else -> pages.accounts_signedOut
                 }
-            AccountRow(title, detail, if (signsIn && account.account != "included") ({ opened = account.id }) else null) {
+            val open = if (signsIn && account.account != "included") ({ opened = account.id }) else null
+            AccountRow(brandOf(account.engine), title, detail, open) {
                 when {
                     own?.failed != null ->
                         RowButton(pages.otherTools_retry, title) { ask(SettingsCommands.installTool(account.engine)) }
@@ -190,7 +193,7 @@ internal fun AccountsCard(
                         .find { it.engine == one.engine }
                         ?.version
                         .orEmpty()
-                AccountRow(name, pages.accounts_newer(now, one.newer), null) {
+                AccountRow(brandOf(one.engine), name, pages.accounts_newer(now, one.newer), null) {
                     RowButton(pages.otherTools_update, name) { ask(SettingsCommands.updateTool(one.engine)) }
                 }
             }
@@ -212,13 +215,15 @@ internal fun AccountsCard(
 }
 
 @Composable
-private fun AccountRow(
+internal fun AccountRow(
+    brand: String?,
     title: String,
     detail: String,
     open: (() -> Unit)?,
     end: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        BrandMark(brand)
         Column(Modifier.weight(1f).then(if (open == null) Modifier else Modifier.clickable(onClick = open))) {
             Say(title, weight = FontWeight.Medium, lines = 2)
             Say(detail, size = LetterSizes.s13, color = LocalColors.current.muted)

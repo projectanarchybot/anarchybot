@@ -128,7 +128,10 @@ async fn favourites_are_of_each_person_and_go_with_the_message() -> Result<()> {
         .await?;
 
     assert_eq!(of_owner, std::slice::from_ref(&kept));
-    let view = fixture.store.long_view(id.clone(), bia.clone(), 0).await?;
+    let view = fixture
+        .store
+        .long_view(id.clone(), bia.clone(), 0, 0)
+        .await?;
     assert!(view.favourites.is_empty());
     let only = Filters {
         favourites: true,
@@ -139,7 +142,7 @@ async fn favourites_are_of_each_person_and_go_with_the_message() -> Result<()> {
         ["guarde o portão"]
     );
     assert_eq!(fixture.found("", only.clone()).await?, ["guarde o portão"]);
-    fixture.store.remove_conversation(id, 40).await?;
+    fixture.store.remove_conversation(id, None, 40).await?;
     assert!(fixture.found("", only).await?.is_empty());
     Ok(())
 }
@@ -212,7 +215,7 @@ async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> 
     // A file that goes is no longer found by what it was.
     fixture
         .store
-        .remove_attachment(id.clone(), photo_id)
+        .remove_attachment(id.clone(), photo_id, PersonId::owner())
         .await?;
     assert!(narrow(kind(FoundKind::Image)).await?.is_empty());
     let files = Filters {

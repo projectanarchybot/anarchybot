@@ -203,9 +203,12 @@ async fn a_task_nobody_was_given_goes_to_the_bot_with_the_least_in_line() -> Res
 
     fixture
         .store
-        .remove_agent(fixture.nina.clone(), 700)
+        .remove_agent(fixture.nina.clone(), PersonId::owner(), 700)
         .await?;
-    fixture.store.remove_agent(fixture.ivo.clone(), 700).await?;
+    fixture
+        .store
+        .remove_agent(fixture.ivo.clone(), PersonId::owner(), 700)
+        .await?;
     let left = fixture.card(|card| card).await?;
     let start = start_of(&fixture, &left);
     let owner = Some(PersonId::owner());
@@ -276,7 +279,10 @@ async fn only_what_a_bot_delivered_is_counted_and_each_time_it_was_sent_back() -
     );
 
     // A bot removed in the middle of the time is still told.
-    fixture.store.remove_agent(fixture.ivo.clone(), 900).await?;
+    fixture
+        .store
+        .remove_agent(fixture.ivo.clone(), PersonId::owner(), 900)
+        .await?;
     let found = fixture.counted(PersonId::owner()).await?;
     assert_eq!(found.done.len(), 1);
     let gone = found.bots.iter().find(|bot| bot.agent_id == fixture.ivo);

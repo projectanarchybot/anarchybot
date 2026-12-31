@@ -445,7 +445,7 @@ impl Inner {
                 let mut plan = routine.plan;
                 match setting {
                     Setting::Routine if value == REMOVED => {
-                        core.remove_routine(plan.id).await?;
+                        core.remove_routine(plan.id, person).await?;
                         return Ok(None);
                     }
                     Setting::Routine => plan.on = value == "on",
@@ -540,7 +540,7 @@ impl Inner {
             Setting::Flow => {
                 let id: FlowId = id_of(target)?;
                 if value == REMOVED {
-                    core.remove_flow(id).await?;
+                    core.remove_flow(id, person).await?;
                 } else {
                     // One that was removed comes back first.
                     let flows = self.store.flows(of.project.clone()).await?;

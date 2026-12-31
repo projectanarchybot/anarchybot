@@ -481,6 +481,8 @@ fun <T> Segmented(
     choose: (T) -> Unit,
     modifier: Modifier = Modifier,
     columns: Int = options.size,
+    /** Drawn before each name, as the mark of whose it is. */
+    lead: @Composable (T) -> Unit = {},
 ) {
     val colors = LocalColors.current
     Column(
@@ -506,14 +508,18 @@ fun <T> Segmented(
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         Alignment.Center,
                     ) {
-                        Say(
-                            name,
-                            color = if (on) colors.ink else colors.muted,
-                            weight = FontWeight.Medium,
-                            align = TextAlign.Center,
-                            // One word has nowhere to break: large letters shrink it instead.
-                            fitted = ' ' !in name,
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            lead(value)
+                            Say(
+                                name,
+                                Modifier.weight(1f, fill = false),
+                                color = if (on) colors.ink else colors.muted,
+                                weight = FontWeight.Medium,
+                                align = TextAlign.Center,
+                                // One word has nowhere to break: large letters shrink it instead.
+                                fitted = ' ' !in name,
+                            )
+                        }
                     }
                 }
             }

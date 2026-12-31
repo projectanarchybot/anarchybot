@@ -110,17 +110,22 @@ impl Core {
         Ok(self.inner.store.documents(sight).await?)
     }
 
-    /// The file of a document the person sees, and where it is.
+    /// The file of a document the person sees or was given, and where it is.
     ///
     /// # Errors
     ///
-    /// Fails when the person sees no such document.
+    /// Fails when the person reaches no such document.
     pub async fn document(
         &self,
+        person: &PersonId,
         sight: Sight,
         item_id: ItemId,
     ) -> Result<(Document, PathBuf), CoreError> {
-        let document = self.inner.store.document(sight, item_id).await?;
+        let store = &self.inner.store;
+        let document = match store.document(sight, item_id.clone()).await {
+            Err(StoreError::NotFound(_)) => store.lent_document(person.clone(), item_id).await?,
+            found => found?,
+        };
         let name = Document::file_name(&document.item_id, &document.extension);
         let path = self.inner.documents.join(name);
         Ok((document, path))
@@ -142,6 +147,8 @@ impl Inner {
             let path = self
                 .documents
                 .join(Document::file_name(&item_id, &extension));
+            // Its smaller copies go with it, when there are any.
+            let _ = tokio::fs::remove_dir_all(self.files.sized(item_id.as_str())).await;
             match tokio::fs::remove_file(path).await {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => {
                     log("could not delete the file of a document", &error);

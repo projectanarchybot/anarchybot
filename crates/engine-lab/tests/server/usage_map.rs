@@ -32,17 +32,17 @@ enum Heard {
 }
 
 /// Where the signals go to, on this machine.
-struct Receiver {
-    address: String,
+pub(super) struct Receiver {
+    pub(super) address: String,
     heard: mpsc::UnboundedReceiver<Heard>,
     /// The status it answers with.
     answer: Arc<AtomicU16>,
 }
 
 impl Receiver {
-    async fn listening() -> Result<Self> {
+    pub(super) async fn listening() -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-        let address = format!("http://{}/map", listener.local_addr()?);
+        let address = format!("http://{}", listener.local_addr()?);
         let (told, heard) = mpsc::unbounded_channel();
         let answer = Arc::new(AtomicU16::new(200));
         let status = Arc::clone(&answer);
@@ -74,11 +74,11 @@ impl Receiver {
         })
     }
 
-    fn answers(&self, status: u16) {
+    pub(super) fn answers(&self, status: u16) {
         self.answer.store(status, Ordering::Relaxed);
     }
 
-    async fn asked(&mut self) -> Result<String> {
+    pub(super) async fn asked(&mut self) -> Result<String> {
         match timeout(PATIENCE, self.heard.recv())
             .await?
             .context("gone")?
@@ -94,7 +94,7 @@ impl Receiver {
         Ok(())
     }
 
-    async fn quiet(&mut self) -> Result<()> {
+    pub(super) async fn quiet(&mut self) -> Result<()> {
         ensure!(
             timeout(QUIET, self.heard.recv()).await.is_err(),
             "something was sent"
@@ -103,7 +103,7 @@ impl Receiver {
     }
 
     /// Forgets what came while the answer was being changed.
-    fn forget(&mut self) {
+    pub(super) fn forget(&mut self) {
         while self.heard.try_recv().is_ok() {}
     }
 }
@@ -136,8 +136,8 @@ fn told_to(receiver: &Receiver, off: bool) -> impl Fn(&Folders) -> Config {
         let mut config = folders.config(PING_EVERY);
         // The same look finds newer versions, which must not leave this machine either.
         config.updates.releases = Some("http://127.0.0.1:1/latest".to_owned());
+        config.maker = Some(address.clone());
         config.usage_map = UsageMapSetting {
-            address: Some(address.clone()),
             off,
             look_every: Some(LOOK_EVERY),
         };
@@ -155,7 +155,7 @@ async fn on_the_map(receiver: &Receiver) -> Result<(Running, Tab)> {
 }
 
 impl Folders {
-    fn settings(&self, sql: &str, value: i64) -> Result<()> {
+    pub(super) fn settings(&self, sql: &str, value: i64) -> Result<()> {
         let database = Connection::open(self.root.path().join("data/anarchy.db"))?;
         database.execute(sql, [value])?;
         Ok(())
@@ -173,7 +173,7 @@ async fn shown(tab: &mut Tab, command: Value) -> Result<Value> {
     Ok(frames.last().context("no reply")?["general"]["map"].clone())
 }
 
-fn body_of(asked: &str) -> Result<Value> {
+pub(super) fn body_of(asked: &str) -> Result<Value> {
     let (_, body) = asked.split_once("\r\n\r\n").context("no body")?;
     Ok(serde_json::from_str(body)?)
 }
@@ -200,7 +200,7 @@ async fn after_the_first_day_exactly_this_is_sent_once_a_day() -> Result<()> {
     let request = lines.remove(0);
     lines.sort_unstable();
     let host = receiver.address.trim_start_matches("http://");
-    let host = format!("host: {}", host.trim_end_matches("/map"));
+    let host = format!("host: {host}");
     let length = format!("content-length: {}", body.len());
     assert_eq!(request, "POST /map HTTP/1.1");
     assert_eq!(

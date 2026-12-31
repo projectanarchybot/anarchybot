@@ -2,7 +2,7 @@
 
 use std::{path::Path, process::Stdio, time::Duration};
 
-use anarchy_voice::{Client, Heard, Language};
+use anarchy_voice::{Client, Heard, Language, NORMAL_SPEED, Pause};
 use anyhow::{Context, Result};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -22,7 +22,7 @@ fn client(data: &Path) -> Client {
 async fn hears_as_the_person_speaks_until_the_microphone_is_let_go() -> Result<()> {
     let data = tempfile::tempdir()?;
     let client = client(data.path());
-    let (microphone, mut listening) = client.listen(Language::Pt).await?;
+    let (microphone, mut listening) = client.listen(Language::Pt, Pause::Normal).await?;
     let loud: Vec<u8> = 2_000_i16.to_le_bytes().repeat(FRAME / 2);
     for _ in 0..4 {
         microphone.feed(loud.clone());
@@ -46,6 +46,54 @@ async fn hears_as_the_person_speaks_until_the_microphone_is_let_go() -> Result<(
     drop(microphone);
     let after = timeout(Duration::from_secs(10), listening.next()).await?;
     assert!(after.is_none(), "{after:?}");
+    Ok(())
+}
+
+/// Who waits long for the person to finish does not take a short quiet for the end.
+#[tokio::test]
+async fn how_long_it_waits_for_the_end_is_as_asked() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let client = client(data.path());
+    let (microphone, mut listening) = client.listen(Language::Pt, Pause::Long).await?;
+    for _ in 0..4 {
+        microphone.feed(2_000_i16.to_le_bytes().repeat(FRAME / 2));
+    }
+    for _ in 0..7 {
+        microphone.feed(vec![0; FRAME]);
+    }
+    for _ in 0..2 {
+        timeout(Duration::from_secs(10), listening.next())
+            .await?
+            .context("the program stopped")??;
+    }
+    let early = timeout(Duration::from_millis(300), listening.next()).await;
+    assert!(early.is_err(), "{early:?}");
+    for _ in 0..6 {
+        microphone.feed(vec![0; FRAME]);
+    }
+    let said = timeout(Duration::from_secs(10), listening.next()).await?;
+    let said = said.context("the program stopped")??;
+    assert!(matches!(said, Heard::Said(_)), "{said:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_faster_voice_says_the_same_in_less_sound() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let client = client(data.path());
+    client.install(false).await?;
+    let mut bytes = Vec::new();
+    for speed in [NORMAL_SPEED, 150] {
+        let mut speech = client
+            .speak("Oi.".to_owned(), Language::Pt, "eve", speed)
+            .await?;
+        let mut heard = 0;
+        while let Some(piece) = timeout(Duration::from_secs(10), speech.next()).await? {
+            heard += piece?.len();
+        }
+        bytes.push(heard);
+    }
+    assert!(bytes[1] * 100 < bytes[0] * 80, "{bytes:?}");
     Ok(())
 }
 

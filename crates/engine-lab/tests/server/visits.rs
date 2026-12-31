@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 47] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 56] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -46,6 +46,10 @@ const ROUTES: [(&str, Option<(&str, &str)>); 47] = [
     ("SKILL_FILES", Some(("POST", "/skill-files"))),
     ("BACKGROUND", Some(("GET", "/background"))),
     (r#""/faces/{person}""#, Some(("GET", "/faces/a?taken=1"))),
+    (
+        r#""/faces/group/{id}""#,
+        Some(("GET", "/faces/group/a?taken=1")),
+    ),
     ("UPLOADS", Some(("POST", "/uploads"))),
     (r#""/uploads/{id}""#, Some(("GET", "/uploads/a"))),
     (r#""/uploads/{id}/done""#, Some(("POST", "/uploads/a/done"))),
@@ -59,9 +63,15 @@ const ROUTES: [(&str, Option<(&str, &str)>); 47] = [
     (r#""/feed/{file}""#, None),
     ("APPS", None),
     (r#""/p/{token}""#, None),
+    (r#""/p/{token}/{ticket}/{file}""#, None),
     ("form_page::STYLE", None),
     ("form_page::SCRIPT", None),
     (r#""/f/{token}""#, None),
+    ("site_window::STYLE", None),
+    ("site_window::SCRIPT", None),
+    (r#""/s/{token}""#, None),
+    (r#""/s/{token}/{visit}""#, None),
+    (r#""/s/{token}/{visit}/person""#, None),
     (
         r#""/form-preview/{project}/{flow}""#,
         Some(("GET", "/form-preview/a/a")),
@@ -69,6 +79,11 @@ const ROUTES: [(&str, Option<(&str, &str)>); 47] = [
     (
         r#"&format!("{EXPORT}/{{secret}}")"#,
         Some(("GET", "/export/a")),
+    ),
+    ("CARRIED", Some(("POST", "/own-copy"))),
+    (
+        r#"&format!("{CARRIED}/{{secret}}")"#,
+        Some(("GET", "/own-copy/a")),
     ),
     (r#""/figures""#, None),
     ("COPIES", None),

@@ -83,6 +83,7 @@
     paginas: lazy(() => import('./live-pages/PagesPage.svelte')),
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
+  const keys = lazy(() => import('./lib/keys'))
 
   const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
   const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
@@ -99,6 +100,7 @@
   const returned = lazy(() => import('./anywhere/Returned.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
   const outbox = lazy(() => import('./mail/Outbox.svelte'))
+  const binNotice = lazy(() => import('./bin/BinNotice.svelte'))
 
   // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
   const opening = import('./opening/play')
@@ -138,7 +140,23 @@
   })
 
   let visible = $state(document.visibilityState === 'visible')
-  $effect(() => app.watching(visible ? app.currentId : undefined))
+  const shown = $derived(visible ? app.currentId : undefined)
+  $effect(() => app.watching(shown, visible ? undefined : false))
+
+  // Said at most this often: the server only needs to know that somebody is at the tab.
+  const TOUCH_TOLD_MS = 30_000
+  let toldTouch = 0
+  function touched() {
+    if (!visible || Date.now() - toldTouch < TOUCH_TOLD_MS) return
+    toldTouch = Date.now()
+    app.touched()
+  }
+
+  /** On the tab and, where the browser can, on the icon of the installed app. */
+  const waiting = $derived(app.waitingFor(shown))
+  $effect(() => {
+    if (workspace) void (waiting ? navigator.setAppBadge?.(waiting) : navigator.clearAppBadge?.())?.catch(() => {})
+  })
 
   /** The pages of a conversation, which is what their title names. */
   const talking = $derived(
@@ -158,15 +176,19 @@
     target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog') !== null)
 
   function shortcut(event: KeyboardEvent) {
+    touched()
     const key = event.key.toLowerCase()
     const chord = event.ctrlKey || event.metaKey
     const search = key === 'k' && chord && !event.shiftKey
     const note = key === 'n' && !chord && !event.repeat && app.participates && !typing(event.target)
-    if (event.altKey || !(search || note)) return
+    // Dictate, and the bot after or before: by the place of the key, which shift does not change.
+    const spoken = chord && event.shiftKey && !event.repeat && ['Space', 'Period', 'Comma'].includes(event.code)
+    if (event.altKey || !(search || note || spoken)) return
     // Where there is nothing to search or keep yet, the browser keeps the keys.
     if (!workspace || starting || app.link.state === 'signedOut') return
     event.preventDefault()
-    if (search) app.searching = !app.searching
+    if (spoken) void keys().then(({ pressed }) => pressed(app, event.code))
+    else if (search) app.searching = !app.searching
     else app.noting = true
   }
 </script>
@@ -174,11 +196,14 @@
 <svelte:window
   onhashchange={() => app.followRoute()}
   onkeydown={shortcut}
+  onpointerdown={touched}
+  onpointermove={touched}
+  onwheel={touched}
   ondragover={refuseStrayFiles}
   ondrop={refuseStrayFiles}
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
-<svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
+<svelte:head><title>{waiting ? `(${waiting}) ` : ''}{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet blank()}<main class="flex-1 mid:rounded-[24px] mid:surface"></main>{/snippet}
 
@@ -390,11 +415,14 @@
        was just sent may be stopped from any page. -->
   {const ongoing = $derived((app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page))}
   {const gotIn = $derived(app.owns ? workspace.anywhere?.gotIn : undefined)}
-  {#if ongoing || workspace.mailLeaving || gotIn}
+  {#if ongoing || workspace.mailLeaving || app.binned || gotIn}
     <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
       {#if workspace.mailLeaving}
         {const leaving = $derived(workspace.mailLeaving)}
         {#await outbox() then { default: Outbox }}<Outbox {leaving} />{/await}
+      {/if}
+      {#if app.binned}
+        {#await binNotice() then { default: BinNotice }}<BinNotice id={app.binned} />{/await}
       {/if}
       {#if ongoing}<Ongoing />{/if}
       {#if gotIn}

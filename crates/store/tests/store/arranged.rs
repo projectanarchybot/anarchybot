@@ -63,7 +63,9 @@ async fn the_order_survives_bots_that_go_and_come() -> Result<()> {
     assert!(store.arrange(owner.clone(), bot(&dora, true, None)).await?);
     assert_eq!(order(store, &owner).await?, ["Dora*", "Nina", "Ivo"]);
 
-    store.remove_agent(nina.clone(), 4).await?;
+    store
+        .remove_agent(nina.clone(), PersonId::owner(), 4)
+        .await?;
     another(store, "Rui", 5).await?;
     assert_eq!(order(store, &owner).await?, ["Dora*", "Ivo"]);
     // A new one goes to the end, and one that is gone is ignored.
@@ -158,7 +160,7 @@ async fn only_a_group_everybody_sees_is_pinned_and_it_goes_with_the_conversation
     let kept = store.arrangement(owner.clone()).await?.groups;
     assert_eq!(kept, [group.id.as_str()]);
 
-    store.remove_conversation(group.id.clone(), 5).await?;
+    store.remove_conversation(group.id.clone(), None, 5).await?;
     assert!(store.arrangement(owner).await?.groups.is_empty());
     Ok(())
 }

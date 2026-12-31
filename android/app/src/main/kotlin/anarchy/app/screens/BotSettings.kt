@@ -20,8 +20,10 @@ import anarchy.shared.contract.SkillsOverview
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
+import anarchy.shared.look.BrandMark
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.brandOf
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
@@ -159,14 +161,14 @@ internal fun Model(
     val options = if (listed.any { it.first == model }) listed else listOf(model to model) + listed
     Card {
         Title(pages.form_model, size = LetterSizes.s15)
-        Segmented(pages.form_engine, engines, chosen, { value ->
+        EnginePick(engines, chosen, models.tools.size) { value ->
             // A model belongs to one program.
             when (value) {
                 "claude" -> choose(value, models.claude.firstOrNull().orEmpty())
                 "codex" -> choose(value, models.codex.firstOrNull().orEmpty())
                 else -> choose("acp", "$value:")
             }
-        })
+        }
         Pick(pages.form_model, options, model) { choose(engine, it) }
         // The one it has is always among them.
         val projects = state.workspace?.projects.orEmpty()
@@ -177,6 +179,18 @@ internal fun Model(
         }
         Say(status(state, bot), size = LetterSizes.s13, color = LocalColors.current.muted)
     }
+}
+
+/** Which program runs it, each with the mark of whose it is. */
+@Composable
+internal fun EnginePick(
+    engines: List<Pair<String, String>>,
+    chosen: String,
+    /** How many tools of others there are: with more than one, there is only room for the names. */
+    tools: Int,
+    choose: (String) -> Unit,
+) {
+    Segmented(pageWords().form_engine, engines, chosen, choose, lead = { if (tools < 2) BrandMark(brandOf(it.removePrefix("@")), 18.dp) })
 }
 
 /** What it may spend in a month. An empty field means no limit. */

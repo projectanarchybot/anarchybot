@@ -46,7 +46,9 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
         .mute(owner.clone(), kind, gone.clone(), for_good)
         .await?;
     assert!(muted(nina, i64::MAX - 1).await?);
-    store.remove_agent(nina.clone(), NOW).await?;
+    store
+        .remove_agent(nina.clone(), PersonId::owner(), NOW)
+        .await?;
     assert!(store.arrangement(owner.clone()).await?.muted.is_empty());
     // One that is gone is not muted again.
     assert!(!store.mute(owner.clone(), kind, gone, for_good).await?);
@@ -121,7 +123,9 @@ async fn a_bot_is_kept_in_a_folder_until_one_of_them_goes() -> Result<()> {
     assert!(store.arrangement(owner.clone()).await?.shelved.is_empty());
     store.put_folder(folder.clone(), owner.clone()).await?;
     shelve(nina, Some(&folder.id)).await?;
-    store.remove_agent(nina.clone(), NOW).await?;
+    store
+        .remove_agent(nina.clone(), PersonId::owner(), NOW)
+        .await?;
     assert!(store.arrangement(owner.clone()).await?.shelved.is_empty());
     Ok(())
 }
@@ -141,5 +145,30 @@ async fn what_another_keeps_to_themselves_is_not_muted() -> Result<()> {
     // It answers as one that is gone.
     assert!(!mute(&owner).await?);
     assert!(mute(&bia).await?);
+    Ok(())
+}
+
+/// Catches a mute of the routines alone that silences everything, or nothing.
+#[tokio::test]
+async fn a_bot_muted_for_its_routines_alone_still_tells_the_rest() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let (store, nina) = (&fixture.store, &fixture.nina);
+    let owner = PersonId::owner();
+    let all = || store.is_muted(owner.clone(), Some(nina.clone()), None, true, NOW);
+    let routines = || store.is_routine_muted(owner.clone(), None, Some(nina.clone()), None, NOW);
+
+    let (kind, id) = (MutedKind::Bot, nina.to_string());
+    assert!(
+        store
+            .mute_routines(owner.clone(), kind, id.clone(), None)
+            .await?
+    );
+    assert!(routines().await?);
+    assert!(!all().await?);
+
+    // Muted whole afterwards, it is no longer of the routines alone.
+    assert!(store.mute(owner.clone(), kind, id, Some(None)).await?);
+    assert!(all().await?);
+    assert!(!routines().await?);
     Ok(())
 }

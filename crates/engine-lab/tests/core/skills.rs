@@ -227,7 +227,7 @@ async fn a_skill_has_limits_and_the_agent_form_chooses_its_skills() -> Result<()
         team.core.skill(skill.id.clone()).await?.card.agent_ids,
         std::slice::from_ref(&nina)
     );
-    team.core.remove_agent(nina).await?;
+    team.core.remove_agent(nina, PersonId::owner()).await?;
     assert!(team.core.skill(skill.id).await?.card.agent_ids.is_empty());
     Ok(())
 }

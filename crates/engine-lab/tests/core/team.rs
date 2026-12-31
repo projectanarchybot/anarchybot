@@ -453,7 +453,7 @@ async fn removing_the_one_asked_tells_who_asked() -> Result<()> {
     let id = team.converse(&[&nina], &asking("Ivo", "wait")).await?;
     until_answering(&mut events, &ivo).await?;
 
-    team.core.remove_agent(ivo).await?;
+    team.core.remove_agent(ivo, PersonId::owner()).await?;
 
     until_done(&mut events, &id, &nina).await?;
     assert!(

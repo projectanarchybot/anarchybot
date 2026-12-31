@@ -42,6 +42,8 @@ mod files;
 mod forms;
 #[path = "server/general.rs"]
 mod general;
+#[path = "server/groups.rs"]
+mod groups;
 #[path = "server/health.rs"]
 mod health;
 #[path = "server/history.rs"]
@@ -88,6 +90,8 @@ mod reports;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/shared_files.rs"]
+mod shared_files;
 #[path = "server/sites.rs"]
 mod sites;
 #[path = "server/skills.rs"]
@@ -96,6 +100,8 @@ mod skills;
 mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
+#[path = "server/ties.rs"]
+mod ties;
 #[path = "server/tools.rs"]
 mod tools;
 #[path = "server/usage_map.rs"]
@@ -118,7 +124,7 @@ use anarchy_platform::{
     program,
 };
 use anarchy_server::{
-    AnywhereSetting, Config, PING_EVERY, Programs, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Updates, UsageMapSetting,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -233,6 +239,8 @@ impl Folders {
                 ..AnywhereSetting::default()
             },
             usage_map: UsageMapSetting::default(),
+            reports: ReportsSetting::default(),
+            maker: None,
             https: None,
             autostart: None,
             awake: None,

@@ -11,6 +11,7 @@ import anarchy.app.ui.Field
 import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
+import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
 import anarchy.app.ui.whenOf
 import anarchy.shared.contract.AnswerReport
@@ -21,11 +22,13 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
+import anarchy.shared.state.Question
 import anarchy.shared.state.TeamState
 import android.content.Intent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,9 +41,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 
 /** Characters the server takes of what is written about an answer. */
 private const val NOTE_MOST = 500
+
+/** Whether a report also reaches who makes anarchy. */
+private val ONWARD = Question("reportsOnward", "reportsOnward", ReportCommands.onward())
 
 @Composable
 internal fun ReportSheet(
@@ -56,19 +63,27 @@ internal fun ReportSheet(
     var note by rememberSaveable { mutableStateOf("") }
     var sent by rememberSaveable { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
+    var answer by rememberSaveable { mutableStateOf(false) }
+    val session = activity.graph.session ?: return
+    val state by session.state.collectAsState()
+    // Not knowing, the sheet says what it says of a server that sends nothing on.
+    val onward = state.readAs(ONWARD.field, Boolean.serializer()) == true
+    LaunchedEffect(Unit) { activity.graph.tell { read(ONWARD) } }
     Sheet(pages.report_menu, onClose) {
         if (sent) {
             Say(pages.report_sent, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             Button(w.close, onClose, Modifier.fillMaxWidth())
             return@Sheet
         }
-        Say(pages.report_who, size = LetterSizes.s13, color = colors.muted)
+        Say(if (onward) pages.report_whoOnward else pages.report_who, size = LetterSizes.s13, color = colors.muted)
         Say(pages.report_why)
         Choice(pages.report_reasons.toList(), reason) { reason = it }
         Field(note, { note = it.take(NOTE_MOST) }, pages.report_more, Modifier.testTag("reportNote"), lines = 3)
+        if (onward) Switch(pages.report_alsoAnswer, answer) { answer = it }
         Failure(failure)
         Submit(pages.report_send, {
-            activity.change(ReportCommands.report(conversationId, messageId, reason, note.trim()), { failure = it }) { sent = true }
+            val report = ReportCommands.report(conversationId, messageId, reason, note.trim(), onward && answer)
+            activity.change(report, { failure = it }) { sent = true }
         }, Modifier.testTag("reportSend"))
         Button(w.cancel, onClose, Modifier.fillMaxWidth())
     }

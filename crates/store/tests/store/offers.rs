@@ -24,6 +24,15 @@ fn offer(agent: &AgentId, subject: &str, at: i64) -> NewHelpOffer {
     }
 }
 
+/// The person takes or refuses the offer they are shown at `at`.
+async fn answer_shown(store: &Store, yes: bool, at: i64) -> Result<()> {
+    let shown = store.open_offer(PersonId::owner(), at).await?;
+    let shown = shown.context("nothing shown")?;
+    let me = PersonId::owner();
+    store.answer_offer(me, shown.id, yes, at).await?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_subject_is_offered_once_and_a_day_holds_no_more_than_asked() -> Result<()> {
     let fixture = Fixture::new().await?;
@@ -47,14 +56,7 @@ async fn what_was_refused_stays_quiet_longer_each_time_and_is_of_the_person_alon
     let me = PersonId::owner();
     let other = PersonId::random();
     let ask = |at: i64| store.add_offer(offer(nina, "relatorio", at), 9);
-    let refuse = |at: i64| async move {
-        let shown = store.open_offer(PersonId::owner(), at).await?;
-        let shown = shown.context("nothing shown")?;
-        store
-            .answer_offer(PersonId::owner(), shown.id, false, at)
-            .await?;
-        anyhow::Ok(())
-    };
+    let refuse = |at: i64| answer_shown(store, false, at);
 
     ask(NOW).await?;
     assert_eq!(store.open_offer(other.clone(), NOW).await?, None);
@@ -179,5 +181,25 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
     };
     store.save_mail_look(&account, back, 500).await?;
     assert_eq!(stopped().await?, []);
+    Ok(())
+}
+
+#[tokio::test]
+async fn three_offers_let_end_in_a_row_are_noticed_until_one_is_taken() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let (store, nina) = (&fixture.store, &fixture.nina);
+    let ignored = |at: i64| store.offers_ignored(PersonId::owner(), at);
+    for (day, subject) in ["relatorio", "luz", "agua"].into_iter().enumerate() {
+        let at = NOW + i64::try_from(day)? * DAY;
+        store.add_offer(offer(nina, subject, at), 9).await?;
+    }
+    // The last one still shows, so only two were let end.
+    assert!(!ignored(NOW + 2 * DAY).await?);
+    assert!(ignored(NOW + 4 * DAY).await?);
+
+    let later = NOW + 5 * DAY;
+    store.add_offer(offer(nina, "gas", later), 9).await?;
+    answer_shown(store, true, later).await?;
+    assert!(!ignored(later).await?);
     Ok(())
 }

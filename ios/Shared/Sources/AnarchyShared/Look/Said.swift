@@ -5,6 +5,11 @@ public func words(for language: String) -> any Words {
     language.hasPrefix("pt") ? PtWords() : EnWords()
 }
 
+/// The words of what opens after the first screen.
+public func pageWords(for language: String) -> any PageWords {
+    language.hasPrefix("pt") ? PtPageWords() : EnPageWords()
+}
+
 extension Words {
     public func stepName(_ kind: String, form: Int = 0) -> String {
         step[kind].flatMap { $0.indices.contains(form) ? $0[form] : nil } ?? kind
@@ -25,13 +30,11 @@ extension Words {
     /// When something comes, in a list: only its time today, with its day otherwise.
     public func comingIn(_ at: Int64, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
         let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        let time = clock(at, locale: locale, calendar: calendar)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = calendar.timeZone
-        formatter.timeStyle = .short
-        let time = formatter.string(from: date)
-        if calendar.isDate(date, inSameDayAs: now) { return time }
-        formatter.timeStyle = .none
         formatter.dateStyle = .short
         return onDay("\(formatter.string(from: date)), \(time)")
     }
@@ -54,6 +57,88 @@ extension Words {
         }
         return formatter.string(from: date)
     }
+}
+
+extension Words {
+    private func capitalized(_ text: String) -> String {
+        String(text.prefix(1)).uppercased(with: Locale(identifier: language)) + String(text.dropFirst())
+    }
+
+    private func written(_ date: Date, _ template: String, _ calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language)
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
+    }
+
+    /// "Quinta": a day of the week by its name.
+    public func weekday(_ date: Date, calendar: Calendar = .current) -> String {
+        capitalized(written(date, "EEEE", calendar).replacingOccurrences(of: "-feira", with: ""))
+    }
+
+    /// The first letter of a day of the week, for the seven days of a week.
+    public func dayLetter(_ date: Date, calendar: Calendar = .current) -> String {
+        String(weekday(date, calendar: calendar).prefix(1))
+    }
+
+    /// A day and its month, as short as the language writes them.
+    public func shortDay(_ date: Date, calendar: Calendar = .current) -> String {
+        written(date, "dMMM", calendar)
+    }
+
+    /// The day something is for, `YYYY-MM-DD`: "Hoje", "Quinta" or a date (dayFor of web/src/board).
+    public func dayFor(_ day: String, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard let date = Days.date(day, calendar) else { return day }
+        switch daysBetween(Days.text(now, calendar), day, calendar) {
+        case 0: return capitalized(today)
+        case 1: return capitalized(tomorrow)
+        case 2...6: return weekday(date, calendar: calendar)
+        default: return shortDay(date, calendar: calendar)
+        }
+    }
+
+    /// "Hoje", "Amanhã" or "Quinta, 24", over the things of a day of the agenda.
+    public func dayHeading(_ day: String, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard let date = Days.date(day, calendar) else { return day }
+        switch daysBetween(Days.text(now, calendar), day, calendar) {
+        case 0: return agendaPage_today
+        case 1: return agendaPage_tomorrow
+        default: return "\(weekday(date, calendar: calendar)), \(Days.calendar(calendar).component(.day, from: date))"
+        }
+    }
+
+    /// When something was finished this week: the hour today, the day of the week before.
+    public func finishedAt(_ at: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        if calendar.isDate(date, inSameDayAs: now) {
+            return clock(at, locale: Locale(identifier: language), calendar: calendar)
+        }
+        return weekday(date, calendar: calendar)
+    }
+}
+
+/// How many days from one day to another.
+public func daysBetween(_ first: String, _ last: String, _ calendar: Calendar = .current) -> Int {
+    guard let from = Days.date(first, calendar), let to = Days.date(last, calendar) else { return 0 }
+    return Days.calendar(calendar).dateComponents([.day], from: from, to: to).day ?? 0
+}
+
+/// An hour of the day, as the system writes it.
+public func clock(_ at: Int64, locale: Locale, calendar: Calendar = .current) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = locale
+    formatter.timeZone = calendar.timeZone
+    formatter.timeStyle = .short
+    return formatter.string(from: Date(timeIntervalSince1970: Double(at) / 1000))
+}
+
+/// A running time, "2:14" or "1:02:14".
+public func stopwatch(_ ms: Int64) -> String {
+    let total = max(0, ms / 1000)
+    let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60)
+    let two = { (value: Int64) in value < 10 ? "0\(value)" : "\(value)" }
+    return hours > 0 ? "\(hours):\(two(minutes)):\(two(seconds))" : "\(minutes):\(two(seconds))"
 }
 
 /// How long a step took, as the web writes it.

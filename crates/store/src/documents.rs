@@ -5,8 +5,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    AttachmentKind, ItemId, Sight, Store, StoreError,
-    access::SEEN,
+    AttachmentKind, ItemId, PersonId, Sight, Store, StoreError,
+    access::{SEEN, lent},
     fuzzy::{self, Vocabulary},
     search::{AROUND, END, MOST, START, parts},
 };
@@ -87,6 +87,34 @@ impl Store {
             connection
                 .prepare_cached(&sql)?
                 .query_row(params![sight, item_id], read_document)
+                .optional()?
+                .ok_or(StoreError::NotFound("document"))
+        })
+        .await
+    }
+
+    /// A document shared with a person, of a thing they do not see.
+    ///
+    /// # Errors
+    ///
+    /// Fails when nobody shared a document with this id with them.
+    pub async fn lent_document(
+        &self,
+        person: PersonId,
+        item_id: ItemId,
+    ) -> Result<Document, StoreError> {
+        self.read(move |connection| {
+            let shared = lent(connection, &person)?
+                .keys()
+                .any(|file| file.as_str() == item_id.as_str());
+            if !shared {
+                return Err(StoreError::NotFound("document"));
+            }
+            let sql = "SELECT d.item_id, d.name, d.extension, d.kind, d.bytes FROM documents d
+                WHERE d.item_id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .query_row([&item_id], read_document)
                 .optional()?
                 .ok_or(StoreError::NotFound("document"))
         })

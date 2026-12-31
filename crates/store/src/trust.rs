@@ -20,6 +20,20 @@ pub enum Area {
     Files,
 }
 
+impl Area {
+    /// As it is written.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Calendar => "calendar",
+            Self::Mail => "mail",
+            Self::Messages => "messages",
+            Self::Purchases => "purchases",
+            Self::Files => "files",
+        }
+    }
+}
+
 /// How far a bot goes in one area, from the least to the most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

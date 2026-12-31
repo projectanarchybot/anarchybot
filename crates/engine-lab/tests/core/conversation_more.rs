@@ -83,7 +83,7 @@ async fn a_message_kept_for_later_is_sent_by_the_clock() -> Result<()> {
 async fn one_no_bot_can_answer_stays_as_not_sent() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
-    team.core.remove_agent(nina).await?;
+    team.core.remove_agent(nina, PersonId::owner()).await?;
     let mut events = team.core.watch();
 
     team.core
@@ -216,7 +216,9 @@ async fn an_answer_sent_on_takes_its_files_once_and_reaches_all_groups_or_none()
     let shown = open(&team, first).await?.attachments;
     assert_eq!(shown[0].message_id.as_ref(), Some(&copy));
 
-    team.core.remove_conversation(gone.clone()).await?;
+    team.core
+        .remove_conversation(gone.clone(), PersonId::owner())
+        .await?;
     let both = vec![
         (last.clone(), MessageId::random()),
         (gone.clone(), MessageId::random()),

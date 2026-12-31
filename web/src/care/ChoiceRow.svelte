@@ -6,7 +6,8 @@
   type Props = Pick<ComponentProps<typeof BotRow>, 'title' | 'detail' | 'wrap' | 'lead' | 'class'> & {
     /** Of the choices that are one question. */
     name: string
-    value: Value
+    /** One of those `picked` can hold, which is what says their type. */
+    value: NoInfer<Value>
     picked: Value
   }
   let { name, value, picked = $bindable(), class: extra, ...row }: Props = $props()

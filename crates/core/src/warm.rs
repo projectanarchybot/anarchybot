@@ -16,7 +16,7 @@ use tokio::time::sleep;
 use tokio_util::task::AbortOnDropHandle;
 use uuid::Uuid;
 
-use crate::{Core, CoreError, Inner, answering, log, now, prompt};
+use crate::{Core, CoreError, Inner, answering, going, log, now, prompt};
 
 /// Processes started ahead and not yet used.
 const MOST_WARM: usize = 3;
@@ -209,12 +209,14 @@ impl Inner {
             return Ok(());
         }
         let store = &inner.store;
-        let (conversation, agents, last) = tokio::try_join!(
+        let (conversation, agents, last, stopped) = tokio::try_join!(
             store.conversation(conversation_id.clone()),
             inner.team_of(Some(person.clone())),
             store.last_asked(conversation_id.clone()),
+            store.stopped_here(conversation_id.clone()),
         )?;
-        let (called, _) = answering(text, &agents, &conversation.agent_ids, last.as_ref());
+        let present = going(&conversation.agent_ids, &stopped);
+        let (called, _) = answering(text, &agents, &present, last.as_ref());
         let Some(agent_id) = called.into_iter().next() else {
             return Ok(());
         };

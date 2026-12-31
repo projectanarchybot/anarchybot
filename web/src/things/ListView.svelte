@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tongueOf } from '../lib/tongue'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
@@ -88,7 +89,7 @@
   /** What was just cleared, while it can be undone. */
   let cleared = $state.raw<string[]>([])
 
-  const language = $derived(t.language.startsWith('pt') ? 'pt' : 'en')
+  const language = $derived(tongueOf(t.language))
 
   async function add() {
     const written = splitMany(typed, language)
@@ -200,7 +201,7 @@
         <Icon name="plus" />{t.things.kinds[ready].add}
       </Button>
     {:else}
-      <Talk only ondictate={(said) => (typed = dictated(typed, said))}>
+      <Talk only ondictate={(said) => (typed = dictated(typed, said))} value={typed} onvalue={(value) => (typed = value)}>
         {#snippet children(mic, recording)}
           <form
             class={[

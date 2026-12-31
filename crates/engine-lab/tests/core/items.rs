@@ -202,7 +202,7 @@ async fn a_task_that_was_not_finished_comes_back_with_the_reason() -> Result<()>
     assert_eq!(back.done_at, None);
 
     start(&team, &id).await?;
-    team.core.remove_agent(nina).await?;
+    team.core.remove_agent(nina, PersonId::owner()).await?;
     let back = until_stage(&team, &mut events, &id, Stage::Todo).await?;
     assert_eq!(back.agent_id, None);
     assert!(start(&team, &id).await.is_err());

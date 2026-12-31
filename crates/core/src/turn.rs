@@ -181,6 +181,10 @@ impl<'a> Draft<'a> {
     }
 
     pub(crate) fn add(&mut self, piece: String) {
+        // The others read this answer, and it already told one of them something of their own.
+        if self.toolbox.told_apart() {
+            return;
+        }
         let mut text = self.next.pass(&piece);
         if text.is_empty() {
             return;
@@ -365,8 +369,9 @@ impl Inner {
             let resting = self.next_resting().await?;
             let preparing = self.store.next_preparing(now(), PREPARED_AHEAD).await?;
             let deadline = self.store.next_deadline().await?;
+            let mail = self.store.next_request_mail().await?;
             let due = expiry.into_iter().chain(resume).chain(resting);
-            Ok::<_, StoreError>(due.chain(preparing).chain(deadline).min())
+            Ok::<_, StoreError>(due.chain(preparing).chain(deadline).chain(mail).min())
         };
         match next.await {
             Ok(at) => {
@@ -400,6 +405,7 @@ impl Inner {
     /// Ends the requests nobody answered and goes on with what waited for a limit.
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
+        self.mail_long_waits().await;
         self.end_pauses().await;
         self.overdue().await;
         self.rest();
@@ -570,6 +576,7 @@ impl Inner {
             researcher.deliver_found(&draft.text, read).await;
         }
         let quiet = draft.toolbox.quiet();
+        let apart = draft.toolbox.told_apart();
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));
         }
@@ -676,7 +683,10 @@ impl Inner {
                 .is_some_and(|step| step.condition.is_some())
                 && is_not_so(&end.text);
         // A meeting tells of itself, at its end.
+        // All it had to say went to one person, who has a notice of that.
+        let apart = apart && end.text.is_empty();
         let worth = ends
+            && !apart
             && !unseen
             && switch_to.is_none()
             && turn.errand.is_none()
@@ -698,7 +708,7 @@ impl Inner {
         }
         // A turn a person asked: not a teammate's, a step or part of a meeting.
         let own = turn.errand.is_none() && turn.step.is_none() && turn.meeting.is_none();
-        if end.result == TurnResult::Done && own {
+        if end.result == TurnResult::Done && own && !apart {
             self.check(&turn, &end.text, used, at);
         }
         // Of what a person asked and got an answer to.
@@ -956,6 +966,8 @@ impl Inner {
         if !(turn.routine && ended) {
             return None;
         }
+        // A time of it may be waiting for this run to end.
+        self.rescheduled.notify_one();
         match self.store.count_run(turn.id).await {
             Ok(Some((name, failure))) => {
                 self.tell(Event::Routines);
