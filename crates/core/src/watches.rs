@@ -254,7 +254,7 @@ pub(crate) fn told_in(answer: &str) -> Vec<String> {
 /// An amount as it is read, without cents when there are none.
 pub(crate) fn money_of(money: &Price, language: Language) -> String {
     let (group, decimal) = match language {
-        Language::Pt => ('.', ','),
+        Language::Pt | Language::Es => ('.', ','),
         Language::En => (',', '.'),
     };
     let digits = (money.cents / 100).to_string();

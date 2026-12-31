@@ -48,6 +48,18 @@ fn aside_line(language: Language, name: Option<&str>, failed: bool) -> String {
         (Language::Pt, Some(name), true) => {
             format!("{name} não conseguiu terminar. Veja na conversa.")
         }
+        (Language::Es, None, false) => {
+            "Terminé lo que quedó aparte. El resultado está en la conversación.".to_owned()
+        }
+        (Language::Es, None, true) => {
+            "No pude terminar lo que quedó aparte. Míralo en la conversación.".to_owned()
+        }
+        (Language::Es, Some(name), false) => {
+            format!("{name} terminó. El resultado está en la conversación.")
+        }
+        (Language::Es, Some(name), true) => {
+            format!("{name} no pudo terminar. Míralo en la conversación.")
+        }
         (Language::En, None, false) => {
             "I finished what I set aside. The result is in the conversation.".to_owned()
         }
@@ -70,6 +82,12 @@ fn lines(language: Language) -> Lines {
             ending_soon: "Vamos encerrar esta ligação em cinco minutos.",
             needs_a_touch: "Para isso eu preciso do seu toque na tela.",
             may_it: "Posso fazer? Diga sim ou toque na tela.",
+        },
+        Language::Es => Lines {
+            anybody_there: "¿Sigues ahí?",
+            ending_soon: "Vamos a terminar esta llamada en cinco minutos.",
+            needs_a_touch: "Para eso necesito que toques la pantalla.",
+            may_it: "¿Puedo hacerlo? Di que sí o toca la pantalla.",
         },
         Language::En => Lines {
             anybody_there: "Are you still there?",

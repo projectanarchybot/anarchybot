@@ -181,6 +181,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             Conversation(conversation_id),
         ],
         Command::TeamCare(command) => of_team_care(command),
+        // Of whoever asks, and of nothing that has an id.
+        Command::Help(_) => Vec::new(),
         Command::Inside(command) => of_inside(command),
         Command::Ties(command) => of_ties(command),
         Command::Watching {

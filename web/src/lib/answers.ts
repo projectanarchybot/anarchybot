@@ -253,6 +253,7 @@ export const ANSWERED_IN = {
   retiring: 'retiring',
   changeBots: 'unchanged',
   boardLine: 'boardLine',
+  month: 'month',
   trust: 'trust',
   payAlone: 'payAlone',
   rules: 'rules',

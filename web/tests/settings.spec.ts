@@ -277,6 +277,9 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await page.keyboard.press('Enter')
   await expect(form).toContainText('K7QM4XWP')
   await expect(token).toHaveCount(0)
+  // The same code, drawn for the camera of a phone.
+  await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
+  await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toHaveAttribute('href', 'https://t.me/seu_time_bot?start=K7QM4XWP')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
   await expect(places).toContainText('Falta mandar o código')
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()

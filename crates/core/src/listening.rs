@@ -235,7 +235,11 @@ fn written(item: Item) -> Piece {
 
 fn file_name(language: Language, piece: &Piece) -> String {
     let mut hash = Sha256::new();
-    hash.update([u8::from(language == Language::En)]);
+    hash.update([match language {
+        Language::Pt => 0,
+        Language::En => 1,
+        Language::Es => 2,
+    }]);
     hash.update(piece.voice.as_str());
     hash.update([0]);
     hash.update(&piece.text);

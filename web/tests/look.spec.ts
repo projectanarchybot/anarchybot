@@ -1243,8 +1243,64 @@ const learnedScreens = (): Screen[] => {
   ])
 }
 
+/** The first days, the month told at its end, the search of the settings, the help and a problem told. */
+function firstDaysScreens(): Screen[] {
+  const monthEnd = (page: Page) => page.clock.setFixedTime(new Date('2026-12-31T12:00:00-03:00'))
+  const asked = async (page: Page) => {
+    await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('gastar')
+  }
+  const help = async (page: Page) => {
+    await page.getByRole('button', { name: /^Ajuda/ }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  const answers = async (page: Page) => {
+    await help(page)
+    await page.getByRole('button', { name: /^Como fazer/ }).click()
+    await page.getByRole('dialog').getByText('Como crio um bot?').click()
+  }
+  const problem = async (page: Page) => {
+    await help(page)
+    await page.getByRole('button', { name: /^Contar um problema/ }).click()
+  }
+  const settings = '/?scene=still#/configuracoes'
+  // What waits for the person comes first in the column: the card is brought whole into the picture.
+  const card = (name: string) => async (page: Page) => {
+    await page.getByRole('region', { name }).evaluate((section) => section.scrollIntoView({ block: 'end' }))
+  }
+  // The demo comes with the bot already tied: the drawing is there once it is connected again.
+  const drawing = async (page: Page) => {
+    await telegram(page)
+    const form = page.getByRole('dialog', { name: 'Telegram' })
+    await form.getByRole('button', { name: 'Desconectar' }).click()
+    await page.getByRole('dialog', { name: 'Desconectar o Telegram?' }).getByRole('button', { name: 'Desconectar' }).click()
+    await form.getByLabel('Token do bot').fill('123456:test-token')
+    await page.keyboard.press('Enter')
+    await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toBeVisible()
+  }
+  return [
+    { name: 'primeiros-passos', path: '/?scene=days&voice=on', setup: atDrawingHour, prepare: card('Primeiros passos') },
+    { name: 'seu-mes', path: '/?scene=days', setup: monthEnd, prepare: card('Seu dezembro') },
+    { name: 'telegram-desenho', path: '/?scene=still#/configuracoes/avisos', prepare: drawing },
+    // The same first days, read in Spanish.
+    {
+      name: 'espanhol-primeiros-passos',
+      path: '/?scene=days&voice=on',
+      setup: async (page: Page) => {
+        await atDrawingHour(page)
+        await page.addInitScript(() => localStorage.setItem('language', 'es'))
+      },
+      prepare: card('Primeros pasos'),
+    },
+    { name: 'config-busca', path: settings, prepare: asked },
+    { name: 'ajuda', path: settings, prepare: help },
+    { name: 'ajuda-respostas', path: settings, prepare: answers },
+    { name: 'contar-problema', path: settings, prepare: problem },
+  ].flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }])
+}
+
 const screens: Screen[] = [
   ...learnedScreens(),
+  ...firstDaysScreens(),
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },

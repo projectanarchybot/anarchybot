@@ -277,6 +277,7 @@ impl Core {
     ) -> Result<Speech, CoreError> {
         let sample = match language {
             Language::Pt => "Olá. É assim que eu falo.",
+            Language::Es => "Hola. Así es como hablo.",
             Language::En => "Hello. This is how I speak.",
         };
         let client = self.inner.voice_client()?;

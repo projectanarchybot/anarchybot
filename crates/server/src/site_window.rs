@@ -104,6 +104,23 @@ const PT: Words = Words {
     gone: "Esta janela não está disponível.",
 };
 
+const ES: Words = Words {
+    lang: "es",
+    bot_here: "Bot de este sitio",
+    ask: "Escribe tu pregunta.",
+    you: "Tú: ",
+    a_person: "Una persona",
+    call: "Hablar con una persona",
+    write: "Escribe aquí",
+    send: "Enviar",
+    called: "Llamamos a una persona. La respuesta aparece aquí.",
+    resting: "No puedo responder ahora. Inténtalo más tarde.",
+    busy: "Todavía estoy respondiendo lo que escribiste antes.",
+    often: "Fueron muchos mensajes en poco tiempo. Inténtalo más tarde.",
+    failed: "No se pudo responder ahora. Inténtalo otra vez.",
+    gone: "Esta ventana no está disponible.",
+};
+
 const EN: Words = Words {
     lang: "en",
     bot_here: "Bot of this site",
@@ -122,10 +139,7 @@ const EN: Words = Words {
 };
 
 fn words(headers: &HeaderMap) -> &'static Words {
-    match form_page::prefers_portuguese(headers) {
-        true => &PT,
-        false => &EN,
-    }
+    form_page::preferred(headers).pick(&PT, &ES, &EN)
 }
 
 /// What the page says below the talk, told by the query the browser was sent to.

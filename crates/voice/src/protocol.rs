@@ -15,6 +15,7 @@ pub const HEARD_RATE: u32 = 16_000;
 pub enum Language {
     Pt,
     En,
+    Es,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

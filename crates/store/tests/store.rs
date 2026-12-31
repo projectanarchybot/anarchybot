@@ -14,6 +14,8 @@ mod contacts;
 mod conversation_more;
 #[path = "store/firm.rs"]
 mod firm;
+#[path = "store/first_days.rs"]
+mod first_days;
 #[path = "store/going_back.rs"]
 mod going_back;
 #[path = "store/history.rs"]

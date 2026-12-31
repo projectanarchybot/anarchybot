@@ -11,6 +11,7 @@
   import Face from '../ui/Face.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
+  import { marked } from './finding.svelte'
 
   const app = useApp()
   const face = $derived(app.faceOf())
@@ -19,7 +20,7 @@
   let editing = $state(false)
 </script>
 
-<section class="surface flex flex-none items-center gap-3.5 rounded-3xl p-4.5" aria-label={t.youCard.title}>
+<section class="surface flex flex-none items-center gap-3.5 rounded-3xl p-4.5" aria-label={t.youCard.title} tabindex="-1" {@attach marked('voce')}>
   {#if src || face?.name}
     <Face name={face?.name ?? ''} color={face?.color} {src} size={56} />
   {:else}

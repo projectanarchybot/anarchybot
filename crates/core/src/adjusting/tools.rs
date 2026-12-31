@@ -476,7 +476,7 @@ impl Adjuster {
         };
         match setting {
             Setting::Theme => one_of(&["light", "dark", "system"]),
-            Setting::Language => one_of(&["pt", "en"]),
+            Setting::Language => one_of(&["pt", "en", "es"]),
             Setting::Letters => one_of(&["normal", "large", "larger"]),
             Setting::Background => {
                 let has = self.inner.store.background(person.clone()).await?;

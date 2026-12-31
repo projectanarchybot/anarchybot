@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tongueOf } from '../lib/tongue'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
@@ -35,7 +36,7 @@
   const read = $derived(
     typed.trim() === ''
       ? undefined
-      : understand(typed, t.language.startsWith('pt') ? 'pt' : 'en', new Date(roughNow()), named.map((one) => one.list)),
+      : understand(typed, tongueOf(t.language), new Date(roughNow()), named.map((one) => one.list)),
   )
 
   /** The list the entries go to: the one named, or the one for shopping. */

@@ -3,6 +3,7 @@
   import { capitalized } from '../lib/page-format'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
+  import { tongueOf } from '../lib/tongue'
   import type { Question, VoiceStatus } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
@@ -27,7 +28,7 @@
     english: { icon: more.languages, tone: 'orange', name: t.voice.english, by: t.voice.englishBy },
   } as const
 
-  const english = !t.language.startsWith('pt')
+  const english = tongueOf(t.language) === 'en'
 
   let status = $state.raw<VoiceStatus>()
   /** The voice of English is only offered to who reads in it. */

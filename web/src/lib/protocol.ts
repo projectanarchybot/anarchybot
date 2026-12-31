@@ -725,7 +725,21 @@ export type Home = {
   stopped?: StoppedApp
   /** What makes their week a good one. */
   week?: WeekNumber[]
+  /** The card of the first steps, while the person has it. */
+  firstSteps?: FirstSteps
 }
+
+/** What a person has done so far, whoever did it and wherever. */
+export type FirstSteps = {
+  /** The bot they first asked something that was answered. */
+  asked?: string
+  photo: boolean
+  routine: boolean
+  called: boolean
+}
+
+/** What happened in one month for one person. `tasks` and `noted` are their things done and kept. */
+export type Month = { bots: number; answers: number; tasks: number; routines: number; noted: number }
 
 /** One thing offered, with one button. */
 export type HelpOffer = { id: string; agentId: string; title: string; detail: string; button: string }
@@ -1137,7 +1151,7 @@ export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 export type Keep = { conversationId: string; messageId?: string }
 
 /** What is played: a message spoken, or a recording kept. */
-export type Sound = { messageId: string; language: 'pt' | 'en'; piece?: string } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
+export type Sound = { messageId: string; language: Language; piece?: string } | { voice: Voice; language: Language } | { attachmentId: string }
 
 export type Older = { messages: Message[]; hasOlder: boolean }
 
@@ -2237,7 +2251,14 @@ export type GoogleAccount = { id: string; name: string; signedIn: boolean }
 export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
 
 /** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
-export type ChatBot = { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+export type ChatBot = {
+  name: string
+  tied: boolean
+  code?: string
+  error?: 'offline' | 'refused'
+  /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
+  phone?: { open: string; side: number; path: string }
+}
 
 /** What is worth a notice. */
 export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
@@ -2789,6 +2810,8 @@ export type Arrangement = {
   muted?: { id: string; until?: number }[]
   /** The bots they keep in a folder. */
   shelved?: { id: string; folder: string }[]
+  /** The models they keep out of the lists where one is chosen, as `engine:model`. */
+  models?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -2898,6 +2921,13 @@ export type TeamCareQuestion =
   | { type: 'changeBots'; projectId: string; changes: BotChange[] }
   | { type: 'boardLine' }
 
+/** The first days, the month and the models a person keeps out of their lists. */
+export type HelpQuestion =
+  | { type: 'closeFirstSteps' }
+  /** From `from` up to `to`, the month of the one who asks by their own clock. */
+  | { type: 'month'; from: number; to: number }
+  | { type: 'hideModel'; model: string; hidden: boolean }
+
 /** Notes of a meeting of people. The sound goes apart, by `Connection.notePiece`. */
 export type NotingQuestion =
   /** Only a touch of the person leads to this. */
@@ -2958,6 +2988,7 @@ export type Question =
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
   | TeamCareQuestion
+  | HelpQuestion
   | InsideQuestion
   | MeetingQuestion
   /** Where an answer came from. */
@@ -2972,21 +3003,21 @@ export type Question =
   | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
   /** `english`: the voice of English too. */
   | { type: 'voiceInstall'; english: boolean }
-  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callStart'; conversationId: string; language: Language; phone: boolean }
   /** Takes the call that rings. */
-  | { type: 'callAnswer'; ringId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callAnswer'; ringId: string; language: Language; phone: boolean }
   | { type: 'callDecline'; ringId: string }
   /** Takes to this tab the call the person has on another device. */
-  | { type: 'callTake'; callId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callTake'; callId: string; language: Language; phone: boolean }
   | { type: 'callBack' | 'callHangUp'; callId: string }
   /** The latest sentence that began to sound, and whether all the sound has played. */
   | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
   /** The card of a request is on the screen. */
   | { type: 'callCardShown'; callId: string; approvalId: string }
   /** A yes or a no said to a request, by the rule of the yes of a call. */
-  | { type: 'answerSaid'; approvalId: string; said: string; language: 'pt' | 'en' }
+  | { type: 'answerSaid'; approvalId: string; said: string; language: Language }
   /** What the bots made that may be heard. Each piece is spoken at `/listen/{id}`. */
-  | { type: 'listening'; language: 'pt' | 'en' }
+  | { type: 'listening'; language: Language }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -4132,6 +4163,7 @@ type ReplyData = {
   retiring: Retiring
   unchanged: string[]
   boardLine: string[]
+  month: Month
   kept: Kept
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null

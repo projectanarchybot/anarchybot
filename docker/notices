@@ -41,9 +41,6 @@ SCREEN = [
     "svelte",
 ]
 
-# Published with the text of their licence only at the head of this file of theirs.
-AT_THE_HEAD = {"qrcodegen": "src/lib.rs"}
-
 # What the library of `docker/sherpa-lib` was linked with, in the versions its build names.
 HEARING = {
     "ONNX Runtime 1.28.2": [
@@ -88,6 +85,9 @@ HEARING = {
         "https://raw.githubusercontent.com/JuliaStrings/utf8proc/v2.12.0/LICENSE.md",
     ],
 }
+
+# Published with the text of the licence only at the head of a source file.
+AT_THE_HEAD = {"qrcodegen": "src/lib.rs"}
 
 # Not shipped: the person downloads them from who makes them. Their licence asks for the credit.
 DOWNLOADED = """\
