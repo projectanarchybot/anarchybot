@@ -11,10 +11,7 @@ const MANY: u32 = 50_000;
 
 #[tokio::test]
 async fn a_member_takes_their_data_once_in_one_file() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut bia, _) = running.greeted(&cookie).await?;
+    let (running, _owner, cookie, mut bia, _) = with_bia().await?;
 
     let address = bia.reply_to(json!({"type": "takeOwnData"}), "link").await?;
     let address = address.as_str().context("no address")?.to_owned();
@@ -34,10 +31,7 @@ async fn a_member_takes_their_data_once_in_one_file() -> Result<()> {
 
 #[tokio::test]
 async fn it_was_not_me_ends_what_the_line_let_in() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut bia, me) = running.greeted(&cookie).await?;
+    let (running, mut owner, cookie, mut bia, me) = with_bia().await?;
 
     let lines = owner
         .reply_to(json!({"type": "entries"}), "entries")
@@ -69,9 +63,7 @@ async fn it_was_not_me_ends_what_the_line_let_in() -> Result<()> {
 /// Says in the output how long the file of a big account takes, which is where it is measured.
 #[tokio::test]
 async fn the_file_of_a_big_account_is_written_as_it_goes() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let nina = owner.new_agent("Nina").await?;
+    let (running, mut owner, nina) = with_nina().await?;
     let conversation = new_id();
     let mut view = View::default();
     let asked = create(&conversation, &nina, "echo oi");

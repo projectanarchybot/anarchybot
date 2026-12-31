@@ -1,9 +1,7 @@
 //! Who entered, the account a person erases, what is theirs to take and the sound of what they
 //! recorded.
 
-use anarchy_store::{
-    Browser, BrowserId, DAYS_TO_RETURN, Desk, EntryKind, Invitation, InvitationId, NewEntry, Role,
-};
+use anarchy_store::{DAYS_TO_RETURN, Desk, EntryKind, NewEntry, Role};
 
 use super::*;
 
@@ -12,35 +10,6 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 const TOKEN: [u8; 32] = [2; 32];
 
 impl Fixture {
-    /// Bia, who came in by invitation.
-    async fn bia(&self) -> Result<PersonId> {
-        let invitation = Invitation {
-            id: InvitationId::random(),
-            label: "Bia".to_owned(),
-            role: Role::Member,
-            conversation_id: None,
-            ends_at: 100,
-            places: 1,
-            used: 0,
-        };
-        self.store.add_invitation(invitation, [1; 32], 0).await?;
-        let person = PersonId::random();
-        let browser = Browser {
-            id: BrowserId::random(),
-            name: "Firefox".to_owned(),
-            seen_at: 50,
-            person_id: person.clone(),
-            extension: false,
-            anywhere: false,
-        };
-        let let_in = self
-            .store
-            .accept_invitation([1; 32], "Bia".to_owned(), TOKEN, browser, 0)
-            .await?;
-        assert!(let_in);
-        Ok(person)
-    }
-
     async fn role_at_the_door(&self) -> Result<Role> {
         let found = self.store.browser(TOKEN, 0, false).await?;
         Ok(found.context("not let in")?.1)
@@ -73,7 +42,7 @@ impl Fixture {
 #[tokio::test]
 async fn an_account_asked_to_be_erased_only_reads_until_it_is_taken_back() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let bia = fixture.bia().await?;
+    let bia = fixture.joined().await?;
 
     let departure = fixture.store.ask_to_leave(bia.clone(), 100).await?;
 
@@ -96,7 +65,7 @@ async fn an_account_asked_to_be_erased_only_reads_until_it_is_taken_back() -> Re
 #[tokio::test]
 async fn who_stays_finds_their_bot_and_the_window_of_their_site_as_they_left_them() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let bia = fixture.bia().await?;
+    let bia = fixture.joined().await?;
     let [paused, going] = [AgentId::random(), AgentId::random()];
     for (bot, name) in [(&paused, "Lia"), (&going, "Tobias")] {
         let store = &fixture.store;
@@ -136,7 +105,7 @@ async fn who_stays_finds_their_bot_and_the_window_of_their_site_as_they_left_the
 #[tokio::test]
 async fn only_the_owner_of_the_server_sends_away_who_another_line_let_in() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let bia = fixture.bia().await?;
+    let bia = fixture.joined().await?;
     let found = fixture.store.browser(TOKEN, 0, false).await?;
     let (browser, ..) = found.context("not let in")?;
     let line = NewEntry {
@@ -170,7 +139,7 @@ async fn the_owner_of_the_server_is_never_erased() -> Result<()> {
 #[tokio::test]
 async fn an_erased_account_leaves_what_was_said_with_no_name() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let bia = fixture.bia().await?;
+    let bia = fixture.joined().await?;
     let id = fixture.conversation.id.clone();
     let said = NewMessage {
         by: Some(bia.clone()),
@@ -194,7 +163,7 @@ async fn an_erased_account_leaves_what_was_said_with_no_name() -> Result<()> {
 #[tokio::test]
 async fn what_is_taken_along_is_only_what_is_the_persons() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let bia = fixture.bia().await?;
+    let bia = fixture.joined().await?;
     assert!(fixture.store.own_talks(bia.clone()).await?.is_empty());
 
     let said = NewMessage {
@@ -217,7 +186,7 @@ async fn what_is_taken_along_is_only_what_is_the_persons() -> Result<()> {
 #[tokio::test]
 async fn wrong_codes_close_together_are_one_line_and_each_sees_their_own() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let bia = fixture.bia().await?;
+    let bia = fixture.joined().await?;
     for at in [1000, 2000] {
         let wrong = NewEntry::of(PersonId::owner(), EntryKind::WrongCode);
         fixture.store.note_entry(wrong, at).await?;

@@ -427,6 +427,16 @@ async fn with_nina() -> Result<(Running, Tab, String)> {
     Ok((running, tab, nina))
 }
 
+/// A server with the owner in a tab of it and Bia, of the house, in another: with the cookie of
+/// Bia and what the server said of them.
+async fn with_bia() -> Result<(Running, Tab, String, Tab, Value)> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let cookie = running.joined(&mut owner, "Bia", "member").await?;
+    let (bia, me) = running.greeted(&cookie).await?;
+    Ok((running, owner, cookie, bia, me))
+}
+
 /// A server with the imitated voice, on, and a tab of it.
 async fn voiced() -> Result<(Running, Tab)> {
     let folders = Folders::new()?;

@@ -67,10 +67,7 @@ async fn a_guest_reports_an_answer_to_who_takes_care_of_the_server() -> Result<(
 
 #[tokio::test]
 async fn somebody_leaves_the_server_and_the_owner_cannot() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut bia, _) = running.greeted(&cookie).await?;
+    let (running, mut owner, cookie, mut bia, _) = with_bia().await?;
     let erase = json!({"type": "eraseAccount"});
     let (_, reason) = owner.refusal(erase.clone()).await?;
     assert_eq!(reason, "invalid");

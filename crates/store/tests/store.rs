@@ -762,6 +762,8 @@ async fn a_yes_after_a_restart_lets_only_that_pass_and_once() -> Result<()> {
     Ok(())
 }
 
+// Catches, at the end of the loop: a yes for good, given to a request of the person's own,
+// serving one that came from outside and did the very same.
 #[tokio::test]
 async fn always_is_remembered_and_an_unused_yes_is_not() -> Result<()> {
     for (answer, later) in [(Answer::Always, true), (Answer::Once, false)] {
@@ -774,33 +776,15 @@ async fn always_is_remembered_and_an_unused_yes_is_not() -> Result<()> {
         let turn = fixture.started().await?;
         fixture.finish(&turn, done("pronto")).await?;
 
+        let id = fixture.conversation.id.clone();
+        let nina = fixture.nina.clone();
+        let from_outside = fixture
+            .store
+            .allowed(id, nina, exact("make"), false, false, None)
+            .await?;
+        assert_eq!(from_outside, None, "{answer:?}");
         assert_eq!(fixture.allowed("make").await?, later, "{answer:?}");
     }
-    Ok(())
-}
-
-// Catches: a yes for good, given to a request of the person's own, serving one that came from
-// outside and did the very same.
-#[tokio::test]
-async fn a_yes_for_good_serves_nothing_that_came_from_outside() -> Result<()> {
-    let fixture = Fixture::new().await?;
-    let request = fixture.asked(1000).await?;
-    fixture
-        .store
-        .answer(request, Answer::Always, None, false, 17)
-        .await?;
-    let turn = fixture.started().await?;
-    fixture.finish(&turn, done("pronto")).await?;
-
-    let id = fixture.conversation.id.clone();
-    let nina = fixture.nina.clone();
-    let from_outside = fixture
-        .store
-        .allowed(id, nina, exact("make"), false, false, None)
-        .await?;
-
-    assert_eq!(from_outside, None);
-    assert!(fixture.allowed("make").await?);
     Ok(())
 }
 
