@@ -44,26 +44,35 @@ impl Chars {
 static SHAPES: LazyLock<Vec<Shape>> =
     LazyLock::new(|| serde_json::from_str(include_str!("shapes.json")).unwrap_or_default());
 
+/// The pairs of bytes that something looked for may begin with, a bit each: a long text is walked
+/// byte by byte, and the table stays in the nearest cache.
+pub(crate) struct Pairs([u64; 1 << 10]);
+
+impl Pairs {
+    pub(crate) fn new(pairs: impl IntoIterator<Item = [u8; 2]>) -> Self {
+        let mut bits = [0; 1 << 10];
+        for pair in pairs {
+            let at = usize::from(u16::from_be_bytes(pair));
+            bits[at >> 6] |= 1 << (at & 63);
+        }
+        Self(bits)
+    }
+
+    pub(crate) fn has(&self, first: u8, second: u8) -> bool {
+        let at = usize::from(u16::from_be_bytes([first, second]));
+        self.0[at >> 6] & (1 << (at & 63)) != 0
+    }
+}
+
 /// The two characters something of the table, or the number of a bot, may begin with. All but a
 /// few places of a long text are told apart by them alone.
-static OPENINGS: LazyLock<Vec<bool>> = LazyLock::new(|| {
-    let mut openings = vec![false; 1 << 16];
-    for shape in SHAPES.iter() {
-        if let [first, second, ..] = shape.prefix.as_bytes() {
-            openings[pair(*first, *second)] = true;
-        }
-    }
-    for first in b'0'..=b'9' {
-        for second in b'0'..=b'9' {
-            openings[pair(first, second)] = true;
-        }
-    }
-    openings
+static OPENINGS: LazyLock<Pairs> = LazyLock::new(|| {
+    let shapes = SHAPES
+        .iter()
+        .filter_map(|shape| shape.prefix.as_bytes().first_chunk().copied());
+    let numbers = (b'0'..=b'9').flat_map(|first| (b'0'..=b'9').map(move |next| [first, next]));
+    Pairs::new(shapes.chain(numbers))
 });
-
-pub(crate) fn pair(first: u8, second: u8) -> usize {
-    usize::from(u16::from_be_bytes([first, second]))
-}
 
 /// The key of a bot of Telegram: its number, a colon and these many characters.
 const BOT_NUMBER: Range<usize> = 8..11;
@@ -152,10 +161,10 @@ fn in_addresses(text: &str, found: &mut Vec<Range<usize>>) {
 pub(crate) fn find(text: &str) -> Vec<Range<usize>> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
-    let openings = OPENINGS.as_slice();
+    let openings = &*OPENINGS;
     let mut past = 0;
     for (at, two) in bytes.windows(2).enumerate() {
-        if openings[pair(two[0], two[1])]
+        if openings.has(two[0], two[1])
             && at >= past
             && starts_a_token(bytes, at)
             && let Some(end) = key_at(bytes, at)
@@ -164,10 +173,11 @@ pub(crate) fn find(text: &str) -> Vec<Range<usize>> {
             past = end;
         }
     }
-    if text.contains(BEGIN) {
+    // Told by one byte first: a search is set up anew at every piece of a stream.
+    if bytes.contains(&b'-') && text.contains(BEGIN) {
         private_keys(text, &mut found);
     }
-    if text.contains("://") {
+    if bytes.contains(&b':') && text.contains("://") {
         in_addresses(text, &mut found);
     }
     found
@@ -178,7 +188,9 @@ pub(crate) fn find(text: &str) -> Vec<Range<usize>> {
 pub(crate) fn may_begin(text: &str, inside: bool) -> Option<usize> {
     let bytes = text.as_bytes();
     // A private key waits for its last line, over as many as it takes.
-    if let Some(at) = text.rfind(BEGIN) {
+    if bytes.contains(&b'-')
+        && let Some(at) = text.rfind(BEGIN)
+    {
         let ended = text[at + BEGIN.len()..].matches("-----").count() >= 3;
         if !ended
             && !text[at..]
@@ -195,18 +207,19 @@ pub(crate) fn may_begin(text: &str, inside: bool) -> Option<usize> {
         .find(|(_, c)| c.is_whitespace())
         .map_or(0, |(at, c)| at + c.len_utf8());
     // An address may carry a password before its host, which ends at the first slash.
-    if let Some(at) = text[last..].find("://").map(|at| last + at)
+    if bytes[last..].contains(&b':')
+        && let Some(at) = text[last..].find("://").map(|at| last + at)
         && !text[at + 3..].contains('/')
     {
         return Some(at + 3);
     }
-    let openings = OPENINGS.as_slice();
+    let openings = &*OPENINGS;
     (last..bytes.len())
         // The last character is asked of the table whole: one is no pair.
         .filter(|&at| {
             bytes
                 .get(at + 1)
-                .is_none_or(|&next| openings[pair(bytes[at], next)])
+                .is_none_or(|&next| openings.has(bytes[at], next))
         })
         .filter(|&at| starts_a_token(bytes, at) && !(at == 0 && inside))
         .find(|&at| {

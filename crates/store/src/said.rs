@@ -6,7 +6,7 @@ use std::{ops::Range, sync::LazyLock};
 
 use serde::Deserialize;
 
-use crate::shapes::pair;
+use crate::shapes::Pairs;
 
 #[derive(Default, Deserialize)]
 struct Table {
@@ -22,15 +22,16 @@ struct Table {
 static TABLE: LazyLock<Table> =
     LazyLock::new(|| serde_json::from_str(include_str!("said.json")).unwrap_or_default());
 
-/// The first two characters of each label.
-static OPENINGS: LazyLock<Vec<bool>> = LazyLock::new(|| {
-    let mut openings = vec![false; 1 << 16];
-    for label in &TABLE.labels {
-        if let [first, second, ..] = label.as_bytes() {
-            openings[pair(*first, *second)] = true;
-        }
-    }
-    openings
+/// The first two characters of each label, in either case.
+static OPENINGS: LazyLock<Pairs> = LazyLock::new(|| {
+    let cases = |byte: u8| [byte, byte.to_ascii_uppercase()];
+    let labels = TABLE.labels.iter();
+    let starts = labels.filter_map(|label| label.as_bytes().first_chunk::<2>());
+    Pairs::new(starts.flat_map(|&[first, second]| {
+        cases(first)
+            .into_iter()
+            .flat_map(move |first| cases(second).map(move |second| [first, second]))
+    }))
 });
 
 /// Whether what comes before `at` lets a word begin there.
@@ -158,11 +159,14 @@ fn value_after(text: &str, mut at: usize) -> Option<(usize, Option<Range<usize>>
 
 /// Where a password said to be one stands in a text.
 pub(crate) fn find(text: &str, found: &mut Vec<Range<usize>>) {
-    let openings = OPENINGS.as_slice();
+    let openings = &*OPENINGS;
     let mut past = 0;
     for (at, two) in text.as_bytes().windows(2).enumerate() {
-        let opens = openings[pair(two[0].to_ascii_lowercase(), two[1].to_ascii_lowercase())];
-        if !opens || at < past || !text.is_char_boundary(at) || !starts_a_word(text, at) {
+        if !openings.has(two[0], two[1])
+            || at < past
+            || !text.is_char_boundary(at)
+            || !starts_a_word(text, at)
+        {
             continue;
         }
         if let Some((end, secret)) = label_at(text, at).and_then(|end| value_after(text, end)) {
@@ -185,12 +189,10 @@ fn pending(rest: &str) -> bool {
 pub(crate) fn may_begin(text: &str, inside: bool) -> Option<usize> {
     let line = text.rfind('\n').map_or(0, |at| at + 1);
     let bytes = text.as_bytes();
-    let openings = OPENINGS.as_slice();
+    let openings = &*OPENINGS;
     // Asked at every piece of a stream: most places are told apart by their first two letters.
     let may_open = |at: usize| match bytes[at..] {
-        [first, second, ..] => {
-            openings[pair(first.to_ascii_lowercase(), second.to_ascii_lowercase())]
-        }
+        [first, second, ..] => openings.has(first, second),
         // The last letter of what has come, which may be the first of a label.
         _ => TABLE.labels.iter().any(|label| {
             label.as_bytes().first() == bytes.get(at).map(u8::to_ascii_lowercase).as_ref()

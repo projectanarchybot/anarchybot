@@ -6,7 +6,7 @@ use std::{
     ops::Range,
 };
 
-use crate::shapes::pair;
+use crate::shapes::Pairs;
 
 /// Whether a value could not be found by trying a list: long, or mixed through and through. A word
 /// with its capital, a number or a year and a sign at its end are what lists are made of.
@@ -37,7 +37,7 @@ pub(crate) struct KeptValues {
     /// In order, so that whether one begins so is found at once, at every piece of a stream.
     sorted: Vec<String>,
     /// The first two bytes of each.
-    openings: Vec<bool>,
+    openings: Option<Box<Pairs>>,
     /// Which begin with these four bytes.
     by_start: HashMap<[u8; 4], Vec<usize>>,
     longest: usize,
@@ -48,15 +48,15 @@ impl KeptValues {
         let mut sorted: Vec<String> = values.into_iter().filter(|one| is_strong(one)).collect();
         sorted.sort_unstable();
         sorted.dedup();
-        let mut openings = vec![false; 1 << 16];
         let mut by_start: HashMap<[u8; 4], Vec<usize>> = HashMap::new();
         for (place, value) in sorted.iter().enumerate() {
             if let Some(&start) = value.as_bytes().first_chunk::<4>() {
-                openings[pair(start[0], start[1])] = true;
                 by_start.entry(start).or_default().push(place);
             }
         }
         let longest = sorted.iter().map(String::len).max().unwrap_or_default();
+        let starts = by_start.keys().map(|&[first, second, ..]| [first, second]);
+        let openings = (!by_start.is_empty()).then(|| Box::new(Pairs::new(starts)));
         Self {
             sorted,
             openings,
@@ -71,12 +71,12 @@ impl KeptValues {
 
     /// Where each of them stands in a text.
     pub(crate) fn find(&self, text: &str, found: &mut Vec<Range<usize>>) {
-        if self.is_empty() {
+        let Some(openings) = &self.openings else {
             return;
-        }
+        };
         let bytes = text.as_bytes();
         for (at, four) in bytes.windows(4).enumerate() {
-            if !self.openings[pair(four[0], four[1])] {
+            if !openings.has(four[0], four[1]) {
                 continue;
             }
             let start = [four[0], four[1], four[2], four[3]];

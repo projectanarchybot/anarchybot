@@ -729,6 +729,36 @@ async fn another_address_is_used_only_once_the_server_accepts_it() -> Result<()>
     Ok(())
 }
 
+/// Catches a mask saved over the key of a signature that is written again.
+#[tokio::test]
+async fn a_signature_written_again_keeps_the_key_under_its_mask() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    let owner = PersonId::owner;
+    let accounts = team.core.mail_accounts(owner()).await?;
+    let id = accounts.first().context("no account")?.id.clone();
+    let key = ["ghp_", "0123456789abcdefghijABCDEFGHIJ012345"].concat();
+    let set = |signature: String| {
+        let id = id.clone();
+        team.core
+            .set_mail_identity(owner(), id, signature, String::new(), false)
+    };
+
+    set(format!("Ana\nchave {key}")).await?;
+    let accounts = team.core.mail_accounts(owner()).await?;
+    let shown = accounts.first().context("no account")?.signature.clone();
+    assert!(!shown.contains(&key), "{shown}");
+    set(shown.replace("Ana", "Ana Souza")).await?;
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+    send(&team, made, None).await?;
+
+    let (_, sent) = server.sent().remove(0);
+    let read = MessageParser::new().parse(&sent).context("not a message")?;
+    let text = read.body_text(0).context("no text")?;
+    assert!(text.contains(&key), "{text}");
+    assert!(text.contains("Ana Souza"), "{text}");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_bot_never_answers_a_machine_nor_too_often_by_itself() -> Result<()> {
     let (team, nina, server) = with_mail(Engine::Claude).await?;
