@@ -20,7 +20,7 @@
   let outcome = $state<Acceptance>()
 
   const problem = $derived(
-    outcome === 'wrong' ? t.join.bad : outcome === 'name' ? t.join.badName : outcome === 'unreachable' ? t.enter.unreachable : undefined,
+    outcome === 'wrong' ? t.join.bad : outcome === 'name' ? t.join.badName : outcome === 'taken' ? t.join.taken : outcome === 'unreachable' ? t.enter.unreachable : undefined,
   )
 
   async function submit() {
@@ -28,9 +28,9 @@
     busy = true
     outcome = await accept(token, name.trim())
     busy = false
-    // The screen gives way once the server welcomes this tab.
-    if (outcome === 'in') app.invitation = undefined
-    if (outcome === 'in' || outcome === 'already') app.reconnect()
+    // The screen gives way once the server welcomes this tab, or says it waits for a yes.
+    if (outcome === 'in' || outcome === 'waiting') app.invitation = undefined
+    if (outcome === 'in' || outcome === 'already' || outcome === 'waiting') app.reconnect()
   }
 </script>
 

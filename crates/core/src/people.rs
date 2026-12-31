@@ -3,11 +3,15 @@
 use std::sync::{Arc, PoisonError};
 
 use anarchy_store::{
-    AgentId, Audience, BotUsers, Browser, BrowserId, ConversationId, Invitation, InvitationId,
-    NamedRole, Person, PersonId, PersonName, Role, RoleId, Share, UsesBot,
+    AgentId, Audience, BotUsers, Browser, BrowserId, CameIn, ConversationId, Invitation,
+    InvitationId, JoinAsked, JoinRequest, NamedRole, Person, PersonId, PersonName, Role, RoleId,
+    Share, UsesBot,
 };
 
-use crate::{Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, forges, named, now, trimmed};
+use crate::{
+    Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, forges, named, notices::Happened, now,
+    trimmed,
+};
 
 /// How long the link of an invitation is good.
 const INVITED_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -15,6 +19,18 @@ const INVITED_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
 const LATEST_END: i64 = 90 * 24 * 60 * 60 * 1000;
 /// The most one link lets in.
 const MOST_PLACES: u32 = 50;
+
+/// What opening the link of an invitation did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opened {
+    In,
+    /// Somebody of the house has to say yes.
+    Waiting,
+    /// Somebody already waits at this link.
+    Taken,
+    /// The link ended, was used or never was.
+    Refused,
+}
 
 /// What makes a link one for several.
 #[derive(Debug, Clone, Copy)]
@@ -54,7 +70,7 @@ impl Core {
         role: Role,
         several: Option<Several>,
         token_hash: [u8; 32],
-    ) -> Result<(), CoreError> {
+    ) -> Result<InvitationId, CoreError> {
         let at = now();
         // A link for several is of no one in particular.
         let label = match several {
@@ -79,8 +95,9 @@ impl Core {
             }
             None => (1, at + INVITED_FOR),
         };
+        let id = InvitationId::random();
         let invitation = Invitation {
-            id: InvitationId::random(),
+            id: id.clone(),
             label,
             role,
             conversation_id: None,
@@ -88,11 +105,24 @@ impl Core {
             places,
             used: 0,
         };
-        Ok(self
-            .inner
-            .store
-            .add_invitation(invitation, token_hash, at)
-            .await?)
+        let added = self.inner.store.add_invitation(invitation, token_hash, at);
+        added.await?;
+        Ok(id)
+    }
+
+    /// Says who made an invitation, and whether it waits for a yes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such invitation.
+    pub async fn mark_invitation(
+        &self,
+        id: InvitationId,
+        made_by: PersonId,
+        asks: bool,
+    ) -> Result<(), CoreError> {
+        let marked = self.inner.store.mark_invitation(id, made_by, asks);
+        Ok(marked.await?)
     }
 
     /// The one group a person is a guest of, when they are one.
@@ -115,10 +145,11 @@ impl Core {
         label: &str,
         conversation_id: ConversationId,
         token_hash: [u8; 32],
-    ) -> Result<(), CoreError> {
+    ) -> Result<InvitationId, CoreError> {
         let at = now();
+        let id = InvitationId::random();
         let invitation = Invitation {
-            id: InvitationId::random(),
+            id: id.clone(),
             label: trimmed(label, LONGEST_TITLE)?,
             role: Role::Guest,
             conversation_id: Some(conversation_id),
@@ -126,11 +157,9 @@ impl Core {
             places: 1,
             used: 0,
         };
-        Ok(self
-            .inner
-            .store
-            .add_invitation(invitation, token_hash, at)
-            .await?)
+        let added = self.inner.store.add_invitation(invitation, token_hash, at);
+        added.await?;
+        Ok(id)
     }
 
     /// Ends the link of an invitation and gives it another, good for as long as a new one.
@@ -172,6 +201,7 @@ impl Core {
         browser_name: String,
     ) -> Result<bool, CoreError> {
         let name = person_name(name)?;
+        let maker = self.inner.store.invitation_maker(invited).await?;
         let browser = Browser {
             id: BrowserId::random(),
             name: browser_name,
@@ -183,14 +213,103 @@ impl Core {
         let accepted = self
             .inner
             .store
-            .accept_invitation(invited, name, token_hash, browser, now() - IDLE_END)
+            .accept_invitation(invited, name.clone(), token_hash, browser, now() - IDLE_END)
             .await?;
         if accepted {
-            // What waits ready for a conversation was made before anybody from outside read it.
-            self.inner.engines.forget_warm();
-            self.inner.read_people().await?;
+            self.somebody_came(maker, name).await?;
         }
         Ok(accepted)
+    }
+
+    /// Opens a link of an invitation: it lets in, or notes a request where the link waits for a
+    /// yes, which is told to who made it.
+    ///
+    /// # Errors
+    ///
+    /// Fails, spending nothing, when the name cannot be used.
+    pub async fn open_invitation(
+        &self,
+        invited: [u8; 32],
+        name: &str,
+        token_hash: [u8; 32],
+        browser_name: String,
+    ) -> Result<Opened, CoreError> {
+        let store = &self.inner.store;
+        let asked = store
+            .ask_to_join(
+                invited,
+                InvitationId::random().to_string(),
+                person_name(name)?,
+                token_hash,
+                browser_name.clone(),
+                now(),
+            )
+            .await?;
+        Ok(match asked {
+            JoinAsked::NotAsking => {
+                let accepted = self.accept_invitation(invited, name, token_hash, browser_name);
+                match accepted.await? {
+                    true => Opened::In,
+                    false => Opened::Refused,
+                }
+            }
+            JoinAsked::Waiting { tell } => {
+                if let Some(person) = tell {
+                    let name = person_name(name)?;
+                    let asks = Happened::AsksToJoin { person, name };
+                    self.inner.notices.happened(asks);
+                    self.tell(Event::Workspace);
+                }
+                Opened::Waiting
+            }
+            JoinAsked::Taken => Opened::Taken,
+        })
+    }
+
+    /// Who waits to be let in.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn join_requests(&self) -> Result<Vec<JoinRequest>, CoreError> {
+        Ok(self.inner.store.join_requests(now()).await?)
+    }
+
+    /// Whether the token with this hash still waits for a yes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn is_waiting_to_join(&self, token_hash: [u8; 32]) -> Result<bool, CoreError> {
+        let waits = self.inner.store.is_waiting_to_join(token_hash, now());
+        Ok(waits.await?)
+    }
+
+    /// Lets in who waits, or turns them away.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the request was answered or ended.
+    pub async fn answer_join(&self, id: String, yes: bool) -> Result<(), CoreError> {
+        let answered = self
+            .inner
+            .store
+            .answer_join(id, yes, now(), now() - IDLE_END);
+        if let Some(CameIn { name, tell, .. }) = answered.await? {
+            self.somebody_came(tell, name).await?;
+        }
+        self.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// What follows from one more person in the house, and tells who asked them in, once.
+    async fn somebody_came(&self, tell: PersonId, name: String) -> Result<(), CoreError> {
+        // What waits ready for a conversation was made before anybody from outside read it.
+        self.inner.engines.forget_warm();
+        self.inner.read_people().await?;
+        let came = Happened::CameIn { person: tell, name };
+        self.inner.notices.happened(came);
+        Ok(())
     }
 
     /// Gives a person a level, or a role with a name. Returns the level they are held to and

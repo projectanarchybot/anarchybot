@@ -46,6 +46,8 @@ mod sources;
 mod standing;
 #[path = "store/team.rs"]
 mod team;
+#[path = "store/teamwork.rs"]
+mod teamwork;
 #[path = "store/transcript.rs"]
 mod transcript;
 #[path = "store/trust.rs"]
@@ -60,7 +62,7 @@ use anarchy_store::{
     StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, Weight, backups, restore,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use tempfile::TempDir;
 
 struct Fixture {
@@ -205,6 +207,7 @@ impl Fixture {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
             Some(Next::OverLimit(_)) => bail!("over the limit"),
             Some(Next::Barred(_)) => bail!("kept from the bot"),
+            Some(Next::OverPersonLimit { .. }) => bail!("over the limit of the person"),
             None => Ok(None),
         }
     }

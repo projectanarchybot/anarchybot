@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{Core, CoreError, Who};
+use anarchy_core::{Core, CoreError, Opened, Who};
 use anarchy_store::{BrowserId, PersonId};
 use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
@@ -364,6 +364,21 @@ pub(crate) async fn who(
     Ok(cookies(headers, &cookie).find_map(|token| app.visits.who(token)))
 }
 
+/// Whether this browser opened a link that still waits for a yes.
+pub(crate) async fn waits_to_join(
+    app: &App,
+    headers: &HeaderMap,
+    at: &Place,
+) -> Result<bool, CoreError> {
+    let cookie = cookie_name(&app.core, at.anywhere);
+    for token in cookies(headers, &cookie) {
+        if app.core.is_waiting_to_join(kept(token, at)).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The values of the cookies with this name.
 pub(crate) fn cookies<'a>(headers: &'a HeaderMap, name: &'a str) -> impl Iterator<Item = &'a str> {
     headers
@@ -415,21 +430,25 @@ pub(crate) fn visit(app: &App, at: &Place, link: &str) -> Result<Option<String>>
     Ok(entered.map(|entered| cookie(app, at, &entered.token, entered.seconds)))
 }
 
-/// What the token of an invitation brought in, as [`admit`] does with the code of the server.
-/// `None` when the invitation is not good.
+/// What the token of an invitation brought, as [`admit`] does with the code of the server, with
+/// the cookie of who is in or waits to be.
 pub(crate) async fn join(
     app: &App,
     headers: &HeaderMap,
     at: &Place,
     invite: &str,
     person: &str,
-) -> Result<Option<String>, CoreError> {
+) -> Result<(Opened, Option<String>), CoreError> {
     let token = random_hex::<TOKEN_BYTES>().map_err(|_| CoreError::Crypto)?;
-    let accepted = app
+    let opened = app
         .core
-        .accept_invitation(hash(invite), person, kept(&token, at), described(headers))
+        .open_invitation(hash(invite), person, kept(&token, at), described(headers))
         .await?;
-    Ok(accepted.then(|| cookie(app, at, &token, COOKIE_SECONDS)))
+    let cookie = match opened {
+        Opened::In | Opened::Waiting => Some(cookie(app, at, &token, COOKIE_SECONDS)),
+        Opened::Taken | Opened::Refused => None,
+    };
+    Ok((opened, cookie))
 }
 
 /// The link that invites whoever opens it, and the hash kept of its token. The token goes in the

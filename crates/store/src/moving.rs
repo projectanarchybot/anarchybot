@@ -75,6 +75,7 @@ const LEFT_HERE: &str = "
     DELETE FROM sessions;
     DELETE FROM transcripts;
     DELETE FROM browsers;
+    DELETE FROM join_requests;
     DELETE FROM invitations;
     DELETE FROM app_keys;
     UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,
@@ -352,7 +353,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 59] = [
+    const LEFT: [&str; 60] = [
         // Another system is told by this server alone.
         "tells.key",
         "tells.key_nonce",
@@ -387,6 +388,7 @@ mod tests {
         "google_logins.nonce",
         "google_logins.value",
         "invitations.token_hash",
+        "join_requests.token_hash",
         "mail_accounts.password",
         "mail_accounts.password_nonce",
         "pay_alone.nonce",

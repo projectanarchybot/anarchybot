@@ -1611,6 +1611,47 @@ impl Session {
                 core.start_item(self.project()?, self.who.person.clone(), id)
                     .await?;
             }
+            Command::TaskTeam { id } => {
+                let team = core.task_team(self.who.person.clone(), id).await?;
+                return Ok(Some(Payload::TaskTeam(Box::new(team))));
+            }
+            Command::JoinTask { id, who, bot } => {
+                core.join_task(self.who.person.clone(), id, who, bot)
+                    .await?;
+            }
+            Command::LeaveTask { id, who } => {
+                core.leave_task(self.who.person.clone(), id, who).await?;
+            }
+            Command::LeadTask { id, who } => {
+                core.lead_task(self.who.person.clone(), id, who).await?;
+            }
+            Command::FinishPart { id, who, done } => {
+                core.finish_part(self.who.person.clone(), id, who, done)
+                    .await?;
+            }
+            Command::Deliver {
+                id,
+                text,
+                documents,
+            } => {
+                let person = self.who.person.clone();
+                core.deliver(person, id, &text, documents).await?;
+            }
+            Command::Judge {
+                delivery,
+                approved,
+                why,
+            } => {
+                let person = self.who.person.clone();
+                core.judge(person, delivery, approved, &why).await?;
+            }
+            Command::PeopleUse => {
+                return Ok(Some(Payload::PeopleUse(core.people_use().await?)));
+            }
+            Command::SetPersonLimit { id, limit_usd } => {
+                core.set_person_limit(id, limit_usd).await?;
+                return Ok(Some(Payload::PeopleUse(core.people_use().await?)));
+            }
             Command::RemoveItem { id } => core.remove_item(self.who.person.clone(), id).await?,
             Command::UndoItem { id } => core.undo_item(self.who.person.clone(), id).await?,
             Command::ItemHistory { id } => {
@@ -2076,6 +2117,7 @@ impl Session {
             | Command::Invite { .. }
             | Command::InviteLink { .. }
             | Command::RemoveInvite { .. }
+            | Command::AnswerJoin { .. }
             | Command::SetRole { .. }
             | Command::PutRole { .. }
             | Command::RemoveRole { .. }

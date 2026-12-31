@@ -81,6 +81,18 @@ pub(crate) enum Happened {
         agent_id: AgentId,
         person: PersonId,
     },
+    /// Somebody opened a link that waits for a yes, told to who made it.
+    AsksToJoin { person: PersonId, name: String },
+    /// Somebody came in by a link, told once to who made it.
+    CameIn { person: PersonId, name: String },
+    /// A part of a task was handed in, told to who asked for the task.
+    HandedIn {
+        person: PersonId,
+        name: String,
+        title: String,
+    },
+    /// Somebody reached what they may spend in the month, told to who runs the server.
+    PersonAtLimit { name: String },
     /// Somebody going away asks this person to answer their requests.
     AskedToStandIn { person: PersonId, name: String },
     /// A request of somebody away waits for who answers for them.
@@ -261,6 +273,10 @@ enum Kind {
     StandAsked,
     /// A request of somebody away waits for this person.
     Standing,
+    AsksToJoin,
+    CameIn,
+    HandedIn,
+    PersonAtLimit,
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
@@ -289,8 +305,12 @@ impl Kind {
             | Self::AtTheDoor(_)
             | Self::VisitorWaits
             | Self::StandAsked
-            | Self::Standing => kinds.requests,
-            Self::Answered | Self::Failed | Self::OutOfUsual | Self::ToldApart => kinds.answers,
+            | Self::Standing
+            | Self::AsksToJoin
+            | Self::HandedIn => kinds.requests,
+            Self::Answered | Self::Failed | Self::OutOfUsual | Self::ToldApart | Self::CameIn => {
+                kinds.answers
+            }
             Self::RoutineFailed
             | Self::WatchStopped
             | Self::AutomationOff
@@ -303,6 +323,7 @@ impl Kind {
             | Self::Away => kinds.routines,
             Self::NearLimit
             | Self::LimitReached
+            | Self::PersonAtLimit
             | Self::DiskFilling
             | Self::MemoryFilling(_)
             | Self::CameBack { .. }
@@ -481,6 +502,11 @@ impl Notice {
             (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::AsksToJoin | Kind::CameIn) => {
+                ("join".to_owned(), "#/configuracoes/pessoas".to_owned())
+            }
+            (None, Kind::HandedIn) => ("handed-in".to_owned(), "#/quadro".to_owned()),
+            (None, Kind::PersonAtLimit) => ("person-limit".to_owned(), "#/uso".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
@@ -871,6 +897,27 @@ impl Inner {
             Happened::StandingFor { person, name } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::Standing, name)
+            },
+            Happened::AsksToJoin { person, name } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::AsksToJoin, name)
+            },
+            Happened::CameIn { person, name } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::CameIn, name)
+            },
+            Happened::HandedIn {
+                person,
+                name,
+                title,
+            } => Notice {
+                person: Some(person),
+                about: title,
+                ..Notice::of(Kind::HandedIn, name)
+            },
+            Happened::PersonAtLimit { name } => Notice {
+                person: Some(PersonId::owner()),
+                ..Notice::of(Kind::PersonAtLimit, name)
             },
             Happened::UpdateWaiting => Notice::of(Kind::UpdateWaiting, PROGRAM),
             Happened::MemoryFilling(most) => Notice::of(Kind::MemoryFilling(most), PROGRAM),
@@ -1511,6 +1558,10 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         }
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
+        Kind::AsksToJoin => words.asks_to_join,
+        Kind::CameIn => words.came_in,
+        Kind::HandedIn => words.handed_in,
+        Kind::PersonAtLimit => words.person_at_limit,
         Kind::DiskFilling => words.disk_filling,
         Kind::UpdateWaiting => words.update_waiting,
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],

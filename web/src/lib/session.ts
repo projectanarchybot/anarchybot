@@ -19,9 +19,9 @@ export async function enter(code: string): Promise<Entry> {
 }
 
 /** `already`: this browser was in, and the invitation was not spent. */
-export type Acceptance = 'in' | 'already' | 'wrong' | 'name' | 'unreachable'
+export type Acceptance = 'in' | 'already' | 'wrong' | 'name' | 'unreachable' | 'waiting' | 'taken'
 
-const ACCEPTED: Partial<Record<number, Acceptance>> = { 204: 'in', 401: 'wrong', 409: 'already', 422: 'name' }
+const ACCEPTED: Partial<Record<number, Acceptance>> = { 202: 'waiting', 204: 'in', 401: 'wrong', 409: 'already', 422: 'name', 423: 'taken' }
 
 export async function accept(invite: string, name: string): Promise<Acceptance> {
   const reply = await knock({ invite, name })

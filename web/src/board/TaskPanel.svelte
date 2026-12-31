@@ -17,6 +17,7 @@
   import Segments from '../ui/Segments.svelte'
   import { partState } from './board'
   import PartDialog from './PartDialog.svelte'
+  import TaskTeam from './TaskTeam.svelte'
 
   type Props = { workspace: Workspace; bots: Agent[]; item: Item; parts: Item[]; suggested: Item[] }
   let { workspace, bots, item, parts, suggested }: Props = $props()
@@ -108,6 +109,8 @@
       </select>
     </div>
   </div>
+
+  <TaskTeam {item} rev={workspace.itemsRev} />
 
   <section class="flex flex-none flex-col gap-0.5" aria-label={t.board.parts}>
     <header class="flex min-h-8 items-center gap-2">

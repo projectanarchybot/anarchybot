@@ -788,3 +788,33 @@ async fn two_people_do_not_see_the_servers_of_one_another() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_link_that_asks_shows_nothing_of_the_house_until_a_yes() -> Result<()> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let mut asking = invite("Carla", "member");
+    asking["asks"] = json!(true);
+    let token = Running::token(&mut owner, asking).await?;
+
+    let answer = running.accept(&token, "Carla", "").await?;
+    assert_eq!(answer.status, 202);
+    let cookie = answer.cookie()?;
+    let session = running.get("/session", &[("Cookie", &cookie)]).await?;
+    assert_eq!(session.status, 202);
+    assert!(running.connect_as(&cookie).await.is_err(), "nothing to see");
+
+    let people = owner.reply_to(json!({"type": "people"}), "people").await?;
+    let request = people["requests"][0]["id"].clone();
+    assert_eq!(people["requests"][0]["name"], "Carla");
+    owner
+        .done(json!({"type": "answerJoin", "id": request, "yes": true}))
+        .await?;
+
+    let session = running.get("/session", &[("Cookie", &cookie)]).await?;
+    assert_eq!(session.status, 204);
+    let (_tab, me) = running.greeted(&cookie).await?;
+    assert_eq!(me["role"], "member");
+    running.server.shutdown().await;
+    Ok(())
+}

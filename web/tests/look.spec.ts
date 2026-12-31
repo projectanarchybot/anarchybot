@@ -1687,6 +1687,20 @@ const screens: Screen[] = [
   ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso', 'lugar'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
+  // People working together, on each size the drawing has.
+  ...[
+    { name: 'f535-f536-equipe', path: 'quadro/festa/partes', prepare: appears('button', 'Pedir ajuste') },
+    { name: 'f537-uso', path: 'uso', prepare: showing('Por dia') },
+    { name: 'f537-limites', path: 'uso', prepare: opening('Mudar limites') },
+    { name: 'f538-pedido', path: 'configuracoes/pessoas', prepare: appears('button', 'Deixar entrar') },
+  ].flatMap(({ name, path, prepare }): Screen[] =>
+    [
+      { name, path: `/?scene=crew#/${path}`, prepare },
+      { name: `celular-${name}`, path: `/?scene=crew#/${path}`, size: phone, prepare },
+    ],
+  ),
+  { name: 'f538-espera', path: '/?scene=waiting#/', prepare: appears('heading', 'Pedido enviado') },
+  { name: 'celular-f538-espera', path: '/?scene=waiting#/', size: phone, prepare: appears('heading', 'Pedido enviado') },
   { name: 'busca', path: '/?scene=still#/conversas', prepare: searching },
   { name: 'tablet-busca', path: '/?scene=still#/conversas', size: tablet, prepare: searching },
   { name: 'celular-busca', path: '/?scene=still#/conversas', size: phone, prepare: searching },

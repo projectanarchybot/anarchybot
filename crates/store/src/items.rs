@@ -14,12 +14,13 @@ pub use views::{KindCount, ListChange, Money, MoneyMonth, Subscriptions};
 use crate::{
     AgentId, BinKind, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Priority,
     Stage, Store, StoreError,
-    access::SEEN,
+    access::{OPEN_TO, SEEN},
     automations::{self, item_data},
     binned, board, documents,
     fuzzy::{self, Vocabulary},
     parts,
     search::query,
+    teamwork,
 };
 
 /// Who is looking: a person reaches their own things and everybody's, `None` only everybody's.
@@ -272,13 +273,17 @@ impl Store {
             let sight = sight.as_ref();
             let words = filter.text.as_deref().and_then(query);
             let text = filter.text.clone().filter(|_| filter.offset == 0);
-            let Some(text) = text else {
-                return Ok(find(connection, sight, &filter, words.as_deref())?);
+            let mut found = match text {
+                None => find(connection, sight, &filter, words.as_deref())?,
+                Some(text) => {
+                    let run = |words: &str| find(connection, sight, &filter, Some(words));
+                    fuzzy::tolerant(connection, Vocabulary::Things, &text, run, |one, other| {
+                        one.id == other.id
+                    })?
+                }
             };
-            let run = |words: &str| find(connection, sight, &filter, Some(words));
-            fuzzy::tolerant(connection, Vocabulary::Things, &text, run, |one, other| {
-                one.id == other.id
-            })
+            teamwork::hide_what_is_not_theirs(sight.cloned(), &mut found);
+            Ok(found)
         })
         .await
     }
@@ -558,7 +563,7 @@ fn find(
     filter: &ItemFilter,
     words: Option<&str>,
 ) -> rusqlite::Result<Vec<Item>> {
-    let mut sql = format!("SELECT {COLUMNS} FROM items WHERE {SEEN}");
+    let mut sql = format!("SELECT {COLUMNS} FROM items WHERE {OPEN_TO}");
     let mut values = vec![sight.map_or(Sql::Null, |one| Sql::Text(one.to_string()))];
     let mut and = |condition: &str, value: Sql| {
         values.push(value);
@@ -678,6 +683,16 @@ pub(crate) fn apply(
     author: &Author,
     at: i64,
 ) -> Result<Option<Item>, StoreError> {
+    let closing = before
+        .as_ref()
+        .is_some_and(|before| before.done_at.is_none());
+    if closing
+        && after
+            .as_ref()
+            .is_some_and(|after| after.done_at.is_some() || after.stage == Some(Stage::Done))
+    {
+        teamwork::may_close(connection, id, &author.by)?;
+    }
     let after = match after {
         Some(mut after) => {
             parts::check(connection, id, before.as_ref(), &mut after)?;

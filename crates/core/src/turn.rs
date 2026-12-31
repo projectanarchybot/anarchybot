@@ -327,14 +327,29 @@ impl Inner {
                 }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
-                    self.turns_ended();
-                    self.tell_meetings(&conversation_id).await;
-                    self.tell_activities(&conversation_id, None).await;
-                    self.tell(Event::Workspace);
+                    self.held_by_a_limit(&conversation_id).await;
+                }
+                Some(Next::OverPersonLimit {
+                    conversation_id,
+                    reached,
+                }) => {
+                    drop(order);
+                    self.held_by_a_limit(&conversation_id).await;
+                    if let Some(person) = reached {
+                        self.ask_for_more_room(person).await;
+                    }
                 }
                 None => return Ok(None),
             }
         }
+    }
+
+    /// Shows a turn that a limit kept from beginning.
+    async fn held_by_a_limit(self: &Arc<Self>, conversation_id: &ConversationId) {
+        self.turns_ended();
+        self.tell_meetings(conversation_id).await;
+        self.tell_activities(conversation_id, None).await;
+        self.tell(Event::Workspace);
     }
 
     /// Tells of a turn that did not begin, and who had a path going is told why.

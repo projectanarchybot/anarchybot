@@ -19,8 +19,10 @@
     invitations: Invitation[]
     /** Asks who is in again, and says who is. */
     reload: () => Promise<People>
+    /** Whoever opens the link waits for a yes. */
+    asks: boolean
   }
-  let { invitations, reload }: Props = $props()
+  let { invitations, reload, asks }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -38,7 +40,7 @@
     const before = new Set(invitations.map((one) => one.id))
     const endsAt = new Date(`${day}T23:59:59`).getTime()
     await asking.run(async () => {
-      const link = await app.ask({ type: 'invite', label: '', role, places, endsAt })
+      const link = await app.ask({ type: 'invite', label: '', role, places, endsAt, asks })
       const report = await reload()
       made = { link, id: report.invitations.find((one) => !before.has(one.id))?.id }
       copied = false

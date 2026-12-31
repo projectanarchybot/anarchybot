@@ -9,7 +9,7 @@ use crate::{
     access::may_bot,
     care,
     conversations::{insert, receive},
-    flows, items, meetings, parts,
+    flows, items, meetings, parts, teamwork,
 };
 
 /// The condition of a task `i` that its bot did itself, not one only marked done by hand.
@@ -93,7 +93,8 @@ impl Store {
                 parts::begin(connection, &start.id, &person, &start.project_id, at)?;
                 return Ok(None);
             }
-            let agent = match agent {
+            let listed = teamwork::bots_with(connection, &person, &start.id)?;
+            let agent = match agent.or_else(|| listed.first().cloned()) {
                 Some(agent) => {
                     if sight.is_some() && may_bot(connection, &person, &agent)? == May::Nothing {
                         return Err(StoreError::NotFound("agent"));
@@ -117,12 +118,13 @@ impl Store {
                 sight.as_ref(),
             )?;
             let asker = sight.as_ref().map_or("", |person| person.as_str());
-            let answering = std::slice::from_ref(&agent);
+            let mut answering = vec![agent.clone()];
+            answering.extend(listed.into_iter().filter(|one| *one != agent));
             receive(
                 connection,
                 &start.conversation_id,
                 &start.message,
-                answering,
+                &answering,
                 asker,
             )?;
             let position = after(&last(connection, Stage::Doing)?);
@@ -259,6 +261,10 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
             Some(TurnState::Failed) => (Stage::Todo, Some(failure.as_deref().unwrap_or(STOPPED))),
             Some(TurnState::Stopped) | None => (Stage::Todo, Some(STOPPED)),
         };
+        // With others on it, a bot that ended well hands its part in.
+        if next == Stage::Done && teamwork::bots_hand_in(connection, &id, at)? {
+            continue;
+        }
         if next != stage {
             shift(connection, &id, next, reason, at)?;
             if matches!(next, Stage::Done | Stage::Todo) {

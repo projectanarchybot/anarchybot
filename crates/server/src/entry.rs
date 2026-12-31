@@ -2,7 +2,7 @@
 
 use std::{net::SocketAddr, sync::Arc, time::Instant};
 
-use anarchy_core::CoreError;
+use anarchy_core::{CoreError, Opened};
 use axum::{
     Extension,
     body::Bytes,
@@ -133,9 +133,15 @@ pub(crate) async fn session(
     headers: HeaderMap,
 ) -> Response {
     match access::who(&app, &headers, &at).await {
-        Ok(Some(_)) => StatusCode::NO_CONTENT.into_response(),
-        Ok(None) if at.anywhere => entering::stands(&app, &at, &headers).await,
-        Ok(None) => CLOSED.into_response(),
+        Ok(Some(_)) => return StatusCode::NO_CONTENT.into_response(),
+        Ok(None) => {}
+        Err(error) => return failed(&error),
+    }
+    // Who waits for a yes is told so, and nothing else.
+    match access::waits_to_join(&app, &headers, &at).await {
+        Ok(true) => StatusCode::ACCEPTED.into_response(),
+        Ok(false) if at.anywhere => entering::stands(&app, &at, &headers).await,
+        Ok(false) => CLOSED.into_response(),
         Err(error) => failed(&error),
     }
 }
@@ -199,10 +205,15 @@ async fn accept(app: &App, headers: &HeaderMap, at: &Place, invite: &str, name: 
         Err(error) => return failed(&error),
     }
     match access::join(app, headers, at, invite, name).await {
-        Ok(Some(cookie)) => {
+        Ok((Opened::In, Some(cookie))) => {
             (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
         }
-        Ok(None) => StatusCode::UNAUTHORIZED.into_response(),
+        Ok((Opened::Waiting, Some(cookie))) => {
+            (StatusCode::ACCEPTED, [(header::SET_COOKIE, cookie)]).into_response()
+        }
+        // Somebody already waits at this link.
+        Ok((Opened::Taken, _)) => StatusCode::LOCKED.into_response(),
+        Ok(_) => StatusCode::UNAUTHORIZED.into_response(),
         Err(CoreError::Invalid(_)) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         Err(error) => failed(&error),
     }

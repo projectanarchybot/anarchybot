@@ -579,6 +579,16 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::PauseFlow { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveInvite { .. }
+        | Command::AnswerJoin { .. }
+        | Command::PeopleUse
+        | Command::SetPersonLimit { .. }
+        | Command::Judge { .. }
+        | Command::Deliver { .. }
+        | Command::TaskTeam { .. }
+        | Command::LeadTask { .. }
+        | Command::JoinTask { .. }
+        | Command::FinishPart { .. }
+        | Command::LeaveTask { .. }
         | Command::RemoveItem { .. }
         | Command::RemoveMailAccount { .. }
         | Command::RemoveMailDraft { .. }
@@ -908,6 +918,13 @@ mod tests {
         "linkPage",
         "unlinkPage",
         "itemHistory",
+        // The task is looked up for the person who asks, by the query that does them.
+        "taskTeam",
+        "joinTask",
+        "leaveTask",
+        "leadTask",
+        "finishPart",
+        "deliver",
         "moveItem",
         "startItem",
         "finishItem",
@@ -1002,6 +1019,8 @@ mod tests {
         "setRole",
         "inviteLink",
         "removeInvite",
+        "answerJoin",
+        "setPersonLimit",
         "removePerson",
         "removeRole",
         "putAccount",

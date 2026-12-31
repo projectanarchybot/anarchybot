@@ -31,19 +31,20 @@ use anarchy_store::{
     ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
     FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
     FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, GroupPage, Handoff, Home,
-    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
-    Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
-    MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
-    OwnMonth, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName,
-    Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
-    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
-    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
-    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched,
+    InitialColor, InvitationId, Item, ItemChange, ItemId, JoinRequest, KeptServer, KindCount,
+    Language, Leaving, Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made,
+    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
+    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
+    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, Often, OnFail, OwnMonth, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, PersonUse, Persona, PersonalData, Picked,
+    PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote,
+    Reaction, ReportReason, Role, RoleId, Routine, RoutineCall, RoutineId, RoutinePlan, Rule,
+    RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Standing, Step, StepKind, Tally, TaskTeam,
+    Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot, Verdict, VoiceOwn, Wait, WaitId,
+    Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1628,6 +1629,58 @@ pub(crate) enum Command {
         /// With `ends_at`, a link for that many people.
         places: Option<u32>,
         ends_at: Option<i64>,
+        /// Whoever opens the link waits for a yes before coming in.
+        #[serde(default)]
+        asks: bool,
+    },
+    /// Lets in who waits at a link, or turns them away.
+    AnswerJoin {
+        id: String,
+        yes: bool,
+    },
+    /// Who is on a task and what was handed in for it.
+    TaskTeam {
+        id: ItemId,
+    },
+    /// Lists a person or a bot on a task.
+    JoinTask {
+        id: ItemId,
+        who: String,
+        bot: bool,
+    },
+    LeaveTask {
+        id: ItemId,
+        who: String,
+    },
+    /// Says who answers for a task.
+    LeadTask {
+        id: ItemId,
+        who: String,
+    },
+    FinishPart {
+        id: ItemId,
+        who: String,
+        done: bool,
+    },
+    /// Hands in a part of a task, with documents of the person.
+    Deliver {
+        id: ItemId,
+        text: String,
+        #[serde(default)]
+        documents: Vec<String>,
+    },
+    /// Approves what was handed in, or sends it back saying what to change.
+    Judge {
+        delivery: String,
+        approved: bool,
+        #[serde(default)]
+        why: String,
+    },
+    /// What each person spent this month and may spend.
+    PeopleUse,
+    SetPersonLimit {
+        id: PersonId,
+        limit_usd: Option<f64>,
     },
     /// Another link for an invitation that waits, which ends the older one.
     InviteLink {
@@ -2287,6 +2340,8 @@ pub(crate) enum Payload {
     ItemLists(Vec<KindCount>),
     ItemChanges(Vec<ListChange>),
     ItemHistory(Vec<ItemChange>),
+    TaskTeam(Box<TaskTeam>),
+    PeopleUse(Vec<PersonUse>),
     Revealed(String),
     Quiet(Option<Quiet>),
     Offering(OfferingState),
@@ -2387,6 +2442,8 @@ pub(crate) struct PeopleReport {
     pub(crate) you: PersonId,
     pub(crate) people: Vec<PersonInfo>,
     pub(crate) invitations: Vec<InvitationInfo>,
+    /// Who opened a link that waits for a yes.
+    pub(crate) requests: Vec<JoinRequest>,
     /// The roles with a name, in the order they were made.
     pub(crate) roles: Vec<NamedRole>,
     /// The link of an invitation works from other computers.
@@ -3487,12 +3544,17 @@ impl From<Activity> for Doing {
                 of_all,
                 estimated,
                 of_day,
+                of_person,
             } => State::Limit {
                 used_usd,
                 limit_usd,
                 estimated,
                 day: of_day,
-                of: if of_all { "all" } else { "agent" },
+                of: match (of_person, of_all) {
+                    (true, _) => "you",
+                    (false, true) => "all",
+                    (false, false) => "agent",
+                },
             },
             ActivityState::Queued { position, after } => State::Queued {
                 position,

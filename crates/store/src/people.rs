@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Browser, BrowserId, ConversationId, InvitationId, PersonId, Role, RoleId, Store, StoreError,
-    audience, binned, browsers, chats, named_roles, reports_out,
+    audience, binned, browsers, chats, named_roles, reports_out, teamwork,
 };
 
 /// Invitations waiting at the same time.
@@ -366,7 +366,7 @@ impl Store {
             let at = browser.seen_at;
             // Writes go one at a time, so no two take the last place.
             let sql = "UPDATE invitations SET used = used + 1
-                WHERE token_hash = ?1 AND ends_at > ?2 AND used < places
+                WHERE token_hash = ?1 AND ends_at > ?2 AND used < places AND NOT asks
                 RETURNING role, conversation_id";
             let found: Option<(Role, Option<ConversationId>)> = connection
                 .query_row(sql, params![invited, at], |row| {
@@ -518,6 +518,11 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM unread_notices WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM first_steps_closed WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM hidden_models WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM item_people WHERE who = ?1", [id])?;
+    let sql = "DELETE FROM deliveries WHERE who = ?1 AND approved IS NULL";
+    connection.execute(sql, [id])?;
+    connection.execute("DELETE FROM person_limits WHERE person = ?1", [id])?;
+    teamwork::settle_teams(connection)?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
     for sql in [
         "DELETE FROM site_desks WHERE person = ?1",

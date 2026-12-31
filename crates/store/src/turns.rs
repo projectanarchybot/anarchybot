@@ -11,8 +11,8 @@ use crate::{
     agents::agent,
     approvals, apps, asker, attachments, audience, automations, board, briefing, care,
     conversations::{is_removed, touch},
-    conversing, flows, limits, line, meetings, resting, routines, seen_folders, spending, steering,
-    team, together, watches,
+    conversing, flows, limits, line, meetings, person_limits, resting, routines, seen_folders,
+    spending, steering, team, together, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -34,6 +34,12 @@ pub enum Next {
     Started(Box<StartedTurn>),
     /// A limit keeps the agent from starting.
     OverLimit(ConversationId),
+    /// The limit of who asked keeps it from starting. `reached` names them the first time of the
+    /// month, so that whoever runs the server is asked once.
+    OverPersonLimit {
+        conversation_id: ConversationId,
+        reached: Option<PersonId>,
+    },
     /// Who it is for does not use the bot.
     Barred(Barred),
 }
@@ -89,11 +95,18 @@ impl Store {
             if let Some(barred) = audience::bar(connection, id, at)? {
                 return Ok(Some(Next::Barred(barred)));
             }
-            if spending::over(connection, Some(&agent_id), at)?.is_some() {
+            let of_person = person_limits::over_of_turn(connection, id.0, at)?.is_some();
+            if of_person || spending::over(connection, Some(&agent_id), at)?.is_some() {
                 let sql = "UPDATE turns SET state = 'limit' WHERE id = ?1";
                 connection.prepare_cached(sql)?.execute([id.0])?;
                 meetings::settle(connection, at)?;
-                return Ok(Some(Next::OverLimit(conversation_id)));
+                return Ok(Some(match of_person {
+                    true => Next::OverPersonLimit {
+                        conversation_id,
+                        reached: person_limits::first_time(connection, id.0, at)?,
+                    },
+                    false => Next::OverLimit(conversation_id),
+                }));
             }
             // What a teammate waits for was let through when it was asked.
             if !asked
@@ -166,6 +179,7 @@ impl Store {
             if busy
                 || is_removed(connection, &conversation_id)?
                 || spending::over(connection, Some(&agent_id), at)?.is_some()
+                || person_limits::over(connection, &asker, at)?.is_some()
             {
                 return Ok(None);
             }
@@ -550,7 +564,7 @@ impl Store {
     ) -> Result<Vec<AgentTurn>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT t.agent_id, t.state, t.started_at, t.failure, t.failure_message,
-                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target, t.resets_at, g.paused_until
+                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target, t.resets_at, g.paused_until, t.id
                 FROM participants p JOIN agents g ON g.id = p.agent_id JOIN turns t ON t.id = ifnull(
                     (SELECT id FROM turns INDEXED BY turns_running
                         WHERE conversation_id = p.conversation_id AND agent_id = p.agent_id
@@ -581,7 +595,11 @@ impl Store {
                     None => None,
                 };
                 let over = match state {
-                    TurnState::Limit => spending::over(connection, Some(&agent_id), at)?,
+                    TurnState::Limit => match person_limits::over_of_turn(connection, row.get(13)?, at)?
+                    {
+                        Some(over) => Some(over),
+                        None => spending::over(connection, Some(&agent_id), at)?,
+                    },
                     _ => None,
                 };
                 Ok(AgentTurn {

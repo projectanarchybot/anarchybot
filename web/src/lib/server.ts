@@ -673,13 +673,14 @@ const hearAddress = (name: string, keep?: Keep): string =>
   })}`
 
 /** Whether this browser may come in, and at the door of the account how it stands. Nothing when the server cannot be reached. */
-export async function stand(): Promise<'in' | { door?: Door } | undefined> {
+export async function stand(): Promise<'in' | { door?: Door; waiting?: true } | undefined> {
   let reply: Response
   try {
     reply = await fetch('/session')
   } catch {
     return undefined
   }
+  if (reply.status === 202) return { waiting: true }
   if (reply.status !== 401) return reply.status === 204 ? 'in' : undefined
   try {
     const said = (await reply.json()) as Door

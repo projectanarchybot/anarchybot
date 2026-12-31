@@ -34,6 +34,7 @@ pub struct RestorePoint {
 const NOBODY_IN: &str = "
 DELETE FROM main.browsers;
 DELETE FROM main.invitations;
+DELETE FROM main.join_requests;
 DELETE FROM main.push_subscriptions;
 ";
 
@@ -46,6 +47,11 @@ UPDATE main.people SET role = n.role, role_id = n.role_id, answers = n.answers,
     FROM today.people n WHERE n.id = main.people.id;
 DELETE FROM main.roles;
 INSERT INTO main.roles SELECT * FROM today.roles;
+
+-- What each may spend is as it is today.
+DELETE FROM main.person_limits;
+INSERT INTO main.person_limits
+    SELECT * FROM today.person_limits WHERE person IN (SELECT id FROM main.people);
 
 -- Where the copy of the backup goes, and whose copies are taken here.
 UPDATE main.elsewhere SET sends = n.sends, kind = n.kind, address = n.address, region = n.region,
