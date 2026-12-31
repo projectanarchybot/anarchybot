@@ -1738,15 +1738,15 @@ impl Inner {
         };
         // A conversation that reaches no files pays nothing for the tools that open them.
         let files = self.store.attachments(conversation_id.clone()).await;
+        let files = files.unwrap_or_default();
         let sight = whose_bots.clone();
         let shared = reach_of(self, sight, agent.id.clone(), conversation_id.clone()).await;
-        let mut names = (files.iter().flatten().map(|file| &file.name))
-            .chain(shared.files.iter().map(|(_, name)| name))
-            .peekable();
-        if names.peek().is_some() {
+        if !files.is_empty() || !shared.files.is_empty() {
             offered.extend(shelf_tools().into_iter().map(OfferedTool::rare));
         }
-        if names.any(|name| is_board(name)) {
+        if files.iter().any(|file| is_board(&file.name))
+            || shared.files.iter().any(|(_, name)| is_board(name))
+        {
             offered.push(board_tool().rare());
         }
         if shared.common.is_some() || !shared.files.is_empty() {
