@@ -74,6 +74,7 @@ targets:
       - App/UITests
       # The second device of the walk keeps what it keeps in memory, as the client tried against the server.
       - Shared/Tests/AnarchySharedTests/Memory.swift
+      - Shared/Tests/AnarchySharedTests/Knock.swift
     dependencies:
       - target: Anarchy
       - package: AnarchyShared

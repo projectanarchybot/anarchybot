@@ -108,6 +108,17 @@ extension Words {
         }
     }
 
+    /// Since when something is: the hour today, "ontem, 14:00", or the day and its month.
+    public func since(_ at: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        let time = clock(at, locale: Locale(identifier: language), calendar: calendar)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        if let before = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: before) {
+            return app_account_yesterdayAt(time)
+        }
+        return written(date, "dMMMM", calendar)
+    }
+
     /// When something was finished this week: the hour today, the day of the week before.
     public func finishedAt(_ at: Int64, now: Date = Date(), calendar: Calendar = .current) -> String {
         let date = Date(timeIntervalSince1970: Double(at) / 1000)

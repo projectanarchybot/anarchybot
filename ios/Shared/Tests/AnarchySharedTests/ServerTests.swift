@@ -45,19 +45,18 @@ extension TeamState {
 private let door = Door(device: "anarchy-ios (iPhone; test)")
 
 /// Where the server is, and the code to come in with.
-private func given() throws -> (place: Place, code: String) {
+private func given() throws -> (origin: String, code: String) {
     let environment = ProcessInfo.processInfo.environment
     let origin = try #require(environment["ANARCHY_ORIGIN"], "set ANARCHY_ORIGIN")
     let code = try #require(environment["ANARCHY_CODE"], "set ANARCHY_CODE")
-    guard case .good(let place) = address(of: origin) else { throw Unmet(what: "a good address, not \(origin)") }
-    return (place, code)
+    return (origin, code)
 }
 
 private func owner() async throws -> Server {
-    let (place, code) = try given()
-    let entry = await door.enter(place, code: code)
-    guard case .entered(let server) = entry else { throw Unmet(what: "coming in: \(entry)") }
-    return server
+    let (origin, code) = try given()
+    let entry = try await knocked(origin, ["code": .text(code)])
+    let cookie = try #require(entry.cookie, "coming in: \(entry.status)")
+    return Server(origin: origin, cookie: cookie)
 }
 
 private func joined(_ server: Server) async throws -> Session {
@@ -68,8 +67,9 @@ private func joined(_ server: Server) async throws -> Session {
 }
 
 @Test func theAppTalksWithTheRealServer() async throws {
-    let (place, code) = try given()
-    #expect(await door.enter(place, code: code == "000000" ? "000001" : "000000") == .wrong)
+    let (origin, code) = try given()
+    let wrong = try await knocked(origin, ["code": .text(code == "000000" ? "000001" : "000000")])
+    #expect(wrong.status == 401)
     let session = try await joined(owner())
 
     #expect(await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange") == nil)
@@ -116,16 +116,10 @@ private func joined(_ server: Server) async throws -> Session {
     let invite = Command(type: "invite", fields: ["label": .text("Bia"), "role": .text("viewer")])
     let link = try #require(await owning.ask(invite).read(String.self, at: "link"))
     let token = try #require(link.components(separatedBy: "#invite=").last)
-    let origin = try given().place.origin
+    let origin = try given().origin
 
-    var knock = URLRequest(url: try #require(URL(string: "\(origin)/session")))
-    knock.httpMethod = "POST"
-    knock.setValue(origin, forHTTPHeaderField: "Origin")
-    knock.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    knock.httpBody = Data(json(["invite": .text(token), "name": .text("Bia")]).utf8)
-    let (_, response) = try await URLSession(configuration: .ephemeral).data(for: knock)
-    let set = try #require((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"))
-    let cookie = String(set.prefix { $0 != ";" })
+    let entry = try await knocked(origin, ["invite": .text(token), "name": "Bia"])
+    let cookie = try #require(entry.cookie, "invited: \(entry.status)")
 
     let reading = try await joined(Server(origin: origin, cookie: cookie))
     _ = try await until(reading, "known as one who reads") { $0.watches }

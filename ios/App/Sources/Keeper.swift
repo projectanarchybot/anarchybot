@@ -1,12 +1,15 @@
-// The server the app is in and the cookie of the entry, in the keychain: only on this device, and only once it
-// has been unlocked after starting.
+// The server the app is in with the cookie of the entry, and the token of the account, in the keychain: only on
+// this device, and only once it has been unlocked after starting.
 import AnarchyShared
 import Foundation
 import Security
 
-private var entry: [String: Any] {
-    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "anarchy-entry"]
+private func item(_ service: String) -> [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
 }
+
+private let entry = "anarchy-entry"
+private let account = "anarchy-account"
 private let launched = "launched"
 
 enum Keeper {
@@ -16,25 +19,41 @@ enum Keeper {
             forget()
             UserDefaults.standard.set(true, forKey: launched)
         }
-        var found: CFTypeRef?
-        let wanted = entry.merging([kSecReturnData as String: true]) { _, ours in ours }
-        guard SecItemCopyMatching(wanted as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
-            return nil
-        }
-        return try? JSONDecoder().decode(Server.self, from: data)
+        return read(entry)
     }
 
     static func keep(_ server: Server) {
-        guard let data = try? JSONEncoder().encode(server) else { return }
-        forget()
-        let kept = entry.merging([
+        write(server, entry)
+    }
+
+    static func forget() {
+        SecItemDelete(item(entry) as CFDictionary)
+        SecItemDelete(item(account) as CFDictionary)
+    }
+
+    private static func read<Held: Decodable>(_ service: String) -> Held? {
+        var found: CFTypeRef?
+        let wanted = item(service).merging([kSecReturnData as String: true]) { _, ours in ours }
+        guard SecItemCopyMatching(wanted as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
+            return nil
+        }
+        return try? JSONDecoder().decode(Held.self, from: data)
+    }
+
+    /// Nothing takes what was there away.
+    private static func write<Held: Encodable>(_ value: Held?, _ service: String) {
+        SecItemDelete(item(service) as CFDictionary)
+        guard let value, let data = try? JSONEncoder().encode(value) else { return }
+        let kept = item(service).merging([
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]) { _, ours in ours }
         SecItemAdd(kept as CFDictionary, nil)
     }
 
-    static func forget() {
-        SecItemDelete(entry as CFDictionary)
+    /// The account, as who comes in by it keeps it.
+    struct Safe: Vault {
+        func signed() -> Signed? { read(account) }
+        func sign(_ signed: Signed?) { write(signed, account) }
     }
 }

@@ -6,6 +6,29 @@ import Network
 import Observation
 import UIKit
 
+/// Between two askings of where a computer of the account is, while it is not reached.
+private let soughtEvery: TimeInterval = 30
+private let foundSite = "foundSite"
+
+/// Where the accounts are. The walks of the tests put their own.
+private var site: String {
+    #if DEBUG
+        if let site = UserDefaults.standard.string(forKey: "site") { return site }
+    #endif
+    return "https://\(serviceDomain)"
+}
+
+#if DEBUG
+    /// The server a walk of the tests is already in, which it says as the app is opened.
+    private var handed: Server? {
+        let said = UserDefaults.standard
+        guard let origin = said.string(forKey: "handedOrigin"), let cookie = said.string(forKey: "handedCookie") else {
+            return nil
+        }
+        return Server(origin: origin, cookie: cookie)
+    }
+#endif
+
 /// The system gives some half a minute to an app that leaves the screen.
 private let grace = Duration.seconds(25)
 
@@ -50,6 +73,14 @@ final class Graph {
     /// Whether the app is in front of the person.
     private(set) var visible = false
 
+    @ObservationIgnored private(set) lazy var account = Account(
+        site: site, before: UserDefaults.standard.string(forKey: foundSite), device: UIDevice.current.model,
+        found: { UserDefaults.standard.set($0, forKey: foundSite) })
+    @ObservationIgnored private(set) lazy var signingIn = SigningIn(
+        account: account, vault: Keeper.Safe(), door: { _ in Door(device: Graph.device) }
+    ) { [unowned self] server in await enter(server) }
+    private var soughtAt = Date.distantPast
+
     private var store: SqliteStore?
     private var beginning: Task<Void, Never>?
     private var following: Task<Void, Never>?
@@ -77,7 +108,15 @@ final class Graph {
             beginning = Task {
                 // What was attached the last time has gone or never will.
                 try? FileManager.default.removeItem(at: Attached.folder)
-                if let server = Keeper.server() { await open(server) }
+                var kept = Keeper.server()
+                #if DEBUG
+                    if let handed {
+                        if kept?.key != handed.key { await opened()?.erase() }
+                        Keeper.keep(handed)
+                        kept = handed
+                    }
+                #endif
+                if let server = kept { await open(server) }
                 ready = true
             }
         }
@@ -98,7 +137,7 @@ final class Graph {
     private func open(_ server: Server) async {
         guard let store = await opened() else { return }
         let made = await Session(
-            door: Door(device: Self.device, print: server.print), server: server, store: store,
+            door: Door(device: Self.device), server: server, store: store,
             zone: TimeZone.current.identifier)
         await made.whenLooked { setting, value in
             Task { @MainActor in Graph.shared.choices.take(setting, value) }
@@ -116,10 +155,29 @@ final class Graph {
         let before = team
         team = state
         if !visible && choices.notices { Notices.tell(before, state, words) }
+        if case .offline = state.link { seek() }
         call?.follow(state.phone)
         if call == nil, let ringing = state.phone.ringing, ringing.id != rung {
             rung = ringing.id
             make(ringing.conversationId, ringing.agentId, .ring(ringing.id))
+        }
+    }
+
+    /// A computer of the account that is not reached may answer elsewhere now, at another port.
+    private func seek() {
+        guard let made = session, let computer = made.server.computer,
+            Date().timeIntervalSince(soughtAt) >= soughtEvery, let token = Keeper.Safe().signed()?.token
+        else { return }
+        soughtAt = Date()
+        Task {
+            guard case .success(let listed) = await account.computers(token),
+                let found = listed.first(where: { $0.id == computer }), session === made,
+                found.address != made.server.origin
+            else { return }
+            var server = made.server
+            server.origin = found.address
+            server.label = found.label
+            await enter(server)
         }
     }
 
@@ -233,7 +291,10 @@ final class Graph {
     func enter(_ server: Server) async {
         let before = session
         Keeper.keep(server)
-        if let before { await before.stop() }
+        if let before {
+            await before.stop()
+            if before.server.key != server.key { await store?.erase() }
+        }
         team = TeamState()
         await open(server)
     }
@@ -244,11 +305,15 @@ final class Graph {
         session = nil
         following?.cancel()
         team = TeamState()
+        // The device leaves the account too: it is one of those the person sees there.
+        let token = Keeper.Safe().signed()?.token
+        signingIn.forget()
         Keeper.forget()
         Notices.forget()
-        Task { @TeamActor in
+        Task { @TeamActor [account] in
             before.stop()
             store.erase()
+            if let token { await account.signOut(token) }
         }
     }
 }

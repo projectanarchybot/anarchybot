@@ -93,13 +93,16 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, icons, bodies, eyes, logo, apps }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps, domain }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
   const dot = (one) =>
     `  MarkDot(x: ${one.x}, y: ${one.y}, radius: ${one.r}, stroke: ${one.stroke}, color: ${text(one.color === 'none' ? 'ink' : one.color)}),`
-  return `${HEADER}public enum Letters {
+  return `${HEADER}/** Where the accounts are, from the server's own source. */
+public let serviceDomain = ${text(domain)}
+
+public enum Letters {
 ${letters.join('\n')}
 }
 

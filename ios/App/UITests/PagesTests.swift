@@ -12,7 +12,6 @@ extension FlowsTests {
         let (port, code) = try server()
         let wall = try wallUp(to: port)
         try turningTheVoiceOn(port: port, code: code)
-        startOutside()
         try agenda()
         inOtherLooks { look in
             opening("agenda")
@@ -20,8 +19,7 @@ extension FlowsTests {
             picture("agenda\(look)")
         }
         // In again through the wall, to take the network away from the pages.
-        startOutside()
-        enter(wallPort, code)
+        try startIn(wallPort, code)
         seen(element("ask"))
 
         try board(wall)
@@ -61,7 +59,7 @@ extension FlowsTests {
             environment["ANARCHY_AGENDA_PORT"].flatMap { UInt16($0) }, "give the port of the server of the agenda")
         let code = try XCTUnwrap(environment["ANARCHY_AGENDA_CODE"], "give its code")
         let address = try XCTUnwrap(environment["ANARCHY_CALENDAR"], "give the calendar")
-        enter(port, code)
+        try startIn(port, code)
         opening("agenda")
         seen(element("calendarAddress"))
         picture("agenda-ligar")
@@ -93,9 +91,9 @@ extension FlowsTests {
 
     /// The system offers to keep a password just typed, some seconds after its field is gone, over whatever is
     /// on the screen by then. It is waited for, so that it does not take what is typed next.
-    private func notSavingThePassword() {
+    func notSavingThePassword(within wait: TimeInterval = 2 * patience) {
         let notNow = app.buttons["Not Now"]
-        if notNow.waitForExistence(timeout: 2 * patience) {
+        if notNow.waitForExistence(timeout: wait) {
             tap(notNow)
             gone(notNow)
         }
@@ -168,8 +166,7 @@ extension FlowsTests {
 
     /// What `see` walks to, again in the dark and with the largest letters.
     private func inOtherLooks(_ see: (String) -> Void) {
-        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        for (look, arguments) in [("-escuro", ["-theme", "dark"]), ("-letras-grandes", largest)] {
+        for (look, arguments) in otherLooks {
             app.terminate()
             start(arguments)
             see(look)

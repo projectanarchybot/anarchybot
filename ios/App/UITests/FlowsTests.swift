@@ -6,11 +6,19 @@ import XCTest
 import os
 
 let patience: TimeInterval = 30
+/// How long the system may take to offer to keep a password, where it does.
+private let passwordPrompt: TimeInterval = 10
 /// How long the sending of a touch takes when the machine of the tests holds it. It takes under half a second.
 private let held: TimeInterval = 4
 let wallPort: UInt16 = 4299
 /// The language of the pictures of the web, beside which these are looked at.
 private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+
+/// The dark theme and the largest letters, in which what was seen is seen again.
+let otherLooks = [
+    ("-escuro", ["-theme", "dark"]),
+    ("-letras-grandes", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+]
 
 private struct DidNotEnter: Error {}
 
@@ -38,10 +46,12 @@ final class FlowsTests: XCTestCase {
     func testAWalkThroughTheApp() throws {
         continueAfterFailure = false
         let (port, code) = try server()
-        let wall = try wallUp(to: port)
+        let given = try cookie(port, code)
+        let service = Service(address: "http://127.0.0.1:\(wallPort)", cookie: given)
+        let wall = try wallUp(to: port, answering: service.answer)
         startOutside()
 
-        try comingIn(code)
+        try comingIn(service)
         try makingABot()
         try talking()
         try stopping()
@@ -52,6 +62,10 @@ final class FlowsTests: XCTestCase {
         try largeLetters()
         try answeringFromANotice(port: port, code: code)
         leaving()
+        try finished {
+            while !service.saying.withLock({ $0.signedOut }) { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        try beingRefused(service)
         XCTAssertEqual(nameless, [])
     }
 
@@ -71,8 +85,7 @@ final class FlowsTests: XCTestCase {
             }
             await other.stop()
         }
-        startOutside()
-        enter(port, code)
+        try startIn(port, code)
         tap(tab("conversas"))
         tap(contact("Nina"))
         // Said in a conversation that is longer than the screen, with the keyboard over it.
@@ -98,16 +111,17 @@ final class FlowsTests: XCTestCase {
         // Home asks nothing while there is no bot, which this makes where the walk did not get that far.
         let (other, _) = try another(port: port, code: code)
         try finished { await other.stop() }
-        start()
-        if atTheDoor() { enter(port, code) }
+        try startIn(port, code)
         seen(element("ask"))
+        // Opened as the person opens it, with nothing handed to it.
+        app.launchArguments = portuguese
         measure(metrics: [XCTApplicationLaunchMetric()]) {
             app.launch()
         }
     }
 
     func start(_ more: [String] = []) {
-        app.launchArguments = portuguese + more
+        app.launchArguments = portuguese + ["-site", "http://127.0.0.1:\(wallPort)"] + more
         app.launch()
     }
 
@@ -116,8 +130,8 @@ final class FlowsTests: XCTestCase {
 
     /// Whether the app opened at the screen that asks for a server, rather than in one, where the tabs are.
     func atTheDoor() -> Bool {
-        let either = NSPredicate(format: "identifier == 'address' OR label == %@", said.apps["apps"] ?? "apps")
-        return seen(app.descendants(matching: .any).matching(either).firstMatch).identifier == "address"
+        let either = NSPredicate(format: "identifier == 'email' OR label == %@", said.apps["apps"] ?? "apps")
+        return seen(app.descendants(matching: .any).matching(either).firstMatch).identifier == "email"
     }
 
     /// Launches at the screen that asks for a server, out of any the test before left the app in.
@@ -133,15 +147,23 @@ final class FlowsTests: XCTestCase {
         leaving()
     }
 
-    /// Into the server of this machine at `port`, from the screen that asks for one.
-    func enter(_ port: UInt16, _ code: String) {
-        write("http://127.0.0.1:\(port)", in: "address")
-        write(code, in: "code")
-        tap(element("enter"))
+    /// A cookie of the server of this machine at `port`, which its code gives.
+    func cookie(_ port: UInt16, _ code: String) throws -> String {
+        try finished {
+            let entry = try await knocked("http://127.0.0.1:\(port)", ["code": .text(code)])
+            guard let cookie = entry.cookie else { throw DidNotEnter() }
+            return cookie
+        }
     }
 
-    func wallUp(to port: UInt16) throws -> Wall {
-        let wall = Wall(port: wallPort, to: port)
+    /// Launches already in the server at `port`, for what is not about coming in.
+    func startIn(_ port: UInt16, _ code: String) throws {
+        let given = try cookie(port, code)
+        start(["-handedOrigin", "http://127.0.0.1:\(port)", "-handedCookie", given])
+    }
+
+    func wallUp(to port: UInt16, answering answer: Answer? = nil) throws -> Wall {
+        let wall = Wall(port: wallPort, to: port, answering: answer)
         addTeardownBlock { wall.shut() }
         try wall.up()
         return wall
@@ -247,8 +269,6 @@ final class FlowsTests: XCTestCase {
             let element = issue.element
             if underASheet && element == nil && issue.auditType == .elementDetection { return true }
             if let element, element.elementType == .other, element.frame.minY >= keys { return true }
-            // An address is read as it is written.
-            if element?.label == "http://127.0.0.1:\(wallPort)" { return true }
             let place = element.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" } ?? "?"
             self.nameless.append("\(screen): \(issue.compactDescription) \(place)")
             return true
@@ -257,13 +277,59 @@ final class FlowsTests: XCTestCase {
         for found in nameless.dropFirst(before) { XCTContext.runActivity(named: found) { _ in } }
     }
 
-    func comingIn(_ code: String) throws {
-        seen(text(said.enter_title))
+    /// By the account: a password that is not right, two servers, one of them off, and the wait for the
+    /// person to say it is them in the e-mail.
+    func comingIn(_ service: Service) throws {
+        seen(text(said.app_account_title))
         picture("entrar")
         try everythingIsNamed()
-        enter(wallPort, code)
+        for (look, arguments) in otherLooks {
+            app.terminate()
+            start(arguments)
+            seen(element("email"))
+            picture("entrar\(look)")
+        }
+        app.terminate()
+        start()
+        signIn("outra senha")
+        seen(text(said.app_account_wrong))
+        picture("entrar-senha-errada")
+        signIn(accountPassword)
+        notSavingThePassword(within: passwordPrompt)
+        seen(text(said.app_account_servers))
+        picture("entrar-servidores")
+        try everythingIsNamed()
+        tap(contact("Casa"))
+        seen(text(said.app_account_mailTitle))
+        picture("entrar-veja-o-email")
+        try everythingIsNamed()
+        service.saying.withLock { $0.mailed = true }
         seen(text(said.app_noBots))
         picture("inicio-sem-bots")
+    }
+
+    /// Types the account, over what was there.
+    private func signIn(_ password: String) {
+        let email = element("email")
+        if (email.value as? String)?.contains("@") != true { write(accountEmail, in: "email") }
+        let field = element("password")
+        tap(field)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24) + password)
+        tap(element("enter"))
+    }
+
+    /// With one server it opens by itself, and a "no" on another device ends the wait at the password.
+    private func beingRefused(_ service: Service) throws {
+        service.saying.withLock {
+            $0.computers = 1
+            $0.mailed = false
+        }
+        signIn(accountPassword)
+        notSavingThePassword(within: passwordPrompt)
+        seen(text(said.app_account_mailTitle))
+        service.saying.withLock { $0.refusing = true }
+        seen(text(pageWords(for: "pt").door_refused_ask))
+        picture("entrar-recusado")
     }
 
     private func makingABot() throws {
@@ -427,11 +493,11 @@ final class FlowsTests: XCTestCase {
 
     /// Another device of the person, already in, and the conversation the walk began.
     func another(port: UInt16, code: String) throws -> (Session, String) {
-        try finished {
+        let origin = "http://127.0.0.1:\(port)"
+        let given = try cookie(port, code)
+        let server = Server(origin: origin, cookie: given)
+        return try finished {
             let door = Door(device: "anarchy-ios (iPhone; test)")
-            guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
-                case .entered(let server) = await door.enter(place, code: code)
-            else { throw DidNotEnter() }
             let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
             await other.start()
             return (other, try await Self.firstConversation(of: other))
@@ -495,6 +561,6 @@ final class FlowsTests: XCTestCase {
     func leaving() {
         tap(element("leave"))
         tap(element("leaveNow"))
-        seen(text(said.enter_title))
+        seen(text(said.app_account_title))
     }
 }

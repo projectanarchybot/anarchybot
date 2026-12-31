@@ -34,9 +34,9 @@ struct Settings: View {
     private var server: some View {
         Card {
             Title(words.app_server, size: Letters.s16)
-            Text(graph.session?.server.origin ?? "").letters()
-            if let print = graph.session?.server.print {
-                Text(print).letters(Letters.s12, mono: true).foregroundStyle(Tint.muted)
+            Text(graph.session?.server.label ?? "").letters()
+            if let email = Keeper.Safe().signed()?.email {
+                Text(email).letters(Letters.s13).foregroundStyle(Tint.muted)
             }
         }
     }
@@ -99,7 +99,7 @@ struct Settings: View {
         if leaving {
             Card(edge: Tint.red) {
                 Title(words.app_leaveTitle, size: Letters.s16)
-                Text(words.app_leaveText).letters().foregroundStyle(Tint.muted)
+                Text(words.app_account_leaveText).letters().foregroundStyle(Tint.muted)
                 PillButton(text: words.app_leave, fill: .strong, wide: true) { graph.leave() }
                     .accessibilityIdentifier("leaveNow")
                 PillButton(text: words.cancel, wide: true) { leaving = false }

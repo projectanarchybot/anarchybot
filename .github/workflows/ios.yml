@@ -134,13 +134,6 @@ jobs:
             sleep 0.2
           done
           echo "TEST_RUNNER_ANARCHY_CALENDAR=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
-          # A certificate of the server's own, tried by this machine's address and by its address at home.
-          nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &
-          for _ in $(seq 50); do
-            grep -q PRINT "$RUNNER_TEMP/tls" && break
-            sleep 0.2
-          done
-          grep '^TEST_RUNNER_' "$RUNNER_TEMP/tls" >> "$GITHUB_ENV"
 
       - name: The shared package on the system of Apple, against the real server
         working-directory: ios/Shared
