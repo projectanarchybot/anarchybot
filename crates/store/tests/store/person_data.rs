@@ -82,7 +82,8 @@ async fn an_account_asked_to_be_erased_only_reads_until_it_is_taken_back() -> Re
     assert!(departure.told.contains(&PersonId::owner()));
     assert_eq!(fixture.role_at_the_door().await?, Role::Viewer);
     assert!(fixture.store.due_to_leave(leaves - 1).await?.is_empty());
-    assert_eq!(fixture.store.due_to_leave(leaves).await?, [bia.clone()]);
+    let due = fixture.store.due_to_leave(leaves).await?;
+    assert_eq!(due, std::slice::from_ref(&bia));
 
     let stayed = fixture.store.stay(bia.clone()).await?;
 

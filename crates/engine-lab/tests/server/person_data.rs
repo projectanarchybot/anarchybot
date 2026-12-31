@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use super::{moving::download_as, *};
 
 /// How many messages make the account big.
-const MANY: usize = 50_000;
+const MANY: u32 = 50_000;
 
 #[tokio::test]
 async fn a_member_takes_their_data_once_in_one_file() -> Result<()> {
