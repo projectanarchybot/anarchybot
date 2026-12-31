@@ -214,8 +214,8 @@
   /** A message this short, once answered, may have been only a greeting: the server says. */
   const greeted = $derived.by(() => {
     const [said, answer] = conversation.messages.slice(-2)
-    const answered = said && answer?.agentId !== undefined && !answer.open && !answering
-    return app.participates && answered && said.agentId === undefined && said.text.length <= 40 ? said.id : undefined
+    if (!said || !answer || !app.participates || answering || answer.open) return undefined
+    return said.agentId === undefined && answer.agentId !== undefined && said.text.length <= 40 ? said.id : undefined
   })
 
   /** As if the person had written it. */
