@@ -63,6 +63,9 @@ private class Picture(
     val left: Float,
     val top: Float,
     val width: Float,
+    val height: Float,
+    /** The canvas has the shape of what was painted on it: else a finger lands beside what it shows. */
+    val shaped: Boolean,
     /** The room the picture is in. */
     val room: Float,
     val pixels: Int,
@@ -292,7 +295,7 @@ class ProofTest : Walking("proof") {
     private fun enlarged() {
         try {
             until("the box was not brought to the person", BOT_MS) {
-                picture()?.let { it.held && it.pixels != UNPAINTED && it.by * BOX_SIDE in TOUCH - 1f..3f * TOUCH } == true
+                picture()?.let { it.held && it.shaped && it.pixels != UNPAINTED && it.by * BOX_SIDE in TOUCH - 1f..3f * TOUCH } == true
             }
         } catch (error: AssertionError) {
             throw told(error)
@@ -314,7 +317,7 @@ class ProofTest : Walking("proof") {
                 const r = c.parentElement.getBoundingClientRect();
                 const colour = (x, y) => Array.from(c.getContext('2d').getImageData(x, y, 1, 1).data).join(',');
                 return [c.getAttribute('style'), 'room ' + [r.x, r.y, r.width, r.height], 'painted ' + c.width + 'x' + c.height,
-                  'middle ' + colour(c.width / 2, c.height / 2), 'corner ' + colour(1, 1), window.stood].join(' | ') })()""",
+                  'middle ' + colour(c.width / 2, c.height / 2), 'corner ' + colour(1, 1), 'heard ' + window.heard, window.stood].join(' | ') })()""",
             )
         return AssertionError("${error.message}: ${picture()} | $seen", error)
     }
@@ -323,14 +326,16 @@ class ProofTest : Walking("proof") {
     private fun passes() {
         enlarged()
         // Still, so that the finger lands where the box is.
-        var before = 0f
+        var before = emptyList<Float>()
         until("the picture did not stand still") {
-            val now = requireNotNull(picture()).left
+            val now = requireNotNull(picture()).let { listOf(it.left, it.top, it.width, it.height) }
             val still = now == before
             before = now
             if (!still) SystemClock.sleep(500)
             still
         }
+        // Told with a failure: what the web heard of the finger.
+        web("""addEventListener('mousedown', (e) => { window.heard = [e.target.tagName, e.offsetX, e.offsetY] }, true)""")
         val at = requireNotNull(picture())
         val middle = BOX_SIDE / 2f
         tapWeb(at.left + (BOX_X + middle) * at.by, at.top + (BOX_Y + middle) * at.by, at.web)
@@ -395,10 +400,10 @@ class ProofTest : Walking("proof") {
         val said =
             numbers(
                 """(() => { const c = document.querySelector('canvas'); if (!c) return null; const r = c.getBoundingClientRect();
-                return [c.getAttribute('role') === 'application' ? 1 : 0, r.x, r.y, r.width, c.parentElement.clientWidth, c.width, innerWidth, devicePixelRatio] })()""",
+                return [c.getAttribute('role') === 'application' ? 1 : 0, r.x, r.y, r.width, r.height, Math.abs(r.height / r.width - c.height / c.width) < 0.01 ? 1 : 0, c.parentElement.clientWidth, c.width, innerWidth, devicePixelRatio] })()""",
             ) ?: return null
         val of = said.map { it.jsonPrimitive.content.toFloat() }
-        return Picture(of[0] == 1f, of[1], of[2], of[3], of[4], of[5].toInt(), of[6], of[7])
+        return Picture(of[0] == 1f, of[1], of[2], of[3], of[4], of[5] == 1f, of[6], of[7].toInt(), of[8], of[9])
     }
 
     /** A finger on the screen, where this point of the web's page is. */
