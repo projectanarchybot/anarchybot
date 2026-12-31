@@ -27,8 +27,8 @@ use super::{
     words,
 };
 use crate::{
-    Core, CoreError, Inner, LARGEST_FILE, Request, accepted, log, mention, now,
-    routines::with_data, vault::hex,
+    Core, CoreError, Inner, LARGEST_FILE, Request, accepted, attachments::wav_of, log, mention,
+    now, routines::with_data, vault::hex,
 };
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -529,12 +529,8 @@ impl Inner {
             }
         };
         if file.voice {
-            // Making it a WAV takes the processor for a while: not on the threads that serve.
             let heard = if self.voice_is_on() {
-                tokio::task::spawn_blocking(move || anarchy_voice::recording(bytes))
-                    .await
-                    .ok()
-                    .flatten()
+                wav_of(bytes).await
             } else {
                 None
             };

@@ -263,7 +263,7 @@ export class LiveServer implements Connection {
   }
 
   async notePiece(id: string, number: number, sound: Blob): Promise<number> {
-    return (await fetch(`/noting/${id}/${number}`, { method: 'POST', body: sound })).status
+    return (await fetch(`/noting/${id}/${number}`, { method: 'POST', body: await light(sound) })).status
   }
 
   async keepPhoto(photo: Blob, color: string): Promise<void> {
@@ -286,7 +286,7 @@ export class LiveServer implements Connection {
   async hear(recording: File, keep?: Keep): Promise<string> {
     const release = keep && this.#hold(keep.conversationId)
     try {
-      return (await this.#posted<{ text: string }>(hearAddress(recording.name, keep), recording)).text
+      return (await this.#posted<{ text: string }>(hearAddress(recording.name, keep), await lightened(recording))).text
     } finally {
       release?.()
     }
@@ -490,7 +490,7 @@ export class LiveServer implements Connection {
         const { wavPieces, PIECE_SECONDS } = await import('../voice/sound')
         const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
         for (const [at, sound] of (sounds ?? []).entries()) {
-          this.#post(conversationId, sound, hearAddress(sound.name, { conversationId, from: at * PIECE_SECONDS }), file)
+          this.#post(conversationId, await lightened(sound), hearAddress(sound.name, { conversationId, from: at * PIECE_SECONDS }), file)
         }
         unread ||= sounds === undefined
       }
@@ -509,7 +509,7 @@ export class LiveServer implements Connection {
     try {
       const { wavPieces } = await import('../voice/sound')
       for (const piece of await wavPieces(file, file.name.replace(/\.[^.]*$/, ''))) {
-        this.#post(conversationId, piece, hearAddress(piece.name, { conversationId }), file)
+        this.#post(conversationId, await lightened(piece), hearAddress(piece.name, { conversationId }), file)
       }
     } catch {
       // A sound this browser cannot read goes as any other file.
@@ -663,6 +663,15 @@ export class LiveServer implements Connection {
 
 /** What of a message of the person goes to the server. */
 const written = ({ id, text, quotes }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }) })
+
+/** Loaded with the first recording: nothing of it is in the first screen. */
+const light = async (sound: Blob) => (await import('../voice/light')).light(sound)
+
+/** The same, for a file that keeps its name: the server tells what it is by what is in it. */
+const lightened = async (file: File) => {
+  const sound = await light(file)
+  return sound === file ? file : new File([sound], file.name, { type: sound.type })
+}
 
 const hearAddress = (name: string, keep?: Keep): string =>
   `/hear?${new URLSearchParams({

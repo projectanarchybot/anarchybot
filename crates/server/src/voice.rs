@@ -69,6 +69,8 @@ pub(crate) async fn hear(
     match heard.await {
         Ok(Some(json)) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
         Ok(None) => StatusCode::BAD_REQUEST.into_response(),
+        // A recording cut or broken on the way can never be heard.
+        Err(CoreError::Invalid(_)) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         Err(error) => refuse(&error),
     }
 }

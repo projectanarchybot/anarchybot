@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::fs;
 
-use crate::{Core, CoreError, Inner, assemble::Taker, now, prompt};
+use crate::{Core, CoreError, Inner, assemble::Taker, attachments::wav_of, now, prompt};
 
 /// The longest piece the device sends, with room to spare.
 const LONGEST_PIECE_MS: u32 = 60_000;
@@ -188,23 +188,25 @@ impl Core {
         &self,
         id: MeetingId,
         number: u32,
-        piece: &[u8],
+        piece: Vec<u8>,
         by: PersonId,
     ) -> Result<(), CoreError> {
         let noting = self.inner.store.noting(id.clone(), by.clone()).await?;
         if self.inner.store.has_noted(id.clone(), number).await? {
             return Ok(());
         }
-        let ms = length_of(piece)
+        let no_piece = || CoreError::Invalid("this is no piece of a recording");
+        let piece = wav_of(piece).await.ok_or_else(no_piece)?;
+        let ms = length_of(&piece)
             .filter(|ms| *ms <= LONGEST_PIECE_MS)
-            .ok_or(CoreError::Invalid("this is no piece of a recording"))?;
+            .ok_or_else(no_piece)?;
         if noting.heard_ms + ms > LONGEST_MEETING_MS {
             return Err(CoreError::Invalid("the meeting is too long"));
         }
         let names = self.names(&by).await?;
         let folder = self.inner.noting_folder().to_owned();
         let _awaited = self.inner.person_awaits();
-        let text = self.inner.hear_piece(&folder, piece, names).await?;
+        let text = self.inner.hear_piece(&folder, &piece, names).await?;
         self.inner.store.keep_noted(id, number, text, ms).await?;
         Ok(())
     }

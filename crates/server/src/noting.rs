@@ -53,7 +53,11 @@ pub(crate) async fn piece(
     let Ok(sound) = to_bytes(body, LARGEST_PIECE).await else {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
-    match app.core.note_piece(id, number, &sound, who.person).await {
+    match app
+        .core
+        .note_piece(id, number, sound.into(), who.person)
+        .await
+    {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(CoreError::Invalid(_)) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         Err(error) => refuse(&error),

@@ -145,6 +145,21 @@ impl Upload {
         Ok(self.temporary.0.clone())
     }
 
+    /// A recording that came as Opus is kept, heard and played as the WAV it is made into.
+    pub(crate) async fn unpack(&mut self) -> Result<(), CoreError> {
+        if !self.head.starts_with(b"OggS") {
+            return Ok(());
+        }
+        let (_, opus) = self.named_bytes().await?;
+        let wav = wav_of(opus)
+            .await
+            .ok_or(CoreError::Invalid("this recording cannot be heard"))?;
+        self.file = File::create(&self.temporary.0).await?;
+        self.bytes = 0;
+        self.head.clear();
+        self.write(&wav).await
+    }
+
     /// # Errors
     ///
     /// Fails when the file grows past what the server lets in or cannot be written.
@@ -158,6 +173,16 @@ impl Upload {
         self.file.write_all(piece).await?;
         Ok(())
     }
+}
+
+/// A recording as the WAV that is heard: what came as Opus, to spare the way, is made so. None
+/// for what is no recording.
+pub(crate) async fn wav_of(sound: Vec<u8>) -> Option<Vec<u8>> {
+    // Making it takes the processor for a while: not on the threads that serve.
+    tokio::task::spawn_blocking(move || anarchy_voice::recording(sound))
+        .await
+        .ok()
+        .flatten()
 }
 
 impl Files {

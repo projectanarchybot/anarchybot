@@ -43,12 +43,18 @@ fn from_opus(bytes: &[u8], longest: usize) -> Option<Vec<u8>> {
     let mut decoder = OpusDecoder::new(RATE, 1).ok()?;
     let mut decoded = [0; PACKET];
     let mut sound = Vec::new();
+    // Where the sound ends, when the last page says it. Counted at 48 kHz, as what to leave out.
+    let mut ends_at = 0;
     while let Some(packet) = packets.read_packet().ok()? {
         if packet.stream_serial() != head.stream_serial() {
             continue;
         }
+        if packet.last_in_stream() {
+            ends_at = packet.absgp_page();
+        }
         let samples = decoder.decode(&packet.data, &mut decoded, false).ok()?;
-        if sound.len() / 2 + samples > longest {
+        // The last packet may go past the end by what fills it.
+        if sound.len() / 2 + samples > longest + PACKET {
             return None;
         }
         sound.extend(
@@ -58,9 +64,14 @@ fn from_opus(bytes: &[u8], longest: usize) -> Option<Vec<u8>> {
                 .flat_map(|one| one.to_le_bytes()),
         );
     }
-    // Counted at 48 kHz in the file.
-    let skipped = usize::from(u16::from_le_bytes([low, high])) / 3 * 2;
-    let sound = sound.get(skipped..).filter(|sound| !sound.is_empty())?;
+    let left_out = u64::from(u16::from_le_bytes([low, high]));
+    if ends_at > left_out {
+        sound.truncate(usize::try_from(ends_at / 3 * 2).ok()?);
+    }
+    let skipped = usize::try_from(left_out / 3 * 2).ok()?;
+    let sound = sound
+        .get(skipped..)
+        .filter(|sound| !sound.is_empty() && sound.len() / 2 <= longest)?;
     Some(wav_file(RATE, sound))
 }
 
@@ -75,8 +86,9 @@ mod tests {
     /// One second of a tone, as a phone records its voice messages.
     const TONE: &[u8] = include_bytes!("../testdata/tone.ogg");
 
-    /// A file that says nothing of its length and holds this many packets of 120 ms of silence.
-    fn silence(packets: usize) -> Result<Vec<u8>> {
+    /// A file of this many packets of 120 ms of silence and one more, the last saying where the
+    /// sound ends, in samples at 48 kHz, or nothing of it.
+    fn silence(packets: usize, ends_at: Option<u64>) -> Result<Vec<u8>> {
         let mut file = Vec::new();
         let mut writer = PacketWriter::new(&mut file);
         let head = b"OpusHead\x01\x01\0\0\x80\x3e\0\0\0\0\0".to_vec();
@@ -88,7 +100,8 @@ mod tests {
         {
             writer.write_packet(data, 1, PacketWriteEndInfo::NormalPacket, 0)?;
         }
-        writer.write_packet(vec![0xfb, 0x06], 1, PacketWriteEndInfo::EndStream, 0)?;
+        let ends_at = ends_at.unwrap_or(0);
+        writer.write_packet(vec![0xfb, 0x06], 1, PacketWriteEndInfo::EndStream, ends_at)?;
         drop(writer);
         Ok(file)
     }
@@ -116,10 +129,24 @@ mod tests {
         Ok(())
     }
 
+    /// An encoder fills its last packet with silence and says where the sound ended. Taken whole,
+    /// a piece of exactly ten minutes would be refused as longer than that.
+    #[test]
+    fn the_silence_that_fills_the_last_packet_is_left_out() -> Result<()> {
+        // Ten packets of 120 ms of which the last says only half is sound.
+        let file = silence(10, Some(10 * 5760 + 2880))?;
+        let samples = 10 * PACKET + PACKET / 2;
+
+        let heard = from_opus(&file, samples).context("heard")?;
+
+        assert_eq!((heard.len() - 44) / 2, samples);
+        Ok(())
+    }
+
     /// With a small limit: ten minutes take minutes to read in a program that is not optimized.
     #[test]
     fn what_is_too_long_is_not_taken() -> Result<()> {
-        let file = silence(10)?;
+        let file = silence(10, None)?;
         let samples = 11 * PACKET;
 
         assert!(from_opus(&file, samples).is_some());

@@ -13,8 +13,9 @@ test('a meeting is noted over a network that falls, with the page closed and ope
     await expect(card(page)).toContainText(/0:0[1-9]/)
     const tried = page.waitForRequest('**/noting/**')
     await page.getByRole('button', { name: 'Pausar', exact: true }).click()
-    // By now the piece is on the device, where it stays while nothing takes it.
-    await tried
+    // By now the piece is on the device, where it stays while nothing takes it. It goes light, and
+    // the server takes it so: the record below is of what it heard.
+    expect((await tried).headers()['content-type']).toBe('audio/ogg')
     await page.reload()
     await expect(card(page, 'Reunião em pausa')).toBeVisible()
     await page.getByRole('button', { name: 'Terminar e resumir' }).click()
@@ -26,6 +27,21 @@ test('a meeting is noted over a network that falls, with the page closed and ope
     await expect(record).toContainText('no Quadro')
     await page.reload()
     await expect(record).toContainText('Sair às 8')
+  } finally {
+    await server.remove()
+  }
+})
+
+test('a browser that cannot make Opus sends what it always did', async ({ page }) => {
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    await page.addInitScript(() => Object.assign(window, { AudioEncoder: undefined }))
+    await talkingTo(page, server)
+    await takeNotes(page)
+    await expect(card(page)).toContainText(/0:0[1-9]/)
+    const sent = page.waitForRequest('**/noting/**')
+    await page.getByRole('button', { name: 'Pausar', exact: true }).click()
+    expect((await sent).headers()['content-type']).toBe('audio/wav')
   } finally {
     await server.remove()
   }
