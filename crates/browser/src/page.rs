@@ -842,13 +842,13 @@ impl Page {
         Ok(answered["result"]["value"].clone())
     }
 
-    /// A picture of what is on the screen now.
-    pub(crate) async fn picture(&self) -> Result<String, BrowserError> {
+    /// A picture of what is on the screen now, at most `width` across.
+    pub(crate) async fn picture(&self, width: f64) -> Result<String, BrowserError> {
         let size = self.size();
         // Small, whatever the screen of who watched: it costs the agent by its size.
         let clip = json!({
             "x": 0, "y": 0, "width": size.width, "height": size.height,
-            "scale": (1024.0 / f64::from(size.width)).min(1.0) / size.scale,
+            "scale": (width / f64::from(size.width)).min(1.0) / size.scale,
         });
         let taken = self
             .call(

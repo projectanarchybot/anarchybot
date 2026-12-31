@@ -835,7 +835,30 @@ export type Message = {
 }
 
 /** An idea that waits for a go-ahead, next steps to tick or a text ready to be sent. */
-export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string }; paid?: Receipt[] }
+export type Card = {
+  proposal?: true
+  steps?: string[]
+  ready?: { title: string; text: string }
+  paid?: Receipt[]
+  /** A vote under the message, asked for as whoever reads it sees it. */
+  vote?: string
+  /** Whose browser the picture of how the page ended is of, who alone may ask for it. */
+  page?: string
+}
+
+/** A vote as one person is told it. `names` are of the others, and none in a secret one. */
+export type Tally = {
+  id: string
+  question: string
+  choices: { text: string; votes: number; mine: boolean; names: string[] }[]
+  several: boolean
+  secret: boolean
+  endsAt: number
+  closed: boolean
+}
+
+/** What bots take up of a long conversation, and the messages it stands for. */
+export type Summary = { text: string; messages: number }
 
 /** A message kept to be sent at an hour. With `failed`, no bot could answer it then. */
 export type Scheduled = { id: string; conversationId: string; text: string; at: number; failed: boolean }
@@ -2822,6 +2845,9 @@ export type ConversationEvent =
   /** A message that waited says something else. */
   | { type: 'reworded'; conversationId: string; messageId: string; text: string }
   | { type: 'carded'; conversationId: string; messageId: string; card: Card }
+  /** A vote was answered, or the notes of the subject added to: whoever shows it asks again. */
+  | { type: 'voted'; conversationId: string; voteId: string }
+  | { type: 'noted'; conversationId: string }
   | { type: 'changes'; conversationId: string; changes?: Changes }
   | { type: 'attachments'; conversationId: string; attachments: Attachment[] }
   | { type: 'calls'; conversationId: string; calls: Call[] }
@@ -3332,6 +3358,13 @@ export type InsideQuestion =
   /** The skills and apps a message to these bots may ask for. */
   | { type: 'offered'; agentIds: string[] }
   | { type: 'room' | 'summarizeNow' | 'pins'; conversationId: string }
+  | { type: 'conversationSummary'; conversationId: string }
+  | { type: 'subjectNotes'; conversationId: string }
+  | { type: 'vote'; conversationId: string; voteId: string }
+  | { type: 'putVote'; conversationId: string; messageId: string; id: string; question: string; options: string[]; several: boolean; secret: boolean; endsAt: number }
+  | { type: 'castVote'; conversationId: string; voteId: string; choices: number[] }
+  | { type: 'pagePicture'; conversationId: string; messageId: string }
+  | { type: 'putConversationSummary' | 'putSubjectNotes'; conversationId: string; text: string }
   | { type: 'pin'; conversationId: string; messageId: string; pinned: boolean }
   /** Answered when the bot has answered. `id` is what the screen knows the question by. */
   | { type: 'askApart'; id: string; conversationId: string; text: string }
@@ -4117,6 +4150,12 @@ type ReplyData = {
   /** `null` while the size is not known. */
   room: Room | null
   pins: Pin[]
+  vote: Tally
+  /** A JPEG in base64, `null` when there is none for who asks. */
+  pagePicture: string | null
+  /** The summary of a long conversation, `null` while there is none. */
+  summary: Summary | null
+  subjectNotes: string
   aside: { agentId: string; text: string }
   botRules: BotRules
   desk: SiteDesk

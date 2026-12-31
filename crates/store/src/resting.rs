@@ -5,11 +5,12 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Agent, AgentId, ConversationId, Engine, KeptBriefing, Line, PersonId, StepKind, Store,
-    StoreError, Usage, Via, accounts, agents::agent, briefing, limits, long, spending, turns,
+    StoreError, Usage, Via, accounts, agents::agent, briefing, corrected_summaries, limits, long,
+    spending, turns,
 };
 
 /// Messages that stay word for word after a summary.
-const TAIL: u32 = 6;
+pub(crate) const TAIL: u32 = 6;
 /// What was done, and what was answered, told at most.
 const DONE: u32 = 60;
 /// What the person said before the tail, newest first, up to these characters.
@@ -353,22 +354,29 @@ pub(crate) fn recall(
     agent_id: &AgentId,
     asker: &str,
 ) -> rusqlite::Result<Option<(Recalled, i64)>> {
-    let sql = "SELECT summary, summary_upto FROM sessions
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND asker = ?3 AND summary IS NOT NULL";
-    let kept: Option<(String, i64)> = connection
-        .prepare_cached(sql)?
-        .query_row(params![conversation_id, agent_id, asker], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .optional()?;
-    let Some((notes, upto)) = kept else {
+    let found =
+        corrected_summaries::kept(connection, conversation_id, Some(agent_id.as_str()), asker)?;
+    let Some(corrected_summaries::Kept {
+        written,
+        noted,
+        upto,
+    }) = found
+    else {
         return Ok(None);
     };
-    let sql = "SELECT ifnull(min(seq), 1) - 1 FROM (SELECT seq FROM messages
-        WHERE conversation_id = ?1 AND seq <= ?2 AND text <> '' ORDER BY seq DESC LIMIT ?3)";
-    let tail: i64 = connection
-        .prepare_cached(sql)?
-        .query_row(params![conversation_id, upto, TAIL], |row| row.get(0))?;
+    let notes = match written {
+        Some(written) => {
+            let written = format!(
+                "The person wrote this about the conversation, and it holds over the rest:\n{written}"
+            );
+            match noted {
+                Some(noted) => format!("{written}\n\nNoted since then:\n{noted}"),
+                None => written,
+            }
+        }
+        None => noted.unwrap_or_default(),
+    };
+    let tail = corrected_summaries::before_tail(connection, conversation_id, upto, TAIL)?;
 
     let sql = "SELECT s.kind, s.target FROM steps s JOIN messages m ON m.seq = s.message
         WHERE m.conversation_id = ?1 AND m.agent_id = ?2 AND m.seq <= ?3 AND s.status = 'done'

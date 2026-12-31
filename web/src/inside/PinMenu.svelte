@@ -4,21 +4,28 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import EraseDialog, { mayErase, wrote } from '../conversation/EraseDialog.svelte'
   import { linkItems } from '../conversation/linkItems'
+  import { photoItems } from '../conversation/photoItems'
+  import { lazy } from '../lib/lazy'
   import { t } from '../lib/page-texts'
   import { more } from '../ui/moreIcons'
   import { openOnArrival } from '../ui/openOnArrival'
   import RowMenu from '../ui/RowMenu.svelte'
   import { why } from '../lib/refusal'
+  import type { Attachment } from '../lib/protocol'
   import { favouriteItem, pinItem } from './pin'
 
   /** What can be done with what a person said. `held`: asked for by a held finger. */
   let { conversation, messageId, held }: { conversation: ConversationView; messageId: string; held: boolean } = $props()
+
+  // Only when asked to comment on a photo.
+  const markDialog = lazy(() => import('../conversation/MarkDialog.svelte'))
 
   const app = useApp()
   let menu = $state<ReturnType<typeof RowMenu>>()
   let own = $state<HTMLElement>()
   let copied = $state(false)
   let erasing = $state(false)
+  let marking = $state.raw<Attachment>()
   const at = $derived(conversation.messages.findIndex((one) => one.id === messageId))
   const message = $derived(conversation.messages[at])
   // Only the last message of the conversation the person wrote is mended, and never what a bot wrote and was sent on.
@@ -41,6 +48,7 @@
     { ...favouriteItem(app, conversation, messageId), icon: more.bookmark },
     { ...pinItem(app, conversation, messageId), icon: more.pin },
     ...(readable ? [{ name: t.inGroup.readers, icon: more.eye, chosen: () => void whoRead() }] : []),
+    ...(app.participates ? photoItems(conversation, messageId, (photo) => (marking = photo)) : []),
     ...linkItems(conversation.id, messageId, () => (copied = true)),
     ...(mayErase(app, conversation, message) ? [{ name: t.said.erase, icon: 'trash' as const, danger: true, chosen: () => (erasing = true) }] : []),
   ])
@@ -66,4 +74,7 @@
 <span class="sr-only" role="status">{copied ? t.kept.linkCopied : ''}</span>
 {#if erasing}
   <EraseDialog {conversation} {messageId} onclose={() => (erasing = false)} />
+{/if}
+{#if marking}
+  {#await markDialog() then { default: MarkDialog }}<MarkDialog {conversation} photo={marking} onclose={() => (marking = undefined)} />{/await}
 {/if}

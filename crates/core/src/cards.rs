@@ -76,7 +76,7 @@ impl Asked {
             proposal: self.proposal,
             steps: self.steps,
             ready,
-            paid: Vec::new(),
+            ..Card::default()
         })
     }
 }

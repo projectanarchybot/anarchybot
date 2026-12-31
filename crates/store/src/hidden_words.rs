@@ -10,7 +10,7 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
+use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, Tally};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
@@ -107,6 +107,15 @@ impl Mask {
         if let Cow::Owned(hidden) = self.apply(text) {
             *text = hidden;
         }
+    }
+
+    /// Takes the words out of what a vote asks and offers.
+    pub fn tally(&self, tally: &mut Tally) {
+        self.hide(&mut tally.question);
+        tally
+            .choices
+            .iter_mut()
+            .for_each(|choice| self.hide(&mut choice.text));
     }
 
     /// Takes the words out of what a bot put under an answer.

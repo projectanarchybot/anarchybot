@@ -34,8 +34,10 @@ impl Store {
     ) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
         let card = items::written(card);
         let change = move |connection: &Connection| {
-            let sql = "UPDATE messages SET card = iif(card -> '$.paid' IS NULL, ?2,
-                    json_set(?2, '$.paid', card -> '$.paid'))
+            // What the answer already holds stays: the new card has none of it, and a patch
+            // with nothing takes nothing away.
+            let sql = "UPDATE messages SET card = json_patch(?2, json_object(
+                    'paid', card -> '$.paid', 'vote', card ->> '$.vote'))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1 AND state = 'running')
                 RETURNING conversation_id, id, card";
             carded(connection, sql, turn, &card)

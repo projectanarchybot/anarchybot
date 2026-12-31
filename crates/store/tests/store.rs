@@ -12,6 +12,8 @@ mod browser_profiles;
 mod contacts;
 #[path = "store/conversation_more.rs"]
 mod conversation_more;
+#[path = "store/conversation_notes.rs"]
+mod conversation_notes;
 #[path = "store/firm.rs"]
 mod firm;
 #[path = "store/first_days.rs"]
@@ -60,7 +62,7 @@ use anarchy_store::{
     StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, Weight, backups, restore,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use tempfile::TempDir;
 
 struct Fixture {

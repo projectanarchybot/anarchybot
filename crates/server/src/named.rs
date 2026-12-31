@@ -811,6 +811,26 @@ fn of_inside(command: &mut InsideCommand) -> Vec<Thing<'_>> {
     match command {
         InsideCommand::Offered { agent_ids } => vec![Bots(agent_ids, None)],
         InsideCommand::Room { conversation_id }
+        | InsideCommand::Vote {
+            conversation_id, ..
+        }
+        | InsideCommand::PutVote {
+            conversation_id, ..
+        }
+        | InsideCommand::CastVote {
+            conversation_id, ..
+        }
+        | InsideCommand::PagePicture {
+            conversation_id, ..
+        }
+        | InsideCommand::ConversationSummary { conversation_id }
+        | InsideCommand::PutConversationSummary {
+            conversation_id, ..
+        }
+        | InsideCommand::SubjectNotes { conversation_id }
+        | InsideCommand::PutSubjectNotes {
+            conversation_id, ..
+        }
         | InsideCommand::SummarizeNow { conversation_id }
         | InsideCommand::Pins { conversation_id }
         | InsideCommand::Pin {

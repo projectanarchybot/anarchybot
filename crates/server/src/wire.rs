@@ -43,7 +43,7 @@ use anarchy_store::{
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
     Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched,
+    Verdict, VoiceOwn, VoteId, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -3611,6 +3611,13 @@ pub(crate) enum Change {
         message_id: MessageId,
         card: Box<Card>,
     },
+    Voted {
+        conversation_id: ConversationId,
+        vote_id: VoteId,
+    },
+    Noted {
+        conversation_id: ConversationId,
+    },
     Step {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -3914,6 +3921,20 @@ impl Change {
                     message_id,
                     card,
                 },
+            ),
+            Event::Voted {
+                conversation_id,
+                vote_id,
+            } => (
+                conversation_id.clone(),
+                Self::Voted {
+                    conversation_id,
+                    vote_id,
+                },
+            ),
+            Event::Noted { conversation_id } => (
+                conversation_id.clone(),
+                Self::Noted { conversation_id },
             ),
             Event::Step {
                 conversation_id,

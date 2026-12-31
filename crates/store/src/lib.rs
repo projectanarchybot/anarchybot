@@ -42,6 +42,7 @@ mod connectors;
 mod contacts;
 mod conversations;
 mod conversing;
+mod corrected_summaries;
 mod day;
 mod deeds;
 mod documents;
@@ -93,6 +94,7 @@ mod noticing;
 mod off;
 mod offers;
 mod overview;
+mod page_pictures;
 mod parts;
 mod pay_alone;
 mod people;
@@ -141,6 +143,7 @@ mod stand_ins;
 mod standing;
 mod steering;
 mod steps;
+mod subject_notes;
 mod team;
 mod teams;
 mod telegram_groups;
@@ -158,6 +161,7 @@ mod uploads;
 mod usage;
 mod usage_map;
 mod usage_numbers;
+mod votes;
 mod waits;
 mod watches;
 mod writer;
@@ -363,7 +367,7 @@ pub use types::{
     ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
     SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
     SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why,
+    Usage, Versions, Voice, VoiceWait, VoteId, WaitId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;
@@ -508,3 +512,6 @@ fn private(path: &Path) -> std::io::Result<File> {
         .truncate(false)
         .open(path)
 }
+pub use corrected_summaries::{LONGEST_SUMMARY, Summary};
+pub use subject_notes::LONGEST_NOTES;
+pub use votes::{Choice, Tally, VoteRules};

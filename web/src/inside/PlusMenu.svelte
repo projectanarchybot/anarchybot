@@ -6,6 +6,7 @@
   const voiceDialog = lazy(() => import('../voice/VoiceDialog.svelte'))
   const usePicker = lazy(() => import('./UsePicker.svelte'))
   const roomSheet = lazy(() => import('./RoomSheet.svelte'))
+  const voteDialog = lazy(() => import('./VoteDialog.svelte'))
   const screenPiece = lazy(() => import('../conversation/ScreenPiece.svelte'))
 </script>
 
@@ -41,6 +42,9 @@
   let choosing = $state<'use' | 'conversation'>()
   let looking = $state(false)
   let cropping = $state(false)
+  let voting = $state(false)
+  // Among several bots, where what is said is kept.
+  const votable = $derived(app.participates && conversation.agentIds.length > 1 && conversation.title !== '' && !unsent(conversation))
   // Where the screen can be shared, which a phone does not do.
   const screens = $derived(!touch.current && navigator.mediaDevices !== undefined && 'getDisplayMedia' in navigator.mediaDevices)
   let turningOn = $state(false)
@@ -101,6 +105,9 @@
     {#if add && screens}
       <MenuItem name={t.inside.piece} icon={more.monitor} onclick={() => choose(() => (cropping = true))} />
     {/if}
+    {#if votable}
+      <MenuItem name={t.vote.menu} icon="listChecks" onclick={() => choose(() => (voting = true))} />
+    {/if}
     {#if notable}
       <MenuItem name={t.noting.menu} icon="mic" onclick={() => choose(note)} />
     {/if}
@@ -124,6 +131,9 @@
 {/if}
 {#if cropping && add}
   {#await screenPiece() then { default: ScreenPiece }}<ScreenPiece onclose={() => (cropping = false)} onuse={(file) => add([file])} />{/await}
+{/if}
+{#if voting}
+  {#await voteDialog() then { default: VoteDialog }}<VoteDialog {conversation} onclose={() => (voting = false)} />{/await}
 {/if}
 {#if turningOn}
   {#await voiceDialog() then { default: VoiceDialog }}<VoiceDialog onclose={() => (turningOn = false)} />{/await}

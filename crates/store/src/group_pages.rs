@@ -30,6 +30,8 @@ pub struct GroupTurn {
     pub stopped: Vec<AgentId>,
     /// More than one person could be reading it.
     pub shared: bool,
+    /// More than one bot is in it.
+    pub several: bool,
     /// This turn already told something apart.
     pub told_apart: bool,
 }
@@ -71,6 +73,7 @@ impl Store {
                     return Ok(GroupTurn::default());
                 }
                 Ok(GroupTurn {
+                    several: true,
                     told: told.unwrap_or_default(),
                     stopped: stopped(connection, &conversation_id)?,
                     shared: people,
