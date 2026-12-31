@@ -44,7 +44,6 @@ const HELD: Record<string, string> = { C: 'Ctrl', A: 'Alt', S: 'Shift' }
 /** How one key is written on a key. */
 export function keyLabel(key: string): string {
   const named: Record<string, string> = {
-    Space: t.keys.space,
     Escape: 'Esc',
     Period: '.',
     Comma: ',',
@@ -62,7 +61,8 @@ export function keyLabel(key: string): string {
     ArrowLeft: '←',
     ArrowRight: '→',
   }
-  return named[key] ?? key.replace(/^(Key|Digit|Numpad)/, '')
+  // The only one that is a word, which is there once a page has asked for its words.
+  return key === 'Space' ? t.keys.space : (named[key] ?? key.replace(/^(Key|Digit|Numpad)/, ''))
 }
 
 /** The keys of a combination as they are drawn, one by one. */

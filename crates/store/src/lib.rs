@@ -373,7 +373,7 @@ pub use usage_map::{MapNote, choose_usage_map};
 pub use usage_numbers::{SentMoments, sent_by_people};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState, Watched};
-pub use way::{HomeWay, Way, WayChange};
+pub use way::{HomeWay, OwnWay, OwnWayChange};
 
 use readers::Readers;
 use writer::Writer;

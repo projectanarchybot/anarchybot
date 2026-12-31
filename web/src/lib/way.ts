@@ -3,7 +3,7 @@
  * changed and the screen it opens on. It is kept on this device as it last came.
  */
 import { apps } from './apps'
-import type { Way } from './protocol'
+import type { OwnWay } from './protocol'
 import { remembered } from './storage'
 
 const KEPT = 'anarchy.way'
@@ -16,15 +16,15 @@ export type Keys = Partial<Record<string, string>>
 export type Pressed = { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }
 
 /** `undefined` before anything came from the server to this device. */
-export function keptWay(): Way | undefined {
+export function keptWay(): OwnWay | undefined {
   try {
-    return (JSON.parse(remembered.read(KEPT) ?? 'null') as Way | null) ?? undefined
+    return (JSON.parse(remembered.read(KEPT) ?? 'null') as OwnWay | null) ?? undefined
   } catch {
     return undefined
   }
 }
 
-export const keepWay = (way: Way = {}): void => remembered.write(KEPT, JSON.stringify(way))
+export const keepWay = (way: OwnWay = {}): void => remembered.write(KEPT, JSON.stringify(way))
 
 /**
  * One name for a combination. Shift counts only with Ctrl or Alt: a letter alone is the same
@@ -42,4 +42,4 @@ export function actionFor(event: Pressed, changed: Keys = {}): KeyAction | undef
 }
 
 /** Where entering leads, for who chose another screen than home. */
-export const opening = (way: Way | undefined): string | undefined => apps.find((one) => one.key === way?.opens)?.href
+export const opening = (way: OwnWay | undefined): string | undefined => apps.find((one) => one.key === way?.opens)?.href

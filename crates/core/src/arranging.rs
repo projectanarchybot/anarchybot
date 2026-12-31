@@ -1,6 +1,6 @@
 //! The order of the bots, the groups and the menu of each person.
 
-use anarchy_store::{Arrangement, Move, PersonId, WayChange};
+use anarchy_store::{Arrangement, Move, OwnWayChange, PersonId};
 
 use crate::{Core, CoreError, Event, now};
 
@@ -52,7 +52,7 @@ impl Core {
     pub async fn change_way(
         &self,
         person: PersonId,
-        change: Option<WayChange>,
+        change: Option<OwnWayChange>,
     ) -> Result<Option<i64>, CoreError> {
         if let Some(change) = change {
             let _arranging = self.inner.arranging.lock().await;

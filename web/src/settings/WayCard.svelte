@@ -3,7 +3,7 @@
   import { shownApps } from '../lib/apps'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { WayChange } from '../lib/protocol'
+  import type { OwnWayChange } from '../lib/protocol'
   import { play } from '../lib/sounds.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -23,7 +23,7 @@
   const screens = $derived(shownApps(app.advanced, app.bar, app.linked).filter((one) => one.key !== 'apps'))
 
   // In turn, so that one made right after the other is not lost.
-  const set = (change: WayChange) => void asking.inTurn(change, () => app.ask({ type: 'way', set: change }))
+  const set = (change: OwnWayChange) => void asking.inTurn(change, () => app.ask({ type: 'way', set: change }))
 
   function setSounds(on: boolean) {
     set({ sounds: on })

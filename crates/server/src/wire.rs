@@ -36,14 +36,14 @@ use anarchy_store::{
     MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
     MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
     MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
-    OwnMonth, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName,
-    Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
-    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
-    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
-    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched, WayChange,
+    OwnMonth, OwnWayChange, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
+    PersonName, Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId,
+    ProviderId, QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine,
+    RoutineCall, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId,
+    ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId,
+    Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip,
+    Trust, Unseen, UsesBot, Verdict, VoiceOwn, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1084,7 +1084,7 @@ pub(crate) enum Command {
     /// The program the person's own way: changed when given. The answer is until when they asked
     /// not to be disturbed, and the change comes with the arrangement.
     Way {
-        set: Option<WayChange>,
+        set: Option<OwnWayChange>,
     },
     /// Whether the main bot offers help, and how much: read, or set when given.
     Offering {

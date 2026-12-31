@@ -30,7 +30,7 @@ impl HomeWay {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub struct Way {
+pub struct OwnWay {
     /// The key of the app that opens on entering. Empty for the home screen.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub opens: String,
@@ -47,7 +47,7 @@ pub struct Way {
 /// one right after the other never undo each other.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
-pub struct WayChange {
+pub struct OwnWayChange {
     /// Empty goes back to the home screen.
     pub opens: Option<String>,
     /// Without a combination, the key goes back to how it comes.
@@ -56,13 +56,13 @@ pub struct WayChange {
     pub home: Option<HomeWay>,
 }
 
-impl Way {
+impl OwnWay {
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
 
-    fn with(mut self, change: WayChange) -> Result<Self, StoreError> {
-        let WayChange {
+    fn with(mut self, change: OwnWayChange) -> Result<Self, StoreError> {
+        let OwnWayChange {
             opens,
             keys,
             sounds,
@@ -102,7 +102,7 @@ impl Way {
 }
 
 /// How `person` has it. One that cannot be read is as it comes.
-pub(crate) fn read(connection: &Connection, person: &PersonId) -> rusqlite::Result<Way> {
+pub(crate) fn read(connection: &Connection, person: &PersonId) -> rusqlite::Result<OwnWay> {
     let sql = "SELECT way FROM preferences WHERE person_id = ?1";
     let kept: Option<String> = connection
         .prepare_cached(sql)?
@@ -123,7 +123,7 @@ impl Store {
     pub async fn change_way(
         &self,
         person: PersonId,
-        change: WayChange,
+        change: OwnWayChange,
     ) -> Result<bool, StoreError> {
         let write = move |connection: &Connection| {
             let before = read(connection, &person)?;
@@ -151,25 +151,25 @@ mod tests {
 
     use super::*;
 
-    fn keys(pairs: &[(&str, Option<&str>)]) -> WayChange {
-        WayChange {
+    fn keys(pairs: &[(&str, Option<&str>)]) -> OwnWayChange {
+        OwnWayChange {
             keys: pairs
                 .iter()
                 .map(|(a, c)| ((*a).to_owned(), c.map(str::to_owned)))
                 .collect(),
-            ..WayChange::default()
+            ..OwnWayChange::default()
         }
     }
 
     /// Catches a change that sends one thing and takes the others away with it.
     #[test]
     fn a_change_touches_only_what_it_names() -> Result<()> {
-        let sounds = WayChange {
+        let sounds = OwnWayChange {
             sounds: Some(true),
-            ..WayChange::default()
+            ..OwnWayChange::default()
         };
 
-        let way = Way::default()
+        let way = OwnWay::default()
             .with(keys(&[("search", Some("C-J"))]))?
             .with(sounds)?
             .with(keys(&[("note", Some("C-S-M"))]))?;
@@ -181,16 +181,16 @@ mod tests {
 
     #[test]
     fn a_key_without_a_combination_and_the_home_screen_go_back_to_how_they_come() -> Result<()> {
-        let chosen = WayChange {
+        let chosen = OwnWayChange {
             opens: Some("quadro".to_owned()),
             ..keys(&[("search", Some("C-J"))])
         };
-        let back = WayChange {
+        let back = OwnWayChange {
             opens: Some("inicio".to_owned()),
             ..keys(&[("search", None)])
         };
 
-        let way = Way::default().with(chosen)?.with(back)?;
+        let way = OwnWay::default().with(chosen)?.with(back)?;
 
         assert!(way.is_default(), "{way:?}");
         Ok(())
@@ -200,20 +200,20 @@ mod tests {
     #[test]
     fn what_is_too_long_is_refused() {
         let long = "k".repeat(LONGEST_WORD + 1);
-        let opens = WayChange {
+        let opens = OwnWayChange {
             opens: Some(long.clone()),
-            ..WayChange::default()
+            ..OwnWayChange::default()
         };
-        let cards = WayChange {
+        let cards = OwnWayChange {
             home: Some(HomeWay {
                 order: vec!["a".to_owned(); MOST_CARDS + 1],
                 hidden: Vec::new(),
             }),
-            ..WayChange::default()
+            ..OwnWayChange::default()
         };
 
         for change in [opens, cards, keys(&[("search", Some(&long))])] {
-            assert!(Way::default().with(change).is_err());
+            assert!(OwnWay::default().with(change).is_err());
         }
     }
 }
