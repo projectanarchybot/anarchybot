@@ -7,15 +7,29 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 
 $null = New-Item -ItemType Directory -Force $Into
 
-function Named($within, [string]$name, [string]$scope) {
+function Named($within, [string]$name) {
     $by = New-Object Windows.Automation.PropertyCondition(
         [Windows.Automation.AutomationElement]::NameProperty, $name)
-    for ($i = 0; $i -lt 100; $i++) {
-        $found = $within.FindFirst([Windows.Automation.TreeScope]$scope, $by)
-        if ($found) { return $found }
+    $within.FindFirst([Windows.Automation.TreeScope]::Descendants, $by)
+}
+
+# The window of the setup, which is that of a program it unpacks, found by what it shows.
+function Shown([string]$button) {
+    $all = [Windows.Automation.Condition]::TrueCondition
+    $seen = @()
+    for ($i = 0; $i -lt 150; $i++) {
+        $ours = @(Get-Process 'anarchy-bot-setup*' -ErrorAction SilentlyContinue).Id
+        $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll(
+            [Windows.Automation.TreeScope]::Children, $all)
+        foreach ($window in $windows) {
+            if ($window.Current.ProcessId -notin $ours) { continue }
+            if (Named $window $button) { return $window }
+            $seen = @($window.FindAll([Windows.Automation.TreeScope]::Descendants, $all) |
+                    ForEach-Object { $_.Current.Name } | Where-Object { $_ })
+        }
         Start-Sleep -Milliseconds 200
     }
-    throw "not on the screen: $name"
+    throw "not on the screen: $button; what is there: $($seen -join ' | ')"
 }
 
 function Picture($window, [string]$name) {
@@ -32,12 +46,12 @@ function Picture($window, [string]$name) {
 
 $null = Start-Process $Setup -ArgumentList '/LANG=pt'
 try {
-    $window = Named ([Windows.Automation.AutomationElement]::RootElement) 'anarchy-bot - Instalador' 'Children'
+    $window = Shown 'Mudar algo'
     $window.SetFocus()
-    $change = Named $window 'Mudar algo' 'Descendants'
     Picture $window 'setup-first'
+    $change = Named $window 'Mudar algo'
     $change.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $null = Named $window 'Neste computador' 'Descendants'
+    $null = Shown 'Neste computador'
     Picture $window 'setup-change'
     Write-Host 'ok: the first page has its button, and the other what may be changed'
 } finally {

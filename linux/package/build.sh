@@ -101,8 +101,8 @@ Recommends: ripgrep
 
 %description
 Bots that use Claude Code and Codex, opened from the menu of the system.
-Removing the package keeps what you made with it, which is in ~/.local/share/anarchy-bot:
-to delete that too, run: rm -rf ~/.local/share/anarchy-bot
+Removing the package keeps what you made with it. To delete that too, delete
+the folder ~/.local/share/anarchy-bot.
 
 %install
 cp -a $rpm/root/. %{buildroot}/
@@ -120,6 +120,10 @@ SPEC
 /usr/share/metainfo/anarchy-bot.metainfo.xml
 /usr/share/icons/hicolor/scalable/apps/anarchy-bot.svg
 %license /usr/share/licenses/anarchy-bot
+
+%changelog
+* $(LC_ALL=C date '+%a %b %d %Y') $maintainer - $version-1
+- Release $version.
 SPEC
 } >"$rpm/anarchy-bot.spec"
 rpmbuild -bb --target "$rpm_arch" --define "_topdir $rpm/build" --define "_rpmdir $rpm/done" \
