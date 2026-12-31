@@ -932,6 +932,8 @@ export type Attachment = {
   saidIn?: string
   /** The message it went with. */
   messageId?: string
+  /** Of the recording of a call: the bot called and since when. What was said is in `heard`. */
+  recorded?: { agentId: string; at: number }
   /** Of a PDF. */
   pages?: number
   /** Of a file a bot made: the answer it is under, what is in it and where it came from. */
@@ -1192,6 +1194,11 @@ export type CallNews = { type: 'call'; callId: string } & (
   /** The call went on to another device, and this line is closed. */
   | { news: 'moved' }
   | { news: 'ended'; why: CallEnd }
+  /** Recording for `ms` so far; without it, not recording. */
+  | { news: 'recording'; ms?: number }
+  | { news: 'notRecorded' }
+  /** The bot used its browser in this call. */
+  | { news: 'site' }
 )
 
 /** The calls of whoever the tab is: one that rings for them, and the one they are on anywhere. */
@@ -3100,6 +3107,9 @@ export type Question =
   | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
   /** The card of a request is on the screen. */
   | { type: 'callCardShown'; callId: string; approvalId: string }
+  | { type: 'callRecord'; callId: string; on: boolean }
+  /** The person holds to speak, or let go and what they said is sent. */
+  | { type: 'callHold'; callId: string; held: boolean }
   /** A yes or a no said to a request, by the rule of the yes of a call. */
   | { type: 'answerSaid'; approvalId: string; said: string; language: Language }
   /** What the bots made that may be heard. Each piece is spoken at `/listen/{id}`. */

@@ -537,8 +537,9 @@ export class DemoServer implements Connection {
     // The group of a meeting is called by itself, with no other conversation beside it.
     if (this.#call && this.#scene !== 'meet') {
       // The other bot began a moment ago, as the drawing has it.
-      const activities = callConversation.activities.map((one) => ({ ...one, since: Date.now() - 6000 }))
-      this.#conversations.set(callConversation.id, { ...callConversation, activities })
+      const conversation = this.#call.conversation()
+      const activities = conversation.activities.map((one) => ({ ...one, since: Date.now() - 6000 }))
+      this.#conversations.set(conversation.id, { ...conversation, activities })
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
@@ -660,19 +661,21 @@ export class DemoServer implements Connection {
       case 'callStart':
         // The call of a group is its meeting, which begins with it.
         if (this.#scene === 'meet') this.#meet({ type: 'meetingStart', id: 'segunda' })
-        return this.#call?.ask(question.type)
+        return this.#call?.ask(question)
       case 'callAnswer':
       case 'callTake':
         // It is here now, neither ringing nor elsewhere.
         this.#emit({ type: 'phone', phone: {} })
-        return this.#call?.ask(question.type)
+        return this.#call?.ask(question)
       case 'callDecline':
         return this.#emit({ type: 'phone', phone: {} })
       case 'callBack':
       case 'callHangUp':
       case 'callPlayed':
       case 'callCardShown':
-        return this.#call?.ask(question.type)
+      case 'callRecord':
+      case 'callHold':
+        return this.#call?.ask(question)
       // Asked only by the apps: in a car, and to bring another phone in.
       case 'answerSaid':
       case 'listening':
@@ -1966,7 +1969,7 @@ export class DemoServer implements Connection {
     this.#conversations.set(conversation.id, { ...conversation, meetings, messages: [...conversation.messages, ...said] })
     this.#emit({ type: 'meetings', conversationId: conversation.id, meetings })
     for (const message of said) this.#emit({ type: 'message', conversationId: conversation.id, message })
-    if (question.type === 'meetingEnd') this.#call?.ask('callHangUp')
+    if (question.type === 'meetingEnd') this.#call?.ask({ type: 'callHangUp', callId: 'demo-call' })
   }
 
   async keepPhoto(photo: Blob, color: string): Promise<void> {

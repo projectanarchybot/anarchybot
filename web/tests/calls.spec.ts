@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { FINGER } from './arranged'
 import { atDrawingHour } from './drawingDay'
-import { problemsOf } from './problems'
+import { faultless, problemsOf } from './problems'
 import { TALK } from './talking'
 
 const at = (scene: string, hash = '#/conversa/presente') => `/?scene=still&voice=on&call=${scene}${hash}`
@@ -71,6 +71,112 @@ test.describe('on a phone', () => {
     await expect(page.getByText('Sem acesso à câmera')).toHaveCount(0)
     await expect(hangUp(page)).toBeVisible()
   })
+})
+
+/** Chooses one of what the call can do besides what is under the thumb. */
+async function option(page: Page, name: string): Promise<void> {
+  await press(page, 'Opções da ligação')
+  await press(page, name)
+}
+
+const holdButton = (page: Page) => page.getByRole('button', { name: 'Segurar para falar', exact: true }).and(page.locator('[data-hold]'))
+
+/** A call that is on, where only what is held is heard. */
+async function holding(page: Page): Promise<void> {
+  await page.goto(at('listening'))
+  await press(page, 'Ligar')
+  await expect(hangUp(page)).toBeVisible()
+  await option(page, 'Segurar para falar')
+  await expect(holdButton(page)).toBeVisible()
+}
+
+test('a call is recorded with one touch, and says so until stopped', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto(at('listening'))
+  await press(page, 'Ligar')
+  await option(page, 'Gravar a ligação')
+  await expect(page.getByText(/^Gravando, 2:1\d$/)).toBeVisible()
+  await faultless(page, problems)
+  await press(page, 'Parar')
+  await expect(page.getByText(/^Gravando/)).toHaveCount(0)
+})
+
+test('the button and the space bar hold, and let go when the window does', async ({ page }) => {
+  const problems = problemsOf(page)
+  await holding(page)
+  const button = holdButton(page)
+  await expect(page.getByRole('button', { name: 'Microfone' })).toHaveCount(0)
+
+  await button.hover()
+  await page.mouse.down()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.up()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+
+  await button.blur()
+  await page.keyboard.down('Space')
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.up('Space')
+
+  // Where the space bar writes, it only writes.
+  await press(page, 'Escrever')
+  const field = page.getByRole('textbox')
+  await field.fill('oi')
+  await field.press('Space')
+  await expect(field).toHaveValue('oi ')
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await faultless(page, problems)
+
+  // The choice is kept for the next call.
+  await page.reload()
+  await press(page, 'Ligar')
+  await expect(holdButton(page)).toBeVisible()
+})
+
+test.describe('holding with a finger', () => {
+  test.use(FINGER)
+
+  test('a screen reader click holds, and another lets go', async ({ page }) => {
+    const problems = problemsOf(page)
+    await holding(page)
+    const button = holdButton(page)
+    await button.dispatchEvent('click')
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await button.dispatchEvent('click')
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+    await faultless(page, problems)
+  })
+})
+
+test('the screen of the bot opens by itself, closes, and is asked for again', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto(at('site'))
+  await press(page, 'Ligar')
+  const screen = page.getByRole('region', { name: 'Tela de Dora' })
+  await expect(screen).toBeVisible()
+  await faultless(page, problems)
+  await screen.getByRole('button', { name: 'Fechar' }).click()
+  // Closed, nothing draws.
+  await expect(page.locator('canvas[role="img"]')).toHaveCount(0)
+  await option(page, 'Ver a tela')
+  await expect(screen).toBeVisible()
+})
+
+test('a recording stays in the conversation, with what was said, until taken out', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto(at('recorded'))
+  const card = page.getByRole('region', { name: 'Ligação com Dora' })
+  await expect(card).toContainText('6 minutos')
+  await expect(card.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()
+  await card.getByRole('button', { name: 'Opções da ligação' }).click()
+  await press(page, 'Ver o que foi dito')
+  await expect(card).toContainText('Marina: Ela gosta de planta.')
+  await faultless(page, problems)
+  await card.getByRole('button', { name: 'Opções da ligação' }).click()
+  await press(page, 'Apagar')
+  await expect(card).toHaveCount(0)
 })
 
 test('a voice is chosen on the page of the bot, with a sample', async ({ page }) => {

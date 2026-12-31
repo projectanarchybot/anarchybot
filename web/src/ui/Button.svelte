@@ -7,6 +7,7 @@
     strong: 'bg-strong text-on-strong',
     /** On the dark of the island of a call. */
     light: 'bg-white text-[#101214]',
+    island: 'bg-pill-field text-white',
     /** The same place, for what only takes something back. */
     outlineDark: 'border border-white/80 text-white',
     danger: 'bg-red-soft text-red-ink',

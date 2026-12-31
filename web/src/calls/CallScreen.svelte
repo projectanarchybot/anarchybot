@@ -5,6 +5,8 @@
   const round = lazy(() => import('../meetings/Round.svelte'))
   const side = lazy(() => import('../meetings/Side.svelte'))
   const openPoint = lazy(() => import('../meetings/OpenPoint.svelte'))
+  const site = lazy(() => import('./Site.svelte'))
+  const holdButton = lazy(() => import('./Hold.svelte'))
 </script>
 
 <script lang="ts">
@@ -28,6 +30,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import { more } from '../ui/moreIcons'
   import Pill from '../ui/Pill.svelte'
+  import RowMenu from '../ui/RowMenu.svelte'
   import Control from './Control.svelte'
   import Face from './Face.svelte'
   import type { CallSession } from './session.svelte'
@@ -100,14 +103,39 @@
     }
   })
 
+  const options = $derived([
+    { name: t.call.record, checked: call.recording !== undefined, chosen: () => call.record(call.recording === undefined) },
+    { name: t.call.hold, checked: call.hold, chosen: () => call.holdToTalk(!call.hold) },
+    ...(call.sited && !call.watching ? [{ name: t.call.seeSite, chosen: () => (call.watching = true) }] : []),
+  ])
+
+  /** Where the space bar already means something: a field, or a button other than the one to hold. */
+  const TAKES_SPACE = 'input, textarea, select, a[href], [contenteditable], button:not([data-hold])'
+
   function keys(event: KeyboardEvent) {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === 'Escape') location.hash = back
-    else if (event.key.toLowerCase() === 'm' && !(event.target instanceof HTMLTextAreaElement)) call.mute()
+    else if (call.hold && event.code === 'Space') {
+      if (event.target instanceof Element && event.target.closest(TAKES_SPACE)) return
+      event.preventDefault()
+      if (!event.repeat) call.press()
+    } else if (event.key.toLowerCase() === 'm' && !call.hold && !(event.target instanceof HTMLTextAreaElement)) call.mute()
   }
+
+  // Leaving the screen lets go of what is held.
+  $effect(() => () => call.release())
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window
+  onkeydown={keys}
+  onkeyup={(event) => {
+    if (event.code !== 'Space' || !call.holding) return
+    event.preventDefault()
+    call.release()
+  }}
+  onblur={() => call.release()}
+/>
+<svelte:document onvisibilitychange={() => document.hidden && call.release()} />
 
 {#snippet warning(icon: IconSource, title: string, detail: string, action: string, press: () => void)}
   <div class="flex h-15 w-full max-w-105 items-center gap-2.5 rounded-[30px] border-[1.5px] border-orange bg-panel pr-2 pl-4">
@@ -176,12 +204,14 @@
           {#if agenda}{t.meetings.left(minutesLeft(agenda))}{:else if narrow.current}{meeting ? placeOf(meeting) : stopwatch(call.time)}{:else}{conversation.title}{/if}
         </p>
       </div>
+      {#if narrow.current && !call.problem}
+        <RowMenu label={t.call.options} size={44} items={options} />
+      {/if}
       {#if narrow.current && meeting}
         <IconButton icon="menu" label={t.meetings.seeAgenda} size={44} pressed={seeing} onclick={() => (seeing = !seeing)} />
-      {:else if narrow.current}
-        <span class="size-11 flex-none"></span>
-      {:else}
+      {:else if !narrow.current}
         <p class="px-2 text-18 font-medium text-muted tabular-nums">{stopwatch(call.time)}</p>
+        {#if !call.problem}<RowMenu label={t.call.options} size={44} items={options} />{/if}
         <IconButton icon={more.shrink} label={t.call.minimize} look="outline" size={44} href={back} />
       {/if}
     </header>
@@ -194,7 +224,13 @@
         </div>
       {/if}
       <div class={['my-auto w-full flex-col items-center gap-5 py-3', agenda ? 'hidden' : 'flex']}>
-        <Face {agent} {call} width={meeting ? (narrow.current ? 250 : 290) : undefined} />
+        {#if call.watching}
+          {#await site() then { default: Site }}
+            <Site conversationId={conversation.id} {agent} onclose={() => (call.watching = false)} />
+          {/await}
+        {:else}
+          <Face {agent} {call} width={meeting ? (narrow.current ? 250 : 290) : undefined} />
+        {/if}
         {#if meeting}
           <p class="text-14 text-muted">{agent.role ? t.meetings.named(agent.name, agent.role.toLocaleLowerCase(t.language)) : agent.name}</p>
         {/if}
@@ -267,7 +303,10 @@
       {#if call.unseen}
         {@render warning(more.camera, t.call.noCamera, t.call.allowCamera, t.call.ok, () => (call.unseen = false))}
       {/if}
-      {#if call.muted && call.unheard}
+      {#if call.notRecorded}
+        {@render warning('mic', t.call.notRecorded, t.call.recordAgain, t.call.ok, () => (call.notRecorded = false))}
+      {/if}
+      {#if !call.hold && call.muted && call.unheard}
         {@render warning(more.micOff, t.call.noSound, t.call.notHeard(agent.name), t.call.unmute, () => call.mute())}
       {/if}
       {#if writing}
@@ -282,15 +321,27 @@
       {#if meeting && !call.problem && !agenda}
         {#await round() then { default: Round }}<Round {conversation} {meeting} {speaker} />{/await}
       {/if}
+      {#if call.recording !== undefined}
+        <div class="flex items-center gap-3 rounded-[26px] bg-pill py-2 pr-2 pl-4 text-white">
+          <span class="size-2.5 flex-none rounded-full bg-red" aria-hidden="true"></span>
+          <p class="font-medium tabular-nums">{t.call.recording(stopwatch(Math.max(0, now - call.recording)))}</p>
+          <Button look="island" class="h-11 px-4" onclick={() => call.record(false)}>{t.call.stopShowing}</Button>
+        </div>
+      {/if}
+      {#if call.hold && !call.problem}
+        {#await holdButton() then { default: Hold }}<Hold {call} />{/await}
+      {/if}
       {#if !call.problem}
         <Pill lit island>
-          <Control
-            icon={call.muted ? more.micOff : 'mic'}
-            label={call.muted ? t.call.muted : t.call.mic}
-            press={() => call.mute()}
-            look={call.muted ? 'bg-white text-[#101214]' : undefined}
-            pressed={call.muted}
-          />
+          {#if !call.hold}
+            <Control
+              icon={call.muted ? more.micOff : 'mic'}
+              label={call.muted ? t.call.muted : t.call.mic}
+              press={() => call.mute()}
+              look={call.muted ? 'bg-white text-[#101214]' : undefined}
+              pressed={call.muted}
+            />
+          {/if}
           {#if meeting}<Control icon="hand" label={t.meetings.pass} press={pass} />{/if}
           {#if shows && seen}
             <Control

@@ -143,3 +143,33 @@ test('a microphone that is not allowed is told of, and nothing is called', async
     await server.remove()
   }
 })
+
+test('a call is recorded and kept in its conversation, and what is held is sent when let go', async ({ page }) => {
+  test.setTimeout(90_000)
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    await readyToCall(page, server)
+    await press(page, 'Ligar')
+    await press(page, 'Opções da ligação')
+    await press(page, 'Segurar para falar')
+
+    await press(page, 'Opções da ligação')
+    await press(page, 'Gravar a ligação')
+    await expect(page.getByText(/^Gravando, /)).toBeVisible()
+
+    const button = page.locator('button[data-hold]')
+    await button.hover()
+    await page.mouse.down()
+    // The microphone speaks once in five seconds, and nothing leaves while the button is held.
+    await expect(page.getByText(HEARD).first()).toBeVisible(TO_BE_HEARD)
+    await page.mouse.up()
+
+    await press(page, 'Parar')
+    await expect(page.getByText(/^Gravando, /)).toHaveCount(0)
+    await press(page, 'Desligar')
+    const card = page.getByRole('region', { name: 'Ligação com Nina' })
+    await expect(card.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()
+  } finally {
+    await server.remove()
+  }
+})

@@ -13,6 +13,7 @@
   let { conversation, row: messageRow }: Props = $props()
 
   const recordCard = lazy(() => import('../meetings/RecordCard.svelte'))
+  const recordingCard = lazy(() => import('../calls/RecordingCard.svelte'))
 
   /** The cards whose messages are on screen. */
   const opened = new SvelteSet<string>()
@@ -24,6 +25,11 @@
   {#snippet row(one)}
     {#if !one.card}
       {@render messageRow(one.message!)}
+    {:else if 'file' in one.card}
+      {const file = $derived(one.card.file)}
+      {#await recordingCard() then { default: RecordingCard }}
+        <RecordingCard {conversation} {file} />
+      {/await}
     {:else if 'agentId' in one.card}
       {const call = $derived(one.card as Call)}
       <CallCard {call} open={opened.has(call.id)} ontoggle={() => toggle(call.id)} />
