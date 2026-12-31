@@ -160,7 +160,7 @@ test('the screen of the bot opens by itself, closes, and is asked for again', as
   await faultless(page, problems)
   await screen.getByRole('button', { name: 'Fechar' }).click()
   // Closed, nothing draws.
-  await expect(page.locator('canvas[role="img"]')).toHaveCount(0)
+  await expect(page.locator('main canvas')).toHaveCount(0)
   await option(page, 'Ver a tela')
   await expect(screen).toBeVisible()
 })

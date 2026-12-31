@@ -47,7 +47,7 @@ impl Mixer {
         let began = now.saturating_sub(samples.len() as At);
         let ends = self.given + self.microphone.0.len() as At;
         if began > ends + SLACK {
-            self.microphone.pad(self.from_given(began));
+            self.microphone.pad(self.since_given(began));
         }
         self.microphone.0.extend(samples);
     }
@@ -55,7 +55,7 @@ impl Mixer {
     /// Takes what the bot says from `now` on, as 16-bit samples at 24 kHz, after what of it is
     /// still to be heard.
     pub(super) fn said(&mut self, sound: &[u8], now: At) {
-        self.voice.pad(self.from_given(now));
+        self.voice.pad(self.since_given(now));
         let mut all = std::mem::take(&mut self.carried);
         all.extend(samples_of(sound));
         let (threes, rest) = all.as_chunks::<3>();
@@ -71,13 +71,13 @@ impl Mixer {
 
     /// What was to be said after `now` is not: it was spoken over.
     pub(super) fn hush(&mut self, now: At) {
-        self.voice.0.truncate(self.from_given(now));
+        self.voice.0.truncate(self.since_given(now));
         self.carried.clear();
     }
 
     /// What is settled by `now`, to be written down, as bytes of 16-bit samples.
     pub(super) fn settled(&mut self, now: At) -> Vec<u8> {
-        self.give(self.from_given(now.saturating_sub(LAG)))
+        self.give(self.since_given(now.saturating_sub(LAG)))
     }
 
     /// All that is left of a recording that ends at `now`. What of the voice was still to be heard
@@ -88,7 +88,7 @@ impl Mixer {
         self.give(left)
     }
 
-    fn from_given(&self, at: At) -> usize {
+    fn since_given(&self, at: At) -> usize {
         // A call ends long before this does not fit.
         usize::try_from(at.saturating_sub(self.given)).unwrap_or(usize::MAX)
     }

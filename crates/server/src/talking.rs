@@ -79,6 +79,7 @@ enum News {
     },
     /// Recording for `ms` so far, or not recording.
     Recording {
+        #[serde(skip_serializing_if = "Option::is_none")]
         ms: Option<u64>,
     },
     NotRecorded,

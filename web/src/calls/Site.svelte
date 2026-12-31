@@ -20,7 +20,10 @@
 </script>
 
 <section class="flex w-full max-w-150 flex-col gap-3 rounded-[26px] bg-pill p-3 text-white" aria-label={t.call.siteOf(agent.name)}>
-  <canvas class="h-[170px] w-full rounded-2xl bg-white object-cover object-top mid:h-auto mid:aspect-video" bind:this={session.canvas} role="img" aria-label={where}></canvas>
+  <!-- A canvas says nothing of itself: its name is on what holds it. -->
+  <div role="img" aria-label={where}>
+    <canvas class="h-[170px] w-full rounded-2xl bg-white object-cover object-top mid:h-auto mid:aspect-video" bind:this={session.canvas}></canvas>
+  </div>
   <div class="flex items-center gap-3">
     <Bot {agent} size={40} state="working" />
     <p class="min-w-0 flex-1 truncate font-medium">{where}</p>
