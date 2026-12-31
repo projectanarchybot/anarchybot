@@ -257,6 +257,8 @@ test('the window as each screen and each light shows it', async ({ page: app }) 
         await field.press('Enter')
         await expect(talk.getByText(ANSWER)).toBeVisible()
         await page.screenshot({ path: `shots/f402-janela-${where}-${colorScheme}.png` })
+        // Defect: the round button stayed dark on a site that went dark, and was not seen on it.
+        await expect(opener).toHaveCSS('background-color', colorScheme === 'light' ? 'rgb(16, 18, 20)' : 'rgb(243, 245, 247)')
         // All the window brings to the site of the person, fonts included: under 20 KB.
         const loaded = await frame.locator('html').evaluate(() =>
           [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
