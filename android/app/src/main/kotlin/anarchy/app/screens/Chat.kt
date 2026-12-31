@@ -21,6 +21,7 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
+import anarchy.shared.state.greetedIn
 import anarchy.shared.state.newId
 import anarchy.shared.state.rows
 import androidx.compose.foundation.layout.Arrangement
@@ -302,6 +303,10 @@ fun ChatScreen(
             OnCall(activity, state, way)
             refused?.let { Failure(w.unsent_said(w.refusal[it.first] ?: it.first)) }
             activities.forEach { doing -> Pill(state, doing) { graph.tell { if (id != null) stopOrResume(id, doing) } } }
+            val greeted = greetedIn(messages)
+            if (greeted != null && id != null && state.participates && working == null && draft.isEmpty()) {
+                Usual(activity, id, greeted) { text -> graph.tell { send(id, text, null) } }
+            }
             if (working != null) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     Button(w.sayNow, { after = false }, look = if (after) Look.Outline else Look.Strong, height = 40.dp)

@@ -316,7 +316,7 @@ private fun Small(
 }
 
 @Composable
-private fun Suggestion(
+internal fun Suggestion(
     art: Art,
     text: String,
     choose: () -> Unit,
