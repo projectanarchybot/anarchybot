@@ -10,9 +10,9 @@ use crate::{
     moving::column,
 };
 
-const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages, made";
+const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages, made, recorded";
 /// How many they are, for what is selected after them.
-const COUNT: usize = 9;
+const COUNT: usize = 10;
 
 /// What one conversation may hold.
 const MOST_FILES: u32 = 100;
@@ -27,11 +27,13 @@ pub(crate) fn insert(
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "INSERT INTO attachments
-        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in, pages, made)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in, pages, made, recorded)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
     // Only strings, which always become JSON.
     let made = attachment.made.as_ref();
     let made = made.and_then(|made| serde_json::to_string(made).ok());
+    let recorded = attachment.recorded.as_ref();
+    let recorded = recorded.and_then(|recorded| serde_json::to_string(recorded).ok());
     connection.prepare_cached(sql)?.execute(params![
         attachment.id,
         conversation_id,
@@ -43,7 +45,8 @@ pub(crate) fn insert(
         attachment.heard,
         attachment.said_in,
         attachment.pages,
-        made
+        made,
+        recorded
     ])?;
     Ok(())
 }
@@ -77,13 +80,18 @@ impl Store {
             } else {
                 0
             };
-            if files >= MOST_FILES || bytes + counted > MOST_BYTES {
+            // A recording that could not be kept would be lost: the disk is its only limit.
+            let full = files >= MOST_FILES || bytes + counted > MOST_BYTES;
+            if full && attachment.recorded.is_none() {
                 return Err(StoreError::Full);
             }
             insert(connection, &conversation_id, &attachment, at)?;
-            // What the person said is a message and what a bot made is its answer: neither is a
-            // file given.
-            if attachment.said_in.is_some() || attachment.made.is_some() {
+            // What the person said is a message, what a bot made is its answer and a recording is
+            // of a call: none is a file given.
+            if attachment.said_in.is_some()
+                || attachment.made.is_some()
+                || attachment.recorded.is_some()
+            {
                 return Ok(());
             }
             let happening = Happening {
@@ -117,8 +125,13 @@ impl Store {
         &self,
         conversation_id: ConversationId,
     ) -> Result<Vec<Attachment>, StoreError> {
-        self.read(move |connection| Ok(of(connection, &conversation_id)?))
-            .await
+        let mask = self.mask();
+        self.read(move |connection| {
+            let mut files = of(connection, &conversation_id)?;
+            mask.recordings(&mut files);
+            Ok(files)
+        })
+        .await
     }
 
     /// How what began a turn reached the server: `photo` with a picture, `voice` said in a
@@ -196,7 +209,7 @@ impl Store {
             // One chosen and never sent is a draft, not a thing that was kept, and nothing is
             // kept of a conversation that keeps nothing.
             let sql = "SELECT EXISTS (SELECT 1 FROM attachments
-                WHERE id = ?1 AND (said_in IS NULL AND made IS NULL AND NOT taken
+                WHERE id = ?1 AND (said_in IS NULL AND made IS NULL AND recorded IS NULL AND NOT taken
                     OR conversation_id IN
                         (SELECT id FROM conversations WHERE unkept_of IS NOT NULL)))";
             match connection.query_row(sql, [&id], |row| row.get::<_, bool>(0))? {
@@ -248,7 +261,7 @@ pub(crate) fn recount(
 ) -> rusqlite::Result<()> {
     let sql = "UPDATE messages SET carries = ifnull(
         (SELECT max(a.kind = 'image') + 2 * max(a.kind <> 'image') FROM attachments a
-            WHERE a.conversation_id = ?1 AND a.said_in IS NULL AND NOT a.taken
+            WHERE a.conversation_id = ?1 AND a.said_in IS NULL AND a.recorded IS NULL AND NOT a.taken
                 AND iif(a.made IS NULL,
                     messages.agent_id IS NULL AND a.at <= messages.at AND a.at > ifnull(
                         (SELECT max(p.at) FROM messages p
@@ -263,9 +276,10 @@ pub(crate) fn of(
     connection: &Connection,
     conversation_id: &ConversationId,
 ) -> rusqlite::Result<Vec<Attachment>> {
-    // With the message of a person that took each one along.
+    // With the message of a person that took each one along, which a recording has not.
     let sql = format!(
         "SELECT {COLUMNS}, (SELECT m.id FROM messages m WHERE m.conversation_id = ?1
+                AND attachments.recorded IS NULL
                 AND m.agent_id IS NULL AND m.routine IS NULL AND m.at >= attachments.at
                 ORDER BY m.seq LIMIT 1)
         FROM attachments WHERE conversation_id = ?1 AND NOT taken ORDER BY at, rowid"
@@ -320,7 +334,7 @@ pub(crate) fn given_with(
 ) -> rusqlite::Result<Vec<Attachment>> {
     let sql = format!(
         "SELECT {COLUMNS} FROM attachments a, (SELECT seq, at FROM messages WHERE id = ?2) m
-        WHERE a.conversation_id = ?1 AND NOT a.taken AND (a.said_in = ?2 OR a.said_in IS NULL AND a.at <= m.at
+        WHERE a.conversation_id = ?1 AND NOT a.taken AND a.recorded IS NULL AND (a.said_in = ?2 OR a.said_in IS NULL AND a.at <= m.at
             AND a.at > ifnull((SELECT max(at) FROM messages
                 WHERE conversation_id = ?1 AND seq < m.seq), 0))"
     );
@@ -342,5 +356,6 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Attachment> {
         message_id: None,
         pages: row.get(7)?,
         made: row.get(8)?,
+        recorded: row.get(9)?,
     })
 }

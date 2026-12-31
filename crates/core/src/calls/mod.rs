@@ -4,10 +4,12 @@
 mod beside;
 mod consent;
 mod record;
+mod recording;
 mod ring;
 mod session;
 mod speaker;
 mod split;
+mod tape;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -139,6 +141,12 @@ pub enum CallNews {
     EndingSoon {
         minutes: u64,
     },
+    /// The call is being recorded, for this long so far, in milliseconds; or no longer is.
+    Recording(Option<u64>),
+    /// It could not be recorded, or what was could not be kept.
+    NotRecorded,
+    /// The bot used its browser: there is a page to look at.
+    Site,
     /// The call went on to another line, and this one is closed.
     Moved,
     Ended(CallEnd),
@@ -186,6 +194,10 @@ pub enum CallControl {
     },
     /// The card of a request is on the screen.
     CardShown(ApprovalId),
+    /// The person asks to record, or to stop.
+    Record(bool),
+    /// The person holds to speak, or lets go.
+    Hold(bool),
 }
 
 pub(crate) enum Order {
@@ -198,6 +210,8 @@ pub(crate) enum Order {
     Say(Vec<String>),
     /// Of what the call left to be done beside the talk.
     Beside(Aside),
+    /// The bot used its browser.
+    Site,
 }
 
 struct Live {
@@ -222,6 +236,8 @@ struct Live {
     unseen: bool,
     /// The bot said goodbye: the call ends once that is heard.
     leaving: bool,
+    /// Where what the microphone takes goes too, while the call is recorded.
+    tape: Option<Arc<tape::Tape>>,
 }
 
 impl Inner {
@@ -479,12 +495,30 @@ impl Calls {
         }
     }
 
-    /// What a microphone takes is heard and forgotten. Only that of the tab of the call is.
+    /// What a microphone takes is heard and forgotten, unless the call is recorded. Only that of
+    /// the tab of the call is.
     fn feed(&self, id: &CallId, tab: Option<u64>, frame: Vec<u8>) {
         if let Some(call) = lock(&self.live).get(id)
             && tab.is_none_or(|tab| tab == call.tab)
         {
+            if let Some(tape) = &call.tape {
+                tape.heard(&frame);
+            }
             call.microphone.feed(frame);
+        }
+    }
+
+    fn tape(&self, id: &CallId, tape: Option<Arc<tape::Tape>>) {
+        if let Some(call) = lock(&self.live).get_mut(id) {
+            call.tape = tape;
+        }
+    }
+
+    /// The bot heard in a call of this conversation used its browser.
+    pub(crate) fn browsed(&self, conversation_id: &ConversationId, agent_id: &AgentId) {
+        if let Some(call) = heard_by(&mut lock(&self.live), conversation_id, agent_id) {
+            // A call too busy to be told is told by the next use.
+            let _ = call.orders.try_send(Order::Site);
         }
     }
 
@@ -608,6 +642,7 @@ impl Core {
                 interrupted: None,
                 shown: None,
                 unseen: false,
+                tape: None,
             },
         );
         inner.tell_phone(&caller.person);

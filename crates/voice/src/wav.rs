@@ -123,19 +123,25 @@ impl<R: Read> Wav<R> {
     }
 }
 
+/// What a WAV file of `bytes` of 16-bit sound of one channel, recorded at `rate`, begins with.
+#[must_use]
+pub fn wav_header(rate: u32, bytes: u32) -> Vec<u8> {
+    let mut header = b"RIFF".to_vec();
+    header.extend(bytes.saturating_add(36).to_le_bytes());
+    header.extend(b"WAVEfmt ");
+    // The length of what follows, PCM of one channel, and two bytes of 16 bits for each sample.
+    for part in [16, 0x0001_0001, rate, rate.saturating_mul(2), 0x0010_0002] {
+        header.extend(u32::to_le_bytes(part));
+    }
+    header.extend(b"data");
+    header.extend(bytes.to_le_bytes());
+    header
+}
+
 /// A WAV file of 16-bit sound of one channel, recorded at `rate`.
 #[must_use]
 pub fn wav_file(rate: u32, sound: &[u8]) -> Vec<u8> {
-    let bytes = u32::try_from(sound.len()).unwrap_or(u32::MAX);
-    let mut file = b"RIFF".to_vec();
-    file.extend(bytes.saturating_add(36).to_le_bytes());
-    file.extend(b"WAVEfmt ");
-    // The length of what follows, PCM of one channel, and two bytes of 16 bits for each sample.
-    for part in [16, 0x0001_0001, rate, rate.saturating_mul(2), 0x0010_0002] {
-        file.extend(u32::to_le_bytes(part));
-    }
-    file.extend(b"data");
-    file.extend(bytes.to_le_bytes());
+    let mut file = wav_header(rate, u32::try_from(sound.len()).unwrap_or(u32::MAX));
     file.extend_from_slice(sound);
     file
 }

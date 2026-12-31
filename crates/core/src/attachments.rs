@@ -130,6 +130,7 @@ impl Upload {
             message_id: None,
             pages,
             made: None,
+            recorded: None,
         })
     }
 
@@ -272,8 +273,12 @@ impl Files {
     ) -> String {
         let mut told = String::new();
         for Attached { attachment, .. } in files.iter().filter(|file| all || file.is_new) {
-            // What the person spoke is the message itself, and what a bot made is not given.
-            if attachment.said_in.is_some() || attachment.made.is_some() {
+            // What the person spoke is the message itself, what a bot made is not given, and what
+            // was said in a recorded call is already in the conversation.
+            if attachment.said_in.is_some()
+                || attachment.made.is_some()
+                || attachment.recorded.is_some()
+            {
                 continue;
             }
             if told.is_empty() {
@@ -408,6 +413,36 @@ impl Inner {
 }
 
 impl Inner {
+    /// Where a file of ours waits while it is written, swept at the next start if it never is kept.
+    pub(crate) fn incoming(&self, id: &AttachmentId) -> PathBuf {
+        self.files.folder.join(INCOMING).join(id.to_string())
+    }
+
+    /// Keeps the recording of a call, written where [`Inner::incoming`] says, as a file of its
+    /// conversation.
+    pub(crate) async fn keep_recording(
+        &self,
+        conversation_id: ConversationId,
+        recording: Attachment,
+        by: PersonId,
+    ) -> Result<(), CoreError> {
+        let written = self.incoming(&recording.id);
+        open_to_agents(&written, 0o644)?;
+        make_folder(&self.files.of(&conversation_id))?;
+        let path = self.files.path(&conversation_id, &recording);
+        tokio::fs::rename(&written, &path).await?;
+        let added = self
+            .store
+            .add_attachment(conversation_id.clone(), recording, by, now())
+            .await;
+        if let Err(error) = added {
+            tokio::fs::remove_file(&path).await?;
+            return Err(error.into());
+        }
+        self.tell(Event::Files);
+        self.tell_attachments(conversation_id).await
+    }
+
     /// Keeps a file a bot made as one of its conversation, and tells who has it open.
     pub(crate) async fn keep_made(
         &self,
@@ -782,6 +817,7 @@ mod tests {
             message_id: None,
             pages: None,
             made: None,
+            recorded: None,
         };
         let path = |conversation| files.path(conversation, &attachment).display().to_string();
         let (known, other) = (path(&here), path(&elsewhere));
@@ -810,6 +846,7 @@ mod tests {
                 message_id: None,
                 pages: None,
                 made: None,
+                recorded: None,
             },
             is_new: true,
         };

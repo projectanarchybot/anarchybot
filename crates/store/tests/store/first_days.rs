@@ -37,6 +37,7 @@ async fn a_step_is_ticked_by_what_happened() -> Result<()> {
         message_id: None,
         pages: None,
         made: None,
+        recorded: None,
     };
     let id = fixture.conversation.id.clone();
     store.add_attachment(id, picture, owner.clone(), 5).await?;

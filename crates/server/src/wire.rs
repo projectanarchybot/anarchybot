@@ -1794,6 +1794,12 @@ pub(crate) enum CallCommand {
         call_id: CallId,
         approval_id: ApprovalId,
     },
+    /// Records the call from here on, or stops and keeps what was recorded.
+    #[serde(rename = "callRecord")]
+    Record { call_id: CallId, on: bool },
+    /// The person holds to speak, or let go and what they said is sent.
+    #[serde(rename = "callHold")]
+    Hold { call_id: CallId, held: bool },
 }
 
 /// What a tab asks of the meetings of a group. Each change is told to whoever follows the

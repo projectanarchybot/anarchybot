@@ -1584,6 +1584,18 @@ pub struct Attachment {
     /// Of a file a bot made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made: Option<MadeFile>,
+    /// Of the recording of a call.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<Recorded>,
+}
+
+/// The call a recording is of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recorded {
+    pub agent_id: AgentId,
+    /// When it began.
+    pub at: i64,
 }
 
 /// Where a file a bot delivered belongs and where it came from.

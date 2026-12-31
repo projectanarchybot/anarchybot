@@ -138,6 +138,18 @@ impl Engine for Fake {
         let end_silence = HEARD_RATE as usize * usize::from(pause.millis()) / 1_000;
         let (mut loud, mut quiet) = (0, 0);
         while let Some(frame) = sound.recv().await {
+            // What a person who holds to speak lets go with.
+            if frame.is_empty() {
+                let said = match loud {
+                    0 => String::new(),
+                    _ => fs::read_to_string(&self.says).unwrap_or_else(|_| HEARD.to_owned()),
+                };
+                (loud, quiet) = (0, 0);
+                if heard.send(Heard::Released(said)).await.is_err() {
+                    return Ok(());
+                }
+                continue;
+            }
             let samples = frame.len() / 2;
             let speaks = frame
                 .as_chunks::<2>()

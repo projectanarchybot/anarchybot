@@ -6,7 +6,7 @@ use std::{fs, time::Duration};
 use anarchy_core::{
     CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ringing, Settings,
 };
-use anarchy_store::{Audience, BrowserId, CallId, MeetingState, Voice};
+use anarchy_store::{Attachment, Audience, BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
 use engine_lab::Team;
 use jiff::Timestamp;
@@ -992,5 +992,160 @@ async fn no_words_end_a_call_by_themselves() -> Result<()> {
             .await
             .with_context(|| format!("after {sentence}"))?;
     }
+    call.hang_up().await
+}
+
+impl Call {
+    /// Waits for what the person said to be told as `done` or not.
+    async fn told_heard(&mut self, said: &str, done: bool) -> Result<()> {
+        let wanted = CallNews::Heard {
+            text: said.to_owned(),
+            done,
+        };
+        self.until(|news| *news == wanted).await?;
+        Ok(())
+    }
+
+    /// Records from here on, and waits for the bot to have said so.
+    async fn record(&mut self) -> Result<()> {
+        self.control(CallControl::Record(true)).await?;
+        self.until(|news| *news == CallNews::Recording(Some(0)))
+            .await?;
+        self.sound().await?;
+        self.played(1, true).await
+    }
+
+    /// The recording kept in the conversation.
+    async fn recorded(&self) -> Result<Attachment> {
+        timeout(PATIENCE, async {
+            loop {
+                let open = open(&self.team, &self.conversation).await?;
+                let mut files = open.attachments.into_iter();
+                if let Some(file) = files.find(|file| file.recorded.is_some()) {
+                    return Ok(file);
+                }
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await?
+    }
+}
+
+/// Catches a recording that loses a side of the call, or what was said in it, or that the bot
+/// is handed as a file sent to it.
+#[tokio::test]
+async fn a_recording_keeps_both_sides_and_what_was_said() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    call.record().await?;
+    call.speak();
+    call.sound().await?;
+    // All the sound of the answer has to be out before it is said to have played.
+    sleep(Duration::from_millis(500)).await;
+    call.played(2, true).await?;
+    call.control(CallControl::Record(false)).await?;
+    call.until(|news| *news == CallNews::Recording(None))
+        .await?;
+
+    let file = call.recorded().await?;
+    let recorded = file.recorded.as_ref().context("not a recording")?;
+    assert_eq!(recorded.agent_id, call.nina);
+    assert_eq!(file.message_id, None);
+    let words = file.heard.as_deref().context("nothing written down")?;
+    for said in [
+        "Nina: Gravando esta ligação.",
+        &format!(": {HEARD}"),
+        "Nina: ok",
+    ] {
+        assert!(words.contains(said), "{words}");
+    }
+    let core = &call.team.core;
+    let (_, path) = core
+        .attachment(&PersonId::owner(), file.id.clone(), false)
+        .await?;
+    let bytes = fs::read(path)?;
+    assert!(bytes.starts_with(b"RIFF") && bytes.len() > 44);
+    assert_eq!(i64::try_from(bytes.len())?, file.bytes);
+    core.set_hidden_word(PersonId::owner(), "conta", true)
+        .await?;
+    let read = call
+        .recorded()
+        .await?
+        .heard
+        .context("nothing written down")?;
+    assert!(!read.contains("conta"), "{read}");
+    call.hang_up().await
+}
+
+/// Catches a recording lost because the call ended before it was stopped, and one that does
+/// not come back from the bin as the recording it was.
+#[tokio::test]
+async fn a_recording_is_kept_when_the_call_ends_and_comes_back_from_the_bin() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    call.record().await?;
+    call.hang_up().await?;
+    let file = call.recorded().await?;
+
+    let (core, owner) = (&call.team.core, PersonId::owner());
+    let conversation = call.conversation.clone();
+    core.remove_attachment(conversation.clone(), file.id.clone(), owner.clone())
+        .await?;
+    assert!(
+        open(&call.team, &conversation)
+            .await?
+            .attachments
+            .is_empty()
+    );
+    let entry = core.bin(owner.clone()).await?.pop().context("not binned")?;
+    core.restore_from_bin(owner, entry.id).await?;
+
+    assert_eq!(call.recorded().await?.recorded, file.recorded);
+    Ok(())
+}
+
+/// Catches what is held to be said leaving in pieces, at each silence.
+#[tokio::test]
+async fn what_is_held_is_sent_whole_when_let_go() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    let before = messages(&call.team, &call.conversation).await?.len();
+    call.control(CallControl::Hold(true)).await?;
+    sleep(Duration::from_millis(200)).await;
+    call.speak();
+    call.told_heard(HEARD, false).await?;
+    call.speak();
+    let both = format!("{HEARD} {HEARD}");
+    call.told_heard(&both, false).await?;
+    let held = messages(&call.team, &call.conversation).await?.len();
+    assert_eq!(held, before, "sent before letting go");
+
+    let mut events = call.team.core.watch();
+    call.control(CallControl::Hold(false)).await?;
+    call.told_heard(&both, true).await?;
+    until_done(&mut events, &call.conversation, &call.nina).await?;
+    let told = messages(&call.team, &call.conversation).await?;
+    assert!(told.iter().any(|one| one.text == both), "{told:?}");
+    call.hang_up().await
+}
+
+/// Catches letting go in the middle of a word waiting for a silence that the closed microphone
+/// never sends, and a press with nothing said becoming a message.
+#[tokio::test]
+async fn letting_go_sends_at_once_and_nothing_when_nothing_was_said() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    let before = messages(&call.team, &call.conversation).await?.len();
+    call.control(CallControl::Hold(true)).await?;
+    call.control(CallControl::Hold(false)).await?;
+    sleep(Duration::from_millis(500)).await;
+    let after = messages(&call.team, &call.conversation).await?.len();
+    assert_eq!(after, before);
+
+    call.control(CallControl::Hold(true)).await?;
+    sleep(Duration::from_millis(200)).await;
+    call.loud();
+    call.control(CallControl::Hold(false)).await?;
+    call.told_heard(HEARD, true).await?;
     call.hang_up().await
 }

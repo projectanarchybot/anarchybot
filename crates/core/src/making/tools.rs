@@ -134,6 +134,7 @@ impl Delivery {
                 detail: file.detail,
                 sources: file.sources,
             }),
+            recorded: None,
         };
         let conversation = self.conversation_id.clone();
         let preview = file.written.preview;

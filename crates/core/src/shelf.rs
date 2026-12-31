@@ -451,6 +451,7 @@ impl Core {
             message_id: None,
             pages: None,
             made: None,
+            recorded: None,
         };
         let inner = &self.inner;
         let id: FileId = attachment.id.as_str().parse().map_err(|_| unreadable())?;

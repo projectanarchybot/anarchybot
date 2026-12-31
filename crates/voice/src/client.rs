@@ -119,6 +119,7 @@ impl Listening {
             (Tell::Speech, _) => Some(Ok(Heard::Speech)),
             (Tell::Partial { text }, _) => Some(Ok(Heard::Partial(text))),
             (Tell::Said { text }, _) => Some(Ok(Heard::Said(text))),
+            (Tell::Released { text }, _) => Some(Ok(Heard::Released(text))),
             (Tell::Failed { why }, _) => Some(Err(why.into())),
             _ => None,
         }

@@ -274,6 +274,8 @@
     {"type": "callHangUp", "callId": "a"},
     {"type": "callPlayed", "callId": "a", "sentence": 1, "done": true},
     {"type": "callCardShown", "callId": "a", "approvalId": "a"},
+    {"type": "callRecord", "callId": "a", "on": true},
+    {"type": "callHold", "callId": "a", "held": true},
     {"type": "steer", "conversationId": "a", "agentId": "a", "message": {"id": "a", "text": "x"}},
     {"type": "reassign", "conversationId": "a", "messageId": "a", "agentId": "a"},
     {"type": "stop", "conversationId": "a", "agentId": "a"},

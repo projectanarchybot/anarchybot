@@ -288,8 +288,10 @@ impl Store {
         &self,
         id: ConversationId,
     ) -> Result<(Conversation, Vec<Attachment>), StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
-            let files = attachments::of(connection, &id)?;
+            let mut files = attachments::of(connection, &id)?;
+            mask.recordings(&mut files);
             Ok((conversation(connection, id)?, files))
         })
         .await

@@ -162,6 +162,7 @@ async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> 
         message_id: None,
         pages: None,
         made: None,
+        recorded: None,
     };
     let photo = photo_of_receipt.clone();
     let photo_id = photo.id.clone();

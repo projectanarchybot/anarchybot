@@ -312,6 +312,12 @@ impl Browse {
             .browsers
             .act(using, self.needs, &self.at, stamp)
             .await;
+        if done.ok {
+            self.of
+                .inner
+                .calls
+                .browsed(&self.of.conversation, &self.of.agent);
+        }
         if let Some(sound) = done.sound.take() {
             self.of.inner.write_video(&sound, &mut done).await;
         }

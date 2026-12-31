@@ -10,7 +10,7 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
+use crate::{Attachment, Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
@@ -106,6 +106,15 @@ impl Mask {
     pub fn hide(&self, text: &mut String) {
         if let Cow::Owned(hidden) = self.apply(text) {
             *text = hidden;
+        }
+    }
+
+    /// Takes the words out of what was said in the calls recorded, which is read from the database.
+    pub fn recordings(&self, files: &mut [Attachment]) {
+        for file in files.iter_mut().filter(|file| file.recorded.is_some()) {
+            if let Some(heard) = &mut file.heard {
+                self.hide(heard);
+            }
         }
     }
 
