@@ -23,7 +23,7 @@
   import Tag from '../ui/Tag.svelte'
 
   /** `rev` changes when any task did, so that the team is asked again. */
-  type Props = { item: Item; rev: number }
+  type Props = { item: Item; rev: number | undefined }
   let { item, rev }: Props = $props()
 
   const app = useApp()

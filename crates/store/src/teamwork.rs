@@ -755,10 +755,10 @@ fn made_since(
         JOIN items i ON i.conversation_id = a.conversation_id
         WHERE i.id = ?1 AND a.made IS NOT NULL AND a.at >
             ifnull((SELECT max(at) FROM deliveries WHERE item = ?1 AND who = ?2), 0)
-        ORDER BY a.at, a.rowid LIMIT ?3";
+        ORDER BY a.at, a.rowid";
     connection
         .prepare_cached(sql)?
-        .query_map(params![id, agent, MOST_DELIVERED], |row| {
+        .query_map(params![id, agent], |row| {
             Ok(DeliveredFile {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -766,6 +766,7 @@ fn made_since(
                 attachment: true,
             })
         })?
+        .take(MOST_DELIVERED)
         .collect()
 }
 
