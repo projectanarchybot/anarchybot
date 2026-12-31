@@ -97,7 +97,13 @@ impl Store {
             }
             // What a teammate waits for was let through when it was asked.
             if !asked
-                && let Some(until) = limits::held(connection, &conversation_id, &agent_id, at)?
+                && let Some(until) = limits::held(
+                    connection,
+                    &conversation_id,
+                    &agent_id,
+                    at,
+                    codex_models.as_deref(),
+                )?
             {
                 let sql = "UPDATE turns SET state = 'paused', failure = ?2, failure_message = '',
                     resets_at = ?3 WHERE id = ?1";
@@ -756,9 +762,11 @@ pub(crate) fn enqueue(
     agent_id: &AgentId,
     asker: &str,
 ) -> rusqlite::Result<()> {
-    // One already in line that now answers more than one person acts for none.
+    // One already in line that now answers more than one person acts for none. A bot stopped in
+    // this group is not put in line at all.
     let sql = "INSERT INTO turns (conversation_id, agent_id, state, asker)
-        VALUES (?1, ?2, 'queued', ?3)
+        SELECT ?1, ?2, 'queued', ?3 WHERE NOT EXISTS (SELECT 1 FROM participants
+            WHERE conversation_id = ?1 AND agent_id = ?2 AND stopped)
         ON CONFLICT DO UPDATE SET asker = iif(asker = excluded.asker, asker, ''),
             resets_at = NULL, rank = NULL";
     connection
@@ -776,7 +784,6 @@ pub(crate) fn begin(
     at: i64,
     codex_models: Option<&[String]>,
 ) -> Result<StartedTurn, StoreError> {
-    let mut agent = agent(connection, &agent_id)?;
     let sql = "SELECT ifnull(max(seq), 0) FROM messages WHERE conversation_id = ?1";
     let latest: i64 = connection
         .prepare_cached(sql)?
@@ -790,14 +797,13 @@ pub(crate) fn begin(
         .prepare_cached(sql)?
         .execute(params![answer_id, conversation_id, agent_id, at])?;
     let answer_seq = connection.last_insert_rowid();
-    // A run of a routine with a model of its own is of it, while it exists.
-    if let Some(own) = routines::model_of_run(connection, &conversation_id, latest, &agent_id)?
-        && exists(connection, &own, codex_models)?
-    {
-        agent.profile.engine = own.engine;
-        agent.profile.model = own.model;
-        agent.profile.effort = own.effort;
-    }
+    let mut agent = agent_of_run(
+        connection,
+        &conversation_id,
+        latest,
+        &agent_id,
+        codex_models,
+    )?;
     let mut via = via(connection, &agent)?;
     let early = limits::early_spare(connection, &via, at)?;
     let spared = early.is_some();
@@ -1089,6 +1095,26 @@ fn switched(
             SwitchWhy::Changed
         },
     }))
+}
+
+/// The bot as the run that answers up to a message works: a run of a routine with a model of its
+/// own is of it, while it exists. A limit is weighed for that model too.
+pub(crate) fn agent_of_run(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    latest: i64,
+    agent_id: &AgentId,
+    codex_models: Option<&[String]>,
+) -> Result<Agent, StoreError> {
+    let mut agent = agent(connection, agent_id)?;
+    if let Some(own) = routines::model_of_run(connection, conversation_id, latest, agent_id)?
+        && exists(connection, &own, codex_models)?
+    {
+        agent.profile.engine = own.engine;
+        agent.profile.model = own.model;
+        agent.profile.effort = own.effort;
+    }
+    Ok(agent)
 }
 
 /// Whether a model can still be worked with: its service or tool is there and on, and still

@@ -1,4 +1,5 @@
 /** The skills of our own that the store gives: what each says is with the words, by language. */
+import { tongueOf } from '../lib/tongue'
 import { plain } from '../lib/mention'
 import { t } from '../lib/page-texts'
 import type { AgentColor, SkillCard, SkillDraft, SkillIcon } from '../lib/protocol'
@@ -34,9 +35,11 @@ export type StoreSkill = { key: string; name: string; about: string; text: strin
 
 /** Read in the language of the screen. */
 export async function storeSkills(): Promise<StoreSkill[]> {
-  const words = t.language.startsWith('pt')
-    ? await import('../lib/words/pages/store-skills-pt.json')
-    : await import('../lib/words/pages/store-skills-en.json')
+  const words = await {
+    pt: () => import('../lib/words/pages/store-skills-pt.json'),
+    en: () => import('../lib/words/pages/store-skills-en.json'),
+    es: () => import('../lib/words/pages/store-skills-es.json'),
+  }[tongueOf(t.language)]()
   return words.default.map((one) => {
     const [icon, tone, mark] = LOOKS[one.key]!
     return { ...one, icon, tone, mark }

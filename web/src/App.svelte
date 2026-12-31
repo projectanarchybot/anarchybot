@@ -1,11 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import Conversation from './conversation/Conversation.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
-  import { arrived, fetchRest, later, lazy } from './lib/lazy'
+  import { arrived, fetchRest, first, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
   import { folded } from './lib/menu.svelte'
   import { conversationHref } from './lib/route'
@@ -24,6 +23,11 @@
   provideApp(app)
 
   const workspace = $derived(app.workspace)
+
+  const conversation = first(() => import('./conversation/Conversation.svelte'))
+  // An address that leads to one does not wait for the server to say so.
+  // svelte-ignore state_referenced_locally
+  if (app.route.page === 'conversation') void conversation()
 
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
@@ -83,6 +87,7 @@
     paginas: lazy(() => import('./live-pages/PagesPage.svelte')),
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
+  const keys = lazy(() => import('./lib/keys'))
 
   const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
   const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
@@ -180,11 +185,14 @@
     const chord = event.ctrlKey || event.metaKey
     const search = key === 'k' && chord && !event.shiftKey
     const note = key === 'n' && !chord && !event.repeat && app.participates && !typing(event.target)
-    if (event.altKey || !(search || note)) return
+    // Dictate, and the bot after or before: by the place of the key, which shift does not change.
+    const spoken = chord && event.shiftKey && !event.repeat && ['Space', 'Period', 'Comma'].includes(event.code)
+    if (event.altKey || !(search || note || spoken)) return
     // Where there is nothing to search or keep yet, the browser keeps the keys.
     if (!workspace || starting || app.link.state === 'signedOut') return
     event.preventDefault()
-    if (search) app.searching = !app.searching
+    if (spoken) void keys().then(({ pressed }) => pressed(app, event.code))
+    else if (search) app.searching = !app.searching
     else app.noting = true
   }
 </script>
@@ -202,6 +210,11 @@
 <svelte:head><title>{waiting ? `(${waiting}) ` : ''}{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet blank()}<main class="flex-1 mid:rounded-[24px] mid:surface"></main>{/snippet}
+
+{#snippet talk(shown: NonNullable<typeof app.current>)}
+  <!-- Its place is kept while it comes. -->
+  {#await conversation()}{@render blank()}{:then { default: Conversation }}<Conversation conversation={shown} />{/await}
+{/snippet}
 
 {#snippet routines(shown: NonNullable<typeof workspace>)}
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
@@ -281,7 +294,7 @@
       {#if app.guest}
         <!-- The group they were invited to, and nothing else of the program. -->
         <div class="flex h-full gap-3 mid:p-3">
-          {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
+          {#if app.current}{@render talk(app.current)}{:else}{@render blank()}{/if}
         </div>
       {:else if starting && step !== undefined}
         {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
@@ -391,7 +404,7 @@
             {const call = $derived(app.call!)}
             {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}
           {:else if app.current}
-            <Conversation conversation={app.current} />
+            {@render talk(app.current)}
           {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
             {const shown = $derived({ ...workspace, project: workspace.project })}
             {#await emptyProject()}

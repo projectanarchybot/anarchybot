@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tongueOf } from '../lib/tongue'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { latest } from '../lib/latest.svelte'
@@ -27,7 +28,7 @@
   const ROW = 42
   /** Rows are asked for in blocks, and two are kept so that scrolling inside one asks nothing. */
   const BLOCK = 50
-  const comma = t.language.startsWith('pt')
+  const comma = tongueOf(t.language) !== 'en'
 
   let tab = $state('0')
   let top = $state(0)

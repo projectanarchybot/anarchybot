@@ -6,6 +6,7 @@ mod catalogue;
 mod client;
 mod engine;
 mod installed;
+mod pace;
 mod protocol;
 mod recording;
 mod serve;
@@ -22,11 +23,12 @@ pub use client::{Client, ClientError, Listening, Microphone, Speech};
 pub use engine::Engine;
 pub use installed::Installed;
 pub use protocol::{
-    Failure, HEARD_RATE, Heard, Language, Part, PartKind, SAMPLE_RATE, State, Status, Unable,
+    Failure, HEARD_RATE, Heard, Language, NORMAL_SPEED, Part, PartKind, Pause, SAMPLE_RATE, State,
+    Status, Unable,
 };
 pub use recording::recording;
 pub use serve::{IDLE, program, serve};
-pub use wav::{Wav, WavError, wav_file};
+pub use wav::{Wav, WavError, join, wav_file};
 
 /// The processors a model that hears is given. Two of what a machine tells of are most often one
 /// real processor, and a model that asks for all of them waits for itself: on a machine that told

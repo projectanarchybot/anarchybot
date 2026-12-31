@@ -18,8 +18,10 @@ export const installCommands: Record<CliEngine, string> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
 }
+/** The words of the first screen in the language of the browser, for `speak`. */
+export const firstWords = () => ({ pt: () => import('./words/pt'), en: () => import('./words/en'), es: () => import('./words/es') })[window.language]()
 /** Each written in itself. */
-export const languageNames = { pt: 'Português do Brasil', en: 'English' }
+export const languageNames = { pt: 'Português do Brasil', en: 'English', es: 'Español' }
 
 /** Every word the person reads, in their language: only that one is downloaded. */
 export let t: Words

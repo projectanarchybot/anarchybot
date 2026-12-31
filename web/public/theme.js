@@ -53,7 +53,9 @@ try {
   // What was kept cannot be read: the scene says it again when it comes.
 }
 
-window.language = (chosen('language') ?? navigator.language ?? 'pt').startsWith('pt') ? 'pt' : 'en'
+// The same three as `tongueOf`, which this file, running alone, cannot import.
+const tag = chosen('language') ?? navigator.language ?? 'pt'
+window.language = tag.startsWith('pt') ? 'pt' : tag.startsWith('es') ? 'es' : 'en'
 // The logo opens the app once in a tab: a page loaded again in it just appears.
 if (document.currentScript.dataset.opening !== undefined) {
   try {

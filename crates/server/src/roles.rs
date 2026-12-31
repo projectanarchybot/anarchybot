@@ -4,6 +4,7 @@ use anarchy_core::Setting;
 use anarchy_store::{BinKind, Role};
 
 use crate::{
+    group::GroupCommand,
     inside::InsideCommand,
     ties::TiesCommand,
     wire::{CallCommand, Command, GeneralCommand},
@@ -66,6 +67,7 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::RemoveFlow { .. } | Command::PauseFlow { .. } => Setting::Flow.role(),
         Command::Inside(command) => inside(command),
         Command::Ties(command) => ties(command),
+        Command::Group(command) => group(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -121,6 +123,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AlarmDone { .. }
         | Command::Usage { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
@@ -475,6 +479,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
+        // Each person's own card, numbers and lists.
+        Command::Help(_) => Role::Viewer,
         Command::Files(command) => command.role(),
     }
 }
@@ -500,7 +506,27 @@ pub(crate) fn is_answer(command: &Command) -> bool {
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }
             | Command::AnswerCode { .. }
+            | Command::Group(GroupCommand::AnswerFor { .. })
     )
+}
+
+fn group(command: &GroupCommand) -> Role {
+    match command {
+        GroupCommand::Readers { .. } | GroupCommand::Away => Role::Viewer,
+        // Who may write restricts other people.
+        GroupCommand::SetWriters { .. } => Role::Admin,
+        GroupCommand::TellGroup { .. }
+        | GroupCommand::SetGroupPhoto { .. }
+        | GroupCommand::StopInGroup { .. }
+        | GroupCommand::ShowApart { .. }
+        | GroupCommand::DropApart { .. }
+        // It spends.
+        | GroupCommand::SumUpMissed { .. }
+        | GroupCommand::GoAway { .. }
+        | GroupCommand::ComeBack
+        | GroupCommand::AnswerStandIn { .. }
+        | GroupCommand::AnswerFor { .. } => Role::Member,
+    }
 }
 
 fn inside(command: &InsideCommand) -> Role {
@@ -582,7 +608,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 507);
+        assert_eq!(kinds.len(), 525);
         Ok(())
     }
 

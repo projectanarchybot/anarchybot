@@ -5,6 +5,7 @@
   const renameDialog = later(() => import('./RenameDialog.svelte'))
   const guestDialog = later(() => import('./GuestDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
+  const groupDialog = lazy(() => import('./GroupDialog.svelte'))
   const apartSheet = lazy(() => import('../inside/ApartSheet.svelte'))
   // The drawings of some of its lines, which the first screen does not download.
   const moreIcons = later(() => import('../ui/moreIcons'))
@@ -45,6 +46,7 @@
   let removing = $state(false)
   let jumping = $state(false)
   let apart = $state(false)
+  let grouping = $state(false)
   let extra = $state.raw<Awaited<ReturnType<typeof moreIcons>>['more']>()
   // One that keeps nothing leaves no list behind to go back to.
   const pinnable = $derived(conversation.title !== '' && (app.participates || conversation.pins.length > 0))
@@ -108,6 +110,9 @@
     {#if team && app.owns}
       <MenuItem name={t.linkSystem} icon="plug" onclick={() => choose(() => (app.linking = conversation.id))} />
     {/if}
+    {#if app.participates && conversation.group}
+      <MenuItem name={t.inGroup.menu} icon="users" onclick={() => choose(() => (grouping = true))} />
+    {/if}
     {#if app.participates}
       <MenuItem name={t.conversationMenu.rename} icon="pencil" onclick={() => choose(() => (renaming = true))} />
       {#if folders.length > 0}<MenuItem name={t.conversationMenu.keepIn} icon="folder" onclick={() => choose(() => (moving = true))} />{/if}
@@ -127,6 +132,9 @@
   {#await loadLong() then { JumpList }}
     <JumpList {conversation} {opener} onclose={() => (jumping = false)} />
   {/await}
+{/if}
+{#if grouping}
+  {#await groupDialog() then { default: GroupDialog }}<GroupDialog {conversation} onclose={() => (grouping = false)} />{/await}
 {/if}
 {#if apart}
   {#await apartSheet() then { default: ApartSheet }}<ApartSheet {conversation} onclose={() => (apart = false)} />{/await}

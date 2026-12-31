@@ -3,7 +3,7 @@ import type { Appearance, BackgroundWay, Look } from './protocol'
 import { remembered } from './storage'
 
 export type Theme = Look['theme']
-export type Language = 'pt' | 'en'
+export type Language = 'pt' | 'en' | 'es'
 export type Letters = Look['letters']
 
 declare global {

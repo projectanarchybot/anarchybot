@@ -69,7 +69,7 @@ const together: Plugin = {
       add(chunkOf('/src/start.ts'))
       const missing = (file: string) => !html.includes(`"/${file}"`)
       const link = (rel: string, file: string) => ({ tag: 'link', attrs: { rel, crossorigin: true, href: `/${file}` } })
-      const words = (['pt', 'en'] as const).map((name) => `data-${name}="/${chunkOf(`/src/lib/words/${name}.ts`).fileName}"`)
+      const words = (['pt', 'en', 'es'] as const).map((name) => `data-${name}="/${chunkOf(`/src/lib/words/${name}.ts`).fileName}"`)
       return {
         html: html.replace('src="/theme.js"', `$& ${words.join(' ')}`),
         tags: [
@@ -92,18 +92,22 @@ function broughtBy(file: string, modules: Modules): Set<string> {
 }
 
 /**
- * What the program needs before showing anything goes in one file, since each file of its own costs bytes. `start.ts`
- * stays apart, for `together` to find it, and so does what `main.ts` needs before the words are there.
+ * What the program needs before showing anything goes in one file, since each file of its own costs bytes, and what a
+ * conversation needs besides goes in another. `start.ts` stays apart, for `together` to find it, and so does what
+ * `main.ts` needs before the words are there.
  */
-function firstScreen(): (id: string, modules: Modules) => string | null {
-  let chosen: Set<string> | undefined
+function gathered(): (id: string, modules: Modules) => string | null {
+  let first: Set<string> | undefined
+  let conversation: Set<string>
   return (id, modules) => {
-    if (!chosen) {
+    if (!first) {
       const before = broughtBy('main.ts', modules)
       const [start, ...after] = broughtBy('start.ts', modules)
-      chosen = new Set(after.filter((one) => one !== start && !before.has(one)))
+      const known = new Set([...before, start, ...after])
+      first = new Set(after.filter((one) => one !== start && !before.has(one)))
+      conversation = new Set([...broughtBy('conversation/Conversation.svelte', modules)].filter((one) => !known.has(one)))
     }
-    return chosen.has(id) ? 'first' : null
+    return first.has(id) ? 'first' : conversation.has(id) ? 'conversation' : null
   }
 }
 
@@ -113,7 +117,7 @@ export default defineConfig({
   build: {
     target: 'baseline-widely-available',
     reportCompressedSize: false,
-    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: firstScreen() }] } } },
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: gathered() }] } } },
   },
   // The address of the app of the demo, added as the server adds the one of its preview.
   preview: { headers: { 'Content-Security-Policy': contentSecurityPolicy.replace("frame-src 'self'", "frame-src http://127.0.0.1:4174 'self'") } },

@@ -3,54 +3,27 @@
 import Foundation
 
 /// Every command the app may send.
-let commandsSent = [
-    "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
-]
-
-/// A value of a command, as it goes on the wire and waits on the device.
-public enum Value: Codable, Sendable, Equatable {
-    case text(String)
-    case number(Int64)
-    case list([Value])
-    case object([String: Value])
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let text = try? container.decode(String.self) {
-            self = .text(text)
-        } else if let number = try? container.decode(Int64.self) {
-            self = .number(number)
-        } else if let list = try? container.decode([Value].self) {
-            self = .list(list)
-        } else {
-            self = .object(try container.decode([String: Value].self))
-        }
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .text(let text): try container.encode(text)
-        case .number(let number): try container.encode(number)
-        case .list(let list): try container.encode(list)
-        case .object(let object): try container.encode(object)
-        }
-    }
-
-    var string: String? {
-        if case .text(let text) = self { text } else { nil }
-    }
-
-    subscript(name: String) -> Value? {
-        if case .object(let object) = self { object[name] } else { nil }
-    }
-}
+let commandsSent =
+    [
+        "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
+    ] + pageCommandsSent + callCommandsSent
 
 public struct Command: Sendable, Equatable {
     public var type: String
     public var fields: [String: Value]
+    /// Given to what the person wrote that is not a message, so that it waits on the device too.
+    var written: String?
+
+    init(type: String, fields: [String: Value], written: String? = nil) {
+        self.type = type
+        self.fields = fields
+        self.written = written
+    }
 
     var conversationId: String? { fields["conversationId"]?.string }
+
+    /// What tells it from the others while it waits on the device, when it does.
+    public var key: String? { written ?? messageId }
 
     /// A message of the person: it waits without a connection, even after the app is closed.
     var isMessage: Bool { ["create", "send", "steer"].contains(type) }

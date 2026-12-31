@@ -275,6 +275,10 @@ export class LiveServer implements Connection {
     return `/faces/${person}?taken=${taken}`
   }
 
+  groupPhotoAddress(conversationId: string, taken: number): string {
+    return `/faces/group/${conversationId}?taken=${taken}`
+  }
+
   photoAddress(taken: number): string {
     return `/background?taken=${taken}`
   }
@@ -483,9 +487,11 @@ export class LiveServer implements Connection {
       for (const picture of pictures ?? []) this.#asItIs(conversationId, picture, file)
       let unread = pictures === undefined
       if (video && this.#hearsAttached) {
-        const { wavPieces } = await import('../voice/sound')
+        const { wavPieces, PIECE_SECONDS } = await import('../voice/sound')
         const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
-        for (const sound of sounds ?? []) this.#post(conversationId, sound, hearAddress(sound.name, { conversationId }), file)
+        for (const [at, sound] of (sounds ?? []).entries()) {
+          this.#post(conversationId, sound, hearAddress(sound.name, { conversationId, from: at * PIECE_SECONDS }), file)
+        }
         unread ||= sounds === undefined
       }
       if (unread) {
@@ -656,13 +662,14 @@ export class LiveServer implements Connection {
 }
 
 /** What of a message of the person goes to the server. */
-const written = ({ id, text, quotes }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }) })
+const written = ({ id, text, quotes, uses }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }), ...(uses?.length && { uses }) })
 
 const hearAddress = (name: string, keep?: Keep): string =>
   `/hear?${new URLSearchParams({
     name,
     ...(keep && { conversation: keep.conversationId }),
     ...(keep?.messageId && { message: keep.messageId }),
+    ...(keep?.from !== undefined && { from: String(keep.from) }),
   })}`
 
 /** Whether this browser may come in, and at the door of the account how it stands. Nothing when the server cannot be reached. */
