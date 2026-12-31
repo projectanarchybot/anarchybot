@@ -6,6 +6,7 @@ use std::{
     fmt::Write,
     net::Ipv4Addr,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
@@ -48,6 +49,8 @@ struct Kept {
     hangs_up: bool,
     /// Addresses besides its own that it lets the account send from.
     others: Vec<String>,
+    /// Keeps by itself what it takes, as some providers do, this long after taking it.
+    copies_after: Option<Duration>,
 }
 
 impl Kept {
@@ -178,6 +181,11 @@ impl FakeMail {
             let text = message(number).replace('\n', "\r\n");
             kept.add(folder, true, text);
         }
+    }
+
+    /// From now on it keeps by itself a copy of what it takes, `after` taking it.
+    pub fn keeps_copies(&self, after: Duration) {
+        locked(&self.kept).copies_after = Some(after);
     }
 
     /// From now on it takes a message and hangs up without a word.
@@ -545,7 +553,16 @@ fn fetch(folder: &[Stored], words: &[&str]) -> Option<Vec<String>> {
     Some(lines)
 }
 
-async fn smtp(lines: &mut Lines, kept: &Mutex<Kept>) -> Result<()> {
+/// The copy of a provider that keeps what is sent through it.
+fn keep_later(kept: Shared, message: String, after: Duration) {
+    tokio::spawn(async move {
+        tokio::time::sleep(after).await;
+        locked(&kept).add("Sent", true, message);
+    });
+}
+
+async fn smtp(lines: &mut Lines, shared: &Shared) -> Result<()> {
+    let kept: &Mutex<Kept> = shared;
     lines.say("220 ready").await?;
     let mut to = Vec::new();
     loop {
@@ -585,6 +602,9 @@ async fn smtp(lines: &mut Lines, kept: &Mutex<Kept>) -> Result<()> {
                 message.push_str("\r\n");
             }
             let mut kept = locked(kept);
+            if let Some(after) = kept.copies_after {
+                keep_later(Arc::clone(shared), message.clone(), after);
+            }
             kept.sent.push((std::mem::take(&mut to), message));
             if kept.hangs_up {
                 return Ok(());

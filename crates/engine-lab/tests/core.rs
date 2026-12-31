@@ -82,6 +82,7 @@ mod models;
 mod notes;
 #[path = "core/noticing.rs"]
 mod noticing;
+mod numbers;
 #[path = "core/oauth.rs"]
 mod oauth;
 #[path = "core/offering.rs"]

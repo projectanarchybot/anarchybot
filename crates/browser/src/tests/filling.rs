@@ -74,6 +74,17 @@ form.addEventListener('input', () => {
 form.addEventListener('submit', () => { state.textContent = 'sent' });
 </script>"#;
 
+/// A page that takes a new password and marks none of its fields as one.
+const UNMARKED: &str = r#"<title>New password</title>
+<form method="post">
+<label>E-mail <input type="email" name="email"></label>
+<label>Nova senha <input type="password" name="one"></label>
+<label>Confirmar senha <input type="password" name="two"></label>
+<button>Salvar</button>
+</form>
+<p id="state">empty</p>
+<script>document.forms[0].addEventListener('input', () => { state.textContent = 'written' })</script>"#;
+
 const PAY: &str = r#"<title>Checkout</title>
 <p>Subtotal R$ 70,00</p><p>Total R$ <span id="sum">84,90</span></p>
 <form method="post">
@@ -151,6 +162,7 @@ impl Ground {
                     .route("/letters", get(|| async { Html(LETTERS) }))
                     .route("/hidden", get(|| async { Html(HIDDEN_FIELDS) }))
                     .route("/new", get(|| async { Html(NEW_ACCOUNT) }))
+                    .route("/unmarked", get(|| async { Html(UNMARKED) }))
                     .route("/pay", get(|| async { Html(PAY) }))
                     .route("/details", get(|| async { Html(DETAILS) }))
                     .route("/other-codes", get(|| async { Html(OTHER_CODES) }))
@@ -316,6 +328,20 @@ async fn a_password_goes_only_to_the_page_of_its_site() -> Result<()> {
     assert!(open(ground.url("/framed?src=/login")).await.ok);
     assert!(ground.sign_in(PASSWORD).await?.sent);
     assert!(ground.read("nina").await?.contains("right value"));
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_password_is_not_written_where_a_new_one_is_asked() -> Result<()> {
+    let ground = Ground::hostile().await?;
+    ground.open("nina", "/unmarked").await?;
+
+    let refused = ground.sign_in(PASSWORD).await;
+
+    let page = ground.read("nina").await?;
+    assert!(page.contains("empty"), "{page}");
+    assert!(refused.is_err(), "{refused:?}");
     ground.browsers.shutdown().await;
     Ok(())
 }

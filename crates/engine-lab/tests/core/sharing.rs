@@ -5,8 +5,8 @@ use std::fs;
 
 use anarchy_core::{Accepted, Along, BotSource, FileProblem, READY_BOTS, Secret};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Color, PersonId, SecretId, SkillDraft, SkillIcon, SkillId, Tools,
-    When,
+    Agent, AgentId, Area, Autonomy, Color, Level, PersonId, SecretId, SkillDraft, SkillIcon,
+    SkillId, Tools, Trust, When,
 };
 use anyhow::{Context, Result};
 use engine_lab::Team;
@@ -386,6 +386,43 @@ async fn a_bot_at_work_is_duplicated_without_its_work() -> Result<()> {
         2
     );
     assert_eq!(messages(&team, &id).await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_copy_of_a_bot_is_held_as_the_first_is() -> Result<()> {
+    let (team, lia) = taught().await?;
+    let kept = Trust {
+        areas: [
+            (Area::Purchases, Level::Prepares),
+            (Area::Files, Level::Looks),
+        ]
+        .into(),
+        sites: Some(vec!["example.com".to_owned()]),
+        ..Trust::default()
+    };
+    team.core.set_trust(lia.clone(), kept).await?;
+    let projects = team.core.projects().await?;
+    let folder = projects.first().context("no project")?.path.clone();
+    team.core
+        .set_seen_folders(lia.clone(), vec![folder])
+        .await?;
+
+    let copy = AgentId::random();
+    let project = team.project_id.clone();
+    team.core
+        .duplicate_bot(lia.clone(), copy.clone(), ALL, project, PersonId::owner())
+        .await?;
+
+    let core = &team.core;
+    assert_eq!(
+        core.trust(copy.clone()).await?,
+        core.trust(lia.clone()).await?
+    );
+    assert_eq!(
+        core.seen_folders(copy).await?,
+        core.seen_folders(lia).await?
+    );
     Ok(())
 }
 
