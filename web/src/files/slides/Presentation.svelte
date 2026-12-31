@@ -85,19 +85,23 @@
 >
   <div class="flex h-full flex-col items-center justify-center gap-2 p-3">
     <h1 class="sr-only" id={headingId}>{title}</h1>
-    <button
-      type="button"
-      class="flex min-h-0 w-full flex-1 touch-pan-y items-center justify-center [container-type:size]"
-      aria-label={t.slides.next}
-      data-autofocus
-      onpointerdown={(event) => (from = event.clientX)}
-      onclick={(event) => {
-        const across = from === undefined || event.detail === 0 ? 0 : event.clientX - from
-        go(at + (across > SWIPE_PX ? -1 : 1))
-      }}
-    >
-      <SlideFace slide={slides[at]!} {conversationId} class="pointer-events-none w-[min(100cqw,177.7cqh)] text-left" />
-    </button>
+    <!-- The button lies over the slide instead of holding it: its name is what it does, and the line below reads the slide. -->
+    <div class="relative flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+      <div class="contents" aria-hidden="true">
+        <SlideFace slide={slides[at]!} {conversationId} class="w-[min(100cqw,177.7cqh)]" />
+      </div>
+      <button
+        type="button"
+        class="absolute inset-0 touch-pan-y"
+        aria-label={t.slides.next}
+        data-autofocus
+        onpointerdown={(event) => (from = event.clientX)}
+        onclick={(event) => {
+          const across = from === undefined || event.detail === 0 ? 0 : event.clientX - from
+          go(at + (across > SWIPE_PX ? -1 : 1))
+        }}
+      ></button>
+    </div>
     <p class="sr-only" role="status">{t.slides.one(at + 1, slides[at]!.title)}. {slides[at]!.lines.map((line) => line.text).join('. ')}</p>
     <div class="flex flex-none items-center gap-1">
       <IconButton icon="chevronLeft" label={t.slides.previous} size={44} disabled={at === 0} onclick={() => go(at - 1)} />

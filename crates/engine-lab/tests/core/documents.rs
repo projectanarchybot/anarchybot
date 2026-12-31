@@ -178,6 +178,8 @@ async fn two_people_draw_on_one_board_and_both_stay() -> Result<()> {
 
     put(&team, &me(), &id, vec![note("a", 50, "bolo")]).await?;
     put(&team, &lia, &id, vec![note("b", 9, "convite")]).await?;
+    // Drawing alone does not show a person: whoever has the board open asks for it.
+    board(&team, &me(), &id, None).await?;
     let changed = board(&team, &lia, &id, Some(first.version)).await?;
     assert!(!changed.full);
     let at: Vec<(&str, i32)> = changed
