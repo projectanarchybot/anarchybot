@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -89,7 +90,8 @@ fun Tabs(
                     .weight(1f)
                     .heightIn(min = 50.dp)
                     .clip(CircleShape)
-                    .background(if (current) colors.field else colors.panel)
+                    // Over the glass of the menu, a second coat of it would cloud the others.
+                    .background(if (current) colors.field else Color.Transparent)
                     .selectable(current, role = Role.Tab) { way.tab(place) }
                     .semantics { if (count > 0) stateDescription = "$count ${w.waitingForYou}" },
                 Alignment.Center,

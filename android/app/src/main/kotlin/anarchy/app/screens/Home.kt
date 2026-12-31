@@ -131,165 +131,167 @@ fun HomeScreen(
         if (workspace != null && (main == null || state.watches)) activity.talking = false
     }
 
-    Column(Modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp).testTag("home"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item {
-                Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    if (main != null) BotFace(main.shape, colors.named(main.color), size = 60.dp, state = state.stateOf(main.id, now))
-                    Column {
-                        Title(w.homePage_greeting(LocalDateTime.now().hour, state.myName), size = GREETING)
-                        Say(
-                            // On a phone the requests are on screen right below, so only they are said.
-                            w.homePage_summary(if (waiting > 0) 0 else working, waiting),
-                            if (requests.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) { way.go(Place.Requests) },
-                            color = colors.muted,
-                        )
-                    }
-                }
-            }
-            item { Line(state) { activity.graph.tell { retryNow() } } }
-            if (workspace != null && bots.isEmpty()) item { NoBot(way) }
-            if (bots.size > 1) {
+    OverScene(activity, state) {
+        Column(Modifier.fillMaxWidth()) {
+            LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp).testTag("home"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
-                    val others = bots.drop(1).sortedByDescending { state.stateOf(it.id, now) == "waiting" }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        others.forEach { bot -> Small(state, bot, now) { way.go(Place.Chat(null, listOf(bot.id))) } }
-                    }
-                }
-            }
-            if (main != null && quiet && !state.watches) {
-                item {
-                    val drawings = listOf(Icons.plane, Icons.mail, Icons.receipt)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        w.homePage_suggestions.forEachIndexed { at, one ->
-                            Suggestion(drawings.getOrElse(at) { Icons.sparkle }, one) { draft = one }
-                        }
-                    }
-                }
-            }
-            if (away != null) {
-                item(key = "away") {
-                    Card(edge = if (requests.isEmpty()) colors.orange else colors.line) {
-                        WaitingBot(main!!) {
-                            Say(w.homePage_away_title, size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                            Say(w.homePage_away_since(away.days), size = LetterSizes.s13, color = colors.orangeInk)
-                        }
-                        val inDays = ((away.pausesAt - now + DateUtils.DAY_IN_MILLIS / 2) / DateUtils.DAY_IN_MILLIS).toInt()
-                        Say(w.homePage_away_text(away.routines, inDays))
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                w.homePage_away_pause,
-                                { activity.graph.tell { write(Commands.keepRoutines(false)) } },
-                                Modifier.weight(1f),
-                            )
-                            Button(
-                                w.homePage_away_keep,
-                                { activity.graph.tell { write(Commands.keepRoutines(true)) } },
-                                Modifier.weight(1f),
-                                Look.Strong,
+                    Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        if (main != null) BotFace(main.shape, colors.named(main.color), size = 60.dp, state = state.stateOf(main.id, now))
+                        Column {
+                            Title(w.homePage_greeting(LocalDateTime.now().hour, state.myName), size = GREETING)
+                            Say(
+                                // On a phone the requests are on screen right below, so only they are said.
+                                w.homePage_summary(if (waiting > 0) 0 else working, waiting),
+                                if (requests.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) { way.go(Place.Requests) },
+                                color = colors.muted,
                             )
                         }
                     }
                 }
-            }
-            requestCards(activity, state, way)
-            items(going, key = { "run-${it.id}" }) { run ->
-                Card(radius = 22.dp) {
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Title(run.name, Modifier.weight(1f), LetterSizes.s16)
-                        IconButton(Icons.chevronRight, w.homePage_open, { way.go(Place.Chat(run.conversationId)) }, size = 44.dp)
-                    }
-                    Strip(state, run)
-                }
-            }
-            items(apart, key = { "work-${it.id}" }) { bot -> Work(state, bot, now) { way.go(Place.Chat(it)) } }
-            if (due.isNotEmpty()) {
-                item(key = "today") {
-                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-                        Title(w.homePage_today, size = LetterSizes.s16)
-                        due.forEach { Due(it) }
+                item { Line(state) { activity.graph.tell { retryNow() } } }
+                if (workspace != null && bots.isEmpty()) item { NoBot(way) }
+                if (bots.size > 1) {
+                    item {
+                        val others = bots.drop(1).sortedByDescending { state.stateOf(it.id, now) == "waiting" }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                            others.forEach { bot -> Small(state, bot, now) { way.go(Place.Chat(null, listOf(bot.id))) } }
+                        }
                     }
                 }
-            }
-            val ready = home?.ready.orEmpty()
-            if (ready.isNotEmpty()) {
-                item(key = "ready") {
-                    Card(radius = 24.dp) {
-                        Title(w.homePage_ready, size = LetterSizes.s16)
-                        ready.forEach { one ->
-                            val agent = state.agent(one.agentId)
-                            Passed({
-                                if (one.files) {
-                                    Icon(Icons.fileText, colors.yellow, size = 40.dp)
-                                } else {
-                                    BotFace(agent.shape, colors.named(agent.color), size = 40.dp)
-                                }
-                            }, one.title, "${agent.name}, ${whenOf(one.at)}") { way.go(Place.Chat(one.conversationId)) }
+                if (main != null && quiet && !state.watches) {
+                    item {
+                        val drawings = listOf(Icons.plane, Icons.mail, Icons.receipt)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                            w.homePage_suggestions.forEachIndexed { at, one ->
+                                Suggestion(drawings.getOrElse(at) { Icons.sparkle }, one) { draft = one }
+                            }
+                        }
+                    }
+                }
+                if (away != null) {
+                    item(key = "away") {
+                        Card(edge = if (requests.isEmpty()) colors.orange else colors.line) {
+                            WaitingBot(main!!) {
+                                Say(w.homePage_away_title, size = LetterSizes.s16, weight = FontWeight.SemiBold)
+                                Say(w.homePage_away_since(away.days), size = LetterSizes.s13, color = colors.orangeInk)
+                            }
+                            val inDays = ((away.pausesAt - now + DateUtils.DAY_IN_MILLIS / 2) / DateUtils.DAY_IN_MILLIS).toInt()
+                            Say(w.homePage_away_text(away.routines, inDays))
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    w.homePage_away_pause,
+                                    { activity.graph.tell { write(Commands.keepRoutines(false)) } },
+                                    Modifier.weight(1f),
+                                )
+                                Button(
+                                    w.homePage_away_keep,
+                                    { activity.graph.tell { write(Commands.keepRoutines(true)) } },
+                                    Modifier.weight(1f),
+                                    Look.Strong,
+                                )
+                            }
+                        }
+                    }
+                }
+                requestCards(activity, state, way)
+                items(going, key = { "run-${it.id}" }) { run ->
+                    Card(radius = 22.dp) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Title(run.name, Modifier.weight(1f), LetterSizes.s16)
+                            IconButton(Icons.chevronRight, w.homePage_open, { way.go(Place.Chat(run.conversationId)) }, size = 44.dp)
+                        }
+                        Strip(state, run)
+                    }
+                }
+                items(apart, key = { "work-${it.id}" }) { bot -> Work(state, bot, now) { way.go(Place.Chat(it)) } }
+                if (due.isNotEmpty()) {
+                    item(key = "today") {
+                        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                            Title(w.homePage_today, size = LetterSizes.s16)
+                            due.forEach { Due(it) }
+                        }
+                    }
+                }
+                val ready = home?.ready.orEmpty()
+                if (ready.isNotEmpty()) {
+                    item(key = "ready") {
+                        Card(radius = 24.dp) {
+                            Title(w.homePage_ready, size = LetterSizes.s16)
+                            ready.forEach { one ->
+                                val agent = state.agent(one.agentId)
+                                Passed({
+                                    if (one.files) {
+                                        Icon(Icons.fileText, colors.yellow, size = 40.dp)
+                                    } else {
+                                        BotFace(agent.shape, colors.named(agent.color), size = 40.dp)
+                                    }
+                                }, one.title, "${agent.name}, ${whenOf(one.at)}") { way.go(Place.Chat(one.conversationId)) }
+                            }
+                        }
+                    }
+                }
+                val coming = home?.coming.orEmpty()
+                if (coming.isNotEmpty()) {
+                    item(key = "coming") {
+                        Card(radius = 24.dp) {
+                            Title(w.homePage_coming, size = LetterSizes.s16)
+                            coming.forEach { one ->
+                                val agent = state.agent(one.agentId)
+                                val at = if (DateUtils.isToday(one.at)) whenOf(one.at) else comingAt(one.at)
+                                Passed({ BotFace(agent.shape, colors.named(agent.color), size = 32.dp) }, one.name, at, null)
+                            }
+                        }
+                    }
+                }
+                if (quiet && bots.isNotEmpty()) {
+                    item(key = "can") {
+                        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                            Title(w.homePage_canDo, size = LetterSizes.s16)
+                            bots.forEach { bot ->
+                                Passed(
+                                    { BotFace(bot.shape, colors.named(bot.color), size = 40.dp) },
+                                    bot.name,
+                                    bot.role,
+                                ) { way.go(Place.Chat(null, listOf(bot.id))) }
+                            }
                         }
                     }
                 }
             }
-            val coming = home?.coming.orEmpty()
-            if (coming.isNotEmpty()) {
-                item(key = "coming") {
-                    Card(radius = 24.dp) {
-                        Title(w.homePage_coming, size = LetterSizes.s16)
-                        coming.forEach { one ->
-                            val agent = state.agent(one.agentId)
-                            val at = if (DateUtils.isToday(one.at)) whenOf(one.at) else comingAt(one.at)
-                            Passed({ BotFace(agent.shape, colors.named(agent.color), size = 32.dp) }, one.name, at, null)
+            if (main != null && !state.watches) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Talk(
+                        activity,
+                        state,
+                        null,
+                        { draft = dictated(draft, it) },
+                        { conversationId, messageId, text ->
+                            activity.graph.tell { create(listOf(main.id), text, conversationId, id = messageId) }
+                            way.go(Place.Chat(conversationId))
+                        },
+                    ) { mic ->
+                        AskBox(
+                            draft,
+                            { draft = it },
+                            // Files are attached where a conversation begins, which keeps what was written here.
+                            plus =
+                                w.newConversation to {
+                                    way.go(Place.New(draft))
+                                    draft = ""
+                                },
+                            mic = mic,
+                        ) {
+                            val text = draft.trim()
+                            draft = ""
+                            val id = newId()
+                            activity.graph.tell { create(listOf(main.id), text, id) }
+                            way.go(Place.Chat(id))
                         }
                     }
                 }
             }
-            if (quiet && bots.isNotEmpty()) {
-                item(key = "can") {
-                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-                        Title(w.homePage_canDo, size = LetterSizes.s16)
-                        bots.forEach { bot ->
-                            Passed(
-                                { BotFace(bot.shape, colors.named(bot.color), size = 40.dp) },
-                                bot.name,
-                                bot.role,
-                            ) { way.go(Place.Chat(null, listOf(bot.id))) }
-                        }
-                    }
-                }
-            }
+            Tabs(way, requests.size)
         }
-        if (main != null && !state.watches) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Talk(
-                    activity,
-                    state,
-                    null,
-                    { draft = dictated(draft, it) },
-                    { conversationId, messageId, text ->
-                        activity.graph.tell { create(listOf(main.id), text, conversationId, id = messageId) }
-                        way.go(Place.Chat(conversationId))
-                    },
-                ) { mic ->
-                    AskBox(
-                        draft,
-                        { draft = it },
-                        // Files are attached where a conversation begins, which keeps what was written here.
-                        plus =
-                            w.newConversation to {
-                                way.go(Place.New(draft))
-                                draft = ""
-                            },
-                        mic = mic,
-                    ) {
-                        val text = draft.trim()
-                        draft = ""
-                        val id = newId()
-                        activity.graph.tell { create(listOf(main.id), text, id) }
-                        way.go(Place.Chat(id))
-                    }
-                }
-            }
-        }
-        Tabs(way, requests.size)
     }
 }
 

@@ -12,6 +12,7 @@ const en: AppWords = {
   printTitle: 'This lock is not known',
   printText: 'The address uses a lock it made itself. Compare these numbers with those of the server before going on.',
   printSame: 'They are the same',
+  photoFailed: 'I could not get this photo ready. Try another.',
   server: 'Server',
   leave: 'Leave on this device',
   leaveTitle: 'Leave on this device?',

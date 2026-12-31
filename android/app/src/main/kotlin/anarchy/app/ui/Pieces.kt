@@ -351,6 +351,7 @@ fun Header(
 fun Count(
     number: Int,
     modifier: Modifier = Modifier,
+    ink: Color = Color.White,
 ) {
     val colors = LocalColors.current
     Box(
@@ -361,7 +362,7 @@ fun Count(
             .padding(horizontal = 7.dp),
         Alignment.Center,
     ) {
-        Say(number.toString(), size = LetterSizes.s12, color = Color.White, weight = FontWeight.SemiBold)
+        Say(number.toString(), size = LetterSizes.s12, color = ink, weight = FontWeight.SemiBold)
     }
 }
 

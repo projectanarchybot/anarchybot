@@ -90,6 +90,7 @@ fun SettingsScreen(
                 Say(w.settingsPage_groups["idioma"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
                 val language = if (graph.language().startsWith("pt")) "pt-BR" else "en"
                 Choice(listOf("pt-BR" to w.app_portuguese, "en" to w.app_english), language) { choices.language(it) }
+                BackgroundChoice(activity, state)
             }
             Card {
                 Title(w.app_notices, size = LetterSizes.s16)

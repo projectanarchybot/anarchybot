@@ -282,6 +282,13 @@ class Door(
         body: RequestBody,
     ): Int? = post(server, "/files", mapOf("conversation" to conversationId, "name" to name), body)?.first
 
+    /** The photo for the background of the person, with the colour of the menu over it. The status. */
+    fun keepBackground(
+        server: Server,
+        photo: ByteArray,
+        color: String,
+    ): Int? = post(server, "/background", mapOf("color" to color), photo.toRequestBody())?.first
+
     /** A file the person keeps as a document of theirs: the status and what was answered. */
     fun keepDocument(
         server: Server,

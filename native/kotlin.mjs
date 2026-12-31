@@ -81,7 +81,7 @@ function words(name, { pt, en }) {
 const camel = (name) => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
 const color = (value) => `Color(0x${value.length === 9 ? value.slice(7) + value.slice(1, 7) : `ff${value.slice(1)}`})`
 
-function colors({ light, dark, sizes, turning }) {
+function colors({ light, dark, menu, sizes, turning }) {
   const names = Object.keys(light)
   const palette = (name, held) => `val ${name} = Palette(\n${names.map((one) => `    ${camel(one)} = ${color(held[one])},`).join('\n')}\n)\n`
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `    val s${size} = LetterSize(${font}f, ${line}f)`)
@@ -93,6 +93,11 @@ ${names.map((one) => `    val ${camel(one)}: Color,`).join('\n')}
 
 ${palette('LightPalette', light)}
 ${palette('DarkPalette', dark)}
+/** Over a background, in the light and in the dark theme: under a dark menu, and under a light one. */
+${palette('DarkMenuInLight', { ...light, ...menu.dark })}
+${palette('DarkMenuInDark', { ...dark, ...menu.dark })}
+${palette('LightMenuInLight', { ...light, ...menu.dark, ...menu.light })}
+${palette('LightMenuInDark', { ...dark, ...menu.dark, ...menu.light })}
 /** In sp, so that the letters of the system make them larger. */
 class LetterSize(val font: Float, val line: Float)
 
@@ -316,6 +321,46 @@ val BrandHosts = ${table(hosts)}
 const service = (domain) =>
   `${HEADER}object Service {\n    const val DOMAIN = ${text(domain)}\n}\n`
 
+/** How each scene looks, by day and then by night, what the person has before choosing, and the frames. */
+function scenes({ frames, list: drawn, start, photo }) {
+  const look = ({ sky, menu, end, light, ink }) =>
+    `SceneLook(${color(sky[0])}, ${color(sky[1])}, ${color(menu)}, ${color(end ?? menu)}, ${light === true}, ${color(ink)})`
+  return `${HEADER}import androidx.compose.ui.graphics.Color
+
+class SceneLook(val skyTop: Color, val skyFoot: Color, val menu: Color, val end: Color, val light: Boolean, val ink: Color)
+
+/** In the order in which they change by the day. */
+val SceneLooks: Map<String, List<SceneLook>> = linkedMapOf(
+${drawn.map((one) => `    ${text(one.key)} to listOf(${one.looks.map(look).join(', ')}),`).join('\n')}
+)
+
+class SceneFrame(val width: Float, val height: Float, val sky: Boolean)
+
+val SceneFrames = mapOf(
+${Object.entries(frames)
+  .map(([name, [width, height, , sky]]) => `    ${text(name)} to SceneFrame(${width}f, ${height}f, ${sky}),`)
+  .join('\n')}
+)
+
+/** What a person has before they choose. */
+object SceneStart {
+    const val WAY = ${text(start.way)}
+    const val SCENE = ${text(start.scene)}
+    const val HOUR = ${start.hour}
+    const val DAILY = ${start.daily}
+    const val PLAIN = ${start.plain}
+}
+
+/** What a photo is made to before it leaves the device, and how its colour for the menu is worked out. */
+object PhotoLimits {
+    const val LONGEST = ${photo.longest}
+    const val MOST = ${photo.most}
+    const val THROUGH = ${photo.through}f
+    val quiet = intArrayOf(${photo.quiet.join(', ')})
+}
+`
+}
+
 export function writeAndroid(out, said, pages, tokens) {
   const write = (path, content) => {
     mkdirSync(dirname(join(out, path)), { recursive: true })
@@ -328,6 +373,10 @@ export function writeAndroid(out, said, pages, tokens) {
   write('kotlin/anarchy/shared/generated/Contract.kt', contract(tokens.contract))
   write('kotlin/anarchy/shared/generated/Service.kt', service(tokens.domain))
   write('kotlin/anarchy/shared/generated/Brands.kt', brands(tokens.brands))
+  write('kotlin/anarchy/shared/generated/Scenes.kt', scenes(tokens.scenes))
+  // The shapes are a resource and not code: there are thousands of them, read only when a scene is drawn.
+  const shapes = tokens.scenes.list.map(({ key, shapes, bare, given }) => [key, { shapes, bare, given }])
+  write('res/raw/scenes.json', JSON.stringify(Object.fromEntries(shapes)))
   // The files the companies published, as the web shows them, at the one size they have.
   mkdirSync(join(out, 'res/drawable-nodpi'), { recursive: true })
   for (const name of tokens.brands.names) {

@@ -11,6 +11,7 @@ const pt = {
   printTitle: 'Este cadeado não é conhecido',
   printText: 'O endereço usa um cadeado feito por ele mesmo. Compare estes números com os do servidor antes de continuar.',
   printSame: 'São os mesmos',
+  photoFailed: 'Não consegui preparar esta foto. Tente outra.',
   server: 'Servidor',
   leave: 'Sair deste aparelho',
   leaveTitle: 'Sair deste aparelho?',

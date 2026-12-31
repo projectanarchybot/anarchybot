@@ -11,22 +11,22 @@ import anarchy.app.ui.Dots
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Say
-import anarchy.app.ui.Title
 import anarchy.app.ui.comingAt
 import anarchy.app.ui.lineOf
-import anarchy.app.ui.stateInk
-import anarchy.app.ui.whenOf
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.ConversationSummary
 import anarchy.shared.contract.Folder
 import anarchy.shared.contract.FolderCommands
+import anarchy.shared.generated.DarkPalette
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.generated.LightPalette
 import anarchy.shared.look.BotFace
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.Mark
 import anarchy.shared.look.named
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.inOrder
@@ -41,15 +41,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,13 +69,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+
+/** The height of the screen from which the scene stands at the top of the menu. */
+private val TALL = 700.dp
+private val TOP_HEIGHT = 196.dp
+private val BAND_HEIGHT = 200.dp
+private val FADE = 48.dp
+private val HEADER = 52.dp
+private const val HALF = 0.5f
 
 /** What the list shows, in its order. */
 private class Contacts(
@@ -114,11 +151,41 @@ fun ChatsScreen(
     way: Way,
 ) {
     val w = LocalWords.current
-    val colors = LocalColors.current
+    val theme = LocalColors.current
     val contacts = Contacts(state)
     var menu by remember { mutableStateOf<Movable?>(null) }
     var folderIn by rememberSaveable { mutableStateOf<String?>(null) }
     val choices = activity.graph.choices
+    val ground = rememberGround(activity, state)
+    val list = rememberLazyListState()
+
+    val density = LocalDensity.current
+    val window = with(density) { LocalWindowInfo.current.containerSize.let { it.width.toDp() to it.height.toDp() } }
+    val insetTop = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    // On a low screen the headings would stand over the sky.
+    val sky = ground.shows && ground.choice.way == "top" && window.second >= TALL
+    val flowers = flowers(state, ground.scene)
+    val top = if (sky) scenePicture(ground, sceneFrame("top"), window.first, TOP_HEIGHT, ground.palette, flowers) else null
+    val band =
+        if (ground.shows && ground.choice.way != "top") {
+            scenePicture(ground, sceneFrame("band"), window.first, BAND_HEIGHT, ground.palette, flowers)
+        } else {
+            null
+        }
+    val ink = if (sky) ground.look.ink else ground.palette.ink
+    val underSky by remember(sky, insetTop) {
+        val reach = with(density) { (TOP_HEIGHT - insetTop).roundToPx() }
+        derivedStateOf { sky && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < reach }
+    }
+    val dark = theme === DarkPalette
+    val darkMenu = if (ground.shows) ground.look.light else !dark
+    BarIcons(activity, if (underSky) ink.luminance() < HALF else darkMenu, darkMenu, dark)
+    val insets = WindowInsets.safeDrawing
+    // The height of the first line of the list, kept to place the scene once that line is gone.
+    val first = remember { IntArray(1) }
+
+    // Dark on the orange of a count over the menu, as drawn.
+    val countInk = if (ground.shows) LightPalette.ink else Color.White
 
     fun line(
         bot: Agent,
@@ -136,77 +203,90 @@ fun ChatsScreen(
             bot,
             conversation,
             pinned = bot.id in contacts.pinned,
+            count = countInk,
             options = { menu = line(bot, among) }.takeIf { bot.id != state.assistantId },
         ) { way.go(if (conversation == null) Place.Chat(null, listOf(bot.id)) else Place.Chat(conversation.id)) }
     }
 
-    Column(Modifier.fillMaxWidth()) {
-        LazyColumn(
-            Modifier.weight(1f).padding(horizontal = 12.dp).testTag("contacts"),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            item { Title(w.conversations, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp)) }
-            item { SearchPill { way.go(Place.Search) } }
-            item { Line(state) }
-            item {
-                Heading(w.yourBots) {
-                    if (!state.watches) IconButton(Icons.plus, w.createBot, { way.go(Place.NewBot) }, drawn = 16.dp)
-                }
-            }
-            if (state.workspace != null && state.bots.isEmpty()) {
-                item { Say(w.app_noBots, Modifier.padding(8.dp), color = colors.muted) }
-            }
-            items(contacts.bots, key = { "bot-${it.id}" }) { bot(it, contacts.bots) }
-            contacts.shelves.forEach { (folder, bots) ->
-                val shut = folder.id in choices.shut
-                item(key = "shelf-${folder.id}") {
-                    ShelfHeading(state, folder, bots, shut) { choices.shut(folder.id, !shut) }
-                }
-                if (!shut) items(bots, key = { "bot-${it.id}" }) { bot(it, bots) }
-            }
-            if (contacts.hidden.isNotEmpty()) {
-                item(key = "hidden") {
-                    KeptAway(w.teamCare_hiddenCount(contacts.hidden.size), contacts.hidden.joinToString(", ") { it.name }) {
-                        activity.graph.tell { write(Commands.hide(contacts.hidden.map { it.id }, false)) }
+    val behind = Modifier.menuBehind(ground, list, top, band, insets, first)
+    Box(Modifier.fillMaxSize().semantics { paneTitle = w.conversations }.then(behind)) {
+        CompositionLocalProvider(LocalColors provides ground.palette) {
+            val colors = LocalColors.current
+            Column(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.weight(1f).padding(horizontal = 12.dp).testTag("contacts"),
+                    list,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    item {
+                        Column {
+                            MenuHeader(ink) { way.go(Place.Search) }
+                            // What the scene at the top is seen through.
+                            Spacer(Modifier.height(if (sky) (TOP_HEIGHT + 8.dp - insetTop - HEADER).coerceAtLeast(8.dp) else 8.dp))
+                        }
+                    }
+                    item { CompositionLocalProvider(LocalColors provides theme) { Line(state) } }
+                    item {
+                        Heading(w.groupsTitle) {
+                            val project = state.workspace?.project
+                            if (!state.watches && project != null) {
+                                IconButton(Icons.folderPlus, w.newFolder, { folderIn = project.id }, drawn = 16.dp)
+                            }
+                            if (!state.watches) IconButton(Icons.plus, w.newConversation, { way.go(Place.New()) }, drawn = 16.dp)
+                        }
+                    }
+                    items(contacts.groups, key = { it.id }) { group ->
+                        ChannelContact(
+                            state,
+                            group,
+                            pinned = group.id in contacts.pinned,
+                            options = { menu = Movable("group", group.id, group.title, group.id, contacts.groups.map { it.id }) },
+                        ) { way.go(Place.Chat(group.id)) }
+                    }
+                    items(contacts.folders, key = { "folder-${it.id}" }) { folder ->
+                        FolderCard(folder, contacts.inside(folder)) { way.go(Place.Folder(folder.id)) }
+                    }
+                    item {
+                        Heading(w.apps["agentes"].orEmpty()) {
+                            if (!state.watches) IconButton(Icons.plus, w.createBot, { way.go(Place.NewBot) }, drawn = 16.dp)
+                        }
+                    }
+                    if (state.workspace != null && state.bots.isEmpty()) {
+                        item { Say(w.app_noBots, Modifier.padding(8.dp), color = colors.muted) }
+                    }
+                    items(contacts.bots, key = { "bot-${it.id}" }) { bot(it, contacts.bots) }
+                    contacts.shelves.forEach { (folder, bots) ->
+                        val shut = folder.id in choices.shut
+                        item(key = "shelf-${folder.id}") {
+                            ShelfHeading(state, folder, bots, shut, countInk) { choices.shut(folder.id, !shut) }
+                        }
+                        if (!shut) items(bots, key = { "bot-${it.id}" }) { bot(it, bots) }
+                    }
+                    if (contacts.hidden.isNotEmpty()) {
+                        item(key = "hidden") {
+                            KeptAway(w.teamCare_hiddenCount(contacts.hidden.size), contacts.hidden.joinToString(", ") { it.name }) {
+                                activity.graph.tell { write(Commands.hide(contacts.hidden.map { it.id }, false)) }
+                            }
+                        }
+                    }
+                    if (contacts.older.isNotEmpty()) {
+                        item { Heading(w.olderSubjects) {} }
+                        items(contacts.older, key = { it.id }) { one ->
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.Button) { way.go(Place.Chat(one.id)) }
+                                    .padding(horizontal = 10.dp),
+                                Alignment.CenterStart,
+                            ) { Say(one.title, color = colors.muted, lines = 2) }
+                        }
                     }
                 }
-            }
-            item {
-                Heading(w.groupsTitle) {
-                    val project = state.workspace?.project
-                    if (!state.watches && project != null) {
-                        IconButton(Icons.folderPlus, w.newFolder, { folderIn = project.id }, drawn = 16.dp)
-                    }
-                    if (!state.watches) IconButton(Icons.plus, w.newConversation, { way.go(Place.New()) }, drawn = 16.dp)
-                }
-            }
-            items(contacts.groups, key = { it.id }) { group ->
-                GroupContact(
-                    state,
-                    group,
-                    pinned = group.id in contacts.pinned,
-                    options = { menu = Movable("group", group.id, group.title, group.id, contacts.groups.map { it.id }) },
-                ) { way.go(Place.Chat(group.id)) }
-            }
-            items(contacts.folders, key = { "folder-${it.id}" }) { folder ->
-                FolderCard(folder, contacts.inside(folder)) { way.go(Place.Folder(folder.id)) }
-            }
-            if (contacts.older.isNotEmpty()) {
-                item { Heading(w.olderSubjects) {} }
-                items(contacts.older, key = { it.id }) { one ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.Button) { way.go(Place.Chat(one.id)) }
-                            .padding(horizontal = 10.dp),
-                        Alignment.CenterStart,
-                    ) { Say(one.title, color = colors.muted, lines = 2) }
-                }
+                Tabs(way, state.workspace?.requests?.size ?: 0)
             }
         }
-        Tabs(way, state.workspace?.requests?.size ?: 0)
     }
     menu?.let { ArrangeMenu(activity, state, it) { menu = null } }
     folderIn?.let { project ->
@@ -216,24 +296,81 @@ fun ChatsScreen(
     }
 }
 
-/** The way into the search, drawn as its field. */
+/**
+ * The menu, behind the status and navigation bars too: its colour, the scene at its top, which goes up with the list,
+ * or the scene in what the list leaves free at its foot.
+ */
+private fun Modifier.menuBehind(
+    ground: Ground,
+    list: LazyListState,
+    top: ImageBitmap?,
+    band: ImageBitmap?,
+    insets: WindowInsets,
+    first: IntArray,
+): Modifier {
+    return drawBehind {
+        val above = insets.getTop(this).toFloat()
+        val below = insets.getBottom(this).toFloat()
+        val left = insets.getLeft(this, layoutDirection).toFloat()
+        val right = insets.getRight(this, layoutDirection).toFloat()
+        val whole = Size(size.width + left + right, size.height + above + below)
+        val from = Offset(-left, -above)
+        val colors =
+            Brush.verticalGradient(
+                0.5f to ground.menu,
+                0.88f to ground.end,
+                0.95f to ground.menu,
+                startY = -above,
+                endY = size.height + below,
+            )
+        drawRect(colors, from, whole)
+        val shown = list.layoutInfo.visibleItemsInfo
+        if (top != null) {
+            val head = shown.firstOrNull { it.index == 0 }
+            if (head != null) first[0] = head.size
+            val y = head?.offset ?: shown.firstOrNull { it.index == 1 }?.let { it.offset - first[0] }
+            if (y != null) drawImage(top, Offset(-left, y - above))
+        }
+        val last = shown.lastOrNull()
+        if (band != null && last != null && last.index == list.layoutInfo.totalItemsCount - 1) {
+            val foot = list.layoutInfo.viewportEndOffset.toFloat()
+            val free = minOf(foot - last.offset - last.size, band.height.toFloat())
+            if (free > 1f) faded(band, Rect(Offset(-left, foot - free), Size(whole.width, free)))
+        }
+    }
+}
+
+/** The foot of the picture in `place`, coming out of the colour of the menu. */
+private fun DrawScope.faded(
+    picture: ImageBitmap,
+    place: Rect,
+) {
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(place, Paint())
+        clipRect(place.left, place.top, place.right, place.bottom) {
+            drawImage(picture, Offset(place.left, place.bottom - picture.height))
+        }
+        val over = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), place.top, place.top + FADE.toPx())
+        drawRect(over, place.topLeft, place.size, blendMode = BlendMode.DstIn)
+        canvas.restore()
+    }
+}
+
+/** The logo, the name and the way into the search, over the menu. */
 @Composable
-private fun SearchPill(onClick: () -> Unit) {
+private fun MenuHeader(
+    ink: Color,
+    search: () -> Unit,
+) {
     val colors = LocalColors.current
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .background(colors.panel)
-            .border(1.dp, colors.line, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().heightIn(min = HEADER).padding(start = 10.dp),
+        Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
-        Icon(Icons.search, colors.muted, size = 17.dp)
-        Say(LocalWords.current.openSearch, color = colors.muted)
+        Mark(ink, colors::named, size = 30.dp)
+        Say("anarchy", Modifier.weight(1f).semantics { heading() }, LetterSizes.s22, ink, FontWeight.Bold, lines = 1)
+        IconButton(Icons.search, LocalWords.current.openSearch, search, ink = ink)
     }
 }
 
@@ -243,7 +380,7 @@ private fun Heading(
     action: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Say(title, Modifier.weight(1f), LetterSizes.s13, LocalColors.current.muted, FontWeight.Medium)
+        Say(title, Modifier.weight(1f).semantics { heading() }, LetterSizes.s13, LocalColors.current.muted, FontWeight.Medium)
         action()
     }
 }
@@ -255,6 +392,7 @@ private fun ShelfHeading(
     folder: Folder,
     bots: List<Agent>,
     shut: Boolean,
+    count: Color,
     turn: () -> Unit,
 ) {
     val colors = LocalColors.current
@@ -278,7 +416,7 @@ private fun ShelfHeading(
         Say(folder.name, Modifier.weight(1f), LetterSizes.s13, weight = FontWeight.SemiBold, lines = 1)
         if (shut) {
             BotStack(bots.take(3), 24.dp)
-            if (waiting > 0) Count(waiting)
+            if (waiting > 0) Count(waiting, ink = count)
         } else {
             Say(bots.size.toString(), size = LetterSizes.s13, color = colors.muted)
         }
@@ -335,56 +473,53 @@ private fun FolderCard(
     ) {
         Icon(Icons.folder, colors.muted, size = 36.dp)
         Say(folder.name, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1)
-        if (waits) Box(Modifier.size(8.dp).background(colors.orange, CircleShape))
+        if (waits) News()
         Say(inside.size.toString(), size = LetterSizes.s13, color = colors.muted)
         Icon(Icons.chevronRight, colors.muted, size = 18.dp)
     }
 }
 
-/** One bot or one group, as a person in a chat. A long press opens what can be done with the line. */
+/** One bot or one channel, on one line. A long press opens what can be done with it. */
 @Composable
 private fun ContactRow(
     name: String,
-    at: String,
-    answering: Boolean,
+    strong: Boolean,
     pinned: Boolean,
-    unread: Boolean,
+    /** What TalkBack says of it after the name. */
+    says: List<String>,
     options: (() -> Unit)?,
     open: () -> Unit,
     lead: @Composable () -> Unit,
-    line: @Composable RowScope.() -> Unit,
+    end: @Composable RowScope.() -> Unit,
 ) {
     val colors = LocalColors.current
     val w = LocalWords.current
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 62.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = options?.let { w.arrange_more(name) },
                 onLongClick = options,
                 onClick = open,
-            ).padding(horizontal = 10.dp, vertical = 6.dp),
-        Arrangement.spacedBy(12.dp),
+            ).semantics { stateDescription = says.filter { it.isNotEmpty() }.joinToString(". ") }
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        Arrangement.spacedBy(11.dp),
         Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp)) { lead() }
-        Column(Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Say(name, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1)
-                if (pinned) Icon(Icons.pin, colors.muted, Modifier.semantics { contentDescription = w.adjust_pinned }, 13.dp)
-                if (answering) {
-                    Dots(colors.greenInk)
-                } else if (at.isNotEmpty()) {
-                    Say(at, size = LetterSizes.s12, color = colors.muted)
-                }
-                if (unread) Box(Modifier.size(10.dp).background(colors.orange, CircleShape).semantics { contentDescription = w.unread })
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, content = line)
-        }
+        lead()
+        Say(name, Modifier.weight(1f), weight = if (strong) FontWeight.SemiBold else FontWeight.Medium, lines = 1)
+        if (pinned) Icon(Icons.pin, colors.muted, Modifier.semantics { contentDescription = w.adjust_pinned }, 13.dp)
+        end()
     }
+}
+
+/** The orange point of what asks to be looked at. */
+@Composable
+private fun News() {
+    Box(Modifier.size(8.dp).background(LocalColors.current.orange, CircleShape))
 }
 
 @Composable
@@ -393,6 +528,7 @@ private fun BotContact(
     bot: Agent,
     conversation: ConversationSummary?,
     pinned: Boolean,
+    count: Color,
     options: (() -> Unit)?,
     open: () -> Unit,
 ) {
@@ -404,36 +540,39 @@ private fun BotContact(
         state.workspace
             ?.requests
             .orEmpty()
-            .filter { it.agentId == bot.id }
-    val pause = bot.pausedUntil?.takeIf { waiting.isEmpty() && it > now }
+            .count { it.agentId == bot.id }
+    val working =
+        state.workspace
+            ?.live
+            .orEmpty()
+            .any { it.activity.agentId == bot.id && it.activity.state == "working" }
+    val pause = bot.pausedUntil?.takeIf { waiting == 0 && it > now }
     val idle = if (doing == "listening" && bot.id == state.assistantId) w.askMe else conversation?.title
-    val line =
-        if (pause != null) {
-            w.pill_pausedLine(comingAt(pause))
-        } else {
-            state.lineOf(w, bot.id, doing, idle) ?: bot.role.ifEmpty { w.botState[doing].orEmpty() }
-        }
+    val line = if (pause != null) w.pill_pausedLine(comingAt(pause)) else state.lineOf(w, bot.id, doing, idle)
+    val unread = conversation?.id in state.arranged.unread
+    val role = bot.role.ifEmpty { if (bot.id == state.assistantId) w.mainBot else "" }
     ContactRow(
         bot.name,
-        whenOf(waiting.firstOrNull()?.at ?: bot.freeSince ?: 0),
-        answering =
-            state.workspace
-                ?.live
-                .orEmpty()
-                .any { it.activity.agentId == bot.id && it.activity.state == "working" },
+        strong = false,
         pinned,
-        unread = conversation?.id in state.arranged.unread,
+        listOfNotNull(w.botState[doing], line, w.unread.takeIf { unread }, w.waitingForYou.takeIf { waiting > 0 }),
         options,
         open,
-        lead = { BotFace(bot.shape, colors.named(bot.color), size = 44.dp, state = doing) },
+        lead = { BotFace(bot.shape, colors.named(bot.color), size = 36.dp, state = doing) },
     ) {
-        Say(line, Modifier.weight(1f), LetterSizes.s13, colors.stateInk(doing), lines = 1)
-        if (waiting.isNotEmpty()) Count(waiting.size)
+        if (unread) News()
+        when {
+            waiting > 0 -> Count(waiting, ink = count)
+            working -> Dots(colors.greenInk)
+            // Gives way to the name, which is what tells one bot from another.
+            else -> Say(role, Modifier.widthIn(max = 96.dp), LetterSizes.s13, colors.muted, lines = 1)
+        }
     }
 }
 
+/** A conversation of several bots, which the screen calls a channel. */
 @Composable
-private fun GroupContact(
+private fun ChannelContact(
     state: TeamState,
     group: ConversationSummary,
     pinned: Boolean,
@@ -443,40 +582,29 @@ private fun GroupContact(
     val w = LocalWords.current
     val colors = LocalColors.current
     val asking = state.workspace?.requests?.find { it.conversationId == group.id }
-    val agents = group.agentIds.map(state::agent)
-    val line =
-        if (asking != null) {
-            "${state.agent(asking.agentId).name} ${w.waitingForYou}"
-        } else {
-            agents.joinToString(", ") { it.name }
-        }
+    val answering =
+        state.workspace
+            ?.live
+            .orEmpty()
+            .any { it.conversationId == group.id && it.activity.state == "working" }
+    val unread = group.id in state.arranged.unread
+    val waiting = group.waiting > 0 || asking != null
     ContactRow(
         group.title,
-        "",
-        answering =
-            state.workspace
-                ?.live
-                .orEmpty()
-                .any { it.conversationId == group.id && it.activity.state == "working" },
+        strong = unread || waiting,
         pinned,
-        unread = group.id in state.arranged.unread,
+        listOfNotNull(
+            w.botState["working"].takeIf { answering },
+            w.unread.takeIf { unread },
+            asking?.let { "${state.agent(it.agentId).name} ${w.waitingForYou}" },
+            group.latest,
+        ),
         options,
         open,
-        lead = {
-            Box(Modifier.size(44.dp)) {
-                agents.take(2).forEachIndexed { at, agent ->
-                    BotFace(
-                        agent.shape,
-                        colors.named(agent.color),
-                        Modifier.align(if (at == 0) Alignment.TopStart else Alignment.BottomEnd),
-                        30.dp,
-                    )
-                }
-            }
-        },
+        lead = { Say("#", Modifier.width(19.dp), LetterSizes.s18, colors.muted, FontWeight.Medium, align = TextAlign.Center) },
     ) {
-        Say(line, Modifier.weight(1f), LetterSizes.s13, if (asking != null) colors.orangeInk else colors.muted, lines = 1)
-        if (group.waiting > 0) Count(group.waiting)
+        if (answering) Dots(colors.greenInk)
+        if (unread || waiting) News()
     }
 }
 
