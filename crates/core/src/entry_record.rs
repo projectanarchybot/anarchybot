@@ -35,9 +35,7 @@ impl Core {
         id: i64,
         person: PersonId,
     ) -> Result<Option<(PersonId, BrowserId)>, CoreError> {
-        let manages = self.inner.role_of(&person).await? >= Role::Admin;
-        let store = &self.inner.store;
-        let Some((of, browser)) = store.entry_browser(id, person, manages).await? else {
+        let Some((of, browser)) = self.inner.store.entry_browser(id, person).await? else {
             return Ok(None);
         };
         self.remove_browser(browser.clone(), Some(of.clone()))

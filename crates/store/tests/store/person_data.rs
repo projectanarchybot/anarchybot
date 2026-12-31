@@ -2,7 +2,7 @@
 //! recorded.
 
 use anarchy_store::{
-    Browser, BrowserId, DAYS_TO_RETURN, EntryKind, Invitation, InvitationId, NewEntry, Role,
+    Browser, BrowserId, DAYS_TO_RETURN, Desk, EntryKind, Invitation, InvitationId, NewEntry, Role,
 };
 
 use super::*;
@@ -89,6 +89,67 @@ async fn an_account_asked_to_be_erased_only_reads_until_it_is_taken_back() -> Re
     assert_eq!(stayed.role, Role::Member);
     assert_eq!(fixture.role_at_the_door().await?, Role::Member);
     assert_eq!(fixture.store.leaves_at(bia).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_stays_finds_their_bot_and_the_window_of_their_site_as_they_left_them() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let bia = fixture.bia().await?;
+    let [paused, going] = [AgentId::random(), AgentId::random()];
+    for (bot, name) in [(&paused, "Lia"), (&going, "Tobias")] {
+        let store = &fixture.store;
+        store
+            .create_agent(bot.clone(), profile(name), Some(bia.clone()), 3)
+            .await?;
+    }
+    let held_until = 100 * DAY;
+    fixture
+        .store
+        .pause(vec![paused.clone()], Some(held_until))
+        .await?;
+    let desk = Desk {
+        agent: going.clone(),
+        person: bia.clone(),
+        live: true,
+        site: "exemplo.com".to_owned(),
+        document: None,
+        daily_usd: 1.0,
+        token: "janela".to_owned(),
+    };
+    fixture.store.put_desk(desk).await?;
+
+    fixture.store.ask_to_leave(bia.clone(), 100).await?;
+    let shut = fixture.store.desk(going.clone()).await?;
+    assert!(!shut.context("no desk")?.live);
+    fixture.store.stay(bia).await?;
+
+    let open = fixture.store.desk(going.clone()).await?;
+    assert!(open.context("no desk")?.live);
+    assert_eq!(fixture.store.agent(going).await?.paused_until, None);
+    let still = fixture.store.agent(paused).await?.paused_until;
+    assert_eq!(still, Some(held_until));
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_the_owner_of_the_server_sends_away_who_another_line_let_in() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let bia = fixture.bia().await?;
+    let found = fixture.store.browser(TOKEN, 0, false).await?;
+    let (browser, ..) = found.context("not let in")?;
+    let line = NewEntry {
+        browser_id: Some(browser.id),
+        ..NewEntry::of(PersonId::owner(), EntryKind::Entered)
+    };
+    fixture.store.note_entry(line, 1000).await?;
+
+    let house = fixture.store.entries(bia.clone(), true, 2000).await?;
+    let id = house.first().context("no line")?.id;
+    assert!(!house[0].open);
+    assert_eq!(fixture.store.entry_browser(id, bia).await?, None);
+    let owner = PersonId::owner();
+    assert!(fixture.store.entry_browser(id, owner).await?.is_some());
     Ok(())
 }
 

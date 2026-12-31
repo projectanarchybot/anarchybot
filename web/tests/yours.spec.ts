@@ -90,6 +90,13 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Baixar meus dados' }).scrollIntoViewIfNeeded()
       await shot('f419')
       await faultless(page, problems)
+
+      await page.goto('/#/configuracoes/backup')
+      await server.reply('leaving', { leaving: { conversations: [] } })
+      await server.reply('ownData', { ownData: { audioDays: 90 } })
+      await page.getByRole('switch', { name: 'Apagar áudios antigos' }).scrollIntoViewIfNeeded()
+      await shot('f552')
+      await faultless(page, problems)
     })
   }
 }

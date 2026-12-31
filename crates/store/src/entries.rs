@@ -33,7 +33,7 @@ pub struct Entry {
     pub place: String,
     /// How many times, for what is counted together.
     pub times: u32,
-    /// Whether the browser that entered is still in, and so can be sent away.
+    /// Whether the browser that entered is still in, and who reads may send it away.
     pub open: bool,
 }
 
@@ -122,19 +122,21 @@ impl Store {
     ) -> Result<Vec<Entry>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT e.seq, e.at, e.person_id, e.done_by, e.kind, e.device, e.place,
-                    e.times, b.id IS NOT NULL
+                    e.times, b.id IS NOT NULL AND (e.person_id = ?2 OR ?2 = ?5)
                 FROM entries e LEFT JOIN browsers b ON b.id = e.browser_id
                 WHERE (?1 OR e.person_id = ?2) AND e.at > ?3
                 ORDER BY e.at DESC, e.seq DESC LIMIT ?4";
             let mut query = connection.prepare_cached(sql)?;
-            let lines = query.query_map(params![manages, person, at - KEPT_MS, SHOWN], read)?;
+            let values = params![manages, person, at - KEPT_MS, SHOWN, PersonId::owner()];
+            let lines = query.query_map(values, read)?;
             Ok(lines.collect::<Result<_, _>>()?)
         })
         .await
     }
 
     /// The browser a line let in and whose it is, when the line is one `person` may send away: one
-    /// of their own, or anybody's for who `manages`.
+    /// of their own, or any for the owner of the server. Who only manages the house reads the
+    /// others and ends none of them.
     ///
     /// # Errors
     ///
@@ -143,15 +145,14 @@ impl Store {
         &self,
         id: i64,
         person: PersonId,
-        manages: bool,
     ) -> Result<Option<(PersonId, BrowserId)>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT b.person_id, b.id FROM entries e
                 JOIN browsers b ON b.id = e.browser_id
-                WHERE e.seq = ?1 AND (?2 OR e.person_id = ?3)";
+                WHERE e.seq = ?1 AND (e.person_id = ?2 OR ?2 = ?3)";
             Ok(connection
                 .prepare_cached(sql)?
-                .query_row(params![id, manages, person], |row| {
+                .query_row(params![id, person, PersonId::owner()], |row| {
                     Ok((row.get(0)?, row.get(1)?))
                 })
                 .optional()?)

@@ -24,5 +24,7 @@ ALTER TABLE people ADD COLUMN erased_at INTEGER;
 -- What stood still because its person asked to leave, to go on if they stay.
 ALTER TABLE routines ADD COLUMN stopped_leaving INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE automations ADD COLUMN stopped_leaving INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE site_desks ADD COLUMN stopped_leaving INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE flow_forms ADD COLUMN stopped_leaving INTEGER NOT NULL DEFAULT 0;
 -- After how many days the sound of what the person recorded goes. None keeps it.
 ALTER TABLE people ADD COLUMN audio_days INTEGER;

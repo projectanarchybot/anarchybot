@@ -168,15 +168,17 @@ impl Store {
                     WHERE person_id = ?1 AND enabled",
                 "UPDATE automations SET stopped_leaving = 1, enabled = 0
                     WHERE person_id = ?1 AND enabled",
-                "UPDATE site_desks SET live = 0 WHERE person = ?1",
-                "UPDATE flow_forms SET receiving = 0 WHERE person_id = ?1",
+                "UPDATE site_desks SET stopped_leaving = 1, live = 0 WHERE person = ?1 AND live",
+                "UPDATE flow_forms SET stopped_leaving = 1, receiving = 0
+                    WHERE person_id = ?1 AND receiving",
             ] {
                 connection.execute(sql, [&person])?;
             }
-            // A bot that only they use stands still; one of the house goes on for the house.
+            // A bot that only they use stands still; one of the house goes on for the house, and
+            // one they had paused themselves keeps their pause.
             let sql = "UPDATE agents SET paused_until = ?2 WHERE owner = ?1 AND audience = 'mine'
-                AND removed_at IS NULL";
-            connection.execute(sql, params![person, leaves])?;
+                AND removed_at IS NULL AND ifnull(paused_until, 0) <= ?3";
+            connection.execute(sql, params![person, leaves, at])?;
             let sql = "SELECT id FROM people WHERE role = 'owner' UNION
                 SELECT a.person_id FROM shelf_access a
                     JOIN shelf_folders f ON f.id = a.thing_id
@@ -202,6 +204,10 @@ impl Store {
     /// Fails when the account was not to be erased.
     pub async fn stay(&self, person: PersonId) -> Result<Stayed, StoreError> {
         let change = move |connection: &Connection| {
+            // The bots first: the day that says which pauses are of the leaving is cleared below.
+            let sql = "UPDATE agents SET paused_until = NULL WHERE owner = ?1 AND audience = 'mine'
+                AND paused_until = (SELECT leaves_at FROM people WHERE id = ?1)";
+            connection.execute(sql, [&person])?;
             let sql = "UPDATE people SET leaves_at = NULL
                 WHERE id = ?1 AND leaves_at IS NOT NULL AND removed_at IS NULL";
             people::found(connection.execute(sql, [&person])?, "person")?;
@@ -215,7 +221,10 @@ impl Store {
             for sql in [
                 "UPDATE automations SET stopped_leaving = 0, enabled = 1
                     WHERE person_id = ?1 AND stopped_leaving",
-                "UPDATE agents SET paused_until = NULL WHERE owner = ?1 AND audience = 'mine'",
+                "UPDATE site_desks SET stopped_leaving = 0, live = 1
+                    WHERE person = ?1 AND stopped_leaving",
+                "UPDATE flow_forms SET stopped_leaving = 0, receiving = 1
+                    WHERE person_id = ?1 AND stopped_leaving",
             ] {
                 connection.execute(sql, [&person])?;
             }
