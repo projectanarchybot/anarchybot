@@ -7,7 +7,8 @@ struct Provider {
     imap: &'static str,
     smtp: &'static str,
     smtp_port: u16,
-    /// Keeps by itself a copy of what is sent through it.
+    /// Known to keep by itself a copy of what is sent through it, so none is looked for. The
+    /// others are asked, and are given one only when they have none.
     keeps_sent: bool,
 }
 
@@ -83,7 +84,7 @@ pub fn known_servers(address: &str) -> Option<(Endpoint, Endpoint)> {
     Some((imap, smtp))
 }
 
-/// Whether what is sent through this server is kept by it among the sent ones.
+/// Whether what is sent through this server is known to be kept by it among the sent ones.
 #[must_use]
 pub fn keeps_sent(smtp: &str) -> bool {
     PROVIDERS

@@ -1,13 +1,13 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
-  import type { BotTable, TableRow } from '../lib/protocol'
+  import type { BotTable, Cell, TableRow } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Select from '../ui/Select.svelte'
-  import { writtenCell } from './cells'
+  import { typedCell, writtenCell } from './cells'
 
   /** A new row of a table, or one being changed. */
   /** `number` is where the row stands in the table. */
@@ -26,7 +26,7 @@
       if (row && remove) await app.ask({ type: 'removeRows', tableId: table.id, ids: [row.id] })
       else {
         // Only what was changed is sent, so that what a bot wrote meanwhile stays.
-        const changed = values.flatMap((value, place): [number, string][] => (value === before[place] ? [] : [[place, value]]))
+        const changed = table.columns.flatMap((column, place): [number, Cell][] => (values[place] === before[place] ? [] : [[place, typedCell(column, values[place]!)]]))
         await app.ask({ type: 'putRows', tableId: table.id, rows: [{ id: row?.id, values: changed }] })
       }
       onclose()

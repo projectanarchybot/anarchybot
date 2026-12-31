@@ -12,7 +12,7 @@ use super::{
     apply::{Current, switched},
     bots::{read_model, written},
 };
-use crate::{CoreError, Inner, now};
+use crate::{CoreError, Inner, now, number::read_amount};
 
 const OFF: &str = "off";
 const ON: &str = "on";
@@ -80,7 +80,7 @@ pub(super) fn wanted_amount(asked: &str) -> Result<String, CoreError> {
         .trim_start_matches("us$")
         .trim_start_matches('$')
         .trim();
-    let usd: f64 = digits.replace(',', ".").parse().map_err(|_| refused)?;
+    let usd = read_amount(digits).ok_or(refused)?;
     if !(0.0..=MOST_USD).contains(&usd) {
         return Err(CoreError::Invalid("this limit cannot be used"));
     }

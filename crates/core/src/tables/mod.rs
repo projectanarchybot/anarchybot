@@ -9,7 +9,12 @@ use anarchy_store::{
 use jiff::civil::Date;
 use serde_json::Value;
 
-use crate::{Core, CoreError, Event, making::csv_line, now};
+use crate::{
+    Core, CoreError, Event,
+    making::csv_line,
+    now,
+    number::{read_amount, read_number},
+};
 
 const LONGEST_TABLE_NAME: usize = 60;
 const LONGEST_COLUMN_NAME: usize = 40;
@@ -88,10 +93,12 @@ impl Core {
         }
         let store = &self.inner.store;
         let (table, _) = store.bot_table(table_id.clone()).await?;
+        let owner = store.maker_of(table.agent_id.clone()).await?;
+        let language = self.inner.language_of(owner).await?;
         for change in &mut changes {
             for (place, value) in &mut change.cells {
                 let column = table.columns.get(*place).ok_or(BAD_VALUE)?;
-                *value = value_of(column.kind, value.take())?;
+                *value = value_of(column.kind, value.take(), language)?;
             }
         }
         store.put_bot_rows(table_id, changes, now()).await?;
@@ -169,7 +176,7 @@ fn usable(mut columns: Vec<Column>) -> Result<Vec<Column>, CoreError> {
 }
 
 /// A value as it is kept, from what a person or a bot wrote. Nothing written is no value.
-fn value_of(kind: ColumnKind, given: Value) -> Result<Value, CoreError> {
+fn value_of(kind: ColumnKind, given: Value, language: Language) -> Result<Value, CoreError> {
     let written = match &given {
         Value::Null => return Ok(Value::Null),
         Value::String(text) if text.trim().is_empty() => return Ok(Value::Null),
@@ -177,11 +184,11 @@ fn value_of(kind: ColumnKind, given: Value) -> Result<Value, CoreError> {
         _ => "",
     };
     let number = || {
-        given
-            .as_f64()
-            .or_else(|| written.replace(',', ".").parse::<f64>().ok())
-            .filter(|number| number.is_finite())
-            .ok_or(BAD_VALUE)
+        let read = || match kind {
+            ColumnKind::Money => read_amount(written),
+            _ => read_number(written, language),
+        };
+        given.as_f64().or_else(read).ok_or(BAD_VALUE)
     };
     Ok(match kind {
         ColumnKind::Text => {
@@ -300,15 +307,30 @@ mod tests {
 
     #[test]
     fn values_are_kept_by_their_kind_or_refused() -> Result<()> {
-        assert_eq!(value_of(ColumnKind::Money, json!("12,5"))?, json!(1_250));
-        assert_eq!(value_of(ColumnKind::Money, json!(-0.07))?, json!(-7));
-        assert_eq!(value_of(ColumnKind::Number, json!(" 3.5 "))?, json!(3.5));
         assert_eq!(
-            value_of(ColumnKind::Date, json!("2026-12-23"))?,
+            value_of(ColumnKind::Money, json!("12,5"), Language::Pt)?,
+            json!(1_250)
+        );
+        assert_eq!(
+            value_of(ColumnKind::Money, json!(-0.07), Language::Pt)?,
+            json!(-7)
+        );
+        assert_eq!(
+            value_of(ColumnKind::Number, json!(" 3.5 "), Language::Pt)?,
+            json!(3.5)
+        );
+        assert_eq!(
+            value_of(ColumnKind::Date, json!("2026-12-23"), Language::Pt)?,
             json!("2026-12-23")
         );
-        assert_eq!(value_of(ColumnKind::YesNo, json!("Não"))?, json!(false));
-        assert_eq!(value_of(ColumnKind::Text, json!(""))?, Value::Null);
+        assert_eq!(
+            value_of(ColumnKind::YesNo, json!("Não"), Language::Pt)?,
+            json!(false)
+        );
+        assert_eq!(
+            value_of(ColumnKind::Text, json!(""), Language::Pt)?,
+            Value::Null
+        );
 
         for (kind, wrong) in [
             (ColumnKind::Number, json!("twelve")),
@@ -317,7 +339,10 @@ mod tests {
             (ColumnKind::YesNo, json!("maybe")),
             (ColumnKind::Text, json!(["a"])),
         ] {
-            assert!(value_of(kind, wrong.clone()).is_err(), "{wrong}");
+            assert!(
+                value_of(kind, wrong.clone(), Language::Pt).is_err(),
+                "{wrong}"
+            );
         }
         Ok(())
     }

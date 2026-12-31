@@ -72,6 +72,17 @@ function (spec, ...held) {
     const one = fields.find((field) => isCode(field) && open(field))
     return one ? [one] : []
   }
+  // What a field of a password says when it takes a new one, and when it takes the one there was.
+  const NEW_PASSWORD =
+    /(new|nov[ao]|nuev[ao])[\s_-]*(password|passwd|pass\b|pwd|senha|contrase|clave)|(password|passwd|pwd|senha|contrase[nñ]a|clave)[\s_-]*(new|nov[ao]|nuev[ao])(?![a-z])|confirm|repeat|repetir|repita|re-?(type|enter)|again|novamente|de novo|otra vez|(create|choose|set)\b.{0,20}(password|passcode)|(crie|criar|escolha|defina|cadastre)\b.{0,20}senha|(cree|crea|crear|elija|elige|elegir|define)\b.{0,20}(contrase|clave)/
+  const OLD_PASSWORD = /(current|old|atual|actual|antig[au]|anterior)(?![a-z])|(current|old)[\s_-]?(password|passwd|pass|pwd)/
+  const namedBy = (field) =>
+    (field.getAttribute('aria-labelledby') ?? '')
+      .split(/\s+/)
+      .map((id) => field.getRootNode().getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .toLowerCase()
+
   // What a page says of a password it did not take.
   const REFUSED =
     /(senha|usu[aá]rio|e-?mail|credenciais|password|credentials|login)[^.\n]{0,40}(incorret|inv[aá]lid|errad|n[aã]o (confere|reconhecid)|wrong|incorrect|invalid|not (match|recognized))|(incorrect|invalid|wrong) (password|credentials|login|e-?mail|username)/i
@@ -150,6 +161,26 @@ function (spec, ...held) {
       fields
         .slice(0, fields.indexOf(password))
         .findLast((field) => nameable(field) && field.form === password.form && field.ownerDocument === password.ownerDocument && open(field))
+    // A second field of a password in the same form is where a new one is typed again.
+    const beside = (field) =>
+      fields.some(
+        (other) =>
+          other !== field &&
+          other.type === 'password' &&
+          other.form === field.form &&
+          other.ownerDocument === field.ownerDocument &&
+          other.maxLength !== 1 &&
+          !isCode(other) &&
+          open(other),
+      )
+    // The mark of the page is taken at its word; without one, what it says of the field tells. In
+    // doubt it is a new one: nothing that was kept is written there.
+    const asksNew = (field) =>
+      hints(field).includes('new-password') ||
+      (!hints(field).includes('current-password') && NEW_PASSWORD.test(`${words(field)} ${namedBy(field)}`)) ||
+      beside(field)
+    // The forms that ask for a new password, of a page with none to enter by.
+    let newOnes = []
     const found = []
     const roles = []
     const take = (role, field) => {
@@ -161,13 +192,14 @@ function (spec, ...held) {
     if (spec.want === 'code') {
       for (const field of codeFields(fields)) take('code', field)
     } else if (spec.want === 'signIn') {
-      const password = fields.find((field) => field.type === 'password' && !hints(field).includes('new-password') && !isCode(field) && open(field))
+      const password = fields.find((field) => field.type === 'password' && !asksNew(field) && !isCode(field) && open(field))
       if (password) {
         take('user', nameBefore(password))
         take('password', password)
         // A way in that asks for the code together with the password.
         for (const field of codeFields(fields.filter((field) => field.form === password.form))) take('code', field)
       } else {
+        newOnes = fields.filter((field) => field.type === 'password' && !isCode(field) && open(field) && asksNew(field)).map((field) => field.form)
         // A way in that asks for the name first.
         take(
           'user',
@@ -175,6 +207,7 @@ function (spec, ...held) {
             (field) =>
               nameable(field) &&
               field.form &&
+              !newOnes.includes(field.form) &&
               (hints(field).includes('username') || field.type === 'email' || /user|login|e-?mail|usu[aá]rio|\bcpf\b/.test(words(field))) &&
               open(field),
           ),
@@ -185,6 +218,7 @@ function (spec, ...held) {
       let passwords = fields.filter((field) => field.type === 'password' && !hints(field).includes('current-password') && open(field))
       const fresh = passwords.filter((field) => hints(field).includes('new-password'))
       if (fresh.length) passwords = fresh
+      else passwords = passwords.filter((field) => !OLD_PASSWORD.test(`${words(field)} ${namedBy(field)}`))
       passwords = passwords.filter((field) => field.form === passwords[0].form)
       if (passwords.length) take('user', nameBefore(passwords[0]))
       for (const password of passwords) take('password', password)
@@ -247,7 +281,8 @@ function (spec, ...held) {
       spec.want === 'signIn' &&
       password !== undefined &&
       (password.value === '' || attribute(password, 'aria-invalid') === 'true' || REFUSED.test(password.ownerDocument.body.innerText))
-    return [JSON.stringify({ status: found.length ? 'found' : 'none', roles, user, texts, wrong, ...bill }), ...found]
+    const status = found.length ? 'found' : newOnes.length ? 'newPassword' : 'none'
+    return [JSON.stringify({ status, roles, user, texts, wrong, ...bill }), ...found]
   }
 
   const form = held[0].form

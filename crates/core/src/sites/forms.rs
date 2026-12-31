@@ -39,6 +39,9 @@ fn unwritten(error: Unfilled) -> CoreError {
         Unfilled::NoFields | Unfilled::Moved => {
             CoreError::Invalid("the fields changed or are hidden")
         }
+        Unfilled::AsksNew => CoreError::Invalid(
+            "the page asks for a new password, so the kept one was not written: tell the person",
+        ),
         Unfilled::Insecure => CoreError::Invalid("the form would send it without encryption"),
         Unfilled::Browser(_) => CoreError::Invalid("the browser could not do this"),
     }

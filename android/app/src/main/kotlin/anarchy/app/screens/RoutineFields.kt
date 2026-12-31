@@ -36,6 +36,7 @@ import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
 import anarchy.shared.things.WATCHED
+import anarchy.shared.things.readNumber
 import anarchy.shared.things.startOf
 import anarchy.shared.things.typedAmount
 import androidx.compose.foundation.background
@@ -293,12 +294,7 @@ private fun WatchPart(
         typed,
         { written ->
             typed = written
-            val amount =
-                written
-                    .replace(',', '.')
-                    .toBigDecimalOrNull()
-                    ?.movePointRight(2)
-                    ?.toLong()
+            val amount = readNumber(written)?.movePointRight(2)?.toLong()
             change(draft.copy(watch = watch.copy(below = amount?.takeIf { it > 0 }?.let { Price(it, currency) })))
         },
         "",

@@ -75,18 +75,19 @@ impl Inner {
         let Some(draft) = claimed else {
             return Ok(Gone::Stopped);
         };
-        let gone = match self.deliver(&draft, chase_days).await {
-            Ok(()) => {
+        match self.deliver(&draft, chase_days).await {
+            Ok((account, sent)) => {
                 self.store.drop_sent_mail(draft.id).await?;
+                self.tell(Event::Mail);
+                self.keep_copy(&account, &sent).await;
                 Ok(Gone::Sent)
             }
             Err((why, error)) => {
                 self.store.fail_mail_draft(draft.id, why).await?;
+                self.tell(Event::Mail);
                 Err(error)
             }
-        };
-        self.tell(Event::Mail);
-        gone
+        }
     }
 
     /// Takes up what waited to leave when the server stopped. One that was already being handed

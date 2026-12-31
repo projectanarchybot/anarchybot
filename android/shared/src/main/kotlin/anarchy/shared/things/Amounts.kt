@@ -1,32 +1,81 @@
-/** Amounts as a person types them, in cents (web/src/things/money.ts). */
+/** Numbers as a person types them, and amounts in cents (web/src/things/money.ts). */
 package anarchy.shared.things
 
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
-
-private val CENTS_AT_THE_END = Regex("[.,](\\d{1,2})$")
 
 /** The currency meant by an amount typed without one, by the language of the screen. */
 fun homeCurrency(language: String): String = if (language.startsWith("pt")) "BRL" else "USD"
 
+private val SYMBOL = Regex("^(?:R\\$|US\\$|\\$|€|£)|(?:R\\$|US\\$|\\$|€|£)$")
+private val MINUS = Regex("^[-−]")
+private val MARK = Regex("[.,]")
+private val DIGITS = Regex("^[.,]*\\d[\\d.,]*$")
+private val UP_TO_THREE = Regex("^[1-9]\\d{0,2}$")
+
 /**
- * "1.204,50", "1,204.50" and "32" alike: a separator followed by one or two digits is the one of
- * the cents, the others only group.
+ * With both marks, the last one holds the decimals and the other groups the thousands; a mark
+ * written twice groups. A lone mark before exactly three digits cannot be told apart: in money,
+ * read without a language, it groups, for no money is written with thousandths, and in any other
+ * number it is what the mark is in the language the person reads in.
  */
-fun centsOf(text: String): Long? {
-    val digits = text.filter { it.isDigit() || it == '.' || it == ',' }
-    if (digits.none(Char::isDigit)) return null
-    val part = CENTS_AT_THE_END.find(digits)
-    val whole = digits.dropLast(part?.value?.length ?: 0).filter(Char::isDigit)
-    val cents =
-        part
-            ?.groupValues
-            ?.get(1)
-            .orEmpty()
-            .padEnd(2, '0')
-    return (whole.toLongOrNull() ?: 0) * 100 + cents.toLong()
+fun readNumber(
+    text: String,
+    language: String? = null,
+): BigDecimal? {
+    var digits = text.filterNot { it.isWhitespace() || Character.isSpaceChar(it) }
+    var negative = false
+
+    fun signed() {
+        if (negative || !MINUS.containsMatchIn(digits)) return
+        negative = true
+        digits = digits.drop(1)
+    }
+    signed()
+    digits = digits.replaceFirst(SYMBOL, "")
+    signed()
+    if (!DIGITS.matches(digits)) return null
+    val at = digits.lastIndexOfAny(charArrayOf('.', ','))
+    var whole = digits
+    var part = ""
+    if (at >= 0) {
+        val mark = digits[at]
+        val before = digits.substring(0, at)
+        val thousands = if (language?.startsWith("en") == true) ',' else '.'
+        val groups = language == null || mark == thousands
+        val loneThree = groups && UP_TO_THREE.matches(before) && digits.length - at == 4
+        if (!loneThree && mark !in before) {
+            whole = before
+            part = digits.substring(at + 1)
+        }
+    }
+    val separator = MARK.find(whole)?.value
+    if (separator != null && !Regex("^\\d{1,3}(\\$separator\\d{3})*$").matches(whole)) return null
+    val number = BigDecimal("0${whole.replace(MARK, "")}.$part")
+    return if (negative) number.negate() else number
 }
+
+/** The cents of an amount found among other words, whatever its sign. */
+fun centsOf(text: String): Long? =
+    readNumber(text.filter { it.isDigit() || it == '.' || it == ',' }.trimEnd('.', ','))
+        ?.movePointRight(2)
+        ?.setScale(0, RoundingMode.HALF_UP)
+        ?.toLong()
+
+/** A number that is not money as it is typed in this language, which `readNumber` reads back. */
+fun typedNumber(
+    value: Double,
+    language: String,
+): String {
+    val format = NumberFormat.getNumberInstance(Locale.forLanguageTag(language))
+    format.isGroupingUsed = false
+    format.maximumFractionDigits = MOST_DECIMALS
+    return format.format(value)
+}
+
+private const val MOST_DECIMALS = 20
 
 /** The amount as it is typed in this language, without the symbol. */
 fun typedAmount(

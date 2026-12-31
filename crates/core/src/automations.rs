@@ -14,17 +14,18 @@ use std::{
 
 use anarchy_store::{
     AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BEFORE, BOT_DONE,
-    CALLED, Condition, ConversationId, EVENT_CHANGED, FILE_ARRIVED, Gather, Gathering, ITEM_DONE,
-    ITEM_DUE, ITEM_LATE, ITEM_MADE, Item, ItemFilter, MAIL_ARRIVED, MEETING_ENDED, MessageId,
-    Missing, NewMessage, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER, Pending, Period,
-    PersonId, ProjectId, SPENT_OVER, Sight, StoreError, TELEGRAM, Taken, UNDER, item_data,
+    CALLED, Compared, Condition, ConversationId, EVENT_CHANGED, FILE_ARRIVED, Gather, Gathering,
+    ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Item, ItemFilter, MAIL_ARRIVED, MEETING_ENDED,
+    MessageId, Missing, NewMessage, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER,
+    Pending, Period, PersonId, ProjectId, SPENT_OVER, Sight, StoreError, TELEGRAM, Taken, UNDER,
+    item_data,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde_json::{Map, Value};
 
 use crate::{
     Core, CoreError, Event, Inner, items::schedule, log, named, notices::Happened, now,
-    routines::with_data, triggers::Trigger,
+    number::read_amount, routines::with_data, triggers::Trigger,
 };
 
 const LONGEST_CONDITION: usize = 500;
@@ -481,11 +482,9 @@ pub(crate) fn checked_event(plan: &mut AutomationPlan) -> Result<(), CoreError> 
         let Some(value) = plan.with.get_mut(name) else {
             continue;
         };
-        // As it is typed where the comma parts the cents.
-        *value = value.replace(',', ".");
-        if value.parse::<f64>().is_err() {
-            return Err(CoreError::Invalid("say the amount with a number"));
-        }
+        let amount =
+            read_amount(value).ok_or(CoreError::Invalid("say the amount with a number"))?;
+        *value = amount.to_string();
     }
     if let Some(missing) = plan.missing {
         check_missing(plan, missing)?;
@@ -501,6 +500,16 @@ pub(crate) fn checked_event(plan: &mut AutomationPlan) -> Result<(), CoreError> 
             if field.is_empty() || value.len() > LONGEST_FIELD =>
         {
             return Err(CoreError::Invalid("this comparison cannot be used"));
+        }
+        // What is compared as a number is kept as one; anything else stays as written.
+        Some(Condition::Compare {
+            op: Compared::Over | Compared::Under,
+            value,
+            ..
+        }) => {
+            if let Some(amount) = read_amount(value) {
+                *value = amount.to_string();
+            }
         }
         Some(Condition::Compare { .. }) => {}
         None => {}

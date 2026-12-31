@@ -222,10 +222,11 @@ impl Core {
             files: Vec::new(),
             calendar: Some(ics),
         };
-        inner
+        let sent = inner
             .send_letter(&account, &letter, &[])
             .await
             .map_err(|(_, error)| error)?;
+        inner.keep_copy(&account, &sent).await;
         Ok(())
     }
 }
