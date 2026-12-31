@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { FINGER } from './arranged'
 import { atDrawingHour } from './drawingDay'
-import { faultless, problemsOf } from './problems'
+import { problemsOf } from './problems'
 import { TALK } from './talking'
 
 const at = (scene: string, hash = '#/conversa/presente') => `/?scene=still&voice=on&call=${scene}${hash}`
@@ -96,7 +96,7 @@ test('a call is recorded with one touch, and says so until stopped', async ({ pa
   await press(page, 'Ligar')
   await option(page, 'Gravar a ligação')
   await expect(page.getByText(/^Gravando, 2:1\d$/)).toBeVisible()
-  await faultless(page, problems)
+  expect(problems).toEqual([])
   await press(page, 'Parar')
   await expect(page.getByText(/^Gravando/)).toHaveCount(0)
 })
@@ -127,7 +127,7 @@ test('the button and the space bar hold, and let go when the window does', async
   await field.press('Space')
   await expect(field).toHaveValue('oi ')
   await expect(button).toHaveAttribute('aria-pressed', 'false')
-  await faultless(page, problems)
+  expect(problems).toEqual([])
 
   // The choice is kept for the next call.
   await page.goto(at('listening'))
@@ -147,7 +147,7 @@ test.describe('holding with a finger', () => {
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     await button.dispatchEvent('click')
     await expect(button).toHaveAttribute('aria-pressed', 'false')
-    await faultless(page, problems)
+    expect(problems).toEqual([])
   })
 })
 
@@ -157,7 +157,7 @@ test('the screen of the bot opens by itself, closes, and is asked for again', as
   await press(page, 'Ligar')
   const screen = page.getByRole('region', { name: 'Tela de Dora' })
   await expect(screen).toBeVisible()
-  await faultless(page, problems)
+  expect(problems).toEqual([])
   await screen.getByRole('button', { name: 'Fechar' }).click()
   // Closed, nothing draws.
   await expect(page.locator('main canvas')).toHaveCount(0)
@@ -174,7 +174,7 @@ test('a recording stays in the conversation, with what was said, until taken out
   await card.getByRole('button', { name: 'Opções da ligação' }).click()
   await card.getByRole('button', { name: 'Ver o que foi dito' }).click()
   await expect(card).toContainText('Marina: Ela gosta de planta.')
-  await faultless(page, problems)
+  expect(problems).toEqual([])
   await card.getByRole('button', { name: 'Opções da ligação' }).click()
   await card.getByRole('button', { name: 'Apagar', exact: true }).click()
   await expect(card).toHaveCount(0)
