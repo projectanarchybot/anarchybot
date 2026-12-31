@@ -18,6 +18,8 @@ export function siteCode(address: string, label: string, name: string, close: st
   // One for each bot, so that two of them on one page do not open each other.
   const id = `anarchy-${address.slice(address.lastIndexOf('/') + 1).replace(/\W/g, '')}`
   // A browser without popovers would show the window always: there it is not shown at all.
+  // The round button takes the colours of the site under it (its `color-scheme`), and the X those
+  // of the window, which follows who visits.
   return `<style>
 #${id}+button>svg+svg,#${id}:popover-open+button>svg{display:none}
 #${id}:popover-open+button>svg+svg{display:inline}
@@ -29,5 +31,5 @@ export function siteCode(address: string, label: string, name: string, close: st
 <button type="button" popovertarget="${id}" popovertargetaction="hide" aria-label="${escaped(close)}" style="${ROUND};position:absolute;top:12px;right:16px;width:44px;height:44px;border-radius:22px;background:none">${drawn(18, CROSS)}</button>
 <iframe src="${escaped(address)}" title="${escaped(name)}" loading="lazy" style="display:block;width:min(348px,calc(100vw - 32px));height:min(424px,calc(100vh - 100px));border:0;border-radius:26px;box-shadow:0 18px 48px #00000024;color-scheme:light dark"></iframe>
 </div>
-<button type="button" popovertarget="${id}" aria-label="${escaped(label)}" style="${ROUND};position:fixed;right:16px;bottom:16px;z-index:2147483647;width:56px;height:56px;border-radius:28px;background:#101214;color:#fff">${drawn(24, CHAT)}${drawn(24, CROSS)}</button>`
+<button type="button" popovertarget="${id}" aria-label="${escaped(label)}" style="${ROUND};position:fixed;right:16px;bottom:16px;z-index:2147483647;width:56px;height:56px;border-radius:28px;background:#101214;background:light-dark(#101214,#f3f5f7);color:#fff;color:light-dark(#fff,#101214)">${drawn(24, CHAT)}${drawn(24, CROSS)}</button>`
 }

@@ -1,11 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import Conversation from './conversation/Conversation.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
-  import { arrived, fetchRest, later, lazy } from './lib/lazy'
+  import { arrived, fetchRest, first, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
   import { folded } from './lib/menu.svelte'
   import { conversationHref } from './lib/route'
@@ -24,6 +23,11 @@
   provideApp(app)
 
   const workspace = $derived(app.workspace)
+
+  const conversation = first(() => import('./conversation/Conversation.svelte'))
+  // An address that leads to one does not wait for the server to say so.
+  // svelte-ignore state_referenced_locally
+  if (app.route.page === 'conversation') void conversation()
 
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
@@ -210,6 +214,11 @@
 
 {#snippet blank()}<main class="flex-1 mid:rounded-[24px] mid:surface"></main>{/snippet}
 
+{#snippet talk(shown: NonNullable<typeof app.current>)}
+  <!-- Its place is kept while it comes. -->
+  {#await conversation()}{@render blank()}{:then { default: Conversation }}<Conversation conversation={shown} />{/await}
+{/snippet}
+
 {#snippet routines(shown: NonNullable<typeof workspace>)}
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
 {/snippet}
@@ -288,7 +297,7 @@
       {#if app.guest}
         <!-- The group they were invited to, and nothing else of the program. -->
         <div class="flex h-full gap-3 mid:p-3">
-          {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
+          {#if app.current}{@render talk(app.current)}{:else}{@render blank()}{/if}
         </div>
       {:else if starting && step !== undefined}
         {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
@@ -398,7 +407,7 @@
             {const call = $derived(app.call!)}
             {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}
           {:else if app.current}
-            <Conversation conversation={app.current} />
+            {@render talk(app.current)}
           {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
             {const shown = $derived({ ...workspace, project: workspace.project })}
             {#await emptyProject()}
