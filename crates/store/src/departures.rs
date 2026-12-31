@@ -2,8 +2,8 @@
 //! out. What is theirs goes, what they said or did among others stays without their name, and
 //! what is shared passes to the owner of the server.
 //!
-//! [`GONE`], [`UNNAMED`] and [`PASSED`] say it of every column that names a person, and a test
-//! reads the schema and fails on one that nobody decided.
+//! [`GONE`] and the two lists of the test below say it of every column that names a person, and
+//! that test reads the schema and fails on one that nobody decided.
 
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -121,38 +121,6 @@ const GONE: &[(&str, &str)] = &[
     ("unread_notices", "person"),
     ("uploads", "person_id"),
     ("waits", "person_id"),
-];
-
-/// Rows that stay with the others, and only say who by an id whose name is taken: what was
-/// written, answered and done in front of the house.
-const UNNAMED: &[(&str, &str)] = &[
-    ("approvals", "person_id"),
-    ("calls", "person_id"),
-    ("entries", "person_id"),
-    ("entries", "done_by"),
-    ("flow_versions", "person_id"),
-    ("item_changes", "author"),
-    ("items", "made_by"),
-    ("items", "author"),
-    ("kept_results", "asker"),
-    ("meeting_points", "person_id"),
-    ("meetings", "person_id"),
-    ("messages", "person_id"),
-    ("routine_runs", "asker"),
-    ("shelf_changes", "person_id"),
-    ("site_says", "who"),
-    ("turns", "asker"),
-];
-
-/// What goes by a rule of its own in [`erase`]: what is shared passes to the owner of the server,
-/// and the rest goes as it goes elsewhere, with what hangs from it.
-const PASSED: &[(&str, &str)] = &[
-    ("agents", "owner"),
-    ("conversations", "owner"),
-    ("items", "owner"),
-    ("shelf_folders", "person_id"),
-    ("shelf_folders", "owner"),
-    ("stand_ins", "delegate_id"),
 ];
 
 /// An account that is to be erased.
@@ -385,6 +353,38 @@ mod tests {
     use anyhow::Result;
 
     use super::*;
+
+    /// Rows that stay with the others, and only say who by an id whose name is taken: what was
+    /// written, answered and done in front of the house.
+    const UNNAMED: &[(&str, &str)] = &[
+        ("approvals", "person_id"),
+        ("calls", "person_id"),
+        ("entries", "person_id"),
+        ("entries", "done_by"),
+        ("flow_versions", "person_id"),
+        ("item_changes", "author"),
+        ("items", "made_by"),
+        ("items", "author"),
+        ("kept_results", "asker"),
+        ("meeting_points", "person_id"),
+        ("meetings", "person_id"),
+        ("messages", "person_id"),
+        ("routine_runs", "asker"),
+        ("shelf_changes", "person_id"),
+        ("site_says", "who"),
+        ("turns", "asker"),
+    ];
+
+    /// What goes by a rule of its own in [`erase`]: what is shared passes to the owner of the server,
+    /// and the rest goes as it goes elsewhere, with what hangs from it.
+    const PASSED: &[(&str, &str)] = &[
+        ("agents", "owner"),
+        ("conversations", "owner"),
+        ("items", "owner"),
+        ("shelf_folders", "person_id"),
+        ("shelf_folders", "owner"),
+        ("stand_ins", "delegate_id"),
+    ];
     use crate::schema::migrate;
 
     /// How a column that names a person is called.
