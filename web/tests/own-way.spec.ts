@@ -199,15 +199,20 @@ test.describe('under a finger', () => {
   })
 })
 
-test('a file let go over a bot goes to the field of a conversation with it', async ({ page }) => {
-  const problems = problemsOf(page)
-  await page.goto('/?scene=day#/conversas')
-  await expect(lineOf(botList(page), 'Nina')).toBeVisible()
-  await dropOn(page, 'Nina')
-  await expect(page).toHaveURL(/#\/(conversa|nova)/)
-  await expect(page.getByText('nota.txt')).toBeVisible()
-  expect(problems).toEqual([])
-})
+// The demo keeps the talk of Nina in this scene; in the one of a day Tobias was never spoken to.
+for (const [what, scene, bot, address] of [
+  ['a conversation with it', 'inside', 'Nina', /#\/conversa\//],
+  ['a new conversation, without one', 'day', 'Tobias', /#\/nova\/tobias$/],
+] as const)
+  test(`a file let go over a bot goes to the field of ${what}`, async ({ page }) => {
+    const problems = problemsOf(page)
+    await page.goto(`/?scene=${scene}#/conversas`)
+    await expect(lineOf(botList(page), bot)).toBeVisible()
+    await dropOn(page, bot)
+    await expect(page).toHaveURL(address)
+    await expect(page.getByText('nota.txt')).toBeVisible()
+    expect(problems).toEqual([])
+  })
 
 test('a page that takes long has its shape meanwhile, and nothing moves when it comes', async ({ page }) => {
   const release = await holdRoutines(page)
@@ -270,7 +275,7 @@ photographed('the shape of a page that is coming', 'f494', async (page) => {
 })
 
 photographed('a file dropped on a bot', 'f495', async (page) => {
-  await page.goto('/?scene=day#/conversas')
+  await page.goto('/?scene=inside#/conversas')
   // A phone has the list of the bots on this screen too.
   await expect(lineOf(botList(page), 'Nina')).toBeVisible()
   await dropOn(page, 'Nina')

@@ -27,6 +27,9 @@ COPY web/src/ui/Bot.svelte web/src/ui/
 # The skills of the store are tried against the server's own rules.
 COPY web/src/lib/words/pages/store-skills-pt.json web/src/lib/words/pages/
 COPY web/src/lib/words/pages/store-skills-en.json web/src/lib/words/pages/
+COPY web/src/lib/words/pages/help-pt.json web/src/lib/words/pages/
+COPY web/src/lib/words/pages/help-en.json web/src/lib/words/pages/
+COPY web/src/lib/words/pages/help-es.json web/src/lib/words/pages/
 COPY --from=web /web/dist /screen
 RUN SHERPA_ONNX_LIB_DIR=$(cat /sherpa.dir) ANARCHY_WEB=/screen cargo build --release --locked \
     --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa \
