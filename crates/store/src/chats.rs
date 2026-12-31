@@ -336,7 +336,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn role_of(&self, person: PersonId) -> Result<Option<Role>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT role FROM people WHERE id = ?1 AND removed_at IS NULL";
+            let sql = "SELECT iif(leaves_at IS NULL, role, 'viewer') FROM people
+                WHERE id = ?1 AND removed_at IS NULL";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row([&person], |row| row.get(0))

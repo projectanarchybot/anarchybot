@@ -12,12 +12,12 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError, Who};
-use anarchy_store::{BrowserId, PersonId};
+use anarchy_store::{BrowserId, EntryKind, PersonId};
 use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
 
-use crate::{App, links, lockout::Lockout};
+use crate::{App, links, lockout::Lockout, record};
 
 const COOKIE: &str = "anarchy";
 /// The headers a proxy says it is passing a request on with.
@@ -402,9 +402,11 @@ pub(crate) async fn admit(
     let token = random_hex::<TOKEN_BYTES>()?;
     let (hash, name) = (kept(&token, at), described(headers));
     let browser = match at.anywhere {
-        true => app.core.add_browser_by_account(hash, name).await?,
-        false => app.core.add_browser(hash, name).await?,
+        true => app.core.add_browser_by_account(hash, name.clone()).await?,
+        false => app.core.add_browser(hash, name.clone()).await?,
     };
+    let (owner, place) = (PersonId::owner(), record::place(at));
+    record::entered(app, EntryKind::Entered, owner, browser.clone(), name, place).await;
     Ok((browser, cookie(app, at, &token, COOKIE_SECONDS)))
 }
 
@@ -425,11 +427,19 @@ pub(crate) async fn join(
     person: &str,
 ) -> Result<Option<String>, CoreError> {
     let token = random_hex::<TOKEN_BYTES>().map_err(|_| CoreError::Crypto)?;
+    let (hashed, device) = (kept(&token, at), described(headers));
     let accepted = app
         .core
-        .accept_invitation(hash(invite), person, kept(&token, at), described(headers))
+        .accept_invitation(hash(invite), person, hashed, device.clone())
         .await?;
-    Ok(accepted.then(|| cookie(app, at, &token, COOKIE_SECONDS)))
+    if !accepted {
+        return Ok(None);
+    }
+    if let Some(who) = app.core.browser(hashed).await? {
+        let (kind, place) = (EntryKind::Invited, record::place(at));
+        record::entered(app, kind, who.person, who.browser, device, place).await;
+    }
+    Ok(Some(cookie(app, at, &token, COOKIE_SECONDS)))
 }
 
 /// The link that invites whoever opens it, and the hash kept of its token. The token goes in the

@@ -97,7 +97,7 @@ impl Inner {
     }
 
     /// Gives a routine that is on again its next time, from now.
-    async fn schedule_again(&self, id: &RoutineId) -> Result<(), CoreError> {
+    pub(crate) async fn schedule_again(&self, id: &RoutineId) -> Result<(), CoreError> {
         let routine = self.store.routine(id.clone()).await?;
         let next = self.next_of(&routine.plan, now());
         self.store.set_next_run(id.clone(), next).await?;
@@ -211,6 +211,7 @@ pub(crate) async fn keep_bin(inner: Arc<Inner>) {
         if let Err(error) = inner.store.forget_visits(before).await {
             log("could not forget old visits", &error);
         }
+        inner.forget_old().await;
         sleep(LOOKED_EVERY).await;
     }
 }

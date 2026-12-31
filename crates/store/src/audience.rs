@@ -150,7 +150,8 @@ impl Store {
             let used = used("a", "p.id");
             let sql = format!(
                 "SELECT a.id, p.id, ifnull(a.owner, 'owner') = p.id,
-                        p.removed_at IS NOT NULL OR p.role = 'viewer' OR NOT {used}
+                        p.removed_at IS NOT NULL OR p.role = 'viewer' OR p.leaves_at IS NOT NULL
+                            OR NOT {used}
                     FROM agents a, people p"
             );
             let mut query = connection.prepare_cached(&sql)?;
@@ -196,7 +197,8 @@ pub(crate) fn barred() -> String {
             FROM turns t WHERE t.state IN ('queued', 'running', 'waiting', 'limit', 'paused')) t
             JOIN agents a ON a.id = t.agent_id
             WHERE t.person <> '' AND (NOT {used} OR NOT EXISTS (SELECT 1 FROM people p
-                WHERE p.id = t.person AND p.removed_at IS NULL AND p.role <> 'viewer'))"
+                WHERE p.id = t.person AND p.removed_at IS NULL AND p.role <> 'viewer'
+                    AND p.leaves_at IS NULL))"
     )
 }
 

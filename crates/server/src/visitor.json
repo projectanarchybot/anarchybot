@@ -1,10 +1,16 @@
 {
   "may": [
+    "disownEntry",
+    "entries",
+    "ownData",
+    "setAudioDays",
     "start",
     "settings",
     "general",
     "setPace",
     "setBotDefault",
+    "stay",
+    "takeOwnData",
     "undoBotDefault",
     "rules",
     "keptServers",

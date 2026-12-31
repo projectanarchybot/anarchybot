@@ -74,6 +74,7 @@ async fn what_waits_is_not_asked_again_in_another_conversation() -> Result<()> {
             fixture.nina.clone(),
             exact("make"),
             false,
+            true,
             None,
         )
         .await?;

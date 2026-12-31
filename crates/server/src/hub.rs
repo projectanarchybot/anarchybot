@@ -670,10 +670,12 @@ impl Hub {
     }
 
     /// Ends the tabs of a person whose role is now `role`: they come back with it.
-    pub(crate) fn change_role(&self, person: &PersonId, role: Role) {
+    /// `spare` is left to answer what it asked, and then closes by itself.
+    pub(crate) fn change_role(&self, person: &PersonId, role: Role, spare: Option<&Tab>) {
         let mut state = self.lock();
         state.roles.insert(person.clone(), role);
-        state.drop_tabs(|_, who| who.person == *person);
+        state
+            .drop_tabs(|id, who| who.person == *person && spare.is_none_or(|spare| id != spare.id));
     }
 
     /// Ends the tabs of browsers that are gone with their person, for good.

@@ -747,6 +747,18 @@ text_enums! {
     }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
+    /// What a line of the record of who entered says happened.
+    EntryKind {
+        Entered = "entered",
+        Invited = "invited",
+        WrongCode = "wrongCode",
+        Refused = "refused",
+        CodeChanged = "codeChanged",
+        Role = "role",
+        Leaving = "leaving",
+        Staying = "staying",
+        SentAway = "sentAway",
+    }
 }
 
 impl Language {
@@ -914,6 +926,9 @@ pub struct Ceiling {
     pub depth: u8,
     /// The turn the whole chain began with.
     pub root: TurnId,
+    /// The request that began the chain came from outside.
+    #[serde(default)]
+    pub fed: bool,
 }
 
 /// Who asked for an answer, and what.

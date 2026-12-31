@@ -75,9 +75,21 @@ async fn somebody_leaves_the_server_and_the_owner_cannot() -> Result<()> {
     let (_, reason) = owner.refusal(erase.clone()).await?;
     assert_eq!(reason, "invalid");
 
-    bia.done(erase).await?;
-    running.is_out(&mut bia, &cookie).await?;
-    assert!(person(&mut owner, "Bia").await.is_err());
+    // Who is of the house has days to come back, and only reads meanwhile.
+    let asked = bia.reply_to(erase, "ownData").await?;
+    assert!(asked["leavesAt"].is_i64(), "{asked}");
+    while bia.next().await.is_ok() {}
+    let (mut bia, me) = running.greeted(&cookie).await?;
+    assert_eq!(me["role"], "viewer");
+    let (_, reason) = bia.refusal(json!({"type": "newCode"})).await?;
+    assert_eq!(reason, "role");
+
+    let stayed = bia.reply_to(json!({"type": "stay"}), "ownData").await?;
+    assert_eq!(stayed["leavesAt"], Value::Null);
+    while bia.next().await.is_ok() {}
+    let (_, me) = running.greeted(&cookie).await?;
+    assert_eq!(me["role"], "member");
+    assert!(person(&mut owner, "Bia").await.is_ok());
     running.server.shutdown().await;
     Ok(())
 }
@@ -350,7 +362,8 @@ async fn what_waits_goes_with_the_message_and_with_the_person() -> Result<()> {
     bia.done(report(&group, &answer, "")).await?;
     assert_eq!(folders.waiting()?, 2);
 
-    bia.done(json!({"type": "eraseAccount"})).await?;
+    // A guest goes at once; who is of the house has days to come back.
+    rui.done(json!({"type": "eraseAccount"})).await?;
     folders.waits(1).await?;
     let said = view.messages[0].0.clone();
     let erase = json!({"type": "erase", "conversationId": group, "messageId": said});

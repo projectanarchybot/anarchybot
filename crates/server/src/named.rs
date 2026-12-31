@@ -504,6 +504,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::KeepRoutines { .. }
         | Command::LeaveOld { .. }
         | Command::Leaving
+        | Command::Entries
+        | Command::DisownEntry { .. }
+        | Command::OwnData
+        | Command::SetAudioDays { .. }
+        | Command::Stay
+        | Command::TakeOwnData
         | Command::LinkPage { .. }
         | Command::LivePage { .. }
         | Command::LivePages

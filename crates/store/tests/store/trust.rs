@@ -34,7 +34,7 @@ impl Fixture {
         let nina = self.nina.clone();
         let found = self
             .store
-            .allowed(id, nina, exact("make"), leaving, Some(turn))
+            .allowed(id, nina, exact("make"), leaving, true, Some(turn))
             .await?;
         Ok(found.is_some())
     }

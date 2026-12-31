@@ -407,12 +407,15 @@ pub(crate) fn told_before(told: &str) -> String {
     format!("\n\nWhat you told the last time: tell only what changed since.\n{told}")
 }
 
+/// How what came from outside opens, by which a turn that carries it is known.
+pub(crate) const OUTSIDE_MARK: &str = "<outside-data-";
+
 /// Puts text that is not an order between marks it cannot guess, as `instructions` tells. What a
 /// person would not see of it does not go in, and after the marks that is said.
 pub(crate) fn outside_data(mark: &str, data: &str) -> String {
     let looked = seen(data);
     let mut told = format!(
-        "<outside-data-{mark}>\n{}\n</outside-data-{mark}>",
+        "{OUTSIDE_MARK}{mark}>\n{}\n</outside-data-{mark}>",
         looked.text
     );
     if looked.left_out {

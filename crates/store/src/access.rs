@@ -123,7 +123,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn answers(&self, person: PersonId) -> Result<bool, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT role <> 'viewer' AND answers FROM people
+            let sql = "SELECT role <> 'viewer' AND leaves_at IS NULL AND answers FROM people
                 WHERE id = ?1 AND removed_at IS NULL";
             let found = connection
                 .prepare_cached(sql)?

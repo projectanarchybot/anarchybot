@@ -3,6 +3,7 @@
 
 use std::{sync::Arc, time::Instant};
 
+use anarchy_store::EntryKind;
 use serde::Serialize;
 
 use crate::{
@@ -10,6 +11,7 @@ use crate::{
     anywhere::{self, AccountPlace, Sensitive},
     desk::Refused,
     https::Report,
+    record,
     session::{Session, reply},
     wire::{AccountCommand, Command, Payload, Reason},
 };
@@ -99,7 +101,11 @@ impl Session {
             }
             AccountCommand::AnswerArrival { id, yes } => {
                 // Already gone is as good as answered.
-                self.app.anywhere.door.answer(&id, yes, Instant::now());
+                let device = self.app.anywhere.door.device(&id, Instant::now());
+                if self.app.anywhere.door.answer(&id, yes, Instant::now()) && !yes {
+                    let device = device.unwrap_or_default();
+                    record::turned_away_later(&self.app, EntryKind::Refused, device, "away");
+                }
                 anywhere::changed(&self.app);
                 self.answer(request, Ok(None));
             }

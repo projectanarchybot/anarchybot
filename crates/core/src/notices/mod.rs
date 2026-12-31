@@ -83,6 +83,8 @@ pub(crate) enum Happened {
     },
     /// Somebody going away asks this person to answer their requests.
     AskedToStandIn { person: PersonId, name: String },
+    /// Somebody of the house asked for their account to be erased.
+    PersonLeaving { person: PersonId, name: String },
     /// A request of somebody away waits for who answers for them.
     StandingFor { person: PersonId, name: String },
     /// A request was made, or stands otherwise now.
@@ -261,6 +263,8 @@ enum Kind {
     StandAsked,
     /// A request of somebody away waits for this person.
     Standing,
+    /// Somebody of the house will erase their account.
+    PersonLeaving,
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
@@ -289,7 +293,8 @@ impl Kind {
             | Self::AtTheDoor(_)
             | Self::VisitorWaits
             | Self::StandAsked
-            | Self::Standing => kinds.requests,
+            | Self::Standing
+            | Self::PersonLeaving => kinds.requests,
             Self::Answered | Self::Failed | Self::OutOfUsual | Self::ToldApart => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
@@ -480,6 +485,7 @@ impl Notice {
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
+            (None, Kind::PersonLeaving) => ("person-leaving".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
@@ -867,6 +873,10 @@ impl Inner {
             Happened::AskedToStandIn { person, name } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::StandAsked, name)
+            },
+            Happened::PersonLeaving { person, name } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::PersonLeaving, name)
             },
             Happened::StandingFor { person, name } => Notice {
                 person: Some(person),
@@ -1502,6 +1512,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::ToldApart => words.told_apart,
         Kind::StandAsked => words.stand_asked,
         Kind::Standing => words.standing,
+        Kind::PersonLeaving => words.person_leaving,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,

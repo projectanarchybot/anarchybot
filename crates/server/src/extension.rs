@@ -5,7 +5,7 @@
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
 use anarchy_core::{ActivityState, Ask, CoreError, Ending, Event, Shared, Tab, Wanted, Who};
-use anarchy_store::{Agent, AgentId, Color, ConversationId, Role, Shape};
+use anarchy_store::{Agent, AgentId, Color, ConversationId, EntryKind, Role, Shape};
 use axum::{
     extract::{
         State, WebSocketUpgrade,
@@ -27,6 +27,7 @@ use crate::{
     access::{self, PAIR_LASTS},
     contract,
     places::Pairing,
+    record,
     session::Session,
     wire::{Doing, Payload, frame},
 };
@@ -275,9 +276,10 @@ async fn entered(app: &App, sink: &mut Sink, first: &str, described: String) -> 
             let key = access::random_hex::<KEY_BYTES>().ok()?;
             let added = app
                 .core
-                .add_extension(access::hash(&key), described, person)
+                .add_extension(access::hash(&key), described.clone(), person.clone())
                 .await;
-            added.ok()?;
+            let (kind, browser) = (EntryKind::Entered, added.ok()?);
+            record::entered(app, kind, person, browser, described, "").await;
             if !tell(sink, &Told::Linked { key: &key }).await {
                 return None;
             }

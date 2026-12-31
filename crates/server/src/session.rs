@@ -14,10 +14,10 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, Answer, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine,
-    FindingId, FlowId, ItemFilter, ListFolder, Listing, LongView, May, Me, Message, MessageId,
-    Month, Move, Named, NewReport, NoticeWay, Onward, PersonId, PhotoChange, Profile, ProjectId,
-    ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign, Skill,
-    StoreError,
+    EntryKind, FindingId, FlowId, ItemFilter, ListFolder, Listing, LongView, May, Me, Message,
+    MessageId, Month, Move, Named, NewEntry, NewReport, NoticeWay, Onward, PersonId, PhotoChange,
+    Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId,
+    Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -35,6 +35,7 @@ use crate::{
     named::{self, Thing},
     oauth,
     programs::ProgramsPlace,
+    record,
     roles::{self, may_bring_back},
     settings,
     shelf::{self, FilesCommand},
@@ -457,7 +458,13 @@ impl Session {
                 return self.settings_later(request, false, made);
             }
             Command::EndSession { id } => return self.end_session(request, id).await,
-            Command::EraseAccount => return self.erase_account(request).await,
+            command @ (Command::EraseAccount
+            | Command::Entries
+            | Command::DisownEntry { .. }
+            | Command::OwnData
+            | Command::SetAudioDays { .. }
+            | Command::Stay
+            | Command::TakeOwnData) => return self.own_data(request, command).await,
             Command::Subscribe {
                 endpoint,
                 p256dh,
@@ -1430,6 +1437,12 @@ impl Session {
                     tracing::error!(%error, "could not make a code");
                     CoreError::Crypto
                 })?;
+                let person = self.who.person.clone();
+                let entry = NewEntry {
+                    place: record::place(&self.at),
+                    ..NewEntry::of(person, EntryKind::CodeChanged)
+                };
+                app.core.note_entry(entry).await;
                 return Ok(Some(Payload::Code(code)));
             }
             Command::PutGroup {
@@ -2176,6 +2189,12 @@ impl Session {
             | Command::StopInstalling
             | Command::EndSession { .. }
             | Command::EraseAccount
+            | Command::Entries
+            | Command::DisownEntry { .. }
+            | Command::OwnData
+            | Command::SetAudioDays { .. }
+            | Command::Stay
+            | Command::TakeOwnData
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
@@ -2704,31 +2723,8 @@ impl Session {
         }
     }
 
-    /// Takes whoever asks out of the server, with what was theirs. The owner is the server itself,
-    /// and there is no taking them out of it.
-    async fn erase_account(&self, request: u64) {
-        let person = self.who.person.clone();
-        let erased = if person == PersonId::owner() {
-            Err(CoreError::Invalid(
-                "the owner of the server cannot leave it",
-            ))
-        } else {
-            self.app.core.remove_person(person).await
-        };
-        let browsers = match erased {
-            Ok(browsers) => browsers,
-            Err(error) => return self.tab.send(reply(request, Err(error))),
-        };
-        for id in &browsers {
-            self.cut_off(id);
-        }
-        // As with a session one ends oneself: the answer first.
-        self.tab.send(reply(request, Ok(None)));
-        self.tab.close(Some(close_code::POLICY));
-    }
-
     /// Ends all that a browser has open, but this tab, which is left to say goodbye by itself.
-    fn cut_off(&self, id: &BrowserId) {
+    pub(crate) fn cut_off(&self, id: &BrowserId) {
         self.app.hub.cut(id, &self.tab);
         self.app.terminals.end_browser(id);
         self.app.viewers.end_browser(id);

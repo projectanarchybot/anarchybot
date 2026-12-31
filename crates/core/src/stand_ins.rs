@@ -125,7 +125,7 @@ impl Inner {
     }
 
     /// The name a person wrote, or nothing: a notice says it better than an id would.
-    fn written_name(&self, person: &PersonId) -> String {
+    pub(crate) fn written_name(&self, person: &PersonId) -> String {
         let names = self.people.read();
         let names = names.unwrap_or_else(std::sync::PoisonError::into_inner);
         names

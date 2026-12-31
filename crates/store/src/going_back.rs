@@ -8,7 +8,7 @@ use rusqlite::{Connection, params};
 use crate::{
     PersonId, Store, StoreError, audience,
     backup::{self, backups, with_suffix},
-    conversations,
+    conversations, departures,
     moments::{moments, moments_folder, rebuild},
     people, schema, shares,
 };
@@ -471,6 +471,10 @@ fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
         .collect::<rusqlite::Result<_>>()?;
     for person in gone {
         people::take_out(&transaction, &person, now)?;
+    }
+    // What an account erased since had then does not come back with it.
+    for person in departures::erased(&transaction)? {
+        departures::erase(&transaction, &person, now)?;
     }
     // Before the people of today replace those of then, which say what was divided.
     shares::give_back_gone(&transaction)?;

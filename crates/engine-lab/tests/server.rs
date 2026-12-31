@@ -74,6 +74,8 @@ mod pages;
 mod people;
 #[path = "server/permissions.rs"]
 mod permissions;
+#[path = "server/person_data.rs"]
+mod person_data;
 #[path = "server/places.rs"]
 mod places;
 #[path = "server/preparing.rs"]

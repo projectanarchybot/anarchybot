@@ -47,6 +47,7 @@ pub(super) const ES: Words = Words {
     told_apart: "Te respondió solo a ti",
     stand_asked: "Te pide que respondas los pedidos mientras está fuera",
     standing: "Tiene un pedido esperando tu respuesta",
+    person_leaving: "Borra la cuenta en 7 días. Lo que compartió con la casa pasa al dueño.",
     allow: "Autorizar una vez",
     refuse: "Rechazar",
     allowed: "Autorizado",

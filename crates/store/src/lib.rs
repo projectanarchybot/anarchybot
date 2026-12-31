@@ -44,9 +44,11 @@ mod conversations;
 mod conversing;
 mod day;
 mod deeds;
+mod departures;
 mod documents;
 mod elsewhere;
 mod engine_versions;
+mod entries;
 mod erasing;
 mod error;
 mod explaining;
@@ -92,7 +94,9 @@ mod notices;
 mod noticing;
 mod off;
 mod offers;
+mod old_audio;
 mod overview;
+mod own_data;
 mod parts;
 mod pay_alone;
 mod people;
@@ -215,9 +219,11 @@ pub use conversations::{LONGEST_TITLE, Removed, Sent, title_of};
 pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
+pub use departures::{DAYS_TO_RETURN, Departed, Departure, Stayed};
 pub use documents::{Document, DocumentFound};
 pub use elsewhere::{Elsewhere, PlaceKind};
 pub use engine_versions::EngineVersion;
+pub use entries::{Entry, NewEntry};
 pub use erasing::Erased;
 pub use error::StoreError;
 pub use explaining::MOST_EXPLAINED;
@@ -283,6 +289,7 @@ pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Typed, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
+pub use own_data::{OwnKind, OwnNote, OwnTalk};
 pub use pay_alone::{CardCode, PayAlone, Paying};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use performance::{BotWork, Deliveries, Span, WorkDone};
@@ -351,19 +358,19 @@ pub use types::{
     AttachmentKind, Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId,
     BatchState, Before, BinId, BinKind, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
     CallOutcome, Card, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
-    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
-    Exact, ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
-    FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId,
-    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing, LivePageId,
-    MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
-    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason,
-    RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
-    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
-    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why,
+    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, EntryKind,
+    Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId,
+    FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted,
+    InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing,
+    LivePageId, MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart,
+    MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page,
+    PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project,
+    ProjectId, ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal,
+    ReportReason, RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId,
+    SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
+    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
+    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

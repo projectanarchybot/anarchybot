@@ -346,7 +346,7 @@ fn take(connection: &Connection, arrival: &FormArrival) -> Result<FormReceived, 
     receive(connection, conversation_id, message, &[], author(message))?;
     let sql = "UPDATE messages SET form = ?2 WHERE id = ?1";
     connection.execute(sql, params![message.id, written(card)])?;
-    // What a stranger wrote never does by itself what leaves the computer.
+    // What a stranger wrote changes nothing by itself.
     begin_run(
         connection,
         run_id,
@@ -354,7 +354,7 @@ fn take(connection: &Connection, arrival: &FormArrival) -> Result<FormReceived, 
         conversation_id,
         message,
         None,
-        Some(Guard::Leaving),
+        Some(Guard::All),
     )?;
     Ok(FormReceived::Began)
 }

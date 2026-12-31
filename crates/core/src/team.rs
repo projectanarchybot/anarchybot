@@ -17,7 +17,10 @@ use anarchy_store::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Core, CoreError, Event, Inner, calls::Beside, log, now, prompt::marked};
+use crate::{
+    Core, CoreError, Event, Inner, calls::Beside, log, now, prompt::marked,
+    turn_asked::from_outside,
+};
 
 pub(crate) const ASK: &str = "ask_teammate";
 /// Teammates the description of the tool names, however large the team.
@@ -273,6 +276,7 @@ impl Envoy {
             chain,
             depth: profile.team.depth.min(deepest).min(DEEPEST),
             root: lent.map_or(turn.id, |lent| lent.root),
+            fed: from_outside(turn),
         };
         Self {
             inner,

@@ -207,12 +207,13 @@ impl Store {
         agent_id: AgentId,
         exact: Exact,
         once: bool,
+        standing: bool,
         turn: Option<TurnId>,
     ) -> Result<Option<ApprovalId>, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "SELECT id, answer FROM approvals a
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND tool = ?4 AND folder = ?3
-                    AND input = ?5 AND NOT revoked AND (answer = 'always' AND NOT ?6
+                    AND input = ?5 AND NOT revoked AND (answer = 'always' AND NOT ?6 AND ?8
                         OR answer IN ('once', 'always') AND used = 0
                         OR answer = 'turn' AND turn = ?7 AND used = 0 AND NOT ?6)
                     AND NOT EXISTS (SELECT 1 FROM approvals x
@@ -230,7 +231,8 @@ impl Store {
                         exact.tool,
                         exact.input,
                         once,
-                        turn.map(|turn| turn.0)
+                        turn.map(|turn| turn.0),
+                        standing
                     ],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )

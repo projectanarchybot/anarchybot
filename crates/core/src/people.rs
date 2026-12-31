@@ -328,7 +328,7 @@ impl Core {
 impl Inner {
     /// Stops at once what bots do for who may no longer have them do it: the answers, the
     /// calls and the browsers.
-    async fn stop_barred(&self) -> Result<(), CoreError> {
+    pub(crate) async fn stop_barred(&self) -> Result<(), CoreError> {
         for turn in self.store.barred_turns().await? {
             self.stop_agent(turn.barred.conversation_id.clone(), turn.agent_id)
                 .await?;

@@ -745,8 +745,17 @@ export class DemoServer implements Connection {
       case 'explain':
       // Nothing of it is kept: there is nobody to tell, nor a server to leave.
       case 'reportAnswer':
-      case 'eraseAccount':
         return
+      case 'eraseAccount':
+      case 'stay':
+      case 'ownData':
+      case 'setAudioDays':
+        return {}
+      case 'takeOwnData':
+        return ''
+      case 'entries':
+      case 'disownEntry':
+        return []
       case 'answerReports':
       case 'closeAnswerReport':
         return []

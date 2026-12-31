@@ -688,6 +688,11 @@ impl Toolbox {
         self.asked.saw(call);
     }
 
+    /// Who the turn answers and what it has read.
+    pub(crate) fn asked(&self) -> &TurnAsked {
+        &self.asked
+    }
+
     /// Whether this sends an e-mail to whom the person knows, and to nobody else.
     pub(crate) async fn mail_to_known(&self, call: &ToolCall) -> bool {
         match (&self.post, MailRequest::parse(&call.tool, &call.input)) {

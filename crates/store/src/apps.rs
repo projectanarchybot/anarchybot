@@ -287,6 +287,8 @@ pub(crate) fn errand(
             chain: Vec::new(),
             depth: 0,
             root: turn,
+            // Another program changes nothing at all, which `outside` says.
+            fed: false,
         },
     }))
 }
