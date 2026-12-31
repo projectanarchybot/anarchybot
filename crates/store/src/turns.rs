@@ -756,9 +756,11 @@ pub(crate) fn enqueue(
     agent_id: &AgentId,
     asker: &str,
 ) -> rusqlite::Result<()> {
-    // One already in line that now answers more than one person acts for none.
+    // One already in line that now answers more than one person acts for none. A bot stopped in
+    // this group is not put in line at all.
     let sql = "INSERT INTO turns (conversation_id, agent_id, state, asker)
-        VALUES (?1, ?2, 'queued', ?3)
+        SELECT ?1, ?2, 'queued', ?3 WHERE NOT EXISTS (SELECT 1 FROM participants
+            WHERE conversation_id = ?1 AND agent_id = ?2 AND stopped)
         ON CONFLICT DO UPDATE SET asker = iif(asker = excluded.asker, asker, ''),
             resets_at = NULL, rank = NULL";
     connection

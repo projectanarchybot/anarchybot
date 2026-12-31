@@ -30,7 +30,7 @@ use anarchy_store::{
 use serde::Serialize;
 
 pub use approval::ApprovalView;
-pub use board::{BoardPicture, BoardView, Piece, PieceKind, Present, Tone};
+pub use board::{BoardPicture, BoardPiece, BoardPieceKind, BoardTone, BoardView, Present};
 pub(crate) use board::{Boards, is_named as is_board, of_notes as board_of_notes};
 pub use grid::Merge;
 pub(crate) use grid::column_name;

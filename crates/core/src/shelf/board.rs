@@ -34,7 +34,7 @@ const STRETCH_MS: i64 = 10 * 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum PieceKind {
+pub enum BoardPieceKind {
     Note,
     Box,
     Line,
@@ -44,7 +44,7 @@ pub enum PieceKind {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Tone {
+pub enum BoardTone {
     #[default]
     Amber,
     Pink,
@@ -61,9 +61,9 @@ fn is_zero(one: &i32) -> bool {
 
 /// One thing on a board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Piece {
+pub struct BoardPiece {
     pub id: String,
-    pub kind: PieceKind,
+    pub kind: BoardPieceKind,
     pub x: i32,
     pub y: i32,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -71,7 +71,7 @@ pub struct Piece {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub h: i32,
     #[serde(default)]
-    pub tone: Tone,
+    pub tone: BoardTone,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
     /// Pairs of places counted from `x` and `y`: of a line or of a drawing.
@@ -110,7 +110,7 @@ pub struct BoardView {
     pub version: u64,
     /// `pieces` is all of the board, and whatever is not in it is gone.
     pub full: bool,
-    pub pieces: Vec<Piece>,
+    pub pieces: Vec<BoardPiece>,
     pub removed: Vec<String>,
     pub here: Vec<Present>,
     pub writable: bool,
@@ -198,13 +198,13 @@ impl Boards {
 }
 
 /// The pieces a text says, a line each. A line that is none is passed over.
-pub(super) fn parse(text: &str) -> Vec<Piece> {
+pub(super) fn parse(text: &str) -> Vec<BoardPiece> {
     text.lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect()
 }
 
-pub(super) fn written(pieces: &[Piece]) -> Result<String, CoreError> {
+pub(super) fn written(pieces: &[BoardPiece]) -> Result<String, CoreError> {
     let mut text = String::new();
     for piece in pieces {
         text.push_str(&serde_json::to_string(piece).map_err(|_| unreadable())?);
@@ -214,7 +214,11 @@ pub(super) fn written(pieces: &[Piece]) -> Result<String, CoreError> {
 }
 
 /// The board with `put` in place of the pieces of their ids, or added, and without `removed`.
-pub(super) fn applied(mut pieces: Vec<Piece>, put: Vec<Piece>, removed: &[String]) -> Vec<Piece> {
+pub(super) fn applied(
+    mut pieces: Vec<BoardPiece>,
+    put: Vec<BoardPiece>,
+    removed: &[String],
+) -> Vec<BoardPiece> {
     let mut at: HashMap<String, usize> = pieces
         .iter()
         .enumerate()
@@ -240,20 +244,20 @@ pub(super) fn applied(mut pieces: Vec<Piece>, put: Vec<Piece>, removed: &[String
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct Sketch {
     id: Option<String>,
-    kind: Option<PieceKind>,
+    kind: Option<BoardPieceKind>,
     x: Option<i32>,
     y: Option<i32>,
     w: Option<i32>,
     h: Option<i32>,
-    tone: Option<Tone>,
+    tone: Option<BoardTone>,
     text: Option<String>,
     points: Option<Vec<i32>>,
 }
 
 /// The pieces these sketches make on a board that has `pieces`. A new one with no place goes
 /// below what is there.
-fn sketched(pieces: &[Piece], sketches: Vec<Sketch>) -> Vec<Piece> {
-    let there: HashMap<&str, &Piece> = pieces
+fn sketched(pieces: &[BoardPiece], sketches: Vec<Sketch>) -> Vec<BoardPiece> {
+    let there: HashMap<&str, &BoardPiece> = pieces
         .iter()
         .map(|piece| (piece.id.as_str(), piece))
         .collect();
@@ -264,14 +268,14 @@ fn sketched(pieces: &[Piece], sketches: Vec<Sketch>) -> Vec<Piece> {
         let id = sketch.id.unwrap_or_else(|| MessageId::random().to_string());
         let mut piece = there.get(id.as_str()).map_or_else(
             || {
-                let kind = sketch.kind.unwrap_or(PieceKind::Note);
+                let kind = sketch.kind.unwrap_or(BoardPieceKind::Note);
                 let (w, h) = match kind {
-                    PieceKind::Note => (116, 84),
-                    PieceKind::Box => (160, 100),
+                    BoardPieceKind::Note => (116, 84),
+                    BoardPieceKind::Box => (160, 100),
                     _ => (0, 0),
                 };
                 let points = match kind {
-                    PieceKind::Line => vec![0, 0, 120, 0],
+                    BoardPieceKind::Line => vec![0, 0, 120, 0],
                     _ => Vec::new(),
                 };
                 let (x, y) = if sketch.x.is_none() || sketch.y.is_none() {
@@ -280,14 +284,14 @@ fn sketched(pieces: &[Piece], sketches: Vec<Sketch>) -> Vec<Piece> {
                 } else {
                     (0, 0)
                 };
-                Piece {
+                BoardPiece {
                     id: id.clone(),
                     kind,
                     x,
                     y,
                     w,
                     h,
-                    tone: Tone::default(),
+                    tone: BoardTone::default(),
                     text: String::new(),
                     points,
                     picture: None,
@@ -320,7 +324,7 @@ fn place_of(at: usize, top: i32) -> (i32, i32) {
 }
 
 /// Refuses a piece no board holds.
-fn check(piece: &Piece) -> Result<(), CoreError> {
+fn check(piece: &BoardPiece) -> Result<(), CoreError> {
     let named = (1..=40).contains(&piece.id.len())
         && piece
             .id
@@ -331,7 +335,7 @@ fn check(piece: &Piece) -> Result<(), CoreError> {
     let drawn = piece.points.len() <= MOST_POINTS
         && piece.points.len() % 2 == 0
         && piece.points.iter().copied().all(near);
-    let pictured = (piece.kind == PieceKind::Picture) == piece.picture.is_some();
+    let pictured = (piece.kind == BoardPieceKind::Picture) == piece.picture.is_some();
     if named
         && near(piece.x)
         && near(piece.y)
@@ -349,20 +353,25 @@ fn check(piece: &Piece) -> Result<(), CoreError> {
 
 /// The text of a new board with a note for each of these, in rows of four.
 pub(crate) fn of_notes(words: &[String]) -> Result<String, CoreError> {
-    const TONES: [Tone; 4] = [Tone::Amber, Tone::Pink, Tone::Blue, Tone::Green];
+    const TONES: [BoardTone; 4] = [
+        BoardTone::Amber,
+        BoardTone::Pink,
+        BoardTone::Blue,
+        BoardTone::Green,
+    ];
     if words.len() > MOST_PIECES {
         return Err(CoreError::Invalid(
             "there is no room for more on this board",
         ));
     }
-    let pieces: Vec<Piece> = words
+    let pieces: Vec<BoardPiece> = words
         .iter()
         .enumerate()
         .map(|(at, text)| {
             let (x, y) = place_of(at, 0);
-            Piece {
+            BoardPiece {
                 id: format!("n{at}"),
-                kind: PieceKind::Note,
+                kind: BoardPieceKind::Note,
                 x,
                 y,
                 w: 116,
@@ -474,7 +483,7 @@ impl Core {
         &self,
         person: &PersonId,
         sight: Sight,
-        pieces: &[Piece],
+        pieces: &[BoardPiece],
     ) -> Vec<BoardPicture> {
         let mut pictures = Vec::new();
         for id in pieces.iter().filter_map(|piece| piece.picture.clone()) {
@@ -500,7 +509,7 @@ impl Core {
         hand: Hand,
         sight: Sight,
         id: FileId,
-        put: Vec<Piece>,
+        put: Vec<BoardPiece>,
         removed: Vec<String>,
     ) -> Result<(), CoreError> {
         let opened = self
@@ -576,15 +585,15 @@ impl Core {
 mod tests {
     use super::*;
 
-    fn note(id: &str, x: i32) -> Piece {
-        Piece {
+    fn note(id: &str, x: i32) -> BoardPiece {
+        BoardPiece {
             id: id.to_owned(),
-            kind: PieceKind::Note,
+            kind: BoardPieceKind::Note,
             x,
             y: 0,
             w: 116,
             h: 84,
-            tone: Tone::Amber,
+            tone: BoardTone::Amber,
             text: id.to_owned(),
             points: Vec::new(),
             picture: None,
@@ -607,7 +616,7 @@ mod tests {
     #[test]
     fn a_board_is_read_again_as_written() -> Result<(), CoreError> {
         let mut drawn = note("d", 4);
-        drawn.kind = PieceKind::Draw;
+        drawn.kind = BoardPieceKind::Draw;
         drawn.points = vec![0, 0, 5, 5];
         let board = vec![note("a", 0), drawn];
         let text = written(&board)?;
@@ -622,7 +631,7 @@ mod tests {
         assert!(check(&note("a/b", 0)).is_err());
         assert!(check(&note("a", FARTHEST + 1)).is_err());
         let mut lost = note("a", 0);
-        lost.kind = PieceKind::Picture;
+        lost.kind = BoardPieceKind::Picture;
         assert!(check(&lost).is_err());
         let mut odd = note("a", 0);
         odd.points = vec![1];

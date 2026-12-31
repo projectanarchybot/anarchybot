@@ -171,11 +171,6 @@ export class LiveServer implements Connection {
     return this.#posted(`/documents?${new URLSearchParams({ name: file.name })}`, file)
   }
 
-  async keepPicture(file: File, conversationId?: string): Promise<string> {
-    const to = conversationId ? `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}` : `/documents?${new URLSearchParams({ name: file.name })}`
-    return (await this.#posted<{ id: string }>(to, file)).id
-  }
-
   keepSkillFile(file: File): Promise<SkillFile> {
     return this.#posted(`/skill-files?${new URLSearchParams({ name: file.name })}`, file)
   }
@@ -278,6 +273,10 @@ export class LiveServer implements Connection {
 
   faceAddress(person: string, taken: number): string {
     return `/faces/${person}?taken=${taken}`
+  }
+
+  groupPhotoAddress(conversationId: string, taken: number): string {
+    return `/faces/group/${conversationId}?taken=${taken}`
   }
 
   photoAddress(taken: number): string {
@@ -488,9 +487,11 @@ export class LiveServer implements Connection {
       for (const picture of pictures ?? []) this.#asItIs(conversationId, picture, file)
       let unread = pictures === undefined
       if (video && this.#hearsAttached) {
-        const { wavPieces } = await import('../voice/sound')
+        const { wavPieces, PIECE_SECONDS } = await import('../voice/sound')
         const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
-        for (const sound of sounds ?? []) this.#post(conversationId, sound, hearAddress(sound.name, { conversationId }), file)
+        for (const [at, sound] of (sounds ?? []).entries()) {
+          this.#post(conversationId, sound, hearAddress(sound.name, { conversationId, from: at * PIECE_SECONDS }), file)
+        }
         unread ||= sounds === undefined
       }
       if (unread) {
@@ -668,6 +669,7 @@ const hearAddress = (name: string, keep?: Keep): string =>
     name,
     ...(keep && { conversation: keep.conversationId }),
     ...(keep?.messageId && { message: keep.messageId }),
+    ...(keep?.from !== undefined && { from: String(keep.from) }),
   })}`
 
 /** Whether this browser may come in, and at the door of the account how it stands. Nothing when the server cannot be reached. */

@@ -1,7 +1,7 @@
 //! The commands of the app of files. What each may reach is decided by the core.
 
 use anarchy_core::{
-    BoardView, CellSaved, Content, Core, CoreError, Hand, Piece, Secret, SheetView, ShownLink,
+    BoardPiece, BoardView, CellSaved, Content, Core, CoreError, Hand, Secret, SheetView, ShownLink,
     SlidesView, TextView, Who,
 };
 use anarchy_store::{
@@ -110,7 +110,7 @@ pub(crate) enum FilesCommand {
     ChangeBoard {
         file_id: FileId,
         #[serde(default)]
-        put: Vec<Piece>,
+        put: Vec<BoardPiece>,
         #[serde(default)]
         removed: Vec<String>,
     },

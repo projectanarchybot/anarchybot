@@ -5,7 +5,7 @@
   import { stemOf } from '../../lib/media'
   import { t } from '../../lib/page-texts'
   import { smallPicture } from '../../lib/picture'
-  import type { BoardView, FileEntry, Piece, Tone, Workspace } from '../../lib/protocol'
+  import type { BoardView, FileEntry, BoardPiece, BoardTone, Workspace } from '../../lib/protocol'
   import { why } from '../../lib/refusal'
   import { newId } from '../../lib/route'
   import Alert from '../../ui/Alert.svelte'
@@ -15,6 +15,7 @@
   import { more } from '../../ui/moreIcons'
   import { addressOf, authorName, titleOf } from '../describe'
   import { apart, between, keeping } from '../touches'
+  import { keepPicture } from './keepPicture'
   import { changed, extent, merged, nextTo, NOTE_SIZE, noteAt, recognized, STEPS, undoOf, type Arrow, type Change, type Point } from './model'
   import ToThings from './ToThings.svelte'
 
@@ -43,7 +44,7 @@
   /** A picture arrives no bigger than this on the board. */
   const PICTURE_SHOWN = 240
 
-  const TONES: Record<Tone, string> = {
+  const TONES: Record<BoardTone, string> = {
     amber: 'bg-yellow-soft text-yellow-ink',
     pink: 'bg-pink-soft text-pink-ink',
     blue: 'bg-blue-soft text-blue-ink',
@@ -52,7 +53,7 @@
     orange: 'bg-orange-soft text-orange-ink',
     plain: 'border border-line bg-card text-ink',
   }
-  const INKS: Record<Tone, string> = {
+  const INKS: Record<BoardTone, string> = {
     amber: 'text-yellow-ink',
     pink: 'text-pink-ink',
     blue: 'text-blue-ink',
@@ -61,9 +62,9 @@
     orange: 'text-orange-ink',
     plain: 'text-ink',
   }
-  const NOTE_TONES: Tone[] = ['amber', 'pink', 'blue', 'green']
+  const NOTE_TONES: BoardTone[] = ['amber', 'pink', 'blue', 'green']
 
-  let pieces = $state.raw<Piece[]>([])
+  let pieces = $state.raw<BoardPiece[]>([])
   let loaded = $state(false)
   let writable = $state(false)
   let here = $state.raw<BoardView['here']>([])
@@ -177,7 +178,7 @@
     apply(change)
   }
 
-  const put = (piece: Piece) => make({ put: [piece], removed: [] })
+  const put = (piece: BoardPiece) => make({ put: [piece], removed: [] })
 
   function takeBack() {
     const change = done.at(-1)
@@ -195,13 +196,13 @@
     apply(change)
   }
 
-  function nameOf(piece: Piece): string {
+  function nameOf(piece: BoardPiece): string {
     const kinds = { note: t.whiteboard.note, box: t.whiteboard.box, line: t.whiteboard.line, draw: t.whiteboard.drawing, picture: t.whiteboard.picture }
     return t.whiteboard.piece(kinds[piece.kind], piece.text ?? '')
   }
 
   /** The points of a line or a drawing, counted from the corner of the room it takes. */
-  function path(piece: Piece, left: number, top: number): string {
+  function path(piece: BoardPiece, left: number, top: number): string {
     let written = ''
     for (let at = 0; at + 1 < (piece.points?.length ?? 0); at += 2) written += `${piece.x + piece.points![at]! - left},${piece.y + piece.points![at + 1]! - top} `
     return written
@@ -213,7 +214,7 @@
   const centre = (): Point => ({ x: ((area?.clientWidth ?? 0) / 2 - view.x) / view.k, y: ((area?.clientHeight ?? 0) / 2 - view.y) / view.k })
 
   /** Brings a piece into sight when an arrow led out of it. */
-  function reveal(piece: Piece) {
+  function reveal(piece: BoardPiece) {
     const box = extent(piece)
     const x = view.x + (box.left + box.width / 2) * view.k
     const y = view.y + (box.top + box.height / 2) * view.k
@@ -225,7 +226,7 @@
     paint()
   }
 
-  async function goTo(piece: Piece | undefined) {
+  async function goTo(piece: BoardPiece | undefined) {
     focused = piece?.id
     if (!piece) return area?.focus()
     await tick()
@@ -233,7 +234,7 @@
     element(piece.id)?.focus({ preventScroll: true })
   }
 
-  async function edit(piece: Piece) {
+  async function edit(piece: BoardPiece) {
     if (!canChange || (piece.kind !== 'note' && piece.kind !== 'box')) return
     words = piece.text ?? ''
     editing = piece.id
@@ -247,7 +248,7 @@
 
   async function addNote() {
     const at = noteAt(pieces, centre())
-    const piece: Piece = { id: newId(), kind: 'note', ...at, ...NOTE_SIZE, tone: NOTE_TONES[pieces.length % NOTE_TONES.length]!, text: '' }
+    const piece: BoardPiece = { id: newId(), kind: 'note', ...at, ...NOTE_SIZE, tone: NOTE_TONES[pieces.length % NOTE_TONES.length]!, text: '' }
     put(piece)
     tool = 'move'
     focused = piece.id
@@ -257,12 +258,12 @@
   function addShape(kind: 'box' | 'line') {
     const { x, y } = centre()
     const at = { x: Math.round(x - 60), y: Math.round(y - (kind === 'box' ? 40 : 0)) }
-    const piece: Piece = kind === 'box' ? { id: newId(), kind, ...at, w: 120, h: 80, tone: 'plain' } : { id: newId(), kind, ...at, tone: 'plain', points: [0, 0, 120, 0] }
+    const piece: BoardPiece = kind === 'box' ? { id: newId(), kind, ...at, w: 120, h: 80, tone: 'plain' } : { id: newId(), kind, ...at, tone: 'plain', points: [0, 0, 120, 0] }
     put(piece)
     void goTo(piece)
   }
 
-  function remove(piece: Piece) {
+  function remove(piece: BoardPiece) {
     const near = nextTo(pieces, piece, 'ArrowLeft') ?? nextTo(pieces, piece, 'ArrowRight') ?? nextTo(pieces, piece, 'ArrowUp') ?? nextTo(pieces, piece, 'ArrowDown')
     grabbed = undefined
     make({ put: [], removed: [piece.id] })
@@ -281,7 +282,7 @@
       const w = Math.max(1, Math.round(bitmap.width * fits))
       const h = Math.max(1, Math.round(bitmap.height * fits))
       bitmap.close()
-      const id = await app.keepPicture(new File([small], `${stemOf(chosen.name)}.jpg`, { type: small.type }), file.conversationId)
+      const id = await keepPicture(app, new File([small], `${stemOf(chosen.name)}.jpg`, { type: small.type }), file.conversationId)
       pictures = new Map(pictures).set(id, file.conversationId !== undefined)
       const { x, y } = centre()
       put({ id: newId(), kind: 'picture', x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h, tone: 'plain', picture: id })
@@ -289,7 +290,7 @@
   }
 
   type Gesture =
-    | { kind: 'piece'; piece: Piece; element: HTMLElement; from: Point; by: Point; moved: boolean }
+    | { kind: 'piece'; piece: BoardPiece; element: HTMLElement; from: Point; by: Point; moved: boolean }
     | { kind: 'pan'; last: Point }
     | { kind: 'stroke'; points: Point[] }
     | { kind: 'pinch' }
@@ -422,9 +423,9 @@
   }
 
   /** While a piece is picked up, the arrows carry it, and it is kept where it is dropped. */
-  let carried: Piece | undefined
+  let carried: BoardPiece | undefined
 
-  function pickUp(piece: Piece) {
+  function pickUp(piece: BoardPiece) {
     grabbed = piece.id
     carried = piece
     told = t.whiteboard.grabbed

@@ -6,6 +6,7 @@ import UIKit
 
 extension EnvironmentValues {
     @Entry var words: any Words = PtWords()
+    @Entry var pages: any PageWords = PtPageWords()
 }
 
 /// The colour a bot or an app goes by.

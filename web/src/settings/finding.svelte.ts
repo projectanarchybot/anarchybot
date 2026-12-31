@@ -1,7 +1,7 @@
 /** Taking the person from the search of the settings, or from an answer, to the card they looked for. */
 import type { CardName } from './groups'
 
-export type Findable = CardName | 'voce' | 'modo' | 'regras' | 'feitos' | 'ajuda'
+export type Findable = CardName | 'voce' | 'ausente' | 'modo' | 'regras' | 'feitos' | 'ajuda'
 
 export const sought = $state<{ name?: Findable }>({})
 

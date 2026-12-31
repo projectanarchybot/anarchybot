@@ -1,7 +1,7 @@
 //! Documents that have to be approved, where one stopped reading, slides made of our plain text
 //! and the whiteboard many draw on at once.
 
-use anarchy_core::{BoardView, Hand, Piece, PieceKind, TextView, Tone};
+use anarchy_core::{BoardPiece, BoardPieceKind, BoardTone, BoardView, Hand, TextView};
 use anarchy_store::{FileId, PersonId};
 
 use super::{
@@ -128,15 +128,15 @@ async fn each_person_stops_reading_at_their_own_place() -> Result<()> {
     Ok(())
 }
 
-fn note(id: &str, x: i32, text: &str) -> Piece {
-    Piece {
+fn note(id: &str, x: i32, text: &str) -> BoardPiece {
+    BoardPiece {
         id: id.to_owned(),
-        kind: PieceKind::Note,
+        kind: BoardPieceKind::Note,
         x,
         y: 0,
         w: 116,
         h: 84,
-        tone: Tone::Amber,
+        tone: BoardTone::Amber,
         text: text.to_owned(),
         points: Vec::new(),
         picture: None,
@@ -156,7 +156,7 @@ async fn board(
         .await?)
 }
 
-async fn put(team: &Team, person: &PersonId, id: &FileId, pieces: Vec<Piece>) -> Result<()> {
+async fn put(team: &Team, person: &PersonId, id: &FileId, pieces: Vec<BoardPiece>) -> Result<()> {
     let hand = Hand::person(person.clone());
     let sight = Some(person.clone());
     team.core
@@ -225,8 +225,8 @@ async fn only_a_picture_one_sees_goes_on_a_board() -> Result<()> {
     let (team, _, conversation, id) = a_file("festa.board", b"\n").await?;
     let words = brought(&team, &conversation, "nota.txt", b"oi").await?;
     let photo = brought(&team, &conversation, "praia.png", b"\x89PNG\r\n\x1a\n").await?;
-    let pictured = |file: FileId| Piece {
-        kind: PieceKind::Picture,
+    let pictured = |file: FileId| BoardPiece {
+        kind: BoardPieceKind::Picture,
         picture: Some(file),
         ..note("p", 0, "")
     };

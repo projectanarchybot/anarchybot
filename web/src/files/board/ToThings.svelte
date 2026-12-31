@@ -3,7 +3,7 @@
   import { Asking } from '../../lib/asking.svelte'
   import { shortDay } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
-  import type { FileEntry, Piece, Workspace } from '../../lib/protocol'
+  import type { FileEntry, BoardPiece, Workspace } from '../../lib/protocol'
   import { BOARD } from '../../lib/route'
   import { tongueOf } from '../../lib/tongue'
   import { understand } from '../../things/understand'
@@ -14,7 +14,7 @@
   import TitledModal from '../../ui/TitledModal.svelte'
   import { taskBot } from './tasks'
 
-  type Props = { workspace: Workspace; file: FileEntry; pieces: Piece[]; onclose: () => void }
+  type Props = { workspace: Workspace; file: FileEntry; pieces: BoardPiece[]; onclose: () => void }
   let { workspace, file, pieces, onclose }: Props = $props()
 
   const app = useApp()

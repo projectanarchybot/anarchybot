@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Piece } from '../../lib/protocol'
+import type { BoardPiece } from '../../lib/protocol'
 import { changed, extent, merged, nextTo, noteAt, recognized, undoOf, type Point } from './model'
 
-const note = (id: string, x: number, y: number): Piece => ({ id, kind: 'note', x, y, w: 116, h: 84, tone: 'amber', text: id })
+const note = (id: string, x: number, y: number): BoardPiece => ({ id, kind: 'note', x, y, w: 116, h: 84, tone: 'amber', text: id })
 
 /** A walk through these corners, a step at a time, as a finger makes it. */
 const walked = (...corners: Point[]): Point[] =>
@@ -65,7 +65,7 @@ describe('what is on the board', () => {
   })
 
   it('knows the room a line takes, which has no size of its own', () => {
-    const line: Piece = { id: 'l', kind: 'line', x: 10, y: 10, tone: 'plain', points: [0, 0, -5, 20] }
+    const line: BoardPiece = { id: 'l', kind: 'line', x: 10, y: 10, tone: 'plain', points: [0, 0, -5, 20] }
     expect(extent(line)).toEqual({ left: 5, top: 10, width: 5, height: 20 })
   })
 })

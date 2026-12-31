@@ -1,12 +1,12 @@
 // What a board does with its pieces, with no screen: what a stroke becomes, how the changes of
 // others join, how one is taken back and where the arrows lead.
-import type { BoardView, Piece } from '../../lib/protocol'
+import type { BoardView, BoardPiece } from '../../lib/protocol'
 import { apart, type Point } from '../touches'
 
 export type { Point }
 export type Box = { left: number; top: number; width: number; height: number }
 /** Pieces put and pieces taken off, as the server is told. */
-export type Change = { put: Piece[]; removed: string[] }
+export type Change = { put: BoardPiece[]; removed: string[] }
 
 const NOTE = { w: 116, h: 84 }
 /** How far apart a new note lands from one that starts where it would. */
@@ -62,7 +62,7 @@ function simplified(points: Point[]): Point[] {
 }
 
 /** A line when the stroke goes one way, a box when it goes round one, and else the drawing itself. */
-export function recognized(stroke: Point[]): Pick<Piece, 'kind' | 'x' | 'y' | 'w' | 'h' | 'points'> {
+export function recognized(stroke: Point[]): Pick<BoardPiece, 'kind' | 'x' | 'y' | 'w' | 'h' | 'points'> {
   const first = stroke[0]!
   const last = stroke.at(-1)!
   const length = stroke.reduce((sum, point, index) => sum + (index ? span(stroke[index - 1]!, point) : 0), 0)
@@ -92,7 +92,7 @@ export function recognized(stroke: Point[]): Pick<Piece, 'kind' | 'x' | 'y' | 'w
 }
 
 /** The room a piece takes: of one made of points, the room they take. */
-export function extent(piece: Piece): Box {
+export function extent(piece: BoardPiece): Box {
   if (!piece.points?.length) return { left: piece.x, top: piece.y, width: piece.w ?? 0, height: piece.h ?? 0 }
   const points: Point[] = []
   for (let at = 0; at + 1 < piece.points.length; at += 2) points.push({ x: piece.x + piece.points[at]!, y: piece.y + piece.points[at + 1]! })
@@ -100,10 +100,10 @@ export function extent(piece: Piece): Box {
 }
 
 /** The board with what was put in the place of the piece of its id, or added, and without what was removed. */
-export function changed(pieces: Piece[], { put, removed }: Change): Piece[] {
+export function changed(pieces: BoardPiece[], { put, removed }: Change): BoardPiece[] {
   const news = new Map(put.map((piece) => [piece.id, piece]))
   const gone = new Set(removed)
-  const next: Piece[] = []
+  const next: BoardPiece[] = []
   for (const piece of pieces) {
     if (!gone.has(piece.id)) next.push(news.get(piece.id) ?? piece)
     news.delete(piece.id)
@@ -112,7 +112,7 @@ export function changed(pieces: Piece[], { put, removed }: Change): Piece[] {
 }
 
 /** What takes a change back, told before it is made. */
-export function undoOf(pieces: Piece[], { put, removed }: Change): Change {
+export function undoOf(pieces: BoardPiece[], { put, removed }: Change): Change {
   const before = new Map(pieces.map((piece) => [piece.id, piece]))
   const touched = [...put.map((piece) => piece.id), ...removed]
   return {
@@ -122,14 +122,14 @@ export function undoOf(pieces: Piece[], { put, removed }: Change): Change {
 }
 
 /** What the server told, over what is on screen: `held` are being moved or are on their way there. */
-export function merged(pieces: Piece[], { full, pieces: put, removed }: Pick<BoardView, 'full' | 'pieces' | 'removed'>, held: ReadonlySet<string>): Piece[] {
+export function merged(pieces: BoardPiece[], { full, pieces: put, removed }: Pick<BoardView, 'full' | 'pieces' | 'removed'>, held: ReadonlySet<string>): BoardPiece[] {
   const free = (id: string) => !held.has(id)
   const told = new Set(put.map((piece) => piece.id))
   const gone = full ? pieces.map((piece) => piece.id).filter((id) => !told.has(id)) : removed
   return changed(pieces, { put: put.filter((piece) => free(piece.id)), removed: gone.filter(free) })
 }
 
-const middle = (piece: Piece): Point => {
+const middle = (piece: BoardPiece): Point => {
   const { left, top, width, height } = extent(piece)
   return { x: left + width / 2, y: top + height / 2 }
 }
@@ -139,10 +139,10 @@ export type Arrow = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'
 export const STEPS: Record<Arrow, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
 
 /** The piece an arrow leads to from another: ahead of it, the less aside the better. */
-export function nextTo(pieces: Piece[], from: Piece, arrow: Arrow): Piece | undefined {
+export function nextTo(pieces: BoardPiece[], from: BoardPiece, arrow: Arrow): BoardPiece | undefined {
   const way = STEPS[arrow]
   const start = middle(from)
-  let best: Piece | undefined
+  let best: BoardPiece | undefined
   let least = Infinity
   for (const piece of pieces) {
     const { x, y } = middle(piece)
@@ -155,7 +155,7 @@ export function nextTo(pieces: Piece[], from: Piece, arrow: Arrow): Piece | unde
 }
 
 /** Where a new note goes, around `middle`, without hiding one that starts in the same place. */
-export function noteAt(pieces: Piece[], { x, y }: Point): Point {
+export function noteAt(pieces: BoardPiece[], { x, y }: Point): Point {
   const at = { x: Math.round(x - NOTE.w / 2), y: Math.round(y - NOTE.h / 2) }
   while (pieces.some((piece) => piece.x === at.x && piece.y === at.y)) {
     at.x += ASIDE

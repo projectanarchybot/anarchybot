@@ -9,6 +9,7 @@
   // The first weeks only, and the last day of a month with the two after.
   const firstSteps = lazy(() => import('./FirstSteps.svelte'))
   const monthCard = lazy(() => import('./MonthCard.svelte'))
+  const standIns = lazy(() => import('./StandIns.svelte'))
 </script>
 
 <script lang="ts">
@@ -150,6 +151,7 @@
 
 {#snippet waits()}
   <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
+    {#await standIns() then { default: StandIns }}<StandIns />{/await}
     {#if home?.away && main}<AwayCard agent={main} away={home.away} first={workspace.requests.length === 0} />{/if}
     {#if several}
       {#await requestGroup() then { default: RequestGroup }}<RequestGroup requests={workspace.requests} />{/await}

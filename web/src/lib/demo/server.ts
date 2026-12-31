@@ -51,6 +51,7 @@ import {
   type NotingQuestion,
   type ListFolder,
   type WhyNotice,
+  type VoiceOwn,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -252,6 +253,7 @@ export class DemoServer implements Connection {
 
   /** Absent without `voice=` in the address: a server that cannot hear and speak. */
   #voice: DemoVoice | undefined
+  #voiceOwn: VoiceOwn = { wait: 'normal', speed: 100, reads: false }
   /** Recordings kept for conversations that do not exist yet. */
   #kept = new Map<string, Attachment[]>()
 
@@ -650,6 +652,11 @@ export class DemoServer implements Connection {
       case 'voiceCancel':
       case 'voiceRemove':
         return this.#voice?.ask(question.type)
+      case 'voiceOwn':
+        return this.#voiceOwn
+      case 'setVoiceOwn':
+        this.#voiceOwn = question.own
+        return
       case 'callStart':
         // The call of a group is its meeting, which begins with it.
         if (this.#scene === 'meet') this.#meet({ type: 'meetingStart', id: 'segunda' })
@@ -1333,6 +1340,23 @@ export class DemoServer implements Connection {
         return DEMO_WHY
       case 'quietNotice':
         return
+      // The example has one person: nobody is away, and there is no group to keep to some.
+      case 'away':
+        return { answered: [], asking: [], standing: [], helpers: [] }
+      case 'readers':
+      case 'sumUpMissed':
+        return []
+      case 'tellGroup':
+      case 'setWriters':
+      case 'setGroupPhoto':
+      case 'stopInGroup':
+      case 'goAway':
+      case 'comeBack':
+      case 'showApart':
+      case 'dropApart':
+      case 'answerStandIn':
+      case 'answerFor':
+        return
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {
@@ -1729,10 +1753,6 @@ export class DemoServer implements Connection {
     const next = this.#life.attach(draft, file.name, file.size)
     this.#lifeChanged('mail')
     return next
-  }
-
-  async keepPicture(file: File): Promise<string> {
-    return (await this.keepFile(file)).id
   }
 
   async keepSkillFile(file: File): Promise<SkillFile> {

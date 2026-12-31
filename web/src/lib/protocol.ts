@@ -155,6 +155,16 @@ export type Profile = {
 export const VOICES = ['eve', 'mary', 'vera', 'charles', 'alba', 'caro_davy', 'peter_yearsley', 'bill_boerst', 'marius', 'javert'] as const
 export type Voice = (typeof VOICES)[number]
 
+/** How one person has the voice. */
+export type VoiceOwn = {
+  /** How long it waits until they finish what they are saying, in a call. */
+  wait: 'short' | 'normal' | 'long'
+  /** How fast it speaks, in hundredths. */
+  speed: number
+  /** Whether the answers of the conversation on the screen are read by themselves. */
+  reads: boolean
+}
+
 /** Paths under the home folder come shortened with `~`. */
 export type Project = { id: string; name: string; path: string }
 
@@ -177,6 +187,8 @@ export type ConversationSummary = {
   updatedAt?: number
   /** The first conversation this bot had alone: its main one. */
   first?: true
+  /** When the picture of a group was kept. Absent without one. */
+  photo?: number
 }
 
 /** This month, of everyone. */
@@ -434,6 +446,8 @@ export type Mode = {
   callsMe?: string
   /** They left their first bot for later. */
   later?: true
+  /** They tell nobody what they read, and so see nobody's. Said of who is at the tab only. */
+  hidesReading?: true
 }
 
 export type Workspace = {
@@ -987,6 +1001,68 @@ export type Conversation = Beside & {
   favourites?: string[]
   /** What the person keeps for later here. */
   scheduled?: Scheduled[]
+  /** What bots told only the person here. */
+  apart?: ApartAnswer[]
+  /** Present where there is more than one bot. */
+  group?: GroupPage
+  /** What the person missed, offered for a while after they are back. */
+  missed?: Missed
+}
+
+/** How one group is: what its bots are told, who writes there, its picture and its stopped bots. */
+export type GroupPage = {
+  told: string
+  /** Absent while everybody writes. */
+  writers?: string[]
+  stopped: string[]
+  /** When its picture was kept. Absent without one. */
+  photo?: number
+}
+
+/** Something a bot told only the person in a group: nobody else sees it. */
+export type ApartAnswer = {
+  /** The id it takes as a message when the person shows it to all. */
+  id: string
+  agentId: string
+  /** The message it came after. Absent once that one is gone. */
+  after?: string
+  at: number
+  text: string
+}
+
+/** How much was said in a group while the person was away. */
+export type Missed = { count: number; since: number }
+
+/** One line of what was missed, which leads to its message. */
+export type MissedLine = {
+  kind: 'decided' | 'waits' | 'changed'
+  text: string
+  messageId: string
+  who?: string
+}
+
+/** One who is away. */
+export type StandIn = {
+  person: string
+  /** Who was asked to answer for them. */
+  delegate?: string
+  accepted: boolean
+  since: number
+  until: number
+  routines: boolean
+}
+
+/** All of being away that concerns one person. */
+export type Away = {
+  /** Their own, also once over, until they have seen what was answered for them. */
+  mine?: StandIn
+  answered: AnsweredRequest[]
+  /** Those who ask the person to answer for them. */
+  asking: StandIn[]
+  /** Those the person answers for now, with what waits. */
+  standing: (StandIn & { waiting: Request[] })[]
+  /** Who could be asked to answer for the person. */
+  helpers: string[]
 }
 
 /** A call that ended, as its conversation shows it. */
@@ -1148,7 +1224,12 @@ export type VoiceStatus = {
 export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 
 /** Where a recording is kept, and the message it is, once written down. Without it, it is only written down. */
-export type Keep = { conversationId: string; messageId?: string }
+export type Keep = {
+  conversationId: string
+  messageId?: string
+  /** Of the sound of a video: the second it begins at, so that what is written down says when. */
+  from?: number
+}
 
 /** What is played: a message spoken, or a recording kept. */
 export type Sound = { messageId: string; language: Language; piece?: string } | { fileId: string; language: Language } | { voice: Voice; language: Language } | { attachmentId: string }
@@ -1740,13 +1821,13 @@ export type TextFile = {
   version: number
   merged: boolean
   history: ShelfChange[]
-  approval?: Approval
+  approval?: DocumentApproval
   /** How far down the person was reading, from 0 to 1. */
   place?: number
 }
 
 /** A document a person approves. A change after their yes waits for another. */
-export type Approval = {
+export type DocumentApproval = {
   waits: boolean
   /** The number of the version that waits, or else of the approved one. */
   version: number
@@ -1767,19 +1848,19 @@ export type Slide = {
   notes?: string[]
 }
 
-export type SlidesView = { id: string; name: string; version: number; slides: Slide[]; approval?: Approval }
+export type SlidesView = { id: string; name: string; version: number; slides: Slide[]; approval?: DocumentApproval }
 
-export type Tone = 'amber' | 'pink' | 'blue' | 'green' | 'violet' | 'orange' | 'plain'
+export type BoardTone = 'amber' | 'pink' | 'blue' | 'green' | 'violet' | 'orange' | 'plain'
 
 /** One thing on a board. `points` are pairs counted from `x` and `y`. */
-export type Piece = {
+export type BoardPiece = {
   id: string
   kind: 'note' | 'box' | 'line' | 'draw' | 'picture'
   x: number
   y: number
   w?: number
   h?: number
-  tone: Tone
+  tone: BoardTone
   text?: string
   points?: number[]
   picture?: string
@@ -1792,7 +1873,7 @@ export type BoardView = {
   version: number
   /** `pieces` is all of the board, and whatever is not in it is gone. */
   full: boolean
-  pieces: Piece[]
+  pieces: BoardPiece[]
   removed: string[]
   /** The others who have it open, where their pointers are, and the bots that just drew. */
   here: { person?: string; agent?: string; x: number; y: number }[]
@@ -1821,7 +1902,7 @@ export type FilesQuestion =
   | { type: 'keepPlace'; fileId: string; place: number }
   | { type: 'fileSlides'; fileId: string; waiting?: boolean }
   | { type: 'fileBoard'; fileId: string; since?: number; at?: [number, number] }
-  | { type: 'changeBoard'; fileId: string; put?: Piece[]; removed?: string[] }
+  | { type: 'changeBoard'; fileId: string; put?: BoardPiece[]; removed?: string[] }
   | { type: 'makeCommonFolder'; projectId: string }
   | { type: 'takeFromCommon'; fileId: string; folderId: string }
   | ({ type: 'markFile'; favourite: boolean } & FileThing)
@@ -2936,8 +3017,12 @@ export type Move = { pinned: boolean; before?: string }
 export type OwnNews =
   | { type: 'favourites'; conversationId: string; messageIds: string[] }
   | { type: 'scheduled'; conversationId: string; scheduled: Scheduled[] }
+  | { type: 'apart'; conversationId: string; answers: ApartAnswer[] }
+  | { type: 'missed'; conversationId: string; missed: Missed }
 
 export type ServerEvent =
+  /** How the person stands with being away, or answering for who is, changed. */
+  | { type: 'away' }
   | OwnNews
   | Arranged
   | Looked
@@ -3075,7 +3160,8 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
-  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
+  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' | 'voiceOwn' }
+  | { type: 'setVoiceOwn'; own: VoiceOwn }
   /** `english`: the voice of English too. */
   | { type: 'voiceInstall'; english: boolean }
   | { type: 'callStart'; conversationId: string; language: Language; phone: boolean }
@@ -3117,7 +3203,22 @@ export type Question =
   | ({ type: 'setBackground' } & BackgroundChoice)
   | { type: 'removeBackgroundPhoto' }
   /** What whoever asks writes about themselves. `photo` is a new one, in base64. */
-  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
+  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean; hidesReading?: boolean }
+  | { type: 'tellGroup'; conversationId: string; told: string }
+  /** Without `writers` everybody writes. */
+  | { type: 'setWriters'; conversationId: string; writers?: string[] }
+  /** `photo` in base64. Without it the picture is taken away. */
+  | { type: 'setGroupPhoto'; conversationId: string; photo?: string }
+  | { type: 'stopInGroup'; conversationId: string; agentId: string; stopped: boolean }
+  | { type: 'showApart'; id: string }
+  | { type: 'dropApart'; id: string }
+  | { type: 'readers'; conversationId: string; messageId: string }
+  | { type: 'sumUpMissed'; conversationId: string }
+  | { type: 'away' }
+  | { type: 'goAway'; until: number; delegate?: string; routines: boolean }
+  | { type: 'comeBack' }
+  | { type: 'answerStandIn'; person: string; accept: boolean }
+  | { type: 'answerFor'; approvalId: string; allow: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   /** `why` goes with a no. A yes said `together` counts only for a request that may be answered so. */
@@ -4228,6 +4329,7 @@ type ReplyData = {
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
+  voiceOwn: VoiceOwn
   tools: ToolsStatus
   entry: AccountEntry | null
   toolTrial: ToolTrial
@@ -4252,6 +4354,9 @@ type ReplyData = {
   broughtBack: BroughtBack
   trials: Trial[]
   whyNotice: WhyNotice
+  readers: string[]
+  missedLines: MissedLine[]
+  standIns: Away
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -4291,8 +4396,6 @@ export interface Connection {
   /** Keeps a file as a document of the person, outside any conversation. */
   /** `following` tells how far a big one is and gives it up. */
   keepFile(file: File, following?: Following): Promise<Item>
-  /** A picture made on this device, small enough to go whole: into the conversation, or with the documents. */
-  keepPicture(file: File, conversationId?: string): Promise<string>
   /** Keeps a file to be saved with a skill. */
   keepSkillFile(file: File): Promise<SkillFile>
   attachToMail(draft: string, file: File): Promise<MailDraft>
@@ -4325,6 +4428,7 @@ export interface Connection {
   keepPhoto?(photo: Blob, color: string): Promise<void>
   /** Where the photo of a person kept at `taken` is shown from. */
   faceAddress?(person: string, taken: number): string
+  groupPhotoAddress?(conversationId: string, taken: number): string
   /** Where the photo kept at `taken` is shown from. */
   photoAddress?(taken: number): string
   removeAttachment?(conversationId: string, id: string): void

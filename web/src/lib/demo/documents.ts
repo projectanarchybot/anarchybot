@@ -3,9 +3,10 @@
  * the drawing and a board with thousands of pieces, to be measured.
  */
 import { changed } from '../../files/board/model'
-import type { Approval, BoardView, FileEntry, FilesQuestion, Piece, Slide, SlidesView, TextFile, Tone } from '../protocol'
+import type { DocumentApproval, BoardView, FileEntry, FilesQuestion, BoardPiece, Slide, SlidesView, TextFile, BoardTone } from '../protocol'
 import { at } from './data'
 
+/** A board of the demonstration is a document of the person, where a photo of theirs can go. */
 const document = (id: string, name: string, agentId: string): FileEntry => ({
   id,
   name,
@@ -15,7 +16,7 @@ const document = (id: string, name: string, agentId: string): FileEntry => ({
   at: at(9, 30),
   made: true,
   agentId,
-  conversationId: 'agenda',
+  conversationId: name.endsWith('.board') ? undefined : 'agenda',
   changedBy: { agent: agentId },
 })
 
@@ -45,7 +46,7 @@ notes: O hotel guarda as malas até as 14:00.
 
 const TEXTS: Record<string, string> = { regras: RULES, recife: SLIDES }
 
-const note = (id: string, x: number, y: number, tone: Tone, text: string): Piece => ({ id, kind: 'note', x, y, w: 116, h: 84, tone, text })
+const note = (id: string, x: number, y: number, tone: BoardTone, text: string): BoardPiece => ({ id, kind: 'note', x, y, w: 116, h: 84, tone, text })
 
 const PARTY = () => [
   note('bolo', 20, 24, 'amber', 'Quem leva o bolo?'),
@@ -56,7 +57,7 @@ const PARTY = () => [
 
 /** As many pieces as the board has to move without a stutter, a fifth of them lines and drawings. */
 const WALL = 2000
-const wall = (): Piece[] =>
+const wall = (): BoardPiece[] =>
   Array.from({ length: WALL }, (_, index) => {
     const x = (index % 50) * 132
     const y = Math.floor(index / 50) * 100
@@ -81,10 +82,10 @@ function slidesOf(text: string): Slide[] {
     })
 }
 
-type Board = { version: number; pieces: Piece[] }
+type Board = { version: number; pieces: BoardPiece[] }
 
 export class DemoDocuments {
-  #approvals = new Map<string, Approval>([['regras', { waits: true, version: 3, mine: true, pending: NEW_RULES, by: { agent: 'dora' } }]])
+  #approvals = new Map<string, DocumentApproval>([['regras', { waits: true, version: 3, mine: true, pending: NEW_RULES, by: { agent: 'dora' } }]])
   #approved = new Map<string, string>()
   #places = new Map<string, number>()
   #boards = new Map<string, Board>()

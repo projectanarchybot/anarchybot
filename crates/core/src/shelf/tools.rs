@@ -11,7 +11,7 @@ use anarchy_store::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{CellView, Content, Hand, Piece, board, grid, sheets, zipped};
+use super::{BoardPiece, CellView, Content, Hand, board, grid, sheets, zipped};
 use crate::{
     CoreError, Event, Inner, log, now,
     prompt::marked,
@@ -422,9 +422,9 @@ pub(super) fn cells_told(total: u32, from: u32, rows: &[Vec<CellView>]) -> Strin
 }
 
 /// The pieces of a board from the one numbered `from`, as they are written.
-fn pieces_told(pieces: &[Piece], from: u32) -> Result<String, CoreError> {
+fn pieces_told(pieces: &[BoardPiece], from: u32) -> Result<String, CoreError> {
     let from = usize::try_from(from.saturating_sub(1)).unwrap_or(usize::MAX);
-    let some: Vec<Piece> = pieces
+    let some: Vec<BoardPiece> = pieces
         .iter()
         .skip(from)
         .take(BOARD_AT_ONCE)

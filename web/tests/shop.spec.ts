@@ -33,7 +33,14 @@ test('the front has the week, what is linked, what is from Brazil, services and 
   await expect(tile(page, 'Mercado Pago')).toContainText('Ligado')
   await expect(tile(page, 'Todoist')).toContainText('Entrar')
   await accessible(page)
-  await main.getByRole('link', { name: 'Ver tudo: Serviços' }).click()
+  expect(problems).toEqual([])
+})
+
+// Apart from the front: to scan every card of the store takes seconds, and twice in one test took most of its time.
+test('the front leads to the whole list of services', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, '', 'store')
+  await page.getByRole('main').getByRole('link', { name: 'Ver tudo: Serviços' }).click()
   await expect(page).toHaveURL(/#\/prontos\/servicos$/)
   await expect(page.getByRole('radio', { name: 'Todos' })).toBeChecked()
   await accessible(page)
@@ -65,6 +72,8 @@ for (const width of [1440, 390])
   })
 
 test('a service is linked, given to a bot and unlinked, from the keyboard', async ({ page }) => {
+  // One walk of many steps over all the cards: more than half of the time of a test on a good machine.
+  test.slow()
   const problems = problemsOf(page)
   await open(page, '/servicos')
   await tile(page, 'Notion').press('Enter')
@@ -120,6 +129,8 @@ test('a service that only takes programs it knows says so and can be added by ha
 })
 
 test('Google is registered once, and each part of it is linked by itself', async ({ page }) => {
+  // One walk of many steps over all the cards: more than half of the time of a test on a good machine.
+  test.slow()
   const problems = problemsOf(page)
   await open(page, '/servicos', 'store')
   await tile(page, 'Google').click()

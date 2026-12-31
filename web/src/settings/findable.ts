@@ -20,6 +20,7 @@ const owner = (screen?: SettingsGroup): Card => ({ screen, has: (app) => app.own
 
 export const CARDS: Record<Findable, Card> = {
   voce: {},
+  ausente: { has: (app) => app.participates },
   modo: {},
   modelos: group('modelos'),
   servicos: group('servicos'),
@@ -68,7 +69,7 @@ export const CARDS: Record<Findable, Card> = {
 }
 
 export function titleOf(name: Findable): string {
-  const own = { voce: t.youCard.title, modo: t.mode.title, regras: t.rules.title, feitos: t.deeds.title, ajuda: t.helpDesk.title }
+  const own = { voce: t.youCard.title, ausente: t.outOfOffice.title, modo: t.mode.title, regras: t.rules.title, feitos: t.deeds.title, ajuda: t.helpDesk.title }
   return name in own ? own[name as keyof typeof own] : t.settingsPage.groups[name as keyof typeof t.settingsPage.groups]
 }
 

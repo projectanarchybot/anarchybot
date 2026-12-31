@@ -1,0 +1,77 @@
+// What the pages ask of the server, each under the name its answer is kept by, so that a page opens at once
+// and without network with what was last seen of it.
+import Foundation
+
+/// What was written that the answer about the things shows.
+private let thingWrites: Set = ["saveItem", "moveItem", "startItem", "finishItem", "removeItem", "putEvent"]
+
+public struct Question<Answer: Codable & Sendable>: Sendable {
+    public let name: String
+    /// Where the answer comes in the reply.
+    let field: String
+    /// The writes the answer shows.
+    let shows: Set<String>
+    let command: @Sendable (Int) -> Command
+    /// The answer with one more page put to those before, and whether there is more to ask.
+    let more: (@Sendable (Answer?, Answer) -> (Answer, Bool))?
+
+    init(
+        _ name: String, field: String, shows: Set<String> = [],
+        more: (@Sendable (Answer?, Answer) -> (Answer, Bool))? = nil, command: @escaping @Sendable (Int) -> Command
+    ) {
+        self.name = name
+        self.field = field
+        self.shows = shows
+        self.more = more
+        self.command = command
+    }
+}
+
+private func paged(_ name: String, _ command: @escaping @Sendable (Int) -> Command) -> Question<[Item]> {
+    Question(
+        name, field: "items", shows: thingWrites,
+        more: { before, page in ((before ?? []) + page, page.count == pageOfThings) }, command: command)
+}
+
+public enum Questions {
+    /// The cards of one column. Those of done only since `since`.
+    public static func cards(_ stage: String, since: Int64? = nil) -> Question<[Item]> {
+        paged("cards:\(stage)") { .items(page: $0, stage: stage, doneSince: since) }
+    }
+
+    public static func days(_ from: String, _ to: String) -> Question<Agenda> {
+        Question("agenda:\(from)", field: "agenda", shows: thingWrites) { _ in .agenda(from: from, to: to) }
+    }
+
+    public static var calendars: Question<[LinkedCalendar]> {
+        Question("calendars", field: "calendars") { _ in .calendars() }
+    }
+
+    /// The cards that begin one after the other, the next first.
+    public static var line: Question<[String]> {
+        Question("boardLine", field: "boardLine", shows: ["lineUp"]) { _ in .boardLine() }
+    }
+}
+
+/// An answer as it is kept: what it says, and the text it is compared and kept by.
+struct Answered: Sendable, Equatable {
+    let text: String
+    let value: any Sendable
+
+    static func == (left: Answered, right: Answered) -> Bool {
+        left.text == right.text
+    }
+}
+
+extension Question {
+    func answered(_ value: Answer) -> Answered? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(value) else { return nil }
+        return Answered(text: String(decoding: data, as: UTF8.self), value: value)
+    }
+
+    func kept(_ text: String) -> Answered? {
+        (try? JSONDecoder().decode(Answer.self, from: Data(text.utf8))).map { Answered(text: text, value: $0) }
+    }
+}

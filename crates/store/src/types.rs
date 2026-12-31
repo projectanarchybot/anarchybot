@@ -227,6 +227,14 @@ impl Engine {
 }
 
 text_enums! {
+    /// How long the voice waits until the person finishes what they are saying.
+    #[derive(Default)]
+    VoiceWait {
+        Short = "short",
+        #[default]
+        Normal = "normal",
+        Long = "long",
+    }
     /// What became of a call.
     CallOutcome {
         Ran = "ran",
@@ -1057,6 +1065,8 @@ pub struct ConversationSummary {
     pub folder_id: Option<FolderId>,
     /// The oldest of those where its one agent is alone.
     pub first: bool,
+    /// When the picture of a group was kept. Absent without one.
+    pub photo: Option<i64>,
 }
 
 /// Which version of something mended is on the screen, counted from 1.

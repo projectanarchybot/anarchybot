@@ -111,6 +111,8 @@
           typed = dictated(typed, said)
           spoken = true
         }}
+        value={typed}
+        onvalue={(value) => (typed = value)}
       >
         {#snippet children(mic, recording)}
           <div class={['relative', recording && 'hidden']}>
