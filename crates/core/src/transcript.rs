@@ -13,7 +13,7 @@ pub struct Transcript {
     inner: Arc<Inner>,
     conversation_id: ConversationId,
     reader: PersonId,
-    english: bool,
+    language: Language,
     zone: TimeZone,
     /// The names of the files that came with each message.
     files: HashMap<MessageId, Vec<String>>,
@@ -36,7 +36,7 @@ impl Core {
         self.reach(&person, &conversation_id).await?;
         let inner = &self.inner;
         let conversation = inner.store.conversation(conversation_id.clone()).await?;
-        let english = inner.language_of(person.clone()).await? == Language::En;
+        let language = inner.language_of(person.clone()).await?;
         let (zone, _) = inner.zone_of(Some(person.clone())).await?;
         let mut files: HashMap<MessageId, Vec<String>> = HashMap::new();
         for file in inner.store.attachments(conversation_id.clone()).await? {
@@ -46,15 +46,16 @@ impl Core {
             }
         }
         let title = match conversation.title.as_str() {
-            "" if english => "Conversation".to_owned(),
-            "" => "Conversa".to_owned(),
+            "" => language
+                .pick("Conversa", "Conversación", "Conversation")
+                .to_owned(),
             _ => conversation.title,
         };
         Ok(Transcript {
             inner: Arc::clone(inner),
             conversation_id,
             reader: person,
-            english,
+            language,
             zone,
             files,
             after: 0,
@@ -101,10 +102,11 @@ impl Transcript {
         if message.text.trim().is_empty() && files.is_none() {
             return;
         }
-        let (you, unnamed, attached, date) = match self.english {
-            true => ("You", "Owner", "Files", "%Y-%m-%d %H:%M"),
-            false => ("Você", "Dono", "Arquivos", "%d/%m/%Y %H:%M"),
-        };
+        let (you, unnamed, attached, date) = self.language.pick(
+            ("Você", "Dono", "Arquivos", "%d/%m/%Y %H:%M"),
+            ("Tú", "Dueño", "Archivos", "%d/%m/%Y %H:%M"),
+            ("You", "Owner", "Files", "%Y-%m-%d %H:%M"),
+        );
         let author = match &message.author {
             _ if message.mine => you,
             Some(author) => author,

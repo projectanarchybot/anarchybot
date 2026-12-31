@@ -307,7 +307,10 @@ const withNotices = (settings: Settings, change: Partial<Notices>): Settings => 
   notices: { ...settings.notices, ...change },
 })
 
-const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP' }
+/** Drawn as a code to be read is, with its three corners; no camera reads it. */
+const corner = (x: number, y: number) => `M${x} ${y}h7v7h-7zm1 1v5h5v-5zm1 1h3v3h-3z`
+const phone = { open: 'https://t.me/seu_time_bot?start=K7QM4XWP', side: 21, path: [corner(0, 0), corner(14, 0), corner(0, 14), 'M9 9h3v3h-3zM14 14h2v2h-2zM17 17h4v4h-4z'].join('') }
+const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP', phone }
 const untiedChat = { name: 'anarchy', tied: false, code: 'K7QM4XWP' }
 const botOfChat = (way: AppChat) => (way === 'slack' ? 'slackBot' : 'discordBot')
 /** The registrations that are a chat, and whose. */

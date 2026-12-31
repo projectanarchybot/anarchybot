@@ -14,7 +14,7 @@ use anarchy_core::{
     Closed, CoreError, Filled, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT, Limit,
     MOST_PICTURES, OpenForm, Submitted, Who, Wrong,
 };
-use anarchy_store::{FlowId, FormPlan, ProjectId, Question, QuestionKind, StoreError};
+use anarchy_store::{FlowId, FormPlan, Language, ProjectId, Question, QuestionKind, StoreError};
 use axum::{
     Extension,
     body::{Body, to_bytes},
@@ -137,6 +137,30 @@ const PT: Words = Words {
     gone: "Este endereço não existe.",
 };
 
+const ES: Words = Words {
+    lang: "es",
+    optional: ", si quieres",
+    send: "Enviar",
+    preview: "Así lo ve quien abre el enlace. Desde aquí no se envía nada.",
+    check: "Revisa lo marcado y envíalo otra vez.",
+    changed: "El formulario cambió mientras lo llenabas. Revísalo y envíalo otra vez.",
+    missing: "Falta responder.",
+    too_long: "El texto es demasiado largo.",
+    number: "Escribe solo un número.",
+    day: "Escribe el día así: 31/12/2026.",
+    day_as: "dd/mm/aaaa",
+    choice: "Elige una de las opciones.",
+    picture: "El archivo tiene que ser una foto.",
+    too_big: "La foto pasa de 5 MB.",
+    received: "Listo, llegó.",
+    resting: "Este formulario no está recibiendo ahora. Inténtalo más tarde.",
+    full: "Este formulario ya recibió todo lo que podía hoy. Inténtalo mañana.",
+    often: "Fueron muchos envíos en poco tiempo. Inténtalo más tarde.",
+    busy: "Hay mucha gente enviando ahora. Inténtalo en un momento.",
+    failed: "No se pudo recibir ahora. Inténtalo otra vez.",
+    gone: "Esta dirección no existe.",
+};
+
 const EN: Words = Words {
     lang: "en",
     optional: ", if you like",
@@ -161,31 +185,27 @@ const EN: Words = Words {
     gone: "This address does not exist.",
 };
 
-/// The first of the two languages a browser asks for, else English.
-fn words(headers: &HeaderMap) -> &'static Words {
-    match prefers_portuguese(headers) {
-        true => &PT,
-        false => &EN,
-    }
-}
-
-/// Whether of the two languages the pages of the server speak, a browser asks for this one first.
-pub(crate) fn prefers_portuguese(headers: &HeaderMap) -> bool {
+/// The first of the three languages a browser asks for, else English.
+pub(crate) fn preferred(headers: &HeaderMap) -> Language {
     let asked = headers
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
     let first = asked.split(',').find_map(|one| {
         let tag = one.trim().to_ascii_lowercase();
-        if tag.starts_with("pt") {
-            Some(true)
-        } else if tag.starts_with("en") {
-            Some(false)
-        } else {
-            None
-        }
+        [
+            ("pt", Language::Pt),
+            ("es", Language::Es),
+            ("en", Language::En),
+        ]
+        .into_iter()
+        .find_map(|(spoken, language)| tag.starts_with(spoken).then_some(language))
     });
-    first.unwrap_or(false)
+    first.unwrap_or(Language::En)
+}
+
+fn words(headers: &HeaderMap) -> &'static Words {
+    preferred(headers).pick(&PT, &ES, &EN)
 }
 
 pub(crate) async fn show(

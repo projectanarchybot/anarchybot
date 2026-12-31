@@ -80,7 +80,7 @@
         {/snippet}
       </Field>
       {#if told.window}
-        <CopyButton spelled text={siteCode(told.window, words.open(name), name)} label={words.copy} />
+        <CopyButton spelled text={siteCode(told.window, words.open(name), name, t.close)} label={words.copy} />
       {:else if told.desk}
         <p class="text-13 text-muted">{words.outside}</p>
       {/if}

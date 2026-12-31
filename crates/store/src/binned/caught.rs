@@ -40,6 +40,9 @@ const LET_GO: &[&str] = &[
     "note_folders",
     "note_files",
     "note_links",
+    "read_marks",
+    "missed_summaries",
+    "stand_ins",
 ];
 
 /// Columns that are keys, which are deleted at once and never kept.

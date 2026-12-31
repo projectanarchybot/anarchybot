@@ -56,8 +56,9 @@ impl Core {
         id: ConversationId,
         person: PersonId,
     ) -> Result<LongView, CoreError> {
-        let quiet_since = now() - AWAY_MS;
-        Ok(self.inner.store.long_view(id, person, quiet_since).await?)
+        let at = now();
+        let store = &self.inner.store;
+        Ok(store.long_view(id, person, at - AWAY_MS, at).await?)
     }
 
     /// The places of a conversation one can jump to, the latest first.

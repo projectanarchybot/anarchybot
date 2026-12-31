@@ -34,6 +34,8 @@ pub struct Ask {
     pub approval: Approval,
     /// The page a last button is on, as JPEG in base64.
     pub picture: Option<String>,
+    /// Whether somebody who answers for an absent person may answer it.
+    pub delegable: bool,
     pub at: i64,
 }
 
@@ -64,6 +66,7 @@ impl Store {
                 exact,
                 approval,
                 picture,
+                delegable,
                 at,
             } = ask;
             // Looked for in the change that would keep it, so that of two at once only one is.
@@ -83,9 +86,9 @@ impl Store {
             ])?;
             let sql = "INSERT INTO approvals (id, message, conversation_id, agent_id, turn, folder,
                     tool, input, kind, target, command, reason, asked_at, expires_at, picture,
-                    each_time, cost, proof, weight)
+                    each_time, cost, proof, weight, delegable)
                 SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                    ?19
+                    ?19, ?20
                 FROM messages WHERE id = ?2";
             connection.prepare_cached(sql)?.execute(params![
                 approval.id,
@@ -107,6 +110,7 @@ impl Store {
                 approval.cost,
                 approval.proof,
                 approval.weight,
+                delegable,
             ])?;
             board::settle(connection, at)?;
             one(connection, &approval.id).map(Some)
@@ -792,7 +796,11 @@ pub(crate) fn one(connection: &Connection, id: &ApprovalId) -> Result<Asked, Sto
         .ok_or(StoreError::NotFound("request"))
 }
 
-fn many(connection: &Connection, which: &str, params: impl Params) -> rusqlite::Result<Vec<Asked>> {
+pub(crate) fn many(
+    connection: &Connection,
+    which: &str,
+    params: impl Params,
+) -> rusqlite::Result<Vec<Asked>> {
     connection
         .prepare_cached(&format!("{SELECT_ASKED} WHERE {which}"))?
         .query_map(params, read_asked)?

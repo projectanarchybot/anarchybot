@@ -5,6 +5,8 @@ use anarchy_store::{FailureKind, Language, News, Price, Proposed, Receipt};
 
 use crate::watches::money_of;
 
+mod es;
+
 /// What a note from one person of the house to another is said with.
 pub(crate) struct NoteWords {
     /// Before who sent it.
@@ -66,6 +68,9 @@ pub(super) struct Words {
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
     pub(super) answer_reported: &'static str,
+    pub(super) told_apart: &'static str,
+    pub(super) stand_asked: &'static str,
+    pub(super) standing: &'static str,
     pub(super) allow: &'static str,
     pub(super) refuse: &'static str,
     pub(super) allowed: &'static str,
@@ -310,6 +315,9 @@ const PT: Words = Words {
     ],
     tool_kept: "A versão nova falhou no teste. Segue a anterior.",
     answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
+    told_apart: "Respondeu só para você",
+    stand_asked: "Pede que você responda os pedidos enquanto está fora",
+    standing: "Tem um pedido esperando a sua resposta",
     allow: "Autorizar uma vez",
     refuse: "Recusar",
     allowed: "Autorizado",
@@ -512,6 +520,9 @@ const EN: Words = Words {
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
     answer_reported: "An answer of a bot was reported. See it in Settings.",
+    told_apart: "Answered only to you",
+    stand_asked: "Asks you to answer requests while away",
+    standing: "Has a request waiting for your answer",
     allow: "Allow once",
     refuse: "Refuse",
     allowed: "Allowed",
@@ -696,6 +707,7 @@ pub(super) fn paid(language: Language, receipt: &Receipt) -> String {
 pub(super) const fn of(language: Language) -> &'static Words {
     match language {
         Language::Pt => &PT,
+        Language::Es => &es::ES,
         Language::En => &EN,
     }
 }

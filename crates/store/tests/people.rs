@@ -117,6 +117,7 @@ async fn a_photo_goes_in_the_copy_and_leaves_with_the_person() -> Result<()> {
         calls_me: "Bibi".to_owned(),
         color: Some(InitialColor::Green),
         photo,
+        hides_reading: None,
     };
     let photo = vec![1, 2, 3];
     store

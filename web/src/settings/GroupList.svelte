@@ -10,6 +10,7 @@
   import { toolNames } from '../lib/texts'
   import { useApp } from '../lib/app.svelte'
   import DeedsCard from '../deeds/DeedsCard.svelte'
+  import HelpRow from '../help/HelpRow.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
   import BackgroundCard from './BackgroundCard.svelte'
   import { chatNames } from './chats'
@@ -84,4 +85,5 @@
 <RulesCard />
 <DeedsCard />
 {@render group(['pessoas', 'acesso', 'confianca', 'lugar'])}
+<HelpRow />
 {#if app.owns}<CheckupCard />{/if}

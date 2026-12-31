@@ -1,6 +1,7 @@
 /**
  * The services of the store, out of the table the server reads, and how each stands for the person.
  */
+import { tongueOf } from '../lib/tongue'
 import table from '../../../crates/core/src/services.json' with { type: 'json' }
 import { plain } from '../lib/mention'
 import type { Connector, ListedService, Settings } from '../lib/protocol'
@@ -92,7 +93,12 @@ export function standingIn(service: Service, settings: Settings | undefined): St
 }
 
 /** What is said of a service: by the list that brought it, or else by the program. */
-export const wordsOf = (service: Service): string[] => service.words?.[t.language.startsWith('pt') ? 'pt' : 'en'] ?? said[service.key]!
+export function wordsOf(service: Service): string[] {
+  const tongue = tongueOf(t.language)
+  // What a list of the store brings is in Portuguese and English only: in Spanish ours come first.
+  if (tongue === 'es') return said[service.key] ?? service.words!.en
+  return service.words?.[tongue] ?? said[service.key]!
+}
 
 const haystacks = new WeakMap<Service, string>()
 

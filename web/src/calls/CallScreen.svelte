@@ -225,6 +225,7 @@
             </div>
           {/if}
           {#if call.endingSoon !== undefined}<p class="text-13 text-muted">{t.call.endingSoon(call.endingSoon)}</p>{/if}
+          {#if call.fellBack}<p class="text-13 text-muted" role="status">{t.voice.fellBack}</p>{/if}
         {/if}
       </div>
       {#if narrow.current && !meeting}

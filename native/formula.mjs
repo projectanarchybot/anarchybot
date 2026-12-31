@@ -51,7 +51,9 @@ export function translate({ parameters, body }, types, dialect) {
     if (op === '||' && kindOf(left) === 'string') return dialect.orText(expression(left), expression(right))
     const written = dialect.operators[op] ?? op
     const grouped = op === '??' || op === '&&' || op === '||'
-    const both = `${expression(left)} ${written} ${expression(right)}`
+    // What stands in for a word of a list that ran out is said, though it is a number.
+    const stands = op === '??' && kindOf(right) === 'number' ? dialect.show(expression(right)) : expression(right)
+    const both = `${expression(left)} ${written} ${stands}`
     return grouped ? `(${both})` : both
   }
 

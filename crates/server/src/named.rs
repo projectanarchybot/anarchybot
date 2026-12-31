@@ -9,6 +9,7 @@ use anarchy_store::{
 };
 
 use crate::{
+    group::GroupCommand,
     inside::InsideCommand,
     team_care::TeamCareCommand,
     ties::TiesCommand,
@@ -184,8 +185,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             Conversation(conversation_id),
         ],
         Command::TeamCare(command) => of_team_care(command),
+        // Of whoever asks, and of nothing that has an id.
+        Command::Help(_) => Vec::new(),
         Command::Inside(command) => of_inside(command),
         Command::Ties(command) => of_ties(command),
+        Command::Group(command) => of_group(command),
         Command::Watching {
             conversation_id, ..
         } => {
@@ -700,6 +704,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UseAccount { .. }
         | Command::MoveAccount { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
@@ -769,6 +775,39 @@ fn of_ties(command: &mut TiesCommand) -> Vec<Thing<'_>> {
         | TiesCommand::WhyNotConnected { .. }
         | TiesCommand::NotesFolder
         | TiesCommand::SetNotesFolder { .. } => Vec::new(),
+    }
+}
+
+/// A group is of who sees it. What was told apart, being away and whom one answers for are of
+/// who asks, which the store holds them to.
+fn of_group(command: &mut GroupCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Conversation};
+    match command {
+        GroupCommand::TellGroup {
+            conversation_id, ..
+        }
+        | GroupCommand::SetWriters {
+            conversation_id, ..
+        }
+        | GroupCommand::SetGroupPhoto {
+            conversation_id, ..
+        }
+        | GroupCommand::Readers {
+            conversation_id, ..
+        }
+        | GroupCommand::SumUpMissed { conversation_id } => vec![Conversation(conversation_id)],
+        GroupCommand::StopInGroup {
+            conversation_id,
+            agent_id,
+            ..
+        } => vec![Conversation(conversation_id), Bot(agent_id)],
+        GroupCommand::ShowApart { .. }
+        | GroupCommand::DropApart { .. }
+        | GroupCommand::Away
+        | GroupCommand::GoAway { .. }
+        | GroupCommand::ComeBack
+        | GroupCommand::AnswerStandIn { .. }
+        | GroupCommand::AnswerFor { .. } => Vec::new(),
     }
 }
 
@@ -853,6 +892,11 @@ mod tests {
         // A notice and a connector of whoever asks, looked for among that person's.
         "sendTellAgain",
         "whyNotConnected",
+        // The store looks for them among what was told to who asks, or what waits for one who
+        // left them in their place.
+        "showApart",
+        "dropApart",
+        "answerFor",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",

@@ -1,6 +1,6 @@
 //! What the settings screen shows.
 
-use std::sync::Arc;
+use std::{fmt::Write, sync::Arc};
 
 use axum::{
     Extension,
@@ -15,13 +15,14 @@ use anarchy_store::{
     AccountId, AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary,
     ServiceLevel,
 };
+use qrcodegen::{QrCode, QrCodeEcc};
 
 use crate::{
     App, named, tools,
     wire::{
         Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BotLevel, BrowserSession,
-        ChatInfo, ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo,
-        SecretInfo, Settings, Template, TerminalSwitch,
+        ChatInfo, ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, PhoneLink,
+        ProviderInfo, SecretInfo, Settings, Template, TerminalSwitch,
     },
 };
 
@@ -184,7 +185,7 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
         preferences: status.preferences,
         push_key: status.push_key,
         subscribed: status.subscribed,
-        bot: status.telegram.map(bot_info),
+        bot: status.telegram.map(telegram_info),
         slack_bot: status.slack.map(bot_info),
         discord_bot: status.discord.map(bot_info),
         number: status.whatsapp.map(|whatsapp| NumberInfo {
@@ -205,8 +206,39 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
     }
 }
 
+/// The chat of Telegram opens with the code already typed, from a picture the phone reads.
+fn telegram_info(bot: BotStatus) -> BotInfo {
+    let phone = bot
+        .code
+        .as_deref()
+        .filter(|_| !bot.tied)
+        .and_then(|code| phone_link(&format!("https://t.me/{}?start={code}", bot.bot)));
+    BotInfo {
+        phone,
+        ..bot_info(bot)
+    }
+}
+
+fn phone_link(open: &str) -> Option<PhoneLink> {
+    let drawn = QrCode::encode_text(open, QrCodeEcc::Medium).ok()?;
+    let side = drawn.size();
+    let mut path = String::new();
+    for y in 0..side {
+        for x in (0..side).filter(|&x| drawn.get_module(x, y)) {
+            // Writing to a string does not fail.
+            let _ = write!(path, "M{x} {y}h1v1h-1z");
+        }
+    }
+    Some(PhoneLink {
+        open: open.to_owned(),
+        side,
+        path,
+    })
+}
+
 fn bot_info(bot: BotStatus) -> BotInfo {
     BotInfo {
+        phone: None,
         name: bot.bot,
         chat: ChatInfo {
             tied: bot.tied,
