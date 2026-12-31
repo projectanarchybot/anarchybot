@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { startOfDay, timeOfDay } from '../lib/format'
-  import { dayAndTime, dayOf, fileSize, seenAt, workTime } from '../lib/page-format'
+  import { capitalized, dayAndTime, dayOf, fileSize, seenAt, workTime } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { AgentColor, Mark } from '../lib/protocol'
   import ItemRow from '../settings/ItemRow.svelte'
@@ -31,7 +31,8 @@
   /** One thing that happened, in plain words. */
   function told(mark: Mark): Told {
     const when = seenAt(mark.at, now())
-    const said = (icon: IconSource, color: AgentColor, title: string, detail = when): Told => ({ icon, color, title, detail })
+    // Each detail starts its line, also with a day that is written small inside a sentence.
+    const said = (icon: IconSource, color: AgentColor, title: string, detail = when): Told => ({ icon, color, title, detail: capitalized(detail) })
     switch (mark.what) {
       case 'out': {
         const oneDay = startOfDay(mark.from) === startOfDay(mark.at)

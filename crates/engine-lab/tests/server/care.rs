@@ -185,39 +185,51 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
     Ok(())
 }
 
+/// A tool no bot uses and that was never signed in is no problem to tell of.
 #[tokio::test]
 async fn the_repair_says_how_each_thing_stands_and_leaves_what_is_fine() -> Result<()> {
     let Team {
         running, mut tab, ..
     } = Team::start().await?;
 
-    let mut run = care(&mut tab, json!({"type": "fix"})).await?;
-    timeout(PATIENCE, async {
-        while run["running"] == true {
-            sleep(Duration::from_millis(50)).await;
-            run = care(&mut tab, json!({"type": "fixing"})).await?;
-        }
-        Ok::<_, anyhow::Error>(())
-    })
-    .await??;
+    // Nina runs on Claude, and nobody signed in yet.
+    let run = repaired(&mut tab).await?;
+    assert_eq!(state_of(&run, "claude").as_deref(), Some("needs"), "{run}");
+    assert_eq!(state_of(&run, "codex"), None, "{run}");
 
-    let found = run["found"].as_array().context("nothing was looked at")?;
-    let state = |part: &str| {
-        found
-            .iter()
-            .find(|one| one["part"] == part)
-            .map(|one| one["state"].as_str().unwrap_or_default().to_owned())
-    };
-    assert_eq!(state("database").as_deref(), Some("fine"), "{run}");
-    assert_eq!(state("claude").as_deref(), Some("fine"), "{run}");
-    assert_ne!(state("copy").as_deref(), Some("needs"), "{run}");
+    fs::write(running.folders.root.path().join("claude.signed-in"), "")?;
+    let run = repaired(&mut tab).await?;
+    assert_eq!(state_of(&run, "database").as_deref(), Some("fine"), "{run}");
+    assert_eq!(state_of(&run, "claude").as_deref(), Some("fine"), "{run}");
+    assert_ne!(state_of(&run, "copy").as_deref(), Some("needs"), "{run}");
     // Nothing is looked at of what this server does not have.
-    for absent in ["internet", "clock", "certificate"] {
-        assert_eq!(state(absent), None, "{run}");
+    for absent in ["codex", "internet", "clock", "certificate"] {
+        assert_eq!(state_of(&run, absent), None, "{run}");
     }
     assert!(run["tookMs"].is_u64(), "{run}");
     running.server.shutdown().await;
     Ok(())
+}
+
+/// Runs the repair to its end.
+async fn repaired(tab: &mut Tab) -> Result<Value> {
+    let mut run = care(tab, json!({"type": "fix"})).await?;
+    timeout(PATIENCE, async {
+        while run["running"] == true {
+            sleep(Duration::from_millis(50)).await;
+            run = care(tab, json!({"type": "fixing"})).await?;
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+    .await??;
+    Ok(run)
+}
+
+/// How a part of the server stands in a repair, if it was looked at.
+fn state_of(run: &Value, part: &str) -> Option<String> {
+    let found = run["found"].as_array()?;
+    let one = found.iter().find(|one| one["part"] == part)?;
+    Some(one["state"].as_str().unwrap_or_default().to_owned())
 }
 
 /// Asks what makes the server start again, and gives the one that started.

@@ -237,7 +237,7 @@ async fn look(app: &Arc<App>, part: Part) -> Result<Option<Outcome>, CoreError> 
     })
 }
 
-/// The program of a tool the person has an account of, and whether that account is signed in. One
+/// The program of a tool that is used, and whether its account is signed in. One
 /// that is not there or does not open is installed again, which keeps its accounts.
 async fn tool(app: &App, engine: Engine) -> Result<Option<Outcome>, CoreError> {
     let core = &app.core;
@@ -280,14 +280,16 @@ async fn tool(app: &App, engine: Engine) -> Result<Option<Outcome>, CoreError> {
     }))
 }
 
-/// The account in use of a tool, when the person has one.
+/// The account in use of a tool, when a bot runs on it or somebody put an account in it.
 async fn used(app: &App, engine: Engine) -> Result<Option<AccountStatus>, CoreError> {
     let statuses = app.core.account_statuses(true).await?;
+    let agents = app.core.agents().await?;
+    let a_bot_runs_on_it = agents.iter().any(|agent| agent.profile.engine == engine);
     Ok(statuses.into_iter().find(|status| {
         let account = &status.account;
         account.engine == engine
             && account.chosen
-            && (status.installed || status.broken || status.signed_in || account.key.is_some())
+            && (a_bot_runs_on_it || status.broken || status.signed_in || account.key.is_some())
     }))
 }
 

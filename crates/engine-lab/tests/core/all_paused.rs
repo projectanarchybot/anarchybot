@@ -63,8 +63,12 @@ async fn pausing_all_stops_what_runs_and_it_goes_on_after() -> Result<()> {
 
     resume_all(&team).await?;
     assert!(!team.core.bots_paused());
-    assert_eq!(timeout(PATIENCE, answered(&team, &first)).await??, 2);
-    assert_eq!(timeout(PATIENCE, answered(&team, &second)).await??, 2);
+    // As with the pause of one bot, what was already written stays and the rest comes after it.
+    for id in [&first, &second] {
+        assert_eq!(timeout(PATIENCE, answered(&team, id)).await??, 3);
+        let cut = &messages(&team, id).await?[1].text;
+        assert!(cut.starts_with('.'), "{cut}");
+    }
     Ok(())
 }
 

@@ -3,7 +3,7 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
-  import { fileSize, seenAt } from '../lib/page-format'
+  import { capitalized, fileSize, seenAt } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import ItemRow from '../settings/ItemRow.svelte'
   import SettingsCard from '../settings/SettingsCard.svelte'
@@ -58,7 +58,7 @@
   const copySaid = $derived.by(() => {
     if (!backup) return t.settingsPage.loading
     if (backup.failed) return t.backup.failed
-    return backup.at === undefined ? t.backup.none : seenAt(backup.at, now())
+    return backup.at === undefined ? t.backup.none : capitalized(seenAt(backup.at, now()))
   })
   const spaceSaid = $derived.by(() => {
     if (!space) return t.settingsPage.loading
