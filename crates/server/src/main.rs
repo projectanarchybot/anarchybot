@@ -643,9 +643,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
 /// does it only for the server it installed, on the computer of a person: elsewhere the program is
 /// of whoever runs the machine, and what they type is said.
 fn uninstall_of(data: &Path, managed: bool) -> Uninstall {
-    let Some(note) = cli::installed::note() else {
-        return Uninstall::default();
-    };
+    // Before the note of the installer, which the service of a server is not given.
     if managed {
         let command = if cfg!(windows) {
             "anarchy-bot uninstall --delete-data"
@@ -657,6 +655,9 @@ fn uninstall_of(data: &Path, managed: bool) -> Uninstall {
             ..Uninstall::default()
         };
     }
+    let Some(note) = cli::installed::note() else {
+        return Uninstall::default();
+    };
     let installed = default_data().is_ok_and(|usual| usual == data) && !in_a_container();
     Uninstall {
         installer: note.installer.filter(|_| installed),
@@ -744,5 +745,16 @@ mod tests {
         config(written.into_iter().chain([data]))?;
 
         Ok(())
+    }
+
+    /// The service of a server has no note of its installer beside the program.
+    #[test]
+    fn an_installed_server_says_what_takes_its_program() {
+        let how = uninstall_of(Path::new("data"), true);
+
+        assert!(
+            how.command
+                .is_some_and(|one| one.ends_with("anarchy-bot uninstall --delete-data"))
+        );
     }
 }
