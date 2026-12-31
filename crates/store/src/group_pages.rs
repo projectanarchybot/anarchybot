@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-use crate::{AgentId, ConversationId, PersonId, Store, StoreError, TurnId};
+use crate::{AgentId, ConversationId, PersonId, Store, StoreError, TurnId, group_facts};
 
 /// What makes a conversation a group, `?1` being its id.
 const IS_GROUP: &str = "(SELECT count(*) FROM participants WHERE conversation_id = ?1) > 1";
@@ -70,8 +70,15 @@ impl Store {
                 if !group {
                     return Ok(GroupTurn::default());
                 }
+                let mut told = told.unwrap_or_default();
+                for fact in group_facts::read(connection, &conversation_id)? {
+                    if !told.is_empty() {
+                        told.push('\n');
+                    }
+                    told.push_str(&fact.text);
+                }
                 Ok(GroupTurn {
-                    told: told.unwrap_or_default(),
+                    told,
                     stopped: stopped(connection, &conversation_id)?,
                     shared: people,
                     told_apart,
@@ -250,7 +257,7 @@ fn listed(writers: &str) -> Vec<PersonId> {
 }
 
 /// Refuses what is not a group.
-fn group(connection: &Connection, id: &ConversationId) -> Result<(), StoreError> {
+pub(crate) fn group(connection: &Connection, id: &ConversationId) -> Result<(), StoreError> {
     let sql = format!(
         "SELECT EXISTS (SELECT 1 FROM conversations WHERE id = ?1 AND removed_at IS NULL)
             AND {IS_GROUP}"

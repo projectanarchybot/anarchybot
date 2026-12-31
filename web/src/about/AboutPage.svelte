@@ -20,6 +20,7 @@
   import Documents from './Documents.svelte'
   import Facts from './Facts.svelte'
   import Forgotten from './Forgotten.svelte'
+  import NoteChanges from './NoteChanges.svelte'
   import ImportDialog from './ImportDialog.svelte'
   import { originOf, UNDO_STAYS_MS } from './origin'
   import Questions from './Questions.svelte'
@@ -112,6 +113,7 @@
 {/snippet}
 
 {#snippet side()}
+  <NoteChanges {revision} />
   <Questions {revision} />
   <UnkeptCard />
   <Diary />
@@ -149,7 +151,10 @@
       </p>
     {/if}
     <!-- On a phone what waits for an answer comes before the list. -->
-    {#if narrow.current && part === 'known' && wanted === ''}<Questions {revision} />{/if}
+    {#if narrow.current && part === 'known' && wanted === ''}
+      <NoteChanges {revision} />
+      <Questions {revision} />
+    {/if}
     {#if nothingFound}<p class="px-1 py-2 text-muted">{t.about.nothingFound}</p>{/if}
     {#if facts && (wanted === '' ? part === 'known' : facts.length > 0)}
       {@render heading(t.about.known)}

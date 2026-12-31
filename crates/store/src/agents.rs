@@ -19,8 +19,8 @@ const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model,
         JOIN connectors c ON c.id = a.connector_id
         WHERE a.agent_id = agents.id AND c.service IS NULL),
     delegates, calls, depth, fallback,
-    (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
-        WHERE agent_id = agents.id),
+    (SELECT group_concat(id ORDER BY id) FROM skills s WHERE s.everyone OR EXISTS
+        (SELECT 1 FROM skill_agents WHERE skill_id = s.id AND agent_id = agents.id)),
     tool_browser, chosen.calls_me, chosen.manner, chosen.length, chosen.remember, chosen.subjects,
     tool_calendar, tool_mail, effort, retired_at IS NOT NULL, paused_until, voice,
     NOT EXISTS (SELECT 1 FROM preferences WHERE person_id = 'owner' AND advanced)
@@ -123,7 +123,10 @@ impl Store {
             update.raw_bind_parameter(23, &id)?;
             match update.raw_execute()? {
                 0 => Err(StoreError::NotFound("agent")),
-                _ => Ok(equip(connection, &id, &profile.tools)?),
+                _ => {
+                    equip(connection, &id, &profile.tools)?;
+                    Ok(keep_from_everyone(connection, &profile.tools)?)
+                }
             }
         };
         self.writer.write(change).await
@@ -257,6 +260,16 @@ pub(crate) fn insert_agent(
         equip(connection, id, &profile.tools)?;
     }
     Ok(made)
+}
+
+/// A skill that a bot was saved without is no longer of every bot.
+fn keep_from_everyone(connection: &Connection, tools: &Tools) -> rusqlite::Result<()> {
+    let kept = tools.skills.iter().map(ToString::to_string);
+    let kept = items::written(&kept.collect::<Vec<_>>());
+    let sql = "UPDATE skills SET everyone = 0
+        WHERE everyone AND id NOT IN (SELECT value FROM json_each(?1))";
+    connection.execute(sql, [kept])?;
+    Ok(())
 }
 
 /// Sets which connectors and skills an agent uses. A connector that does not exist is refused; a

@@ -159,7 +159,7 @@ impl SkillDesk {
         };
         let copies = self.inner.skill_copies(&self.conversation_id, &id).await?;
         if first {
-            store.count_skill_use(id).await?;
+            store.count_skill_use(id, self.agent_id.clone()).await?;
             self.inner.tell(Event::Skills);
         }
         Ok(text + &copies)

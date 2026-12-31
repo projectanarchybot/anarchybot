@@ -15,6 +15,7 @@ use crate::{
     memory::{KEPT_VERSIONS, title_key},
     proposals::make_room,
     skill_files,
+    skill_users::write_users,
 };
 
 /// Skills the team may have.
@@ -50,6 +51,9 @@ pub struct SkillCard {
     pub color: Color,
     pub version: u32,
     pub uses: u32,
+    /// When a bot last read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used_at: Option<i64>,
     pub agent_ids: Vec<AgentId>,
 }
 
@@ -124,7 +128,15 @@ pub struct AgentSkill {
 
 /// The columns of a card, for `read_card`.
 const CARD: &str = "s.id, s.name, s.about, s.icon, s.color, s.version, s.uses,
-    (SELECT group_concat(agent_id ORDER BY agent_id) FROM skill_agents WHERE skill_id = s.id)";
+    CASE WHEN s.everyone
+        THEN (SELECT group_concat(id ORDER BY id) FROM agents WHERE removed_at IS NULL)
+        ELSE (SELECT group_concat(agent_id ORDER BY agent_id) FROM skill_agents
+            WHERE skill_id = s.id)
+    END, s.used_at";
+
+/// Whether the bot `?1` uses the skill `s`.
+const USED_BY: &str = "(s.everyone
+    OR EXISTS (SELECT 1 FROM skill_agents a WHERE a.skill_id = s.id AND a.agent_id = ?1))";
 
 impl Store {
     /// # Errors
@@ -224,14 +236,14 @@ impl Store {
                     .optional()?;
             }
             write_skill(connection, &draft, author.as_ref(), at)?;
-            let sql = "DELETE FROM skill_agents WHERE skill_id = ?1";
-            connection.execute(sql, [&draft.id])?;
-            let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)
-                SELECT ?1, id FROM agents WHERE id = ?2 AND removed_at IS NULL";
-            let mut insert = connection.prepare_cached(sql)?;
-            for agent_id in &draft.agent_ids {
-                insert.execute(params![draft.id, agent_id])?;
-            }
+            write_users(connection, &draft.id, &draft.agent_ids)?;
+            // A bot taken out here takes the skill from being everybody's.
+            let chosen =
+                serde_json::Value::from_iter(draft.agent_ids.iter().map(ToString::to_string));
+            let sql = "UPDATE skills SET everyone = 0 WHERE id = ?1 AND EXISTS (SELECT 1
+                FROM agents WHERE removed_at IS NULL
+                    AND id NOT IN (SELECT value FROM json_each(?2)))";
+            connection.execute(sql, params![draft.id, chosen.to_string()])?;
             if let Some(proposal) = &answers {
                 refuse(connection, proposal)?;
             }
@@ -329,9 +341,10 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn skills_of(&self, agent_id: AgentId) -> Result<Vec<AgentSkill>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT s.id, s.name, s.about FROM skill_agents a
-                JOIN skills s ON s.id = a.skill_id WHERE a.agent_id = ?1 ORDER BY s.name_key";
-            let mut statement = connection.prepare_cached(sql)?;
+            let sql = format!(
+                "SELECT s.id, s.name, s.about FROM skills s WHERE {USED_BY} ORDER BY s.name_key"
+            );
+            let mut statement = connection.prepare_cached(&sql)?;
             let skills = statement.query_map([agent_id], |row| {
                 Ok(AgentSkill {
                     id: row.get(0)?,
@@ -357,29 +370,14 @@ impl Store {
     ) -> Result<Option<(SkillId, String)>, StoreError> {
         let key = title_key(name);
         self.read(move |connection| {
-            let sql = "SELECT s.id, s.text FROM skill_agents a
-                JOIN skills s ON s.id = a.skill_id WHERE a.agent_id = ?1 AND s.name_key = ?2";
+            let sql =
+                format!("SELECT s.id, s.text FROM skills s WHERE {USED_BY} AND s.name_key = ?2");
             Ok(connection
-                .prepare_cached(sql)?
+                .prepare_cached(&sql)?
                 .query_row(params![agent_id, key], |row| Ok((row.get(0)?, row.get(1)?)))
                 .optional()?)
         })
         .await
-    }
-
-    /// Notes that a turn read a skill.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn count_skill_use(&self, id: SkillId) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE skills SET uses = uses + 1,
-                used_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = ?1";
-            connection.execute(sql, [&id])?;
-            Ok(())
-        };
-        self.writer.write(change).await
     }
 
     /// Leaves what an agent wrote for the person to say, whoever the agent is. It takes the place
@@ -531,6 +529,7 @@ fn read_card(row: &Row<'_>) -> rusqlite::Result<SkillCard> {
         version: row.get(5)?,
         uses: row.get(6)?,
         agent_ids: joined_ids(row, 7)?,
+        used_at: row.get(8)?,
     })
 }
 

@@ -8,7 +8,8 @@ pub(crate) mod tools;
 use std::path::{Path, PathBuf};
 
 use anarchy_store::{
-    ProposalId, Sight, Skill, SkillDraft, SkillFile, SkillId, SkillVersion, SkillsOverview,
+    AgentId, ProposalId, Sight, Skill, SkillDraft, SkillFile, SkillId, SkillUsers, SkillVersion,
+    SkillsOverview,
 };
 
 use self::import::FoundSkill;
@@ -44,6 +45,32 @@ impl Core {
     /// Fails when there is no such skill.
     pub async fn skill(&self, id: SkillId) -> Result<Skill, CoreError> {
         Ok(self.inner.store.skill(id).await?)
+    }
+
+    /// Who uses a skill, and how often.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such skill.
+    pub async fn skill_users(&self, id: SkillId) -> Result<SkillUsers, CoreError> {
+        Ok(self.inner.store.skill_users(id).await?)
+    }
+
+    /// Gives a skill to these bots, or with `everyone` to all of them and the ones to come.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such skill.
+    pub async fn share_skill(
+        &self,
+        id: SkillId,
+        agent_ids: Vec<AgentId>,
+        everyone: bool,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        store.share_skill(id, agent_ids, everyone).await?;
+        self.inner.tell(Event::Skills);
+        Ok(())
     }
 
     /// Creates a skill, or changes one, and returns it as it was saved. `answers` is the

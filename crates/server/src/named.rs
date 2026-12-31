@@ -11,6 +11,7 @@ use anarchy_store::{
 use crate::{
     group::GroupCommand,
     inside::InsideCommand,
+    prepared::PreparedCommand,
     team_care::TeamCareCommand,
     ties::TiesCommand,
     wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
@@ -187,6 +188,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Inside(command) => of_inside(command),
         Command::Ties(command) => of_ties(command),
         Command::Group(command) => of_group(command),
+        Command::Prepared(command) => of_prepared(command),
         Command::Watching {
             conversation_id, ..
         } => {
@@ -769,6 +771,37 @@ fn of_ties(command: &mut TiesCommand) -> Vec<Thing<'_>> {
         | TiesCommand::WhyNotConnected { .. }
         | TiesCommand::NotesFolder
         | TiesCommand::SetNotesFolder { .. } => Vec::new(),
+    }
+}
+
+/// A bot is of who uses it, or of who may change it to try, teach or hand it over; a group of
+/// who sees it. What is offered or waits is of who asks, which the store holds them to.
+fn of_prepared(command: &mut PreparedCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Bots, ChangedBot, Conversation};
+    match command {
+        PreparedCommand::BotTrials { agent_id } | PreparedCommand::BotCarer { agent_id } => {
+            vec![Bot(agent_id)]
+        }
+        PreparedCommand::PutBotTrials { agent_id, .. }
+        | PreparedCommand::RunBotTrials { agent_id, .. }
+        | PreparedCommand::StudyBot { agent_id, .. }
+        | PreparedCommand::SetBotCarer { agent_id, .. } => vec![ChangedBot(agent_id)],
+        PreparedCommand::ShareSkill { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::Skill(id.clone())))]
+        }
+        PreparedCommand::BotOffer { conversation_id }
+        | PreparedCommand::GroupFacts { conversation_id }
+        | PreparedCommand::PutGroupFact {
+            conversation_id, ..
+        }
+        | PreparedCommand::RemoveGroupFact {
+            conversation_id, ..
+        } => vec![Conversation(conversation_id)],
+        PreparedCommand::AskToPrepare { .. }
+        | PreparedCommand::SkillUsers { .. }
+        | PreparedCommand::AnswerBotOffer { .. }
+        | PreparedCommand::NoteChanges
+        | PreparedCommand::AnswerNoteChange { .. } => Vec::new(),
     }
 }
 

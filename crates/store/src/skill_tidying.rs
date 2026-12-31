@@ -59,7 +59,7 @@ impl Store {
         self.read(|connection| {
             let sql = "SELECT s.id, s.name, s.about, s.text,
                     max(ifnull(s.used_at, 0), s.changed_at),
-                    EXISTS (SELECT 1 FROM skill_agents WHERE skill_id = s.id)
+                    s.everyone OR EXISTS (SELECT 1 FROM skill_agents WHERE skill_id = s.id)
                 FROM skills s ORDER BY s.name_key";
             let skills = connection
                 .prepare_cached(sql)?
@@ -137,7 +137,7 @@ impl Store {
                 WHERE NOT f.dismissed
                     AND (f.kind <> 'unused' OR max(ifnull(s.used_at, 0), s.changed_at) < ?1)
                     AND (f.kind <> 'orphan'
-                        OR NOT EXISTS (SELECT 1 FROM skill_agents WHERE skill_id = s.id))
+                        OR NOT s.everyone AND NOT EXISTS (SELECT 1 FROM skill_agents WHERE skill_id = s.id))
                 ORDER BY s.name_key, f.kind";
             let findings = connection
                 .prepare_cached(sql)?
@@ -204,6 +204,9 @@ impl Store {
             };
             let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)
                 SELECT ?1, agent_id FROM skill_agents WHERE skill_id = ?2";
+            connection.execute(sql, params![found.skill_id, other])?;
+            let sql = "UPDATE skills SET everyone = 1 WHERE id = ?1
+                AND (SELECT everyone FROM skills WHERE id = ?2)";
             connection.execute(sql, params![found.skill_id, other])?;
             connection.execute("DELETE FROM skills WHERE id = ?1", [&other])?;
             // After the second is gone, the first may take its name.

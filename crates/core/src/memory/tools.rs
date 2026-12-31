@@ -181,6 +181,29 @@ impl MemoryRequest {
     }
 }
 
+impl Inner {
+    /// What an agent is told is kept in a project, of what `sight` reaches.
+    pub(crate) async fn memory_of(
+        &self,
+        project: ProjectId,
+        agent_id: AgentId,
+        sight: Sight,
+    ) -> String {
+        let kept = async {
+            let (zone, _) = self.zone_of(sight.clone()).await?;
+            let today = day(&zone, now());
+            Ok::<_, CoreError>(self.store.kept(project, agent_id, sight, today).await?)
+        };
+        match kept.await {
+            Ok(kept) => brief_of(&kept),
+            Err(error) => {
+                log("could not read the memory", &error);
+                String::new()
+            }
+        }
+    }
+}
+
 /// Where one turn of an agent reaches the memory from.
 #[derive(Debug)]
 pub(crate) struct Desk {
@@ -253,16 +276,11 @@ impl Desk {
 
     /// What the agent is told is kept, of what `sight` reaches. Empty when nothing is.
     pub(crate) async fn brief(&self, sight: Sight) -> String {
-        let kept = async {
-            let project = self.project().await?;
-            let (zone, _) = self.inner.zone_of(sight.clone()).await?;
-            let today = day(&zone, now());
-            let store = &self.inner.store;
-            let kept = store.kept(project, self.agent_id.clone(), sight, today);
-            Ok::<_, CoreError>(kept.await?)
-        };
-        match kept.await {
-            Ok(kept) => brief_of(&kept),
+        match self.project().await {
+            Ok(project) => {
+                let agent = self.agent_id.clone();
+                self.inner.memory_of(project, agent, sight).await
+            }
             Err(error) => {
                 log("could not read the memory", &error);
                 String::new()

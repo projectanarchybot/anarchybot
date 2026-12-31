@@ -1,12 +1,14 @@
 //! The page of a group: what its bots are told, who writes there, its picture and its stopped
 //! bots. The tabs that show the group read it again after a change.
 
-use anarchy_store::{AgentId, ConversationId, PersonId};
+use anarchy_store::{AgentId, ConversationId, GroupFact, NoteId, PersonId};
 
 use crate::{Core, CoreError, Event, faces::kept_face, now};
 
 /// Characters of what the bots of a group are told.
 const LONGEST_TOLD: usize = 2_000;
+/// Characters of one thing a group knows.
+const LONGEST_FACT: usize = 300;
 
 impl Core {
     /// # Errors
@@ -26,6 +28,58 @@ impl Core {
             .tell_group(conversation_id.clone(), told.to_owned())
             .await?;
         // What an engine that waits was told is of before.
+        self.inner.engines.forget_warm();
+        self.group_changed(conversation_id);
+        Ok(())
+    }
+
+    /// What the people of a group keep for its bots, told there and nowhere else.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn group_facts(
+        &self,
+        conversation_id: ConversationId,
+    ) -> Result<Vec<GroupFact>, CoreError> {
+        Ok(self.inner.store.group_facts(conversation_id).await?)
+    }
+
+    /// Keeps a sentence of a group, or changes one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is empty or too long, or there is no such group or sentence.
+    pub async fn put_group_fact(
+        &self,
+        conversation_id: ConversationId,
+        person: PersonId,
+        id: Option<NoteId>,
+        text: &str,
+    ) -> Result<(), CoreError> {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > LONGEST_FACT {
+            return Err(CoreError::Invalid("say it in one short sentence"));
+        }
+        let store = &self.inner.store;
+        store
+            .put_group_fact(conversation_id.clone(), person, id, text.to_owned(), now())
+            .await?;
+        self.inner.engines.forget_warm();
+        self.group_changed(conversation_id);
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn remove_group_fact(
+        &self,
+        conversation_id: ConversationId,
+        id: NoteId,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        store.remove_group_fact(conversation_id.clone(), id).await?;
         self.inner.engines.forget_warm();
         self.group_changed(conversation_id);
         Ok(())

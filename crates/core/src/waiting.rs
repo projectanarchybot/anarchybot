@@ -14,6 +14,10 @@ use tokio::task::JoinSet;
 use self::conditions::{Condition, Of, Onlooker, period};
 use crate::{Core, CoreError, Event, Inner, items::schedule, log, now, prompt::marked};
 
+/// Said only to a bot that is woken, never in what every turn carries.
+const STILL_NEEDED: &str = "\nFirst check it is still needed: if it was done or dropped since, say \
+    so and stop.";
+
 impl Core {
     /// What the bots are still to come back to for a person, the oldest first.
     ///
@@ -111,6 +115,8 @@ impl Inner {
     }
 
     async fn wake_up(&self, wait: &Wait, told: String, at: i64) -> Result<(), CoreError> {
+        // One that waited may have nothing left to do, which costs less to find than to do.
+        let told = format!("{told}{STILL_NEEDED}");
         let order = self.order.lock().await;
         let Woken::Started(agent_ids) = self.store.wake(wait.id.clone(), told, at).await? else {
             return Ok(());

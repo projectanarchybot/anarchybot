@@ -111,6 +111,10 @@ UPDATE main.participants SET stopped = n.stopped FROM today.participants n
         AND n.agent_id = main.participants.agent_id;
 DELETE FROM main.stand_ins;
 INSERT INTO main.stand_ins SELECT * FROM today.stand_ins;
+-- Who hears of each bot is as it is today, and a no to a bot that was offered holds.
+UPDATE main.agents SET carer = n.carer FROM today.agents n WHERE n.id = main.agents.id;
+DELETE FROM main.bot_offers;
+INSERT INTO main.bot_offers SELECT * FROM today.bot_offers;
 -- A Codex thread keeps what it was allowed when it began.
 DELETE FROM main.sessions WHERE engine = 'codex';
 

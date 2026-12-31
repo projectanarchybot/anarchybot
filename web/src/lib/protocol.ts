@@ -1565,6 +1565,7 @@ export type SkillCard = {
   version: number
   /** How many times an agent read it. */
   uses: number
+  usedAt?: number
   agentIds: string[]
 }
 
@@ -3062,8 +3063,50 @@ export type ConversationQuestion =
   /** An answer sent on to groups, each with the id of its copy there. */
   | { type: 'sendOn'; conversationId: string; messageId: string; targets: { conversationId: string; messageId: string }[] }
 
+/** A question asked before a bot is made, with answers to pick from. */
+export type PrepareQuestion = { question: string; options: string[] }
+
+export type BotTrial = { ask: string; expect: string; answer?: string; former?: string }
+
+/** `cost` is of the last round, in dollars, when the tool said. */
+export type BotTrials = { trials: BotTrial[]; cost?: number }
+
+/** What a bot has to read before it begins. A file goes as the text the browser read of it. */
+export type Studied = { pages: string[]; files: { name: string; text: string }[] }
+
+export type Learnt = { sentences: string[]; unread: string[] }
+
+export type SkillUsers = { everyone: boolean; used: { agentId: string; uses: number; usedAt: number }[] }
+
+export type BotOffered = { id: string; label: string; times: number }
+
+/** A change of a shared memory that waits for who wrote it. Without `after` it would be removed. */
+export type NoteChange = { id: string; before: string; after?: string; by: string }
+
+export type GroupFact = { id: string; text: string }
+
+/** About bots that prepare themselves, and memory. */
+export type PreparedQuestion =
+  | { type: 'askToPrepare'; engine: Engine; model: string; name: string; job: string }
+  | { type: 'botTrials'; agentId: string }
+  | { type: 'putBotTrials'; agentId: string; trials: { ask: string; expect: string }[] }
+  | { type: 'runBotTrials'; agentId: string; projectId: string }
+  | { type: 'studyBot'; agentId: string; projectId: string; given: Studied }
+  | { type: 'skillUsers'; id: string }
+  | { type: 'shareSkill'; id: string; agentIds: string[]; everyone: boolean }
+  | { type: 'botOffer'; conversationId: string }
+  | { type: 'answerBotOffer'; id: string }
+  | { type: 'botCarer'; agentId: string }
+  | { type: 'setBotCarer'; agentId: string; person?: string }
+  | { type: 'noteChanges' }
+  | { type: 'answerNoteChange'; id: string; accept: boolean }
+  | { type: 'groupFacts'; conversationId: string }
+  | { type: 'putGroupFact'; conversationId: string; id?: string; text: string }
+  | { type: 'removeGroupFact'; conversationId: string; id: string }
+
 export type Question =
   | BinQuestion
+  | PreparedQuestion
   | SaidQuestion
   | ConversationQuestion
   | NotingQuestion
@@ -4278,6 +4321,16 @@ type ReplyData = {
   trials: Trial[]
   whyNotice: WhyNotice
   readers: string[]
+  prepareQuestions: PrepareQuestion[]
+  botTrials: BotTrials
+  learnt: Learnt
+  skillUsers: SkillUsers
+  /** `null` when nothing is offered. */
+  botOffered: BotOffered | null
+  /** `null` when nobody in particular takes care of it. */
+  botCarer: string | null
+  noteChanges: NoteChange[]
+  groupFacts: GroupFact[]
   missedLines: MissedLine[]
   standIns: Away
 }

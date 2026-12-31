@@ -28,6 +28,21 @@ use engine_lab::{
 };
 use serde_json::{Value, json};
 
+/// What a bot that prepares itself asks of a short request: the questions, what was learned of
+/// what it read, or the answer of a trial.
+fn preparing(data: &str, offered: &[String]) -> Option<(&'static str, Value)> {
+    let has = |tool: &str| offered.iter().any(|name| name == tool);
+    if has("report_questions") {
+        let question = json!({"question": "Para quem é?", "options": ["Só eu", "A casa"]});
+        return Some(("report_questions", json!({"questions": [question]})));
+    }
+    if has("report_learned") {
+        let sentences: Vec<_> = data.lines().filter(|line| line.starts_with("A ")).collect();
+        return Some(("report_learned", json!({"sentences": sentences})));
+    }
+    has("reply").then(|| ("reply", json!({"text": format!("answered: {data}")})))
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
@@ -335,6 +350,10 @@ impl Turn<'_> {
         if offered.iter().any(|name| name == "explain_request") {
             let text = "Vou rodar um comando aqui. Por exemplo: como arrumar uma gaveta.";
             (self.call)("explain_request", &json!({"text": text}));
+            return;
+        }
+        if let Some((tool, input)) = preparing(data, &offered) {
+            (self.call)(tool, &input);
             return;
         }
         if offered.iter().any(|name| name == "report_noticed") {

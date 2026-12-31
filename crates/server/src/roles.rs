@@ -6,6 +6,7 @@ use anarchy_store::{BinKind, Role};
 use crate::{
     group::GroupCommand,
     inside::InsideCommand,
+    prepared::PreparedCommand,
     ties::TiesCommand,
     wire::{CallCommand, Command, GeneralCommand},
 };
@@ -68,6 +69,7 @@ pub(crate) fn least(command: &Command) -> Role {
         Command::Inside(command) => inside(command),
         Command::Ties(command) => ties(command),
         Command::Group(command) => group(command),
+        Command::Prepared(command) => prepared(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -529,6 +531,29 @@ fn group(command: &GroupCommand) -> Role {
     }
 }
 
+fn prepared(command: &PreparedCommand) -> Role {
+    match command {
+        // Reading, and answering what is offered or asked of the one who asks.
+        PreparedCommand::BotTrials { .. }
+        | PreparedCommand::SkillUsers { .. }
+        | PreparedCommand::BotOffer { .. }
+        | PreparedCommand::AnswerBotOffer { .. }
+        | PreparedCommand::BotCarer { .. }
+        | PreparedCommand::NoteChanges
+        | PreparedCommand::AnswerNoteChange { .. }
+        | PreparedCommand::GroupFacts { .. } => Role::Viewer,
+        // Changes a bot or a group, or spends.
+        PreparedCommand::AskToPrepare { .. }
+        | PreparedCommand::PutBotTrials { .. }
+        | PreparedCommand::RunBotTrials { .. }
+        | PreparedCommand::StudyBot { .. }
+        | PreparedCommand::ShareSkill { .. }
+        | PreparedCommand::SetBotCarer { .. }
+        | PreparedCommand::PutGroupFact { .. }
+        | PreparedCommand::RemoveGroupFact { .. } => Role::Member,
+    }
+}
+
 fn inside(command: &InsideCommand) -> Role {
     match command {
         // Reading, and what each chooses to be told.
@@ -608,7 +633,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 525);
+        assert_eq!(kinds.len(), 541);
         Ok(())
     }
 

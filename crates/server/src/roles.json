@@ -1,5 +1,13 @@
 {
   "viewer": [
+    {"type": "botTrials", "agentId": "a"},
+    {"type": "skillUsers", "id": "a"},
+    {"type": "botOffer", "conversationId": "a"},
+    {"type": "answerBotOffer", "id": "a"},
+    {"type": "botCarer", "agentId": "a"},
+    {"type": "noteChanges"},
+    {"type": "answerNoteChange", "id": "a", "accept": true},
+    {"type": "groupFacts", "conversationId": "a"},
     {"type": "telegramGroups"},
     {"type": "tell"},
     {"type": "readers", "conversationId": "a", "messageId": "a"},
@@ -124,6 +132,14 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "askToPrepare", "engine": "claude", "model": "m", "name": "n", "job": "a"},
+    {"type": "putBotTrials", "agentId": "a", "trials": [{"ask": "a", "expect": ""}]},
+    {"type": "runBotTrials", "agentId": "a", "projectId": "p"},
+    {"type": "studyBot", "agentId": "a", "projectId": "p", "given": {}},
+    {"type": "shareSkill", "id": "a", "agentIds": [], "everyone": false},
+    {"type": "setBotCarer", "agentId": "a"},
+    {"type": "putGroupFact", "conversationId": "a", "text": "a"},
+    {"type": "removeGroupFact", "conversationId": "a", "id": "a"},
     {"type": "siteDesk", "agentId": "a"},
     {"type": "siteVisitors", "agentId": "a"},
     {"type": "siteVisit", "agentId": "a", "visit": "a"},

@@ -7,9 +7,11 @@
   const fromFile = lazy(() => import('../sharing/FromFile.svelte'))
   const siteDialog = lazy(() => import('../ties/SiteDialog.svelte'))
   const visitorsCard = lazy(() => import('../ties/VisitorsCard.svelte'))
+  const prepared = lazy(() => import('./prepared'))
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { atWork, changeable, choosable } from '../lib/agents'
   import { nameProblem, type NameProblem, newProfile, roleOf, sameProfile } from '../lib/page-agents'
@@ -37,6 +39,7 @@
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
   import ModelChoice from './ModelChoice.svelte'
+  import { offered } from './prepared/offered'
   import ReadyBots from './ReadyBots.svelte'
   import SkillList from './SkillList.svelte'
   import TeamFields from './TeamFields.svelte'
@@ -65,6 +68,10 @@
   let taking = $state(false)
   let takingTeam = $state(false)
   let atSite = $state(false)
+  /** What was opened to prepare the bot; `ask` takes the place of the page of a new one. */
+  let preparing = $state<'ask' | 'try' | 'study' | 'carer'>()
+  /** What an offer already said the new bot is for. */
+  let job = $state('')
   /** How the assistant talks with this person, which is of the person and not of the bot. */
   let persona = $state.raw<Persona>()
   let talk = $state<Talk>('warm')
@@ -109,6 +116,12 @@
     else app.ask({ type: 'profile', agentId }).then(start, (error: unknown) => (loadFailure = why(error)))
   }
   load()
+  untrack(() => {
+    if (agentId !== NEW_AGENT_ID || !offered.job) return
+    job = offered.job
+    offered.job = ''
+    preparing = 'ask'
+  })
   $effect(() => {
     if (assistant && !persona) {
       app.ask({ type: 'persona' }).then(
@@ -173,7 +186,25 @@
 {/snippet}
 
 <main class="flex h-full min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
-  {#if draft}
+  {#if draft && preparing === 'ask'}
+    <header class="flex flex-none items-center gap-2.5 max-mid:px-3 max-mid:py-2 mid:h-19 mid:px-6">
+      <IconButton icon={more.arrowLeft} label={t.back} size={44} iconSize={20} onclick={() => (preparing = undefined)} />
+      <h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{t.prepared.ask}</h1>
+      <Button look="quiet" class="h-11 px-3" onclick={() => (preparing = undefined)}>{t.prepared.write}</Button>
+    </header>
+    <div class="min-h-0 flex-1 overflow-y-auto pb-7 max-mid:px-4 mid:px-8">
+      {#await prepared() then { PrepareScene }}
+        <PrepareScene
+          bot={draft}
+          {job}
+          onstart={(instructions) => {
+            draft!.instructions = instructions
+            preparing = undefined
+          }}
+        />
+      {/await}
+    </div>
+  {:else if draft}
     <form
       class="flex min-h-0 flex-1 flex-col"
       novalidate
@@ -197,6 +228,14 @@
               { name: t.sharing.download, chosen: () => (taking = true) },
               ...(team.length > 1 ? [{ name: t.sharing.team, chosen: () => (takingTeam = true) }] : []),
               { name: t.ties.site.title, chosen: () => (atSite = true) },
+              // Both read the memory of a project.
+              ...(workspace.project
+                ? [
+                    { name: t.prepared.try, chosen: () => (preparing = 'try') },
+                    { name: t.prepared.study, chosen: () => (preparing = 'study') },
+                  ]
+                : []),
+              ...((workspace.people?.length ?? 0) > 1 ? [{ name: t.prepared.carer, chosen: () => (preparing = 'carer') }] : []),
             ]}
             onretired={() => location.replace(app.advanced ? AGENTS : CHATS)}
           />
@@ -220,6 +259,9 @@
         {/if}
         {#if isNew && app.participates}
           {#await fromFile() then { default: FromFile }}<FromFile elsewhere />{/await}
+        {/if}
+        {#if isNew && app.participates}
+          <Button class="h-11 flex-none self-start px-4" onclick={() => (preparing = 'ask')}>{t.prepared.ask}</Button>
         {/if}
 
         <fieldset class="contents" disabled={!mayChange}>
@@ -356,6 +398,17 @@
 {#if atSite}
   {#await siteDialog() then { default: SiteDialog }}
     <SiteDialog {agentId} name={agent.name} onclose={() => (atSite = false)} />
+  {/await}
+{/if}
+{#if preparing && preparing !== 'ask'}
+  {#await prepared() then { TrialsDialog, StudyDialog, CarerDialog }}
+    {#if preparing === 'try'}
+      <TrialsDialog {agentId} name={agent.name} projectId={workspace.project!.id} onclose={() => (preparing = undefined)} />
+    {:else if preparing === 'study'}
+      <StudyDialog {agentId} name={agent.name} projectId={workspace.project!.id} onclose={() => (preparing = undefined)} />
+    {:else if preparing === 'carer'}
+      <CarerDialog {agentId} onclose={() => (preparing = undefined)} />
+    {/if}
   {/await}
 {/if}
 {#if removing}

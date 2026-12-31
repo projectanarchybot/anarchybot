@@ -50,6 +50,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::group::{GroupCommand, Grouped};
 use crate::inside::{Inside, InsideCommand};
+use crate::prepared::{Prepared, PreparedCommand};
 use crate::{
     Plan,
     anywhere::{self, Sensitive},
@@ -1714,6 +1715,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     Group(GroupCommand),
     #[serde(untagged)]
+    Prepared(PreparedCommand),
+    #[serde(untagged)]
     Meeting(MeetingCommand),
     #[serde(untagged)]
     Noting(NotingCommand),
@@ -2371,6 +2374,8 @@ pub(crate) enum Payload {
     Ties(Ties),
     #[serde(untagged)]
     Grouped(Grouped),
+    #[serde(untagged)]
+    Prepared(Prepared),
 }
 
 #[derive(Debug, Serialize)]

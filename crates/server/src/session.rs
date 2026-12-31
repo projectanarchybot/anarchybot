@@ -639,6 +639,10 @@ impl Session {
                 return self.sum_up_missed(request, conversation_id);
             }
             Command::Group(command) => self.group(command).await,
+            Command::Prepared(command) => match self.prepare_apart(request, command) {
+                Some(command) => self.prepared(command).await,
+                None => return,
+            },
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -2142,6 +2146,7 @@ impl Session {
             | Command::Inside(_)
             | Command::Ties(_)
             | Command::Group(_)
+            | Command::Prepared(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::Entry(_)

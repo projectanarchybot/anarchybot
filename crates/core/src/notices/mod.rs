@@ -1116,7 +1116,41 @@ impl Inner {
                 inner.notices.happened(Happened::Waited(Box::new(waited)));
             });
         }
-        self.send_ways(notice, answered, &To::AllBut(held)).await
+        self.send_ways(notice, answered, &To::AllBut(held)).await?;
+        self.tell_carer(notice).await
+    }
+
+    /// Who takes care of a bot hears of what goes wrong with it even where they may not look:
+    /// the name of the bot and what happened, never a word of it nor a way into it. Where they
+    /// may look, they hear as anyone who sees it does.
+    async fn tell_carer(self: &Arc<Self>, notice: &Notice) -> Result<(), CoreError> {
+        let troubled = matches!(
+            notice.kind,
+            Kind::Failed
+                | Kind::RoutineFailed
+                | Kind::WatchStopped
+                | Kind::AutomationOff
+                | Kind::TooOften
+                | Kind::GaveUp(_)
+                | Kind::OutOfUsual
+        );
+        let Some(agent) = notice.agent_id.as_ref().filter(|_| troubled) else {
+            return Ok(());
+        };
+        let Some(carer) = self.store.carer(agent.clone()).await? else {
+            return Ok(());
+        };
+        let theirs = notice.person.as_ref() == Some(&carer);
+        let sees =
+            notice.person.is_none() && !self.hearing(notice, vec![carer.clone()]).await?.is_empty();
+        if theirs || sees {
+            return Ok(());
+        }
+        let mut bare = Notice::of(notice.kind, notice.who.clone());
+        bare.agent_id = Some(agent.clone());
+        bare.person = Some(carer);
+        self.send_ways(&bare, &[], &To::AllBut(HashSet::new()))
+            .await
     }
 
     async fn send_ways(
@@ -1139,6 +1173,10 @@ impl Inner {
             Some(id) => self.store.conversation_asker(id.clone()).await?,
             None => None,
         };
+        let carer = match &notice.agent_id {
+            Some(agent) => self.store.carer(agent.clone()).await?,
+            None => None,
+        };
         for chat in chats {
             let kinds = match chat.way {
                 NoticeWay::Push => continue,
@@ -1151,7 +1189,8 @@ impl Inner {
                 && notice.kind.wanted(kinds)
                 && !told
                 && hearing.contains(&chat.person)
-                && concerns(notice, &chat.person, asker.as_ref())
+                && (concerns(notice, &chat.person, asker.as_ref())
+                    || notice.person.is_none() && carer.as_ref() == Some(&chat.person))
                 && !self
                     .kept_from(notice, chat.person.clone(), chat.way.as_str())
                     .await?
