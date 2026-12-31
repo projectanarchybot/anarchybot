@@ -231,7 +231,7 @@ impl Store {
 
 /// Who changes a bot of `table` they use: whose it is, who was chosen to, and anyone when it is
 /// everybody's.
-fn changes(table: &str, at: u32) -> String {
+pub(crate) fn changes(table: &str, at: u32) -> String {
     format!(
         "({table}.owner IS ?{at} OR {table}.audience = 'everybody' OR EXISTS (
             SELECT 1 FROM agent_people may
@@ -382,7 +382,11 @@ pub(crate) fn may_file(
     })
 }
 
-fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::Result<May> {
+pub(crate) fn may(
+    connection: &Connection,
+    person: &PersonId,
+    thing: &Named,
+) -> rusqlite::Result<May> {
     // A guest has one group, and nothing else that could be named.
     if let Some(theirs) = guest_of(connection, person)? {
         let theirs = matches!(thing, Named::Conversation(id) if *id == theirs);

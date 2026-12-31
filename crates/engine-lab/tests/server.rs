@@ -42,6 +42,8 @@ mod files;
 mod forms;
 #[path = "server/general.rs"]
 mod general;
+#[path = "server/groups.rs"]
+mod groups;
 #[path = "server/health.rs"]
 mod health;
 #[path = "server/history.rs"]
@@ -100,6 +102,8 @@ mod skills;
 mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
+#[path = "server/ties.rs"]
+mod ties;
 #[path = "server/tools.rs"]
 mod tools;
 #[path = "server/usage_map.rs"]

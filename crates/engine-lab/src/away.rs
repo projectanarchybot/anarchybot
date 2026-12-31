@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use axum::{
-    Router,
+    Json, Router,
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
@@ -145,6 +145,15 @@ impl FakeAway {
         let router = Router::new()
             .route("/push/{way}", post(take_push))
             .route("/ping", get(take_ping))
+            // An AI of this machine: it lists one model and takes requests for answers.
+            .route(
+                "/local-ai/v1/models",
+                get(|| async { Json(json!({ "data": [{ "id": "little:3b" }] })) }),
+            )
+            .route(
+                "/local-ai/v1/responses",
+                post(|| async { StatusCode::BAD_REQUEST }),
+            )
             .route("/{bot}/{method}", post(answer_bot))
             .route("/file/{bot}/docs/{id}", get(bot_file))
             .route("/v23.0/{id}", get(look_up))

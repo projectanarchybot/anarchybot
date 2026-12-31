@@ -25,7 +25,9 @@ use crate::{
     noting, oauth,
     preview::Preview,
     public::{self, PUBLIC},
-    settings, terminal, updating, voice,
+    settings,
+    site_window::{self, WINDOWS},
+    terminal, updating, voice,
     wire::{Me, Notice, frame},
 };
 
@@ -143,6 +145,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .layer(DefaultBodyLimit::max(MOST_PHOTO)),
         )
         .route("/faces/{person}", get(faces::photo))
+        .route("/faces/group/{id}", get(faces::of_group))
         .route(HEAR, post(voice::hear))
         .route("/noting/{id}/{number}", post(noting::piece))
         .route("/speak/{id}", get(voice::speak))
@@ -172,6 +175,16 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .layer(DefaultBodyLimit::disable()),
         )
         .route("/form-preview/{project}/{flow}", get(form_page::preview))
+        .route(site_window::STYLE, get(site_window::style))
+        .route(site_window::SCRIPT, get(site_window::script))
+        .route("/s/{token}", get(site_window::begin))
+        .route(
+            "/s/{token}/{visit}",
+            get(site_window::show)
+                .post(site_window::say)
+                .layer(DefaultBodyLimit::max(site_window::LARGEST_SENT)),
+        )
+        .route("/s/{token}/{visit}/person", post(site_window::call))
         .route(COPIES, get(elsewhere::list))
         .route(
             "/copies/{stamp}/{object}",
@@ -291,6 +304,8 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || (path == WHATSAPP && (posting || reading))
         || under(PUBLIC)
         || ((posting || reading) && under(FORMS))
+        // And whoever a site shows the window of a bot to, who proves nothing and may do nothing.
+        || ((posting || reading) && under(WINDOWS))
         || (posting && path == APPS)
         || path == COPIES
         || under(COPIES)

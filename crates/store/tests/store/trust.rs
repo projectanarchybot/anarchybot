@@ -23,7 +23,7 @@ async fn answered() -> Result<Fixture> {
 async fn gone_on() -> Result<(Fixture, StartedTurn)> {
     let fixture = answered().await?;
     let turn = fixture.writing("vou").await?;
-    assert!(turn.answered.iter().all(|one| one.allowed));
+    assert!(turn.answered.iter().all(|one| one.answer == Answer::Turn));
     Ok((fixture, turn))
 }
 

@@ -10,6 +10,8 @@ mod agenda;
 mod alarms;
 #[path = "core/all_paused.rs"]
 mod all_paused;
+#[path = "core/apart_answers.rs"]
+mod apart_answers;
 #[path = "core/assistant.rs"]
 mod assistant;
 #[path = "core/automations.rs"]
@@ -102,6 +104,8 @@ mod recall;
 mod recipes;
 #[path = "core/registered.rs"]
 mod registered;
+#[path = "core/requests.rs"]
+mod requests;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/routines_more.rs"]

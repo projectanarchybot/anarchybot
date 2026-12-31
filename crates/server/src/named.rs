@@ -9,8 +9,10 @@ use anarchy_store::{
 };
 
 use crate::{
+    group::GroupCommand,
     inside::InsideCommand,
     team_care::TeamCareCommand,
+    ties::TiesCommand,
     wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
 };
 
@@ -180,7 +182,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             Conversation(conversation_id),
         ],
         Command::TeamCare(command) => of_team_care(command),
+        // Of whoever asks, and of nothing that has an id.
+        Command::Help(_) => Vec::new(),
         Command::Inside(command) => of_inside(command),
+        Command::Ties(command) => of_ties(command),
+        Command::Group(command) => of_group(command),
         Command::Watching {
             conversation_id, ..
         } => {
@@ -313,7 +319,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Call(CallCommand::CardShown { approval_id, .. })
         | Command::ShareLocation { approval_id, .. }
         | Command::WriteSignIn { approval_id, .. }
-        | Command::WritePayment { approval_id, .. } => {
+        | Command::WritePayment { approval_id, .. }
+        | Command::AnswerCode { approval_id } => {
             vec![Approval(approval_id)]
         }
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
@@ -420,6 +427,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerImports { .. }
         | Command::AnswerProposal { .. }
         | Command::Answered
+        | Command::Standing
+        | Command::TakeBack { .. }
+        | Command::RequestWaits
+        | Command::SetRequestWaits { .. }
         | Command::Arrange { .. }
         | Command::AutomationRuns { .. }
         | Command::MarkPlace { .. }
@@ -687,6 +698,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UseAccount { .. }
         | Command::MoveAccount { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
@@ -741,6 +754,61 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
         ) => Vec::new(),
+    }
+}
+
+/// The bot at a site is changed by whoever may change the bot; the rest is of whoever asks.
+fn of_ties(command: &mut TiesCommand) -> Vec<Thing<'_>> {
+    match command {
+        TiesCommand::SiteDesk { agent_id }
+        | TiesCommand::PutSiteDesk { agent_id, .. }
+        | TiesCommand::SiteVisitors { agent_id }
+        | TiesCommand::SiteVisit { agent_id, .. }
+        | TiesCommand::AnswerVisitor { agent_id, .. } => vec![Thing::ChangedBot(agent_id)],
+        TiesCommand::TelegramGroups
+        | TiesCommand::AllowTelegramGroup { .. }
+        | TiesCommand::Tell
+        | TiesCommand::PutTell { .. }
+        | TiesCommand::RemoveTell
+        | TiesCommand::SendTellAgain { .. }
+        | TiesCommand::LocalAi
+        | TiesCommand::DismissLocalAi { .. }
+        | TiesCommand::WhyNotConnected { .. }
+        | TiesCommand::NotesFolder
+        | TiesCommand::SetNotesFolder { .. } => Vec::new(),
+    }
+}
+
+/// A group is of who sees it. What was told apart, being away and whom one answers for are of
+/// who asks, which the store holds them to.
+fn of_group(command: &mut GroupCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Conversation};
+    match command {
+        GroupCommand::TellGroup {
+            conversation_id, ..
+        }
+        | GroupCommand::SetWriters {
+            conversation_id, ..
+        }
+        | GroupCommand::SetGroupPhoto {
+            conversation_id, ..
+        }
+        | GroupCommand::Readers {
+            conversation_id, ..
+        }
+        | GroupCommand::SumUpMissed { conversation_id } => vec![Conversation(conversation_id)],
+        GroupCommand::StopInGroup {
+            conversation_id,
+            agent_id,
+            ..
+        } => vec![Conversation(conversation_id), Bot(agent_id)],
+        GroupCommand::ShowApart { .. }
+        | GroupCommand::DropApart { .. }
+        | GroupCommand::Away
+        | GroupCommand::GoAway { .. }
+        | GroupCommand::ComeBack
+        | GroupCommand::AnswerStandIn { .. }
+        | GroupCommand::AnswerFor { .. } => Vec::new(),
     }
 }
 
@@ -822,6 +890,14 @@ mod tests {
     const ELSEWHERE: &[&str] = &[
         // Of whoever asks, and of nothing anyone else has.
         "linkExtension",
+        // A notice and a connector of whoever asks, looked for among that person's.
+        "sendTellAgain",
+        "whyNotConnected",
+        // The store looks for them among what was told to who asks, or what waits for one who
+        // left them in their place.
+        "showApart",
+        "dropApart",
+        "answerFor",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",

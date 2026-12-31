@@ -22,7 +22,7 @@ impl Running {
     }
 
     /// Sends a document as whoever has this cookie, and gives its id.
-    async fn document(&self, cookie: &str, name: &str, content: &str) -> Result<String> {
+    pub(super) async fn document(&self, cookie: &str, name: &str, content: &str) -> Result<String> {
         let origin = format!("http://{}", self.host);
         let headers = [("Origin", origin.as_str()), ("Cookie", cookie)];
         let path = format!("/documents?name={name}");

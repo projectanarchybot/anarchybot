@@ -22,6 +22,8 @@ RUN --mount=type=bind,from=web,source=/web/node_modules,target=/modules docker/n
 COPY web/content-security-policy.txt web/
 # The page of a form is drawn with the colours of the screen.
 COPY web/src/app.css web/src/
+# The window of a site draws the bot with the shapes of the screen.
+COPY web/src/ui/Bot.svelte web/src/ui/
 # The skills of the store are tried against the server's own rules.
 COPY web/src/lib/words/pages/store-skills-pt.json web/src/lib/words/pages/
 COPY web/src/lib/words/pages/store-skills-en.json web/src/lib/words/pages/

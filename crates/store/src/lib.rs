@@ -10,6 +10,7 @@ mod adjustments;
 mod agents;
 mod answer_reports;
 mod answer_sources;
+mod apart_answers;
 mod approvals;
 mod apps;
 mod arrangement;
@@ -60,9 +61,11 @@ mod forms;
 mod fuzzy;
 mod general;
 mod going_back;
+mod group_pages;
 mod groups;
 mod guests;
 mod health;
+mod help;
 mod hidden_words;
 mod items;
 mod kept_servers;
@@ -84,6 +87,7 @@ mod model_changes;
 mod moments;
 mod moving;
 mod named_roles;
+mod notes;
 mod notices;
 mod noticing;
 mod off;
@@ -99,11 +103,13 @@ mod preferences;
 mod preparing;
 mod proposals;
 mod queue;
+mod read_marks;
 mod readers;
 mod recall;
 mod recipes;
 mod registrations;
 mod reports_out;
+mod request_waits;
 mod resting;
 mod results;
 mod room;
@@ -124,16 +130,21 @@ mod shelf;
 mod shelf_common;
 mod shelf_links;
 mod shelf_sharing;
+mod site_desks;
 mod sites;
 mod skill_examples;
 mod skill_files;
 mod skill_tidying;
 mod skills;
 mod spending;
+mod stand_ins;
+mod standing;
 mod steering;
 mod steps;
 mod team;
 mod teams;
+mod telegram_groups;
+mod tells;
 mod tidying;
 mod together;
 mod transcript;
@@ -169,6 +180,7 @@ pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable, Under};
 pub use answer_reports::{AnswerReport, NewReport};
 pub use answer_sources::{AnswerSource, ShownSource};
+pub use apart_answers::{ApartAnswer, ApartOf};
 pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
@@ -229,7 +241,9 @@ pub use forms::{
 pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, Since, earliest, go_back, go_back_damaged, go_back_to};
+pub use group_pages::{GroupPage, GroupTurn};
 pub use groups::Group;
+pub use help::{FirstSteps, OwnMonth};
 pub use hidden_words::{
     HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SHORTEST_HIDDEN, Stream as HiddenStream,
     can_hide,
@@ -264,6 +278,7 @@ pub use model_changes::ModelChange;
 pub use moments::{filled, moments_folder};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
+pub use notes::IndexedNote;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Typed, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
@@ -273,16 +288,18 @@ pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use performance::{BotWork, Deliveries, Span, WorkDone};
 pub use pins::{MOST_PINS, Pin};
 pub use places::{MarkedPlace, NEAR_METRES};
-pub use preferences::Mode;
+pub use preferences::{Mode, VoiceOwn};
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
 pub use queue::QueueChange;
+pub use read_marks::{Summed, Unseen};
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use registrations::{GoogleLogin, Registration};
 pub use reports_out::{Onward, OutgoingReport};
+pub use request_waits::{CodeTried, RequestWaits};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routine_agenda::{Planned, Ran};
@@ -305,6 +322,7 @@ pub use shelf::{
 pub use shelf_common::BotFiles;
 pub use shelf_links::{KeptLink, LinkOpened, LinkedFile, NewLink};
 pub use shelf_sharing::{FileSharing, HousePerson, Mark, Shared, Thing};
+pub use site_desks::{Desk, SiteLine, Speaker, Visiting};
 pub use sites::{
     CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
 };
@@ -316,8 +334,12 @@ pub use skills::{
     SkillsOverview,
 };
 pub use spending::{AgentSpending, Over, Spending};
+pub use stand_ins::{Absence, StandIn, StoodFor};
+pub use standing::{Leave, Standing};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use teams::{Linked, NewTeam, Team};
+pub use telegram_groups::TelegramGroup;
+pub use tells::{TellCall, Told};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
 pub use transcript::Written;
 pub use transcripts::EngineRecord;
@@ -337,11 +359,11 @@ pub use types::{
     Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
     Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
     ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason,
-    Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape,
-    Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError,
-    SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
-    Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    Versions, Voice, WaitId, Why,
+    RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
+    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
+    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
+    Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

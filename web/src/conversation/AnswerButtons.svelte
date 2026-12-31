@@ -17,6 +17,8 @@
   import ActionButton from '../ui/ActionButton.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import HoldButton from '../ui/HoldButton.svelte'
+  import CodeShown from './CodeShown.svelte'
   import { yesOrNo } from './describe'
 
   type Props = {
@@ -41,8 +43,13 @@
   const proving = $derived(card && approval.proof === true)
   /** A flow asking before its next step: it goes on or stops, and takes a word along. */
   const step = $derived(approval.kind === 'step')
-  /** Nothing to allow for good: there is no identical request to come, or each use that spends is asked. */
-  const once = $derived(!yesOrNo(approval) || approval.kind === 'adjust' || approval.kind === 'plan' || approval.cost !== undefined)
+  /** The server says which yes takes a held button. */
+  const held = $derived(approval.weight === 'hold' && !handover)
+  /**
+   * Nothing to allow for good: there is no identical request to come, each use that spends is asked,
+   * or a lasting yes would let the next one go without the held button.
+   */
+  const once = $derived(!yesOrNo(approval) || approval.kind === 'adjust' || approval.kind === 'plan' || approval.cost !== undefined || held)
   const allowing = $derived(pair?.allow ?? home?.allow ?? (step ? t.goOn : t.authorize))
   const refusing = $derived(pair?.refuse ?? home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')
@@ -75,6 +82,16 @@
 {#snippet authorize(size: string)}
   {#if handover && !approval.answer}
     <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId ?? app.currentId ?? ''))}>{proving ? t.browser.markNow : t.panelNames.browser}</Button>
+  {:else if held}
+    <HoldButton
+      label={approval.cost !== undefined ? t.hold.pay : t.hold.authorize}
+      working={approval.cost !== undefined ? t.hold.paying : t.hold.authorizing}
+      busyLabel={t.sendingAnswer}
+      doneLabel={other ? t.allowedBy(other) : t.answers.once}
+      {phase}
+      class={size}
+      onheld={() => reply('once')}
+    />
   {:else}
     <ActionButton label={allowing} busyLabel={t.sendingAnswer} doneLabel={other ? t.allowedBy(other) : step ? t.wentOn : t.answers.once} {phase} class={size} onclick={() => reply('once')} />
   {/if}
@@ -147,10 +164,10 @@
   {#if !narrow.current}
     <Button look="quiet" class="h-10" data-safe inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   {/if}
-{:else if narrow.current || pair}
+{:else if narrow.current || pair || held}
   {@render word()}
   <div class="flex gap-2">
-    <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class="h-12 flex-1 mid:h-11" inert={answer !== undefined} onclick={() => reply('refuse')}>
+    <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class={['h-12 mid:h-11', held ? 'px-4' : 'flex-1']} inert={answer !== undefined} onclick={() => reply('refuse')}>
       {refusing}
     </Button>
     {@render authorize('h-12 flex-1 [--half:24px] mid:h-11 mid:[--half:22px]')}
@@ -170,3 +187,4 @@
     <Button look={refuseLook} inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   </div>
 {/if}
+{#if approval.coded && !answer && app.participates}<CodeShown approvalId={approval.id} />{/if}

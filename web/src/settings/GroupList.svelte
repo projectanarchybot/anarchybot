@@ -10,6 +10,7 @@
   import { toolNames } from '../lib/texts'
   import { useApp } from '../lib/app.svelte'
   import DeedsCard from '../deeds/DeedsCard.svelte'
+  import HelpRow from '../help/HelpRow.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
   import BackgroundCard from './BackgroundCard.svelte'
   import { chatNames } from './chats'
@@ -51,6 +52,7 @@
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
     pessoas: app.manages ? t.people.note : t.divides.title,
     acesso: t.access.count(settings.sessions.length),
+    confianca: t.standing.note,
     lugar: t.places.note,
   })
 </script>
@@ -82,5 +84,6 @@
 {@render general()}
 <RulesCard />
 <DeedsCard />
-{@render group(['pessoas', 'acesso', 'lugar'])}
+{@render group(['pessoas', 'acesso', 'confianca', 'lugar'])}
+<HelpRow />
 {#if app.owns}<CheckupCard />{/if}

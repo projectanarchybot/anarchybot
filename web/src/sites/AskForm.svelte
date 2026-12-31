@@ -6,6 +6,7 @@
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import HoldButton from '../ui/HoldButton.svelte'
 
   type Props = {
     approval: Approval
@@ -20,6 +21,8 @@
   const app = useApp()
   let sent = $state(false)
   let failure = $state<string>()
+  let form = $state<HTMLFormElement>()
+  const held = $derived(approval.weight === 'hold')
 
   const said = (error: unknown): string => {
     const reason = error instanceof Refusal ? error.reason : undefined
@@ -37,11 +40,13 @@
   }
 </script>
 
+<!-- Where the button is held, Enter in a field sends nothing. -->
 <form
   class="flex flex-col gap-3.5"
+  bind:this={form}
   onsubmit={(event) => {
     event.preventDefault()
-    send(written())
+    if (!held) send(written())
   }}
 >
   {#if failure}<Alert>{failure}</Alert>{/if}
@@ -50,6 +55,18 @@
     <Button look="quiet" class="h-11 px-4.5" data-safe inert={sent} onclick={() => send({ type: 'answer', approvalId: approval.id, answer: 'refuse' })}>
       {refuseLabel}
     </Button>
-    <Button look="strong" class="h-11 px-4.5" type="submit" aria-busy={sent}>{submitLabel}</Button>
+    {#if held}
+      <HoldButton
+        class="h-11 flex-1"
+        label={t.hold.pay}
+        working={t.hold.paying}
+        phase={sent ? 'busy' : 'idle'}
+        busyLabel={t.sendingAnswer}
+        doneLabel={t.answers.once}
+        onheld={() => form?.reportValidity() && send(written())}
+      />
+    {:else}
+      <Button look="strong" class="h-11 px-4.5" type="submit" aria-busy={sent}>{submitLabel}</Button>
+    {/if}
   </div>
 </form>

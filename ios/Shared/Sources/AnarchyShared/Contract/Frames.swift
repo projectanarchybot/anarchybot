@@ -7,6 +7,9 @@ public enum Frame: Sendable, Equatable {
     /// This device is to look otherwise: `theme` or `language` and its value.
     case look(setting: String, value: String)
     case teams(Workspace)
+    case call(CallNews)
+    /// How the calls of whoever this is stand.
+    case phone(Phone)
     /// What changes inside one conversation. `seq` is where the next connection goes on from.
     case change(seq: Int64?, conversationId: String, event: Event)
 }
@@ -45,7 +48,7 @@ public enum Event: Sendable, Equatable {
 let eventsRead = [
     "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
     "text",
-    "step", "approval", "closed", "marked", "activities", "attachments",
+    "step", "approval", "closed", "marked", "activities", "attachments", "call", "phone",
 ]
 
 private struct Head: Decodable {
@@ -105,6 +108,10 @@ public func decodeFrame(_ data: Data) -> Frame? {
             return .look(setting: try field(data, "setting"), value: try field(data, "value"))
         case "workspace":
             return .teams(try field(data, "workspace"))
+        case "call":
+            return .call(try JSONDecoder().decode(CallNews.self, from: data))
+        case "phone":
+            return .phone(try field(data, "phone"))
         case "conversation":
             let conversation: Conversation = try field(data, "conversation")
             return .change(seq: head.seq, conversationId: conversation.id, event: .whole(conversation))

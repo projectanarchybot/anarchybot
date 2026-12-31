@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { computerSaid } from '../lib/computer'
+  import HelpRow from '../help/HelpRow.svelte'
   import { untrack } from 'svelte'
   import AnywhereCard from '../anywhere/AnywhereCard.svelte'
   import ServersCard from '../anywhere/ServersCard.svelte'
@@ -51,16 +52,22 @@
   import NoticesCard from './NoticesCard.svelte'
   import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
+  import NotesCard from '../ties/NotesCard.svelte'
+  import TellCard from '../ties/TellCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
   import ReportsCard from './ReportsCard.svelte'
   import RulesCard from './RulesCard.svelte'
+  import SettingsSearch from './SettingsSearch.svelte'
   import ServicesCard from './ServicesCard.svelte'
   import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
+  import StandingCard from './StandingCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
+  import WaitCard from './WaitCard.svelte'
+  import OutCard from './OutCard.svelte'
   import YouCard from './YouCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -107,6 +114,7 @@
       <!-- With no bot there is nobody to offer anything. -->
       {#if app.participates && app.assistantId}<OfferCard />{/if}
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
+      {#if app.participates}<TellCard />{/if}
       <InstallCard />
     {:else if name === 'conectores'}
       <!-- The connectors are kept in the store: this leads there. -->
@@ -121,11 +129,15 @@
       {#if workspace.browser}<ProfilesCard />{/if}
     {:else if name === 'dados'}
       <DataCard wanted={group === name} />
+      {#if app.owns}<NotesCard />{/if}
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
       <LeavingCard />
       {#if app.owns}<CopiesCard />{/if}
       <SpaceCard />
+    {:else if name === 'confianca'}
+      <StandingCard wanted={group === name} />
+      <WaitCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
       <ServersCard />
@@ -194,13 +206,16 @@
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
       <div class="flex flex-col gap-3">
-        <YouCard /><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} />
+        <SettingsSearch />
+        <YouCard />{#if app.participates}<OutCard />{/if}<ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} />
         {#if app.manages}<ReportsCard />{/if}
       </div>
     {:else}
+      <SettingsSearch />
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
           <YouCard />
+          {#if app.participates}<OutCard />{/if}
           {@render card('modelos')}
           {@render defaults()}
           {@render card('servicos')}
@@ -232,7 +247,9 @@
             </div>
           {/if}
           {@render card('acesso')}
+          {@render card('confianca')}
           {@render card('lugar')}
+          <HelpRow />
           {#if app.manages}<ReportsCard />{/if}
           {#if app.owns}<CheckupCard />{/if}
         </div>

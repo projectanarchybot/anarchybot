@@ -31,6 +31,7 @@ pub(super) fn may_be_spoken(call: &ToolCall) -> bool {
 pub(super) fn is_yes(said: &str, language: Language) -> bool {
     let yes: &[&str] = match language {
         Language::Pt => &["pode", "sim", "pode sim"],
+        Language::Es => &["sí", "si", "adelante", "puedes"],
         Language::En => &["yes", "go ahead"],
     };
     yes.contains(&spoken_alone(said).as_str())
@@ -40,6 +41,7 @@ pub(super) fn is_yes(said: &str, language: Language) -> bool {
 pub(super) fn is_no(said: &str, language: Language) -> bool {
     let no: &[&str] = match language {
         Language::Pt => &["não", "nao", "não pode"],
+        Language::Es => &["no", "no puedes"],
         Language::En => &["no", "don t"],
     };
     no.contains(&spoken_alone(said).as_str())
@@ -49,9 +51,25 @@ pub(super) fn is_no(said: &str, language: Language) -> bool {
 pub(super) fn is_pass(said: &str, language: Language) -> bool {
     let pass: &[&str] = match language {
         Language::Pt => &["passa", "passa a vez", "passar a vez", "próximo", "próxima"],
+        Language::Es => &["paso", "pasa", "siguiente"],
         Language::En => &["pass", "next"],
     };
     pass.contains(&spoken_alone(said).as_str())
+}
+
+/// Whether what was said only takes back what was just asked.
+pub(super) fn is_drop(said: &str, language: Language) -> bool {
+    let drop: &[&str] = match language {
+        Language::Pt => &[
+            "deixa pra lá",
+            "deixa para lá",
+            "deixa pra la",
+            "deixa para la",
+        ],
+        Language::Es => &["déjalo", "dejalo", "olvídalo", "olvidalo"],
+        Language::En => &["never mind", "nevermind", "forget it"],
+    };
+    drop.contains(&spoken_alone(said).as_str())
 }
 
 /// The words of what was said, without what the hearing puts around them.
@@ -136,6 +154,23 @@ mod tests {
             assert_eq!(spoken("search_memory", action), may, "{named}");
         }
         assert!(!spoken("things_remove", Action::Own { about: text() }));
+    }
+
+    #[test]
+    fn taking_back_is_the_whole_of_what_was_said() {
+        for (said, language, drop) in [
+            ("Deixa pra lá.", Language::Pt, true),
+            ("Deixa para lá!", Language::Pt, true),
+            ("Olvídalo.", Language::Es, true),
+            ("Déjalo para mañana.", Language::Es, false),
+            ("Never mind.", Language::En, true),
+            ("Forget it", Language::En, true),
+            ("Deixa pra lá, amanhã eu vejo.", Language::Pt, false),
+            ("Deixa a luz acesa", Language::Pt, false),
+            ("Don't forget it", Language::En, false),
+        ] {
+            assert_eq!(is_drop(said, language), drop, "{said}");
+        }
     }
 
     #[test]

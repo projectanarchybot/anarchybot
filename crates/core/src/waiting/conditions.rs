@@ -150,9 +150,13 @@ pub(crate) fn check_written(
 impl Inner {
     /// Only what is out on the web: never this machine nor its network, whatever the name.
     pub(crate) fn may_watch(&self, address: &Address, written: &str) -> bool {
+        self.is_tested(written) || address.reach() == Reach::World && !address.is_metadata()
+    }
+
+    /// Whether what is written is under the origin that stands for the web in the tests.
+    pub(crate) fn is_tested(&self, written: &str) -> bool {
         let tested = self.watched_origin.as_deref();
         tested.is_some_and(|origin| written.starts_with(origin))
-            || address.reach() == Reach::World && !address.is_metadata()
     }
 
     /// Looks at what `target` gave. With nothing `seen` before, a change holds when

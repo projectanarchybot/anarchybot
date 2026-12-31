@@ -4,7 +4,9 @@ use anarchy_core::Setting;
 use anarchy_store::{BinKind, Role};
 
 use crate::{
+    group::GroupCommand,
     inside::InsideCommand,
+    ties::TiesCommand,
     wire::{CallCommand, Command, GeneralCommand},
 };
 
@@ -64,6 +66,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveAutomation { .. } => Setting::Automation.role(),
         Command::RemoveFlow { .. } | Command::PauseFlow { .. } => Setting::Flow.role(),
         Command::Inside(command) => inside(command),
+        Command::Ties(command) => ties(command),
+        Command::Group(command) => group(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -119,6 +123,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AlarmDone { .. }
         | Command::Usage { .. }
         | Command::Voice
+        | Command::VoiceOwn
+        | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         // Who is there asks for more time before the program starts again.
@@ -352,6 +358,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UpdateAgent { .. }
         | Command::SetTrust { .. }
         | Command::SetPayAlone { .. }
+        // Each their own, which is nothing of who only reads.
+        | Command::Standing
+        | Command::TakeBack { .. }
+        | Command::RequestWaits
+        | Command::SetRequestWaits { .. }
+        | Command::AnswerCode { .. }
         | Command::AddRule { .. }
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
@@ -469,6 +481,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
+        // Each person's own card, numbers and lists.
+        Command::Help(_) => Role::Viewer,
         Command::Files(command) => command.role(),
     }
 }
@@ -493,7 +507,28 @@ pub(crate) fn is_answer(command: &Command) -> bool {
             | Command::Call(CallCommand::CardShown { .. })
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }
+            | Command::AnswerCode { .. }
+            | Command::Group(GroupCommand::AnswerFor { .. })
     )
+}
+
+fn group(command: &GroupCommand) -> Role {
+    match command {
+        GroupCommand::Readers { .. } | GroupCommand::Away => Role::Viewer,
+        // Who may write restricts other people.
+        GroupCommand::SetWriters { .. } => Role::Admin,
+        GroupCommand::TellGroup { .. }
+        | GroupCommand::SetGroupPhoto { .. }
+        | GroupCommand::StopInGroup { .. }
+        | GroupCommand::ShowApart { .. }
+        | GroupCommand::DropApart { .. }
+        // It spends.
+        | GroupCommand::SumUpMissed { .. }
+        | GroupCommand::GoAway { .. }
+        | GroupCommand::ComeBack
+        | GroupCommand::AnswerStandIn { .. }
+        | GroupCommand::AnswerFor { .. } => Role::Member,
+    }
 }
 
 fn inside(command: &InsideCommand) -> Role {
@@ -520,6 +555,31 @@ fn inside(command: &InsideCommand) -> Role {
         | InsideCommand::SetModel { .. } => Role::Member,
         // What a bot sees of the server is for whoever keeps it.
         InsideCommand::SetBotFolders { .. } => Role::Owner,
+    }
+}
+
+fn ties(command: &TiesCommand) -> Role {
+    match command {
+        TiesCommand::TelegramGroups | TiesCommand::Tell => Role::Viewer,
+        // What strangers wrote is for whoever may change the bot. And who only reads has nothing
+        // done in their name.
+        TiesCommand::SiteDesk { .. }
+        | TiesCommand::SiteVisitors { .. }
+        | TiesCommand::SiteVisit { .. }
+        | TiesCommand::PutSiteDesk { .. }
+        | TiesCommand::AnswerVisitor { .. }
+        | TiesCommand::AllowTelegramGroup { .. }
+        | TiesCommand::PutTell { .. }
+        | TiesCommand::RemoveTell
+        | TiesCommand::SendTellAgain { .. }
+        | TiesCommand::WhyNotConnected { address: None, .. } => Role::Member,
+        // Of the machine of the server: what runs on it and what is kept in its folders.
+        TiesCommand::LocalAi
+        // An address typed is asked by the server: for who may add one.
+        | TiesCommand::WhyNotConnected { address: Some(_), .. }
+        | TiesCommand::DismissLocalAi { .. }
+        | TiesCommand::NotesFolder
+        | TiesCommand::SetNotesFolder { .. } => Role::Owner,
     }
 }
 
@@ -550,7 +610,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 493);
+        assert_eq!(kinds.len(), 532);
         Ok(())
     }
 

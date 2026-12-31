@@ -190,6 +190,28 @@ async fn a_picture_bigger_than_the_limit_ends_the_tab() -> Result<()> {
 }
 
 #[tokio::test]
+async fn how_a_person_has_the_voice_is_kept_and_only_a_listed_speed_is_taken() -> Result<()> {
+    let Calling {
+        running, mut tab, ..
+    } = calling().await?;
+    let own = json!({"type": "voiceOwn"});
+    assert_eq!(
+        tab.reply_to(own.clone(), "voiceOwn").await?,
+        json!({"wait": "normal", "speed": 100, "reads": false})
+    );
+    let chosen = json!({"wait": "long", "speed": 125, "reads": true});
+    tab.done(json!({"type": "setVoiceOwn", "own": chosen}))
+        .await?;
+    assert_eq!(tab.reply_to(own.clone(), "voiceOwn").await?, chosen);
+    let strange = json!({"wait": "long", "speed": 110, "reads": true});
+    let refused = tab.done(json!({"type": "setVoiceOwn", "own": strange}));
+    assert!(refused.await.is_err());
+    assert_eq!(tab.reply_to(own, "voiceOwn").await?, chosen);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_sample_is_only_of_a_voice_of_the_list() -> Result<()> {
     let Calling { running, .. } = calling().await?;
     let cookie = [("Cookie", running.cookie.as_str())];

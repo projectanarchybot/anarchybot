@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Agent, Approval } from '../lib/protocol'
@@ -13,6 +14,7 @@
   import { linesOf, lookOf, titleOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
   import { reasonOf } from './reason'
+  import RefuseWhy from './RefuseWhy.svelte'
 
   type Props = {
     approval: Approval
@@ -29,6 +31,17 @@
   /** As often as the server lets one request be said again. */
   const MOST_EXPLAINED = 2
   const unclear = $derived(explainable && app.participates && !approval.answer && (approval.explained?.length ?? 0) < MOST_EXPLAINED)
+
+  /** The person chose to say why not: the card asks that, and nothing else. */
+  let saying = $state(false)
+  const sayable = $derived(app.participates && !approval.answer && approval.kind !== 'handover')
+  let opener = $state<HTMLElement>()
+
+  async function back() {
+    saying = false
+    await tick()
+    opener?.querySelector('button')?.focus()
+  }
 
   const change = $derived(approval.change)
   const form = $derived(titleOfForm(approval))
@@ -52,7 +65,9 @@
   aria-label={title}
   onanimationend={(event) => approval.answer && event.target === event.currentTarget && onleave()}
 >
-  {#if change}
+  {#if saying && !approval.answer}
+    <RefuseWhy {approval} onback={() => void back()} />
+  {:else if change}
     {const look = $derived(lookOf(change.setting))}
     <div class="flex items-center gap-3">
       <Icon name={look.icon} color={look.color} size={32} />
@@ -113,13 +128,16 @@
   {/if}
 
   <!-- Under the answers, at the side the words start on, so that none of them moves. -->
-  {#if unclear}
-    <div class="flex">
-      <Button look="quiet" class="h-11 px-3" inert={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'explain', approvalId: approval.id }))}>
-        {asking.busy ? t.said.explaining : t.said.notUnderstood}
-      </Button>
-      <!-- Not on the button's own words: a status inside one takes its name away. -->
-      <span class="sr-only" role="status">{asking.busy ? t.said.explaining : ''}</span>
+  {#if !saying && (unclear || sayable)}
+    <div class="flex flex-wrap" bind:this={opener}>
+      {#if sayable}<Button look="quiet" class="h-11 px-3" onclick={() => (saying = true)}>{t.whyNot.open}</Button>{/if}
+      {#if unclear}
+        <Button look="quiet" class="h-11 px-3" inert={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'explain', approvalId: approval.id }))}>
+          {asking.busy ? t.said.explaining : t.said.notUnderstood}
+        </Button>
+        <!-- Not on the button's own words: a status inside one takes its name away. -->
+        <span class="sr-only" role="status">{asking.busy ? t.said.explaining : ''}</span>
+      {/if}
     </div>
   {/if}
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}

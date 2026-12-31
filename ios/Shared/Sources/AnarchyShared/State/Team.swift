@@ -31,6 +31,8 @@ public enum BotState: String, Sendable {
 
 public struct TeamState: Sendable, Equatable {
     public var link = LinkState.connecting
+    /// The calls of whoever the app is: one that rings, and the one they are on anywhere.
+    public var phone = Phone()
     public var workspace: Workspace?
     public var home: Home?
     public var conversations: [String: Conversation] = [:]
@@ -39,8 +41,24 @@ public struct TeamState: Sendable, Equatable {
     public var refused: [String: Refusal] = [:]
     public var sending: [Sending] = []
     public var expected: [String: Expected] = [:]
+    /// What the pages read, by the name of each question.
+    var read: [String: Answered] = [:]
+    /// Written by the pages, not yet shown by what was read.
+    public var writes: [Write] = []
+    /// Why the server did not take the last thing written.
+    public var denied: String?
 
     public init() {}
+
+    /// What was last read of a question, from the server or, meanwhile, from the device.
+    public func answer<Answer>(_ question: Question<Answer>) -> Answer? {
+        read[question.name]?.value as? Answer
+    }
+
+    /// The things of these questions, with what was written over them.
+    public func things(_ questions: [Question<[Item]>]) -> [Item] {
+        questions.flatMap { answer($0) ?? [] }.after(writes, bots: bots)
+    }
 
     public var me: String { workspace?.me?.id ?? owner }
 

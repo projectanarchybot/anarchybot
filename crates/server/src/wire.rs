@@ -19,35 +19,37 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources,
-    Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
+    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode,
+    SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
+    TextView, VoiceStatus, Waiting,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
-    AnswerTimes, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId,
-    Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch,
-    BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
+    AnswerTimes, ApartAnswer, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment,
+    AttachmentId, Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice,
+    Batch, BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
     CalendarId, Call, CallId, Card, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
     FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
-    FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor,
-    InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked,
-    ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
-    MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
+    FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, GroupPage, Handoff, Home,
+    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
+    Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
     MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
     MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
-    PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona,
-    PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
+    OwnMonth, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName,
+    Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
     QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
     RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
-    Watched,
+    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
+    Verdict, VoiceOwn, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
+use crate::group::{GroupCommand, Grouped};
 use crate::inside::{Inside, InsideCommand};
 use crate::{
     Plan,
@@ -56,10 +58,12 @@ use crate::{
     checkup::Check,
     contract::{self, Numbers},
     flow_forms::ShownForm,
+    help::HelpCommand,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
     shelf::{FilesCommand, LinkState},
     team_care::TeamCareCommand,
+    ties::{Ties, TiesCommand},
 };
 
 /// What `offering` sets.
@@ -287,6 +291,27 @@ pub(crate) enum Command {
         text: Option<String>,
         /// The step of the flow they choose to go to, where there is more than one.
         way: Option<u32>,
+        /// What the person writes with a no, which the bot is told.
+        why: Option<String>,
+        /// Given to several at once: a yes counts only for one that may be.
+        #[serde(default)]
+        together: bool,
+    },
+    /// All that may be done without asking.
+    Standing,
+    /// Takes back one of those, or all of them.
+    TakeBack {
+        key: Option<String>,
+    },
+    /// How long what is asked of one waits, and the e-mail about a long wait.
+    RequestWaits,
+    SetRequestWaits {
+        lasts: i64,
+        mail: bool,
+    },
+    /// The code by which a serious request is answered from a chat.
+    AnswerCode {
+        approval_id: ApprovalId,
     },
     /// The requests already answered or expired.
     Answered,
@@ -331,6 +356,11 @@ pub(crate) enum Command {
         english: bool,
     },
     VoiceCancel,
+    /// How whoever asks has the voice.
+    VoiceOwn,
+    SetVoiceOwn {
+        own: VoiceOwn,
+    },
     /// Answers a request with what was said, by the rule of the yes of a call. Who drives says
     /// it to the car.
     AnswerSaid {
@@ -1035,6 +1065,9 @@ pub(crate) enum Command {
         /// Takes the photo away.
         #[serde(default)]
         drop_photo: bool,
+        /// Stops telling what they read, or goes back to it. Absent keeps it as it is.
+        #[serde(default)]
+        hides_reading: Option<bool>,
     },
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {
@@ -1674,7 +1707,13 @@ pub(crate) enum Command {
     #[serde(untagged)]
     TeamCare(TeamCareCommand),
     #[serde(untagged)]
+    Help(HelpCommand),
+    #[serde(untagged)]
     Inside(InsideCommand),
+    #[serde(untagged)]
+    Ties(TiesCommand),
+    #[serde(untagged)]
+    Group(GroupCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
     #[serde(untagged)]
@@ -2107,6 +2146,20 @@ pub(crate) enum Notice<'a> {
         conversation_id: ConversationId,
         message_ids: Vec<MessageId>,
     },
+    /// What bots told only this person in a conversation.
+    #[serde(rename_all = "camelCase")]
+    Apart {
+        conversation_id: ConversationId,
+        answers: Vec<ApartAnswer>,
+    },
+    /// What this person missed in a group they are back to.
+    #[serde(rename_all = "camelCase")]
+    Missed {
+        conversation_id: ConversationId,
+        missed: Unseen,
+    },
+    /// How this person stands with being away, or answering for another, changed.
+    Away,
     /// What the person keeps for later in a conversation.
     #[serde(rename_all = "camelCase")]
     Scheduled {
@@ -2200,6 +2253,7 @@ pub(crate) enum Payload {
     BrowserProfiles(Vec<BrowserProfile>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
+    VoiceOwn(VoiceOwn),
     Said(Spoken),
     Listening(Listened),
     Tools(Tools),
@@ -2271,6 +2325,7 @@ pub(crate) enum Payload {
     BoardLine(Vec<ItemId>),
     Performance(Box<Performance>),
     Care(Care),
+    Month(OwnMonth),
     Flows(Vec<Flow>),
     FlowSources(Sources),
     FlowVersions(Vec<FlowVersion>),
@@ -2320,6 +2375,14 @@ pub(crate) enum Payload {
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
+    Standing {
+        leaves: Vec<Standing>,
+    },
+    RequestWaits(Waiting),
+    AnswerCode {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<ShownCode>,
+    },
     PayAlone {
         choice: Option<PayChoice>,
     },
@@ -2330,6 +2393,10 @@ pub(crate) enum Payload {
     FilledForm(FilledForm),
     #[serde(untagged)]
     Inside(Inside),
+    #[serde(untagged)]
+    Ties(Ties),
+    #[serde(untagged)]
+    Grouped(Grouped),
 }
 
 #[derive(Debug, Serialize)]
@@ -2641,8 +2708,19 @@ pub(crate) struct NoticeInfo {
 #[derive(Debug, Serialize)]
 pub(crate) struct BotInfo {
     pub(crate) name: String,
+    /// Of Telegram, while its chat is to be tied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) phone: Option<PhoneLink>,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
+}
+
+/// A link and the picture of it, drawn as a path over a square of `side` modules.
+#[derive(Debug, Serialize)]
+pub(crate) struct PhoneLink {
+    pub(crate) open: String,
+    pub(crate) side: i32,
+    pub(crate) path: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -3190,6 +3268,9 @@ pub(crate) struct Summary {
     /// The oldest of those where its one bot is alone: its main one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) first: bool,
+    /// When the picture of a group was kept. Absent without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) photo: Option<i64>,
 }
 
 #[expect(
@@ -3255,6 +3336,14 @@ pub(crate) struct Conversation {
     /// What who reads keeps for later here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) scheduled: Vec<Scheduled>,
+    /// What bots told only who reads.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) apart: Vec<ApartAnswer>,
+    /// Present where there is more than one bot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) group: Option<GroupPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) missed: Option<Unseen>,
 }
 
 /// A group an answer is sent on to, and the id of its copy there.
@@ -3568,7 +3657,8 @@ pub(crate) enum Change {
     Approval {
         conversation_id: ConversationId,
         message_id: MessageId,
-        approval: Approval,
+        /// Boxed, as a message is.
+        approval: Box<Approval>,
     },
     Activities {
         conversation_id: ConversationId,
@@ -3652,6 +3742,9 @@ impl Change {
             | Event::Background { .. }
             | Event::Phone { .. }
             | Event::Favourites { .. }
+            | Event::Apart { .. }
+            | Event::Missed { .. }
+            | Event::Away { .. }
             | Event::Scheduled { .. }
             | Event::Appearance { .. }
             | Event::AlarmAsked { .. } => return None,
@@ -3881,7 +3974,7 @@ impl Change {
                 Self::Approval {
                     conversation_id,
                     message_id,
-                    approval,
+                    approval: Box::new(approval),
                 },
             ),
             Event::Activities {

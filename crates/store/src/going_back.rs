@@ -42,7 +42,7 @@ DELETE FROM main.push_subscriptions;
 /// today is dropped, and one that was changed since stays changed.
 const AS_TODAY: &str = "
 UPDATE main.people SET role = n.role, role_id = n.role_id, answers = n.answers,
-        keeps_private = n.keeps_private, shares = n.shares
+        keeps_private = n.keeps_private, shares = n.shares, hides_reading = n.hides_reading
     FROM today.people n WHERE n.id = main.people.id;
 DELETE FROM main.roles;
 INSERT INTO main.roles SELECT * FROM today.roles;
@@ -101,6 +101,18 @@ INSERT INTO main.rules SELECT * FROM today.rules;
 DELETE FROM main.agent_folders;
 INSERT INTO main.agent_folders
     SELECT * FROM today.agent_folders WHERE agent_id IN (SELECT id FROM main.agents);
+-- Who writes in a group, which bots are stopped there and who answers for who is away.
+UPDATE main.group_pages SET writers = (SELECT writers FROM today.group_pages n
+    WHERE n.conversation_id = main.group_pages.conversation_id);
+INSERT INTO main.group_pages (conversation_id, writers)
+    SELECT conversation_id, writers FROM today.group_pages
+    WHERE writers IS NOT NULL AND conversation_id IN (SELECT id FROM main.conversations)
+    ON CONFLICT (conversation_id) DO UPDATE SET writers = excluded.writers;
+UPDATE main.participants SET stopped = n.stopped FROM today.participants n
+    WHERE n.conversation_id = main.participants.conversation_id
+        AND n.agent_id = main.participants.agent_id;
+DELETE FROM main.stand_ins;
+INSERT INTO main.stand_ins SELECT * FROM today.stand_ins;
 -- A Codex thread keeps what it was allowed when it began.
 DELETE FROM main.sessions WHERE engine = 'codex';
 
@@ -116,6 +128,31 @@ DELETE FROM main.common_files WHERE (folder_id, file_id) NOT IN
 DELETE FROM main.shelf_places WHERE folder_id IN (SELECT thing_id FROM main.shelf_access)
     AND (person_id, file_id, folder_id) NOT IN
         (SELECT person_id, file_id, folder_id FROM today.shelf_places);
+
+-- A bot at a site is as the person has it today, with what it already spent.
+DELETE FROM main.site_desks WHERE agent NOT IN (SELECT agent FROM today.site_desks);
+UPDATE main.site_desks SET live = n.live, site = n.site, document = n.document,
+        daily_usd = n.daily_usd, token = n.token
+    FROM today.site_desks n WHERE n.agent = main.site_desks.agent;
+INSERT OR IGNORE INTO main.site_desks
+    SELECT * FROM today.site_desks WHERE agent IN (SELECT id FROM main.agents);
+DELETE FROM main.site_days;
+INSERT INTO main.site_days
+    SELECT * FROM today.site_days WHERE agent IN (SELECT agent FROM main.site_desks);
+DELETE FROM main.telegram_groups;
+INSERT INTO main.telegram_groups SELECT * FROM today.telegram_groups;
+DELETE FROM main.tell_calls;
+DELETE FROM main.tells;
+INSERT INTO main.tells SELECT * FROM today.tells;
+INSERT INTO main.tell_calls SELECT * FROM today.tell_calls;
+-- The index of the notes is made again from the files.
+DELETE FROM main.note_words;
+DELETE FROM main.note_links;
+DELETE FROM main.note_files;
+DELETE FROM main.note_folders;
+INSERT INTO main.note_folders SELECT * FROM today.note_folders;
+DELETE FROM main.local_ai_dismissed;
+INSERT INTO main.local_ai_dismissed SELECT * FROM today.local_ai_dismissed;
 
 DELETE FROM main.app_keys WHERE id NOT IN (SELECT id FROM today.app_keys);
 UPDATE main.app_keys SET name = n.name, bots = n.bots, until = n.until
@@ -232,6 +269,20 @@ UPDATE main.automations SET secret_nonce = NULL, secret = NULL
     WHERE id NOT IN (SELECT id FROM today.automations);
 UPDATE main.automations SET secret_nonce = n.secret_nonce, secret = n.secret
     FROM today.automations n WHERE n.id = main.automations.id;
+
+-- A yes for good taken back stays taken back, no code of a chat comes back, no e-mail about a
+-- wait is sent again, and how long one is asked for and told by e-mail stay as today.
+UPDATE main.approvals SET mailed = 1
+    WHERE id IN (SELECT id FROM today.approvals WHERE mailed) AND NOT mailed;
+UPDATE main.approvals SET revoked = 1 WHERE answer = 'always' AND NOT revoked
+    AND id NOT IN (SELECT id FROM today.approvals WHERE answer = 'always' AND NOT revoked);
+DELETE FROM main.chat_codes;
+DELETE FROM main.request_waits;
+INSERT INTO main.request_waits
+    SELECT * FROM today.request_waits WHERE person_id IN (SELECT id FROM main.people);
+-- Last, as what was put back above dated its leaves again.
+DELETE FROM main.standing;
+INSERT INTO main.standing SELECT * FROM today.standing;
 ";
 
 impl Store {

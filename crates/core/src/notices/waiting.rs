@@ -8,7 +8,7 @@ use anarchy_tools::VapidKey;
 use serde_json::{Value, json};
 
 use super::{LASTING, PROGRAM, showing, topic, words, words::Words};
-use crate::{CoreError, Inner, browsers::IDLE_END, now};
+use crate::{CoreError, Event, Inner, browsers::IDLE_END, now};
 
 /// The tag of the notice that stands for several requests.
 const WAITING: &str = "waiting";
@@ -47,7 +47,7 @@ pub(super) fn changed(mut told: Value, quiet: bool, close: &[String]) -> String 
 }
 
 /// What sort of thing is asked, as the words that name the sorts are ordered.
-fn sort_of(asked: &Asked) -> usize {
+pub(super) fn sort_of(asked: &Asked) -> usize {
     match asked.approval.kind {
         _ if asked.approval.proof => 0,
         StepKind::Handover => 1,
@@ -249,9 +249,17 @@ impl Inner {
         person: &PersonId,
         conversation_id: &ConversationId,
     ) -> Result<(), CoreError> {
-        self.store
-            .read_by(person.clone(), conversation_id.clone())
+        let missed = self
+            .store
+            .read_by(person.clone(), conversation_id.clone(), now())
             .await?;
+        if let Some(missed) = missed {
+            self.tell(Event::Missed {
+                person: person.clone(),
+                conversation_id: conversation_id.clone(),
+                missed,
+            });
+        }
         if !self.notices.presence().take_told(person, conversation_id) {
             return Ok(());
         }
@@ -317,6 +325,11 @@ mod tests {
                 each_time: false,
                 cost: None,
                 proof,
+                weight: Default::default(),
+                why: None,
+                worked: None,
+                origin: None,
+                coded: false,
                 explained: Vec::new(),
             },
             answered_at: None,
