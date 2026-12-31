@@ -509,6 +509,15 @@ impl Mask {
     }
 }
 
+/// A text that arrives in pieces: the end of a piece that may be half of what is taken out waits
+/// for the rest of it.
+#[derive(Debug, Default)]
+pub struct Stream {
+    held: String,
+    /// The last character given out was part of a word, so what follows is more of it.
+    inside: bool,
+}
+
 impl Stream {
     /// What of the text so far can be shown.
     pub fn push(&mut self, mask: &Mask, piece: &str) -> String {
