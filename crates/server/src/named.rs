@@ -949,6 +949,8 @@ mod tests {
         "callBack",
         "callHangUp",
         "callPlayed",
+        "callRecord",
+        "callHold",
         // Of a meeting, whose conversation is asked for who asks.
         "meetingSave",
         "meetingStart",
