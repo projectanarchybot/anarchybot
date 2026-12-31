@@ -14,6 +14,7 @@
   // The ones that have no card of a group to take their look from.
   const OWN: Record<Exclude<Findable, CardName>, Look> = {
     voce: { icon: 'users', tone: 'blue' },
+    ausente: { icon: 'calendarClock', tone: 'violet' },
     modo: { icon: 'users', tone: 'violet' },
     regras: groupLooks.acesso,
     feitos: groupLooks.antigas,

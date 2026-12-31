@@ -5,11 +5,17 @@ const rest: (() => Promise<unknown>)[] = []
 /** The parts the screen asked for and has not got yet. */
 const coming = new Set<Promise<unknown>>()
 
-/** Downloads a part once, after the words it says. */
+/** Downloads a part once. */
 function once<T>(load: () => Promise<T>): () => Promise<T> {
   let loading: Promise<T> | undefined
-  return () => (loading ??= speakPages().then(load))
+  return () => (loading ??= load())
 }
+
+/** After the words it says. */
+const worded =
+  <T>(load: () => Promise<T>): (() => Promise<T>) =>
+  () =>
+    speakPages().then(load)
 
 /** Counts the part among what is coming while whoever asked for it waits. */
 function wanted<T>(bring: () => Promise<T>): () => Promise<T> {
@@ -24,14 +30,19 @@ function wanted<T>(bring: () => Promise<T>): () => Promise<T> {
 
 /** A part of the screen that is downloaded once, when first wanted, after the words it says. */
 export function lazy<T>(load: () => Promise<T>): () => Promise<T> {
-  return wanted(once(load))
+  return wanted(once(worded(load)))
+}
+
+/** As `later`, for what says only the words of the first screen, and so does not wait for the others. */
+export function first<T>(load: () => Promise<T>): () => Promise<T> {
+  const bring = once(load)
+  rest.push(bring)
+  return wanted(bring)
 }
 
 /** One that most people end up opening: it comes when the page has nothing else to do, or when wanted before that. */
 export function later<T>(load: () => Promise<T>): () => Promise<T> {
-  const bring = once(load)
-  rest.push(bring)
-  return wanted(bring)
+  return first(worded(load))
 }
 
 /** Resolves once everything the screen asked for is on it. */
