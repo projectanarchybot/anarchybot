@@ -562,8 +562,13 @@ impl Session {
                 self.tell(CallNews::Heard { text, done: false }).await;
             }
             Heard::Released(text) if self.held.is_some() => {
-                self.keep_held(text);
-                self.send_held().await;
+                let text = self.keep_held(text);
+                // Unless they hold again already, and it all goes with what comes.
+                if self.releasing.is_some() {
+                    self.send_held().await;
+                } else {
+                    self.tell(CallNews::Heard { text, done: false }).await;
+                }
             }
             Heard::Said(text) | Heard::Released(text) => self.said_by_person(text).await,
         }

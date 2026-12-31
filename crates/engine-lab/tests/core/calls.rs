@@ -1149,3 +1149,20 @@ async fn letting_go_sends_at_once_and_nothing_when_nothing_was_said() -> Result<
     call.told_heard(HEARD, true).await?;
     call.hang_up().await
 }
+
+/// Catches the answer to a first letting go sending what is being held again.
+#[tokio::test]
+async fn holding_again_right_away_sends_nothing_until_let_go() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    call.control(CallControl::Hold(true)).await?;
+    sleep(Duration::from_millis(200)).await;
+    call.loud();
+    for held in [false, true] {
+        call.control(CallControl::Hold(held)).await?;
+    }
+    call.told_heard(HEARD, false).await?;
+    call.control(CallControl::Hold(false)).await?;
+    call.told_heard(HEARD, true).await?;
+    call.hang_up().await
+}

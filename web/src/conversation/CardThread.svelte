@@ -5,7 +5,7 @@
   import CallCard from '../calls/CallCard.svelte'
   import type { ConversationView, Held, MessageView } from '../lib/conversation.svelte'
   import { lazy } from '../lib/lazy'
-  import type { Call } from '../lib/protocol'
+  import type { Attachment, Call } from '../lib/protocol'
   import { thread } from '../lib/thread'
   import Groups from './Groups.svelte'
 
@@ -26,7 +26,7 @@
     {#if !one.card}
       {@render messageRow(one.message!)}
     {:else if 'file' in one.card}
-      {const file = $derived(one.card.file)}
+      {const file = $derived((one.card as { file: Attachment }).file)}
       {#await recordingCard() then { default: RecordingCard }}
         <RecordingCard {conversation} {file} />
       {/await}

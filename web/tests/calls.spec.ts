@@ -130,6 +130,7 @@ test('the button and the space bar hold, and let go when the window does', async
   await faultless(page, problems)
 
   // The choice is kept for the next call.
+  await page.goto(at('listening'))
   await page.reload()
   await press(page, 'Ligar')
   await expect(holdButton(page)).toBeVisible()
@@ -171,11 +172,11 @@ test('a recording stays in the conversation, with what was said, until taken out
   await expect(card).toContainText('6 minutos')
   await expect(card.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()
   await card.getByRole('button', { name: 'Opções da ligação' }).click()
-  await press(page, 'Ver o que foi dito')
+  await card.getByRole('button', { name: 'Ver o que foi dito' }).click()
   await expect(card).toContainText('Marina: Ela gosta de planta.')
   await faultless(page, problems)
   await card.getByRole('button', { name: 'Opções da ligação' }).click()
-  await press(page, 'Apagar')
+  await card.getByRole('button', { name: 'Apagar', exact: true }).click()
   await expect(card).toHaveCount(0)
 })
 
