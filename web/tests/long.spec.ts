@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { Conversation, Message } from '../src/lib/protocol'
 import { Server } from './imitated'
 import { HOTEL, jumpList, said, showTrip, TALL, trip } from './longScene'
-import { composer, say } from './steer'
+import { composer, painted, say } from './steer'
 
 async function open(page: Page, conversation: Conversation): Promise<Server> {
   const server = await Server.on(page)
@@ -86,7 +86,7 @@ test('of a long conversation only what is near is drawn, and the rest is still f
   const server = await open(page, { ...trip(), recap: undefined, messages: many(200) })
   const far = page.locator('#message-m0')
   await expect(scroller(page)).toHaveAttribute('data-long', '')
-  expect(await far.evaluate((row) => getComputedStyle(row).contentVisibility)).toBe('auto')
+  await expect.poll(() => far.evaluate((row) => row.checkVisibility({ contentVisibilityAuto: true }))).toBe(false)
   // As the search of the browser does.
   expect(await page.evaluate(() => (window as unknown as { find(text: string): boolean }).find('Recado número 3.'))).toBe(true)
 
@@ -176,7 +176,41 @@ for (const from of [0, 700]) {
 
 test('at rest at the end the oldest of very many are let go, and come back by scrolling up', async ({ page }) => {
   const server = await open(page, { ...trip(), recap: undefined, messages: many(320) })
-  await expect(page.locator('article')).toHaveCount(100, { timeout: 15_000 })
+  // They go by whole groups, of fifty: what stays is the hundred kept and the rest of the oldest group of them.
+  await expect(page.locator('article')).toHaveCount(120, { timeout: 15_000 })
   await scroller(page).evaluate((list) => (list.scrollTop = 0))
   await server.next('older')
+})
+
+test.describe('as the conversation turns long', () => {
+  // So that the piece of the program that looks after a long one can be held back.
+  test.use({ serviceWorkers: 'block' })
+
+  test('who reads above the end stays where they are', async ({ page }) => {
+    let arrive = () => {}
+    const held = new Promise<void>((done) => (arrive = done))
+    await page.route(/\/assets\/long-[^/]*\.js$/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await open(page, { id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], messages: many(100), hasOlder: false, activities: [] })
+    // The person goes up and reads while it is on its way, as on a slow network.
+    await scroller(page).evaluate((list) => (list.scrollTop = list.scrollHeight / 2))
+    await painted(page)
+    const read = await firstRead(page)
+    // Where its words are: the room a long conversation gives each message is around them.
+    const words = () =>
+      page.evaluate((id) => {
+        const row = document.getElementById(id)!
+        return row.getBoundingClientRect().top + parseFloat(getComputedStyle(row).paddingTop) - document.querySelector('[data-scroller]')!.getBoundingClientRect().top
+      }, read.id)
+    const before = await words()
+    await expect(scroller(page)).not.toHaveAttribute('data-long', '')
+
+    arrive()
+    await expect(scroller(page)).toHaveAttribute('data-long', '')
+    await painted(page)
+    await painted(page)
+    await expect.poll(async () => Math.abs((await words()) - before)).toBeLessThanOrEqual(2)
+  })
 })

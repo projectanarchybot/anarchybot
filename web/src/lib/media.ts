@@ -8,6 +8,9 @@ export const MOST_FRAMES = 10
 /** The longest side of a picture made here. */
 const SIDE = 2048
 
+/** What plays in the message. */
+export const isSound = (name: string): boolean => /\.(mp3|m4a|wav|ogg|oga|opus|flac)$/i.test(name)
+
 export const stemOf = (name: string): string => name.replace(/\.[^.]*$/, '')
 
 async function jpeg(source: CanvasImageSource, width: number, height: number, side: number, name: string): Promise<File> {

@@ -18,3 +18,6 @@ export async function sayRefused(server: Server, page: Page, text: string) {
 
 /** A conversation of the made-up project where nobody is at work yet. */
 export const QUIET = '/?scene=still#/conversa/agenda'
+
+/** Two frames: what arrived is on screen and in its place, as whoever scrolls sees it. */
+export const painted = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
