@@ -13,6 +13,7 @@ import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.graphics.Point
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -31,12 +32,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.min
 
 /** Where the box of the imitated page is, and its side, in the pixels of the page. */
@@ -328,9 +331,11 @@ class ProofTest : Walking("proof") {
         // Still, so that the finger lands where the box is.
         var before = emptyList<Float>()
         until("the picture did not stand still") {
-            val now = requireNotNull(picture()).let { listOf(it.left, it.top, it.width, it.height) }
-            val still = now == before
-            before = now
+            val now = requireNotNull(picture())
+            val place = listOf(now.left, now.top, now.width, now.height)
+            // Turned, the phone's view and the web's page take the new size one after the other.
+            val still = place == before && abs(webView().width - now.web * now.density) < now.density
+            before = place
             if (!still) SystemClock.sleep(500)
             still
         }
@@ -416,7 +421,8 @@ class ProofTest : Walking("proof") {
         val corner = IntArray(2)
         instrumentation.runOnMainSync { view.getLocationOnScreen(corner) }
         val pixels = view.width / web
-        device.click(corner[0] + (x * pixels).toInt(), corner[1] + (y * pixels).toInt())
+        val there = Point(corner[0] + (x * pixels).toInt(), corner[1] + (y * pixels).toInt())
+        assertTrue("$there is outside the screen", device.click(there.x, there.y))
     }
 
     /** As a finger does, on what the web shows under this selector. */
