@@ -565,16 +565,18 @@ impl Page {
         let _ = timeout(LOAD_WITHIN, loading.wait_for(|loading| !loading)).await;
     }
 
-    pub(crate) async fn resize(&self, size: Size) -> Result<(), BrowserError> {
+    /// Whether the size is another than it was.
+    pub(crate) async fn resize(&self, size: Size) -> Result<bool, BrowserError> {
         let size = size.within_bounds();
         {
             let mut state = self.state();
             if state.size == size {
-                return Ok(());
+                return Ok(false);
             }
             state.size = size;
         }
-        self.recast().await
+        self.recast().await?;
+        Ok(true)
     }
 
     /// Pictures what moves smaller, or as large as it is looked at.
