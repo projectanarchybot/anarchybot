@@ -43,7 +43,7 @@ use anarchy_store::{
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
     Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched,
+    Verdict, VoiceOwn, Wait, WaitId, Watched, WayChange,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1080,6 +1080,11 @@ pub(crate) enum Command {
     /// The quiet hours of the person: read, or set when given.
     Quiet {
         set: Option<Quiet>,
+    },
+    /// The program the person's own way: changed when given. The answer is until when they asked
+    /// not to be disturbed, and the change comes with the arrangement.
+    Way {
+        set: Option<WayChange>,
     },
     /// Whether the main bot offers help, and how much: read, or set when given.
     Offering {
@@ -2289,6 +2294,7 @@ pub(crate) enum Payload {
     ItemHistory(Vec<ItemChange>),
     Revealed(String),
     Quiet(Option<Quiet>),
+    Way(Option<i64>),
     Offering(OfferingState),
     WhyNotice(WhyNotice),
     Trials(Vec<Trial>),

@@ -66,10 +66,11 @@ export const CARDS: Record<Findable, Card> = {
   regras: {},
   feitos: {},
   ajuda: {},
+  jeito: {},
 }
 
 export function titleOf(name: Findable): string {
-  const own = { voce: t.youCard.title, ausente: t.outOfOffice.title, modo: t.mode.title, regras: t.rules.title, feitos: t.deeds.title, ajuda: t.helpDesk.title }
+  const own = { voce: t.youCard.title, ausente: t.outOfOffice.title, modo: t.mode.title, regras: t.rules.title, feitos: t.deeds.title, ajuda: t.helpDesk.title, jeito: t.way.title }
   return name in own ? own[name as keyof typeof own] : t.settingsPage.groups[name as keyof typeof t.settingsPage.groups]
 }
 
@@ -87,6 +88,7 @@ export function noteOf(name: Findable, app: App): string | undefined {
     lugar: t.places.note,
     regras: t.rules.help,
     ajuda: t.helpDesk.note,
+    jeito: t.way.opensHelp,
     confianca: t.standing.note,
     notas: t.ties.notes.help,
     sistema: t.ties.tell.help,

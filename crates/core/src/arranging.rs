@@ -1,8 +1,8 @@
 //! The order of the bots, the groups and the menu of each person.
 
-use anarchy_store::{Arrangement, Move, PersonId};
+use anarchy_store::{Arrangement, Move, PersonId, WayChange};
 
-use crate::{Core, CoreError, Event};
+use crate::{Core, CoreError, Event, now};
 
 impl Core {
     /// Hands `told` the order of a person, such that no change of it is told in between.
@@ -41,6 +41,25 @@ impl Core {
         let _arranging = self.inner.arranging.lock().await;
         let changed = self.inner.store.start_menu(person.clone(), keys).await?;
         self.tell_arranged(person, changed).await
+    }
+
+    /// Changes what a person has their own way, tells their other devices and says until when
+    /// they asked not to be disturbed, for what makes a sound.
+    ///
+    /// # Errors
+    ///
+    /// Fails when what is asked does not fit, or the database cannot be written.
+    pub async fn change_way(
+        &self,
+        person: PersonId,
+        change: Option<WayChange>,
+    ) -> Result<Option<i64>, CoreError> {
+        if let Some(change) = change {
+            let _arranging = self.inner.arranging.lock().await;
+            let changed = self.inner.store.change_way(person.clone(), change).await?;
+            self.tell_arranged(person.clone(), changed).await?;
+        }
+        self.inner.quiet_of_until(&person, now()).await
     }
 
     pub(crate) async fn tell_arranged(

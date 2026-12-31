@@ -270,6 +270,7 @@ export const ANSWERED_IN = {
   itemChanges: 'itemChanges',
   revealItemField: 'revealed',
   quiet: 'quiet',
+  way: 'way',
   offering: 'offering',
   testNotices: 'trials',
   whyNotice: 'whyNotice',

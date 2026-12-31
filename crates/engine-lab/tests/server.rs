@@ -110,6 +110,8 @@ mod usage_map;
 mod versions;
 #[path = "server/visits.rs"]
 mod visits;
+#[path = "server/way.rs"]
+mod way;
 
 use std::{
     collections::HashMap,

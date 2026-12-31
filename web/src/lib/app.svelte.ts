@@ -49,6 +49,7 @@ import { Newest } from './newest'
 import { renewWhenQuiet } from './renew'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, SEARCH_MARK, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
+import { keepWay, keptWay, opening } from './way'
 import { watchLook, wear } from './preferences'
 import { remembered } from './storage'
 import { loadKept } from './loadKept'
@@ -178,7 +179,11 @@ export class App {
   /** Grows when what is known of being away changed, for whoever shows it to ask again. */
   awayRev = $state(0)
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */
-  order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
+  order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [], way: keptWay() })
+  /** The list of the keys, asked from any page. */
+  keysShown = $state(false)
+  /** Files let go over a bot, for the field that is about to open with it. */
+  dropped = $state.raw<{ botId: string; conversationId?: string; files: File[] }>()
   /** What this person chose for the background of their menu, once the server told it. */
   background = $state.raw<Background | undefined>()
   /** The menu as last seen on this device, so that it is drawn in place before the server says. */
@@ -318,6 +323,10 @@ export class App {
   }
 
   #arranged(order: Arrangement): void {
+    // A device that never heard of this person enters where they chose to, if nobody went anywhere yet.
+    const first = keptWay() === undefined && location.hash === '' ? opening(order.way) : undefined
+    keepWay(order.way)
+    if (first) location.replace(first)
     this.order = order
     if (order.apps.length > 0) {
       this.bar = order.apps

@@ -19,6 +19,7 @@
     regras: groupLooks.acesso,
     feitos: groupLooks.antigas,
     ajuda: { icon: 'bookOpen', tone: 'blue' },
+    jeito: { icon: 'house', tone: 'blue' },
   }
   const lookOf = (name: Findable): Look => (name in OWN ? OWN[name as keyof typeof OWN] : groupLooks[name as CardName])
 

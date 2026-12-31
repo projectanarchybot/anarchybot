@@ -96,6 +96,19 @@ async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_bot_asked_how_to_use_the_program_reads_the_help_without_asking_anyone() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina) = team_of_one(engine, 4).await?;
+        let id = converse_and_wait(&team, &nina, "echo oi").await?;
+
+        let told = say(&team, &nina, &id, r#"tool program_help {"language": "en"}"#).await?;
+
+        assert!(told.contains("How do I create a bot?"), "{engine:?} {told}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_permission_taken_away_holds_at_the_next_use_of_a_tool() -> Result<()> {
     for engine in ENGINES {
         let team = Team::start(fake(), 4).await?;
@@ -299,7 +312,7 @@ async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()
 /// that makes it grow says so by changing these numbers.
 const FIRST_REQUEST: [(&str, usize); 4] = [
     ("instructions", 931),
-    ("tools", 10314),
+    ("tools", 10590),
     ("memory", 282),
     ("day", 186),
 ];

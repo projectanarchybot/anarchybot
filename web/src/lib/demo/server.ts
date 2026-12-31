@@ -104,7 +104,7 @@ import { bringing, DOWNLOAD, LEARNED } from './sharing'
 import { carFacts } from './known'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, demoOwn, demoPast, demoRuns, drawnAutomations, takenBack } from './automations'
-import { arranged, muted, shelved } from './arranging'
+import { arranged, changedWay, muted, shelved } from './arranging'
 import { DemoBackground } from './background'
 import { DemoFaces } from './faces'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
@@ -862,6 +862,11 @@ export class DemoServer implements Connection {
       case 'notingFinish':
         this.#note(question)
         return true
+      case 'way': {
+        const { set } = question
+        if (set) this.#arrange({ ...this.#order, way: changedWay(this.#order.way, set) })
+        return null
+      }
       case 'arrange':
         return this.#arrange(arranged(this.#order, this.#workspace, question))
       case 'mute':

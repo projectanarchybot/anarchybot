@@ -74,6 +74,17 @@
     files = [...files, ...more]
   }
 
+  // What was let go over a bot that had no conversation yet.
+  $effect(() => {
+    const dropped = app.dropped
+    if (!dropped || dropped.conversationId !== undefined) return
+    untrack(() => {
+      app.dropped = undefined
+      chosen = [dropped.botId]
+      add(dropped.files)
+    })
+  })
+
   function start() {
     const ids = team.map((agent) => agent.id)
     if (!projectId || !app.startConversation(ids, { projectId, files, folderId: folderId || undefined })) field?.focus()

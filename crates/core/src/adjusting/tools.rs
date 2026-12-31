@@ -28,6 +28,7 @@ use crate::{
     general::MOST_AT_ONCE,
     now,
     planning::PLAN,
+    program_help::PROGRAM_HELP,
     routines::{LONGEST_RUN, MOST_BOTS, MOST_PER_DAY},
     service_offers::OFFER_SERVICE,
     toolbox::{asker_of, own_reply, own_use},
@@ -53,7 +54,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 38] = [
+const TOOLS: [(&str, Answers); 39] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -97,6 +98,8 @@ const TOOLS: [(&str, Answers); 38] = [
     (FIND, Answers::Own),
     (CHANGE, Answers::Own),
     (TELL_ONLY, Answers::Own),
+    // Our own words.
+    (PROGRAM_HELP, Answers::Own),
 ];
 
 /// The longest the road between two places may be said to take, in minutes.
