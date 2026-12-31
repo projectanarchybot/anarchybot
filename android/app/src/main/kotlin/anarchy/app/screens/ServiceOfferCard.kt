@@ -44,10 +44,12 @@ fun ServiceOfferCard(
     val tongue = tongue()
     val data = shopData(tongue) ?: return
     LaunchedEffect(Unit) { activity.graph.tell { read(PageQuestions.settings) } }
-    val service = data.table.services.withList(state.settings()?.store).find { it.key == offer.service } ?: return
+    val service =
+        data.table.services
+            .withList(state.settings()?.store)
+            .find { it.key == offer.service } ?: return
 
-    fun answer(link: Boolean) =
-        activity.graph.tell { askOnce(StoreCommands.answerServiceOffer(conversationId, offer.messageId, link)) {} }
+    fun answer(link: Boolean) = activity.graph.tell { askOnce(StoreCommands.answerServiceOffer(conversationId, offer.messageId, link)) {} }
     Column(Modifier.fillMaxWidth().testTag("serviceOffer"), Arrangement.spacedBy(8.dp)) {
         Card {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

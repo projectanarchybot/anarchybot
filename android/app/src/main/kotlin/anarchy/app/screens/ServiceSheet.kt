@@ -202,7 +202,12 @@ fun ServiceSheet(
             }
         } else {
             if (standing == Standing.Ended) {
-                val bots = connector?.bots.orEmpty().map { state.agent(it.agentId).name }.filter { it.isNotEmpty() }
+                val bots =
+                    connector
+                        ?.bots
+                        .orEmpty()
+                        .map { state.agent(it.agentId).name }
+                        .filter { it.isNotEmpty() }
                 val without = if (bots.isEmpty()) "" else " " + pages.shop_without(bots.joinToString(", "))
                 Say(pages.shop_ended(service.name) + without)
             }

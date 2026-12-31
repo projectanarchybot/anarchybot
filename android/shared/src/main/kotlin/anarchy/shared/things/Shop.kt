@@ -128,7 +128,12 @@ fun List<ListedService>.offeredTo(
     advanced: Boolean,
     owns: Boolean,
 ): List<ListedService> {
-    val gone = settings?.store?.gone.orEmpty().toSet()
+    val gone =
+        settings
+            ?.store
+            ?.gone
+            .orEmpty()
+            .toSet()
     val connectors = settings?.connectors.orEmpty()
     return filter { service ->
         val offered = service.key !in gone && (!service.dev || advanced) && (service.enters != "local" || (advanced && owns))

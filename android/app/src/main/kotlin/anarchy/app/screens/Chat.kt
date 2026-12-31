@@ -20,8 +20,6 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
-import anarchy.shared.state.Card as Held
-import anarchy.shared.state.Row as Told
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
 import anarchy.shared.state.rows
@@ -49,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import anarchy.shared.state.Card as Held
+import anarchy.shared.state.Row as Told
 
 @Composable
 fun ChatScreen(

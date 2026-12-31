@@ -158,7 +158,14 @@ fun ShopScreen(
     LaunchedEffect(Unit) { activity.graph.tell { read(PageQuestions.readyBots) } }
     val data = shopData(tongue)
     val settings = state.settings()
-    val services = remember(data, settings?.store) { data?.table?.services?.withList(settings?.store).orEmpty() }
+    val services =
+        remember(data, settings?.store) {
+            data
+                ?.table
+                ?.services
+                ?.withList(settings?.store)
+                .orEmpty()
+        }
     val ready = state.readAs("readyBots", ListSerializer(ReadyBot.serializer())).orEmpty().filter { it.shelf != null }
     val skills = state.readAs("skills", SkillsOverview.serializer())?.skills.orEmpty()
     var query by rememberSaveable { mutableStateOf("") }
@@ -180,10 +187,11 @@ fun ShopScreen(
         val wanted = plain(query.trim())
         when {
             wanted.isNotEmpty() -> results(store, wanted, { putting = it }, { adding = it })
-            kind == "services" -> services(store, if (view == "linked") "linked" else subject, {
-                subject = it
-                if (view == "linked") way.replace(Place.Page("prontos", "services"))
-            }) { own = true }
+            kind == "services" ->
+                services(store, if (view == "linked") "linked" else subject, {
+                    subject = it
+                    if (view == "linked") way.replace(Place.Page("prontos", "services"))
+                }) { own = true }
             kind == "bots" -> bots(store, store.ready) { putting = it }
             kind == "skills" -> skills(store, every, { every = true }) { adding = it }
             kind == "routines" -> item { Routines(state, way, pages) }
@@ -269,7 +277,9 @@ private fun LazyListScope.front(
         item { Strip(store, brazil.take(STRIP)) }
     }
     item { Head(pages.shop_kinds["services"].orEmpty(), pages) { go("services") } }
-    val shown = store.data.table.front.mapNotNull { key -> store.visible.find { it.key == key } }
+    val shown =
+        store.data.table.front
+            .mapNotNull { key -> store.visible.find { it.key == key } }
     items(shown.chunked(STRIP), key = { row -> "front:${row.first().key}" }) { Strip(store, it) }
     if (store.ready.isNotEmpty()) {
         item { Head(pages.shop_kinds["bots"].orEmpty(), pages) { go("bots") } }
@@ -428,7 +438,9 @@ private fun LazyListScope.services(
 ) {
     val pages = store.pages
     val brazil = store.visible.filter { store.tongue == "pt" && it.brazil }
-    val subjects = store.data.table.subjects.filter { one -> store.visible.any { it.subject == one } }
+    val subjects =
+        store.data.table.subjects
+            .filter { one -> store.visible.any { it.subject == one } }
     val chips =
         listOf("all" to pages.shop_all, "linked" to pages.shop_linked) +
             listOfNotNull(("brazil" to pages.shop_brazil).takeIf { brazil.isNotEmpty() }) +
@@ -569,7 +581,9 @@ private fun LazyListScope.results(
     val services = store.visible.filter { store.matches(it, wanted) }
     val bots = store.ready.filter { has(pages.ready_cards_title[it.key].orEmpty(), pages.ready_cards_detail[it.key].orEmpty()) }
     val here = store.here.filter { has(it.name, it.about) }
-    val stored = store.data.said.skills.filter { has(it.name, it.about) }
+    val stored =
+        store.data.said.skills
+            .filter { has(it.name, it.about) }
     val count = services.size + bots.size + here.size + stored.size
     item {
         Say(

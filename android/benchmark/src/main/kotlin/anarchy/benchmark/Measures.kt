@@ -66,60 +66,50 @@ class Startup {
     fun cold() = rule.coldStarts(listOf(StartupTimingMetric()))
 }
 
+/**
+ * Flings the list of a screen `first` one way and then back. `once` readies what every turn finds there,
+ * `open` leaves the screen with the list on it.
+ */
+private fun MacrobenchmarkRule.rolls(
+    list: String,
+    first: Direction,
+    once: UiDevice.() -> Unit,
+    open: UiDevice.() -> Unit,
+) {
+    var ready = false
+    measureRepeated(
+        packageName = APP,
+        metrics = listOf(FrameTimingMetric()),
+        compilationMode = CompilationMode.Partial(),
+        iterations = TIMES,
+        setupBlock = {
+            startActivityAndWait()
+            if (!ready) {
+                device.comeIn()
+                device.once()
+                ready = true
+            }
+            device.open()
+        },
+    ) {
+        val rolled = device.find(list)
+        rolled.setGestureMargin(device.displayWidth / MARGIN)
+        repeat(FLINGS) { rolled.fling(first) }
+        repeat(FLINGS) { rolled.fling(Direction.reverse(first)) }
+    }
+}
+
 @RunWith(AndroidJUnit4::class)
 class Scroll {
     @get:Rule
     val rule = MacrobenchmarkRule()
 
     @Test
-    fun aLongConversation() {
-        var ready = false
-        rule.measureRepeated(
-            packageName = APP,
-            metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.Partial(),
-            iterations = TIMES,
-            setupBlock = {
-                startActivityAndWait()
-                if (!ready) {
-                    device.comeIn()
-                    device.fillAConversation()
-                    ready = true
-                }
-                device.find("ask")
-            },
-        ) {
-            val messages = device.find("messages")
-            messages.setGestureMargin(device.displayWidth / MARGIN)
-            repeat(FLINGS) { messages.fling(Direction.UP) }
-            repeat(FLINGS) { messages.fling(Direction.DOWN) }
-        }
-    }
+    fun aLongConversation() = rule.rolls("messages", Direction.UP, { fillAConversation() }) { find("ask") }
 
-    /** Every service of the store, rolled: their marks come from the server, and none may cost a frame. */
+    /** Every service of the store: their marks come from the server, and none may cost a frame. */
     @Test
-    fun theStore() {
-        var ready = false
-        rule.measureRepeated(
-            packageName = APP,
-            metrics = listOf(FrameTimingMetric()),
-            compilationMode = CompilationMode.Partial(),
-            iterations = TIMES,
-            setupBlock = {
-                startActivityAndWait()
-                if (!ready) {
-                    device.comeIn()
-                    ready = true
-                }
-                device.openTheServices()
-            },
-        ) {
-            val services = device.find("shop")
-            services.setGestureMargin(device.displayWidth / MARGIN)
-            repeat(FLINGS) { services.fling(Direction.DOWN) }
-            repeat(FLINGS) { services.fling(Direction.UP) }
-        }
-    }
+    fun theStore() = rule.rolls("shop", Direction.DOWN, {}) { openTheServices() }
 }
 
 /** From the first screen being ready to the whole of it seen, out of the logo, and the frames of the start. */
