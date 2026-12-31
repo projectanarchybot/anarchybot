@@ -120,6 +120,8 @@ pub(crate) struct Flow {
     url: String,
     login: Login,
     since: Instant,
+    /// Begun by the app of a telephone, whose browser cannot bring the nonce back.
+    by_app: bool,
 }
 
 impl std::fmt::Debug for Flow {
@@ -186,6 +188,7 @@ impl Inner {
                 lost: false,
             },
             since: Instant::now(),
+            by_app: false,
         };
         let mut flows = self.flows();
         if flows.len() >= MOST {
@@ -321,6 +324,24 @@ impl Core {
         let flows = self.inner.flows();
         let flow = flows.get(state).filter(|flow| flow.browser == *browser)?;
         Some((flow.url.clone(), flow.nonce.clone()))
+    }
+
+    /// Says that the app of a telephone is the one going there, for the browser it opens.
+    pub fn leave_by_app(&self, state: &str, browser: &BrowserId) {
+        if let Some(flow) = self.inner.flows().get_mut(state)
+            && flow.browser == *browser
+        {
+            flow.by_app = true;
+        }
+    }
+
+    /// Whether the way back of this sign-in is to be handed to the app.
+    #[must_use]
+    pub fn left_by_app(&self, state: &str) -> bool {
+        self.inner
+            .flows()
+            .get(state)
+            .is_some_and(|flow| flow.by_app)
     }
 
     /// Takes the tokens for what the browser came back with.

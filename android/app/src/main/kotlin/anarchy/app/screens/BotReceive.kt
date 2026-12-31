@@ -72,7 +72,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 /** The files read on the phone, or the key of the word for why they cannot be. */
-private class Picked(
+internal class Picked(
     val files: List<Slim> = emptyList(),
     val problem: String? = null,
     val folder: Boolean = false,
@@ -208,8 +208,9 @@ internal fun FromFile(
     picked?.let { Receive(activity, way, it) { picked = null } }
 }
 
+/** Shows what comes in the files and keeps what the person accepts. */
 @Composable
-private fun Receive(
+internal fun Receive(
     activity: MainActivity,
     way: Way,
     picked: Picked,

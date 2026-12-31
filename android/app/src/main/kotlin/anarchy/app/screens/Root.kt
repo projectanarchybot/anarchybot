@@ -220,6 +220,21 @@ fun Inside(
     }
     BackHandler(way.canGoBack) { way.back() }
     val graph = activity.graph
+    val linking = graph.linking
+    // After the system closed the app during a sign-in, the person comes back to the page they left.
+    LaunchedEffect(Unit) {
+        val left = linking.opened ?: return@LaunchedEffect
+        way.tab(Place.Apps)
+        way.go(if (left.conversation.isEmpty()) Place.Page("prontos") else Place.Chat(left.conversation))
+    }
+    val returned = activity.signedIn
+    LaunchedEffect(returned) {
+        if (returned == null) return@LaunchedEffect
+        linking.finish(activity, returned)
+        activity.signedIn = null
+    }
+    // Not over the lock: its window would cover it.
+    linking.opened?.takeIf { !graph.locked }?.let { ServiceSheet(activity, state, way, it) }
     val call = graph.call
     val answer = rememberCaller(activity) { way.go(Place.Call(it)) }
     // "Ligar" of a widget: the call of the latest talk with that bot, once it is known whether the

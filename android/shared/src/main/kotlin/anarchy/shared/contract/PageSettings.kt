@@ -87,6 +87,21 @@ data class Device(
 data class Connector(
     val id: String,
     val name: String = "",
+    val address: String = "",
+    val on: Boolean = true,
+    val tools: Int? = null,
+    /** `offline`, `refused`, `signIn` or `signInAgain`. */
+    val error: String? = null,
+    val byKey: JsonObject? = null,
+    /** Its key in the store, when it came from there. */
+    val service: String? = null,
+    /** `moved`, `down` or `unchecked`, against the list of the store. */
+    val listing: String? = null,
+    /** The person's own account, not the house's. */
+    val mine: Boolean = false,
+    /** The picture of its site is at `/connectors/{id}/icon`. */
+    val icon: Boolean = false,
+    val bots: List<BotLevel> = emptyList(),
 )
 
 /** One of the accounts of Claude Code or Codex. `account`: how it answers, `login`, `key` or `included`. */
@@ -156,6 +171,12 @@ data class ServerSettings(
     val connectors: List<Connector> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val engines: List<Program> = emptyList(),
+    val store: StoreList? = null,
+    val registrations: List<Registration> = emptyList(),
+    val google: GoogleApps = GoogleApps(),
+    val notices: ChatBots = ChatBots(),
+    /** `here`, `away`, `docker` or `server`: where whoever asks stands for adding a program of its computer. */
+    val programs: String? = null,
 )
 
 /** With `places` over one it is a link for several, `used` of which came in. */

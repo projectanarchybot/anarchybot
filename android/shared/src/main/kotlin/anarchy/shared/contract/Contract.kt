@@ -202,6 +202,9 @@ data class Workspace(
     /** Another one means what the bots made is to be asked for again. */
     val pagesRev: Long = 0,
     val flowsRev: Long = 0,
+    /** Goes up when what is linked changes. */
+    val connectorsRev: Long = 0,
+    val skillsRev: Long = 0,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,
     val models: Models = Models(),
@@ -358,6 +361,8 @@ data class Conversation(
     val calls: List<CallRecord> = emptyList(),
     /** The one marked or going on, and the ended ones, the oldest first. */
     val meetings: List<Meeting> = emptyList(),
+    /** The services offered to this person, waiting to be linked. */
+    val serviceOffers: List<ServiceOffer> = emptyList(),
 )
 
 @Serializable

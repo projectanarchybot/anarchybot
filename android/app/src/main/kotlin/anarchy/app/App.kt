@@ -8,6 +8,9 @@ import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
+import anarchy.app.screens.Linking
+import anarchy.app.screens.Opened
+import anarchy.app.screens.SIGN_IN_MS
 import anarchy.app.update.Updating
 import anarchy.app.update.isNewer
 import anarchy.app.wear.Watch
@@ -145,6 +148,23 @@ class Choices(
         kept.edit { putBoolean("notices", value) }
     }
 
+    /**
+     * The service whose sign-in is under way in the browser, so that the person comes back to its page even
+     * when the system closed the app meanwhile. Only which page, never an address nor a key.
+     */
+    fun signing(): Opened? {
+        val since = kept.getLong("signingSince", 0)
+        val key = kept.getString("signing", null)?.takeIf { System.currentTimeMillis() - since < SIGN_IN_MS }
+        return key?.let { Opened(it, kept.getString("signingIn", "").orEmpty()) }
+    }
+
+    fun signing(opened: Opened?) =
+        kept.edit {
+            putString("signing", opened?.key)
+            putString("signingIn", opened?.conversation)
+            putLong("signingSince", System.currentTimeMillis())
+        }
+
     /** The folders of bots this device keeps closed. */
     var shut by mutableStateOf(kept.getStringSet("shut", emptySet()).orEmpty().toSet())
         private set
@@ -174,6 +194,7 @@ class Graph(
     private val context: Context,
 ) : Joined(context, DEVICE, "Android phone") {
     val choices = Choices(context)
+    val linking = Linking(choices)
     val shelf = Shelf(context)
     val updating = Updating(context, scope)
     private var following: Job? = null

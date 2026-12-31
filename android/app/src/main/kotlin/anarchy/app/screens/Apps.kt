@@ -82,6 +82,7 @@ private val OPENS: Map<String, (Way) -> Unit> =
         "fluxos" to { way -> way.go(Place.Page("fluxos")) },
         "agentes" to { way -> way.go(Place.Page("agentes")) },
         "uso" to { way -> way.go(Place.Page("uso")) },
+        "prontos" to { way -> way.go(Place.Page("prontos")) },
     )
 
 @Composable

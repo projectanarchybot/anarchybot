@@ -2,32 +2,13 @@
  * The services of the store, out of the table the server reads, and how each stands for the person.
  */
 import { tongueOf } from '../lib/tongue'
-import table from '../../../crates/core/src/services.json' with { type: 'json' }
 import { plain } from '../lib/mention'
-import type { Connector, ListedService, Settings } from '../lib/protocol'
+import type { Connector, Settings } from '../lib/protocol'
 import { t } from '../lib/texts'
+import { SERVICES, SUBJECTS, type Service, type Subject } from './table'
 import { s, said } from './words'
 
-export const SUBJECTS = ['tasks', 'money', 'design', 'meetings', 'files', 'home', 'work', 'data', 'sites'] as const
-export type Subject = (typeof SUBJECTS)[number]
-
-export type Service = Omit<ListedService, 'subject'> & { subject: Subject }
-
-/** Read by its key, as the server offers it ready: nothing of it goes in the table of what is entered. */
-const ASAAS: Service = {
-  key: 'asaas',
-  name: 'Asaas',
-  address: 'https://api.asaas.com',
-  enters: 'key',
-  subject: 'money',
-  site: 'https://www.asaas.com',
-  brazil: true,
-  money: true,
-}
-
-const listed = table.services as Service[]
-const beside = listed.findIndex((one) => one.key === 'mercado-pago') + 1
-export const SERVICES: Service[] = [...listed.slice(0, beside), ASAAS, ...listed.slice(beside)]
+export { SERVICES, SUBJECTS, type Service, type Subject }
 
 export const partsOf = (service: Service): Service[] => SERVICES.filter((one) => one.part === service.key)
 

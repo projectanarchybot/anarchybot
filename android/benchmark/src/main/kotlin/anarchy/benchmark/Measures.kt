@@ -95,6 +95,31 @@ class Scroll {
             repeat(FLINGS) { messages.fling(Direction.DOWN) }
         }
     }
+
+    /** Every service of the store, rolled: their marks come from the server, and none may cost a frame. */
+    @Test
+    fun theStore() {
+        var ready = false
+        rule.measureRepeated(
+            packageName = APP,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = CompilationMode.Partial(),
+            iterations = TIMES,
+            setupBlock = {
+                startActivityAndWait()
+                if (!ready) {
+                    device.comeIn()
+                    ready = true
+                }
+                device.openTheServices()
+            },
+        ) {
+            val services = device.find("shop")
+            services.setGestureMargin(device.displayWidth / MARGIN)
+            repeat(FLINGS) { services.fling(Direction.DOWN) }
+            repeat(FLINGS) { services.fling(Direction.UP) }
+        }
+    }
 }
 
 /** From the first screen being ready to the whole of it seen, out of the logo, and the frames of the start. */

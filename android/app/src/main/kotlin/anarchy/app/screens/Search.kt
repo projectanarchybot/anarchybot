@@ -24,6 +24,7 @@ import anarchy.shared.look.named
 import anarchy.shared.look.style
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.stateOf
+import anarchy.shared.things.plain
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,17 +65,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.ListSerializer
-import java.text.Normalizer
 
 /** Long enough not to ask at every letter of a word being typed. */
 private const val PAUSE_MS = 80L
-
-/** Without accents nor capitals. */
-private fun plain(text: String) =
-    Normalizer
-        .normalize(text, Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .lowercase()
 
 /** A bot called by name, or a conversation kept to be read or pinned. */
 private class Hit(

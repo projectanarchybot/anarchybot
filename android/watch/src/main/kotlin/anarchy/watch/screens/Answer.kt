@@ -120,7 +120,7 @@ private fun Here.Answered(
     val context = LocalContext.current
     val voice = state.workspace?.voice == "on"
 
-    fun hear() = graph.player.toggle(answer.id, SPEECH_RATE, 0) { session.sound("/speak/${answer.id}?language=${graph.spoken()}") }
+    fun hear() = graph.player.toggle(answer.id, SPEECH_RATE, 0) { session.fetch("/speak/${answer.id}?language=${graph.spoken()}") }
 
     if (page.finished) {
         Both {

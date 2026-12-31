@@ -93,6 +93,22 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Where the browser comes back to after a sign-in: it only hands the link to the app, which the
+             server checks. -->
+        <activity
+            android:name=".SignInReturn"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="signin"
+                    android:scheme="anarchybot" />
+            </intent-filter>
+        </activity>
+
         <!-- The assistant of the phone, when the person chose it: the system alone binds these, and
              the one that writes down speech only says that it does not. -->
         <service

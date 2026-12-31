@@ -20,6 +20,8 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
+import anarchy.shared.state.Card as Held
+import anarchy.shared.state.Row as Told
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
 import anarchy.shared.state.rows
@@ -47,8 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import anarchy.shared.state.Card as Held
-import anarchy.shared.state.Row as Told
 
 @Composable
 fun ChatScreen(
@@ -266,15 +266,21 @@ fun ChatScreen(
                 when (row) {
                     is Told.Said -> {
                         val message = row.message
-                        MessageRow(
-                            activity,
-                            state,
-                            id.orEmpty(),
-                            message,
-                            queued = message.id in state.queued,
-                            recording = recordings[message.id],
-                            spoken = message.id in answeringAloud,
-                        )
+                        // One column: in a list laid from the end, two pieces of one item would come out turned over.
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MessageRow(
+                                activity,
+                                state,
+                                id.orEmpty(),
+                                message,
+                                queued = message.id in state.queued,
+                                recording = recordings[message.id],
+                                spoken = message.id in answeringAloud,
+                            )
+                            conversation?.serviceOffers?.filter { it.messageId == message.id }?.forEach {
+                                ServiceOfferCard(activity, state, id.orEmpty(), it)
+                            }
+                        }
                     }
 
                     is Told.Stood -> {

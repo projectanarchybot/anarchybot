@@ -4,6 +4,7 @@ package anarchy.benchmark
 
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
@@ -44,3 +45,15 @@ fun UiDevice.fillAConversation() {
         waitForIdle()
     }
 }
+
+/** From home to the list of every service of the store, by what is written, in either language of the app. */
+fun UiDevice.openTheServices() {
+    if (findObject(By.res("chip:services")) == null) {
+        tap(By.text("Apps"))
+        tap(By.text(Pattern.compile("Store|Loja")))
+    }
+    find("chip:services").click()
+    find("shop")
+}
+
+private fun UiDevice.tap(what: BySelector) = requireNotNull(wait(Until.findObject(what), SHOWN_MS)) { "no $what on screen" }.click()

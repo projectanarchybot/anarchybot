@@ -126,6 +126,12 @@ sealed interface Event {
         val meetings: List<Meeting>,
     ) : Event
 
+    /** The services offered under the answers of a conversation, to one person. */
+    class Offered(
+        val personId: String,
+        val offers: List<ServiceOffer>,
+    ) : Event
+
     /** Something this app does not show. It still counts where the next connection goes on. */
     data object Other : Event
 }
@@ -232,6 +238,8 @@ private fun changeOf(
             "attachments" -> Event.Attachments(json.read("attachments", ListSerializer(Attachment.serializer())))
             "calls" -> Event.Calls(json.read("calls", ListSerializer(CallRecord.serializer())))
             "meetings" -> Event.Meetings(json.read("meetings", ListSerializer(Meeting.serializer())))
+            "serviceOffers" ->
+                Event.Offered(json.need("personId"), json.read("offers", ListSerializer(ServiceOffer.serializer())))
             else -> Event.Other
         }
     return Frame.Change(seq, conversationId, event)

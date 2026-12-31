@@ -25,6 +25,23 @@ export const compressed: Plugin = {
   },
 }
 
+/**
+ * Where each mark of the store ended up, by the key of its service, for the apps of a telephone: they
+ * carry none of the marks and ask the server for the ones they show (the store screens of the Android app).
+ */
+const marks: Plugin = {
+  name: 'marks',
+  apply: 'build',
+  generateBundle(_, bundle) {
+    const found = Object.values(bundle).flatMap((one) => {
+      if (one.type !== 'asset') return []
+      const from = one.originalFileNames.find((name) => name.includes('brands/store/'))
+      return from ? [[from.slice(from.lastIndexOf('/') + 1, from.lastIndexOf('.')), `/${one.fileName}`]] : []
+    })
+    this.emitFile({ type: 'asset', fileName: 'brands/store.json', source: JSON.stringify(Object.fromEntries(found.sort())) })
+  },
+}
+
 /** The service worker, told which files the program is made of. */
 const worker: Plugin = {
   name: 'worker',
@@ -113,7 +130,7 @@ function gathered(): (id: string, modules: Modules) => string | null {
 
 export default defineConfig({
   define: { __VERSION__: JSON.stringify(VERSION) },
-  plugins: [svelte(), tailwindcss(), opening, together, worker, compressed],
+  plugins: [svelte(), tailwindcss(), opening, together, marks, worker, compressed],
   build: {
     target: 'baseline-widely-available',
     reportCompressedSize: false,
