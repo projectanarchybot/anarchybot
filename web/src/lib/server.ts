@@ -275,6 +275,10 @@ export class LiveServer implements Connection {
     return `/faces/${person}?taken=${taken}`
   }
 
+  groupPhotoAddress(conversationId: string, taken: number): string {
+    return `/faces/group/${conversationId}?taken=${taken}`
+  }
+
   photoAddress(taken: number): string {
     return `/background?taken=${taken}`
   }

@@ -24,16 +24,16 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
-    AnswerTimes, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId,
-    Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch,
-    BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
+    AnswerTimes, ApartAnswer, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment,
+    AttachmentId, Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice,
+    Batch, BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
     CalendarId, Call, CallId, Card, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
     FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
-    FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor,
-    InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked,
-    ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
-    MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
+    FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, GroupPage, Handoff, Home,
+    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
+    Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
     MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
     MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
     OwnMonth, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName,
@@ -42,12 +42,13 @@ use anarchy_store::{
     RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict,
-    Wait, WaitId, Watched,
+    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
+    Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
+use crate::group::{GroupCommand, Grouped};
 use crate::inside::{Inside, InsideCommand};
 use crate::{
     Plan,
@@ -1058,6 +1059,9 @@ pub(crate) enum Command {
         /// Takes the photo away.
         #[serde(default)]
         drop_photo: bool,
+        /// Stops telling what they read, or goes back to it. Absent keeps it as it is.
+        #[serde(default)]
+        hides_reading: Option<bool>,
     },
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {
@@ -1703,6 +1707,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     Ties(TiesCommand),
     #[serde(untagged)]
+    Group(GroupCommand),
+    #[serde(untagged)]
     Meeting(MeetingCommand),
     #[serde(untagged)]
     Noting(NotingCommand),
@@ -2113,6 +2119,20 @@ pub(crate) enum Notice<'a> {
         conversation_id: ConversationId,
         message_ids: Vec<MessageId>,
     },
+    /// What bots told only this person in a conversation.
+    #[serde(rename_all = "camelCase")]
+    Apart {
+        conversation_id: ConversationId,
+        answers: Vec<ApartAnswer>,
+    },
+    /// What this person missed in a group they are back to.
+    #[serde(rename_all = "camelCase")]
+    Missed {
+        conversation_id: ConversationId,
+        missed: Unseen,
+    },
+    /// How this person stands with being away, or answering for another, changed.
+    Away,
     /// What the person keeps for later in a conversation.
     #[serde(rename_all = "camelCase")]
     Scheduled {
@@ -2343,6 +2363,8 @@ pub(crate) enum Payload {
     Inside(Inside),
     #[serde(untagged)]
     Ties(Ties),
+    #[serde(untagged)]
+    Grouped(Grouped),
 }
 
 #[derive(Debug, Serialize)]
@@ -3202,6 +3224,9 @@ pub(crate) struct Summary {
     /// The oldest of those where its one bot is alone: its main one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) first: bool,
+    /// When the picture of a group was kept. Absent without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) photo: Option<i64>,
 }
 
 #[expect(
@@ -3267,6 +3292,14 @@ pub(crate) struct Conversation {
     /// What who reads keeps for later here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) scheduled: Vec<Scheduled>,
+    /// What bots told only who reads.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) apart: Vec<ApartAnswer>,
+    /// Present where there is more than one bot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) group: Option<GroupPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) missed: Option<Unseen>,
 }
 
 /// A group an answer is sent on to, and the id of its copy there.
@@ -3665,6 +3698,9 @@ impl Change {
             | Event::Background { .. }
             | Event::Phone { .. }
             | Event::Favourites { .. }
+            | Event::Apart { .. }
+            | Event::Missed { .. }
+            | Event::Away { .. }
             | Event::Scheduled { .. }
             | Event::Appearance { .. }
             | Event::AlarmAsked { .. } => return None,

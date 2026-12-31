@@ -210,6 +210,8 @@
     return conversation.draft === '' && !answering && (app.participates || app.guest) && last?.agentId !== undefined && !last.open ? last.next : undefined
   })
   const trips = $derived(conversation.beside.trips ?? [])
+  /** In a group kept to some people, the others read and do not write. */
+  const unheard = $derived(conversation.group?.writers !== undefined && !conversation.group.writers.includes(app.person))
 
   /** One that keeps nothing has no title, a header of its own and a notice before what is said. */
   const unkept = $derived(conversation.title === '')
@@ -340,6 +342,7 @@
               <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} ended={marked.ended.get(message.id)} />
               {@render modelLines(message.id)}
               {@render tripLines(message.id)}
+              {@render apartLines(message.id)}
               {@render recap(message.id)}
             {/snippet}
             {#snippet modelLines(under: string)}
@@ -354,12 +357,19 @@
                 {#await loadConversing() then { TripLines }}<TripLines trips={here} />{/await}
               {/if}
             {/snippet}
+            {#snippet apartLines(after: string | undefined)}
+              {const here = $derived(conversation.apart.filter((one) => one.after === after))}
+              {#if here.length > 0}
+                {#await loadConversing() then { ApartCards }}<ApartCards {conversation} answers={here} />{/await}
+              {/if}
+            {/snippet}
             {#if conversation.cards.length > 0}
               {#await cardThread() then { default: CardThread }}<CardThread {conversation} row={messageRow} />{/await}
             {:else}
               <Groups rows={conversation.messages} groupOf={(message) => message.group} keyOf={(message) => message.id} row={messageRow} />
             {/if}
             {@render tripLines(undefined)}
+            {@render apartLines(undefined)}
             {#if conversation.expected && app.link.state === 'online'}
               <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
             {/if}
@@ -416,6 +426,9 @@
       {#if conversation.beside.offer}
         {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
       {/if}
+      {#if conversation.missed && app.participates}
+        {#await loadConversing() then { MissedCard }}<MissedCard {conversation} missed={conversation.missed!} />{/await}
+      {/if}
       {#if suggested}
         {#await loadConversing() then { Suggestion }}<Suggestion text={suggested} onuse={startWith} />{/await}
       {/if}
@@ -425,10 +438,12 @@
       {#if conversation.using.length > 0}
         {#await loadConversing() then { Using }}<Using {conversation} />{/await}
       {/if}
-      {#if app.participates && !unkept && !unsent(conversation)}
+      {#if app.participates && !unheard && !unkept && !unsent(conversation)}
         {#await loadConversing() then { LaterSend }}<LaterSend {conversation} {field} {asked} />{/await}
       {/if}
-      {#if app.participates || app.guest}
+      {#if unheard}
+        {#await loadConversing() then { OnlySome }}<OnlySome />{/await}
+      {:else if app.participates || app.guest}
         <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={app.guest ? undefined : { pick: attaches ? pick : undefined, add }} />
       {:else}
         <p class="text-center text-13 text-muted">{t.onlyReading}</p>

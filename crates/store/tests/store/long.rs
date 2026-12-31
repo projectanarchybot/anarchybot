@@ -23,7 +23,10 @@ async fn rested() -> Result<Fixture> {
 
 async fn recap(fixture: &Fixture, person: PersonId, quiet_since: i64) -> Result<Option<Recap>> {
     let id = fixture.conversation.id.clone();
-    let view = fixture.store.long_view(id, person, quiet_since).await?;
+    let view = fixture
+        .store
+        .long_view(id, person, quiet_since, quiet_since)
+        .await?;
     Ok(view.recap)
 }
 
@@ -76,11 +79,11 @@ async fn a_message_is_offered_once_and_separated_once() -> Result<()> {
     assert!(fixture.next().await?.is_none(), "nobody is asked yet");
     let view = fixture
         .store
-        .long_view(from.clone(), person.clone(), 0)
+        .long_view(from.clone(), person.clone(), 0, 0)
         .await?;
     assert_eq!(view.offer, Some(held.id.clone()));
     let other = PersonId::random();
-    let view = fixture.store.long_view(from.clone(), other, 0).await?;
+    let view = fixture.store.long_view(from.clone(), other, 0, 0).await?;
     assert_eq!(view.offer, None);
 
     let to = Conversation {
@@ -107,7 +110,7 @@ async fn a_message_is_offered_once_and_separated_once() -> Result<()> {
     assert_eq!(recalled.notes, "Falta o traslado.");
     assert!(fixture.next().await?.is_none(), "answered once");
 
-    let view = fixture.store.long_view(to.id.clone(), person, 0).await?;
+    let view = fixture.store.long_view(to.id.clone(), person, 0, 0).await?;
     assert_eq!(view.from, Some((from.clone(), "Pix".to_owned())));
     // Never offered again there.
     assert_eq!(fixture.store.so_far(from, 1, 30).await?, None);
