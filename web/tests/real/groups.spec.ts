@@ -73,10 +73,12 @@ test('a group keeps to its ways, and tells one person what is theirs alone', asy
 
 test('who is out asks another to answer, who accepts first', async ({ page, server, browser }) => {
   await enterBesideMain(page, server)
-  const { bia, context } = await bringIn(page, browser)
-
+  // Defect: who came in with the card already on screen was not there to be chosen.
   await go(page, '#/configuracoes')
   const card = page.getByRole('region', { name: 'Estou fora' })
+  await expect(card.getByRole('button', { name: 'Começar' })).not.toHaveAttribute('inert')
+  const { bia, context } = await bringIn(page, browser)
+
   const leaving = page.getByRole('dialog', { name: 'Estou fora' })
   const choose = async () => {
     await card.getByRole('button', { name: 'Começar' }).click()
