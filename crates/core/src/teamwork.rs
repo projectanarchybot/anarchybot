@@ -181,7 +181,7 @@ impl Core {
             return Err(CoreError::Invalid("a limit is an amount above zero"));
         }
         self.inner.store.set_person_limit(id, limit_usd).await?;
-        self.tell(crate::Event::Workspace);
+        self.inner.tell(crate::Event::Workspace);
         Ok(())
     }
 

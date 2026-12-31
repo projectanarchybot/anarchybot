@@ -345,7 +345,7 @@ impl Inner {
     }
 
     /// Shows a turn that a limit kept from beginning.
-    async fn held_by_a_limit(self: &Arc<Self>, conversation_id: &ConversationId) {
+    async fn held_by_a_limit(&self, conversation_id: &ConversationId) {
         self.turns_ended();
         self.tell_meetings(conversation_id).await;
         self.tell_activities(conversation_id, None).await;

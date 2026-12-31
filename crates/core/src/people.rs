@@ -258,7 +258,7 @@ impl Core {
                     let name = person_name(name)?;
                     let asks = Happened::AsksToJoin { person, name };
                     self.inner.notices.happened(asks);
-                    self.tell(Event::Workspace);
+                    self.inner.tell(Event::Workspace);
                 }
                 Opened::Waiting
             }
@@ -298,7 +298,7 @@ impl Core {
         if let Some(CameIn { name, tell, .. }) = answered.await? {
             self.somebody_came(tell, name).await?;
         }
-        self.tell(Event::Workspace);
+        self.inner.tell(Event::Workspace);
         Ok(())
     }
 
