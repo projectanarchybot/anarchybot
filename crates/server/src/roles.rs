@@ -309,6 +309,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::Usual { .. }
         | Command::Queue { .. }
         | Command::Schedule { .. }
         | Command::Reschedule { .. }

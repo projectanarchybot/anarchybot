@@ -124,6 +124,7 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "usual", "conversationId": "a"},
     {"type": "siteDesk", "agentId": "a"},
     {"type": "siteVisitors", "agentId": "a"},
     {"type": "siteVisit", "agentId": "a", "visit": "a"},

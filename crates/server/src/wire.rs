@@ -169,6 +169,10 @@ pub(crate) enum Command {
     Topics {
         conversation_id: ConversationId,
     },
+    /// What one may ask with a touch, after only greeting. Answered with the requests.
+    Usual {
+        conversation_id: ConversationId,
+    },
     /// What the person said of the service offered under an answer: linking it, or not now.
     AnswerServiceOffer {
         conversation_id: ConversationId,
@@ -2219,6 +2223,7 @@ pub(crate) enum Payload {
     Persona(Persona),
     Handoffs(Vec<Handoff>),
     Topics(Vec<Topic>),
+    Usual(Vec<String>),
     /// Absent when there is nothing to show of the page.
     LinkCard(Option<LinkCard>),
     Proposals(Vec<Profile>),

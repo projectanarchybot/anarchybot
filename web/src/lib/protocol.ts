@@ -3210,6 +3210,8 @@ export type Question =
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
   | { type: 'topics'; conversationId: string }
+  /** What the person always asks the bot they only greeted. */
+  | { type: 'usual'; conversationId: string }
   /** The message offered apart is answered where it was written. */
   | { type: 'answerServiceOffer'; conversationId: string; messageId: string; link: boolean }
   | { type: 'keepHere'; conversationId: string; messageId: string }
@@ -4244,6 +4246,7 @@ type ReplyData = {
   proved: Proved[]
   handoffs: Handoff[]
   topics: Topic[]
+  usual: string[]
   proposals: Profile[]
   signIn: SignInNext
   people: People

@@ -333,6 +333,7 @@ export const ANSWERED_IN = {
   proveSkill: 'proved',
   handoffs: 'handoffs',
   topics: 'topics',
+  usual: 'usual',
   assemble: 'proposals',
   people: 'people',
   invite: 'link',

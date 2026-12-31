@@ -112,6 +112,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id, ..
         }
         | Command::Topics { conversation_id }
+        | Command::Usual { conversation_id }
         | Command::KeepHere {
             conversation_id, ..
         }

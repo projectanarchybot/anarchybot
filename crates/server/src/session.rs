@@ -897,6 +897,11 @@ impl Session {
                 }
                 core.send_typed(conversation_id, self.said(message)).await?;
             }
+            Command::Usual { conversation_id } => {
+                let person = self.who.person.clone();
+                let usual = core.usual(conversation_id, person).await?;
+                return Ok(Some(Payload::Usual(usual)));
+            }
             Command::Topics { conversation_id } => {
                 let topics = core.topics(conversation_id).await?;
                 let topics = topics.into_iter().map(Topic::from).collect();
