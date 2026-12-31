@@ -7,8 +7,8 @@ const LIMIT_KB = 100
 const html = readFileSync('dist/index.html', 'utf8')
 const needed = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css|woff2))"/g)].map((match) => match[1])
 // A person downloads the words of one language: the ceiling is for whoever has the longest.
-const words = [...html.matchAll(/data-(?:pt|en)="\/(assets\/[^"]+)"/g)].map((match) => match[1])
-if (words.length !== 2) throw new Error('the words of each language are not in dist/index.html')
+const words = [...html.matchAll(/data-(?:pt|en|es)="\/(assets\/[^"]+)"/g)].map((match) => match[1])
+if (words.length !== 3) throw new Error('the words of each language are not in dist/index.html')
 const scripts = needed.filter((file) => file.endsWith('.js'))
 if (scripts.length === 0) throw new Error('no script found in dist/index.html')
 

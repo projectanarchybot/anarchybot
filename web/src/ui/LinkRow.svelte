@@ -13,8 +13,8 @@
     icon: IconSource
     tone: ComponentProps<typeof IconTile>['tone']
     title: string
-    /** How it stands, without opening it. */
-    note: string
+    /** How it stands, without opening it, or what is in it. */
+    note?: string
     /** Things in it that need the person. */
     count?: number
   }
@@ -27,7 +27,7 @@
   <IconTile {icon} {tone} size={38} />
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="text-15 font-medium">{title}</span>
-    <span class="truncate text-13 text-muted">{note}</span>
+    {#if note}<span class="truncate text-13 text-muted">{note}</span>{/if}
   </span>
   {#if count > 0}<Count value={count} />{:else}<Icon name={more.chevronRight} class="text-muted" />{/if}
 {/snippet}

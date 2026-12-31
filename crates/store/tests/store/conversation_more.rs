@@ -128,7 +128,10 @@ async fn favourites_are_of_each_person_and_go_with_the_message() -> Result<()> {
         .await?;
 
     assert_eq!(of_owner, std::slice::from_ref(&kept));
-    let view = fixture.store.long_view(id.clone(), bia.clone(), 0).await?;
+    let view = fixture
+        .store
+        .long_view(id.clone(), bia.clone(), 0, 0)
+        .await?;
     assert!(view.favourites.is_empty());
     let only = Filters {
         favourites: true,

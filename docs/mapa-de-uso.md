@@ -29,7 +29,7 @@ Vale na hora, por qualquer um destes caminhos:
 - Na preparação do servidor ou em **Configurações**, a chave **Aparecer no mapa de uso** (dono e administradores).
 - No terminal, com o servidor ligado ou parado: `anarchy-bot mapa desligar` (e `mapa ligar`). Com outra pasta de dados, junte `--data <pasta>`.
 - No Docker: `docker exec -u anarchy <nome> anarchy-bot mapa desligar --data /data/private`.
-- Antes do primeiro início, para quem instala muitos: a variável `ANARCHY_NO_MAP=1` (no `install-server.sh`, `ANARCHY_NO_MAP=1 sh install-server.sh`; no `docker run`, `-e ANARCHY_NO_MAP=1`).
+- Antes do primeiro início, para quem instala muitos: a variável `ANARCHY_NO_MAP=1` (no instalador do Linux, `curl ... | ANARCHY_NO_MAP=1 sh`; no do Windows, `$env:ANARCHY_NO_MAP=1` antes; no `docker run`, `-e ANARCHY_NO_MAP=1`).
 
 ---
 

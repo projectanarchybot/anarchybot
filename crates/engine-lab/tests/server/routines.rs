@@ -144,3 +144,48 @@ async fn a_phone_subscribes_with_the_secret_of_its_address_alone() -> Result<()>
     running.server.shutdown().await;
     Ok(())
 }
+
+/// One change to the folders of routines of who asks.
+fn arrange(change: Value) -> Value {
+    json!({"type": "routineFolders", "change": change})
+}
+
+/// The folders told with the routines, to the one asking.
+async fn folders(tab: &mut Tab) -> Result<Value> {
+    let frames = tab.done(json!({"type": "routines"})).await?;
+    Ok(frames.last().context("no reply")?["routines"]["folders"].clone())
+}
+
+#[tokio::test]
+async fn folders_are_seen_and_changed_only_by_who_made_them() -> Result<()> {
+    let (running, mut owner, nina) = with_nina().await?;
+    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
+    let (routine, folder, group) = (new_id(), new_id(), new_id());
+    owner.done(put(&routine, &nina, true)).await?;
+    let save = |name: &str| arrange(json!({"do": "save", "id": folder, "name": name}));
+    let file = |into: Value| arrange(json!({"do": "file", "item": routine, "folder": into}));
+    owner.done(save("Casa")).await?;
+    owner.done(file(json!(folder))).await?;
+    let mine = json!([{"id": folder, "name": "Casa", "items": [routine]}]);
+    assert_eq!(folders(&mut owner).await?, mine);
+
+    assert_eq!(folders(&mut bia).await?, Value::Null);
+    // With the very id of it, nothing of the other changes and nothing of it is told.
+    bia.done(save("Outra")).await?;
+    bia.done(file(json!(folder))).await?;
+    bia.done(file(Value::Null)).await?;
+    bia.done(arrange(json!({"do": "move", "id": folder})))
+        .await?;
+    bia.done(arrange(json!({"do": "remove", "id": folder})))
+        .await?;
+    assert_eq!(folders(&mut bia).await?, Value::Null);
+    assert_eq!(folders(&mut owner).await?, mine);
+
+    owner.done(create(&group, &nina, "hello")).await?;
+    let (_, mut rui, _) = running.guest_in(&mut owner, &group).await?;
+    rui.refused(save("De fora")).await?;
+    rui.refused(file(json!(folder))).await?;
+    rui.refused(json!({"type": "routines"})).await?;
+    assert_eq!(folders(&mut owner).await?, mine);
+    Ok(())
+}

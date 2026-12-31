@@ -83,6 +83,7 @@ async fn unsigned(contained: bool) -> Result<Running> {
         keys: Some(String::new()),
         list_keys: Some(String::new()),
         contained,
+        managed: false,
     };
     Running::configured(folders, config).await
 }

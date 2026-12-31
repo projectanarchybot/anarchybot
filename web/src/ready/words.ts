@@ -1,3 +1,4 @@
+import { tongueOf } from '../lib/tongue'
 import { t } from '../lib/texts'
 import type words from '../lib/words/pages/ready-pt'
 
@@ -7,6 +8,10 @@ export type ReadyWords = typeof words
 export let r: ReadyWords
 
 export async function speakReady(): Promise<void> {
-  const later = t.language.startsWith('pt') ? await import('../lib/words/pages/ready-pt') : await import('../lib/words/pages/ready-en')
+  const later = await {
+    pt: () => import('../lib/words/pages/ready-pt'),
+    en: () => import('../lib/words/pages/ready-en'),
+    es: () => import('../lib/words/pages/ready-es'),
+  }[tongueOf(t.language)]()
   r = later.default
 }

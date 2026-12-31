@@ -60,3 +60,16 @@ import Testing
     #expect(today.contains(":") && !today.contains(" "))
     #expect(later.hasPrefix("em ") && later.hasSuffix(", \(today)"))
 }
+
+@Test func aDayIsSaidByItsNameWhileItIsNear() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let pt = words(for: "pt-BR")
+    let friday = try #require(Days.date("2026-12-25", calendar))
+    let said = { (day: String) in pt.dayFor(day, now: friday, calendar: calendar) }
+
+    #expect([said("2026-12-25"), said("2026-12-26"), said("2026-12-28")] == ["Hoje", "Amanhã", "Segunda"])
+    #expect(said("2027-01-20").contains("20"))
+    #expect(pt.dayHeading("2026-12-29", now: friday, calendar: calendar) == "Terça, 29")
+    #expect([stopwatch(134_000), stopwatch(3_734_000)] == ["2:14", "1:02:14"])
+}

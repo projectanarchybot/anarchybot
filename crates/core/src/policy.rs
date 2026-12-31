@@ -9,6 +9,7 @@ mod never;
 #[cfg_attr(windows, path = "policy/windows.rs")]
 mod system;
 mod trust;
+mod weight;
 
 use std::path::{Component, Path, PathBuf};
 
@@ -19,6 +20,7 @@ pub(crate) use never::{Ground, NEVER, is_never};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;
 pub(crate) use trust::{AppTool, Doing, kept_to, trusted_by_all};
+pub(crate) use weight::weigh;
 
 use anarchy_engine::{Action, Deed, Needs, SiteAsk};
 use anarchy_store::{Autonomy, Tools};
@@ -176,6 +178,24 @@ pub(crate) fn judge(
         Action::Connector { .. } => allow_if(autonomy == Autonomy::Act),
         // An address can carry what was read to someone else, and a secret goes with it.
         Action::Fetch { .. } | Action::SecretRequest { .. } | Action::Other => Verdict::Ask,
+    }
+}
+
+/// Whether somebody who answers for an absent person may say yes or no to this. Paying,
+/// passwords, deleting and publishing wait for the person, and what may do any of these is left
+/// out too: a command and a change of files can.
+pub(crate) fn may_stand_in(action: &Action) -> bool {
+    match action {
+        Action::Read { .. }
+        | Action::Search { .. }
+        | Action::Fetch { .. }
+        | Action::WebSearch { .. } => true,
+        Action::Connector { tool, .. } => !apps::keeps_to_owner(tool),
+        Action::Browser { deed, needs, .. } => {
+            !matches!(deed, Deed::HandOver | Deed::Locate)
+                && !matches!(needs, Needs::Confirm | Needs::Person)
+        }
+        _ => false,
     }
 }
 
@@ -879,5 +899,61 @@ mod tests {
             judged(Autonomy::Read, Deed::Click, Needs::Nothing),
             Verdict::Refuse(READS_ONLY)
         );
+    }
+
+    /// Who stands in would pay, delete, publish or hand a password over in the person's name.
+    #[test]
+    fn what_stays_for_the_person_is_never_answered_by_who_stands_in() {
+        let app = |tool: &str| Action::Connector {
+            connector: "shop".to_owned(),
+            tool: tool.to_owned(),
+        };
+        let browser = |deed, needs| Action::Browser {
+            deed,
+            on: String::new(),
+            at: String::new(),
+            needs,
+            last: None,
+        };
+        let owners = [
+            app("pay_invoice"),
+            app("delete_note"),
+            app("publish_page"),
+            app("create_post"),
+            app("change_password"),
+            app("do_it"),
+            browser(Deed::Click, Needs::Confirm),
+            browser(Deed::Type, Needs::Person),
+            browser(Deed::Locate, Needs::NewSite),
+            Action::Command {
+                command: "rm notes.txt".to_owned(),
+                cwd: None,
+                escalated: false,
+            },
+            Action::Write {
+                paths: vec!["notes.txt".to_owned()],
+            },
+            Action::SecretRequest {
+                line: String::new(),
+                written: String::new(),
+            },
+            Action::Outside {
+                shown: String::new(),
+            },
+            Action::Other,
+        ];
+        for action in owners {
+            assert!(!may_stand_in(&action), "{action:?}");
+        }
+        for action in [
+            app("list_orders"),
+            app("create_event"),
+            browser(Deed::Open, Needs::NewSite),
+            Action::Fetch {
+                url: "https://example.org".to_owned(),
+            },
+        ] {
+            assert!(may_stand_in(&action), "{action:?}");
+        }
     }
 }

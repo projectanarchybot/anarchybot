@@ -1,178 +1,218 @@
 #!/bin/bash
-# Puts what was built on this runner on a server of one's own, as a person would: a machine of
-# Debian or Ubuntu with systemd and 1 GB of memory, which is a container here. Then enters by HTTPS
-# from outside it, restarts it, updates, fails an update and removes.
-# `server-install-try.sh <image of the system> <the packed program>`, run by root.
+# Puts what was built on this runner on a server of one's own, as a person would, without Docker:
+# refuses what it has to, installs, enters by HTTPS from outside, tries as a bot to reach what it
+# must not, restarts, updates, fails an update and removes.
+# `server-install-try.sh <image of the system> <the packed program> [tools]`, run by root. With
+# `tools`, Claude Code and Codex are also put by their official installers, and a browser.
 set -euo pipefail
 
-system=$1 archive=$2
-name=team.localhost
-address=172.30.0.10
-work=$(mktemp -d)
-
-check() { echo "ok: $1"; }
-# In the machine.
-inside() { docker exec machine "$@"; }
-# A test never talks to the real service of accounts.
-install_server() { inside env ANARCHY_NO_ACCOUNTS=1 sh /root/install-server.sh "$@"; }
-compose() {
-    inside docker compose --env-file /etc/anarchy-bot/server.env \
-        --file /opt/anarchy-bot/current/docker/compose.yaml "$@"
-}
+. "$(dirname "$0")/server-machine.sh"
+tools=${3:-}
+state=/var/lib/anarchy-bot
 
 on_failure() {
-    inside docker compose -p anarchy logs --tail 60 || true
-    inside journalctl --no-pager --lines 60 || true
+    inside journalctl --no-pager --lines 80 || true
+    inside systemctl --no-pager status anarchy-bot anarchy-bot-guard || true
 }
 trap on_failure ERR
 
-printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv iproute2 openssl\nCMD ["/sbin/init"]\n' "$system" |
-    docker build --quiet --tag machine -
-docker network create --subnet 172.30.0.0/24 outside >/dev/null
-# Docker inside keeps its images on volumes: it cannot stack its filesystem on the one of a container.
-docker run --detach --name machine --hostname server --privileged --cgroupns private \
-    --tmpfs /run --tmpfs /run/lock --volume machine-docker:/var/lib/docker \
-    --volume machine-containerd:/var/lib/containerd --memory 1g --memory-swap 1g \
-    --network outside --ip "$address" --add-host "$name:$address" machine >/dev/null
+# A terminal is asked at, through `script`; python stands for what else listens on a machine, and
+# D-Bus, which a server has, for what listens to root there.
+machine 4g 'python3 curl ca-certificates bsdutils procps dbus'
+# The kernel under the machine is the runner's, of Ubuntu: it is let do what one of Debian does,
+# which the sandbox of a browser asks.
+[[ -z $tools ]] || sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true
+releases
 
-booted() {
-    for _ in $(seq 120); do
-        case $(inside systemctl is-system-running 2>/dev/null || true) in
-            running | degraded) return 0 ;;
-        esac
-        sleep 1
-    done
-    return 1
-}
-booted
-# This runner is the computer of the person, which knows the name.
-echo "$address $name" >>/etc/hosts
+# A certificate of the person, from an authority of this try.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=try -keyout "$work/authority.key" \
+    -out "$work/root.crt" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj "/CN=$name" -keyout "$work/key.pem" -out "$work/asked.csr" 2>/dev/null
+openssl x509 -req -in "$work/asked.csr" -CA "$work/root.crt" -CAkey "$work/authority.key" -days 2 \
+    -set_serial 1 -extfile <(printf 'subjectAltName=DNS:%s\n' "$name") -out "$work/chain.pem" 2>/dev/null
+inside mkdir /srv/certificate
+docker cp "$work/chain.pem" machine:/srv/certificate/
+docker cp "$work/key.pem" machine:/srv/certificate/
+inside chmod 644 /srv/certificate/chain.pem /srv/certificate/key.pem
 
-# The keys of this test, made and used with the tool of the owner, and written into the installer as
-# the packaging writes ours.
-key=$(sh release/sign.sh keys "$work/key")
-sh release/sign.sh keys "$work/stranger" >/dev/null
-sed "s|^keys=''\$|keys='$key'|" docker/install-server.sh >"$work/install-server.sh"
-grep -qxF "keys='$key'" "$work/install-server.sh"
+quiet=(--no-tools --no-browser)
+[[ -z $tools ]] || quiet=()
+given=(--domain "$name" --certificate /srv/certificate/chain.pem --certificate-key /srv/certificate/key.pem)
+first=(--yes "${given[@]}" --from "/root/first/$packed" "${quiet[@]}")
+bot() { inside anarchy-bot as-bots "$@"; }
 
-# Four releases: the one built, another of it, one that does not start and one signed by a stranger.
-release() {
-    mkdir -p "$work/$1"
-    tar --create --gzip --file "$work/$1/$(basename "$archive")" --directory "$2" .
-    (cd "$work/$1" && sha256sum ./*.tar.gz | sed 's| \./| |' >SHA256SUMS)
-    sh release/sign.sh sign "$work/${3:-key}" "$work/$1/SHA256SUMS"
-    docker cp "$work/$1" "machine:/root/$1"
-}
-mkdir "$work/unpacked"
-tar -xzf "$archive" -C "$work/unpacked"
-release first "$work/unpacked"
-echo again >"$work/unpacked/AGAIN"
-release second "$work/unpacked"
-release strange "$work/unpacked" stranger
-printf '#!/bin/sh\nexit 1\n' >"$work/unpacked/anarchy-bot"
-release broken "$work/unpacked"
-docker cp "$work/install-server.sh" machine:/root/
-packed=$(basename "$archive")
+docker run --rm --volume "$work/install-server.sh:/install.sh:ro" "$system" \
+    sh /install.sh --server --yes >"$work/said" 2>&1 && false
+cat "$work/said"
+grep -q 'does not run systemd' "$work/said"
+check 'says that a machine without systemd is not for it'
 
-install_server --name "$name" --yes --from "/root/first/$packed" | tee "$work/said"
-check installed
+refused 'say --yes' inside sh /root/install-server.sh
+printf 'n\n' | docker exec -i machine script -qec 'cat /root/install-server.sh | sh -s -- --server' /dev/null >"$work/said" ||
+    true
+cat "$work/said"
+grep -q 'This will:' "$work/said"
+grep -q 'nothing was changed' "$work/said"
+inside test ! -e /opt/anarchy-bot
+check 'piped, it asks at the terminal, and No changes nothing'
 
-# The authority of this test, which the front server makes as it starts.
-for _ in $(seq 30); do
-    compose exec -T https cat /data/caddy/pki/authorities/local/root.crt >"$work/root.crt" && break
-    sleep 1
-done
-# Said again to curl, which takes a name of `.localhost` for this computer, whatever its hosts say.
-https() {
-    curl --silent --show-error --cacert "$work/root.crt" --resolve "$name:443:$address" \
-        --retry 30 --retry-all-errors --retry-delay 1 "$@"
-}
-link=$(grep -o "https://$name/enter?once=[0-9a-f]*" "$work/said")
-cookie=$(https --fail --output /dev/null --dump-header - "$link" | tr -d '\r' |
-    sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip')
-[[ -n $cookie ]]
-check "entered by HTTPS"
+docker exec --detach machine python3 -m http.server 443
+sleep 1
+refused 'port 443, where HTTPS answers, is taken by python3' install_server "${first[@]}"
+inside pkill -f 'http.server 443'
+check 'says who holds the port of HTTPS'
 
-# Still in, over HTTPS and the live channel.
-talks() {
-    https --fail --output /dev/null --header "cookie: $cookie" "https://$name/session"
-    NODE_EXTRA_CA_CERTS="$work/root.crt" timeout 30 node -e '
-        const socket = new WebSocket(`wss://${process.argv[1]}/live`, {
-            headers: { cookie: process.argv[2], origin: `https://${process.argv[1]}` },
-        });
-        socket.onopen = () => socket.send(JSON.stringify({ type: "start", open: [] }));
-        socket.onmessage = ({ data }) => JSON.parse(data).type === "welcome" && process.exit(0);
-        socket.onerror = socket.onclose = () => process.exit(1);
-    ' "$name" "$cookie"
-}
+inside mkdir -p "$state"
+inside mount -t tmpfs -o size=60m tmpfs "$state"
+refused 'the disk is full' install_server "${first[@]}"
+inside umount "$state"
+check 'says that the disk is full'
+
+refused 'no way to reach github.com' inside env https_proxy=http://127.0.0.1:9 \
+    sh /root/install-server.sh --yes "${given[@]}" --no-tools
+check 'says that there is no internet'
+
+# Stopped in the middle, with whatever it had started: running it again goes on. Stopped once it has
+# chosen a port and written it down, with the rest still to put; what it said is shown if it had
+# ended by itself before.
+inside sh -c "setsid sh /root/install-server.sh ${first[*]} >/root/stopped 2>&1 & pid=\$!
+    until grep -q '^PORT=' /etc/anarchy-bot/server.env 2>/dev/null || ! kill -0 \$pid; do sleep 0.1; done
+    kill -KILL -\$pid || { cat /root/stopped; exit 1; }"
+
+# Who holds the usual port of the machine is left alone, and another is chosen and kept.
+docker exec --detach machine python3 -m http.server --bind 127.0.0.1 4317
+sleep 1
+install_server "${first[@]}" | tee "$work/said"
+grep -q 'HTTPS on' "$work/said"
+inside grep -qx 'PORT=4319' /etc/anarchy-bot/server.env
+check 'installed, after being stopped in the middle, on a port that nobody had'
+enter
 talks
-check "talked over HTTPS"
+check 'entered by HTTPS with no terminal left to do anything'
 
-guarded() { inside iptables --check DOCKER-USER --in-interface anarchy0 ! --out-interface anarchy0 --destination 172.16.0.0/12 --jump REJECT; }
-guarded
-containers=$(inside docker ps --quiet --no-trunc)
-install_server --yes --from "/root/first/$packed"
-[[ $containers == "$(inside docker ps --quiet --no-trunc)" ]]
-check "run again, it changed nothing"
+inside anarchy-bot | tee "$work/said"
+grep -q "https://$name" "$work/said"
+inside anarchy-bot status
+check 'anarchy-bot says how it stands'
+inside grep -qx 'ANARCHY_NO_ACCOUNTS=1' /etc/anarchy-bot/server.env
+inside grep -qx 'ANARCHY_NO_REPORTS=1' /etc/anarchy-bot/server.env
+check 'what was asked to stay off is kept for the server'
+inside anarchy-bot setup --yes --no-tools --no-browser | tee "$work/said"
+grep -q "https://$name/enter?once=" "$work/said"
+talks
+check 'setup puts right what is not and ends saying how to get in'
+
+pid=$(inside systemctl show --property MainPID --value anarchy-bot)
+[[ $(inside ps -o user= -p "$pid") == anarchy ]]
+# What it starts gets its environment: a claude or a codex is named there by this, for a newer one.
+inside sh -c "! tr '\0' '\n' </proc/$pid/environ | grep -q '^ANARCHY_PROGRAM='"
+[[ $(bot id -un) == anarchy-bots ]]
+bot sh -c "! ls $state/data/private && ! cat $state/data/private/anarchy.db >/dev/null && ! touch $state/data/files/x"
+inside sh -c "mkdir $state/data/files/try && echo ok >$state/data/files/try/f && chown -R anarchy: $state/data/files/try"
+bot sh -c "cat $state/data/files/try/f"
+bot sh -c '! sudo -n true && ! touch /opt/anarchy-bot/x /etc/anarchy-bot/x'
+check 'the bots are not the server, and do not reach what it keeps'
+
+# As the server itself starts them: its user, its powers, its namespaces.
+served() {
+    inside nsenter --target "$pid" --mount --net -- setpriv --reuid anarchy --regid anarchy \
+        --clear-groups --inh-caps -all,+setuid,+setgid --ambient-caps -all,+setuid,+setgid -- "$@"
+}
+served /opt/anarchy-bot/agent/run id -un | grep -x anarchy-bots
+served /opt/anarchy-bot/agent/run cat /proc/self/status | grep 'Cap\(Prm\|Eff\|Amb\)\|NoNewPrivs' | tee "$work/said"
+[[ $(grep -c 0000000000000000 "$work/said") == 3 ]]
+grep -q 'NoNewPrivs:.*1' "$work/said"
+check 'what the server starts has no powers'
+inside test -S /run/dbus/system_bus_socket
+refused 'No such file' inside nsenter --target "$pid" --mount -- ls /run/systemd/private
+refused 'No such file' inside nsenter --target "$pid" --mount -- ls /run/dbus
+# Nothing else of it either: at most `systemd`, where what resolves names stays, on a machine that
+# keeps that there.
+seen=$(inside nsenter --target "$pid" --mount -- ls /run)
+echo "of /run the server sees: ${seen:-nothing}"
+[[ -z $seen || $seen == systemd ]]
+inside sh -c "test ! -e /run/systemd/resolve/resolv.conf ||
+    nsenter --target $pid --mount -- test -e /run/systemd/resolve/resolv.conf"
+check 'the server sees nothing that listens to root'
+
+# The address where hosting companies answer about a machine, and one of a network near, made
+# here: a space apart, at the end of a cable.
+inside sh -c 'ip netns add cloud && ip link add near type veth peer name far && ip link set far netns cloud &&
+    ip addr add 169.254.169.253/30 dev near && ip addr add 10.9.9.1/30 dev near && ip link set near up &&
+    ip netns exec cloud ip addr add 169.254.169.254/30 dev far &&
+    ip netns exec cloud ip addr add 10.9.9.2/30 dev far && ip netns exec cloud ip link set far up'
+docker exec --detach machine ip netns exec cloud python3 -m http.server 80
+docker exec --detach machine python3 -m http.server --bind 127.0.0.1 8099
+docker exec --detach machine python3 -m http.server --bind 0.0.0.0 8100
+sleep 2
+for near in http://169.254.169.254 http://10.9.9.2 http://127.0.0.1:8099 "http://$address:8100" http://127.0.0.1:4317/; do
+    inside curl --silent --show-error --max-time 5 --output /dev/null "$near"
+done
+for near in http://169.254.169.254 http://10.9.9.2 http://127.0.0.1:8099 "http://$address:8100" http://127.0.0.1:4317/; do
+    if bot curl --silent --max-time 5 --output /dev/null "$near"; then
+        echo "a bot reached $near" && false
+    fi
+done
+check 'the bots reach nothing near, nor what else listens on the machine'
+bot curl --silent --show-error --max-time 5 --output /dev/null http://127.0.0.1:4319/health
+bot sh -c 'python3 -m http.server --bind 127.0.0.1 8101 >/dev/null 2>&1 & sleep 1
+    curl --silent --show-error --max-time 5 --output /dev/null http://127.0.0.1:8101; got=$?; kill $!; exit $got'
+bot curl --silent --show-error --max-time 30 --output /dev/null https://github.com
+check 'they reach the internet, the server and what they run themselves'
+
+if [[ -n $tools ]]; then
+    bot claude --version
+    bot codex --version
+    check 'Claude Code and Codex, by their official installers, for the bots'
+    # Left in the foreground of the terminal, or it is stopped as soon as it touches it.
+    inside script -qec 'timeout --foreground 40 anarchy-bot account claude' /dev/null >"$work/said" 2>&1 || true
+    cat "$work/said"
+    grep -q 'https://' "$work/said"
+    grep -q '▀\|▄' "$work/said"
+    check 'an account is entered by a link and a drawing for the camera'
+    inside test -L /opt/anarchy-bot/agent/chromium
+    served timeout 60 /opt/anarchy-bot/agent/chromium --headless=new --disable-dev-shm-usage \
+        --user-data-dir="$state/bots/browser/try" --dump-dom about:blank | grep -q '<body>'
+    check 'the bots have a browser, in its own sandbox'
+fi
 
 docker restart machine >/dev/null
 booted
 talks
-guarded
-check "back after the machine restarted"
+inside systemctl is-active --quiet anarchy-bot-guard
+inside nft list table inet anarchy_bot >/dev/null
+check 'back after the machine restarted, still closed to what is near'
 
-install_server status | tee "$work/said"
-grep -q 'The server is well.' "$work/said"
-
-if install_server update --from "/root/strange/$packed" >"$work/said" 2>&1; then
-    echo "sums signed by a stranger were taken" && false
-fi
-cat "$work/said"
-grep -q 'not signed by who publishes' "$work/said"
+inside systemctl kill --signal KILL anarchy-bot
+sleep 4
 talks
-check "refused what a stranger signed"
+check 'back after the server fell'
+
+refused 'not signed by who publishes' install_server update --from "/root/strange/$packed"
+talks
+check 'refused what a stranger signed'
 
 install_server update --from "/root/second/$packed" | tee "$work/said"
 grep -q '^Updated.' "$work/said"
 talks
 check updated
 
-if install_server update --from "/root/broken/$packed" >"$work/said" 2>&1; then
-    echo "a program that does not start was taken" && false
-fi
-cat "$work/said"
-grep -q 'the one before is back' "$work/said"
+refused 'the one before is back' install_server update --from "/root/broken/$packed"
 talks
-guarded
-check "went back from one that does not start"
+check 'went back from one that does not start'
 
-install_server uninstall --yes
-inside docker volume inspect anarchy_data >/dev/null
-[[ -z $(inside docker ps --quiet) ]]
+inside anarchy-bot uninstall --yes
 inside test ! -e /opt/anarchy-bot
-check "removed, keeping the data"
+inside test ! -e /usr/local/bin/anarchy-bot
+inside test -f "$state/data/private/anarchy.db"
+inside sh -c '! nft list table inet anarchy_bot'
+check 'removed, keeping the data'
 
-install_server --name "$name" --yes --from "/root/first/$packed" >/dev/null
+install_server --yes "${given[@]}" --from "/root/first/$packed" "${quiet[@]}" >/dev/null
 talks
-check "installed again over the data"
-install_server uninstall --delete-data --yes
-[[ -z $(inside docker volume ls --quiet --filter name=anarchy_) ]]
-check "removed with the data"
-
-# With no name, at the address of the machine itself. The authority is not asked: it is a network
-# of examples, and this is not its test.
-direct=203.0.113.5
-docker network create --subnet 203.0.113.0/24 examples >/dev/null
-docker network connect --ip "$direct" examples machine
-inside iptables --insert DOCKER-USER --in-interface anarchy0 --protocol tcp --dport 443 --jump REJECT
-if install_server --name 172.30.0.10 --yes --from "/root/first/$packed" >"$work/said" 2>&1; then
-    echo "an address of a private network was taken" && false
-fi
-install_server --name "$direct" --yes --from "/root/first/$packed" | tee "$work/said"
-grep -q "https://$direct/enter?once=" "$work/said"
-[[ $(curl --silent --output /dev/null --write-out '%{redirect_url}' "http://$direct/") == "https://$direct/" ]]
-compose exec -T team anarchy-bot health | tee "$work/said"
-grep -q 'certificate: none yet' "$work/said"
-[[ $(inside docker ps --quiet | wc -l) == 1 ]]
-check "at an address, the program answers by itself"
-install_server uninstall --delete-data --yes
+check 'installed again over the data'
+inside anarchy-bot uninstall --delete-data --yes
+inside test ! -e "$state"
+inside test ! -e /etc/anarchy-bot
+inside sh -c '! getent passwd anarchy && ! getent passwd anarchy-bots'
+check 'removed with the data'

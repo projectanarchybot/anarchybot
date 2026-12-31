@@ -1,5 +1,5 @@
 /** The day of the drawings: a person, not a programmer, with bots that look after their life. */
-import type { Agent, Conversation, FlowRun, Home, Request, Workspace } from '../protocol'
+import type { Agent, Approval, Conversation, FlowRun, Home, Message, Request, Workspace } from '../protocol'
 import { at, models } from './data'
 
 const bot = (id: string, name: string, role: string, shape: Agent['shape'], color: Agent['color'], freeSince?: number): Agent => ({
@@ -84,12 +84,35 @@ const mailRequests = [
   askedToSend('loja-envio', 'Responder à Loja Aurora', 'Recebi o pedido. Falta só a nota fiscal.'),
 ]
 
+/** A serious one beside them, which no list answers together. */
+const van: Request = {
+  conversationId: 'viagem',
+  projectId: 'casa',
+  title: 'Viagem para Recife',
+  messageId: 'viagem-van',
+  agentId: 'tobias',
+  at: at(9, 33),
+  approval: { id: 'van-pagar', kind: 'confirm', target: 'Pagar', reason: 'Pagar R$ 320 pela van?', command: 'Cartão: final 4021\nValor: R$ 320', expiresAt: Date.now() + 40 * 60_000, weight: 'hold' },
+}
+
+/** What was already answered that morning, each said short where it was asked. */
+const settled = (id: string, approval: Omit<Approval, 'id' | 'expiresAt'>, minute: number): Message => ({
+  id: `escola-${id}`,
+  agentId: 'ivo',
+  at: at(9, minute),
+  text: 'Pronto.',
+  approval: { id, expiresAt: at(10, minute), ...approval },
+})
+
 const mail: Conversation = {
   id: 'escola',
   title: 'E-mails de hoje',
   agentIds: ['ivo'],
   hasOlder: false,
   messages: [
+    settled('enviada', { kind: 'press', target: 'Resposta para a escola', answer: 'once', worked: true, origin: { from: 'routine', name: 'E-mails da manhã' } }, 2),
+    settled('falhou', { kind: 'confirm', target: 'Pagar', reason: 'Pagar a van', answer: 'once', worked: false, origin: { from: 'person', person: 'owner', at: at(9, 2) } }, 3),
+    settled('recusada', { kind: 'command', target: 'Arquivar promoções', answer: 'refuse', origin: { from: 'flow', name: 'Limpeza' } }, 4),
     { id: 'escola-1', at: at(9, 28), text: 'Responda os e-mails de hoje.' },
     {
       id: 'escola-2',
@@ -145,7 +168,7 @@ export const askingConversations: Conversation[] = [mail]
 export const askingWorkspace: Workspace = {
   ...dayWorkspace,
   conversations: dayWorkspace.conversations.map((one) => (one.id === mail.id ? { ...one, title: mail.title, waiting: mailRequests.length } : one)),
-  requests: mailRequests,
+  requests: [...mailRequests, van],
 }
 
 export const dayHome: Omit<Home, 'callsMe'> = {

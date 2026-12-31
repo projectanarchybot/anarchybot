@@ -114,6 +114,7 @@ impl WatchRequest {
                 at: self.at.clone().unwrap_or_else(|| "09:00".to_owned()),
                 month_day: None,
                 month: None,
+                also: Vec::new(),
             },
         }
     }
@@ -128,6 +129,14 @@ impl WatchRequest {
                 "Avisar abaixo de",
                 "A cada",
                 "Todo dia às",
+            ],
+            Language::Es => [
+                "Vigilar",
+                "Página",
+                "Buscar",
+                "Avisar por debajo de",
+                "Cada",
+                "Todos los días a las",
             ],
             Language::En => [
                 "Watch",

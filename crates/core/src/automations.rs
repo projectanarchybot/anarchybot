@@ -2,7 +2,7 @@
 //! becomes a conversation and a run of its steps, as a flow runs, so that the queue, the
 //! permissions, the limits and stopping work as they always do.
 
-mod missing;
+pub(crate) mod missing;
 mod past;
 mod places;
 mod undo;

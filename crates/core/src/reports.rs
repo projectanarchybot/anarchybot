@@ -252,7 +252,7 @@ impl Researcher {
         let today = Timestamp::from_millisecond(now()).unwrap_or_default();
         let today = today.to_zoned_datetime(zone).date();
         let pattern = match language {
-            Language::Pt => "%d/%m/%Y",
+            Language::Pt | Language::Es => "%d/%m/%Y",
             Language::En => "%Y-%m-%d",
         };
         Ok((person, language, today.strftime(pattern).to_string()))
@@ -307,6 +307,14 @@ fn words(language: Language) -> [&'static str; 6] {
             "Site",
             "Data",
             "Parado antes do fim: o que foi achado até então",
+        ],
+        Language::Es => [
+            "No pude confirmar",
+            "Fuentes",
+            "las fuentes no coinciden",
+            "Sitio",
+            "Fecha",
+            "Detenido antes del final: lo que se encontró hasta entonces",
         ],
         Language::En => [
             "I could not confirm",

@@ -409,6 +409,33 @@ impl Hub {
                 });
                 state.send_where(&told, |tab| tab.who.person == *person);
             }
+            Event::Apart {
+                person,
+                conversation_id,
+                answers,
+            } => {
+                let told = frame(&Notice::Apart {
+                    conversation_id: conversation_id.clone(),
+                    answers: answers.clone(),
+                });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            Event::Missed {
+                person,
+                conversation_id,
+                missed,
+            } => {
+                let told = frame(&Notice::Missed {
+                    conversation_id: conversation_id.clone(),
+                    missed: *missed,
+                });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            // What it is now is asked for by whoever shows it.
+            Event::Away { person } => {
+                let told = frame(&Notice::Away);
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
             Event::Phone { person, phone } => {
                 let told = frame(&Notice::Phone { phone });
                 state.send_where(&told, |tab| tab.who.person == *person);

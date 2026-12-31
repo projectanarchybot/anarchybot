@@ -45,7 +45,7 @@ pub use copies::{Kept, Place, PlaceError};
 pub use discord::{DISCORD_API, Discord, DiscordLine};
 pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
-pub use http::{Address, BadAddress, Http, provider, web_encryption};
+pub use http::{Address, BadAddress, Http, Reached, provider, web_encryption};
 pub use keyed::{ByKey, KeyedProblem, KeyedRead, KeyedServer};
 pub use mail::{
     Counted, Criterion, Endpoint, Envelope, Folder, Imap, MailError, Message as MailBytes,
@@ -64,7 +64,7 @@ pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};
 pub use service::{Service, ServiceProblem, check_service, usable_model};
 pub use slack::{SLACK_API, Slack, SlackLine};
-pub use telegram::{Bot, TELEGRAM_API};
+pub use telegram::{Bot, GroupSaid, Heard, TELEGRAM_API};
 pub use translate::Translator;
 pub use vaults::{VaultError, VaultKey, VaultLogin, Vaults};
 pub use wall::Reach;

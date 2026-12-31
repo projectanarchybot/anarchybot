@@ -4,6 +4,7 @@
 use std::{env, time::Duration};
 
 use anarchy_core::{CoreError, MapNote, now};
+use anarchy_store::Language;
 use anarchy_tools::{Address, Http};
 use anyhow::Result;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -186,12 +187,19 @@ async fn turned_off(app: &App) {
     }
 }
 
-/// Whether the person of this terminal reads Portuguese.
-fn portuguese() -> bool {
+/// The language of the person of this terminal.
+fn terminal_language() -> Language {
     let chosen = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|name| env::var(name).ok().filter(|value| !value.is_empty()));
-    chosen.is_some_and(|language| language.starts_with("pt"))
+    let chosen = chosen.unwrap_or_default();
+    if chosen.starts_with("pt") {
+        Language::Pt
+    } else if chosen.starts_with("es") {
+        Language::Es
+    } else {
+        Language::En
+    }
 }
 
 /// What the command about the map says, asked to change it or not, once it is `kept` so.
@@ -208,24 +216,29 @@ pub(crate) fn told_on_a_terminal(asked: Option<bool>, kept: bool) -> Vec<&'stati
 
 /// That this server is on the map, and how to leave it.
 pub(crate) fn notice() -> [&'static str; 2] {
-    match portuguese() {
-        true => [
+    terminal_language().pick(
+        [
             "Este servidor aparece no mapa de uso, sem dizer de quem é.",
             "Para desligar: anarchy-bot mapa desligar",
         ],
-        false => [
+        [
+            "Este servidor aparece en el mapa de uso, sin decir de quién es.",
+            "Para apagarlo: anarchy-bot map off",
+        ],
+        [
             "This server shows on the usage map, without saying whose it is.",
             "To turn it off: anarchy-bot map off",
         ],
-    }
+    )
 }
 
 /// What a terminal is told once it was turned off.
 fn off() -> &'static str {
-    match portuguese() {
-        true => "Desligado, nada é enviado",
-        false => "Off, nothing is sent",
-    }
+    terminal_language().pick(
+        "Desligado, nada é enviado",
+        "Apagado, no se envía nada",
+        "Off, nothing is sent",
+    )
 }
 
 #[cfg(test)]

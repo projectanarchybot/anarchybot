@@ -2,9 +2,10 @@
   import { computerSaid, programElsewhere } from '../lib/computer'
   import { onDestroy, untrack } from 'svelte'
   import ConnectorUseField from '../care/ConnectorUseField.svelte'
+  import { connectorLink, type Linked } from '../ties/connectorLink'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Connector, ReadyService, SettingsQuestion } from '../lib/protocol'
+  import { Refusal, type Connector, type ReadyService, type SettingsQuestion, type WhyNot } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -62,6 +63,37 @@
   let last = $state<string>()
   let unread = $state<string>()
 
+  /** Why one that did not connect did not, once the server has looked. */
+  let explained = $state<WhyNot>()
+  // Without an answer, the dialog is what it was.
+  const explain = (id: string, typed?: string) => void app.ask({ type: 'whyNotConnected', id, address: typed }).then((found) => (explained = found), () => {})
+  untrack(() => {
+    if (connector?.error) explain(connector.id)
+  })
+
+  /** One that nothing answered is not kept, so the reason is asked of what was typed. */
+  function refused(error: unknown): void {
+    if (way !== 'tools' || !(error instanceof Refusal) || error.reason !== 'offline') return
+    explain(connector?.id ?? newId(), address.trim())
+  }
+
+  /** What was made of a pasted link that carries its settings. */
+  let linked = $state<'filled' | 'refused'>()
+
+  function read(written: string): void {
+    const link: Linked | undefined = connectorLink(written)
+    if (link === undefined) {
+      linked = undefined
+    } else if (link === 'refused') {
+      linked = 'refused'
+      address = ''
+    } else {
+      linked = 'filled'
+      address = link.address
+      if (name.trim() === '') name = link.name
+    }
+  }
+
   const looking = $derived(way === 'look')
   const picking = $derived(looking && !keyed && !form)
   const connectors = () => app.settings?.connectors ?? []
@@ -102,6 +134,7 @@
       return mayWrite ? { ...program, command: command.trim(), agreed: true } : program
     }
     if (address.trim() === '') return
+    explained = undefined
     return { type: 'putConnector', id: connector?.id ?? newId(), name: name.trim(), address: address.trim(), key: key || undefined, on }
   }
 
@@ -120,6 +153,9 @@
 
 {#snippet lead()}
   {#if unread}<Alert>{unread}</Alert>{/if}
+  {#if explained}
+    <p class={['text-13', explained === 'working' ? 'text-muted' : 'text-red-ink']} role="status">{t.ties.why[explained]}</p>
+  {/if}
   {#if !connector && !form}
     <Segmented
       label={words.kind}
@@ -157,6 +193,7 @@
   {submitLabel}
   dimmed={looking}
   onback={form && !connector ? back : undefined}
+  onrefused={refused}
   {asking}
   removal={connector && {
     label: t.connectors.remove,
@@ -182,9 +219,10 @@
     {#if way !== 'program'}
       <Field label={t.connectors.address}>
         {#snippet children(field)}
-          <input class="control h-12 max-mid:text-16" type="url" autocomplete="off" required placeholder="https://" {...field} bind:value={address} />
+          <input class="control h-12 max-mid:text-16" type="url" autocomplete="off" required placeholder="https://" {...field} bind:value={address} oninput={(event) => !connector && read(event.currentTarget.value)} />
         {/snippet}
       </Field>
+      {#if linked}<p class={['text-13', linked === 'filled' ? 'text-muted' : 'text-red-ink']} role="status">{t.ties.link[linked]}</p>{/if}
       <Field label={t.connectors.key}>
         {#snippet children(field)}
           <SecretInput {field} bind:value={key} placeholder={connector ? t.keepEmpty : t.connectors.optional} />

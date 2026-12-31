@@ -26,6 +26,8 @@ pub(crate) struct Recording {
     conversation: Option<ConversationId>,
     /// The message it is the voice of.
     message: Option<MessageId>,
+    /// Given for the sound of a video: the second it begins at, so that each line says its time.
+    from: Option<u32>,
     name: String,
 }
 
@@ -58,7 +60,8 @@ pub(crate) async fn hear(
         if !take(&mut upload, body).await? {
             return Ok(None);
         }
-        let (text, attachment) = app.core.hear(upload, keep, recording.message).await?;
+        let (message, from) = (recording.message, recording.from);
+        let (text, attachment) = app.core.hear(upload, keep, message, from).await?;
         let heard = Heard { text, attachment };
         let json = serde_json::to_string(&heard).map_err(io::Error::from)?;
         Ok::<_, CoreError>(Some(json))

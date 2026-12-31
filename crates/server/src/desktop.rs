@@ -2,36 +2,44 @@
 //! `anarchy-bot start|open|stop|code|setup`, with the options the server takes. Those the person
 //! wants every time, such as serving the other machines of the house, are written one on each line
 //! in `options.txt` in the data folder. `autostart on|off` starts it, or no longer does, when the
-//! person signs in.
+//! person signs in. When the usual port is taken by something else, `start` takes another and
+//! writes it down among those options.
 
 use std::{
     env,
     ffi::OsString,
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
+    io::Write as _,
+    net::{Ipv4Addr, TcpListener, TcpStream},
     path::{self, Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
 
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
-use anarchy_server::{Autostart, Setup, check, code, link, set_up};
+use anarchy_server::{Autostart, check, code, link, running_since};
 use anyhow::{Context, Result, bail};
+
+use crate::{PORT, cli};
 
 const OPTIONS: &str = "options.txt";
 /// What the server started without a window says went wrong.
-const LOG: &str = "server.log";
+pub(crate) const LOG: &str = "server.log";
 /// The folder under the home of the person where the agents work when not told.
 const PROJECT: &str = "anarchy-bot";
 /// How often it is asked whether it is up, and how many times.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 const LOOKS: u32 = 600;
-/// For the server to reach the service of accounts and answer `setup`.
-const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 /// What `stop` ends with when no server was running, which the installer asks.
 const NONE_RUNNING: u8 = 2;
 /// The options that take nothing, those that take a path, and those that take the name of a
 /// program or its path.
-const FLAGS: [&str; 3] = ["--no-browser-sandbox", "--keys-only", "--search-tools"];
+const FLAGS: [&str; 4] = [
+    "--no-browser-sandbox",
+    "--keys-only",
+    "--search-tools",
+    "--managed",
+];
 const PATHS: [&str; 11] = [
     "--data",
     "--files",
@@ -59,30 +67,38 @@ pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
     let (verb, given) = args.split_first()?;
     let done = match verb.to_str()? {
         "start" => asked(given)
-            .and_then(|asked| start(&asked))
+            .and_then(|mut asked| start(&mut asked))
             .map(|()| ExitCode::SUCCESS),
         "open" => open(given).map(|()| ExitCode::SUCCESS),
         "stop" => stop(given).await,
         "code" => show_code(given).map(|()| ExitCode::SUCCESS),
         "setup" => account(given).await.map(|()| ExitCode::SUCCESS),
+        "welcome" => cli::welcome(given).await.map(|()| ExitCode::SUCCESS),
         "autostart" => autostart(given).map(|()| ExitCode::SUCCESS),
         _ => return None,
     };
-    Some(done.unwrap_or_else(|error| {
-        eprintln!("anarchy-bot: {error:#}");
-        ExitCode::FAILURE
-    }))
+    Some(done.unwrap_or_else(|error| crate::failed(&error)))
 }
 
 /// What the server is to be started with, and what of it this needs to know.
-struct Asked {
+pub(crate) struct Asked {
     args: Vec<OsString>,
-    data: PathBuf,
-    port: u16,
+    pub(crate) data: PathBuf,
+    pub(crate) port: u16,
     address: Option<String>,
 }
 
-fn asked(given: &[OsString]) -> Result<Asked> {
+impl Asked {
+    /// The address this computer opens it at.
+    pub(crate) fn address_here(&self) -> String {
+        match &self.address {
+            Some(address) => address.clone(),
+            None => format!("http://127.0.0.1:{}", self.port),
+        }
+    }
+}
+
+pub(crate) fn asked(given: &[OsString]) -> Result<Asked> {
     let mut args = written(&data_of(given)?.join(OPTIONS))?;
     args.extend_from_slice(given);
     // What is said last holds, as for the server itself.
@@ -92,7 +108,7 @@ fn asked(given: &[OsString]) -> Result<Asked> {
             let port = port.to_str().and_then(|port| port.parse().ok());
             port.context("the port is a number up to 65535")?
         }
-        None => 4317,
+        None => PORT,
     };
     let address = value("--address").and_then(|address| address.to_str().map(str::to_owned));
     let data = data_of(&args)?;
@@ -112,7 +128,7 @@ fn value_of(args: &[OsString], name: &str) -> Option<OsString> {
         .next()
 }
 
-fn data_of(args: &[OsString]) -> Result<PathBuf> {
+pub(crate) fn data_of(args: &[OsString]) -> Result<PathBuf> {
     value_of(args, "--data")
         .map(PathBuf::from)
         .or_else(program::default_data)
@@ -134,9 +150,45 @@ fn written(file: &Path) -> Result<Vec<OsString>> {
     }
 }
 
+/// A port nobody has, when the usual one is taken and none was asked for.
+fn another_port(args: &[OsString]) -> Result<Option<u16>> {
+    let taken = |port: u16| {
+        let here = (Ipv4Addr::LOCALHOST, port);
+        TcpStream::connect(here).is_ok() || TcpListener::bind(here).is_err()
+    };
+    if value_of(args, "--port").is_some() || !taken(PORT) {
+        return Ok(None);
+    }
+    // Two apart, so that the one after it is left for the preview.
+    let free = (PORT + 2..PORT + 200).step_by(2).find(|port| !taken(*port));
+    free.map(Some).context("no port is free")
+}
+
+/// Keeps the port for the next times, with the other options the person wants every time.
+fn keep_port(data: &Path, port: u16) -> Result<()> {
+    let mut options = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(data.join(OPTIONS))?;
+    write!(options, "\n--port\n{port}\n")?;
+    Ok(())
+}
+
 /// Starts the server apart and waits until it answers. Nothing to do when one already does.
-fn start(asked: &Asked) -> Result<()> {
-    if check(asked.port).is_ok() {
+fn start(asked: &mut Asked) -> Result<()> {
+    // With this data already at work, whatever holds the port is that server.
+    let running = running_since(&asked.data).is_some();
+    let moved = if running {
+        None
+    } else {
+        another_port(&asked.args)?
+    };
+    if let Some(port) = moved {
+        asked.port = port;
+        asked
+            .args
+            .extend(["--port".into(), port.to_string().into()]);
+    } else if check(asked.port).is_ok() {
         return Ok(());
     }
     create_private_folder(&asked.data)?;
@@ -153,7 +205,8 @@ fn start(asked: &Asked) -> Result<()> {
     let mut server = start_apart(&env::current_exe()?, &args, errors)?;
     for _ in 0..LOOKS {
         if check(asked.port).is_ok() {
-            return Ok(());
+            // Only once it answers there.
+            return moved.map_or(Ok(()), |port| keep_port(&asked.data, port));
         }
         if server.try_wait()?.is_some() {
             break;
@@ -165,17 +218,13 @@ fn start(asked: &Asked) -> Result<()> {
 
 /// Starts it when needed, and opens the browser with a link that enters it once.
 fn open(given: &[OsString]) -> Result<()> {
-    let asked = asked(given)?;
-    if let Err(error) = start(&asked) {
+    let mut asked = asked(given)?;
+    if let Err(error) = start(&mut asked) {
         // With no window, the log is what there is to show.
         program::open_in_browser(&asked.data.join(LOG).to_string_lossy())?;
         return Err(error);
     }
-    let address = match &asked.address {
-        Some(address) => address.clone(),
-        None => format!("http://127.0.0.1:{}", asked.port),
-    };
-    program::open_in_browser(&link(&asked.data, &address)?)?;
+    program::open_in_browser(&link(&asked.data, &asked.address_here())?)?;
     Ok(())
 }
 
@@ -193,18 +242,9 @@ fn show_code(given: &[OsString]) -> Result<()> {
 /// For a computer with no browser: starts the server when needed and says where to sign in, on
 /// the site of the accounts, to join it to one. Nothing on a server started without accounts.
 async fn account(given: &[OsString]) -> Result<()> {
-    let asked = asked(given)?;
-    start(&asked)?;
-    let said = set_up(&asked.data, &crate::account_service(), ANSWER_WITHIN).await?;
-    match said {
-        Some(Setup::Join { url, code }) => {
-            println!("Sign in at:\n  {url}\nand check that the page shows the code {code}.");
-        }
-        Some(Setup::Joined { label, site }) => {
-            println!("This computer is in an account already, as {label}: {site}");
-        }
-        None => {}
-    }
+    let mut asked = asked(given)?;
+    start(&mut asked)?;
+    cli::sign_in_page(&asked.data).await?;
     Ok(())
 }
 

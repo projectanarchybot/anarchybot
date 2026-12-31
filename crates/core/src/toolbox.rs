@@ -7,13 +7,13 @@ use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, atomic::AtomicBool},
 };
 
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, HIDDEN_WORD, Mask,
+    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, GroupTurn, HIDDEN_WORD, Mask,
     MeetingPart, MessageId, PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
@@ -28,6 +28,7 @@ use crate::{
     adjusting::{AdjustRequest, Adjuster, adjusting_tools},
     agent_browser::{self, Browse, BrowserOf, Readings},
     alarms::tools::{self as alarm, AlarmRequest, Clocks, alarm_tools},
+    apart_answers::{ApartRequest, SAY_NO_MORE, TELL_ONLY, Whisper, tell_only_tool},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
     cards::{CARD, CardRequest, card_tool},
@@ -42,6 +43,7 @@ use crate::{
     making::tools::{Delivery, FileRequest, file_tool, picture_tool},
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
+    notes::{self, FolderRequest, NotesDesk, notes_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     pay_alone::Alone,
     planning::{PLAN, PlanRequest, plan_tool},
@@ -96,7 +98,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 29] = [
+const ONLY_READ: [&str; 31] = [
     PLAN,
     alarm::LIST,
     "nothing_new",
@@ -104,6 +106,8 @@ const ONLY_READ: [&str; 29] = [
     "search_memory",
     "read_memory",
     "read_skill",
+    notes::FIND,
+    notes::READ,
     "things_find",
     "flow_choose",
     "flow_send_back",
@@ -205,8 +209,11 @@ pub(crate) struct Toolbox {
     post: Option<Arc<PostOffice>>,
     /// Absent when there is nobody to leave a note for.
     messenger: Option<Arc<Messenger>>,
+    /// Absent when the person chose no folder of notes, or the bot may not reach files.
+    notes: Option<Arc<NotesDesk>>,
     waiter: Arc<Waiter>,
     teller: Arc<OneTurn>,
+    whisper: Arc<Whisper>,
     /// Only the main assistant offers help.
     offerer: Option<Arc<OneTurn>>,
     /// Only where whoever asks may link a service.
@@ -302,6 +309,12 @@ pub(crate) enum Use {
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
+    Folder {
+        request: FolderRequest,
+        desk: Arc<NotesDesk>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
     Wait {
         request: WaitRequest,
         waiter: Arc<Waiter>,
@@ -361,6 +374,10 @@ pub(crate) enum Use {
     Alarm {
         request: AlarmRequest,
         clocks: Arc<Clocks>,
+    },
+    Apart {
+        request: ApartRequest,
+        whisper: Arc<Whisper>,
     },
     Step {
         request: StepRequest,
@@ -459,6 +476,11 @@ impl Use {
                 messenger,
                 agreed,
             } => messenger.run(request, agreed.as_deref()).await,
+            Self::Folder {
+                request,
+                desk,
+                agreed,
+            } => desk.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::Card { request, teller } => teller.show_card(request).await,
@@ -484,6 +506,7 @@ impl Use {
             } => adjuster.run(request, agreed.as_deref()).await,
             Self::Step { request, stepping } => stepping.run(request).await,
             Self::Alarm { request, clocks } => clocks.run(request).await,
+            Self::Apart { request, whisper } => whisper.tell(request).await,
             Self::Meeting { request, minutes } => minutes.run(request).await,
             Self::Connector {
                 inner,
@@ -562,6 +585,11 @@ impl Toolbox {
 
     pub(crate) fn brief(&self) -> &str {
         &self.brief
+    }
+
+    /// The turn told something to one person only, and from then on says and does nothing.
+    pub(crate) fn told_apart(&self) -> bool {
+        self.whisper.told()
     }
 
     /// The tool of a connected app that is offered by this name.
@@ -660,6 +688,16 @@ impl Toolbox {
         self.asked.saw(call);
     }
 
+    /// Whether this sends an e-mail to whom the person knows, and to nobody else.
+    pub(crate) async fn mail_to_known(&self, call: &ToolCall) -> bool {
+        match (&self.post, MailRequest::parse(&call.tool, &call.input)) {
+            (Some(post), Some(Ok(MailRequest::Send { id, .. }))) => {
+                post.known_recipients(&id).await
+            }
+            _ => false,
+        }
+    }
+
     /// Lets what waited for the end of the answer go.
     pub(crate) fn answer_ended(&self) {
         for event in self.adjuster.iter().flat_map(|adjuster| adjuster.ended()) {
@@ -751,6 +789,13 @@ impl Toolbox {
                 Ok(request) => judged(messenger.would_leave(&request).await, request.about()),
                 Err(_) => judged(None, String::new()),
             };
+        } else if let Some(desk) = &self.notes
+            && let Some(request) = FolderRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(desk.would_write(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
         } else if let Some((watcher, _)) = &self.web
             && let Some(request) = WatchRequest::parse(&call.tool, &call.input)
         {
@@ -814,6 +859,7 @@ impl Toolbox {
         } else if call.tool == RECIPE
             || call.tool == END_CALL
             || call.tool == CARD
+            || call.tool == TELL_ONLY
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
@@ -895,7 +941,9 @@ impl Toolbox {
                 || FileRequest::parse(tool, input).is_some()
                 || ShelfRequest::parse(tool, input).is_some()
                 || AdjustRequest::parse(tool, input).is_some()
-                || AlarmRequest::parse(tool, input).is_some())
+                || AlarmRequest::parse(tool, input).is_some()
+                || FolderRequest::parse(tool, input).is_some()
+                || ApartRequest::parse(tool, input).is_some())
     }
 
     /// Whether a use would keep the mask of a hidden word, which may be over the word itself. A
@@ -946,6 +994,10 @@ impl Toolbox {
         // By name, and not by what was offered: a tool not offered is still known.
         if self.guested && !in_a_meeting_of_guests(&call.tool) {
             return Err(ToolReply::failed(NOT_WITH_GUESTS));
+        }
+        // What it does next could carry to others what was told to one.
+        if self.told_apart() {
+            return Err(ToolReply::failed(SAY_NO_MORE));
         }
         if let Some((conversation, agent)) = &self.call
             && call.tool == END_CALL
@@ -1020,6 +1072,14 @@ impl Toolbox {
                 teller: Arc::clone(&self.teller),
             });
         }
+        if let Some(request) = ApartRequest::parse(&call.tool, &call.input) {
+            let request = request.map_err(ToolReply::failed)?;
+            self.whisper.begin();
+            return Ok(Use::Apart {
+                request,
+                whisper: Arc::clone(&self.whisper),
+            });
+        }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
             request.map_err(ToolReply::failed)?;
             return Ok(Use::Plan {
@@ -1088,6 +1148,15 @@ impl Toolbox {
             return Ok(Use::Note {
                 request: request.map_err(ToolReply::failed)?,
                 messenger: Arc::clone(messenger),
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some(desk) = &self.notes
+            && let Some(request) = FolderRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Folder {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(desk),
                 agreed: agreed_in(&call.action),
             });
         }
@@ -1339,6 +1408,15 @@ impl Inner {
         }
     }
 
+    /// What a turn is told of the group it is in.
+    async fn group_of(&self, id: &ConversationId, turn: Option<TurnId>) -> GroupTurn {
+        let group = self.store.group_turn(id.clone(), turn).await;
+        group.unwrap_or_else(|error| {
+            log("could not read the group of a conversation", &error);
+            GroupTurn::default()
+        })
+    }
+
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
     /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
@@ -1389,6 +1467,11 @@ impl Inner {
         brief.push_str(&self.pays_brief(agent, sight.clone()).await);
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
+        let group = self.group_of(conversation_id, turn_id).await;
+        if !group.told.is_empty() {
+            brief.push_str("\n\nThe people of this group tell every bot in it:\n");
+            brief.push_str(&group.told);
+        }
         self.store.mask().hide(&mut brief);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
@@ -1463,6 +1546,20 @@ impl Inner {
         if attended {
             offered.push(card_tool());
         }
+        // Only where one person asks and others may read the answer.
+        let whispers = group.shared
+            && attended
+            && !self.unkept.has(conversation_id)
+            && turn.is_none_or(|turn| !turn.alone);
+        if whispers {
+            offered.push(tell_only_tool());
+        }
+        let whisper = Arc::new(Whisper {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            may: whispers,
+            told: AtomicBool::new(group.told_apart),
+        });
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),
@@ -1530,6 +1627,22 @@ impl Inner {
                 agent.id.clone(),
                 conversation_id.clone(),
             ))
+        });
+        // The person's own files, for the bots of theirs that reach files, never another program.
+        let outside = lent.is_some_and(|errand| errand.outside);
+        let noted = match &whose_bots {
+            Some(person) if agent.profile.tools.files && !outside => {
+                self.has_notes(person).await.unwrap_or_else(|error| {
+                    log("could not read the folder of notes", &error);
+                    false
+                })
+            }
+            _ => false,
+        };
+        let notes = whose_bots.clone().filter(|_| noted).map(|person| {
+            let writes = agent.profile.autonomy != Autonomy::Read;
+            offered.extend(notes_tools(writes).into_iter().map(OfferedTool::rare));
+            Arc::new(NotesDesk::new(Arc::clone(self), person))
         });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools().into_iter().map(OfferedTool::rare));
@@ -1657,7 +1770,10 @@ impl Inner {
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
             true => match self.team_of(whose_bots).await {
-                Ok(agents) => Mates::of(agent, &agents),
+                Ok(mut agents) => {
+                    agents.retain(|one| !group.stopped.contains(&one.id));
+                    Mates::of(agent, &agents)
+                }
                 Err(error) => {
                     log("could not read the team", &error);
                     Mates::default()
@@ -1789,8 +1905,10 @@ impl Inner {
             diary,
             post,
             messenger,
+            notes,
             waiter: Arc::new(waiter),
             teller: one_turn,
+            whisper,
             offerer,
             services,
             asked,

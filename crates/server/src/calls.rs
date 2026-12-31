@@ -77,6 +77,12 @@ pub(crate) async fn call(
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
     let Some(proof) = proof(&parts.headers) else {
+        if let Ok(id) = id.parse() {
+            let noted = app.core.called_without_proof(id).await;
+            if let Err(error) = noted {
+                return answered(Err(error), StatusCode::ACCEPTED);
+            }
+        }
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let body = match bounded(body, LARGEST_BODY).await {

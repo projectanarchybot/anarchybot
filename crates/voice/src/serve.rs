@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::Engine,
+    pace::Pace,
     protocol::{Ask, Failure, Heard, Language, Reply, Request, Tell},
     spoken,
 };
@@ -132,9 +133,9 @@ pub async fn serve<E: Engine>(
                     tell(&out, id, finished(done)).await;
                 });
             }
-            Ask::Hear { files, names } => {
+            Ask::Hear { files, names, from } => {
                 running.spawn(async move {
-                    let told = match engine.hear(files, names).await {
+                    let told = match engine.hear(files, names, from).await {
                         Ok(texts) => Tell::Heard { texts },
                         Err(why) => Tell::Failed { why },
                     };
@@ -145,19 +146,20 @@ pub async fn serve<E: Engine>(
                 text,
                 language,
                 voice,
+                speed,
             } => {
                 let stop = CancellationToken::new();
                 stops.insert(id, stop.clone());
                 running.spawn(async move {
                     let done = tokio::select! {
                         () = stop.cancelled() => Ok(()),
-                        done = speak(&*engine, &out, id, &text, language, &voice) => done,
+                        done = speak(&*engine, &out, id, &text, (language, &voice, speed)) => done,
                     };
                     stop.cancel();
                     tell(&out, id, finished(done)).await;
                 });
             }
-            Ask::Listen { language } => {
+            Ask::Listen { language, pause } => {
                 let (sound, frames) = mpsc::channel(FRAMES);
                 listening.insert(id, sound);
                 running.spawn(async move {
@@ -172,7 +174,8 @@ pub async fn serve<E: Engine>(
                             tell(&out, id, what).await;
                         }
                     };
-                    let (done, ()) = tokio::join!(engine.listen(language, frames, heard), forward);
+                    let listened = engine.listen(language, pause, frames, heard);
+                    let (done, ()) = tokio::join!(listened, forward);
                     tell(&out, id, finished(done)).await;
                 });
             }
@@ -219,29 +222,34 @@ async fn speak<E: Engine>(
     out: &mpsc::Sender<Out>,
     id: u64,
     text: &str,
-    language: Language,
-    voice: &str,
+    (language, voice, speed): (Language, &str, u16),
 ) -> Result<(), Failure> {
     let language = spoken::language_of(text).unwrap_or(language);
     for sentence in spoken::sentences(text, language) {
         let (sound, mut pieces) = mpsc::channel::<Vec<u8>>(PIECES);
         let forward = async {
+            let mut pace = Pace::new(speed);
             while let Some(piece) = pieces.recv().await {
-                let bytes = piece.len();
-                let reply = Reply {
-                    id,
-                    tell: Tell::Sound { bytes },
-                };
-                if out.send((reply, piece)).await.is_err() {
-                    break;
+                if !send_sound(out, id, pace.push(&piece)).await {
+                    return;
                 }
             }
+            send_sound(out, id, pace.finish()).await;
         };
         let said = engine.speak(sentence, language, voice.to_owned(), sound);
         let (made, ()) = tokio::join!(said, forward);
         made?;
     }
     Ok(())
+}
+
+/// `false` when the server does not take any more.
+async fn send_sound(out: &mpsc::Sender<Out>, id: u64, sound: Vec<u8>) -> bool {
+    if sound.is_empty() {
+        return true;
+    }
+    let tell = Tell::Sound { bytes: sound.len() };
+    out.send((Reply { id, tell }, sound)).await.is_ok()
 }
 
 fn finished(done: Result<(), Failure>) -> Tell {

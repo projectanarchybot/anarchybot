@@ -121,6 +121,7 @@ pub(crate) fn following(
                 at,
                 month_day: repeat.month_day,
                 month: repeat.month,
+                also: Vec::new(),
             };
             calendar::next(&when, zone, after)
         })

@@ -13,7 +13,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{self, Path, PathBuf},
     process::Child,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use anarchy_core::now;
@@ -204,6 +204,16 @@ fn lock_file(path: &Path) -> io::Result<File> {
 
 fn held(path: &Path) -> bool {
     lock_file(path).is_ok_and(|file| file.try_lock().is_err())
+}
+
+/// Since when the server of `data` has been running, when it is and this user may see it.
+#[must_use]
+pub fn running_since(data: &Path) -> Option<SystemTime> {
+    let folder = data.join(FOLDER);
+    if !held(&folder.join(RUNNING)) {
+        return None;
+    }
+    fs::metadata(folder.join(LISTENING)).ok()?.modified().ok()
 }
 
 /// The process of the server that runs, when one does.

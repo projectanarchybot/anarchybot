@@ -1,11 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import type { ConversationFolder } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Dialog from '../ui/Dialog.svelte'
 
-  /** Where a conversation or a bot is kept, and `onmove` with where it is to be: out of every folder without one. */
-  type Props = { current?: string; folders: ConversationFolder[]; onmove: (folderId?: string) => void; onclose: () => void }
+  /** Where a thing is kept, and `onmove` with where it is to be: out of every folder without one. */
+  type Props = { current?: string; folders: { id: string; name: string }[]; onmove: (folderId?: string) => void; onclose: () => void }
   let { current = '', folders, onmove, onclose }: Props = $props()
 
   let chosen = $state(untrack(() => current))

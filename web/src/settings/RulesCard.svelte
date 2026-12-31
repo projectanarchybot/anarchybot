@@ -7,6 +7,7 @@
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import { marked } from './finding.svelte'
 
   /** What the person asks of all the bots, in their own words. */
   const app = useApp()
@@ -38,7 +39,7 @@
   }
 </script>
 
-<section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="rules-title">
+<section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="rules-title" tabindex="-1" {@attach marked('regras')}>
   <div class="flex items-center gap-3">
     <IconTile icon="hand" tone="orange" />
     <h2 class="flex-1 text-16 font-semibold" id="rules-title">{t.rules.title}</h2>

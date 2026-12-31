@@ -7,7 +7,7 @@ use std::path::Path;
 
 use anarchy_browser::allows_site;
 use anarchy_engine::{Action, Deed, Needs, SiteDeed};
-use anarchy_store::{Area, Autonomy, ConnectorId, Level, Reach, ServiceLevel, Trust};
+use anarchy_store::{AgentId, Area, Autonomy, ConnectorId, Level, Reach, ServiceLevel, Trust};
 
 use super::{READS_ONLY, Verdict, apps, is_harmless};
 use crate::toolbox;
@@ -137,6 +137,31 @@ impl Doing<'_> {
                 ..
             }
         ) || !matches!(self.action, Action::Lookup { .. }) && self.app.is_some_and(|app| app.pays)
+    }
+
+    /// The leaves of the person by which this use goes by itself, as the list of what may be done
+    /// without asking names them.
+    pub(crate) fn leaves(&self, agent: &AgentId, autonomy: Autonomy, trust: &Trust) -> Vec<String> {
+        let agent = agent.as_str();
+        let mut keys = Vec::new();
+        if autonomy == Autonomy::Act {
+            keys.push(format!("bot:{agent}"));
+        }
+        for area in self.areas() {
+            if trust.areas.get(&area) == Some(&Level::Does) {
+                keys.push(format!("area:{agent}:{}", area.as_str()));
+            }
+        }
+        if let Some(app) = self.app {
+            if trust.services.get(app.id) == Some(&ServiceLevel::Does) {
+                keys.push(format!("app:{agent}:{}", app.id));
+            }
+            let marked = trust.spends.get(app.id);
+            if marked.and_then(|tools| tools.get(app.tool)) == Some(&false) {
+                keys.push(format!("spend:{agent}:{}:{}", app.id, app.tool));
+            }
+        }
+        keys
     }
 
     /// Whether it spends credits, as the person marked the tool for this bot, or else as the app

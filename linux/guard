@@ -1,0 +1,44 @@
+#!/bin/sh
+# What `docker/guard-network` does for the image, for the bots of a server installed on the machine:
+# they reach the internet and nothing near, neither the networks the machine is in nor the address
+# where hosting companies answer about it. On the machine itself they talk with what they run and
+# with the server, and with nothing else that listens there. Run as root; running it again replaces
+# what it put.
+set -eu
+# shellcheck source=/dev/null
+. /etc/anarchy-bot/agent
+# shellcheck disable=SC2154
+bots=$(id -u "$user")
+server=$(id -u anarchy)
+# Who answers names for this machine, wherever it is.
+resolvers() {
+    awk -v six="$1" '$1 == "nameserver" && (index($2, ":") > 0) == six { sub(/%.*/, "", $2); print $2 }' \
+        /etc/resolv.conf | paste -sd, -
+}
+names4=$(resolvers 0)
+names6=$(resolvers 1)
+[ -z "$names4" ] || names4="meta skuid $bots ip daddr { $names4 } meta l4proto { tcp, udp } th dport 53 accept"
+[ -z "$names6" ] || names6="meta skuid $bots ip6 daddr { $names6 } meta l4proto { tcp, udp } th dport 53 accept"
+
+nft -f - <<RULES
+table inet anarchy_bot
+delete table inet anarchy_bot
+table inet anarchy_bot {
+    chain out {
+        type filter hook output priority filter; policy accept;
+        $names4
+        $names6
+        # What a bot starts towards what is near. Its answers to who came in are not this.
+        oifname != "lo" meta skuid $bots ct direction original ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 } reject
+        oifname != "lo" meta skuid $bots ct direction original ip6 daddr { ::/128, fc00::/7, fe80::/10, ff00::/8 } reject
+        # On the machine itself, who listens is seen only as it answers: an answer to a bot that
+        # comes from neither a bot nor the server goes no further.
+        oifname "lo" meta skuid $bots ct direction original ct mark set 0x616e
+        # Names are still answered, by whoever answers them here. One rule for each protocol, or the
+        # nft of Debian 12 does not know that what it reads is a port.
+        oifname "lo" ct mark 0x616e ct direction reply meta l4proto udp ct original proto-dst 53 accept
+        oifname "lo" ct mark 0x616e ct direction reply meta l4proto tcp ct original proto-dst 53 accept
+        oifname "lo" ct mark 0x616e ct direction reply meta skuid != { $bots, $server } drop
+    }
+}
+RULES

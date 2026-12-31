@@ -27,7 +27,7 @@ Na hora, sem segurar você. Se não passar, o servidor tenta de novo depois de 1
 
 ## Desligar
 
-A denúncia é um ato de quem a faz, então desligar o [mapa de uso](mapa-de-uso.md) não a desliga. Quem hospeda com regra própria usa a variável `ANARCHY_NO_REPORTS=1` (no `install-server.sh`, `ANARCHY_NO_REPORTS=1 sh install-server.sh`; no `docker run`, `-e ANARCHY_NO_REPORTS=1`): nada é enviado a quem faz o anarchy, o que esperava é apagado e a janela não mostra a chave.
+A denúncia é um ato de quem a faz, então desligar o [mapa de uso](mapa-de-uso.md) não a desliga. Quem hospeda com regra própria usa a variável `ANARCHY_NO_REPORTS=1` (no instalador, `ANARCHY_NO_REPORTS=1 sh install.sh`; no `docker run`, `-e ANARCHY_NO_REPORTS=1`): nada é enviado a quem faz o anarchy, o que esperava é apagado e a janela não mostra a chave.
 
 ---
 

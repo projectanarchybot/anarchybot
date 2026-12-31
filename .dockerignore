@@ -4,6 +4,7 @@
 !LICENSE.md
 !crates
 !docker
+!linux
 !web
 web/node_modules
 web/dist

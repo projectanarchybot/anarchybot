@@ -1,5 +1,6 @@
 //! `anarchy-bot`: starts the server and prints the link to open.
 
+mod cli;
 mod desktop;
 
 use std::{
@@ -10,6 +11,7 @@ use std::{
     net::{IpAddr, Ipv4Addr},
     path::{self, Path, PathBuf},
     process::ExitCode,
+    sync::Mutex,
 };
 
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
@@ -22,6 +24,7 @@ use anarchy_server::{
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
+use tokio::runtime::Builder;
 use zeroize::Zeroizing;
 
 const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--project <folder>] \
@@ -34,10 +37,16 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--included-ai <address> --included-ai-token <file>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
                    [--voice <program>]
-                   [--tools <folder>] [--run-tools-with <program>]
+                   [--tools <folder>] [--run-tools-with <program>] [--managed]
                    [--domain team.example.com|203.0.113.5 [--certificate <file> --certificate-key <file>]]
-       anarchy-bot start|open|stop|code|setup [the options above]
+       anarchy-bot start|open|stop|code [the options above]
+       anarchy-bot setup
+           where it was installed, changes the installation; everywhere, ends saying where to sign in
        anarchy-bot autostart on|off [the options above]
+       anarchy-bot status|welcome|logs|update|uninstall            where it was installed
+       anarchy-bot account [claude|codex]
+           signs in a tool of the bots, with a link and a drawing for the camera
+       anarchy-bot service [the options above]                     on Windows, as a service
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
        anarchy-bot link --visit <5 to 240 minutes> [--data <folder>] [--address http://127.0.0.1:4317]
@@ -58,33 +67,48 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
 const NEWER: u8 = 3;
 const PORT: u16 = 4317;
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    tracing_subscriber::fmt().with_writer(io::stderr).init();
+fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().skip(1).collect();
-    if let Some(done) = desktop::run(&args).await {
+    match cli::log_file(&args) {
+        Some(log) => tracing_subscriber::fmt()
+            .with_writer(Mutex::new(log))
+            .with_ansi(false)
+            .init(),
+        None => tracing_subscriber::fmt().with_writer(io::stderr).init(),
+    }
+    // Before the runtime: the service of Windows makes its own.
+    if let Some(done) = cli::run(&args) {
         return done;
     }
-    match run().await {
-        Ok(()) => ExitCode::SUCCESS,
-        // The whole chain of causes, in the one line a person reads.
-        Err(error) => {
-            eprintln!("anarchy-bot: {error:#}");
-            let newer = matches!(error.downcast_ref(), Some(StoreError::Newer { .. }));
-            if newer {
-                ExitCode::from(NEWER)
-            } else {
-                ExitCode::FAILURE
+    match Builder::new_multi_thread().enable_all().build() {
+        Ok(runtime) => runtime.block_on(async {
+            if let Some(done) = desktop::run(&args).await {
+                return done;
             }
-        }
+            run()
+                .await
+                .map_or_else(|error| failed(&error), |()| ExitCode::SUCCESS)
+        }),
+        Err(error) => failed(&error.into()),
+    }
+}
+
+/// The whole chain of causes, in the one line a person reads.
+fn failed(error: &anyhow::Error) -> ExitCode {
+    eprintln!("anarchy-bot: {error:#}");
+    if matches!(error.downcast_ref(), Some(StoreError::Newer { .. })) {
+        ExitCode::from(NEWER)
+    } else {
+        ExitCode::FAILURE
     }
 }
 
 async fn run() -> Result<()> {
     let mut args = env::args_os().skip(1).peekable();
     if args.next_if(|first| first == "backup").is_some() {
-        let (data, files) = data_and("--files", args)?;
-        return back_up(&data, files.as_deref().map(Path::new));
+        let [data, files] = options(["--data", "--files"], args)?;
+        let (data, files) = kept_at(data, files)?;
+        return back_up(&data, files.as_deref());
     }
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args).await;
@@ -126,7 +150,7 @@ async fn run() -> Result<()> {
     }
     if args.next_if(|first| first == "health").is_some() {
         let certificate = match (args.next(), args.next(), args.next()) {
-            (None, ..) => check(PORT),
+            (None, ..) => check(cli::installed::place(cli::installed::note().as_ref())?.port),
             (Some(option), Some(value), None) if option == "--port" => check(port(&value)?),
             _ => bail!("{USAGE}"),
         }?;
@@ -135,7 +159,33 @@ async fn run() -> Result<()> {
         }
         return Ok(());
     }
-    let config = config(args)?;
+    if let Some(again) = serve(env::args_os().skip(1).collect()).await? {
+        again.hand_over();
+        process::restart(&again.program, &again.words).context("could not start again")?;
+    }
+    Ok(())
+}
+
+/// What starting again takes.
+pub(crate) struct Again {
+    program: PathBuf,
+    data: PathBuf,
+    files: Option<PathBuf>,
+    words: Vec<OsString>,
+}
+
+impl Again {
+    /// Leaves word for the one that starts that it was asked for, and not a fall.
+    pub(crate) fn hand_over(&self) {
+        hand_over(&self.data, self.files.as_deref(), &self.words);
+    }
+}
+
+/// Runs the server with these options until it is asked to end. `Some` when it is to be started
+/// again.
+pub(crate) async fn serve(words: Vec<OsString>) -> Result<Option<Again>> {
+    let service = words.first().is_some_and(|first| first == "service");
+    let config = config(words.iter().skip(usize::from(service)).cloned())?;
     program::leave_start_folder();
     process::end_all_with_this()?;
     let chosen =
@@ -144,7 +194,6 @@ async fn run() -> Result<()> {
     let mut stop = signals::Stop::listen(&config.data)?;
     let program = env::current_exe()?;
     let (data, files) = (config.data.clone(), config.files.clone());
-    let words: Vec<_> = env::args_os().skip(1).collect();
     // Before the data is opened: a version that does not get that far is watched over too.
     guard_if_watching(&data, &words);
     let server = Server::start(config).await?;
@@ -167,11 +216,12 @@ async fn run() -> Result<()> {
     };
     server.shutdown().await;
     stop.keep_until_exit();
-    if restart {
-        hand_over(&data, files.as_deref(), &words);
-        process::restart(&program, &words).context("could not start again")?;
-    }
-    Ok(())
+    Ok(restart.then_some(Again {
+        program,
+        data,
+        files,
+        words,
+    }))
 }
 
 /// `guard --data <folder> -- <the words the server is started with>`
@@ -199,7 +249,7 @@ fn make_link(args: impl Iterator<Item = OsString>) -> Result<()> {
     let data = or_default(data.map(PathBuf::from))?;
     let address = match address {
         Some(address) => text("--address", address)?,
-        None => format!("http://127.0.0.1:{PORT}"),
+        None => cli::installed::place(cli::installed::note().as_ref())?.address,
     };
     let made = match visit {
         Some(minutes) => {
@@ -235,8 +285,9 @@ fn choose_map(mut args: Peekable<impl Iterator<Item = OsString>>) -> Result<()> 
 /// file, the address of where the copies are kept brings the latest one back from there.
 async fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let what = args.next().context(USAGE)?;
-    let (data, files) = data_and("--files", args)?;
-    let files = files.as_deref().map(Path::new);
+    let [data, files] = options(["--data", "--files"], args)?;
+    let (data, files) = kept_at(data, files)?;
+    let files = files.as_deref();
     let address = what
         .to_str()
         .filter(|what| what.starts_with("https://") || what.starts_with("http://"));
@@ -307,9 +358,9 @@ fn typed(variable: &str, what: &str) -> Result<Zeroizing<String>> {
 fn write_export(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let into = PathBuf::from(args.next().context(USAGE)?);
     let [data, files, project] = options(["--data", "--files", "--project"], args)?;
-    let data = or_default(data.map(PathBuf::from))?;
-    let files = files.as_deref().map(Path::new);
-    export(&data, files, project.as_deref().map(Path::new), &into, say)?;
+    let (data, files) = kept_at(data, files)?;
+    let project = project.as_deref().map(Path::new);
+    export(&data, files.as_deref(), project, &into, say)?;
     println!("Written to {}", into.display());
     Ok(())
 }
@@ -363,13 +414,15 @@ fn say(plan: &Plan) {
     }
 }
 
-/// `[--data <folder>]` and the one other option a command takes.
-fn data_and(
-    other: &str,
-    args: impl Iterator<Item = OsString>,
-) -> Result<(PathBuf, Option<OsString>)> {
-    let [data, given] = options(["--data", other], args)?;
-    Ok((or_default(data.map(PathBuf::from))?, given))
+/// The data and the attachments a command is about: what it was told, or else what the installer
+/// wrote down, whose attachments go with its data alone.
+fn kept_at(data: Option<OsString>, files: Option<OsString>) -> Result<(PathBuf, Option<PathBuf>)> {
+    let usual = data
+        .is_none()
+        .then(|| cli::installed::note().and_then(|note| note.files))
+        .flatten();
+    let files = files.map(PathBuf::from).or(usual);
+    Ok((or_default(data.map(PathBuf::from))?, files))
 }
 
 /// The values given to these options, the only ones there may be.
@@ -409,6 +462,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut included_address = None;
     let mut included_token = None;
     let mut search_tools = false;
+    let mut managed = false;
     let mut browser = None;
     let mut browser_data = None;
     let mut browser_sandbox = true;
@@ -434,6 +488,10 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             search_tools = true;
             continue;
         }
+        if option == "--managed" {
+            managed = true;
+            continue;
+        }
         let Some(value) = args.next() else {
             bail!("{USAGE}");
         };
@@ -446,6 +504,8 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--certificate-key") => certificate_key = Some(path::absolute(value)?),
             Some("--tools") => tools = Some(path::absolute(value)?),
             Some("--run-tools-with") => tool_runner = Some(named(value)?),
+            // Of before the accounts: what an older installation wrote down for every start.
+            Some("--tailscale") => {}
             Some("--port") => at = port(&value)?,
             Some("--listen") => {
                 let given = value.to_str().and_then(|value| value.parse().ok());
@@ -491,11 +551,17 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         (None, None) => None,
         _ => bail!("--included-ai and --included-ai-token go together"),
     };
-    let found = anarchy_browser::find(browser.as_deref());
+    // Where the bots have a user of their own, a browser found by itself would run as the server.
+    let found = match (&browser, &tool_runner) {
+        (None, Some(_)) => None,
+        _ => anarchy_browser::find(browser.as_deref()),
+    };
     if browser.is_some() && found.is_none() {
         bail!("there is no program at what --browser names");
     }
-    let autostart = if in_a_container() {
+    // A container, and a server that was installed, are started by what runs them.
+    let ours_to_start = !managed && !in_a_container();
+    let autostart = if !ours_to_start {
         None
     } else {
         Some(Autostart {
@@ -503,10 +569,10 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             options: desktop::kept_options(&given)?,
         })
     };
-    let awake = if in_a_container() {
-        None
-    } else {
+    let awake = if ours_to_start {
         Awake::of_this_computer()
+    } else {
+        None
     };
     Ok(Config {
         autostart,
@@ -548,6 +614,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         push_service: None,
         updates: Updates {
             contained: in_a_container(),
+            managed,
             ..Updates::default()
         },
         anywhere: account_service(),
@@ -625,5 +692,24 @@ fn or_default(data: Option<PathBuf>) -> Result<PathBuf> {
 }
 
 fn default_data() -> Result<PathBuf> {
-    program::default_data().context("say where to keep the data with --data")
+    cli::installed::note()
+        .and_then(|note| note.data)
+        .or_else(program::default_data)
+        .context("say where to keep the data with --data")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An installation of before wrote it down for every start, and has to open after an update.
+    #[test]
+    fn an_option_of_before_is_let_pass() -> Result<()> {
+        let written = ["--tailscale", "tailscale", "--data"].map(OsString::from);
+        let data = env::temp_dir().into_os_string();
+
+        config(written.into_iter().chain([data]))?;
+
+        Ok(())
+    }
 }

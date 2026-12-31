@@ -15,7 +15,8 @@ use std::{
 };
 
 use anarchy_voice::{
-    Engine, Failure, HEARD_RATE, Heard, Language, Part, PartKind, State, Status, program,
+    Engine, Failure, HEARD_RATE, Heard, Language, Part, PartKind, Pause, State, Status, join,
+    program,
 };
 use tokio::{
     sync::mpsc::{Receiver, Sender},
@@ -31,7 +32,6 @@ const SLOW: Duration = Duration::from_secs(3);
 const LOUD: i16 = 1_000;
 /// Loud for this long and the person is speaking; quiet for this long and they ended.
 const INTERRUPTS_AFTER: usize = HEARD_RATE as usize * 3 / 10;
-const END_SILENCE: usize = HEARD_RATE as usize * 6 / 10;
 
 struct Fake {
     mark: PathBuf,
@@ -89,11 +89,18 @@ impl Engine for Fake {
         Ok(())
     }
 
-    async fn hear(&self, files: Vec<PathBuf>, _: Vec<String>) -> Result<Vec<String>, Failure> {
+    async fn hear(
+        &self,
+        files: Vec<PathBuf>,
+        _: Vec<String>,
+        from: Option<u32>,
+    ) -> Result<Vec<String>, Failure> {
         if self.slow.exists() {
             sleep(SLOW).await;
         }
-        Ok(files.iter().map(|_| HEARD.to_owned()).collect())
+        let mut heard = String::new();
+        join(&mut heard, HEARD, from);
+        Ok(files.iter().map(|_| heard.clone()).collect())
     }
 
     async fn speak(
@@ -124,9 +131,11 @@ impl Engine for Fake {
     async fn listen(
         &self,
         _: Language,
+        pause: Pause,
         mut sound: Receiver<Vec<u8>>,
         heard: Sender<Heard>,
     ) -> Result<(), Failure> {
+        let end_silence = HEARD_RATE as usize * usize::from(pause.millis()) / 1_000;
         let (mut loud, mut quiet) = (0, 0);
         while let Some(frame) = sound.recv().await {
             let samples = frame.len() / 2;
@@ -146,7 +155,7 @@ impl Engine for Fake {
                 (loud, quiet) = (loud + samples, 0);
             } else if loud > 0 {
                 quiet += samples;
-                if quiet >= END_SILENCE {
+                if quiet >= end_silence {
                     // What a test wrote here is heard instead.
                     let said = fs::read_to_string(&self.says);
                     told.push(Heard::Said(said.unwrap_or_else(|_| HEARD.to_owned())));

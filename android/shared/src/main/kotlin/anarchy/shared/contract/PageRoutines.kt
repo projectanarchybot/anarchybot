@@ -9,6 +9,8 @@ data class When(
     val kind: String,
     val days: List<Int> = emptyList(),
     val at: String = "",
+    /** More hours of the same days, sent back as they came. */
+    val also: List<String> = emptyList(),
     val monthDay: Int? = null,
     /** With `monthDay`, once a year, in this month. */
     val month: Int? = null,
@@ -79,6 +81,8 @@ data class Routine(
     val missed: String? = null,
     val remember: Boolean = false,
     val perDay: Int? = null,
+    /** What it does while the run before is still going; absent waits. */
+    val overlap: String? = null,
     val next: Long? = null,
     /** Why it turned itself off. */
     val off: String? = null,

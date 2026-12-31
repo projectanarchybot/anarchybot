@@ -5,6 +5,8 @@
   const takeAlong = lazy(() => import('../sharing/TakeAlong.svelte'))
   const takeTeam = lazy(() => import('../sharing/TakeTeam.svelte'))
   const fromFile = lazy(() => import('../sharing/FromFile.svelte'))
+  const siteDialog = lazy(() => import('../ties/SiteDialog.svelte'))
+  const visitorsCard = lazy(() => import('../ties/VisitorsCard.svelte'))
 </script>
 
 <script lang="ts">
@@ -62,6 +64,7 @@
   let removing = $state(false)
   let taking = $state(false)
   let takingTeam = $state(false)
+  let atSite = $state(false)
   /** How the assistant talks with this person, which is of the person and not of the bot. */
   let persona = $state.raw<Persona>()
   let talk = $state<Talk>('warm')
@@ -193,6 +196,7 @@
               { name: t.sharing.duplicate, chosen: () => (taking = true) },
               { name: t.sharing.download, chosen: () => (taking = true) },
               ...(team.length > 1 ? [{ name: t.sharing.team, chosen: () => (takingTeam = true) }] : []),
+              { name: t.ties.site.title, chosen: () => (atSite = true) },
             ]}
             onretired={() => location.replace(app.advanced ? AGENTS : CHATS)}
           />
@@ -289,6 +293,11 @@
             {/if}
             {#if !isNew}
               <div data-part="routines" {@attach sought}><BotRoutines {agentId} /></div>
+              {#if mayChange}
+                <div class="empty:hidden" data-part="visitantes" {@attach sought}>
+                  {#await visitorsCard() then { default: VisitorsCard }}<VisitorsCard {agentId} name={agent.name} />{/await}
+                </div>
+              {/if}
               <DeedsCard {agentId} />
             {/if}
             {#if app.advanced}
@@ -342,6 +351,11 @@
 {#if takingTeam}
   {#await takeTeam() then { default: TakeTeam }}
     <TakeTeam {team} onclose={() => (takingTeam = false)} />
+  {/await}
+{/if}
+{#if atSite}
+  {#await siteDialog() then { default: SiteDialog }}
+    <SiteDialog {agentId} name={agent.name} onclose={() => (atSite = false)} />
   {/await}
 {/if}
 {#if removing}

@@ -355,6 +355,7 @@ impl Inner {
         };
         let language = match values.get("language").map(|one| one.as_str()) {
             Some("en") => Language::En,
+            Some("es") => Language::Es,
             _ => Language::Pt,
         };
         let service = service.map_err(|_| CoreError::Crypto)?;

@@ -16,7 +16,7 @@
     onopen?: () => void
     /** A drawing of what it is, before the words. */
     start?: Snippet
-    end: Snippet
+    end?: Snippet
     /** Across the whole width, under all of it. */
     below?: Snippet
   }
@@ -39,6 +39,6 @@
       {#if link}<button type="button" class="block min-h-6 rounded-md text-13 leading-6 font-medium text-blue-ink" onclick={link.act}>{link.label}</button>{/if}
     </div>
   {/if}
-  {@render end()}
+  {@render end?.()}
   {#if below}<div class="w-full">{@render below()}</div>{/if}
 </li>

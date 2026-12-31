@@ -1,9 +1,11 @@
-import type { Agent, Deed, FilledForm, PayChoice, Question, Rule, Trust } from '../protocol'
+import type { Agent, Deed, FilledForm, Leave, PayChoice, Question, RequestWaits, Rule, Trust } from '../protocol'
 import { at, yesterday } from './data'
 
 type Asked = Extract<
   Question,
-  { type: 'trust' | 'setTrust' | 'payAlone' | 'setPayAlone' | 'appTools' | 'rules' | 'addRule' | 'removeRule' | 'deeds' | 'undoDeed' | 'writeFrom' }
+  {
+    type: 'trust' | 'setTrust' | 'payAlone' | 'setPayAlone' | 'appTools' | 'rules' | 'addRule' | 'removeRule' | 'deeds' | 'undoDeed' | 'writeFrom' | 'standing' | 'takeBack' | 'requestWaits' | 'setRequestWaits'
+  }
 >
 
 const MINUTE_MS = 60_000
@@ -26,6 +28,8 @@ export class DemoTrust {
   #rules: Rule[] = [{ id: 'boss', text: 'Pergunte antes de falar com o meu chefe' }]
   #deeds: Deed[] | undefined
   #ids = 0
+  #leaves: Leave[] | undefined
+  #waits: RequestWaits = { lasts: 86_400_000, mail: true, mailAccount: true }
   #paying = new Map<string, PayChoice>()
   /** Whether a purchase was paid alone, which is then among what the bots did. */
   #bought: boolean
@@ -74,7 +78,26 @@ export class DemoTrust {
         return
       case 'writeFrom':
         return written(question, agents.find((one) => one.id === 'tobias')?.id ?? first?.id ?? '')
+      case 'standing':
+        return { leaves: this.#allowed(agents) }
+      case 'takeBack':
+        this.#leaves = this.#allowed(agents).filter((one) => question.key !== undefined && one.key !== question.key)
+        return
+      case 'requestWaits':
+        return this.#waits
+      case 'setRequestWaits':
+        this.#waits = { ...this.#waits, lasts: question.lasts, mail: question.mail }
+        return
     }
+  }
+
+  #allowed(agents: Agent[]): Leave[] {
+    const bot = (at: number) => agents[at % agents.length]?.id ?? ''
+    return (this.#leaves ??= [
+      { key: '1', agentId: bot(0), since: Date.UTC(2026, 11, 3), uses: 41, kind: 'yes', what: 'Arquivar promoções' },
+      { key: '2', agentId: bot(1), since: Date.UTC(2026, 10, 12), uses: 9, kind: 'area', area: 'calendar' },
+      { key: '3', agentId: bot(2), uses: 0, kind: 'site', site: 'mercado.exemplo.com' },
+    ])
   }
 
   #done(agents: Agent[]): Deed[] {

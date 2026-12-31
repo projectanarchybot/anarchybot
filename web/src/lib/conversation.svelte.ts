@@ -3,7 +3,7 @@ import { MarkdownStream } from './markdown'
 import type { Unsent } from './kept'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Card, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Scheduled, Step, Upload } from './protocol'
+import type { Activity, Adjustment, AnswerTimes, ApartAnswer, Approval, Attachment, Beside, Call, Card, Changes, Conversation, GroupPage, Meeting, Message, Missed, Picked, Quote, Reaction, Scheduled, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -64,6 +64,8 @@ export class MessageView {
   steps = $state.raw<Step[]>([])
   /** The request on screen. One answered before it was ever shown is only told by its step. */
   approval = $state.raw<Approval | undefined>()
+  /** The latest request of this message that is over, said short under it. */
+  settled = $state.raw<Approval | undefined>()
   #asked: boolean
   open = $state(false)
   /** Words of the answer are coming: the last thing it did was to write. */
@@ -117,6 +119,7 @@ export class MessageView {
     this.origin = message.origin
     this.steps = message.steps ?? []
     this.approval = message.approval?.answer ? undefined : message.approval
+    this.settled = message.approval?.answer ? message.approval : undefined
     this.#asked = message.approval !== undefined
     this.open = message.open ?? false
     this.adjustments = message.adjustments ?? []
@@ -198,6 +201,8 @@ export class MessageView {
   putApproval(approval: Approval): void {
     this.#asked = true
     if (!approval.answer || this.approval?.id === approval.id) this.approval = approval
+    // Answered with no card of its own on screen, or heard of again, as how it ended.
+    else this.settled = approval
   }
 
   #show(): void {
@@ -218,6 +223,9 @@ export type Held = Meeting & { startedAt: number; endedAt: number }
 
 const isHeld = (meeting: Meeting): meeting is Held =>
   meeting.state === 'ended' && meeting.startedAt !== undefined && meeting.endedAt !== undefined
+
+/** A group nobody said anything about yet. */
+const UNTOUCHED: GroupPage = { told: '', stopped: [] }
 
 export class ConversationView {
   readonly id: string
@@ -256,6 +264,16 @@ export class ConversationView {
   favourites = $state.raw<string[]>([])
   /** What the person keeps for later here. */
   scheduled = $state.raw<Scheduled[]>([])
+  /** What bots told only this person here. */
+  apart = $state.raw<ApartAnswer[]>([])
+  /** How the group is, as last read from the server. */
+  #page = $state.raw<GroupPage | undefined>()
+  /** Present where there is more than one bot, from the moment a second one joins. */
+  group = $derived(this.agentIds.length > 1 ? (this.#page ?? UNTOUCHED) : undefined)
+  /** What was said while the person was away, until they look or write. */
+  missed = $state.raw<Missed | undefined>()
+  /** Who read the message the person asked about. */
+  readers = $state.raw<{ messageId: string; people: string[] } | undefined>()
   /** What could not be done with a message, until something else is tried. */
   notice = $state<string | undefined>()
   /** The messages that did not go, below the others until the person says what to do with each. */
@@ -293,6 +311,9 @@ export class ConversationView {
     this.waiting = conversation.waiting ?? []
     this.favourites = conversation.favourites ?? []
     this.scheduled = conversation.scheduled ?? []
+    this.apart = conversation.apart ?? []
+    this.#page = conversation.group
+    this.missed = conversation.missed
     this.meetings = conversation.meetings ?? []
     const { recap, offer, from, trips, modelChanges, serviceOffers } = conversation
     this.beside = { recap, offer, from, trips, modelChanges, serviceOffers }
@@ -324,6 +345,8 @@ export class ConversationView {
       // Where the person stopped is behind them, and what waited is read with this.
       const written = message.agentId === undefined && message.routine === undefined && message.app === undefined && message.form === undefined
       if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
+      // Who writes again has seen what they missed.
+      if (written) this.missed = undefined
       const added = new MessageView(message)
       added.group = groupAfter(this.messages)
       this.messages = [...this.messages, added]
