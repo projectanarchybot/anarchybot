@@ -706,11 +706,14 @@ export class DemoServer implements Connection {
       case 'topics':
         return { topics: [] }
       case 'splitRows':
-        return { splitRows: ideasRows }
+        return ideasRows
       case 'answerServiceOffer':
         return this.#serviceOffer.answer(question)
       case 'keepHere':
       case 'separate':
+      case 'lookAgain':
+      case 'askOnce':
+      case 'answerRow':
         return undefined
       case 'search':
         return this.#search(question.text, question.projectId, question.filters)

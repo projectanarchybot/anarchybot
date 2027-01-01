@@ -1,7 +1,7 @@
 //! The tool a bot puts a card under its answer with: an idea that waits for a go-ahead, next steps
 //! the person ticks, or a text ready to be sent. Nothing is ever guessed from what it writes.
 
-use anarchy_engine::{OfferedTool, ToolReply, text_property};
+use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{Card, ConversationId, MessageId, ReadyText, StoreError};
 use serde::Deserialize;
 use serde_json::json;
@@ -46,12 +46,10 @@ pub(crate) struct Asked {
 pub(crate) fn card_tool() -> OfferedTool {
     OfferedTool::new(
         CARD,
-        "Puts a card under your answer. When you end it waiting for the person: `proposal` for \
-         one idea that needs their go-ahead, `steps` for next steps they tick, or `title` and \
-         `text` for a message ready to send, which you then leave out of the answer. When you say \
-         something is done: `checked`, each line with `saw`, the exact words you read that show it \
-         (empty when you could not check), and `shows`: the file you made, a picture of the page, \
-         or the change from before to after.",
+        "Puts a card under your answer. Waiting for the person: `proposal` (an idea needing a \
+         go-ahead), `steps` (to tick) or `title` and `text` (a message to send, not repeated in \
+         the answer). Something done: `checked`, each line with `saw`, the exact words you read \
+         that show it (empty if none), and `shows`.",
         &[
             ("proposal", json!({"type": "boolean"})),
             (
@@ -69,10 +67,7 @@ pub(crate) fn card_tool() -> OfferedTool {
                 "shows",
                 json!({"type": "string", "enum": ["file", "picture", "change"]}),
             ),
-            (
-                "missing",
-                text_property("The one thing only the person can say, as a short question"),
-            ),
+            ("missing", json!({"type": "string"})),
         ],
         &[],
     )

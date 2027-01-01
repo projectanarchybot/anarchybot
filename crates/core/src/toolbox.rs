@@ -1599,8 +1599,13 @@ impl Inner {
                  question in `missing` of answer_card.\n",
             );
         }
-        // Rows are for the request of a person, not for the work of a row or of a visitor.
-        let splits = attended && !row && visit.is_none() && !self.unkept.has(conversation_id);
+        // Rows are for the request of a person, not for the work of a row or of a visitor. They
+        // are of a bot that shares work out, as the assistant does: one with nothing pays nothing.
+        let splits = agent.profile.team.delegates
+            && attended
+            && !row
+            && visit.is_none()
+            && !self.unkept.has(conversation_id);
         if splits {
             offered.push(split_tool());
         }

@@ -1003,7 +1003,7 @@ function callScreens(): Screen[] {
       },
     },
     { name: 'call-part', path: '/?scene=still&voice=old&call=listening#/conversa/presente', prepare: opening('Ligar') },
-    { name: 'call-recording', path: call('listening'), prepare: option('Gravar a ligação', /^Gravando/) },
+    { name: 'call-recording', path: call('listening'), prepare: option('Gravar a ligação', /^Gravando,/) },
     { name: 'call-hold', path: call('listening'), prepare: option('Segurar para falar', 'Segure para falar') },
     {
       name: 'call-site',

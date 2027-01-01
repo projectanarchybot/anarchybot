@@ -70,7 +70,13 @@ async fn until_stages(
 
 #[tokio::test]
 async fn each_row_goes_by_itself_and_one_is_stopped_alone() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let team = Team::start(fake(), 4).await?;
+    // Splitting is of a bot that shares work out.
+    let nina = team
+        .agent_with("Nina", Engine::Claude, |profile| {
+            profile.team.delegates = true;
+        })
+        .await?;
     let split = json!({"rows": [
         {"what": "echo feito"},
         {"what": "wait"},

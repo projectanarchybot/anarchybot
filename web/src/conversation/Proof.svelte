@@ -65,16 +65,19 @@
   </section>
 {/if}
 
+{#snippet side(id: string, name: string)}
+  <figure class="flex min-w-0 flex-col gap-2">
+    <a href={fileHref(id)} target="_blank" rel="noopener">
+      <img class="h-28 w-full rounded-[14px] bg-field object-cover object-top" src={fileHref(id)} alt={name} loading="lazy" />
+    </a>
+    <figcaption class="text-13 text-muted">{name}</figcaption>
+  </figure>
+{/snippet}
+
 {#if proof.before && proof.after}
   <div class="grid max-w-105 grid-cols-2 gap-2.5">
-    {#each [[proof.before, t.proof.before], [proof.after, t.proof.after]] as [id, name] (name)}
-      <figure class="flex min-w-0 flex-col gap-2">
-        <a href={fileHref(id)} target="_blank" rel="noopener">
-          <img class="h-28 w-full rounded-[14px] bg-field object-cover object-top" src={fileHref(id)} alt={name} loading="lazy" />
-        </a>
-        <figcaption class="text-13 text-muted">{name}</figcaption>
-      </figure>
-    {/each}
+    {@render side(proof.before, t.proof.before)}
+    {@render side(proof.after, t.proof.after)}
   </div>
 {/if}
 

@@ -925,6 +925,8 @@ mod tests {
         "itemHistory",
         "moveItem",
         "startItem",
+        // A row is a task: read with the sight of who answers, as `startItem` reads it.
+        "answerRow",
         "finishItem",
         "removeItem",
         "undoItem",
