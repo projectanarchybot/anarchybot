@@ -229,6 +229,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RestorePage { .. }
         | Command::SetTidying { .. }
         | Command::Assemble { .. }
+        | Command::WhoWaits { .. }
+        | Command::ReadyMessages { .. }
         | Command::CancelWait { .. }
         | Command::ChangeList { .. }
         | Command::Create { .. }
@@ -646,7 +648,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 576);
+        assert_eq!(kinds.len(), 578);
         Ok(())
     }
 

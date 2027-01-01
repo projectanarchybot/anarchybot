@@ -43,6 +43,12 @@ impl Inner {
         Ok(self.let_go_at(person, id, at, chase_days))
     }
 
+    /// Sends a draft the person said yes to, and waits for it. False when they stopped it.
+    pub(crate) async fn send_now(self: &Arc<Self>, draft: &MailDraft) -> Result<bool, CoreError> {
+        let going = self.hold_draft(draft, None).await?;
+        Ok(going.await.map_err(|_| StoreError::Stopped)?? != Gone::Stopped)
+    }
+
     /// Waits for the time of a held draft and sends it, unless it was stopped meanwhile.
     fn let_go_at(
         self: &Arc<Self>,

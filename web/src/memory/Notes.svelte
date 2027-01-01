@@ -11,6 +11,7 @@
   import Alert from '../ui/Alert.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import WhoWaits from './WhoWaits.svelte'
 
   type Props = { agentId: string; revision: string }
   let { agentId, revision }: Props = $props()
@@ -43,6 +44,7 @@
   </header>
   {#if notes.failure}<Alert>{notes.failure}</Alert>{/if}
   {#if removing.failure}<Alert>{removing.failure}</Alert>{/if}
+  <WhoWaits {agentId} {revision} />
   {#if notes.value?.length === 0}<p class="text-muted">{t.memoryPage.noNotes}</p>{/if}
   <ul class="flex flex-col gap-2">
     {#each notes.value ?? [] as note (note.id)}

@@ -28,6 +28,8 @@ mod items;
 mod joining;
 #[path = "store/known.rs"]
 mod known;
+#[path = "store/left_waiting.rs"]
+mod left_waiting;
 #[path = "store/live_pages.rs"]
 mod live_pages;
 #[path = "store/long.rs"]

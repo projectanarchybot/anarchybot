@@ -46,6 +46,17 @@ pub(super) struct About<'a> {
     pub(super) who: &'a str,
 }
 
+/// Whether a message of ours reached the chat of a person of the house, and why not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reached {
+    Sent,
+    /// Their hours of silence hold it.
+    Quiet,
+    /// They wrote too long ago for their service to take a free message.
+    Closed,
+    NoWay,
+}
+
 /// Whether only a message approved beforehand is taken by this chat now.
 pub(super) fn is_closed(chat: &Chat) -> bool {
     chat.way == NoticeWay::Whatsapp && now() - chat.heard_at > WINDOW
@@ -129,6 +140,35 @@ impl Inner {
                 Ok(None)
             }
         }
+    }
+
+    /// Says `text` as it is in a chat of this person, by the way they wrote there. No template
+    /// stands for it: it would not say what was agreed to.
+    pub(crate) async fn tell_person(
+        &self,
+        person: &PersonId,
+        text: &str,
+    ) -> Result<Reached, CoreError> {
+        if self.quiet_of_until(person, now()).await?.is_some() {
+            return Ok(Reached::Quiet);
+        }
+        let mut reached = Reached::NoWay;
+        let chats = self.store.chats().await?;
+        for chat in chats.into_iter().filter(|chat| chat.person == *person) {
+            if is_closed(&chat) {
+                reached = Reached::Closed;
+                continue;
+            }
+            let Some((service, _)) = self.service(chat.way).await? else {
+                continue;
+            };
+            let text = within_limit(text.to_owned(), service.limit());
+            match service.send(&chat.chat, &text, &[]).await {
+                Ok(_) => return Ok(Reached::Sent),
+                Err(error) => log("could not send to a chat", &error),
+            }
+        }
+        Ok(reached)
     }
 
     /// Where to go for what only the person at the screen does.

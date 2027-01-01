@@ -35,7 +35,7 @@ use zeroize::Zeroizing;
 use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 
 pub(crate) use arriving::InboxEnd;
-pub(crate) use compose::{Letter, Mailbox, plain_address};
+pub(crate) use compose::{Letter, Mailbox, mailbox, plain_address};
 pub use drafts::DraftInput;
 pub use folders::{MailFolder, MailFolders};
 pub(crate) use reading::parser;

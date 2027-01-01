@@ -44,7 +44,7 @@ use anarchy_store::{
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
     Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched,
+    Verdict, VoiceOwn, Wait, WaitId, WaitingId, Watched, WhoIsWaiting,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1447,6 +1447,19 @@ pub(crate) enum Command {
     CancelWait {
         id: WaitId,
     },
+    /// Who was left waiting for the person with a bot. With `drop`, one stops waiting.
+    #[serde(rename_all = "camelCase")]
+    WhoWaits {
+        agent_id: AgentId,
+        drop: Option<WaitingId>,
+    },
+    /// The messages a request holds for who waits, after what the person rewrote of them.
+    #[serde(rename_all = "camelCase")]
+    ReadyMessages {
+        approval_id: ApprovalId,
+        #[serde(default)]
+        texts: Vec<ReadyText>,
+    },
     /// The answer to whether to keep the routines on, asked of who has not come for long.
     KeepRoutines {
         keep: bool,
@@ -2296,6 +2309,12 @@ pub(crate) struct Findings {
     pub(crate) every: TidyEvery,
 }
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct ReadyText {
+    pub(crate) id: WaitingId,
+    pub(crate) text: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
@@ -2375,6 +2394,7 @@ pub(crate) enum Payload {
     /// Told once: only what proves it is kept.
     CalendarAddress(String),
     Waits(Vec<Wait>),
+    WhoWaits(Vec<WhoIsWaiting>),
     Items(Vec<Item>),
     Item(Box<Item>),
     Money(Box<Money>),

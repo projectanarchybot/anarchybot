@@ -265,6 +265,8 @@ export const ANSWERED_IN = {
   automationFolders: 'automations',
   waits: 'waits',
   cancelWait: 'waits',
+  whoWaits: 'whoWaits',
+  readyMessages: 'whoWaits',
   putAutomation: 'automations',
   setAutomation: 'automations',
   removeAutomation: 'automations',

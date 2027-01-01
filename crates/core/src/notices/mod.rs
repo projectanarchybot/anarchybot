@@ -42,6 +42,7 @@ use tokio::{
 
 pub(crate) use inbound::{listen, listen_line};
 pub use number::{NumberProblem, NumberState};
+pub(crate) use outbound::Reached;
 use presence::{HELD_FOR, Presence, To};
 pub use trial::{Trial, TrialWhy};
 pub use why::WhyNotice;

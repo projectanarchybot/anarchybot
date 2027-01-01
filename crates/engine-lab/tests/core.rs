@@ -154,6 +154,8 @@ mod video;
 mod waits;
 #[path = "core/watches.rs"]
 mod watches;
+#[path = "core/who_waits.rs"]
+mod who_waits;
 
 use std::{
     fs,

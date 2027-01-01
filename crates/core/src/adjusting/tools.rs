@@ -53,7 +53,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 38] = [
+const TOOLS: [(&str, Answers); 39] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -72,6 +72,8 @@ const TOOLS: [(&str, Answers); 38] = [
     ("propose_memory", Answers::Own),
     ("propose_skill", Answers::Own),
     ("things_remove", Answers::Own),
+    // The ids and names it noted itself.
+    ("who_waits", Answers::Own),
     ("things_undo", Answers::Own),
     // What a wait brings comes in a turn of its own, which no message of a person asked for.
     ("come_back", Answers::Own),
@@ -1057,6 +1059,7 @@ mod tests {
         toolbox::told_size,
         waiting::tools::{keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools},
         watches::tools::watching_tool,
+        who_waits::who_waits_tool,
         why::why_tool,
     };
 
@@ -1083,6 +1086,7 @@ mod tests {
         offered.extend(report_tools());
         offered.push(watching_tool());
         offered.push(tell_only_tool());
+        offered.push(who_waits_tool());
 
         let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
         let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();

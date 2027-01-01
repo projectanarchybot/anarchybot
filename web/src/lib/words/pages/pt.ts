@@ -4012,6 +4012,15 @@ const pt = {
     nothingForgotten: 'Nada foi removido.',
     diary: 'Diário',
   },
+  whoWaits: {
+    said: 'Mensagens a quem esperava',
+    title: 'Quem está esperando',
+    change: 'Mudar',
+    save: 'Salvar',
+    remove: 'Tirar da lista',
+    removeTitle: 'Tirar da lista?',
+    way: { mail: 'por e-mail', chat: 'pela conversa', hand: 'você avisa' },
+  },
   memoryPage: {
     search: 'Procurar na memória',
     nothingFound: 'Nenhuma página com essas palavras.',

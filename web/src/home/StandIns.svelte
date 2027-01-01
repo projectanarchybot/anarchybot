@@ -6,6 +6,7 @@
   import { roughNow } from '../lib/clock.svelte'
   import { day } from '../lib/format'
   import { t } from '../lib/page-texts'
+  import { targetOf } from '../conversation/told'
   import type { Question } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
@@ -81,7 +82,7 @@
     {#if over}
       <ul class="flex flex-col gap-1.5">
         {#each away.now?.answered ?? [] as one (one.approval.id)}
-          <li class="text-13 [overflow-wrap:anywhere]">{t.answers[one.approval.answer ?? 'expired']}: {one.approval.target}</li>
+          <li class="text-13 [overflow-wrap:anywhere]">{t.answers[one.approval.answer ?? 'expired']}: {targetOf(one.approval)}</li>
         {:else}
           <li class="text-13 text-muted">{t.outOfOffice.nothingAnswered}</li>
         {/each}

@@ -3997,6 +3997,15 @@ const es: PageWords = {
     nothingForgotten: 'No se eliminó nada.',
     diary: 'Diario',
   },
+  whoWaits: {
+    said: 'Mensajes a quien esperaba',
+    title: 'Quién está esperando',
+    change: 'Cambiar',
+    save: 'Guardar',
+    remove: 'Quitar de la lista',
+    removeTitle: '¿Quitar de la lista?',
+    way: { mail: 'por correo', chat: 'por chat', hand: 'avisas tú' },
+  },
   memoryPage: {
     search: 'Buscar en la memoria',
     nothingFound: 'Ninguna página tiene esas palabras.',

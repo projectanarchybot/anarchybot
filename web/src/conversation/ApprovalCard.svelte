@@ -14,6 +14,7 @@
   import { linesOf, lookOf, titleOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
   import { reasonOf } from './reason'
+  import ReadyMessages from './ReadyMessages.svelte'
   import RefuseWhy from './RefuseWhy.svelte'
 
   type Props = {
@@ -30,11 +31,13 @@
   const asking = new Asking()
   /** As often as the server lets one request be said again. */
   const MOST_EXPLAINED = 2
-  const unclear = $derived(explainable && app.participates && !approval.answer && (approval.explained?.length ?? 0) < MOST_EXPLAINED)
+  const unclear = $derived(explainable && approval.target !== 'tell_waiting' && app.participates && !approval.answer && (approval.explained?.length ?? 0) < MOST_EXPLAINED)
 
   /** The person chose to say why not: the card asks that, and nothing else. */
   let saying = $state(false)
-  const sayable = $derived(app.participates && !approval.answer && approval.kind !== 'handover')
+  /** Messages ready to who waited: what is wrong in them is rewritten, not explained. */
+  const ready = $derived(approval.target === 'tell_waiting')
+  const sayable = $derived(app.participates && !approval.answer && approval.kind !== 'handover' && !ready)
   let opener = $state<HTMLElement>()
 
   async function back() {
@@ -49,7 +52,9 @@
   const title = $derived(
     whereabouts
       ? t.location.title
-      : (form ?? (change ? titleOf(change) : t.wants(agent.name, t.requestNames[approval.kind]))),
+      : ready
+        ? t.mayISend
+        : (form ?? (change ? titleOf(change) : t.wants(agent.name, t.requestNames[approval.kind]))),
   )
 </script>
 
@@ -121,10 +126,14 @@
       </div>
     </div>
 
-    <!-- Always whole, however long: the person answers for exactly this. -->
-    <code class="command max-h-50">{approval.command ?? approval.target}</code>
+    {#if ready}
+      <ReadyMessages {approval} />
+    {:else}
+      <!-- Always whole, however long: the person answers for exactly this. -->
+      <code class="command max-h-50">{approval.command ?? approval.target}</code>
 
-    <AnswerButtons {approval} card />
+      <AnswerButtons {approval} card />
+    {/if}
   {/if}
 
   <!-- Under the answers, at the side the words start on, so that none of them moves. -->

@@ -1900,6 +1900,17 @@ impl Session {
                 core.cancel_wait(self.who.person.clone(), id).await?;
                 return self.waits().await;
             }
+            Command::WhoWaits { agent_id, drop } => {
+                let person = self.who.person.clone();
+                let waiting = core.who_waits(person, agent_id, drop).await?;
+                return Ok(Some(Payload::WhoWaits(waiting)));
+            }
+            Command::ReadyMessages { approval_id, texts } => {
+                let texts = texts.into_iter().map(|one| (one.id, one.text)).collect();
+                let person = self.who.person.clone();
+                let waiting = core.ready_messages(person, approval_id, texts).await?;
+                return Ok(Some(Payload::WhoWaits(waiting)));
+            }
             Command::KeepRoutines { keep } => {
                 core.keep_routines(self.who.person.clone(), keep).await?;
             }

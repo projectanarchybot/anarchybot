@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, PersonId, RequestOrigin, Sight, StepKind, Store, StoreError, TurnId, access::seen,
-    asker, board, conversations::listed, flows, team,
+    MessageId, PersonId, RequestOrigin, Sight, StepKind, Store, StoreError, TELL_WAITING, TurnId,
+    access::seen, asker, board, conversations::listed, flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -383,6 +383,10 @@ impl Store {
                     if allows {
                         start(connection, &id)?;
                     }
+                } else if tells_waiting(&asked) {
+                    // The server itself does what was allowed: no bot goes back to the queue.
+                    let sql = "UPDATE approvals SET told = 1 WHERE id = ?1";
+                    connection.prepare_cached(sql)?.execute([&id])?;
                 } else {
                     release(connection, &asked, at)?;
                     if answer == Answer::Turn {
@@ -414,7 +418,9 @@ impl Store {
                 connection
                     .prepare_cached(sql)?
                     .execute(params![asked.approval.id, at])?;
-                give_up(connection, &asked.approval.id, at)?;
+                if !tells_waiting(asked) {
+                    give_up(connection, &asked.approval.id, at)?;
+                }
                 asked.approval.answer = Some(Answer::Expired);
                 asked.answered_at = Some(at);
             }
@@ -754,6 +760,11 @@ fn spend(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {
     let sql = "UPDATE approvals SET used = 1 WHERE id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;
     Ok(())
+}
+
+/// Whether it is the request that holds the messages for who waits.
+fn tells_waiting(asked: &Asked) -> bool {
+    asked.approval.kind == StepKind::Tool && asked.approval.target == TELL_WAITING
 }
 
 /// Sends the agent of an answered request back to work, or ends its waiting.

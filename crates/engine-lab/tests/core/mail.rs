@@ -52,7 +52,7 @@ pub(super) fn message(from: &str, subject: &str, more: &str, text: &str) -> Stri
 }
 
 /// Nina allowed the e-mail and everything else, with an account of the owner.
-async fn with_mail(engine: Engine) -> Result<(Team, AgentId, FakeMail)> {
+pub(super) async fn with_mail(engine: Engine) -> Result<(Team, AgentId, FakeMail)> {
     // With no time to stop it, what is sent has left when the answer comes.
     let (team, server) = held_for(Duration::ZERO).await?;
     let nina = team
@@ -555,7 +555,7 @@ const WITH_FILES: &str = "From: Escola <escola@example.com>\n\
     Content-Disposition: attachment; filename=\"instalar.exe\"\n\nMZ\n--x--\n";
 
 /// The owner with an account, where what is sent waits this long.
-async fn held_for(hold: Duration) -> Result<(Team, FakeMail)> {
+pub(super) async fn held_for(hold: Duration) -> Result<(Team, FakeMail)> {
     let team = Team::start_with(fake(), 4, |settings| settings.mail_hold = hold).await?;
     let server = FakeMail::start().await?;
     let new = account(&server, FakeMail::PASSWORD);
@@ -603,7 +603,7 @@ async fn a_server_that_keeps_what_it_sends_is_not_given_a_second_copy() -> Resul
 }
 
 /// What the server took, once it took this many.
-async fn taken(server: &FakeMail, many: usize) -> Result<Vec<(Vec<String>, String)>> {
+pub(super) async fn taken(server: &FakeMail, many: usize) -> Result<Vec<(Vec<String>, String)>> {
     for _ in 0..200 {
         if server.sent().len() >= many {
             break;
