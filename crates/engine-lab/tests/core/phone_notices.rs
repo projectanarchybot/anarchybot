@@ -214,7 +214,8 @@ async fn a_burst_of_two_hundred_is_taken_at_once_and_old_text_is_not_kept() -> R
     }
     let mut old = notice("old", BANK, "Compra", BOUGHT)?;
     old.at -= 8 * 24 * 60 * 60 * 1000;
-    many.push(old);
+    // No more than a phone keeps waiting goes at once, so the old one comes by itself.
+    take(&team, &owner, vec![old]).await?;
 
     let began = Instant::now();
     take(&team, &owner, many).await?;
