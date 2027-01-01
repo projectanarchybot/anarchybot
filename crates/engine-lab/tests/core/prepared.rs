@@ -156,7 +156,7 @@ async fn what_a_group_knows_is_told_only_in_it() -> Result<()> {
         .put_group_fact(group.clone(), PersonId::owner(), None, "A feira é sábado")
         .await?;
 
-    let told = ask(&team, &group, &nina, "@Nina told").await?;
+    let told = ask(&team, &group, &nina, "@Nina beside").await?;
     assert!(told.contains("A feira é sábado"), "{told}");
 
     let alone = converse_and_wait(&team, &nina, "told").await?;

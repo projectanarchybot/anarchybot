@@ -654,6 +654,12 @@ impl Turn<'_> {
         if let Some(prompt) = self.prompt.strip_prefix("Nesta aba: ") {
             return Turn { prompt, ..*self }.run();
         }
+        // Asked of a bot of a group that had not read the rest, so the command comes after it:
+        // what it was told beside the prompt.
+        if self.prompt.trim_end().ends_with(" beside\n</message>") {
+            (self.say)(self.told);
+            return End::Completed;
+        }
         if let Some((_, answer)) = SHOWN.iter().find(|(asked, _)| *asked == self.prompt) {
             (self.say)(answer);
             return End::Completed;
