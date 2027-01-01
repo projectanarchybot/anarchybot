@@ -228,7 +228,9 @@ function BotsAreApart {
         Check (Test-Path $one) "there is $one"
         Refused "to read $one" @('type', $one)
     }
-    Refused 'to list what the server keeps' @('dir', "$state\data")
+    # They go through it to what is theirs inside, and `dir` calls a list it is refused an empty one.
+    $ran = AsBots @('cmd.exe', '/d', '/c', 'dir', "$state\data")
+    Check ($ran.code -ne 0 -and $ran.said -notmatch 'anarchy\.db') "the bots see nothing of what the server keeps: $($ran.said)"
     Refused 'to write beside the program' @('copy', 'nul', "$programs\of-the-bots")
     Refused 'to write in what the server keeps' @('copy', 'nul', "$state\data\of-the-bots")
     $ran = AsBots @('cmd.exe', '/d', '/c', 'copy', 'nul', "$state\projects\of-the-bots")
