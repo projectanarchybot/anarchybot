@@ -6,6 +6,7 @@ struct NewBot: View {
     @Environment(\.words) var words
     @Environment(\.dismiss) var dismiss
     let graph: Graph
+    let way: Way
     @State var name = ""
     @State var does = ""
     @State var shape = ""
@@ -27,6 +28,7 @@ struct NewBot: View {
                     PillButton(text: words.createBot, fill: .strong, height: 52, wide: true, action: create)
                         .disabled(!ready)
                         .accessibilityIdentifier("createBot")
+                    if !graph.team.watches { FromFile(graph: graph, way: way) }
                 }
                 .padding(16)
             }

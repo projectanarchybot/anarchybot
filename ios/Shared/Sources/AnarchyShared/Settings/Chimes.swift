@@ -27,6 +27,11 @@ public func chimeWave(_ chime: Chime) -> Data {
             samples.little(value)
         }
     }
+    return waveOf(samples, rate: rate)
+}
+
+/// Sound of 16 bits and one channel with the header of a WAV in front, which any player takes.
+public func waveOf(_ samples: Data, rate: Int) -> Data {
     var wave = Data("RIFF".utf8)
     wave.little(UInt32(36 + samples.count))
     wave.append(contentsOf: "WAVEfmt ".utf8)

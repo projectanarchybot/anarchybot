@@ -98,11 +98,11 @@ private let viewer = Who(owns: false, manages: false, participates: false)
 // It catches the sound chosen elsewhere that the screen would not show.
 @Test func theWayThatArrivesSaysWhichSoundIsChosen() {
     let sent = #"{"type":"arranged","order":{"way":{"sounds":true,"sound":"drop"}}}"#
-    guard case .arranged(let way) = decodeFrame(Data(sent.utf8)) else {
+    guard case .arranged(let order) = decodeFrame(Data(sent.utf8)) else {
         Issue.record("not read")
         return
     }
-    #expect(way.chime == .drop)
+    #expect(order.way?.chime == .drop)
     #expect(OwnWay().chime == nil)
     #expect(OwnWay(sounds: true).chime == .bell)
     #expect(chimeWave(.bell).count == 44 + 2 * 2 * 1_984)

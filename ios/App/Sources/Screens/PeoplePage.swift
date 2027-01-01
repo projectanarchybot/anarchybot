@@ -4,8 +4,6 @@ import SwiftUI
 
 private let nameMost = 80
 private let dayMilliseconds: Int64 = 86_400_000
-private let fewestPlaces = 2
-private let mostPlaces = 100
 private let defaultDays = 7
 
 /// Sends a command of these cards; what follows is given the link, of those that make or show one.
@@ -37,6 +35,7 @@ struct PeopleScreen: View {
                     invite
                     withAccess(report)
                     if report.people.count > 1 { SharingCard(graph: graph) }
+                    NamedRoles(graph: graph, report: report) { change($0) }
                     RolesCard()
                 } else {
                     Note(pages.settingsPage_loading)
@@ -79,9 +78,9 @@ struct PeopleScreen: View {
                 link = ""
             }
             if several {
-                SeveralInvite(link: $link, change: change)
+                SeveralInvite(graph: graph, link: $link, change: change)
             } else {
-                OneInvite(link: $link, change: change)
+                OneInvite(graph: graph, link: $link, change: change)
             }
             if graph.team.answer(Questions.people)?.public == false && (several || !link.isEmpty) {
                 Note(pages.people_onlyHere, ink: Tint.orangeInk)
@@ -154,17 +153,20 @@ private struct CopyLinkButton: View {
     }
 }
 
-private func levels(_ words: any Words) -> [(value: String, text: String)] {
-    ["admin", "member", "viewer"].map { (value: $0, text: words.people_roles[$0] ?? $0) }
+private func levels(_ words: any Words, of roles: [String] = invitedRoles) -> [(value: String, text: String)] {
+    roles.map { (value: $0, text: words.people_roles[$0] ?? $0) }
 }
 
 private struct OneInvite: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
+    let graph: Graph
     @Binding var link: String
     let change: Change
     @State var name = ""
     @State var role = "member"
+    /// What was typed about whom the link was made for, which may be where to write to them.
+    @State var invitedAs = ""
 
     var body: some View {
         PillField(hint: pages.people_who, text: $name)
@@ -174,6 +176,7 @@ private struct OneInvite: View {
         PillButton(text: pages.people_create, fill: .strong, wide: true) {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             // What was typed stays until the invitation is made.
+            invitedAs = trimmed
             change(.invite(trimmed, role: role)) {
                 link = $0
                 name = ""
@@ -182,21 +185,71 @@ private struct OneInvite: View {
         .disabled(name.allSatisfy(\.isWhitespace))
         .accessibilityIdentifier("inviteCreate")
         Note(pages.people_lasts)
-        if !link.isEmpty { CopyLinkButton(label: pages.people_copyLink, link: link) }
+        if !link.isEmpty {
+            CopyLinkButton(label: pages.people_copyLink, link: link)
+            InviteMail(graph: graph, address: invitedAs, link: link).id(link)
+        }
+    }
+}
+
+/// What goes with a link just made: it is sent from here when there is where to send it from.
+private struct InviteMail: View {
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    let graph: Graph
+    let address: String
+    let link: String
+    @State var sent = false
+    @State var busy = false
+    @State var failed = ""
+
+    private var written: Bool { address.wholeMatch(of: /\S+@\S+/) != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Failure(text: failed)
+            if sent {
+                Note(pages.people_sentTo(address))
+            } else if written, let account = graph.team.answer(Questions.mailAccounts)?.first {
+                PillButton(text: pages.people_sendByMail, wide: true) { send(from: account.id) }
+                    .disabled(busy)
+            } else {
+                Note(pages.people_send)
+            }
+        }
+        .task { if written { graph.tell { $0.read(Questions.mailAccounts) } } }
+    }
+
+    private func send(from account: String) {
+        guard let session = graph.session else { return }
+        busy = true
+        failed = ""
+        let draft: [String: Value] = [
+            "account": .text(account), "to": .list([.text(address)]), "subject": .text(pages.people_mailSubject),
+            "text": .text(pages.people_mailText(graph.team.myName, link)),
+        ]
+        Task {
+            let (_, refused) = await session.sendNewDraft(draft, chaseDays: nil)
+            busy = false
+            if let refused { failed = words.refused(refused) } else { sent = true }
+        }
     }
 }
 
 private struct SeveralInvite: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
+    let graph: Graph
     @Binding var link: String
     let change: Change
+    /// The invitations there were before this one, which tell it apart.
+    @State var before: Set<String> = []
     @State var places = "5"
     @State var day = Days.adding(defaultDays, to: Days.text(Date()))
     @State var role = "viewer"
 
     private var count: Int? {
-        Int(places).flatMap { (fewestPlaces...mostPlaces).contains($0) ? $0 : nil }
+        Int(places).flatMap { placesOfALink.contains($0) ? $0 : nil }
     }
 
     var body: some View {
@@ -208,11 +261,17 @@ private struct SeveralInvite: View {
         if link.isEmpty {
             Submit(text: pages.people_createLink) {
                 let ends = Days.moment(day, "23:59")
+                before = Set(graph.team.answer(Questions.people)?.invitations.map(\.id) ?? [])
                 change(.invite("", role: role, places: count, endsAt: ends)) { link = $0 }
             }
             .disabled(count == nil)
         } else {
             CopyLinkButton(label: pages.people_copy, link: link)
+            if let made = graph.team.answer(Questions.people)?.invitations.first(where: { !before.contains($0.id) }) {
+                PillButton(text: pages.people_turnOff, fill: .quiet, wide: true) {
+                    change(.removeInvite(made.id)) { _ in link = "" }
+                }
+            }
         }
     }
 }
@@ -317,7 +376,8 @@ private struct PersonRow: View {
     }
 
     private var rolePick: some View {
-        let given = levels(words) + report.roles.map { (value: "role:\($0.id)", text: $0.name) }
+        let named = report.roles.map { (value: "role:\($0.id)", text: $0.name) }
+        let given = levels(words, of: ["admin"] + invitedRoles) + named
         let chosen = person.roleId.map { "role:\($0)" } ?? person.role
         return Pick(name: pages.people_roleOf(name), options: given, chosen: chosen) { picked in
             let named = report.roles.first { "role:\($0.id)" == picked }

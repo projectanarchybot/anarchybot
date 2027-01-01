@@ -194,6 +194,11 @@ public final class Door: Sendable, Arrivals {
         await post(server, "/documents", [("name", name)], file)
     }
 
+    /// A file of a skill that comes with a bot; the server answers with what it was kept as.
+    func keepSkillFile(_ server: Server, name: String, file: URL) async -> (status: Int, body: Data)? {
+        await post(server, "/skill-files", [("name", name)], file)
+    }
+
     func keepBackground(_ server: Server, color: String, file: URL) async -> Int? {
         await post(server, "/background", [("color", color)], file)?.status
     }

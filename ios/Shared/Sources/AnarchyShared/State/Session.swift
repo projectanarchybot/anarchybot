@@ -258,6 +258,13 @@ public final class Session: Listener {
         return status
     }
 
+    /// Keeps a file of a skill that comes with a bot. Its id there, nothing when it was not taken.
+    public func keepSkillFile(_ name: String, file: URL) async -> String? {
+        guard let (status, body) = await door.keepSkillFile(server, name: name, file: file), (200...201) ~= status
+        else { return nil }
+        return (try? JSONDecoder().decode(Value.self, from: body))?["id"]?.string
+    }
+
     /// A file of a conversation, which may not exist yet. The status, or nothing when it never got there.
     func upload(_ conversationId: String, name: String, file: URL) async -> Int? {
         await door.upload(server, conversationId: conversationId, name: name, file: file)
@@ -446,8 +453,9 @@ public final class Session: Listener {
             call?.news(news)
         case .phone(let phone):
             state.phone = phone
-        case .arranged(let way):
-            state.way = way
+        case .arranged(let order):
+            state.order = order
+            state.way = order.way ?? OwnWay()
         case .background(let background):
             state.background = background
             if let data = try? JSONEncoder().encode(background) {
@@ -493,6 +501,11 @@ public final class Session: Listener {
         }
         for at in state.writes.indices where state.writes[at].command.key == command.key {
             state.writes[at].taken = true
+        }
+        // The order is told by itself and not read: what was taken is kept as part of it.
+        if command.type == "hide" || command.type == "arrange" {
+            state.order = state.order.after([Write(command: command)])
+            state.writes.removeAll { $0.command.key == command.key }
         }
         // Nothing says by itself that the line changed.
         if command.type == "lineUp" { read(Questions.line) }

@@ -45,6 +45,8 @@ public struct TeamState: Sendable, Equatable {
     public var expected: [String: Expected] = [:]
     /// The way this person has the program.
     public var way = OwnWay()
+    /// The order of the person as the server last said it.
+    var order = Arrangement()
     /// The background of the menu; nothing until the server has said it.
     public var background: Background?
     /// What the pages read, by the name of each question.
@@ -65,6 +67,9 @@ public struct TeamState: Sendable, Equatable {
     public func things(_ questions: [Question<[Item]>]) -> [Item] {
         questions.flatMap { answer($0) ?? [] }.after(writes, bots: bots)
     }
+
+    /// What the person keeps out of the lists and pinned, with what was just done here.
+    public var arrangement: Arrangement { order.after(writes) }
 
     public var me: String { workspace?.me?.id ?? owner }
 

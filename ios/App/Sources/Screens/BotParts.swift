@@ -23,12 +23,20 @@ struct BotParts: View {
     private var tools: Value { draft["tools"] ?? .object([:]) }
 
     var body: some View {
-        Group {
-            autonomy
-            apps
-            routines
+        autonomy.disabled(!mayChange)
+        if mayChange {
+            TrustCards(
+                graph: graph, id: id, autonomy: draft["autonomy"]?.string ?? "",
+                connectors: (tools["connectors"]?.items ?? []).compactMap(\.string),
+                browses: tools["browser"]?.isYes == true || tools["web"]?.isYes == true)
         }
-        .disabled(!mayChange)
+        apps.disabled(!mayChange)
+        // Only a house with more than one person has somebody to lend it to.
+        if !(graph.team.workspace?.people ?? []).isEmpty {
+            BotUseCard(graph: graph, id: id, name: draft["name"]?.string ?? "")
+        }
+        routines.disabled(!mayChange)
+        DeedsCard(graph: graph, id: id)
         if advanced {
             Group {
                 ModelCard(graph: graph, id: id, draft: $draft)
@@ -213,6 +221,7 @@ struct BotParts: View {
 
 /// Which program runs it, each with the mark of whose it is, and the model.
 private struct ModelCard: View {
+    @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
     let id: String
@@ -240,7 +249,34 @@ private struct ModelCard: View {
                 options: modelChoices(models, runner: runner, model: model, ownChoice: pages.otherTools_ownChoice),
                 chosen: model
             ) { draft = draft.setting("model", .text($0)) }
+            folders
+            Note(status)
         }
+    }
+
+    /// The folder it works in, among those of the projects; empty: that of the project.
+    private var folders: some View {
+        let chosen = draft["folder"]?.string ?? ""
+        var paths = (graph.team.workspace?.projects ?? []).map(\.path) + [chosen]
+        paths = paths.reduce(into: []) { kept, path in
+            if !path.isEmpty && !kept.contains(path) { kept.append(path) }
+        }
+        return Pick(
+            name: pages.form_folder,
+            options: [(value: "", text: pages.form_projectFolder)] + paths.map { (value: $0, text: $0) },
+            chosen: chosen
+        ) { draft = draft.setting("folder", $0.isEmpty ? nil : .text($0)) }
+        .accessibilityIdentifier("botFolder")
+    }
+
+    /// What it is doing, under the model it does it with.
+    private var status: String {
+        let working = graph.team.workspace?.live.first { $0.activity.agentId == id && $0.activity.state == "working" }
+        if let working {
+            let title = graph.team.workspace?.conversations.first { $0.id == working.conversationId }?.title
+            return title.map { pages.form_workingIn($0) } ?? words.agentState["working"] ?? ""
+        }
+        return graph.team.agent(id).freeSince.map { pages.form_freeSince(words.since($0)) } ?? pages.form_free
     }
 }
 
@@ -273,6 +309,8 @@ private struct LimitCard: View {
                     .disabled(limit == nil)
                 PillButton(text: pages.form_moreLimit, height: 44) { change(stepped(limit, by: limitStep)) }
             }
+            if let limit, limit > 0 { Meter(part: bot.spentUsd / limit, tone: Tint.blue) }
+            if (draft["model"]?.string ?? "").hasPrefix("@") { Note(pages.form_serviceCost) }
         }
         .onChange(of: limit, initial: true) {
             if read(typed) != limit { typed = limit.map(written) ?? "" }

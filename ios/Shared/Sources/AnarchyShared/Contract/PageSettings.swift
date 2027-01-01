@@ -80,7 +80,13 @@ public struct ServerBackup: Codable, Sendable, Equatable {
 }
 
 /// What of the settings of the server the app says.
+public struct LinkedApp: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var name: String = ""
+}
+
 public struct ServerSettings: Codable, Sendable, Equatable {
+    @Lenient public var connectors: [LinkedApp] = []
     @Lenient public var engines: [ServerEngine] = []
     @Lenient public var sessions: [Value] = []
     public var notices: ServerNotices?

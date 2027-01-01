@@ -173,6 +173,8 @@ struct Header<Actions: View>: View {
     var under = ""
     /// Where going back means something other than leaving the screen.
     var back: (() -> Void)?
+    /// What touching the title opens, where it names something with a page of its own.
+    var opens: Screen?
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -180,15 +182,24 @@ struct Header<Actions: View>: View {
             IconButton(art: Icons.chevronLeft, label: words.back, size: 44, drawn: 22) {
                 if let back { back() } else { dismiss() }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).letters(Letters.s16, .semibold).lineLimit(2).accessibilityAddTraits(.isHeader)
-                if !under.isEmpty { Text(under).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1) }
+            if let opens {
+                NavigationLink(value: opens) { named }.buttonStyle(.plain).accessibilityIdentifier("headerOpens")
+            } else {
+                named
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             actions
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+    }
+
+    private var named: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).letters(Letters.s16, .semibold).lineLimit(2).accessibilityAddTraits(.isHeader)
+            if !under.isEmpty { Text(under).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 
