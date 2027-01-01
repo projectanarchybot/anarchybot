@@ -189,6 +189,6 @@ private fun CarCard(activity: MainActivity) {
             if (on) permission.launch(needed.toTypedArray()) else graph.carTrial(false)
         }
         Say(w.app_carTrialNote, size = LetterSizes.s13, color = LocalColors.current.muted)
-        if (denied) Failure(w.app_carDenied)
+        if (denied) Refused(w.app_carDenied)
     }
 }

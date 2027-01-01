@@ -18,6 +18,10 @@ use zeroize::Zeroizing;
 
 use crate::{Address, Http, caldav, http::read_body, oauth::encode};
 
+mod storage;
+
+pub use storage::{StorageService, find_bucket};
+
 /// Under this, in a bucket, everything of ours is.
 const FOLDER: &str = "anarchy-bot/";
 /// Where another server takes copies.

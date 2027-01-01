@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use anarchy_platform::{Hold, Power};
+use anarchy_platform::{Hold, Power, Remedy};
 use anarchy_server::Awake;
 use tokio::time::sleep;
 
@@ -51,6 +51,15 @@ impl Power for Imitated {
         }
         self.holds.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(Held(Arc::clone(&self.holds))))
+    }
+
+    fn remedy(&self) -> Option<Remedy> {
+        Some(Remedy::Allow)
+    }
+
+    fn apply(&self) -> io::Result<()> {
+        self.refuses.store(false, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -120,13 +129,19 @@ async fn it_is_held_on_power_let_go_on_battery_and_kept_over_a_restart() -> Resu
     Ok(())
 }
 
-#[tokio::test]
-async fn what_the_system_refuses_is_told() -> Result<()> {
+/// A computer that refuses, its owner, and what turns the switch on.
+async fn refusing() -> Result<(Imitated, Running, Tab, Value)> {
     let computer = Imitated::default();
     computer.refuses.store(true, Ordering::SeqCst);
     let running = computer.server(Folders::new()?).await?;
-    let mut owner = running.tab().await?;
+    let owner = running.tab().await?;
     let on = json!({"type": "setAwake", "on": true, "code": running.server.code()});
+    Ok((computer, running, owner, on))
+}
+
+#[tokio::test]
+async fn what_the_system_refuses_is_told() -> Result<()> {
+    let (computer, running, mut owner, on) = refusing().await?;
     let upkeep = json!({"type": "upkeep"});
 
     assert_eq!(said(&mut owner, on.clone()).await?, "refused");
@@ -142,6 +157,22 @@ async fn what_the_system_refuses_is_told() -> Result<()> {
     computer.battery.store(false, Ordering::SeqCst);
     assert_eq!(said(&mut owner, upkeep.clone()).await?, "refused");
     computer.refuses.store(false, Ordering::SeqCst);
+    computer.held_by(1).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// A refusal is answered by a button, and never by telling the person what to change.
+#[tokio::test]
+async fn what_was_refused_is_allowed_by_one_button() -> Result<()> {
+    let (computer, running, mut owner, on) = refusing().await?;
+    let refused = owner.reply_to(on, "upkeep").await?;
+    assert_eq!(refused["awake"], "refused");
+    assert_eq!(refused["awakeFix"], "allow");
+
+    // The system asks the person in its own window, which is the proof: no code goes with it.
+    let fix = json!({"type": "setAwake", "on": true, "fix": true});
+    assert_eq!(said(&mut owner, fix).await?, "held");
     computer.held_by(1).await?;
     running.server.shutdown().await;
     Ok(())

@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pick } from './listed'
 import { photographed } from './photos'
-import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
+import { backupCard, card, dialog, disconnectTelegram, enterKimi, tieWhatsapp } from './regions'
 import { at, turnSimple } from './simpleMode'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
@@ -43,9 +43,7 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
   await card(page, 'Outras ferramentas').getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
   await dialog(page, 'Adicionar outra ferramenta').getByRole('button', { name: 'Instalar' }).first().click()
   await dialog(page, 'Instalar o Kimi Code?').getByRole('button', { name: 'Instalar' }).click()
-  await dialog(page, 'Instalando o Kimi Code').getByRole('button', { name: 'Entrar' }).click()
-  const entering = dialog(page, 'Entrar no Kimi Code')
-  await expect(entering).toContainText('WXYZ-9K2Q')
+  const entering = await enterKimi(page)
   // The page already carries the code: there is nothing to copy.
   await expect(entering.getByRole('link', { name: 'Abrir kimi.com' })).toHaveAttribute('href', /user_code=WXYZ-9K2Q$/)
   await expect(entering.getByRole('button', { name: /Copiar/ })).toHaveCount(0)
@@ -198,32 +196,41 @@ photographed('a tool of one’s own that was there is seen and removed', 'sc-fer
 test('the simple mode adds no service by its address', async ({ page }) => {
   await turnSimple(page)
   await at(page, '#/configuracoes/servicos')
-  const services = card(page, 'Serviços compatíveis')
+  const services = card(page, 'Outros modelos')
   await expect(services).toBeVisible()
   await expect(services.getByRole('button', { name: 'Novo serviço' })).toHaveCount(0)
 })
 
-photographed('keeping backups in a storage service by its name and two keys', 'sc-backup-servico', async (page) => {
+test('the simple mode asks no address to go out by for a profile of the browser', async ({ page }) => {
+  await turnSimple(page)
+  await at(page, '#/configuracoes/dados')
+  await card(page, 'Navegador dos bots').getByRole('button', { name: 'Criar perfil' }).click()
+  const profile = dialog(page, 'Novo perfil')
+  await expect(profile.getByRole('textbox', { name: 'Nome' })).toBeVisible()
+  await expect(profile.getByRole('textbox', { name: 'Sair por outro endereço' })).toHaveCount(0)
+})
+
+/** The window of a storage service in the simple mode, opened from the card and with two keys typed. */
+async function storageService(page: Page) {
   await turnSimple(page)
   await at(page, '#/configuracoes/fora')
   const copies = card(page, 'Backup externo')
   await copies.getByLabel('Onde').selectOption('bucket')
   const place = dialog(page, 'Backup externo').filter({ hasNot: page.getByRole('region') })
-  await expect(place.getByLabel('Serviço')).toBeVisible()
-  await expect(place.getByLabel(/Endereço|Região/)).toHaveCount(0)
   await place.getByLabel('Chave de acesso').fill('0050123456789ab0000000001')
   await place.getByLabel('Chave secreta').fill('uma-chave-secreta')
+  return { copies, place }
+}
+
+photographed('keeping backups in a storage service by its name and two keys', 'sc-backup-servico', async (page) => {
+  const { place } = await storageService(page)
+  await expect(place.getByLabel('Serviço')).toBeVisible()
+  await expect(place.getByLabel(/Endereço|Região/)).toHaveCount(0)
 })
 
 test('a storage service is saved with the two keys alone', async ({ page }) => {
-  await turnSimple(page)
-  await at(page, '#/configuracoes/fora')
-  const copies = card(page, 'Backup externo')
-  await copies.getByLabel('Onde').selectOption('bucket')
-  const place = dialog(page, 'Backup externo').filter({ hasNot: page.getByRole('region') })
+  const { copies, place } = await storageService(page)
   await place.getByLabel('Serviço').selectOption({ label: 'Backblaze B2' })
-  await place.getByLabel('Chave de acesso').fill('0050123456789ab0000000001')
-  await place.getByLabel('Chave secreta').fill('uma-chave-secreta')
   await place.getByRole('checkbox', { name: 'Guardei a chave' }).check()
   await place.getByRole('button', { name: 'Salvar' }).click()
   await expect(place).toHaveCount(0)

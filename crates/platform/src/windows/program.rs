@@ -127,7 +127,7 @@ pub fn browser_lacks(_sandbox: bool) -> Vec<String> {
 }
 
 #[must_use]
-pub fn can_prepare_browser() -> bool {
+pub fn can_ask_as_root() -> bool {
     false
 }
 

@@ -455,7 +455,7 @@ private fun CallPlace(
             Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             Alignment.CenterHorizontally,
         ) {
-            Failure(problem.second)
+            if (problem.second == w.app_carDenied) Refused(problem.second) else Failure(problem.second)
             Button(w.back, {
                 graph.callProblem = null
                 way.toChat(conversationId)

@@ -52,7 +52,7 @@ struct MeetingScreen: View {
             }
             Failure(text: failure)
             if let problem = graph.callProblem, problem.conversationId == conversationId {
-                Failure(text: problem.text)
+                CallFailure(text: problem.text)
             }
             if let planned {
                 plan(planned, mine ?? planned.edit, takesPart: takesPart)

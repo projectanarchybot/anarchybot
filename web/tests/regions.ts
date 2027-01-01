@@ -8,6 +8,14 @@ export const dialog = (page: Page, name: string | RegExp) => page.getByRole('dia
 /** The card of a service in the store, by its name. */
 export const tile = (page: Page, name: string) => page.getByRole('main').getByRole('button').filter({ has: page.getByText(name, { exact: true }) }).first()
 
+/** From the installation of Kimi Code to the dialog that signs in to it, with its code on screen. */
+export async function enterKimi(page: Page) {
+  await dialog(page, 'Instalando o Kimi Code').getByRole('button', { name: 'Entrar' }).click()
+  const entering = dialog(page, 'Entrar no Kimi Code')
+  await expect(entering).toContainText('WXYZ-9K2Q')
+  return entering
+}
+
 /** Disconnects the bot the demo comes with, and returns its dialog, left open. */
 export async function disconnectTelegram(page: Page) {
   await card(page, 'Canais de aviso').getByRole('button', { name: /^Telegram/ }).click()

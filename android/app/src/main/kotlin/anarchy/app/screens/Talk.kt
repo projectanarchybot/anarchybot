@@ -164,7 +164,7 @@ fun Talk(
     }
 
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        if (denied) Failure(w.app_noMicrophone)
+        if (denied) Refused(w.app_noMicrophone)
         Box(Modifier.fillMaxWidth(), Alignment.Center) {
             // The box stays under the recording, so that the finger on its microphone is not lost.
             val hidden = if (talking == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}

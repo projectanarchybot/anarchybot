@@ -188,7 +188,8 @@ export class DemoCare {
       case 'copyKey':
         return { key: 'exemplo0-exemplo1-exemplo2-exemplo3', address: '' }
       case 'setCopies': {
-        const { address, region, accessKey } = question
+        const { region, accessKey } = question
+        const address = question.address ?? 'https://s3.us-east-005.backblazeb2.com/anarchy-backup-exemplo'
         this.#copies = { ...this.#copies, sends: true, kind: 'bucket', address, region, accessKey, failed: false, server: undefined }
         return this.#copies
       }

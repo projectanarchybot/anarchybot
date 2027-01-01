@@ -44,7 +44,7 @@ pub use card::{LinkCard, link_card};
 pub use chat::{
     Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, fits, pieces, within_limit,
 };
-pub use copies::{Carried, Carrier, Kept, Place, PlaceError};
+pub use copies::{Carried, Carrier, Kept, Place, PlaceError, StorageService, find_bucket};
 pub use discord::{DISCORD_API, Discord, DiscordLine};
 pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};

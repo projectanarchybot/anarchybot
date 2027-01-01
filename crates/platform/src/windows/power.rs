@@ -10,7 +10,7 @@ use std::{
 
 use windows::System::Power::{BatteryStatus, PowerManager};
 
-use crate::{Hold, Power};
+use crate::{Hold, Power, Remedy, program};
 
 #[derive(Debug)]
 pub(crate) struct System;
@@ -50,6 +50,14 @@ impl Power for System {
         };
         answered.recv().map_err(io::Error::other)??;
         Ok(Box::new(held))
+    }
+
+    fn remedy(&self) -> Option<Remedy> {
+        Some(Remedy::Settings)
+    }
+
+    fn apply(&self) -> io::Result<()> {
+        program::open_in_browser("ms-settings:powersleep")
     }
 }
 

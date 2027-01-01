@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
+  import { canCopy, copy } from '../lib/clipboard'
   import type { AccountEntry, Engine } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
@@ -35,6 +36,9 @@
   /** The page of some gives the person a code to bring back; the others give one to type there. */
   const takesCode = $derived(entry?.takesCode === true)
   const site = $derived(entry?.address ? new URL(entry.address).hostname.split('.').slice(-2).join('.') : '')
+  /** What another tool gives to be taken to its site: in the address already, or by one button. */
+  const toolCode = $derived(engine === 'acp' ? entry?.code : undefined)
+  const carried = $derived(toolCode !== undefined && entry?.address?.includes(toolCode) === true)
 
   const enter = () => {
     code = ''
@@ -79,8 +83,17 @@
   </p>
 {/snippet}
 
-{#snippet page()}
-  <OutLink class="ml-9" href={entry?.address} label={words.open(site)} />
+{#snippet given()}
+  <output class="min-w-0 flex-1 text-20 font-semibold select-all">{entry?.code}</output>
+{/snippet}
+
+{#snippet page(copied?: string)}
+  <OutLink
+    class="ml-9"
+    href={entry?.address}
+    label={copied === undefined ? words.open(site) : words.copyOpen(site)}
+    onclick={copied === undefined ? undefined : () => void copy(copied)}
+  />
 {/snippet}
 
 <Dialog
@@ -121,10 +134,15 @@
             bind:value={code}
           />
         </div>
+      {:else if toolCode !== undefined && (carried || canCopy)}
+        {@render step(1, carried ? words.codeCarried : words.codePaste, `${uid}-first`)}
+        <div class="ml-9 flex h-14 items-center rounded-[14px] bg-field px-4">{@render given()}</div>
+        {@render page(carried ? undefined : toolCode)}
+        <p class="text-13 text-muted">{words.codexNote}</p>
       {:else}
         {@render step(1, words.codexFirst, `${uid}-first`)}
         <div class="ml-9 flex h-14 items-center gap-2 rounded-[14px] bg-field pr-1.5 pl-4">
-          <output class="min-w-0 flex-1 text-20 font-semibold select-all">{entry.code}</output>
+          {@render given()}
           <CopyButton text={entry.code ?? ''} size={44} />
         </div>
         {@render step(2, words.codexSecond, `${uid}-second`)}

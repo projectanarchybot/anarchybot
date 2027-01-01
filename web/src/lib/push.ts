@@ -1,15 +1,13 @@
 /** This browser as a place to be told, through the push service of its maker. */
 import { fromBase64 } from './base64'
-import { install, isIphone } from './install.svelte'
 import { registerWorker } from './worker'
 
 /** `ready`, or why notices cannot be turned on here. */
-export type PushSupport = 'ready' | 'insecure' | 'installFirst' | 'unsupported' | 'blocked'
+export type PushSupport = 'ready' | 'insecure' | 'unsupported' | 'blocked'
 
 export function pushSupport(): PushSupport {
   // Over plain http on an address, the browser hides everything this needs.
   if (!window.isSecureContext) return 'insecure'
-  if (isIphone && !install.installed) return 'installFirst'
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return 'unsupported'
   return Notification.permission === 'denied' ? 'blocked' : 'ready'
 }

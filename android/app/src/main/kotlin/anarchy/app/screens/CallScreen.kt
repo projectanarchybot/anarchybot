@@ -314,7 +314,9 @@ private fun Footer(
         if (participates) Asked(activity, state, conversation, speaker, call)
         if (view.showing) ShowingCard(activity, call, state.agent(speaker).name)
         if (camera.refused) {
-            Warning(Icons.camera, w.call_noCamera, w.app_noCamera, w.call_ok) { camera.seen() }
+            Warning(Icons.camera, w.call_noCamera, w.app_noCamera, w.call_ok, other = { SettingsButton(44.dp) }) {
+                camera.seen()
+            }
         }
         if (view.talk.muted && view.talk.unheard) {
             Warning(Icons.micOff, w.call_noSound, w.call_notHeard(state.agent(speaker).name), w.call_unmute) { call.mute() }
@@ -389,6 +391,8 @@ fun Warning(
     title: String,
     detail: String,
     action: String,
+    /** A second way on, drawn before the first. */
+    other: (@Composable () -> Unit)? = null,
     press: () -> Unit,
 ) {
     val colors = LocalColors.current
@@ -409,6 +413,7 @@ fun Warning(
             Say(title, weight = FontWeight.SemiBold, lines = 2)
             Say(detail, size = LetterSizes.s13, color = colors.muted, lines = 2)
         }
+        other?.invoke()
         Button(action, press, look = Look.Strong, height = 44.dp)
     }
 }

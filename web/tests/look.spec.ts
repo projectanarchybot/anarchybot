@@ -11,7 +11,6 @@ import { fillPaying, payDialog, receipt, trustCard } from './paying'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
-import { tryOwnTool } from './ownTool'
 import { faultless, problemsOf } from './problems'
 import { filesCopy, publicCopy } from './publicCopy'
 import { servePictures } from './pictures'
@@ -412,9 +411,6 @@ const installing = async (page: Page) => {
   await consenting(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).click()
   await expect(page.locator('[aria-current="step"]')).toContainText('Conferir')
-}
-const tried = async (page: Page) => {
-  await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
 }
 /** The card of what is watched, brought into view under the routines. */
 const watchesShown = async (page: Page) => {
@@ -1889,7 +1885,7 @@ const screens: Screen[] = [
     { name: 'tablet-config-ferramentas', size: tablet },
     { name: 'celular-config-ferramentas', size: phone },
   ].flatMap(({ name, size }): Screen[] =>
-    Object.entries({ '': undefined, '-escolher': picking, '-instalar': consenting, '-instalando': installing, '-sua': tried }).map(([state, prepare]) => ({
+    Object.entries({ '': undefined, '-escolher': picking, '-instalar': consenting, '-instalando': installing }).map(([state, prepare]) => ({
       name: `${name}${state}`,
       path: '/?scene=still#/configuracoes/ferramentas',
       size,

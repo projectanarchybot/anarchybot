@@ -284,7 +284,7 @@ struct Chat: View {
                 sending(file)
             }
             if let problem = graph.callProblem, problem.conversationId == id {
-                Failure(text: problem.text)
+                CallFailure(text: problem.text)
             }
             if let refused = id.flatMap({ team.refused[$0] }) {
                 Failure(text: words.unsent_said(words.refusal[refused.reason] ?? refused.reason))

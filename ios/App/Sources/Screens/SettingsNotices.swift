@@ -26,7 +26,7 @@ struct NoticesPart: View {
         Card {
             Title(words.app_notices, size: Letters.s16)
             Text(words.app_noticesWhenAllowed).letters().foregroundStyle(Tint.muted)
-            if denied { Failure(text: words.app_noticesDenied) }
+            if denied { Refused(text: words.app_noticesDenied) }
             SwitchLine(
                 label: words.app_noticesTurnOn,
                 on: Binding(

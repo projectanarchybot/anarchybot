@@ -1,6 +1,7 @@
 /** The words only the apps of a telephone say. The web never downloads them; the build of the apps reads them. */
 const pt = {
-  noCamera: 'O app não pode usar a câmera. Autorize nas permissões do aparelho.',
+  noCamera: 'O app não pode usar a câmera.',
+  openSettings: 'Abrir ajustes',
   photoFailed: 'Não foi possível preparar esta foto. Escolha outra.',
   server: 'Servidor',
   leave: 'Sair deste aparelho',
@@ -210,7 +211,7 @@ const pt = {
   lockNote: 'Ou com o bloqueio do aparelho. A entrada continua a mesma.',
   lockTitle: 'Abrir o anarchy',
   lockMissing: 'Ative um bloqueio de tela no aparelho para usar isto.',
-  noMicrophone: 'O app não pode usar o microfone. Autorize nas permissões do aparelho.',
+  noMicrophone: 'O app não pode usar o microfone.',
   waits: 'O que espera você',
   /** Coming in through the account: the same words on every telephone. */
   account: {

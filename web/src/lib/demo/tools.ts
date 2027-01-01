@@ -1,6 +1,7 @@
 /** The tools of the made-up computer, installed a step further each time it is asked. */
-import type { CliEngine, Installation, ToolInfo, ToolOffer, ToolQuestion, ToolsStatus, ToolTrial } from '../protocol'
+import type { CliEngine, Installation, ToolInfo, ToolOffer, ToolQuestion, ToolsStatus } from '../protocol'
 import { isCliEngine, toolNames } from '../texts'
+import { address } from './data'
 import { replaced, without } from './settings'
 
 const MB = 1_000_000
@@ -17,18 +18,14 @@ const added: ToolInfo[] = [
     licence: 'Apache 2.0',
     from: 'github.com',
   },
+  // One the person added by its command before no screen asked for one, asked in the address.
+  ...(address?.get('tool') === 'own' ? [{ id: 'loja', name: 'Assistente da loja', command: '/opt/loja/assistente --acp', signedIn: true as const }] : []),
 ]
 
 const offers: ToolOffer[] = [
   { id: 'kimi', name: 'Kimi Code', licence: 'MIT', from: 'code.kimi.com', bytes: 196 * MB },
   { id: 'cline', name: 'Cline', licence: 'Apache 2.0', from: 'registry.npmjs.org', bytes: 12 * MB, lacksNode: true },
   { id: 'antigravity', name: 'Antigravity', licence: '', from: 'antigravity.google', bytes: 128 * MB },
-]
-
-/** What a command holding this word is found to do. */
-const TRIALS: [string, ToolTrial][] = [
-  ['calada', { answered: false, signedIn: false }],
-  ['afoita', { answered: true, signedIn: true, asks: false }],
 ]
 
 export class DemoTools {
@@ -46,10 +43,8 @@ export class DemoTools {
     this.#installed = installed
   }
 
-  answer(question: Exclude<ToolQuestion, { type: 'setNewBot' }>, ownAllowed: boolean): ToolsStatus | ToolTrial {
+  answer(question: Exclude<ToolQuestion, { type: 'setNewBot' }>): ToolsStatus {
     switch (question.type) {
-      case 'tryTool':
-        return TRIALS.find(([word]) => question.command.includes(word))?.[1] ?? { answered: true, signedIn: true, asks: true }
       case 'tools':
         this.#goOn()
         break
@@ -63,12 +58,8 @@ export class DemoTools {
       case 'stopInstalling':
         this.#installing = undefined
         break
-      case 'saveTool': {
-        const { id = question.name, name, command } = question
-        this.#added = replaced(this.#added, { id, name, command, signedIn: true })
-      }
     }
-    return { added: this.#added, offers: this.#offers, installing: this.#installing, ownAllowed, programs: this.#programs }
+    return { added: this.#added, offers: this.#offers, installing: this.#installing, programs: this.#programs }
   }
 
   /** The made-up person entered on the page of its maker. */
