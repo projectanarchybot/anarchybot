@@ -21,12 +21,25 @@ struct MessageRow: View {
     let asker: String?
     /// Who wrote, when it was one of the other people.
     let writer: String?
+    /// What the person said aloud to write this message.
+    var recording: Attachment?
+    /// Whether it answers something said aloud.
+    var spoken = false
+    /// Given where one may answer this message of a bot: by the menu or by dragging.
+    var reply: (() -> Void)?
     @Environment(\.pages) var pages
     @State var reporting = false
 
     var body: some View {
         if let agent {
-            answer(of: agent)
+            answer(of: agent).modifier(SwipeToReply(reply: reply))
+        } else if let form = message.form {
+            // What a form brought is from outside the house: it stands on the side of what comes in.
+            FormCard(
+                bot: graph.team.agent(form.agentId), form: form, at: message.at,
+                running: graph.team.workspace?.runs.contains {
+                    $0.conversationId == conversationId && $0.state == "running"
+                } == true)
         } else {
             written
         }
@@ -35,16 +48,20 @@ struct MessageRow: View {
     private var written: some View {
         VStack(alignment: .trailing, spacing: 2) {
             if let writer { Text(writer).letters(Letters.s13).foregroundStyle(Tint.muted) }
-            Text(message.text)
-                .letters(Letters.s16)
-                .foregroundStyle(Tint.onStrong)
-                .textSelection(.enabled)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .background(
-                    Tint.strong,
-                    in: UnevenRoundedRectangle(
-                        topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 8, topTrailingRadius: 22))
+            ForEach(message.quotes, id: \.self) { QuotedAbove(piece: $0.piece) }
+            VStack(alignment: .leading, spacing: 0) {
+                if let recording { Recorded(graph: graph, recording: recording) }
+                Text(message.text)
+                    .letters(Letters.s16)
+                    .foregroundStyle(Tint.onStrong)
+                    .textSelection(.enabled)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .background(
+                Tint.strong,
+                in: UnevenRoundedRectangle(
+                    topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 8, topTrailingRadius: 22))
             if queued { Text(words.app_queued).letters(Letters.s13).foregroundStyle(Tint.muted) }
             if let reader { Text(words.readBy(reader)).letters(Letters.s13).foregroundStyle(Tint.blueInk) }
         }
@@ -53,7 +70,9 @@ struct MessageRow: View {
     }
 
     private func answer(of agent: Agent) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // A bot is listened to once it is done writing.
+        let listens = graph.team.workspace?.voice == "on" && !message.open && !message.text.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 BotFace(shape: agent.shape, tone: tone(agent.color), size: 30, state: face)
                 Text(agent.name).letters(Letters.s15, .semibold)
@@ -61,8 +80,10 @@ struct MessageRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            // Anybody who reads an answer may report it, once it is whole.
             .contextMenu {
+                if let reply { Button(pages.conversing_reply, action: reply) }
+                if listens { Button(words.voice_listen) { graph.listen(to: message.id) } }
+                // Anybody who reads an answer may report it, once it is whole.
                 if !message.open && !message.text.isEmpty && conversationId != nil {
                     Button(pages.report_menu, systemImage: "exclamationmark.triangle") { reporting = true }
                 }
@@ -83,6 +104,7 @@ struct MessageRow: View {
             if let approval = message.approval {
                 ApprovalCard(graph: graph, name: agent.name, approval: approval)
             }
+            if listens { Listen(graph: graph, messageId: message.id, spoken: spoken) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

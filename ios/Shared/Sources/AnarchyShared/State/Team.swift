@@ -45,6 +45,8 @@ public struct TeamState: Sendable, Equatable {
     public var expected: [String: Expected] = [:]
     /// The way this person has the program.
     public var way = OwnWay()
+    /// The order the person gave the lists, as the server last said it.
+    var order = Arrangement()
     /// The background of the menu; nothing until the server has said it.
     public var background: Background?
     /// What the pages read, by the name of each question.
@@ -94,7 +96,8 @@ public struct TeamState: Sendable, Equatable {
     /// Who can still be talked to, the person's assistant first.
     public var bots: [Agent] {
         let main = assistantId
-        let all = workspace?.agents.filter { !$0.removed } ?? []
+        let present = workspace?.agents.filter { !$0.removed } ?? []
+        let all = present.ordered(by: arranged.bots.map(\.id), \.id)
         return all.filter { $0.id == main } + all.filter { $0.id != main }
     }
 

@@ -8,14 +8,18 @@ struct AskBox: View {
     @Binding var text: String
     var conversationId: String?
     var graph: Graph?
-    let send: () -> Void
+    var mic: MicButton?
+    /// Open from the start where a photo was asked for.
     @State var attaching = false
+    let send: () -> Void
     @FocusState var writing: Bool
 
     var body: some View {
         VStack(spacing: 8) {
             if attaching, let conversationId, let graph {
-                AttachMenu(graph: graph, conversationId: conversationId) { attaching = false }
+                AttachMenu(attach: { files in
+                    graph.tell { $0.attach(conversationId, files.map(\.named)) }
+                }) { attaching = false }
             }
             HStack(alignment: .bottom, spacing: 4) {
                 if conversationId != nil {
@@ -30,6 +34,7 @@ struct AskBox: View {
                     .accessibilityLabel(words.ask)
                     .accessibilityIdentifier("ask")
                     .focused($writing)
+                if let mic { mic }
                 IconButton(art: Icons.arrowUp, label: words.send, fill: Tint.strong, ink: Tint.onStrong) {
                     if text.allSatisfy(\.isWhitespace) { return }
                     send()

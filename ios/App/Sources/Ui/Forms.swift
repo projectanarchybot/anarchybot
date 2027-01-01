@@ -116,6 +116,30 @@ struct Faced<Said: View>: View {
     }
 }
 
+extension View {
+    /// A line on the colour of a field, the whole of it to touch.
+    func fieldRow() -> some View {
+        padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .background(Tint.field, in: RoundedRectangle(cornerRadius: 18))
+            .contentShape(Rectangle())
+    }
+}
+
+/// The faces of several bots, each a little over the one before.
+struct BotStack: View {
+    let bots: [Agent]
+    var size = 30.0
+
+    var body: some View {
+        HStack(spacing: -size * 0.18) {
+            ForEach(bots) { BotFace(shape: $0.shape, tone: tone($0.color), size: size) }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// What takes a thing away, asked about first.
 struct Removal {
     let name: String

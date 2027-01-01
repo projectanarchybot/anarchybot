@@ -159,7 +159,7 @@ extension FlowsTests {
         }
     }
 
-    private func opening(_ key: String) {
+    func opening(_ key: String) {
         tap(tab("apps"))
         tap(button(said.apps[key] ?? key))
     }
@@ -275,7 +275,7 @@ extension FlowsTests {
     }
 
     /// What `see` walks to, again in the dark and with the largest letters.
-    private func inOtherLooks(_ see: (String) -> Void) {
+    func inOtherLooks(_ see: (String) -> Void) {
         for (look, arguments) in otherLooks {
             app.terminate()
             start(arguments)

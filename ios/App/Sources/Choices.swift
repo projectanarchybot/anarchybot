@@ -33,6 +33,11 @@ final class Choices {
         didSet { kept.set(unshown.sorted(), forKey: "unshown") }
     }
 
+    /// The folders of bots shut in the list of conversations.
+    var shut = Set(UserDefaults.standard.stringArray(forKey: "shut") ?? []) {
+        didSet { kept.set(shut.sorted(), forKey: "shut") }
+    }
+
     init() {
         keepLockForShare(lock)
     }

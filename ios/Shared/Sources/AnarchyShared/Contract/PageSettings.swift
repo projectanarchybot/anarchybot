@@ -86,6 +86,8 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var notices: ServerNotices?
     public var backup: ServerBackup?
     public var limitUsd: Double?
+    /// Whether an answer with a link shows what is behind it.
+    @Lenient public var linkCards: Bool = false
 }
 
 public struct YearBot: Codable, Sendable, Equatable {

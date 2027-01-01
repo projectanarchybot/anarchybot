@@ -8,7 +8,7 @@ let commandsSent =
         "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
         "reportAnswer", "reportsOnward", "eraseAccount",
     ] + pageCommandsSent + callCommandsSent + settingsCommandsSent + teamCommandsSent
-    + backgroundCommandsSent
+    + backgroundCommandsSent + talkingCommandsSent
 
 public struct Command: Sendable, Equatable {
     public var type: String
@@ -45,8 +45,10 @@ func json(_ object: [String: Value]) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
-func messageOf(_ id: String, _ text: String) -> Value {
-    .object(["id": .text(id), "text": .text(text)])
+func messageOf(_ id: String, _ text: String, quotes: [Quote] = []) -> Value {
+    var message: [String: Value] = ["id": .text(id), "text": .text(text)]
+    if !quotes.isEmpty { message["quotes"] = Value(of: quotes) }
+    return .object(message)
 }
 
 private func about(_ type: String, _ conversationId: String, _ more: [String: Value] = [:]) -> Command {
@@ -62,18 +64,26 @@ enum Commands {
         about("older", conversationId, ["before": .text(before)])
     }
 
-    static func create(_ conversationId: String, agentIds: [String], messageId: String, text: String) -> Command {
+    static func create(
+        _ conversationId: String, agentIds: [String], messageId: String, text: String, folderId: String? = nil
+    ) -> Command {
+        var fields: [String: Value] = [
+            "agentIds": .list(agentIds.map(Value.text)), "message": messageOf(messageId, text),
+        ]
+        if let folderId { fields["folderId"] = .text(folderId) }
+        return about("create", conversationId, fields)
+    }
+
+    static func send(_ conversationId: String, messageId: String, text: String, quotes: [Quote] = []) -> Command {
+        about("send", conversationId, ["message": messageOf(messageId, text, quotes: quotes)])
+    }
+
+    static func steer(
+        _ conversationId: String, agentId: String, messageId: String, text: String, quotes: [Quote] = []
+    ) -> Command {
         about(
-            "create", conversationId,
-            ["agentIds": .list(agentIds.map(Value.text)), "message": messageOf(messageId, text)])
-    }
-
-    static func send(_ conversationId: String, messageId: String, text: String) -> Command {
-        about("send", conversationId, ["message": messageOf(messageId, text)])
-    }
-
-    static func steer(_ conversationId: String, agentId: String, messageId: String, text: String) -> Command {
-        about("steer", conversationId, ["agentId": .text(agentId), "message": messageOf(messageId, text)])
+            "steer", conversationId,
+            ["agentId": .text(agentId), "message": messageOf(messageId, text, quotes: quotes)])
     }
 
     static func stop(_ conversationId: String, agentId: String) -> Command {

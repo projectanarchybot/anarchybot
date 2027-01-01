@@ -198,6 +198,25 @@ public final class Door: Sendable, Arrivals {
         await post(server, "/background", [("color", color)], file)?.status
     }
 
+    func hear(_ server: Server, file: URL, conversationId: String?, messageId: String?) async -> Heard? {
+        var named = [("name", "gravacao.wav")]
+        if let conversationId { named.append(("conversation", conversationId)) }
+        if let messageId { named.append(("message", messageId)) }
+        guard let answer = await post(server, "/hear", named, file), (200...201).contains(answer.status)
+        else { return nil }
+        return try? JSONDecoder().decode(Heard.self, from: answer.body)
+    }
+
+    #if !canImport(FoundationNetworking)
+        func stream(_ server: Server, path: String) async -> URLSession.AsyncBytes? {
+            guard let asked = request(server.origin, path, cookie: server.cookie),
+                let (bytes, response) = try? await session.bytes(for: asked),
+                (response as? HTTPURLResponse)?.statusCode == 200
+            else { return nil }
+            return bytes
+        }
+    #endif
+
     private func post(_ server: Server, _ path: String, _ asked: [(String, String)], _ file: URL) async -> (
         status: Int, body: Data
     )? {

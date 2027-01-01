@@ -16,6 +16,12 @@ enum Screen: Hashable {
     case chat(String?, [String])
     /// A conversation still to be begun, with something already in the box.
     case begin(String, String)
+    /// A conversation opened at a message the search found.
+    case found(String, String)
+    case search, newTalk
+    case folder(String)
+    /// A conversation with this bot to note the receipt of a photo.
+    case receipt(String)
 }
 
 enum Tab {
@@ -160,6 +166,7 @@ private struct Inside: View {
         switch parts.first {
         case "conversa" where parts.count == 2: return .chat(parts[1], [])
         case "novo-bot": return .newBot
+        case "nova" where parts.count == 1: return .newTalk
         case "email" where parts.count == 2: return .form("email", parts[1])
         case "pedidos": return .requests
         case "agentes" where parts.count == 2: return .form("agentes", parts[1])
@@ -172,6 +179,7 @@ private struct Inside: View {
                 return .begin(bot, words.app_draftExpense + parts.dropFirst(3).joined(separator: "/"))
             case "tarefa": return .begin(bot, words.app_draftTask)
             case "lista": return .begin(bot, words.app_draftList)
+            case "semana": return .begin(bot, words.offering_changeAsk)
             case "ligar":
                 let latest = graph.team.workspace?.conversations.filter { $0.agentIds == [bot] }
                     .max { $0.updatedAt < $1.updatedAt }
@@ -218,6 +226,16 @@ private struct Inside: View {
                     case .form(let app, let arg): FormPage(graph: graph, way: way, app: app, arg: arg)
                     case .chat(let id, let agentIds): Chat(graph: graph, id: id, agentIds: agentIds)
                     case .begin(let bot, let draft): Chat(graph: graph, id: nil, agentIds: [bot], draft: draft)
+                    case .found(let id, let messageId):
+                        let agentIds = graph.team.workspace?.conversations.first { $0.id == id }?.agentIds
+                        Chat(graph: graph, id: id, agentIds: agentIds ?? [], seek: messageId)
+                    case .search: Search(graph: graph, way: way)
+                    case .newTalk: NewTalk(graph: graph, way: way)
+                    case .folder(let id): FolderScreen(graph: graph, way: way, folderId: id)
+                    case .receipt(let bot):
+                        Chat(
+                            graph: graph, id: nil, agentIds: [bot], draft: graph.pages.things_photoRequest,
+                            photo: true)
                     }
                 }
                 .screen()

@@ -30,6 +30,9 @@ struct Chat: View {
     @State var id: String?
     let agentIds: [String]
     @State var draft = ""
+    /// A photo is to go with the first message, so the conversation has its name before it begins.
+    var photo = false
+    @State var early = newId()
     /// Whether what is written while a bot works waits its turn instead of being said at once.
     @State var after = false
     @State var listing = false
@@ -37,6 +40,14 @@ struct Chat: View {
     @State var oldest: String?
     /// Where the list was when it last moved or changed its size.
     @State var reading: Reading?
+    /// The message the search found, until it is on screen.
+    @State var seek: String?
+    /// What the message being written is about, and what the last one sent was, should it be refused.
+    @State var quoting: [Quote] = []
+    @State var quoted: [Quote] = []
+    /// What the bot is usually asked, offered after a greeting.
+    @State var usual: [String] = []
+    @State var keeping = false
 
     private var conversation: Conversation? { id.flatMap { graph.team.conversations[$0] } }
 
@@ -59,6 +70,9 @@ struct Chat: View {
                         Task { await graph.ring(id, only.id, from: .new) }
                     }
                     .accessibilityIdentifier("call")
+                }
+                if !team.watches && id != nil && team.workspace?.folders.isEmpty == false {
+                    IconButton(art: Icons.ellipsis, label: words.conversationMenu_more) { keeping = true }
                 }
                 if let working, let id {
                     PillButton(text: words.stopHere, height: 40) {
@@ -86,10 +100,23 @@ struct Chat: View {
             }
             Notices.cancel(id)
         }
-        .onDisappear { graph.tell { $0.watching(nil) } }
+        // The sound stops with the conversation.
+        .onDisappear {
+            graph.listening.stop()
+            graph.tell { $0.watching(nil) }
+        }
         // A refused message gives its text back to be changed.
         .onChange(of: id.flatMap { team.refused[$0] }, initial: true) { _, refused in
-            if let refused, draft.isEmpty { draft = refused.text }
+            if let refused, draft.isEmpty {
+                draft = refused.text
+                quoting = quoted
+            }
+        }
+        .sheet(isPresented: $keeping) {
+            KeepIn(team: team, current: team.workspace?.conversations.first { $0.id == id }?.folderId) { folder in
+                guard let id else { return }
+                graph.tell { $0.write(.moveConversation(id, folderId: folder)) }
+            }
         }
     }
 
@@ -101,6 +128,11 @@ struct Chat: View {
     private func messages(_ team: TeamState) -> some View {
         let shown = id.map { team.messages(of: $0) } ?? []
         let own = shown.last { $0.agentId == nil }?.id
+        let attachments = conversation?.attachments ?? []
+        let recordings = Dictionary(attachments.compactMap { file in file.saidIn.map { ($0, file) } }) { _, last in
+            last
+        }
+        let spoken = answeringAloud(shown, recordings: recordings)
         return ScrollViewReader { scroll in
             ScrollView {
                 // Not a lazy one: that guesses the height of what it has not drawn, which left a request out of
@@ -113,7 +145,9 @@ struct Chat: View {
                             queued: team.queued.contains(message.id), face: face(of: message),
                             reader: message.readBy.map { team.agent($0).name },
                             asker: message.asked.map { team.agent($0.agentId).name },
-                            writer: message.agentId == nil ? team.otherPerson(message.by) : nil
+                            writer: message.agentId == nil ? team.otherPerson(message.by) : nil,
+                            recording: recordings[message.id], spoken: spoken.contains(message.id),
+                            reply: replying(to: message, team)
                         )
                         .id(message.id)
                     }
@@ -140,7 +174,38 @@ struct Chat: View {
                 if let oldest { scroll.scrollTo(oldest, anchor: .top) }
                 oldest = nil
             }
+            // What the search found is shown, bringing what came before it until it is there.
+            .task(id: [seek ?? "", shown.first?.id ?? ""]) {
+                guard let seek else { return }
+                if shown.contains(where: { $0.id == seek }) {
+                    // Once the list has been laid out with it.
+                    await Task.yield()
+                    scroll.scrollTo(seek, anchor: .center)
+                    self.seek = nil
+                } else {
+                    older(than: shown.first?.id)
+                }
+            }
         }
+    }
+
+    /// The answers to what was asked aloud show their button to be heard.
+    private func answeringAloud(_ shown: [Message], recordings: [String: Attachment]) -> Set<String> {
+        var aloud = false
+        var answers: Set<String> = []
+        for one in shown {
+            if one.agentId == nil {
+                aloud = recordings[one.id] != nil
+            } else if aloud {
+                answers.insert(one.id)
+            }
+        }
+        return answers
+    }
+
+    private func replying(to message: Message, _ team: TeamState) -> (() -> Void)? {
+        let can = id != nil && !team.watches && message.agentId != nil && !message.open && !message.text.isEmpty
+        return can ? { quoting = quoting.replying(to: message) } : nil
     }
 
     private func older(than messageId: String?) {
@@ -163,7 +228,7 @@ struct Chat: View {
         let last = conversation?.messages.last
         let suggested = working == nil && last?.agentId != nil && last?.open == false ? last?.next : nil
         return VStack(alignment: .leading, spacing: 8) {
-            ForEach(team.sending.filter { $0.conversationId == id }, id: \.self) { file in
+            ForEach(team.sending.filter { $0.conversationId == id ?? early }, id: \.self) { file in
                 sending(file)
             }
             if let problem = graph.callProblem, problem.conversationId == id {
@@ -178,6 +243,12 @@ struct Chat: View {
                     graph.tell { $0.stopOrResume(id, activity) }
                 }
             }
+            let greeted = greetedIn(conversation?.messages ?? [])
+            if id != nil && !team.watches && working == nil && draft.isEmpty && greeted != nil {
+                ForEach(usual, id: \.self) { asked in
+                    Suggestion(text: asked) { say(asked, working: nil) }
+                }
+            }
             if working != nil {
                 HStack(spacing: 8) {
                     PillButton(text: words.sayNow, fill: after ? .outline : .strong, height: 40) { after = false }
@@ -187,10 +258,24 @@ struct Chat: View {
             if let suggested, draft.isEmpty {
                 Suggestion(text: suggested) { draft = suggested }
             }
-            AskBox(text: $draft, conversationId: id, graph: graph) { send(working: working) }
+            Quotes(quoting: quoting) { dropped in quoting.removeAll { $0 == dropped } }
+            let target = id ?? (photo ? early : nil)
+            TalkBox(
+                graph: graph, to: target, dictate: { draft = dictated(draft, $0) },
+                spoken: { made, messageId, text in say(text, as: messageId, in: made, working: working) }
+            ) { mic in
+                AskBox(text: $draft, conversationId: target, graph: graph, mic: mic, attaching: photo) {
+                    send(working: working)
+                }
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
+        .task(id: greetedIn(conversation?.messages ?? [])) {
+            usual = []
+            guard let id, greetedIn(conversation?.messages ?? []) != nil else { return }
+            usual = await graph.session?.usual(id) ?? []
+        }
     }
 
     private func sending(_ file: Sending) -> some View {
@@ -211,14 +296,23 @@ struct Chat: View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { return }
         draft = ""
+        say(text, working: working)
+    }
+
+    /// Sends `text`, as the message `messageId` of the conversation `made` when it was said aloud and the
+    /// server already keeps its sound under those names.
+    private func say(_ text: String, as messageId: String = newId(), in made: String? = nil, working: Activity?) {
         if let id {
             let steer = after ? nil : working?.agentId
-            graph.tell { $0.send(id, text, steer: steer) }
+            let about = quoting
+            quoted = about
+            quoting = []
+            graph.tell { $0.send(id, text, steer: steer, id: messageId, quotes: about) }
         } else {
-            let made = newId()
             let agentIds = agentIds
-            graph.tell { $0.create(agentIds, text, conversationId: made) }
-            id = made
+            let begun = made ?? early
+            graph.tell { $0.create(agentIds, text, conversationId: begun, id: messageId) }
+            id = begun
         }
     }
 }

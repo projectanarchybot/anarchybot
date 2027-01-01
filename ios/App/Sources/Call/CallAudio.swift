@@ -75,7 +75,7 @@ final class CallAudio: NSObject, Sounding, @unchecked Sendable {
 
     func play(_ samples: Data) {
         queue.async {
-            guard let buffer = self.buffer(samples) else { return }
+            guard let buffer = soundBuffer(samples, self.format) else { return }
             let news = self.playing.take(loudness(samples))
             let cut = self.playing.cut
             self.player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
@@ -108,11 +108,7 @@ final class CallAudio: NSObject, Sounding, @unchecked Sendable {
         // ends the app.
         guard taken.sampleRate > 0, taken.channelCount > 0, let microphone = Microphone(rate: taken.sampleRate)
         else { return }
-        input.installTap(onBus: 0, bufferSize: tapped, format: taken) { [weak self] buffer, _ in
-            guard let self else { return }
-            let pieces = microphone.take(buffer)
-            self.queue.async { for piece in pieces { self.took(piece) } }
-        }
+        input.follow(microphone, taken, on: queue) { [weak self] in self?.took($0) }
         engine.prepare()
         do {
             try engine.start()
@@ -144,25 +140,39 @@ final class CallAudio: NSObject, Sounding, @unchecked Sendable {
         mic = level
         if muted { silenced(level) } else { heard(piece) }
     }
+}
 
-    private func buffer(_ samples: Data) -> AVAudioPCMBuffer? {
-        let count = samples.count / 2
-        guard let format, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
-            let out = buffer.floatChannelData?[0]
-        else { return nil }
-        buffer.frameLength = AVAudioFrameCount(count)
-        samples.withUnsafeBytes { bytes in
-            for at in 0..<count {
-                let sample = Int16(littleEndian: bytes.loadUnaligned(fromByteOffset: at * 2, as: Int16.self))
-                out[at] = Float(sample) / 32768
-            }
+/// What a bot says, as it comes, made ready to be played.
+func soundBuffer(_ samples: Data, _ format: AVAudioFormat?) -> AVAudioPCMBuffer? {
+    let count = samples.count / 2
+    guard let format, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
+        let out = buffer.floatChannelData?[0]
+    else { return nil }
+    buffer.frameLength = AVAudioFrameCount(count)
+    samples.withUnsafeBytes { bytes in
+        for at in 0..<count {
+            let sample = Int16(littleEndian: bytes.loadUnaligned(fromByteOffset: at * 2, as: Int16.self))
+            out[at] = Float(sample) / 32768
         }
-        return buffer
+    }
+    return buffer
+}
+
+extension AVAudioInputNode {
+    /// Hands `took`, on `queue`, the pieces of what is heard.
+    func follow(
+        _ microphone: Microphone, _ format: AVAudioFormat, on queue: DispatchQueue,
+        took: @escaping @Sendable (Data) -> Void
+    ) {
+        installTap(onBus: 0, bufferSize: tapped, format: format) { buffer, _ in
+            let pieces = microphone.take(buffer)
+            queue.async { for piece in pieces { took(piece) } }
+        }
     }
 }
 
 /// Turns what the microphone of the device gives into the pieces the server hears. Only the tap uses it.
-private final class Microphone: @unchecked Sendable {
+final class Microphone: @unchecked Sendable {
     private let converter: AVAudioConverter
     private let mono: AVAudioFormat
     private let wanted: AVAudioFormat
