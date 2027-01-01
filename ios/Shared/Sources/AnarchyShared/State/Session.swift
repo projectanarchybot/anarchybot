@@ -222,6 +222,21 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
+    /// A new address to call a routine at, or why there is none.
+    public func callAddress(_ routineId: String) async -> (CallAddress?, String?) {
+        await told(.newCallAddress(routineId), "callAddress")
+    }
+
+    /// The form a sentence makes of a routine or an automation, `what` saying which, or why there is none.
+    public func filled(_ what: String, from sentence: String) async -> (Value?, String?) {
+        await told(.writeFrom(what, sentence), "filledForm")
+    }
+
+    private func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
+        let reply = await ask(command)
+        return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)
+    }
+
     /// Says a command whose answer is waited for by who asks, however long it takes.
     func tell(_ command: Command, reply: @escaping (Reply) -> Void) {
         link.tell(command, reply: reply)

@@ -184,7 +184,7 @@ public struct Looks {
             fetched.week = home.week
         }
         if shown.contains(.morning) {
-            guard let listed = await ask(.routines())?.read(Routines.self, at: "routines") else { return nil }
+            guard let listed = await ask(.routines())?.read(Listed<Routine>.self, at: "routines") else { return nil }
             fetched.routines = listed.list
         }
         if shown.contains(where: \.readsAgenda) {
@@ -200,8 +200,4 @@ public struct Looks {
 
 private struct MoneyPage: Codable {
     @Lenient var months: [Spent]
-}
-
-private struct Routines: Codable {
-    @Lenient var list: [Routine]
 }

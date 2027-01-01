@@ -3,7 +3,7 @@ import AnarchyShared
 import SwiftUI
 
 /// The apps this program has, in the order of the web.
-private let built = ["conversas", "quadro", "agenda"]
+let built = ["conversas", "quadro", "agenda", "rotinas"]
 
 struct Apps: View {
     @Environment(\.words) var words

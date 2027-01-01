@@ -47,6 +47,18 @@ public enum Questions {
         Question("calendars", field: "calendars") { _ in .calendars() }
     }
 
+    public static var routines: Question<Listed<Routine>> {
+        Question("routines", field: "routines", shows: ["putRoutine", "removeRoutine"]) { _ in .routines() }
+    }
+
+    public static var waits: Question<[Wait]> {
+        Question("waits", field: "waits", shows: ["cancelWait"]) { _ in .waits() }
+    }
+
+    public static var flows: Question<[SavedFlow]> {
+        Question("flows", field: "flows") { _ in .flows() }
+    }
+
     /// The cards that begin one after the other, the next first.
     public static var line: Question<[String]> {
         Question("boardLine", field: "boardLine", shows: ["lineUp"]) { _ in .boardLine() }

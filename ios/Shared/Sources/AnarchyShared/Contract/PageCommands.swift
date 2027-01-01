@@ -4,6 +4,7 @@
 let pageCommandsSent = [
     "items", "saveItem", "moveItem", "startItem", "finishItem", "removeItem", "boardLine", "lineUp", "agenda",
     "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
+    "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -58,6 +59,41 @@ extension Command {
 
     public static func routines() -> Command {
         plain("routines")
+    }
+
+    /// `routine` is what `planOf` gives.
+    public static func putRoutine(_ routine: Value) -> Command {
+        plain("putRoutine", ["routine": routine])
+    }
+
+    public static func runRoutine(_ id: String) -> Command {
+        plain("runRoutine", ["id": .text(id)])
+    }
+
+    public static func removeRoutine(_ id: String) -> Command {
+        plain("removeRoutine", ["id": .text(id)])
+    }
+
+    /// A new address to call a routine at, told once.
+    static func newCallAddress(_ id: String) -> Command {
+        plain("newCallAddress", ["id": .text(id)])
+    }
+
+    static func waits() -> Command {
+        plain("waits")
+    }
+
+    public static func cancelWait(_ id: String) -> Command {
+        plain("cancelWait", ["id": .text(id)])
+    }
+
+    /// `what` is `routine` or `automation`: a sentence that fills the form, and changes nothing.
+    static func writeFrom(_ what: String, _ sentence: String) -> Command {
+        plain("writeFrom", ["what": .text(what), "sentence": .text(sentence)])
+    }
+
+    static func flows() -> Command {
+        plain("flows")
     }
 
     static func boardLine() -> Command {

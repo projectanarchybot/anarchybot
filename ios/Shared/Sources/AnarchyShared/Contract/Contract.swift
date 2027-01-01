@@ -204,33 +204,6 @@ public struct FlowRun: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var steps: [RunStep] = []
 }
 
-/// When a routine runs, as much of it as a widget looks at.
-public struct When: Codable, Sendable, Equatable {
-    @Lenient public var kind: String = ""
-    /// `HH:MM`.
-    @Lenient public var at: String = ""
-    public var monthDay: Int?
-}
-
-public struct Run: Codable, Sendable, Equatable {
-    @Lenient public var at: Int64 = 0
-    @Lenient public var status: String = ""
-    @Lenient public var conversationId: String = ""
-    /// It found nothing to say.
-    @Lenient public var quiet: Bool = false
-}
-
-public struct Routine: Codable, Sendable, Equatable, Identifiable {
-    public var id: String
-    @Lenient public var name: String = ""
-    @Lenient public var agentId: String = ""
-    @Lenient public var on: Bool = false
-    public var `when`: When
-    /// Present in one that only watches.
-    public var watch: Value?
-    @Lenient public var runs: [Run] = []
-}
-
 /// A summary the server can speak, at `/listen/{id}`.
 public struct Piece: Codable, Sendable, Equatable, Identifiable {
     public var id: String

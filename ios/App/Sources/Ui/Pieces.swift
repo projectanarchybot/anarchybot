@@ -198,20 +198,28 @@ extension Header where Actions == EmptyView {
     }
 }
 
-/// A word about something, as web/src/ui/Tag.svelte in the colour of a field.
+/// A word about something, as web/src/ui/Tag.svelte: in the colour of a field, or in one of its own.
 struct Tag: View {
     let text: String
+    var ink = Tint.ink
+    var fill = Tint.field
+    var art: Art?
 
-    init(_ text: String) {
+    init(_ text: String, ink: Color = Tint.ink, fill: Color = Tint.field, art: Art? = nil) {
         self.text = text
+        self.ink = ink
+        self.fill = fill
+        self.art = art
     }
 
     var body: some View {
-        Text(text)
-            .letters(Letters.s12, .medium)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 26)
-            .background(Tint.field, in: Capsule())
+        HStack(spacing: 5) {
+            if let art { Icon(art: art, ink: ink, size: 13) }
+            Text(text).letters(Letters.s12, .medium).foregroundStyle(ink)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 26)
+        .background(fill, in: Capsule())
     }
 }
 

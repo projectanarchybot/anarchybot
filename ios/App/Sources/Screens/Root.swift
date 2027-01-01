@@ -8,6 +8,8 @@ enum Screen: Hashable {
     case requests, settings, newBot
     /// A page opened from the apps, by its key there.
     case page(String)
+    /// One thing of an app opened on its own, by what that page calls it.
+    case form(String, String)
     /// A conversation, or one still to be begun with these bots.
     case chat(String?, [String])
     /// A conversation still to be begun, with something already in the box.
@@ -23,6 +25,8 @@ enum Tab {
 final class Way {
     var tab = Tab.home
     var path: [Screen] = []
+    /// A form has changes that were not saved: the gesture of going back would lose them.
+    var unsaved = false
 
     func go(_ screen: Screen) {
         if path.last != screen { path.append(screen) }
@@ -117,6 +121,7 @@ private struct Inside: View {
         case "conversa" where parts.count == 2: return .chat(parts[1], [])
         case "novo-bot": return .newBot
         case "pedidos": return .requests
+        case let app? where built.contains(app) && app != "conversas" && app != "quadro": return .page(app)
         case "nova" where parts.count > 1:
             let bot = parts[1]
             switch parts.count > 2 ? parts[2] : "" {
@@ -154,7 +159,7 @@ private struct Inside: View {
                 }
             }
             .screen()
-            .background(SwipeBack())
+            .background(SwipeBack { !way.unsaved })
             .navigationDestination(for: Screen.self) { opened in
                 Group {
                     switch opened {
@@ -162,6 +167,7 @@ private struct Inside: View {
                     case .settings: Settings(graph: graph)
                     case .newBot: NewBot(graph: graph)
                     case .page(let key): Page(graph: graph, way: way, key: key)
+                    case .form(let app, let arg): FormPage(graph: graph, way: way, app: app, arg: arg)
                     case .chat(let id, let agentIds): Chat(graph: graph, id: id, agentIds: agentIds)
                     case .begin(let bot, let draft): Chat(graph: graph, id: nil, agentIds: [bot], draft: draft)
                     }
@@ -196,6 +202,22 @@ private struct Page: View {
     var body: some View {
         switch key {
         case "agenda": AgendaScreen(graph: graph, way: way)
+        case "rotinas": RoutinesScreen(graph: graph, way: way)
+        default: EmptyView()
+        }
+    }
+}
+
+/// One thing of an app.
+private struct FormPage: View {
+    let graph: Graph
+    let way: Way
+    let app: String
+    let arg: String
+
+    var body: some View {
+        switch app {
+        case "rotinas": RoutineScreen(graph: graph, way: way, arg: arg)
         default: EmptyView()
         }
     }
@@ -203,7 +225,11 @@ private struct Page: View {
 
 /// The gesture of going back, which the system turns off with its bar.
 private struct SwipeBack: UIViewControllerRepresentable {
+    let free: () -> Bool
+
     final class Finder: UIViewController, UIGestureRecognizerDelegate {
+        var free: () -> Bool = { true }
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             navigationController?.interactivePopGestureRecognizer?.delegate = self
@@ -211,7 +237,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
+            free() && (navigationController?.viewControllers.count ?? 0) > 1
         }
     }
 
@@ -219,5 +245,7 @@ private struct SwipeBack: UIViewControllerRepresentable {
         Finder()
     }
 
-    func updateUIViewController(_: Finder, context _: Context) {}
+    func updateUIViewController(_ finder: Finder, context _: Context) {
+        finder.free = free
+    }
 }
