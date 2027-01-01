@@ -54,7 +54,7 @@ test('an account asked to be erased says the day and can be kept', async ({ page
   await server.reply('eraseAccount', { ownData: { leavesAt: AT } })
   await expect(page.getByText('Sua conta será apagada em 7 de janeiro')).toBeVisible()
 
-  await press(page, 'Ficar com a conta')
+  await press(page, 'Manter a conta')
   await server.reply('stay', { ownData: {} })
   await expect(page.getByRole('button', { name: 'Apagar a conta' })).toBeVisible()
 })

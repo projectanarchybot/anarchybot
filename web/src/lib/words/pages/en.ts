@@ -104,7 +104,7 @@ const en: PageWords = {
   account: {
     erase: 'Erase the account',
     sure: 'Erase your account?',
-    erased: 'In 7 days your devices, notices, calendars, connected e-mail and services, passwords, card, conversations that are only yours, memory, files and photos are gone. Until then you only read, and you can change your mind. Your routines and automations stop now.',
+    erased: 'In 7 days your devices, notices, calendars, connected e-mail and services, passwords, card, conversations that are only yours, memory, files and photos are deleted. Until then you can only read, and you can cancel. Your routines and automations stop now.',
     kept: 'Stays with the house, without your name: what you said in conversations with other people. Folders you shared pass to the owner of the server.',
     privacy: 'Privacy policy',
     privacyPage: 'https://github.com/projectanarchybot/anarchybot/blob/main/docs/play/privacy.md',
@@ -118,7 +118,7 @@ const en: PageWords = {
     download: 'Download',
     file: 'record.csv',
     kept: 'Kept for 90 days',
-    none: 'Nothing here yet',
+    none: 'No records yet',
     entered: (name?: string) => (name ? `${name} signed in` : 'You signed in'),
     invited: (name?: string) => (name ? `${name} joined by invitation` : 'You joined by invitation'),
     wrongCode: (times: number) => (times === 1 ? '1 wrong code' : `${times} wrong codes`),
@@ -148,7 +148,7 @@ const en: PageWords = {
     on: (day: string) => `Leaves on ${day}`,
     keep: 'Keep it',
     audio: 'Delete old recordings',
-    audioNote: 'The words stay. There is no going back',
+    audioNote: 'The text is kept. This cannot be undone',
     audioDays: { 30: '30 days', 90: '90 days', 365: '1 year' },
   },
   kept: {
