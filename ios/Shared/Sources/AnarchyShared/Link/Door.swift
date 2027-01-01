@@ -169,16 +169,32 @@ public final class Door: Sendable, Arrivals {
 
     /// A file of a conversation, read as it is sent. The status, or nothing when it never got there.
     func upload(_ server: Server, conversationId: String, name: String, file: URL) async -> Int? {
+        await post(server, "/files", [("conversation", conversationId), ("name", name)], file)
+    }
+
+    func keepDocument(_ server: Server, name: String, file: URL) async -> Int? {
+        await post(server, "/documents", [("name", name)], file)
+    }
+
+    private func post(_ server: Server, _ path: String, _ asked: [(String, String)], _ file: URL) async -> Int? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+?#")
-        guard
-            let conversation = conversationId.addingPercentEncoding(withAllowedCharacters: allowed),
-            let named = name.addingPercentEncoding(withAllowedCharacters: allowed),
-            var sent = request(
-                server.origin, "/files?conversation=\(conversation)&name=\(named)", cookie: server.cookie)
+        let query = asked.compactMap { name, value in
+            value.addingPercentEncoding(withAllowedCharacters: allowed).map { "\(name)=\($0)" }
+        }
+        guard query.count == asked.count,
+            var sent = request(server.origin, "\(path)?\(query.joined(separator: "&"))", cookie: server.cookie)
         else { return nil }
         sent.httpMethod = "POST"
         let response = try? await session.upload(for: sent, fromFile: file).1
         return (response as? HTTPURLResponse)?.statusCode
+    }
+
+    func download(_ server: Server, path: String, into file: URL) async -> Bool {
+        guard let asked = request(server.origin, path, cookie: server.cookie),
+            let (brought, response) = try? await session.data(for: asked),
+            (response as? HTTPURLResponse)?.statusCode == 200
+        else { return false }
+        return (try? brought.write(to: file, options: .atomic)) != nil
     }
 }

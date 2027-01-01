@@ -5,6 +5,8 @@ let pageCommandsSent = [
     "items", "saveItem", "moveItem", "startItem", "finishItem", "removeItem", "boardLine", "lineUp", "agenda",
     "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
     "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
+    "facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "restoreFact", "pinFact",
+    "correctFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -157,5 +159,62 @@ extension Command {
     /// Takes an event out of its calendar.
     public static func takeOut(_ eventId: String) -> Command {
         putEvent(["id": .text(eventId), "remove": .flag(true)])
+    }
+
+    static func facts(page: Int, archived: Bool) -> Command {
+        plain("facts", ["archived": .flag(archived), "page": .number(Int64(page))])
+    }
+
+    static func memory() -> Command {
+        plain("memory")
+    }
+
+    static func memoryFindings() -> Command {
+        plain("memoryFindings")
+    }
+
+    static func documentFiles() -> Command {
+        plain("documentFiles")
+    }
+
+    /// Forgets a sentence, which `restoreFact` brings back.
+    public static func removeMemoryNote(_ id: String) -> Command {
+        plain("removeMemoryNote", ["id": .text(id)])
+    }
+
+    public static func confirmFact(_ id: String) -> Command {
+        plain("confirmFact", ["id": .text(id)])
+    }
+
+    public static func restoreFact(_ id: String) -> Command {
+        plain("restoreFact", ["id": .text(id)])
+    }
+
+    public static func pinFact(_ id: String, _ pinned: Bool) -> Command {
+        plain("pinFact", ["id": .text(id), "pinned": .flag(pinned)])
+    }
+
+    public static func correctFact(_ id: String, text: String, subject: String) -> Command {
+        plain("correctFact", ["id": .text(id), "text": .text(text), "subject": .text(subject)])
+    }
+
+    public static func answerProposal(_ id: String, keep: Bool, everyone: Bool = false) -> Command {
+        plain("answerProposal", ["id": .text(id), "keep": .flag(keep), "everyone": .flag(everyone)])
+    }
+
+    public static func answerImports(keep: Bool) -> Command {
+        plain("answerImports", ["keep": .flag(keep)])
+    }
+
+    public static func answerFinding(_ id: String, _ verdict: String) -> Command {
+        plain("answerFinding", ["id": .text(id), "verdict": .text(verdict)])
+    }
+
+    static func importMemory(_ text: String) -> Command {
+        plain("importMemory", ["text": .text(text)])
+    }
+
+    static func revealItemField(_ id: String, _ field: String) -> Command {
+        plain("revealItemField", ["id": .text(id), "field": .text(field)])
     }
 }

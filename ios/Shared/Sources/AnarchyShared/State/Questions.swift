@@ -76,6 +76,32 @@ public enum Questions {
         Question("money:\(month)", field: "money", shows: thingWrites) { _ in .money(month: month) }
     }
 
+    /// What is kept about the person, or what was forgotten.
+    public static func facts(_ archived: Bool) -> Question<[Fact]> {
+        Question(
+            "facts:\(archived)", field: "facts",
+            shows: ["removeMemoryNote", "restoreFact", "confirmFact", "pinFact", "correctFact"],
+            more: { before, page in ((before ?? []) + page, page.count == pageOfThings) },
+            command: { .facts(page: $0, archived: archived) })
+    }
+
+    public static var memory: Question<MemoryOverview> {
+        Question("memory", field: "memory", shows: ["answerProposal", "answerImports"]) { _ in .memory() }
+    }
+
+    public static var findings: Question<Findings> {
+        Question("findings", field: "findings", shows: ["answerFinding"]) { _ in .memoryFindings() }
+    }
+
+    public static var documentFiles: Question<[KeptFile]> {
+        Question("documentFiles", field: "documentFiles", shows: thingWrites) { _ in .documentFiles() }
+    }
+
+    /// The latest pages of the diary.
+    public static func diary(_ from: String) -> Question<[Item]> {
+        paged("diary") { .items(page: $0, from: from, kind: "diary") }
+    }
+
     public static var routines: Question<Listed<Routine>> {
         Question("routines", field: "routines", shows: ["putRoutine", "removeRoutine"]) { _ in .routines() }
     }

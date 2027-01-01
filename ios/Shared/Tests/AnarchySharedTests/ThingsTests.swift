@@ -54,3 +54,13 @@ private func reader() -> Reader {
     #expect(quantityOf("pão").title == "Pão")
     #expect(quantityOf("pão").quantity == nil)
 }
+
+// It catches a sentence forgotten or corrected that stays on screen as it was until the server answers.
+@Test func whatWasWrittenOfASentenceShowsAtOnce() {
+    let facts = [Fact(id: "a", text: "Mora em Recife"), Fact(id: "b", text: "Corre cedo")]
+    let writes = [Command.removeMemoryNote("a"), .pinFact("b", true)].map { Write(command: $0) }
+
+    #expect(facts.after(writes, archived: false).map(\.id) == ["b"])
+    #expect(facts.after(writes, archived: false).first?.pinned == true)
+    #expect(facts.after(writes, archived: true).map(\.id) == ["a", "b"])
+}

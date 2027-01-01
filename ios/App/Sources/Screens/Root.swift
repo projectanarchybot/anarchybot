@@ -215,6 +215,7 @@ private struct Page: View {
         case "dinheiro": MoneyScreen(graph: graph, way: way)
         case "saude": HealthScreen(graph: graph, way: way)
         case "listas": ListsScreen(graph: graph, way: way)
+        case "sobre": AboutScreen(graph: graph, way: way)
         default: EmptyView()
         }
     }

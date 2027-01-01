@@ -232,6 +232,26 @@ public final class Session: Listener {
         await told(.writeFrom(what, sentence), "filledForm")
     }
 
+    /// The whole of a field of a thing that is only told by its end, when the server tells it.
+    public func reveal(_ id: String, _ field: String) async -> String? {
+        await ask(.revealItemField(id, field)).read(String.self, at: "revealed")
+    }
+
+    /// Reads what another assistant knew into sentences that wait for a yes. How many there were, and why not.
+    public func bring(_ text: String) async -> (Int?, String?) {
+        await told(.importMemory(text), "imported")
+    }
+
+    /// Keeps a document of the person. The status, or nothing when it never got there.
+    public func keepDocument(_ name: String, file: URL) async -> Int? {
+        await door.keepDocument(server, name: name, file: file)
+    }
+
+    /// Brings what is at `path` of the server into `file`.
+    public func download(_ path: String, into file: URL) async -> Bool {
+        await door.download(server, path: path, into: file)
+    }
+
     private func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
         let reply = await ask(command)
         return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)
