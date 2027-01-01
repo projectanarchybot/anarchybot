@@ -53,11 +53,11 @@ struct Chats: View {
                 }
             }
             .ignoresSafeArea(edges: .top)
+            .barInk(backdrop.map { sky && underSky ? $0.skyBar : $0.menuBar })
         }
         .foregroundStyle(tones.ink)
         .environment(\.tones, tones)
         .background(MenuGround(backdrop: backdrop).ignoresSafeArea())
-        .barInk(backdrop.map { sky && underSky ? $0.skyBar : $0.menuBar })
         .task(id: backdrop?.photo?.taken) { photo = await graph.backgroundPhoto(backdrop?.photo?.taken) }
         .sheet(item: $muting) { MuteSheet(graph: graph, line: $0) }
         .sheet(item: $keeping) { line in

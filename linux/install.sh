@@ -1001,7 +1001,7 @@ auto() {
     test=
     ! asked wanted-test || test=--test
     answer working
-    said=$("$home/current/anarchy-bot" fetch-update --into "$answers/fetched" $test) || said='failed unreachable'
+    said=$("$home/current/anarchy-bot" fetch-update $test --into "$answers/fetched") || said='failed unreachable'
     case $said in
         newer\ *) ;;
         *)

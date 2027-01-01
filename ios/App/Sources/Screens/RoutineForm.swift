@@ -75,7 +75,7 @@ private struct RoutineFields: View {
             way: way, nameLabel: pages.routinesPage_name, name: $draft.name, dirty: dirty, blocked: !complete,
             failure: failure.isEmpty ? words.refused(graph.team.denied) : failure,
             takesPart: !graph.team.watches, save: { save() },
-            run: routine == nil ? nil : (pages.routinesPage_runNow, runNow),
+            run: routine == nil ? nil : Launch(label: pages.routinesPage_runNow, action: runNow),
             removal: routine.map { one in
                 Removal(name: one.name, text: pages.routinesPage_removeText) {
                     let command = Command.removeRoutine(one.id)

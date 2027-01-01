@@ -6,13 +6,14 @@ import Testing
 @testable import AnarchyShared
 
 /// A reply must show words a person read, never the marks of Markdown, and no longer than the web takes.
-@Test(arguments: zip(
-    [
-        "Comprei o pão. O leite acabou.", "\n## **Lista** da `semana`\n\n- pão", "- [ ] pão\n- leite",
-        "> [a receita](https://exemplo.com)", "| Item | Preço |\n|---|---|\n| pão | 2 |", "```sh\nls -la\n```",
-        "\n---\n```\n```",
-    ],
-    ["Comprei o pão.", "Lista da semana", "pão", "a receita", "Item Preço", "ls -la", ""]))
+@Test(
+    arguments: zip(
+        [
+            "Comprei o pão. O leite acabou.", "\n## **Lista** da `semana`\n\n- pão", "- [ ] pão\n- leite",
+            "> [a receita](https://exemplo.com)", "| Item | Preço |\n|---|---|\n| pão | 2 |", "```sh\nls -la\n```",
+            "\n---\n```\n```",
+        ],
+        ["Comprei o pão.", "Lista da semana", "pão", "a receita", "Item Preço", "ls -la", ""]))
 func theFirstSentenceStandsForTheAnswer(markdown: String, excerpt: String) {
     #expect(excerptOf(markdown) == excerpt)
 }

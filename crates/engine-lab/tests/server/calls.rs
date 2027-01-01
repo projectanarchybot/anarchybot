@@ -253,6 +253,8 @@ async fn a_recording_is_of_who_made_it_alone() -> Result<()> {
     owner.done(create(&conversation, &nina, "echo oi")).await?;
     let open = json!({"type": "open", "conversationId": conversation});
     owner.done(open.clone()).await?;
+    // Only who has the conversation open is told of its files.
+    bia.done(open.clone()).await?;
 
     let started = bia.reply_to(call(&conversation), "callId").await?;
     let id = started.as_str().context("no call")?.to_owned();

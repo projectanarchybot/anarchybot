@@ -52,6 +52,8 @@ public struct Lenient<Value: Absent & Sendable>: Codable, Sendable, Equatable {
     }
 }
 
+extension Lenient: Hashable where Value: Hashable {}
+
 extension KeyedDecodingContainer {
     public func decode<Value: Sendable>(_: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
         try decodeIfPresent(Lenient<Value>.self, forKey: key) ?? Lenient(wrappedValue: Value.absent)

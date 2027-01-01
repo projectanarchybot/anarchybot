@@ -53,8 +53,12 @@ private let portuguese = Rules(
     categories: [
         ("market", word("mercado|supermercado|feira|padaria|açougue")),
         ("home", word("aluguel|luz|água|agua|internet|condomínio|gás")),
-        ("transport", word("combustível|combustivel|gasolina|etanol|uber|táxi|taxi|ônibus|onibus|metrô|"
-            + "estacionamento|pedágio")),
+        (
+            "transport",
+            word(
+                "combustível|combustivel|gasolina|etanol|uber|táxi|taxi|ônibus|onibus|metrô|"
+                    + "estacionamento|pedágio")
+        ),
         ("eating", word("restaurante|lanche|almoço|almoco|jantar|pizza|café|cafe|bar")),
         ("health", word("farmácia|farmacia|remédio|remedio|médico|medico|dentista|exame")),
     ])

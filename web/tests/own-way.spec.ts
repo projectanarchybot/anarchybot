@@ -246,6 +246,11 @@ test('a page that takes long has its shape meanwhile, and nothing moves when it 
 
 test('a page that comes at once is never preceded by its shape', async ({ page }) => {
   await home(page)
+  // Seen once, so that it is here already: how long it takes to arrive is of the machine.
+  await goTo(page, '#/rotinas')
+  await expect(greeting(page)).toHaveText('Rotinas')
+  await goTo(page, '#/')
+  await expect(greeting(page)).not.toHaveText('Rotinas')
   await page.evaluate(() => {
     const seen = window as unknown as { shapes: number }
     seen.shapes = 0

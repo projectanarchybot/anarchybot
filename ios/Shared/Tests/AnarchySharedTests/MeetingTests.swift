@@ -168,18 +168,19 @@ private func rowIds(_ rows: [ThreadRow]) -> [String] { rows.map(\.id) }
     var other = still
     for at in 0..<4 { other[at] = 200 }
 
-    #expect(showing.looks(at: 0))
-    #expect(!showing.looks(at: 500))
-    #expect(showing.sends(still))
-    #expect(showing.looks(at: 1_000))
-    #expect(!showing.sends(still))
+    // `#expect` holds what it asks as a constant, and each of these moves `showing` on.
+    let looked = [0, 500, 1_000].map { showing.looks(at: $0) }
+    #expect(looked == [true, false, true])
+
     // Less than the noise of a camera is no change.
     var noise = still
     for at in 0..<3 { noise[at] = 200 }
-    #expect(!showing.sends(noise))
-    #expect(showing.sends(other))
+    let sent = [still, still, noise, other].map { showing.sends($0) }
+    #expect(sent == [true, false, false, true])
+
     showing.forget()
-    #expect(showing.sends(other))
+    let again = showing.sends(other)
+    #expect(again)
 }
 
 @Test func aPictureIsMadeSmallerUntilTheServerTakesIt() {
