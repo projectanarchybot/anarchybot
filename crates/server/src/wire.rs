@@ -11,6 +11,7 @@ use anarchy_core::{
 use crate::programs::ProgramsPlace;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
+use crate::{pulse, removal, updating};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
@@ -18,7 +19,7 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode,
+    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SignedSite,
     SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
     TextView, VoiceStatus, Waiting,
 };
@@ -597,6 +598,19 @@ pub(crate) enum Command {
     RemoveSecret {
         id: SecretId,
     },
+    /// The sites the bots of who asks are signed in to.
+    SignedInSites,
+    /// Leaves a site, or every one without it.
+    LeaveSite {
+        site: Option<String>,
+    },
+    /// The addresses who asks opens most in the browser.
+    VisitedAddresses,
+    /// The passwords and keys covered in a message of a bot.
+    Uncover {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// The profiles of the browser of the bots.
     BrowserProfiles,
     PutBrowserProfile {
@@ -632,6 +646,8 @@ pub(crate) enum Command {
         code_key: Option<Secret>,
         /// Whether the code that comes by e-mail is read; without it, as it was.
         by_mail: Option<bool>,
+        /// Whether each use waits for a yes; without it, as it was.
+        ask_each: Option<bool>,
     },
     RemoveSitePassword {
         id: SitePasswordId,
@@ -1946,6 +1962,21 @@ pub(crate) enum AccountCommand {
 pub(crate) enum CareCommand {
     Space,
     CleanSpace,
+    /// What happened to the server in the last 90 days, in its own marks.
+    Happened,
+    /// Looks at everything and puts right what loses nothing.
+    Fix,
+    /// How far that went.
+    Fixing,
+    /// Erases everything the server kept, after the time to give up, and after a copy unless
+    /// told not to. `name` is the one of the server, typed by the person.
+    RemoveServer {
+        name: String,
+        copy: bool,
+        code: Option<String>,
+    },
+    /// Gives up a removal that did not start erasing.
+    GiveUpRemoval,
     Moments,
     /// Puts everything back as it was at `at`, and starts again.
     GoBack {
@@ -2048,10 +2079,16 @@ pub(crate) enum GeneralCommand {
     SetUsageMap {
         on: bool,
     },
-    /// Once no bot is at work, unless `atOnce`.
+    /// Pauses every bot at once, or lets them work again.
+    SetBotsPaused {
+        paused: bool,
+    },
+    /// Once no bot is at work, unless `atOnce`. Others who are there are warned first.
     Restart {
         at_once: bool,
     },
+    /// Ten minutes more before a restart that was warned about, asked by anyone who is there.
+    PostponeRestart,
     StopProgram {
         pid: u32,
     },
@@ -2226,6 +2263,10 @@ pub(crate) enum Reason {
     Offline,
     Invalid,
     Busy,
+    /// Every bot is paused.
+    Paused,
+    /// The copy before removing the server was not kept.
+    NotCopied,
     Limit,
     Changed,
     NoRoom,
@@ -2278,6 +2319,9 @@ pub(crate) enum Payload {
     Settings(Box<Settings>),
     Kept(Kept),
     BrowserProfiles(Vec<BrowserProfile>),
+    SignedSites(Vec<SignedSite>),
+    Visited(Vec<String>),
+    Uncovered(Vec<String>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     VoiceOwn(VoiceOwn),
@@ -3034,6 +3078,18 @@ pub(crate) struct Workspace<'a> {
     /// The name is one a person chose.
     #[serde(rename = "serverNamed", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) server_named: bool,
+    /// Every bot is paused: what is sent waits.
+    #[serde(rename = "botsPaused", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) bots_paused: bool,
+    /// The program is about to start again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) restarting: Option<Box<updating::Restarting>>,
+    /// The server was out for a while before this start.
+    #[serde(rename = "wasOut", skip_serializing_if = "Option::is_none")]
+    pub(crate) was_out: Option<Box<pulse::WasOut>>,
+    /// The server is being removed, which only owners see.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) removal: Option<Box<removal::Shown>>,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,

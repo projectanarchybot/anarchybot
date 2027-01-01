@@ -14,6 +14,8 @@
   import AppsCard from '../care/AppsCard.svelte'
   import CheckupCard from '../care/CheckupCard.svelte'
   import LinkCard from '../care/LinkCard.svelte'
+  import { Looked, provideLooked } from '../care/looked.svelte'
+  import ServerCard from '../care/ServerCard.svelte'
   import SpaceCard from '../care/SpaceCard.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -50,6 +52,7 @@
   import NoticesCard from './NoticesCard.svelte'
   import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
+  import LoginsCard from './LoginsCard.svelte'
   import NotesCard from '../ties/NotesCard.svelte'
   import TellCard from '../ties/TellCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
@@ -75,6 +78,7 @@
   const computer = $derived(computerSaid(app.workspace))
   const loading = new Asking()
   const general = new GeneralSettings()
+  provideLooked(new Looked())
   // What changed in another tab since the last visit is seen too.
   void loading.run(() => app.change({ type: 'settings' }))
 
@@ -123,7 +127,10 @@
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
     {:else if name === 'senhas'}
       <PasswordsCard wanted={group === name} />
-      {#if workspace.browser}<ProfilesCard />{/if}
+      {#if workspace.browser}
+        <ProfilesCard />
+        <LoginsCard />
+      {/if}
     {:else if name === 'dados'}
       <DataCard wanted={group === name} />
       {#if app.owns}<NotesCard />{/if}
@@ -167,6 +174,7 @@
 {/snippet}
 
 {#snippet program()}
+  {#if app.owns}<ServerCard {general} />{/if}
   {#if app.manages}<ServerNameCard />{/if}
   {#if general.now?.program || general.now?.map}
     <ProgramCard {general} program={general.now.program} map={general.now.map} />

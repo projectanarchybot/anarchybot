@@ -1,3 +1,5 @@
 # The public keys that sign a release: the main one and the spare, each the middle line of what
 # `openssl pkey -pubout` writes (docs/publishing.md). While there is none, the program takes no
 # update at all.
+MCowBQYDK2VwAyEAAPuiFxvAeMzbfx+W3REOYQvTKetQPk3Fk/qxwhWuDhc=
+MCowBQYDK2VwAyEAlrT0lSgQ5FEIucrwppLlIqCng6mEPP+JFM9WQxdWSgo=

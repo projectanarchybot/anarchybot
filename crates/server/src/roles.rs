@@ -128,6 +128,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetVoiceOwn { .. }
         | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
+        // Who is there asks for more time before the program starts again.
+        | Command::General(GeneralCommand::PostponeRestart)
         | Command::Waits
         | Command::SetDevice { .. }
         // Each person ties and unties their own chat, and is shown only what is theirs.
@@ -190,6 +192,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BrowserProfiles
         | Command::PutBrowserProfile { .. }
         | Command::RemoveBrowserProfile { .. }
+        // What the browsers keep of who asks, and what is covered in what they may read.
+        | Command::SignedInSites
+        | Command::LeaveSite { .. }
+        | Command::VisitedAddresses
+        | Command::Uncover { .. }
         // What each person keeps of their own to be filled into pages.
         | Command::KeptForPages
         | Command::PutSitePassword { .. }
@@ -618,7 +625,11 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
+<<<<<<< HEAD
         assert_eq!(kinds.len(), 535);
+=======
+        assert_eq!(kinds.len(), 536);
+>>>>>>> 9b5dbab3ac7b41a5d0a996f5d4b74a0d84999c2b
         Ok(())
     }
 

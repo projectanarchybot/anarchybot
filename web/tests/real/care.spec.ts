@@ -22,6 +22,19 @@ test('the disk, the checks and the tools are told by the real server', async ({ 
   expect(problems).toEqual([])
 })
 
+test('the real server is put right from its card, in a time that is told', async ({ page, server }) => {
+  const problems = problemsOf(page)
+  await enter(page, server)
+  await go(page, '#/configuracoes')
+  // Its name is the one of the computer, so the card is found by what only it has.
+  const casa = page.getByRole('region').filter({ has: page.getByRole('button', { name: 'O que aconteceu' }) })
+  const started = Date.now()
+  await casa.getByRole('button', { name: 'Consertar' }).click()
+  await expect(dialog(page, 'Consertar').getByRole('button', { name: 'Tentar de novo' })).toBeVisible(CHECKED)
+  console.log(`The whole repair took ${Date.now() - started} ms on ${process.platform}`)
+  expect(problems).toEqual([])
+})
+
 test('another program asks a bot with its key, and loses the access', async ({ page, server }) => {
   await enter(page, server)
   await createAgent(page, 'Nina')

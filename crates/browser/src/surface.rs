@@ -97,7 +97,7 @@ impl Surface<'_> {
                 let said = page.take_said();
                 let (outline, video, proof) = match shows {
                     true => {
-                        let looking = async { Looking::new(page).look().await };
+                        let looking = async { Looking::new(page).look(false).await };
                         let (shown, look) = tokio::join!(page.shown(), looking);
                         let (outline, video) = shown?;
                         let proof = look.is_some_and(|look| look.asked);

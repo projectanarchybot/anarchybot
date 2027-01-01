@@ -115,7 +115,7 @@ import { arrangedFolders } from './folders'
 import { calendarOf, changeRoutines, comingAfter, dayRoutines, demoCalls, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { ACCOUNTS, DemoLife, lifeThings, lifeWorkspace } from './life'
-import { DemoKept, nearbyConversations, nearbyProfiles, nearbyWorkspace, paidConversations, paidWorkspace, sitesConversations, sitesWorkspace } from './sites'
+import { DemoKept, DemoKeptAside, nearbyConversations, nearbyProfiles, nearbyWorkspace, paidConversations, paidWorkspace, sitesConversations, sitesWorkspace } from './sites'
 import { DemoFiles } from './files'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoOffers } from './offers'
@@ -235,6 +235,7 @@ export class DemoServer implements Connection {
   #things: DemoThings
   #files: DemoFiles
   #forPages: DemoKept
+  #aside: DemoKeptAside
   #board: DemoBoard
   #browser = new DemoBrowser()
   #general: DemoGeneral
@@ -341,6 +342,7 @@ export class DemoServer implements Connection {
     this.#things = new DemoThings(scene === 'things')
     this.#files = new DemoFiles(scene === 'things')
     this.#forPages = new DemoKept(isNew)
+    this.#aside = new DemoKeptAside(isNew, scene === 'sites')
     this.#trust = new DemoTrust(scene === 'paid')
     this.#tools = new DemoTools(scene === 'broken', (engine) => (this.#settings = toolInstalled(this.#settings, engine)))
     // The drawing names Rui, who is not in every demonstration.
@@ -538,6 +540,10 @@ export class DemoServer implements Connection {
     // Any scene of a server a person named.
     const called = address?.get('called')
     if (called) this.#workspace = { ...this.#workspace, serverName: called, serverNamed: true }
+    // The program about to start again, or just back from being out, asked in the address.
+    const restart = address?.get('restart')
+    if (restart === 'soon') this.#workspace = { ...this.#workspace, restarting: { at: Date.now() + 2 * 60_000, update: true } }
+    if (restart === 'back') this.#workspace = { ...this.#workspace, wasOut: { from: Date.now() - 27 * 60_000, at: Date.now(), why: 'power' } }
     if (this.#voice) {
       const { state, parts } = this.#voice.ask('voice')
       const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
@@ -595,6 +601,21 @@ export class DemoServer implements Connection {
       case 'setServerName':
         this.#name(question.name)
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      // Nothing is removed here: the screen of it stays until it is given up.
+      case 'removeServer':
+        this.#setWorkspace({ removal: question.copy ? { download: true, programGoes: true } : { at: Date.now() + 5 * 60_000, programGoes: true } })
+        return { removal: this.#workspace.removal }
+      case 'giveUpRemoval':
+        this.#setWorkspace({ removal: undefined })
+        return {}
+      case 'postponeRestart': {
+        const coming = this.#workspace.restarting
+        if (coming) this.#setWorkspace({ restarting: { ...coming, at: coming.at + 10 * 60_000 } })
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      }
+      case 'setBotsPaused':
+        this.#setWorkspace({ botsPaused: question.paused || undefined })
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
       case 'computer':
       case 'upkeep':
       case 'setAutostart':
@@ -611,6 +632,9 @@ export class DemoServer implements Connection {
       }
       case 'space':
       case 'cleanSpace':
+      case 'happened':
+      case 'fix':
+      case 'fixing':
       case 'moments':
       case 'goBack':
       case 'ahead':
@@ -945,6 +969,11 @@ export class DemoServer implements Connection {
       case 'putBrowserProfile':
       case 'removeBrowserProfile':
         return (this.#browserProfiles = changedProfiles(this.#browserProfiles, question))
+      case 'signedInSites':
+      case 'leaveSite':
+      case 'visitedAddresses':
+      case 'uncover':
+        return this.#aside.ask(question)
       case 'writeSignIn':
         return this.#answer(question.approvalId, 'once')
       case 'writePayment':

@@ -31,6 +31,9 @@ export class BrowserSession {
   there = $state(true)
   /** An address that is none. */
   wrong = $state(false)
+  /** The addresses offered while one is written, asked for the first time one is. */
+  visited = $state.raw<string[]>([])
+  #asked = false
   text = $state<string>()
   teaching = $state.raw<{ steps: TaughtStep[]; since: number }>()
   taught = $state.raw<{ agentId: string; learned: Taught[] }>()
@@ -38,12 +41,24 @@ export class BrowserSession {
   note = $state<string>()
   /** What was copied and could not be put on the clipboard, to be selected by hand. */
   copied = $state<string>()
-  canvas = $state<HTMLCanvasElement>()
+  #canvas = $state<HTMLCanvasElement>()
   /** A finger moves a pointer. */
   pointing = $state(false)
 
   #line: BrowserLine | undefined
   #painted = Promise.resolve()
+  /** The last picture, kept for a canvas that takes the place of the one it was painted on. */
+  #picture: ImageBitmap | undefined
+
+  offerVisited() {
+    if (this.#asked) return
+    this.#asked = true
+    this.app.ask({ type: 'visitedAddresses' }).then(
+      (visited) => (this.visited = visited),
+      // Asked again the next time: without them the address is written as before.
+      () => (this.#asked = false),
+    )
+  }
 
   constructor(private readonly app: App) {
     $effect(() => {
@@ -51,6 +66,24 @@ export class BrowserSession {
       const said = setTimeout(() => (this.note = undefined), SAID_MS)
       return () => clearTimeout(said)
     })
+  }
+
+  get canvas(): HTMLCanvasElement | undefined {
+    return this.#canvas
+  }
+
+  /** A screen of another shape has a canvas of its own, and a page that stands still sends nothing new. */
+  set canvas(next: HTMLCanvasElement | undefined) {
+    this.#canvas = next
+    this.#paint(next)
+  }
+
+  #paint(canvas: HTMLCanvasElement | undefined): void {
+    const bitmap = this.#picture
+    if (!canvas || !bitmap) return
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
   }
 
   /** Opens the line of a conversation. What it returns closes it. */
@@ -119,13 +152,9 @@ export class BrowserSession {
   #draw(jpeg: Blob, shown: () => void): void {
     const decoded = createImageBitmap(jpeg)
     const paint = (bitmap: ImageBitmap) => {
-      const canvas = this.canvas
-      if (canvas) {
-        canvas.width = bitmap.width
-        canvas.height = bitmap.height
-        canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
-      }
-      bitmap.close()
+      this.#picture?.close()
+      this.#picture = bitmap
+      this.#paint(this.#canvas)
     }
     // The next one comes whether this one could be drawn or not.
     this.#painted = this.#painted.then(() => decoded.then(paint)).finally(shown).catch(() => {})

@@ -120,6 +120,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/102_help.sql"),
     include_str!("../migrations/103_groups_family.sql"),
     include_str!("../migrations/141_voice_own.sql"),
+    include_str!("../migrations/105_browser_logins.sql"),
+    include_str!("../migrations/142_bots_paused.sql"),
     include_str!("../migrations/112_people_together.sql"),
 ];
 

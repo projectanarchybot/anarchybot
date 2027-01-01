@@ -4,7 +4,7 @@
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
-  import { moved, pinched, placed, pointed, walked, WHOLE, type Point } from './gestures'
+  import { moved, onto, pinched, placed, pointed, walked, WHOLE, type Point, type Zoom } from './gestures'
   import { isPassedAsKey, keyInput, mouseInput } from './input'
 
   /** How long a finger rests before it is the right button. */
@@ -37,11 +37,13 @@
   let went = false
   let pressed = false
   let holding: ReturnType<typeof setTimeout> | undefined
-  let enlarged = $state.raw(WHOLE)
+  /** How the person enlarged it, once they did. */
+  let enlarged = $state.raw<Zoom>()
   let aimed = $state.raw<Point>()
 
-  // Only who acts in the page enlarges it: who looks sees it whole.
-  const zoom = $derived(page.held ? enlarged : WHOLE)
+  // Only who acts in the page enlarges it: who looks sees it whole. Until they do, they are taken to
+  // the proof they were called for.
+  const zoom = $derived(page.held ? (enlarged ?? (page.proof ? onto(page.proof, { width, height }, page) : WHOLE)) : WHOLE)
   const spot = $derived(placed(zoom, { width, height }, page))
   const scale = $derived(spot.scale)
   const left = $derived(spot.left)
@@ -121,7 +123,7 @@
     const [a, b] = fingers
     const [to, other] = now
     if (!a || !to) return
-    if (b && other) enlarged = pinched(enlarged, [a, b], [to, other], { width, height }, page)
+    if (b && other) enlarged = pinched(zoom, [a, b], [to, other], { width, height }, page)
     else {
       if (!went && !moved(first, to)) return
       went = true
@@ -130,7 +132,7 @@
       if (pointing) {
         aimed = pointed(pointer, dx, dy, scale, page)
         oninput({ type: 'mouse', kind: 'move', ...aimed, button: 'none' })
-      } else if (enlarged.by > 1) enlarged = walked(enlarged, dx, dy, { width, height }, page)
+      } else if (zoom.by > 1) enlarged = walked(zoom, dx, dy, { width, height }, page)
       else wheel(to.x - left, to.y - top, -dx, -dy)
     }
     fingers = now
