@@ -98,6 +98,8 @@ struct State {
     forgotten: HashMap<ConversationId, u64>,
     open: HashMap<MessageId, (ConversationId, String)>,
     working: HashMap<ConversationId, Doing>,
+    /// Where a bot waits for the person.
+    asking: HashSet<ConversationId>,
     tabs: HashMap<u64, Follower>,
     last_tab: u64,
     /// The latest workspace of each project some tab looks at, as each person sees it.
@@ -389,7 +391,13 @@ impl Hub {
                     Some(doing) => state.working.insert(conversation_id.clone(), doing.clone()),
                     None => state.working.remove(conversation_id),
                 };
-                workspace_changed = before != working;
+                let mut doings = activities.iter().cloned().map(Doing::from);
+                let asked_changed = if doings.any(|doing| doing.is_asking()) {
+                    state.asking.insert(conversation_id.clone())
+                } else {
+                    state.asking.remove(conversation_id)
+                };
+                workspace_changed = before != working || asked_changed;
             }
             // Its title may have changed with what it says.
             Event::Rewritten { conversation_id } => {
@@ -399,6 +407,7 @@ impl Hub {
             // Whatever a turn that is being stopped still says reaches nobody: see below.
             Event::Removed { conversation_id } => {
                 state.working.remove(conversation_id);
+                state.asking.remove(conversation_id);
                 state.open.retain(|_, (of, _)| of != conversation_id);
             }
             Event::Message { .. }
@@ -554,6 +563,7 @@ impl Hub {
         state.kept_bytes = 0;
         state.open.clear();
         state.working.clear();
+        state.asking.clear();
         for tab in state.tabs.values() {
             for conversation_id in &tab.following {
                 let _ = tab.stale.send(conversation_id.clone());
@@ -675,6 +685,12 @@ impl Hub {
 
     pub(crate) fn connectors_rev(&self) -> u32 {
         self.lock().connectors_rev
+    }
+
+    /// How many conversations have a bot at work, and how many wait for the person.
+    pub(crate) fn busy(&self) -> (usize, usize) {
+        let state = self.lock();
+        (state.working.len(), state.asking.len())
     }
 
     /// Who is working, in which conversation.
@@ -1120,7 +1136,8 @@ fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId)
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{AgentId, Arrangement};
+    use anarchy_core::{Activity, ActivityState};
+    use anarchy_store::{AgentId, Arrangement, StepKind};
     use anyhow::{Context, Result};
     use serde_json::Value;
 
@@ -1350,5 +1367,42 @@ mod tests {
         drop(tabs);
         assert!(join(&hub).is_some());
         Ok(())
+    }
+
+    /// Catches an icon by the clock that does not tell a bot at work from one that waits for the
+    /// person, or goes on counting one that ended.
+    #[test]
+    fn who_works_and_who_waits_for_the_person_are_counted() {
+        let hub = Hub::new();
+        let (first, second) = (ConversationId::random(), ConversationId::random());
+        let doing = |conversation_id: &ConversationId, state: Option<ActivityState>| {
+            let agent_id = AgentId::random();
+            hub.apply(Event::Activities {
+                conversation_id: conversation_id.clone(),
+                activities: state
+                    .map(|state| Activity { agent_id, state })
+                    .into_iter()
+                    .collect(),
+                waiting: Vec::new(),
+            });
+        };
+        let working = ActivityState::Working {
+            since: 1,
+            step: None,
+        };
+        let asking = ActivityState::Waiting {
+            since: 1,
+            message_id: MessageId::random(),
+            kind: StepKind::Command,
+            target: String::new(),
+        };
+
+        doing(&first, Some(working));
+        assert_eq!(hub.busy(), (1, 0));
+        doing(&second, Some(asking));
+        assert_eq!(hub.busy(), (1, 1));
+        doing(&first, None);
+        doing(&second, None);
+        assert_eq!(hub.busy(), (0, 0));
     }
 }

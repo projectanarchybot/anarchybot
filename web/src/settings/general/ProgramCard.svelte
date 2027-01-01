@@ -8,9 +8,10 @@
   import { now as clock } from '../../lib/clock.svelte'
   import { capitalized, dayAndTime } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
-  import type { ProgramState, Upkeep, UsageMap } from '../../lib/protocol'
+  import type { Opening, ProgramState, Upkeep, UsageMap } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
+  import Segmented from '../../ui/Segmented.svelte'
   import Tag from '../../ui/Tag.svelte'
   import ItemRow from '../ItemRow.svelte'
   import SettingsCard from '../SettingsCard.svelte'
@@ -61,6 +62,11 @@
     return said(program.lookedAt === undefined ? t.general.neverLooked : t.general.lookedAt(dayAndTime(program.lookedAt, clock())))
   })
 
+  function choose(now: Opening, changed: Partial<Opening>) {
+    const { window, icon } = { ...now, ...changed }
+    void looking.run(async () => (upkeep = await app.ask({ type: 'setOpening', window, icon })))
+  }
+
   function restart() {
     // With nobody at work there is nothing to wait for.
     if (general.now?.atWork?.length) asking = true
@@ -100,6 +106,28 @@
       {/if}
       {#if upkeep}
         {const known = $derived(upkeep)}
+        {#if known.opening}
+          {const opening = $derived(known.opening!)}
+          {const chosen = $derived(opening.unopened ? t.general.openNoWindow : opening.window ? t.general.openInWindow : t.general.openInBrowser)}
+          <ItemRow title={t.general.openIn} detail={chosen} wrap wholeTitle>
+            {#snippet end()}
+              <Segmented
+                label={t.general.openIn}
+                options={[
+                  { value: 'window', label: t.general.openWindow },
+                  { value: 'browser', label: t.general.openBrowser },
+                ]}
+                bind:value={() => (opening.window ? 'window' : 'browser'), (value) => choose(opening, { window: value === 'window' })}
+              />
+            {/snippet}
+          </ItemRow>
+          <SwitchRow
+            title={t.general.iconRow}
+            help={opening.unshown ? t.general.iconUnshown : t.general.iconHelp}
+            on={opening.icon}
+            set={(icon) => choose(opening, { icon })}
+          />
+        {/if}
         {#if known.autostart !== undefined}
           <ItemRow title={words.start.name} detail={words.start.help} wrap>
             {#snippet end()}<ComputerSwitch of="computer" upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}

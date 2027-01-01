@@ -38,6 +38,7 @@ mod window;
 
 pub use act::{Area, Done, Intent, without_secrets};
 pub use anarchy_platform::program::browser as find;
+pub use cdp::{Cdp, Event};
 pub use certificate::{
     FileError, Holder, Identity, LARGEST_FILE as LARGEST_CERTIFICATE, Opened,
     open as open_certificate,

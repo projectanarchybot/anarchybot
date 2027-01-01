@@ -5,6 +5,9 @@ describe('addresses', () => {
   it.each([
     ['', { page: 'home' }],
     ['#/nova', { page: 'home' }],
+    ['#/celular', { page: 'home', desk: 'phone' }],
+    ['#/parar', { page: 'home', desk: 'stop' }],
+    ['#/janela', { page: 'home', desk: 'window' }],
     ['#/conversa/a%20b', { page: 'conversation', id: 'a b' }],
     ['#/agentes', { page: 'agents' }],
     [agentHref('nina'), { page: 'agents', id: 'nina' }],

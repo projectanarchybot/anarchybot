@@ -2,7 +2,8 @@
 
 /** `id` is absent on the list of agents and `NEW_AGENT_ID` on the form of a new one. */
 export type Route =
-  | { page: 'home' }
+  /** `desk` is what the icon by the clock, or the window of the program, opens over it. */
+  | { page: 'home'; desk?: keyof typeof DESK }
   /** Back from the site of the account, with what it gave: a grant to join, or a confirmation. */
   | { page: 'returned'; kind: 'joined' | 'confirmed'; value: string }
   /** `messageId` is the message a link leads to. */
@@ -169,6 +170,8 @@ export const CHART = agentHref(CHART_ID)
 /** The form of a new agent, with the name the person was looking for. */
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
 
+const DESK = { phone: '#/celular', stop: '#/parar', window: '#/janela' } as const
+
 /** What the search keeps at the end of an address, and no page reads. */
 export const SEARCH_MARK = '?busca='
 /** What was being written, brought from the same page without a lock. */
@@ -176,6 +179,8 @@ export const CARRIED_MARK = '?levado='
 
 export function readRoute(address: string): Route {
   const [hash = ''] = (address.split(CARRIED_MARK)[0] ?? '').split(SEARCH_MARK)
+  const desk = (Object.keys(DESK) as (keyof typeof DESK)[]).find((one) => DESK[one] === hash)
+  if (desk) return { page: 'home', desk }
   const [, conversation, message] = /^#\/conversa\/([^/]+)(?:\/(.+))?$/.exec(hash) ?? []
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation), ...(message && { messageId: decodeURIComponent(message) }) }
   const [, kind, value] = /^#\/(joined|confirmed)\/(.+)$/.exec(hash) ?? []

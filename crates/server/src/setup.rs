@@ -4,6 +4,7 @@
 use std::{env, ffi::OsString, io, iter, path::Path, path::PathBuf, sync::Arc, time::Duration};
 
 use anarchy_core::CoreError;
+use anarchy_desk::{Choice, VERB};
 use anarchy_platform::{machine, program};
 use serde::Serialize;
 use tokio::{
@@ -15,7 +16,7 @@ use tokio::{
 use crate::{
     App,
     anywhere::Sensitive,
-    awake,
+    awake, by_the_clock,
     desk::Refused,
     session::{Session, reply},
     wire::{Command, Payload, Reason},
@@ -44,7 +45,8 @@ impl Autostart {
             let options = self.options.iter().cloned();
             iter::once(word.into()).chain(options).collect()
         };
-        program::autostart(on, &self.program, &told("start"), &told("stop"))
+        let (start, stop, icon) = (told("start"), told("stop"), told(VERB));
+        program::autostart(on, &self.program, &start, &stop, &icon)
     }
 }
 
@@ -74,6 +76,9 @@ pub(crate) struct Upkeep {
     awake: Option<awake::State>,
     /// Where new bots work.
     folder: String,
+    /// The window and the icon by the clock. Absent where there are none to choose.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opening: Option<by_the_clock::Opening>,
     /// Turning it off takes the code of the program.
     #[serde(rename = "needsCode")]
     needs_code: bool,
@@ -92,6 +97,11 @@ impl Session {
                 let turned = self.set_awake(on, code).await;
                 turned.map(|state| Some(Turned::Awake(state)))
             }
+            Command::SetOpening { window, icon } => {
+                let choice = Choice { window, icon };
+                by_the_clock::choose(&self.app, choice).await.map(|()| None)
+            }
+            Command::ShutDown => return self.shut_down(request),
             Command::SetBotsFolder { path } => {
                 let path = self.app.home.expand(&path);
                 let chosen = self.app.core.set_bots_folder(&path).await;
@@ -107,6 +117,19 @@ impl Session {
             Err(refused) => Err(refused),
         };
         self.answer(request, done.map(|kept| Some(Payload::Upkeep(kept))));
+    }
+
+    /// Stops the server at the word of who is at its computer, and no other: nobody away from
+    /// it could start it again.
+    fn shut_down(&self, request: u64) {
+        let done = if self.at.here && self.app.autostart.is_some() {
+            self.app.clock.quit();
+            Ok(None)
+        } else {
+            let why = "it is only stopped from its own computer";
+            Err(Refused::As(Reason::Invalid, why))
+        };
+        self.answer(request, done);
     }
 
     /// Reaching the internet and asking the system take a while, and the tab goes on meanwhile.
@@ -181,6 +204,7 @@ async fn upkeep(app: &App, needs_code: bool, turned: Option<Turned>) -> Result<U
         autostart,
         awake,
         folder: app.home.shorten(&folder),
+        opening: by_the_clock::opening(app),
         needs_code,
     })
 }

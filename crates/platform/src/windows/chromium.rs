@@ -31,7 +31,21 @@ pub type Started = Driven<tokio::fs::File, tokio::fs::File>;
 ///
 /// Fails when it cannot be started.
 pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
-    let through = relayed(program);
+    let mut command = Command::new(program);
+    command.env_clear().envs(inherited());
+    driven(command, args, relayed(program))
+}
+
+/// The same for one the person looks at, which is theirs and gets all they have.
+///
+/// # Errors
+///
+/// Fails when it cannot be started.
+pub fn spawn_seen(program: &Path, args: &[OsString]) -> io::Result<Started> {
+    driven(Command::new(program), args, relayed(program))
+}
+
+fn driven(mut command: Command, args: &[OsString], through: bool) -> io::Result<Started> {
     let (to_browser, browser_reads) = interprocess::unnamed_pipe::pipe()?;
     let (browser_writes, from_browser) = interprocess::unnamed_pipe::pipe()?;
     let (input, output) = (kept(to_browser)?, kept(from_browser)?);
@@ -39,12 +53,7 @@ pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
         OwnedHandle::from(browser_reads),
         OwnedHandle::from(browser_writes),
     );
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .env_clear()
-        .envs(inherited())
-        .stderr(Stdio::piped());
+    command.args(args).stderr(Stdio::piped());
     if through {
         // It stands for a browser of another account: the handles would mean nothing there.
         command

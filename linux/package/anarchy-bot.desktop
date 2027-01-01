@@ -7,6 +7,7 @@ Exec=anarchy-bot open
 Icon=anarchy-bot
 Terminal=false
 Categories=Utility;
+StartupWMClass=anarchy-bot
 Actions=stop;
 
 [Desktop Action stop]

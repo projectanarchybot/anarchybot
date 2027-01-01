@@ -131,6 +131,37 @@ test('starting with the computer is turned off, though the answer comes before t
   await expect(starts).not.toBeChecked()
 })
 
+test('how it opens, and the icon by the clock, are chosen on the card of the program', async ({ page }) => {
+  await openSettings(page)
+  const program = card(page, 'O programa')
+  await expect(program).toContainText('Janela própria')
+
+  await program.getByRole('radio', { name: 'Navegador' }).check()
+  await expect(program).toContainText('No navegador')
+
+  const icon = program.getByRole('switch', { name: 'Ícone perto do relógio' })
+  await expect(icon).toBeChecked()
+  await icon.uncheck()
+  await expect(icon).not.toBeChecked()
+  await expect(program.getByRole('radio', { name: 'Navegador' })).toBeChecked()
+})
+
+for (const [address, title, said, leave] of [
+  ['#/celular', 'Entrar no celular', 'entre com esta mesma conta', 'Entendi'],
+  ['#/janela', 'Você pode fechar a janela', 'continuam ativos', 'Entendi'],
+  ['#/parar', 'Parar tudo?', 'ela será interrompida', 'Cancelar'],
+] as const) {
+  test(`what the icon by the clock asks for opens over the page and closes: ${address}`, async ({ page }) => {
+    await page.goto(`/?scene=still${address}`)
+    const asked = dialog(page, title)
+    await expect(asked).toContainText(said)
+
+    await asked.getByRole('button', { name: leave }).last().click()
+    await expect(asked).toHaveCount(0)
+    await expect(page).not.toHaveURL(new RegExp(`${address}$`))
+  })
+}
+
 test('the computer is kept awake once the account says it is the person, and let go without asking', async ({ page }) => {
   await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
   await page.goto('/?scene=still&places=linked#/configuracoes')

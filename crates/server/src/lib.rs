@@ -11,6 +11,7 @@ mod backgrounds;
 mod backups;
 mod browsing;
 mod bundle;
+mod by_the_clock;
 mod calls;
 mod care;
 mod carrying;
@@ -346,6 +347,7 @@ pub(crate) struct App {
     /// The one of the bots, when the machine has one.
     browser: Option<PathBuf>,
     autostart: Option<Autostart>,
+    clock: by_the_clock::ByTheClock,
     awake: Option<awake::Keeper>,
     internet: Vec<String>,
     /// Inside a container.
@@ -667,6 +669,7 @@ impl Server {
             tested_origin: config.push_service,
             browser,
             autostart: config.autostart,
+            clock: by_the_clock::ByTheClock::default(),
             awake: config.awake.map(awake::Keeper::new),
             internet: config.internet,
             contained,
@@ -692,6 +695,9 @@ impl Server {
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
         app.core.go_by_homes(anywhere::through(&app));
         app.spawn(awake::keep(Arc::clone(&app)));
+        if app.autostart.is_some() {
+            app.spawn(by_the_clock::tell(Arc::clone(&app), stop.clone()));
+        }
         app.spawn(visits::watch(Arc::clone(&app)));
         app.spawn(own_data::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
@@ -798,6 +804,11 @@ impl Server {
     /// Ends once the person, or a new version, asks for the server to be started again.
     pub fn restart_asked(&self) -> impl Future<Output = ()> + 'static {
         self.app.program.restart.clone().cancelled_owned()
+    }
+
+    /// Ends once the person asks to stop it all from its page.
+    pub fn quit_asked(&self) -> impl Future<Output = ()> + 'static {
+        self.app.clock.quit_asked()
     }
 
     /// Tells the open tabs to close, cuts the running turns and closes the database.

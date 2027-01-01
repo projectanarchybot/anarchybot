@@ -104,7 +104,7 @@ pub async fn ask_to_stop(data: &Path) -> io::Result<bool> {
 }
 
 /// One pipe for each data folder, however it is written.
-fn pipe_name(data: &Path) -> String {
+pub(super) fn pipe_name(data: &Path) -> String {
     let whole = path::absolute(data).unwrap_or_else(|_| data.to_owned());
     let plain: Vec<char> = whole
         .to_string_lossy()

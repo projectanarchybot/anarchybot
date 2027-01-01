@@ -24,6 +24,8 @@ each_person() {
 # What starts the program with the computer would fail at every sign-in. Removed as the person it
 # is of, so that no link of theirs has root remove anything else.
 forget_start() {
+    icon=$2/.config/autostart/anarchy-bot.desktop
+    ! grep -qsF "$installed/" "$icon" || runuser -u "$1" -- rm -f "$icon"
     unit=$2/.config/systemd/user/anarchy-bot.service
     grep -qsF "$installed/" "$unit" || return 0
     runuser -u "$1" -- rm -f "$unit" "$2/.config/systemd/user/default.target.wants/anarchy-bot.service"

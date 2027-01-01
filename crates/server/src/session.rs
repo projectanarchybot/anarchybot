@@ -614,6 +614,8 @@ impl Session {
             | Command::Upkeep
             | Command::SetAutostart { .. }
             | Command::SetAwake { .. }
+            | Command::SetOpening { .. }
+            | Command::ShutDown
             | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
             Command::Call(command) => self.in_call(command).await,
@@ -2358,6 +2360,8 @@ impl Session {
             | Command::SetKeptPercent { .. }
             | Command::SetLargestFile { .. }
             | Command::SetSpare { .. }
+            | Command::SetOpening { .. }
+            | Command::ShutDown
             | Command::SetDailyBackup { .. }
             | Command::Computer
             | Command::Upkeep

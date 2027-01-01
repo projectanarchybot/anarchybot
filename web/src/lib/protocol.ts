@@ -2838,8 +2838,22 @@ export type Upkeep = {
   awake?: 'off' | 'held' | 'battery' | 'refused'
   /** Where new bots work. */
   folder: string
+  /** The window and the icon by the clock. Absent where there are none to choose. */
+  opening?: Opening
   /** Turning it off takes the code of the program. */
   needsCode: boolean
+}
+
+/** How the program opens on its computer. */
+export type Opening = {
+  /** In a window of its own, otherwise in the usual browser. */
+  window: boolean
+  /** With an icon by the clock. */
+  icon: boolean
+  /** The desktop shows no icons by the clock. */
+  unshown?: boolean
+  /** No browser there opens a window of its own. */
+  unopened?: boolean
 }
 
 /** The preparing of a new server, of its owner, and the first bot of anyone, left for later. */
@@ -2851,6 +2865,9 @@ export type PreparingQuestion =
   /** The same rule of the code. */
   | { type: 'setAwake'; on: boolean; code?: string }
   | { type: 'setBotsFolder'; path: string }
+  | { type: 'setOpening'; window: boolean; icon: boolean }
+  /** Stops the server. Taken from its own computer only. */
+  | { type: 'shutDown' }
   | { type: 'prepare'; step: number }
   | { type: 'botLater' }
   /** Downloads the browser of the bots now, and brings first what the system lacks. */

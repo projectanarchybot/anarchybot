@@ -843,6 +843,13 @@ pub(crate) enum Command {
         /// The code in the window of the program.
         code: Option<String>,
     },
+    /// Whether the program opens in a window of its own, and shows its icon by the clock.
+    SetOpening {
+        window: bool,
+        icon: bool,
+    },
+    /// Stops the server, from its own computer only.
+    ShutDown,
     SetBotsFolder {
         path: String,
     },
@@ -3740,6 +3747,11 @@ struct Use {
 impl Doing {
     pub(crate) fn is_working(&self) -> bool {
         matches!(self.state, State::Working { .. })
+    }
+
+    /// Whether it waits for the person to allow something.
+    pub(crate) fn is_asking(&self) -> bool {
+        matches!(self.state, State::Waiting { .. })
     }
 
     /// Carries over what was already known of the same turn.

@@ -129,6 +129,7 @@ export const ANSWERED_IN = {
   setAutostart: 'upkeep',
   setAwake: 'upkeep',
   setBotsFolder: 'upkeep',
+  setOpening: 'upkeep',
   setDailyBackup: 'settings',
   space: 'care',
   cleanSpace: 'care',
