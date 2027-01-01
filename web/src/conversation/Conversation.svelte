@@ -35,6 +35,7 @@
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in the conversation of a routine.
   const learnedNotice = lazy(() => import('../routines/LearnedNotice.svelte'))
+  const pausedNotice = lazy(() => import('./PausedNotice.svelte'))
   // Only on a server that speaks.
   const readAloud = lazy(() => import('../voice/ReadAloud.svelte'))
   // Only in a conversation that keeps nothing.
@@ -62,6 +63,7 @@
   import LineCount from '../ui/LineCount.svelte'
   import Ongoing from '../shell/Ongoing.svelte'
   import Composer from './Composer.svelte'
+  import { heldOf, writtenIn } from './held.svelte'
   import DayLine from './DayLine.svelte'
   import Groups from './Groups.svelte'
   import { yesOrNo } from './describe'
@@ -177,11 +179,16 @@
 
   function stopAndSend() {
     const text = conversation.draft.trim()
-    if (!answering || text === '') return
-    conversation.draft = ''
-    app.stopAndSend(conversation, text, answering, asked())
-    follower.toEnd()
-    if (!touch.current) field?.focus()
+    const held = heldOf(conversation)
+    if (!answering || text === '' || held.now) return
+    const current = conversation
+    const stopped = answering
+    held.send(text, writtenIn(current, 'draft'), (going) => {
+      if (current.draft.trim() === going) current.draft = ''
+      app.stopAndSend(current, going, stopped, asked())
+      follower.toEnd()
+      if (!touch.current) field?.focus()
+    })
   }
 
   function send(text: string) {
@@ -398,6 +405,9 @@
         </div>
       {/if}
       <Ongoing conversationId={conversation.id} />
+      {#if app.participates && app.workspace?.botsPaused}
+        {#await pausedNotice() then { default: PausedNotice }}<PausedNotice />{/await}
+      {/if}
       {#if app.participates && conversation.waiting.length > 0}
         {#await loadConversing() then { Queue }}<Queue {conversation} />{/await}
       {/if}

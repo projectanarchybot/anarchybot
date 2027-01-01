@@ -168,10 +168,14 @@ impl Viewer {
     async fn show(&self) {
         if let Some(shown) = self.shown() {
             let (page, size) = (Arc::clone(&shown.page), self.size);
+            let window = Arc::clone(&self.window);
             // Apart, so that it is finished even when nobody waits for it anymore.
             let resized = tokio::spawn(async move {
                 if let Some(size) = size {
-                    page.resize(size).await?;
+                    // Else who looks goes on drawing, and pointing, by the size it had.
+                    if page.resize(size).await? {
+                        window.tell();
+                    }
                 }
                 page.cast(true).await
             });

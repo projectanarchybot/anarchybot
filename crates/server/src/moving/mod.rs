@@ -27,7 +27,7 @@ use walk::{Kind, Left, Own, walk};
 /// How much is written at once.
 const PIECE: usize = 64 * 1024;
 /// How the copies of the database made to move are named.
-const SCRATCH: &str = "moving-";
+pub(crate) const SCRATCH: &str = "moving-";
 
 /// Takes away the copies that a process left when it died before its end: each is a whole
 /// database. One that `export` is making beside a server that starts is lost, and asked again.

@@ -69,7 +69,8 @@ Depends: $libraries, xdg-utils
 Recommends: chromium | google-chrome-stable | microsoft-edge-stable, git, ripgrep
 Description: personal assistant made of bots
  Bots that use Claude Code and Codex, opened from the menu of the system.
- Removing the package keeps what you made with it; purging it deletes that too.
+ Removing the package keeps what you made with it. To delete that too, first use
+ "Remove the server" in the settings of the program.
 CONTROL
 for script in prerm postrm; do
     cat "$here/leaving.sh" "$here/$script.deb" >"$deb/DEBIAN/$script"
@@ -95,14 +96,16 @@ Summary: Personal assistant made of bots
 License: LicenseRef-FSL-1.1-ALv2
 URL: https://github.com/projectanarchybot/anarchybot
 Requires: xdg-utils
+# Its removal acts as each person by runuser, which the smallest systems lack.
+Requires: util-linux
 Recommends: chromium
 Recommends: git-core
 Recommends: ripgrep
 
 %description
 Bots that use Claude Code and Codex, opened from the menu of the system.
-Removing the package keeps what you made with it. To delete that too, delete
-the folder ~/.local/share/anarchy-bot.
+Removing the package keeps what you made with it. To delete that too, first use
+"Remove the server" in the settings of the program.
 
 %install
 cp -a $rpm/root/. %{buildroot}/

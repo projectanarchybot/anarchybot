@@ -1,10 +1,11 @@
+import { urlOf } from '../browser/address'
 import { csvRows } from '../lib/csv'
 import type { Brought } from '../lib/protocol'
 
 /** The address as the screens say it, or nothing where a password would travel unprotected. */
 function hostOf(address: string): string | undefined {
-  if (!URL.canParse(address)) return undefined
-  const url = new URL(address)
+  const url = urlOf(address)
+  if (!url) return undefined
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return undefined
   const host = url.host.replace(/^www\./, '')

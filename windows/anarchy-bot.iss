@@ -29,18 +29,18 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Messages]
 pt.WizardInstalling=Instalando
 en.WizardInstalling=Installing
-pt.InstallingLabel=Quase pronto
-en.InstallingLabel=Almost done
+pt.InstallingLabel=Concluindo a instalação
+en.InstallingLabel=Finishing the installation
 
 [CustomMessages]
 pt.InstallTitle=Instalar o anarchy-bot
 en.InstallTitle=Install anarchy-bot
-pt.InstallNote=Eu escolho o melhor para este computador e ponho o que faltar.
-en.InstallNote=I choose what is best for this computer and add what is missing.
+pt.InstallNote=A melhor configuração para este computador é escolhida automaticamente.
+en.InstallNote=The best setup for this computer is chosen automatically.
 pt.Install=Instalar
 en.Install=Install
-pt.Change=Mudar algo
-en.Change=Change something
+pt.Change=Alterar opções
+en.Change=Change options
 pt.Back=Voltar
 en.Back=Back
 pt.Open=Abrir
@@ -49,18 +49,18 @@ pt.OnThisComputer=Neste computador
 en.OnThisComputer=On this computer
 pt.OnThisComputerNote=Com ícone no menu e janela própria
 en.OnThisComputerNote=With an icon in the menu and a window of its own
-pt.OnServer=Num servidor sem tela
+pt.OnServer=Em um servidor sem tela
 en.OnServer=On a server with no screen
-pt.OnServerNote=Sempre ligado, você entra pelo navegador
-en.OnServerNote=Always on, you come in by the browser
-pt.ServerWindow=Abre uma janela como administrador, que diz o que vai fazer antes de fazer. Feche-a ao terminar.
-en.ServerWindow=It opens a window as administrator, which says what it will do before doing it. Close it when done.
-pt.ServerRefused=O Windows não deixou abrir como administrador. Nada foi instalado.
-en.ServerRefused=Windows did not let it open as administrator. Nothing was installed.
-pt.AutoStart=Ligar junto com o computador
+pt.OnServerNote=Sempre ativo, com acesso pelo navegador
+en.OnServerNote=Always on, used through the browser
+pt.ServerWindow=Será aberta uma janela de administrador, que informa o que será feito antes de começar. Feche-a ao terminar.
+en.ServerWindow=An administrator window opens and says what will be done before it starts. Close it when done.
+pt.ServerRefused=O Windows não autorizou o acesso de administrador. Nada foi instalado.
+en.ServerRefused=Windows did not allow administrator access. Nothing was installed.
+pt.AutoStart=Iniciar com o computador
 en.AutoStart=Start with the computer
-pt.AutoStartNote=Os bots voltam sozinhos
-en.AutoStartNote=The bots come back by themselves
+pt.AutoStartNote=Os bots são reativados automaticamente
+en.AutoStartNote=The bots are started again automatically
 pt.StopIt=Parar o anarchy-bot
 en.StopIt=Stop anarchy-bot
 pt.SeeCode=Ver o código do anarchy-bot
@@ -106,7 +106,7 @@ const
 
 var
   Running: Boolean;
-  { The first page has one button. "Mudar algo" shows the page with the rest. }
+  { The first page has one button. "Alterar opções" shows the page with the rest. }
   Start, Rest: TWizardPage;
   Change: TNewButton;
   Changing, Leaving: Boolean;

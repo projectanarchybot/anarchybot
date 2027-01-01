@@ -2,7 +2,7 @@
 //! copying. And what is done for them: notices about cookies and profiles.
 
 use super::*;
-use crate::{Input, MouseButton, MouseKind, Step, Target, Viewer, page::Page, window::View};
+use crate::{Input, MouseButton, MouseKind, Size, Step, Target, Viewer, page::Page, window::View};
 
 const SHOP: &str = r#"<title>Shop</title>
 <label>Name <input id="name"></label>
@@ -58,6 +58,27 @@ async fn looking(ground: &Ground) -> Viewer {
     let mut viewer = ground.browsers.watch("with-nina", true, "owner");
     viewer.next().await;
     viewer
+}
+
+/// Who looks draws the picture and places their finger by the size they were told.
+#[tokio::test(flavor = "multi_thread")]
+async fn who_changes_the_size_is_told_the_page_has_it() -> Result<()> {
+    let ground = shop().await?;
+    ground.open("nina", "/still").await?;
+    let mut viewer = looking(&ground).await;
+    let size = Size {
+        width: 400,
+        height: 700,
+        scale: 2.0,
+    };
+    viewer.resize(size).await;
+    timeout(Duration::from_secs(15), async {
+        while !matches!(viewer.next().await, Seen::View(view) if view.size == size) {}
+    })
+    .await
+    .context("the new size was not told")?;
+    ground.browsers.shutdown().await;
+    Ok(())
 }
 
 fn page_of(ground: &Ground) -> Result<Arc<Page>> {

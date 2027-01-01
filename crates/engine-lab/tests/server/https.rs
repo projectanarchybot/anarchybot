@@ -4,7 +4,10 @@
 use std::{
     net::{SocketAddr, TcpListener as StdListener},
     process::Stdio,
-    sync::{Arc, PoisonError},
+    sync::{
+        Arc, PoisonError,
+        atomic::{AtomicU16, Ordering},
+    },
 };
 
 use anarchy_server::{CertificateSource, Https, export};
@@ -75,9 +78,16 @@ pub(super) struct Leaf {
 }
 
 pub(super) fn free_port() -> Result<u16> {
-    Ok(StdListener::bind((Ipv4Addr::UNSPECIFIED, 0))?
-        .local_addr()?
-        .port())
+    // Under what the system gives to the lines that leave, or one of them could take it before
+    // it is listened on.
+    static NEXT: AtomicU16 = AtomicU16::new(20_000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        ensure!(port < 30_000, "no port is free");
+        if StdListener::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok() {
+            return Ok(port);
+        }
+    }
 }
 
 /// HTTPS for [`NAME`] on free ports, tried again soon.

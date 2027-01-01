@@ -183,7 +183,8 @@ inside systemctl is-active --quiet anarchy-bot-guard
 inside nft list table inet anarchy_bot >/dev/null
 check 'back after the machine restarted, still closed to what is near'
 
-inside systemctl kill --signal KILL anarchy-bot
+# Only the server itself: systemd may refuse to end what it started, in a container.
+inside sh -c 'kill -KILL "$(systemctl show --property MainPID --value anarchy-bot)"'
 sleep 4
 talks
 check 'back after the server fell'
@@ -211,6 +212,19 @@ check 'removed, keeping the data'
 install_server --yes "${given[@]}" --from "/root/first/$packed" "${quiet[@]}" >/dev/null
 talks
 check 'installed again over the data'
+
+# Removed from the screen: the server erases what it kept and stops, and says what takes the
+# program, which it has no power to do.
+NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" \
+    "$(inside sh -c "journalctl --unit anarchy-bot --output cat | sed -n 's/^or enter the code //p' | tail -n 1")" |
+    tee "$work/said"
+grep -qx 'sudo anarchy-bot uninstall --delete-data' "$work/said"
+for _ in $(seq 30); do inside test -e "$state/data/private/anarchy.db" || break; sleep 1; done
+inside test ! -e "$state/data/private/anarchy.db"
+inside test ! -e "$state/data/private/vault.key"
+inside test -x /usr/local/bin/anarchy-bot
+check 'removed from the screen: what it kept is erased'
+
 inside anarchy-bot uninstall --delete-data --yes
 inside test ! -e "$state"
 inside test ! -e /etc/anarchy-bot

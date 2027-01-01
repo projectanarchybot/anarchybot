@@ -462,7 +462,7 @@ impl Session {
             Command::BackUp => {
                 let app = Arc::clone(&self.app);
                 let made = async move {
-                    app.backups.make(&app.core).await;
+                    app.backups.make(&app.core, &app.history).await;
                     Ok(())
                 };
                 return self.settings_later(request, false, made);
@@ -2104,6 +2104,28 @@ impl Session {
             | Command::SetShare { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
+            Command::SignedInSites => {
+                let sites = core.signed_in_sites(self.who.person.clone()).await?;
+                return Ok(Some(Payload::SignedSites(sites)));
+            }
+            Command::LeaveSite { site } => {
+                let person = self.who.person.clone();
+                core.leave_sites(person.clone(), site).await?;
+                let sites = core.signed_in_sites(person).await?;
+                return Ok(Some(Payload::SignedSites(sites)));
+            }
+            Command::VisitedAddresses => {
+                let visited = core.visited_addresses(self.who.person.clone()).await?;
+                return Ok(Some(Payload::Visited(visited)));
+            }
+            Command::Uncover {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                let values = core.uncover(person, conversation_id, message_id).await?;
+                return Ok(Some(Payload::Uncovered(values)));
+            }
             command @ (Command::BrowserProfiles
             | Command::PutBrowserProfile { .. }
             | Command::RemoveBrowserProfile { .. }) => return self.profiles(command).await,
@@ -2977,6 +2999,8 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) | CoreError::Store(StoreError::Refused(_)) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
+        CoreError::Paused => Reason::Paused,
+        CoreError::NotCopied => Reason::NotCopied,
         CoreError::Store(StoreError::Changed) => Reason::Changed,
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
         CoreError::Store(StoreError::Masked) => Reason::Masked,
@@ -3000,6 +3024,8 @@ fn explain(error: &CoreError) -> (String, Option<String>) {
         | CoreError::OverLimit
         | CoreError::Offline
         | CoreError::Busy
+        | CoreError::Paused
+        | CoreError::NotCopied
         | CoreError::Store(
             StoreError::NotFound(_)
             | StoreError::Removed

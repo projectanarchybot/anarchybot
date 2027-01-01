@@ -108,7 +108,7 @@ const shadowOf = (page: Page, name: string) => lineOf(botList(page), name).locat
 const turnsOf = (shadow: Locator) =>
   shadow.evaluate((one) => one.getAnimations({ subtree: true }).flatMap((turn) => (turn instanceof CSSAnimation ? [[turn.playState, turn.playbackRate]] : [])))
 
-test('behind each bot its shape turns by what it is doing, and stands still with less movement', async ({ page }) => {
+test('behind each bot its shape turns by what it is doing, and stands still at rest and with less movement', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=day#/')
   const atWork = shadowOf(page, 'Tobias')
@@ -118,7 +118,9 @@ test('behind each bot its shape turns by what it is doing, and stands still with
   // Its name is also one of Tailwind, which would draw a square around the face.
   await expect(atWork).toHaveCSS('box-shadow', 'none')
   await expect.poll(() => turnsOf(atWork)).toEqual([['running', 3], ['running', 3]])
-  await expect.poll(() => turnsOf(shadowOf(page, 'Nina'))).toEqual([['running', 1], ['running', 1]])
+  await expect.poll(() => turnsOf(shadowOf(page, 'Ivo'))).toEqual([['running', 1], ['running', 1]])
+  // One that turns keeps the browser drawing at every frame, for as long as the page is open.
+  await expect.poll(() => turnsOf(shadowOf(page, 'Nina'))).toEqual([['paused', 1], ['paused', 1]])
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect

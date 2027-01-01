@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     App,
     hub::Tab,
+    pulse,
     wire::{
         Choices, LeavingMail, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels,
         Spend, Summary, Visit, Workspace, frame,
@@ -345,6 +346,15 @@ async fn read(
         preparing: common.preparing,
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),
+        bots_paused: app.core.bots_paused(),
+        restarting: app.program.restarting().map(Box::new),
+        was_out: pulse::was_out(app.pulse.came_back.as_ref(), app.pulse.started, now())
+            .map(Box::new),
+        removal: app
+            .removal
+            .shown()
+            .filter(|_| who.role == Role::Owner)
+            .map(Box::new),
         largest_file: common.largest_file,
         project: listing(shown).project,
         projects: uses.iter().map(listing).collect(),
@@ -500,6 +510,10 @@ async fn to_guest(
         preparing: None,
         server_name: called.as_deref(),
         server_named: who.role != Role::Visitor && common.server_name.is_some(),
+        bots_paused: app.core.bots_paused(),
+        restarting: None,
+        was_out: None,
+        removal: None,
         largest_file: 0,
         project: project(),
         projects: vec![ProjectListing {

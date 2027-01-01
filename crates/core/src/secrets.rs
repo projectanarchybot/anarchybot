@@ -45,6 +45,7 @@ impl Core {
             .store
             .put_secret(id, name, sealed, agent_ids)
             .await?;
+        self.inner.cover_kept().await;
         Ok(())
     }
 

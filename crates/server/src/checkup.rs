@@ -8,11 +8,9 @@ use anarchy_platform::machine;
 use anarchy_store::{Engine, StoreError};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, going_back, pulse::Fall, space};
+use crate::{App, care, fixing::LATE_AFTER, going_back, pulse::Fall, space};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
-/// Without a copy for longer than this, something is wrong: one is made every day.
-const LATE_AFTER: i64 = 2 * DAY;
 
 /// What is looked at. Each one that fails has one thing that can be done about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,16 +194,10 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
     let core = &app.core;
     match check {
         Check::Backup => {
-            app.backups.make(core).await;
+            app.backups.make(core, &app.history).await;
             app.copies.wake();
         }
-        Check::Disk => {
-            let (folders, old) = (app.folders.clone(), core.old_tool_versions());
-            let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;
-            cleaned
-                .map_err(|_| StoreError::Stopped)?
-                .map_err(StoreError::from)?;
-        }
+        Check::Disk => care::clean(app).await?,
         // The damaged file is never written to: it is moved aside and a copy takes its place.
         Check::Database => {
             if !core.database_is_whole().await? {
@@ -217,7 +209,7 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
             }
         }
         Check::Tidy => {
-            app.backups.make(core).await;
+            app.backups.make(core, &app.history).await;
             if app.backups.failed().await {
                 return Err(CoreError::Invalid("nothing is tidied without a copy"));
             }

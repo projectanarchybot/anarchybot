@@ -171,6 +171,14 @@ fn environment(listed: &Listed, home: &Path, held: bool) -> Vec<(OsString, OsStr
 }
 
 impl Inner {
+    /// Whether a program of a tool is being downloaded right now.
+    pub(crate) fn installs_now(&self) -> bool {
+        let installing = self.acp.installing();
+        installing
+            .as_ref()
+            .is_some_and(install::Installing::running)
+    }
+
     /// How a tool is started. None for one of our list that is no longer in it.
     pub(crate) fn tool_access(&self, tool: &AcpTool) -> Option<Access> {
         let id = tool.id.as_str();
@@ -368,6 +376,26 @@ impl Core {
                 Ok(())
             }
         }
+    }
+
+    /// The folders of tools of our list that were taken away and left something behind. Nothing
+    /// while one is being downloaded.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn removed_tool_folders(&self) -> Result<Vec<PathBuf>, CoreError> {
+        let inner = &self.inner;
+        let added = inner.store.acp_tools().await?;
+        if inner.installs_now() {
+            return Ok(Vec::new());
+        }
+        Ok(list::LIST
+            .iter()
+            .filter(|listed| added.iter().all(|tool| tool.id.as_str() != listed.id))
+            .map(|listed| inner.acp.folder.join(listed.id))
+            .filter(|folder| folder.is_dir())
+            .collect())
     }
 
     /// What a new bot answers with, when the person chose.
