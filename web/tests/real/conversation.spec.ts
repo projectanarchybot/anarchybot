@@ -81,9 +81,13 @@ test('a long pasted text becomes a file, and can be text again', async ({ page, 
   await talking(page, server, 'echo oi')
   const long = 'uma linha do texto\n'.repeat(500)
   await page.evaluate((text) => navigator.clipboard.writeText(text), long)
-  await composer(page).press('ControlOrMeta+v')
   const made = page.getByText(/virou o arquivo texto-colado\.txt/)
-  await expect(made).toBeVisible()
+  // What looks at what is pasted arrives after the conversation.
+  await expect(async () => {
+    await composer(page).fill('')
+    await composer(page).press('ControlOrMeta+v')
+    await expect(made).toBeVisible({ timeout: 2000 })
+  }).toPass()
   await expect(composer(page)).toHaveValue('')
   await page.getByRole('button', { name: 'Voltar a ser texto' }).click()
   await expect(made).toHaveCount(0)
