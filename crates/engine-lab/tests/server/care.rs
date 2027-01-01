@@ -186,7 +186,11 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
 }
 
 /// Asks what makes the server start again, and gives the one that started.
-async fn started_again(running: Running, tab: &mut Tab, command: Value) -> Result<Running> {
+pub(super) async fn started_again(
+    running: Running,
+    tab: &mut Tab,
+    command: Value,
+) -> Result<Running> {
     let asked = running.server.restart_asked();
     tab.done(command).await?;
     timeout(PATIENCE, asked).await?;

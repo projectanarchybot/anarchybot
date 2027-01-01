@@ -1589,6 +1589,15 @@ pub struct Attachment {
     pub recorded: Option<Recorded>,
 }
 
+impl Attachment {
+    /// Whether `person` may meet it: the recording of a call is only of who made it.
+    #[must_use]
+    pub fn theirs(&self, person: &PersonId) -> bool {
+        let recorded = self.recorded.as_ref();
+        recorded.is_none_or(|recorded| recorded.by == *person)
+    }
+}
+
 /// The call a recording is of.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1596,6 +1605,8 @@ pub struct Recorded {
     pub agent_id: AgentId,
     /// When it began.
     pub at: i64,
+    /// Who made it: nobody else meets it.
+    pub by: PersonId,
 }
 
 /// Where a file a bot delivered belongs and where it came from.

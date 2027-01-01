@@ -318,6 +318,10 @@ const pt = {
     holdTitle: 'Segure para falar',
     holdHint: 'Solte quando terminar',
     minutes: (minutes: number) => (minutes === 1 ? '1 minuto' : `${minutes} minutos`),
+    recordingOn: 'Gravando a ligação',
+    recordingOff: 'A gravação parou',
+    stopRecording: 'Parar de gravar',
+    recordingOptions: 'Mais opções da gravação',
   },
   meetings: {
     start: 'Começar uma reunião',

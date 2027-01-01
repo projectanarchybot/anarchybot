@@ -53,6 +53,24 @@ pub use shop::{FakeShop, Then};
 pub use team::{Team, events_until, keep_note, request};
 pub use watching::{Came, Watching, forward_from, serve_folder};
 
+/// Every file under `folder`, however deep.
+///
+/// # Errors
+///
+/// Fails when a folder cannot be read.
+pub fn files_under(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            found.extend(files_under(&path)?);
+        } else {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
+
 /// The SHA-256 of `bytes`, as the sites that publish a program write it.
 #[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {

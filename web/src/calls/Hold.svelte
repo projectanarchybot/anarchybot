@@ -10,7 +10,7 @@
 <div class="flex w-full max-w-105 flex-col items-center gap-4 rounded-[26px] bg-pill p-5 text-center text-white">
   <div>
     <p class="text-16 font-semibold">{t.call.holdTitle}</p>
-    <p class="text-13 opacity-80">{t.call.holdHint}</p>
+    <p id="hold-hint" class="text-13 opacity-80">{t.call.holdHint}</p>
   </div>
   <!-- A screen reader and Enter only click, which holds and lets go in turn. -->
   <button
@@ -21,6 +21,7 @@
       call.holding && 'scale-110',
     ]}
     aria-label={t.call.hold}
+    aria-describedby="hold-hint"
     aria-pressed={call.holding}
     onpointerdown={(event) => {
       if (event.button !== 0) return

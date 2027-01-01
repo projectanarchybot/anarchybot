@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import { narrow, touch, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { stopwatch } from '../lib/format'
@@ -38,6 +39,8 @@
   type Props = { conversation: ConversationView; call: CallSession }
   let { conversation, call }: Props = $props()
 
+  /** A phone that is not as tall as the drawing's. */
+  const short = new MediaQuery('(max-height: 820px)')
   const app = useApp()
   // A call of a group is the same call, where who speaks changes. The meeting is kept after it
   // ends, while what closes it is still being said.
@@ -60,6 +63,12 @@
   const back = $derived(conversationHref(conversation.id))
   let writing = $state(false)
   let field = $state<HTMLTextAreaElement>()
+  let body = $state<HTMLDivElement>()
+  /** Said once it stops, and only where there was one. */
+  let recorded = $state(false)
+  $effect(() => {
+    if (call.recording !== undefined) recorded = true
+  })
 
   const shown = $derived(parse(call.shown))
   /** Who else is at work while these two talk. */
@@ -108,6 +117,17 @@
     { name: t.call.hold, checked: call.hold, chosen: () => call.holdToTalk(!call.hold) },
     ...(call.sited && !call.watching ? [{ name: t.call.seeSite, chosen: () => (call.watching = true) }] : []),
   ])
+
+  /** What was pressed goes from the screen with this: the keyboard stays in the call. */
+  function stopRecording() {
+    call.record(false)
+    body?.focus()
+  }
+
+  function closeSite() {
+    call.watching = false
+    body?.focus()
+  }
 
   /** Where the space bar already means something: a field, or a button other than the one to hold. */
   const TAKES_SPACE = 'input, textarea, select, a[href], [contenteditable], button:not([data-hold])'
@@ -217,7 +237,7 @@
     </header>
 
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
-    <div class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7" role="region" aria-label={t.call.title(agent.name)} tabindex="0">
+    <div bind:this={body} class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7" role="region" aria-label={t.call.title(agent.name)} tabindex="0">
       {#if agenda}
         <div class="-mx-3 flex w-[calc(100%+24px)] flex-col gap-3 pb-3">
           {#await side() then { default: Side }}<Side meeting={agenda!} controls={false} headed={false} />{/await}
@@ -226,10 +246,12 @@
       <div class={['my-auto w-full flex-col items-center gap-5 py-3', agenda ? 'hidden' : 'flex']}>
         {#if call.watching}
           {#await site() then { default: Site }}
-            <Site conversationId={conversation.id} {agent} onclose={() => (call.watching = false)} />
+            <Site conversationId={conversation.id} {agent} onclose={closeSite} />
           {/await}
         {:else}
-          <Face {agent} {call} width={meeting ? (narrow.current ? 250 : 290) : undefined} />
+          <!-- On a phone the face gives up the room the button to hold takes. -->
+          {const width = $derived(narrow.current && call.hold ? (short.current ? 140 : 200) : meeting ? (narrow.current ? 250 : 290) : undefined)}
+          <Face {agent} {call} {width} />
         {/if}
         {#if meeting}
           <p class="text-14 text-muted">{agent.role ? t.meetings.named(agent.name, agent.role.toLocaleLowerCase(t.language)) : agent.name}</p>
@@ -273,6 +295,8 @@
     <p class="sr-only" role="status">
       {call.unheard ? t.call.noSound : call.endingSoon !== undefined ? t.call.endingSoon(call.endingSoon) : call.state === 'speaking' || call.state === 'listening' ? '' : t.call.states[call.state]}
     </p>
+
+    <p class="sr-only" role="status">{call.recording !== undefined ? t.call.recordingOn : recorded ? t.call.recordingOff : ''}</p>
 
     <footer class="mx-auto flex w-full max-w-180 flex-none flex-col items-center gap-3 px-3 pb-7 mid:pb-6">
       {#if asked?.approval && answered === asked.approval.id && app.participates}
@@ -325,7 +349,7 @@
         <div class="flex items-center gap-3 rounded-[26px] bg-pill py-2 pr-2 pl-4 text-white">
           <span class="size-2.5 flex-none rounded-full bg-red" aria-hidden="true"></span>
           <p class="font-medium tabular-nums">{t.call.recording(stopwatch(Math.max(0, now - call.recording)))}</p>
-          <Button look="island" class="h-11 px-4" onclick={() => call.record(false)}>{t.call.stopShowing}</Button>
+          <Button look="island" class="h-11 px-4" aria-label={t.call.stopRecording} onclick={stopRecording}>{t.call.stopShowing}</Button>
         </div>
       {/if}
       {#if call.hold && !call.problem}

@@ -18,6 +18,7 @@ use std::{
 };
 
 pub(crate) use beside::{Aside, Beside};
+pub(crate) use recording::recover as recover_recordings;
 
 use anarchy_engine::{OfferedTool, ToolCall};
 use anarchy_store::{

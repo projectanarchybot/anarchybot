@@ -69,7 +69,7 @@ impl Store {
             }
             // Big ones are held back by the room left on the disk, not by the conversation.
             let sql = "SELECT count(*), ifnull(sum(iif(bytes <= ?2, bytes, 0)), 0)
-                FROM attachments WHERE conversation_id = ?1";
+                FROM attachments WHERE conversation_id = ?1 AND recorded IS NULL";
             let (files, bytes): (u32, i64) = connection
                 .prepare_cached(sql)?
                 .query_row(params![conversation_id, BIG], |row| {
@@ -116,7 +116,48 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The files of a conversation, oldest first.
+    /// The files of a conversation and the recordings of its calls, each of which only its maker
+    /// may be given: see [`Attachment::theirs`].
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn attachments_and_recordings(
+        &self,
+        conversation_id: ConversationId,
+    ) -> Result<Vec<Attachment>, StoreError> {
+        let mask = self.mask();
+        self.read(move |connection| {
+            let mut files = of_with(connection, &conversation_id, true)?;
+            mask.recordings(&mut files);
+            Ok(files)
+        })
+        .await
+    }
+
+    /// The recordings `person` made, with their conversations.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn recordings_of(
+        &self,
+        person: PersonId,
+    ) -> Result<Vec<(ConversationId, Attachment)>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT {COLUMNS}, conversation_id FROM attachments WHERE recorded ->> 'by' = ?1"
+            );
+            connection
+                .prepare_cached(&sql)?
+                .query_map([&person], |row| Ok((row.get(COUNT)?, read(row)?)))?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(StoreError::from)
+        })
+        .await
+    }
+
+    /// The files of a conversation, oldest first. No recording is among them.
     ///
     /// # Errors
     ///
@@ -125,13 +166,8 @@ impl Store {
         &self,
         conversation_id: ConversationId,
     ) -> Result<Vec<Attachment>, StoreError> {
-        let mask = self.mask();
-        self.read(move |connection| {
-            let mut files = of(connection, &conversation_id)?;
-            mask.recordings(&mut files);
-            Ok(files)
-        })
-        .await
+        self.read(move |connection| Ok(of(connection, &conversation_id)?))
+            .await
     }
 
     /// How what began a turn reached the server: `photo` with a picture, `voice` said in a
@@ -206,6 +242,12 @@ impl Store {
                 recount(connection, &conversation_id)?;
                 Ok(removed)
             };
+            // A recording is taken away by who made it alone.
+            let sql = "SELECT EXISTS (SELECT 1 FROM attachments
+                WHERE id = ?1 AND recorded ->> 'by' <> ?2)";
+            if connection.query_row(sql, params![id, by], |row| row.get::<_, bool>(0))? {
+                return Ok(None);
+            }
             // One chosen and never sent is a draft, not a thing that was kept, and nothing is
             // kept of a conversation that keeps nothing.
             let sql = "SELECT EXISTS (SELECT 1 FROM attachments
@@ -276,17 +318,26 @@ pub(crate) fn of(
     connection: &Connection,
     conversation_id: &ConversationId,
 ) -> rusqlite::Result<Vec<Attachment>> {
+    of_with(connection, conversation_id, false)
+}
+
+pub(crate) fn of_with(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    recordings: bool,
+) -> rusqlite::Result<Vec<Attachment>> {
     // With the message of a person that took each one along, which a recording has not.
     let sql = format!(
         "SELECT {COLUMNS}, (SELECT m.id FROM messages m WHERE m.conversation_id = ?1
                 AND attachments.recorded IS NULL
                 AND m.agent_id IS NULL AND m.routine IS NULL AND m.at >= attachments.at
                 ORDER BY m.seq LIMIT 1)
-        FROM attachments WHERE conversation_id = ?1 AND NOT taken ORDER BY at, rowid"
+        FROM attachments WHERE conversation_id = ?1 AND NOT taken AND (?2 OR recorded IS NULL)
+        ORDER BY at, rowid"
     );
     connection
         .prepare_cached(&sql)?
-        .query_map([conversation_id], |row| {
+        .query_map(params![conversation_id, recordings], |row| {
             Ok(Attachment {
                 message_id: row.get(COUNT)?,
                 ..read(row)?
@@ -309,7 +360,8 @@ pub(crate) fn for_turn(
         "SELECT {COLUMNS}, ?4 = 0 OR at >= ifnull(
             (SELECT max(started_at) FROM turns WHERE conversation_id = ?1 AND agent_id = ?2
                 AND id < ?3 AND state IN ('done', 'stopped')), 0)
-        FROM attachments WHERE conversation_id = ?1 AND NOT taken ORDER BY at, rowid"
+        FROM attachments WHERE conversation_id = ?1 AND NOT taken AND recorded IS NULL
+        ORDER BY at, rowid"
     );
     connection
         .prepare_cached(&sql)?

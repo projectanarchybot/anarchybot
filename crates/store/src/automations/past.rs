@@ -191,7 +191,7 @@ fn gather_past(
             "SELECT a.at, json_object('file', a.id, 'title', a.name, 'type', a.kind)
             FROM attachments a JOIN conversations c ON c.id = a.conversation_id
             WHERE a.at BETWEEN ?2 AND ?3 AND ifnull(c.owner = ?1, 1) AND c.unkept_of IS NULL
-                AND a.made IS NULL AND a.said_in IS NULL",
+                AND a.made IS NULL AND a.said_in IS NULL AND a.recorded IS NULL",
             values,
             tally,
         )?,

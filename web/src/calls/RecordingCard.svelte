@@ -51,7 +51,7 @@
       <h3 class="truncate text-16 font-semibold">{title}</h3>
       <p class="text-13 text-muted">{writtenAt(file.recorded!.at, roughNow(), false)}, {t.call.minutes(minutes)}</p>
     </div>
-    <RowMenu label={t.call.options} size={44} {items} />
+    <RowMenu label={t.call.recordingOptions} size={44} {items} />
   </div>
   {#if player.failed === file.id}<p class="text-13" role="alert">{t.voice.unspeakable}</p>{/if}
   {#if reading}<p class="text-15 leading-[22px] whitespace-pre-line [overflow-wrap:anywhere]">{file.heard}</p>{/if}

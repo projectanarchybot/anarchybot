@@ -164,7 +164,7 @@ test('a call is recorded and kept in its conversation, and what is held is sent 
     await expect(page.getByText(HEARD).first()).toBeVisible(TO_BE_HEARD)
     await page.mouse.up()
 
-    await press(page, 'Parar')
+    await press(page, 'Parar de gravar')
     await expect(page.getByText(/^Gravando, /)).toHaveCount(0)
     await press(page, 'Desligar')
     const card = page.getByRole('region', { name: 'Ligação com Nina' })

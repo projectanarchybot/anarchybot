@@ -19,7 +19,9 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
 };
 
-use crate::{Core, CoreError, Event, Inner, now, prompt::marked, sized::SIZED};
+use crate::{
+    Core, CoreError, Event, Inner, calls::recover_recordings, now, prompt::marked, sized::SIZED,
+};
 
 /// What one file may weigh.
 pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
@@ -273,12 +275,8 @@ impl Files {
     ) -> String {
         let mut told = String::new();
         for Attached { attachment, .. } in files.iter().filter(|file| all || file.is_new) {
-            // What the person spoke is the message itself, what a bot made is not given, and what
-            // was said in a recorded call is already in the conversation.
-            if attachment.said_in.is_some()
-                || attachment.made.is_some()
-                || attachment.recorded.is_some()
-            {
+            // What the person spoke is the message itself, and what a bot made is not given.
+            if attachment.said_in.is_some() || attachment.made.is_some() {
                 continue;
             }
             if told.is_empty() {
@@ -382,6 +380,8 @@ impl Files {
 impl Inner {
     /// Sorts out the files folder before anything else uses it.
     pub(crate) async fn sweep_files(&self) -> Result<(), CoreError> {
+        // Before what was left unfinished goes.
+        recover_recordings(self).await?;
         let kept = self
             .store
             .sweep_attachments(now() - ORPHANS_WAIT_MS)
@@ -403,7 +403,10 @@ impl Inner {
         conversation_id: ConversationId,
     ) -> Result<(), CoreError> {
         let _order = self.order.lock().await;
-        let attachments = self.store.attachments(conversation_id.clone()).await?;
+        let attachments = self
+            .store
+            .attachments_and_recordings(conversation_id.clone());
+        let attachments = attachments.await?;
         self.tell(Event::Attachments {
             conversation_id,
             attachments,
@@ -415,7 +418,11 @@ impl Inner {
 impl Inner {
     /// Where a file of ours waits while it is written, swept at the next start if it never is kept.
     pub(crate) fn incoming(&self, id: &AttachmentId) -> PathBuf {
-        self.files.folder.join(INCOMING).join(id.to_string())
+        self.incoming_folder().join(id.to_string())
+    }
+
+    pub(crate) fn incoming_folder(&self) -> PathBuf {
+        self.files.folder.join(INCOMING)
     }
 
     /// Keeps the recording of a call, written where [`Inner::incoming`] says, as a file of its
@@ -427,7 +434,8 @@ impl Inner {
         by: PersonId,
     ) -> Result<(), CoreError> {
         let written = self.incoming(&recording.id);
-        open_to_agents(&written, 0o644)?;
+        // Of who recorded alone: a bot that runs as another user does not open it.
+        open_to_agents(&written, 0o600)?;
         make_folder(&self.files.of(&conversation_id))?;
         let path = self.files.path(&conversation_id, &recording);
         tokio::fs::rename(&written, &path).await?;
@@ -600,7 +608,11 @@ impl Core {
         read: bool,
     ) -> Result<(Attachment, PathBuf), CoreError> {
         let (conversation_id, mut attachment) = self.inner.store.attachment(id).await?;
-        if let Err(hidden) = self.reach(person, &conversation_id).await {
+        let reached = match attachment.theirs(person) {
+            true => self.reach(person, &conversation_id).await,
+            false => Err(StoreError::NotFound("attachment").into()),
+        };
+        if let Err(hidden) = reached {
             // A file may be shared from a conversation the person does not reach.
             let shared = match attachment.id.as_str().parse() {
                 Ok(file) => self.inner.store.lent_file(person.clone(), file).await?,

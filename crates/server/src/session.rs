@@ -2793,7 +2793,7 @@ impl Session {
                         follow.push(id.clone());
                         frames.push(match self.who.role {
                             Role::Guest => snapshot(&moment, said_only(open), LongView::default()),
-                            _ => snapshot(&moment, open, beside),
+                            _ => snapshot(&moment, of_theirs(open, &self.who.person), beside),
                         });
                     }
                     // Anything else matters more than a conversation that is not there.
@@ -2863,6 +2863,12 @@ fn said_only(mut open: OpenConversation) -> OpenConversation {
     open.attachments.clear();
     open.changes = None;
     open.calls.clear();
+    open
+}
+
+/// A conversation as a person reads it: with no recording but theirs.
+fn of_theirs(mut open: OpenConversation, person: &PersonId) -> OpenConversation {
+    open.attachments.retain(|file| file.theirs(person));
     open
 }
 

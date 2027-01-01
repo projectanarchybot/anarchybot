@@ -96,9 +96,15 @@ test('a call is recorded with one touch, and says so until stopped', async ({ pa
   await press(page, 'Ligar')
   await option(page, 'Gravar a ligação')
   await expect(page.getByText(/^Gravando, 2:1\d$/)).toBeVisible()
+  // Said to who does not see it, both when it begins and when it stops.
+  const said = (text: string) => page.getByRole('status').filter({ hasText: text })
+  await expect(said('Gravando a ligação')).toHaveCount(1)
   expect(problems).toEqual([])
-  await press(page, 'Parar')
-  await expect(page.getByText(/^Gravando/)).toHaveCount(0)
+  await press(page, 'Parar de gravar')
+  await expect(page.getByText(/^Gravando,/)).toHaveCount(0)
+  await expect(said('A gravação parou')).toHaveCount(1)
+  // The keyboard stays in the call, though what was pressed went.
+  await expect(page.locator('main [role="region"]').first()).toBeFocused()
 })
 
 test('the button and the space bar hold, and let go when the window does', async ({ page }) => {
@@ -139,6 +145,11 @@ test('the button and the space bar hold, and let go when the window does', async
 test.describe('holding with a finger', () => {
   test.use(FINGER)
 
+  test('the button to hold covers none of who is at work', async ({ page }) => {
+    await holding(page)
+    await expect(page.getByRole('region', { name: 'Enquanto vocês falam' })).toBeInViewport({ ratio: 1 })
+  })
+
   test('a screen reader click holds, and another lets go', async ({ page }) => {
     const problems = problemsOf(page)
     await holding(page)
@@ -171,11 +182,11 @@ test('a recording stays in the conversation, with what was said, until taken out
   const card = page.getByRole('region', { name: 'Ligação com Dora' })
   await expect(card).toContainText('6 minutos')
   await expect(card.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()
-  await card.getByRole('button', { name: 'Opções da ligação' }).click()
+  await card.getByRole('button', { name: 'Mais opções da gravação' }).click()
   await card.getByRole('button', { name: 'Ver o que foi dito' }).click()
   await expect(card).toContainText('Marina: Ela gosta de planta.')
   expect(problems).toEqual([])
-  await card.getByRole('button', { name: 'Opções da ligação' }).click()
+  await card.getByRole('button', { name: 'Mais opções da gravação' }).click()
   await card.getByRole('button', { name: 'Apagar', exact: true }).click()
   await expect(card).toHaveCount(0)
 })

@@ -304,7 +304,12 @@ impl Core {
         if id != PersonId::owner() {
             self.inner.drop_accounts_of(&id).await?;
         }
+        let recordings = self.inner.store.recordings_of(id.clone()).await?;
         let ended = self.inner.store.remove_person(id.clone(), now()).await?;
+        // What they recorded goes with them.
+        for (conversation, recording) in recordings {
+            self.inner.files.remove(&conversation, &recording).await?;
+        }
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.
         self.inner.sweep_browsers().await?;

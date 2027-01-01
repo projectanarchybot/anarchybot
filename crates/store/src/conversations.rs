@@ -290,7 +290,7 @@ impl Store {
     ) -> Result<(Conversation, Vec<Attachment>), StoreError> {
         let mask = self.mask();
         self.read(move |connection| {
-            let mut files = attachments::of(connection, &id)?;
+            let mut files = attachments::of_with(connection, &id, true)?;
             mask.recordings(&mut files);
             Ok((conversation(connection, id)?, files))
         })

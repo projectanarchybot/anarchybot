@@ -584,7 +584,7 @@ impl Session {
         };
         self.tell(said).await;
         if let Some(recording) = &mut self.recording {
-            recording.line(&self.names.1, &text);
+            recording.line(&self.names.1, &text).await;
         }
         self.take_in(text).await;
     }
@@ -655,7 +655,12 @@ impl Session {
         let people = self.inner.store.person_names().await?;
         let person = people.into_iter().find(|one| one.id == self.caller.person);
         self.names.1 = person.map(|one| one.name).unwrap_or_default();
-        Ok(Recording::begin(&self.inner, self.called.clone()).await?)
+        let called = self.inner.store.agent(self.called.clone()).await?;
+        let of = lines(self.caller.language).recording_of;
+        let name = format!("{of} {}.wav", called.profile.name);
+        let (conversation, agent) = (self.conversation_id.clone(), self.called.clone());
+        let by = self.caller.person.clone();
+        Ok(Recording::begin(&self.inner, conversation, name, agent, by).await?)
     }
 
     /// Ends the recording and keeps it. `false` when there was none.
@@ -665,14 +670,7 @@ impl Session {
         };
         self.inner.calls.tape(&self.id, None);
         self.tell(CallNews::Recording(None)).await;
-        let kept = async {
-            let called = self.inner.store.agent(self.called.clone()).await?;
-            let of = lines(self.caller.language).recording_of;
-            let name = format!("{of} {}.wav", called.profile.name);
-            let (conversation, by) = (self.conversation_id.clone(), self.caller.person.clone());
-            recording.keep(&self.inner, conversation, name, by).await
-        };
-        if let Err(error) = kept.await {
+        if let Err(error) = recording.keep(&self.inner).await {
             log("could not keep the recording of a call", &error);
             self.tell(CallNews::NotRecorded).await;
         }
@@ -793,7 +791,7 @@ impl Session {
                 if let Some(recording) = &mut self.recording {
                     let new = self.heard + 1..=sentence;
                     for (_, text) in self.sentences.iter().filter(|(one, _)| new.contains(one)) {
-                        recording.line(&self.names.0, text);
+                        recording.line(&self.names.0, text).await;
                     }
                 }
                 self.heard = sentence;

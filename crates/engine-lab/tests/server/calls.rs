@@ -1,6 +1,13 @@
 //! A live call over the socket: what comes and goes, and who may do what with it.
 
-use super::*;
+use anarchy_server::{export, restore};
+use engine_lab::files_under;
+
+use super::{
+    care::{care, started_again},
+    moving::download,
+    *,
+};
 
 /// The first byte of a frame of the microphone.
 const MICROPHONE: u8 = 1;
@@ -225,4 +232,126 @@ async fn a_sample_is_only_of_a_voice_of_the_list() -> Result<()> {
     assert_eq!(other.status, 400);
     running.server.shutdown().await;
     Ok(())
+}
+
+/// What a recording is called, before the name of the bot.
+const RECORDING: &str = "Ligação com";
+
+/// Catches the recording of one person reaching another who reads the same conversation, by what
+/// is told, what is opened, the list of files or the address of the file, and one that stays on
+/// the server after who made it was put out.
+#[tokio::test]
+async fn a_recording_is_of_who_made_it_alone() -> Result<()> {
+    let (running, mut owner) = voiced().await?;
+    let cookie = running.joined(&mut owner, "Bia", "member").await?;
+    let (mut bia, me) = running.greeted(&cookie).await?;
+    let nina = owner.new_agent("Nina").await?;
+    let lia = owner.new_agent("Lia").await?;
+    let group = new_id();
+    // Begun by the owner, so that both read it.
+    let begun = json!({"type": "create", "conversationId": group, "agentIds": [nina, lia],
+        "message": written("echo oi")});
+    owner.done(begun).await?;
+    let open = json!({"type": "open", "conversationId": group});
+    owner.done(open.clone()).await?;
+
+    let started = bia.reply_to(call(&group), "callId").await?;
+    let id = started.as_str().context("no call")?.to_owned();
+    let file = record_something(&mut bia, &id, true).await?;
+    bia.done(hang_up(&id)).await?;
+
+    // Everything the owner was told until now comes before the answers.
+    let mut seen = owner.done(open.clone()).await?;
+    seen.extend(owner.done(json!({"type": "files"})).await?);
+    let seen = json!(seen).to_string();
+    assert!(!seen.contains(&file) && !seen.contains(RECORDING), "{seen}");
+    let address = format!("/files/{file}");
+    let owners = running
+        .get(&address, &[("Cookie", &running.cookie)])
+        .await?;
+    assert_eq!(owners.status, 404);
+    let hers = running.get(&address, &[("Cookie", &cookie)]).await?;
+    assert_eq!(hers.status, 200);
+    let (mut again, _) = running.greeted(&cookie).await?;
+    let mut shown = again.done(open).await?;
+    shown.retain(|frame| frame["type"] == "conversation");
+    assert!(json!(shown).to_string().contains(&file), "{shown:?}");
+
+    owner
+        .done(json!({"type": "removePerson", "id": me["id"]}))
+        .await?;
+    assert_eq!(sounds_in(running.folders.root.path())?, 0);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// Catches a recording left behind by the way back to a copy or by the move to another machine.
+#[tokio::test]
+async fn a_recording_comes_back_from_a_copy_and_moves_with_the_server() -> Result<()> {
+    let Calling {
+        running,
+        mut tab,
+        id,
+        ..
+    } = calling().await?;
+    let address = format!("/files/{}", record_something(&mut tab, &id, false).await?);
+    tab.done(hang_up(&id)).await?;
+
+    let password = "uma senha guardada";
+    let question = json!({"type": "downloadCopy", "password": password});
+    let given = care(&mut tab, question).await?;
+    let place = given["address"].as_str().context("no address")?;
+    let (status, head, copy) = download(&running, place).await?;
+    assert_eq!(status, 200, "{head}");
+    let sent = running.changing("POST", "/own-copy", &copy).await?;
+    assert_eq!(sent.status, 201);
+    care(&mut tab, json!({"type": "openCopy", "password": password})).await?;
+    let running = started_again(running, &mut tab, json!({"type": "goBackOpened"})).await?;
+    let found = running
+        .get(&address, &[("Cookie", &running.cookie)])
+        .await?;
+    assert_eq!(found.status, 200);
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    let root = folders.root.path();
+    let (data, into) = (root.join("data"), root.join("move.tar.gz"));
+    export(&data, None, None, &into, |_| {})?;
+    let there = root.join("there");
+    restore(&there, None, &into)?;
+    assert_eq!(sounds_in(&there)?, 1);
+    Ok(())
+}
+
+/// How many recordings are on the disk under `folder`.
+fn sounds_in(folder: &std::path::Path) -> Result<usize> {
+    let sounds = files_under(folder)?.into_iter();
+    Ok(sounds
+        .filter(|path| path.extension().is_some_and(|one| one == "wav"))
+        .count())
+}
+
+/// Records the call, or stops.
+fn record(id: &str, on: bool) -> Value {
+    json!({"type": "callRecord", "callId": id, "on": on})
+}
+
+/// Records what is said, stops, and gives the id of the file of the recording.
+async fn record_something(tab: &mut Tab, id: &str, said: bool) -> Result<String> {
+    tab.done(record(id, true)).await?;
+    say_something(tab).await?;
+    if said {
+        tab.until(|frame| frame["news"] == "heard" && frame["done"] == true)
+            .await?;
+    }
+    tab.done(record(id, false)).await?;
+    let told = tab
+        .until(|frame| {
+            frame["type"] == "attachments" && frame["attachments"][0]["recorded"].is_object()
+        })
+        .await?;
+    let told = &told.last().context("no frame")?["attachments"][0];
+    Ok(told["id"].as_str().context("no file")?.to_owned())
 }

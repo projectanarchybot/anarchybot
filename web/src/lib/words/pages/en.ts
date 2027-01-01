@@ -317,6 +317,10 @@ const en: PageWords = {
     holdTitle: 'Hold to talk',
     holdHint: 'Let go when you finish',
     minutes: (minutes: number) => (minutes === 1 ? '1 minute' : `${minutes} minutes`),
+    recordingOn: 'Recording the call',
+    recordingOff: 'The recording stopped',
+    stopRecording: 'Stop recording',
+    recordingOptions: 'More options of the recording',
   },
   meetings: {
     start: 'Start a meeting',

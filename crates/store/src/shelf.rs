@@ -174,6 +174,7 @@ fn of_conversations() -> String {
                 AND m.agent_id IS NOT NULL ORDER BY m.seq DESC LIMIT 1))
     FROM attachments a JOIN conversations c ON c.id = a.conversation_id
     WHERE c.removed_at IS NULL AND c.unkept_of IS NULL AND a.said_in IS NULL
+        AND (a.recorded IS NULL OR a.recorded ->> 'by' = ?1)
         AND ({} OR a.id IN (SELECT value FROM json_each(?2)))",
         seen("c", 1)
     )

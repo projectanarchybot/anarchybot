@@ -6,9 +6,9 @@ use std::{fs, time::Duration};
 use anarchy_core::{
     CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ringing, Settings,
 };
-use anarchy_store::{Attachment, Audience, BrowserId, CallId, MeetingState, Voice};
+use anarchy_store::{Attachment, AttachmentId, Audience, BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
-use engine_lab::Team;
+use engine_lab::{Team, files_under};
 use jiff::Timestamp;
 use serde_json::json;
 use tokio::{
@@ -1169,4 +1169,88 @@ async fn holding_again_right_away_sends_nothing_until_let_go() -> Result<()> {
     call.control(CallControl::Hold(false)).await?;
     call.told_heard(HEARD, true).await?;
     call.hang_up().await
+}
+
+/// Catches a recording that vanishes in silence with a server that falls in the middle of it.
+#[tokio::test]
+async fn a_server_that_falls_in_a_recording_keeps_it_at_its_next_start() -> Result<()> {
+    let mut call = listening().await?;
+    call.record().await?;
+    call.speak();
+    call.sound().await?;
+    // What is settled goes to the disk once a second.
+    sleep(Duration::from_millis(1500)).await;
+    let database = call.team.database();
+    let folder = database.parent().context("no folder")?;
+    // What a server that falls leaves behind, taken before this one ends the call properly.
+    let left = AttachmentId::random().to_string();
+    let mut copies = Vec::new();
+    for path in files_under(folder)? {
+        let incoming = path.parent().is_some_and(|one| one.ends_with(".incoming"));
+        if incoming {
+            let kind = path.extension().and_then(|one| one.to_str());
+            let name = kind.map_or_else(|| left.clone(), |kind| format!("{left}.{kind}"));
+            copies.push((path.with_file_name(name), fs::read(&path)?));
+        }
+    }
+    assert_eq!(copies.len(), 2, "the sound and what is beside it");
+    let Call {
+        team, conversation, ..
+    } = call;
+    let team = timeout(
+        PATIENCE,
+        team.seeded(async |_| {
+            for (path, bytes) in &copies {
+                fs::write(path, bytes)?;
+            }
+            Ok(())
+        }),
+    )
+    .await??;
+
+    let open = open(&team, &conversation).await?;
+    let kept = open
+        .attachments
+        .iter()
+        .find(|one| one.id.to_string() == left);
+    let kept = kept.context("the recording that was cut is gone")?;
+    assert!(kept.bytes > 44);
+    let words = kept.heard.as_deref().context("nothing written down")?;
+    assert!(words.contains("Nina: Gravando esta ligação."), "{words}");
+    Ok(())
+}
+
+/// Catches a recording left on the disk, or lost, when its whole conversation is deleted.
+#[tokio::test]
+async fn a_recording_goes_and_comes_back_with_its_whole_conversation() -> Result<()> {
+    let mut call = listening().await?;
+    call.record().await?;
+    call.hang_up().await?;
+    let file = call.recorded().await?;
+    let (core, owner) = (&call.team.core, PersonId::owner());
+    let database = call.team.database();
+    let folder = database.parent().context("no folder")?;
+    let sounds = || -> Result<usize> {
+        let all = files_under(folder)?.into_iter();
+        Ok(all
+            .filter(|path| path.extension().is_some_and(|one| one == "wav"))
+            .count())
+    };
+
+    core.remove_conversation(call.conversation.clone(), owner.clone())
+        .await?;
+    assert!(
+        core.attachment(&owner, file.id.clone(), false)
+            .await
+            .is_err()
+    );
+    let entry = core.bin(owner.clone()).await?.pop().context("not binned")?;
+    core.restore_from_bin(owner.clone(), entry.id).await?;
+    assert_eq!(call.recorded().await?.recorded, file.recorded);
+
+    core.remove_conversation(call.conversation.clone(), owner.clone())
+        .await?;
+    core.erase_bin(owner, None).await?;
+    assert_eq!(sounds()?, 0);
+    Ok(())
 }
