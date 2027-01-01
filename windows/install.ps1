@@ -14,7 +14,8 @@
 # service of accounts and `ANARCHY_NO_REPORTS=1` keeps what people report of an answer in it.
 # `--version 1.2.0` takes that version instead of the last, and `--from <file>` one already here,
 # with its SHA256SUMS beside it, and `--unpacked <folder>` puts a server with the files the setup
-# of Windows brought.
+# of Windows brought. That setup runs it unseen and gives `--window <folder>`, private to the person,
+# where this leaves how far it is (`stage`), what was said (`log`) and how to get in (`entry`).
 #
 # Kept in plain ASCII: what comes by `irm` is read as Latin, so accents are written as entities.
 
@@ -58,12 +59,31 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         switch ($word) {
             { $_ -in 'install', 'setup', 'update', 'status', 'uninstall' } { $options.command = $_ }
             { $_ -in 'yes', 'computer', 'server', 'delete-data', 'no-tools' } { $options[$_] = $true }
-            { $_ -in 'domain', 'from', 'version', 'certificate', 'certificate-key', 'unpacked' } {
+            { $_ -in 'domain', 'from', 'version', 'certificate', 'certificate-key', 'unpacked', 'window' } {
                 if ($at + 1 -ge $Words.Count) { throw (T "$word needs a value" "$word precisa de um valor") }
                 $options[$word] = $Words[++$at]
             }
             default { throw (T "it does not know $word" "n&atilde;o conhe&ccedil;o $word") }
         }
+    }
+
+    if ($options['window']) { $null = Start-Transcript -Path (Join-Path $options['window'] 'log') }
+
+    # How far this is, which is also what a failure stopped at.
+    function Stage([string]$is) {
+        if (-not $options['window']) { return }
+        # Read at the same time: one word missed is not a reason to stop.
+        try { [IO.File]::WriteAllText((Join-Path $options['window'] 'stage'), $is) } catch { }
+    }
+
+    # Where the person signs in, and the code that page shows, for the setup to open. Handed over and
+    # never said: whoever opens it has the server.
+    function HandEntry {
+        $said = "$(& (Join-Path $programs "$name.exe") welcome)"
+        $page = [regex]::Match($said, 'https?://\S+').Value
+        if (-not $page) { throw (T 'there is no page to get in by' 'n&atilde;o h&aacute; p&aacute;gina de entrada') }
+        $code = [regex]::Match($said, '(?<= )[2-9A-HJKMNP-Z]{6}(?=\.)').Value
+        [IO.File]::WriteAllLines((Join-Path $options['window'] 'entry'), [string[]]@($page, $code))
     }
 
     function IsAdministrator {
@@ -99,6 +119,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
 
     function CheckInternet {
         if ($options['from']) { return }
+        Stage 'internet'
         try { $head = Invoke-WebRequest -UseBasicParsing -Method Head -Uri $releases -TimeoutSec 20 }
         catch {
             throw (T 'no way to reach github.com. Check the internet of this machine and run this again' `
@@ -106,12 +127,14 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         $there = [DateTimeOffset]::Parse([string]$head.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture)
         if ([Math]::Abs(([DateTimeOffset]::UtcNow - $there).TotalSeconds) -gt 300) {
+            Stage 'clock'
             throw (T 'the clock of this machine is wrong, and certificates depend on it. Run: w32tm /resync' `
                     'o rel&oacute;gio desta m&aacute;quina est&aacute; errado, e os certificados dependem dele. Rode: w32tm /resync')
         }
     }
 
     function CheckRoom([int]$megabytes, [string]$folder) {
+        Stage 'disk'
         $drive = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($folder))
         $free = [int]($drive.AvailableFreeSpace / 1MB)
         if ($free -lt $megabytes) {
@@ -212,6 +235,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     # what it does to the folders of a person stays in it.
     function PutTools([string]$home_) {
         if ($options['no-tools']) { return }
+        Stage 'tools'
         $tools = @(
             @{ file = 'claude'; name = 'Claude Code'; from = 'https://claude.ai/install.ps1' },
             @{ file = 'codex'; name = 'Codex'; from = 'https://chatgpt.com/codex/install.ps1' }
@@ -342,6 +366,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             [Security.Principal.SecurityIdentifier]).Value
         if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
             $owner -notin 'S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
+            Stage 'folder'
             throw (T "$state was made by someone else: remove it and run this again" `
                     "$state foi criada por outra pessoa: apague e rode de novo")
         }
@@ -350,10 +375,12 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     function Quoted([string]$text) { if ($text -match '\s') { "`"$text`"" } else { $text } }
 
     function InstallServer {
+        Stage 'internet'
         $had = Setting 'ADDRESS'
         $address = if ($options['domain']) { $options['domain'] } elseif ($had) { $had } else { PublicAddress }
         $address = $address.ToLowerInvariant()
         if (-not (Get-Service $name -ErrorAction SilentlyContinue) -and (Holder 443)) {
+            Stage 'port'
             throw (T "port 443, where HTTPS answers, is taken by $(Holder 443). Stop it and run this again" `
                     "a porta 443, onde o HTTPS responde, est&aacute; com $(Holder 443). Pare esse programa e rode de novo")
         }
@@ -365,8 +392,10 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         CheckInternet
         if (-not (Test-Path (Join-Path $programs "$name.exe"))) {
+            Stage 'program'
             PutProgram $(if ($options['unpacked']) { $options['unpacked'] } else { Unpack })
         }
+        Stage 'service'
         StopService_
 
         $files = Join-Path $data 'files'
@@ -440,13 +469,15 @@ function Invoke-AnarchyInstall([string[]]$Words) {
                 -Action Allow -Program (Join-Path $programs "$name.exe")
         }
         $fresh = -not (Test-Path (Join-Path $data 'anarchy.db'))
+        Stage 'start'
         if (-not (StartService_)) {
             throw (T 'the server did not get well: see anarchy-bot logs' `
                     'o servidor n&atilde;o ficou de p&eacute;: veja anarchy-bot logs')
         }
         Step 'HTTPS on' 'HTTPS ligado'
         Step 'It comes back by itself after a restart' 'Volta sozinho se reiniciar'
-        & (Join-Path $programs "$name.exe") welcome | Out-Host
+        Stage 'entry'
+        if ($options['window']) { HandEntry } else { & (Join-Path $programs "$name.exe") welcome | Out-Host }
         # What this server says by itself, and how to stop it, told once.
         if ($fresh) { & (Join-Path $programs "$name.exe") map --data $data | Out-Host }
     }
@@ -556,6 +587,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     $there = Existing
     $asked = if ($options['server']) { 'server' } elseif ($options['computer']) { 'computer' }
     if ($there -and $asked -and $asked -ne $there) {
+        Stage 'here'
         throw (T "it is already installed here ($there): uninstall it first, which keeps the data" `
                 "j&aacute; est&aacute; instalado aqui ($there): desinstale antes, o que guarda os dados")
     }
@@ -601,6 +633,14 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             Say (T 'Removed.' 'Removido.') Green
         }
     }
+}
+
+# The setup of Windows is of 32 bits, and so is the PowerShell it starts, which looks for the
+# programs in another folder: the one of the system goes on.
+if ($PSCommandPath -and [Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    & "$env:SystemRoot\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass `
+        -File $PSCommandPath @args
+    exit $LASTEXITCODE
 }
 
 try {

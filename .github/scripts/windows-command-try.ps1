@@ -115,8 +115,16 @@ $second = ServerRelease 'second' { param($files) Add-Content "$files\anarchy-bot
 $broken = ServerRelease 'broken' { param($files) Copy-Item "$env:SystemRoot\System32\where.exe" "$files\anarchy-bot.exe" -Force }
 
 $given = @('--domain', $name, '--certificate', 'C:\certificate\chain.pem', '--certificate-key', 'C:\certificate\key.pem', '--no-tools')
-$said = Installer (@('--server', '--yes', '--from', $first) + $given)
+# As the setup of Windows runs it: what it hands over is in a folder, the way in included.
+$window = "$work\window"
+$null = New-Item -ItemType Directory $window
+$said = Installer (@('--server', '--yes', '--from', $first, '--window', $window) + $given)
 Check ($said -match 'HTTPS on') 'installed as a service'
+Check ((Get-Content "$window\stage") -eq 'entry') 'it says where it is'
+Check ($said -notmatch 'once=' -and (Get-Content "$window\log" -Raw) -notmatch 'once=') 'the way in is neither said nor logged'
+# A PowerShell of 32 bits, which is what the setup of Windows starts, finds the same server.
+$of32 = "$(& "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$work\install.ps1" status 6>&1)"
+Check ($LASTEXITCODE -eq 0 -and $of32 -notmatch 'not installed') "found from 32 bits: $of32"
 $service = Get-CimInstance Win32_Service -Filter "Name='anarchy-bot'"
 Check ($service.StartName -eq 'NT SERVICE\anarchy-bot') 'with an account of its own'
 Check ($service.StartMode -eq 'Auto') 'which starts with Windows'
@@ -135,7 +143,7 @@ Check ([bool](Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction Silently
 function Https([string[]]$words) {
     curl.exe --silent --show-error --cacert "$work\root.crt" --ssl-no-revoke --resolve "$($name):443:127.0.0.1" --retry 30 --retry-all-errors --retry-delay 1 @words
 }
-$link = [regex]::Match($said, "https://$name/enter\?once=[0-9a-f]+").Value
+$link = [regex]::Match((Get-Content "$window\entry")[0], "^https://$name/enter\?once=[0-9a-f]+$").Value
 $headers = "$(Https @('--output', 'NUL', '--dump-header', '-', $link))"
 $cookie = [regex]::Match($headers, '(?i)set-cookie: ([^;]*)').Groups[1].Value
 Check ([bool]$cookie) 'entered by HTTPS'
