@@ -106,6 +106,7 @@ const LEFT_HERE: &str = "
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
+    DELETE FROM certificates;
     DELETE FROM cards;
     DELETE FROM card_spending;
     UPDATE browser_profiles SET nonce = NULL, value = NULL;
@@ -371,6 +372,8 @@ mod tests {
         "calendar_sources.address_nonce",
         "calendar_sources.password",
         "calendar_sources.password_nonce",
+        "certificates.nonce",
+        "certificates.value",
         "cards.nonce",
         "cards.value",
         "connector_logins.nonce",

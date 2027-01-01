@@ -72,8 +72,8 @@ pub(crate) struct Rule {
     through: std::sync::Mutex<BTreeSet<String>>,
     /// Only a browser that may use a certificate has one.
     front: Option<Arc<Front>>,
-    /// The certificate a yes lent, while it is.
-    loan: std::sync::Mutex<Option<Arc<Loan>>>,
+    /// The certificates yeses lent, one to a tab, while they are.
+    loans: std::sync::Mutex<Vec<Arc<Loan>>>,
     /// Says which site's tunnels are cut, so that what the browser had open to it begins again
     /// through the wall's own face.
     cut: broadcast::Sender<String>,
@@ -103,7 +103,7 @@ impl Rule {
             through: std::sync::Mutex::default(),
             way,
             front: None,
-            loan: std::sync::Mutex::default(),
+            loans: std::sync::Mutex::default(),
             cut: broadcast::Sender::new(CUTS),
         }
     }
@@ -120,28 +120,36 @@ impl Rule {
 
     pub(crate) fn lend(&self, loan: Arc<Loan>) {
         let authority = loan.authority.clone();
-        *self.loan() = Some(loan);
+        let mut loans = self.loans();
+        loans.retain(|one| one.tab != loan.tab && !one.is_over());
+        loans.push(loan);
+        drop(loans);
         // Failing means that nothing is open.
         let _ = self.cut.send(authority);
     }
 
-    /// Takes back this loan, unless another already took its place.
     pub(crate) fn end_loan(&self, ended: &Arc<Loan>) {
-        let mut loan = self.loan();
-        if loan.as_ref().is_some_and(|one| Arc::ptr_eq(one, ended)) {
-            *loan = None;
-        }
+        self.loans().retain(|one| !Arc::ptr_eq(one, ended));
     }
 
-    fn loan(&self) -> std::sync::MutexGuard<'_, Option<Arc<Loan>>> {
+    fn loans(&self) -> std::sync::MutexGuard<'_, Vec<Arc<Loan>>> {
         // Nothing done under this lock can panic halfway.
-        self.loan.lock().unwrap_or_else(PoisonError::into_inner)
+        self.loans.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn lent(&self, authority: &str) -> Option<Arc<Loan>> {
-        self.loan()
-            .clone()
-            .filter(|loan| loan.authority == authority)
+    /// Whether a certificate is lent for this site, to any tab.
+    fn lends(&self, authority: &str) -> bool {
+        self.loans()
+            .iter()
+            .any(|loan| loan.authority == authority && !loan.is_over())
+    }
+
+    /// The loan a request for this site is marked with.
+    fn marked(&self, authority: &str, said: &HeaderValue) -> Option<Arc<Loan>> {
+        self.loans()
+            .iter()
+            .find(|loan| loan.authority == authority && loan.is_marked(said))
+            .cloned()
     }
 
     fn through(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
@@ -304,7 +312,7 @@ async fn pass(
     let site = format!("{name}:{port}");
     if is_tunnel
         && let Some(front) = rule.front().cloned()
-        && rule.lent(&site).is_some()
+        && rule.lends(&site)
     {
         if let Err(why) = rule.check(authority.host(), port).await {
             return Ok(refused(why));
@@ -382,11 +390,9 @@ async fn answer_as_the_site(
             authority.clone(),
             stop.clone(),
         );
-        let loan = rule
-            .lent(&site)
-            .filter(|loan| loan.takes(request.headers_mut()));
-        // Never to the site, whatever it said.
-        request.headers_mut().remove(MARK);
+        // Never to the site, whatever it says.
+        let said = request.headers_mut().remove(MARK);
+        let loan = said.and_then(|said| rule.marked(&site, &said));
         let client = loan.map_or_else(|| Arc::clone(&front.plain), |loan| Arc::clone(&loan.client));
         async move {
             let host = authority

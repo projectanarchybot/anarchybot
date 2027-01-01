@@ -141,6 +141,15 @@ export const nearbyWorkspace: Workspace = {
   conversations: nearbyConversations.map(({ id, title, agentIds }) => ({ id, title, agentIds, latest: title })),
 }
 
+const exampleCertificate = () => ({
+  id: '',
+  name: 'MARINA EXEMPLO',
+  holder: 'person' as const,
+  number: '***.000.000-**',
+  until: Date.now() + 200 * 24 * 60 * 60_000,
+  agentIds: [],
+})
+
 /** Plays the part of the server for what a person keeps. */
 export class DemoKept {
   #kept: Kept
@@ -161,6 +170,20 @@ export class DemoKept {
       }
       case 'removeSitePassword':
         this.#kept = { ...kept, sites: without(kept.sites, question.id) }
+        break
+      case 'putCertificate': {
+        const { id, file, password, agentIds } = question
+        const certificates = kept.certificates ?? []
+        const before = certificates.find((one) => one.id === id)
+        // The demonstration opens no file: one password stands for the wrong one.
+        const certificateProblem = file !== undefined && password === 'errada' ? 'wrongPassword' : undefined
+        this.#kept = certificateProblem
+          ? { ...kept, certificateProblem }
+          : { ...kept, certificateProblem, certificates: replaced(certificates, { ...(before ?? exampleCertificate()), id, agentIds }) }
+        break
+      }
+      case 'removeCertificate':
+        this.#kept = { ...kept, certificates: without(kept.certificates ?? [], question.id) }
         break
       case 'importSitePasswords':
         this.#kept = {

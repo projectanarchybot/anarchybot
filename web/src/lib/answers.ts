@@ -281,6 +281,8 @@ export const ANSWERED_IN = {
   keptForPages: 'kept',
   putSitePassword: 'kept',
   removeSitePassword: 'kept',
+  putCertificate: 'kept',
+  removeCertificate: 'kept',
   importSitePasswords: 'kept',
   putCard: 'kept',
   removeCard: 'kept',

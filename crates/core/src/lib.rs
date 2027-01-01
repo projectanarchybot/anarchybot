@@ -296,7 +296,7 @@ pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
 pub use site_desk::{DeskPlan, Heard, LONGEST_SAID, Window};
-pub use sites::{Brought, Kept, PutPassword};
+pub use sites::{Brought, CertificateProblem, Kept, PutCertificate, PutPassword};
 pub use skill_tidying::{JoinedText, SkillVerdict};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use skills::proof::{ProofCost, Proved};

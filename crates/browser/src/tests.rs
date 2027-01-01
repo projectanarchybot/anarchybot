@@ -188,6 +188,7 @@ fn with_room(profiles: &Path, ports: Vec<u16>, room: Room) -> Result<Arc<Browser
         find: "find".into(),
         closed: Vec::new(),
         ports,
+        trusted: Vec::new(),
         idle: IDLE,
         room,
     }))

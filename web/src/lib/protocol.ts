@@ -554,7 +554,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm' | 'certificate'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -3985,8 +3985,24 @@ export type CardKept = Ceilings & { holder: string; expiry: string; tail: string
 /** The plain details of a person, put into forms. */
 export type PersonalData = { name: string; phone: string; email: string; street: string; city: string; region: string; postcode: string }
 
+/** A digital certificate kept. Its key never comes back. */
+export type Certificate = {
+  id: string
+  name: string
+  holder: 'person' | 'company' | 'other'
+  /** The CPF or CNPJ partly covered, empty when the certificate tells none. */
+  number: string
+  until: number
+  /** The bots that may ask to use it. */
+  agentIds: string[]
+  /** The last entry a yes let in. */
+  used?: { at: number; site: string; bot?: string }
+}
+/** Why a file was not kept. */
+export type CertificateProblem = 'tooBig' | 'wrongPassword' | 'noKey' | 'protection' | 'unreadable' | 'expired'
+
 /** What a person keeps to be written into pages. */
-export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData; hidden: string[] }
+export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData; hidden: string[]; certificates?: Certificate[]; certificateProblem?: CertificateProblem }
 
 /** One password read from the file of a browser. */
 export type Brought = { site: string; user: string; password: string }
@@ -3997,6 +4013,9 @@ export type KeptQuestion =
   /** Without a password, the one there is stays; so does the key, which an empty one takes away. */
   | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean }
   | { type: 'removeSitePassword'; id: string }
+  /** The file in base64. Without one, only who may use the certificate changes. */
+  | { type: 'putCertificate'; id: string; file?: string; password?: string; agentIds: string[] }
+  | { type: 'removeCertificate'; id: string }
   | { type: 'importSitePasswords'; entries: Brought[] }
   | { type: 'putCard'; number: string; holder: string; expiry: string }
   | { type: 'removeCard' }

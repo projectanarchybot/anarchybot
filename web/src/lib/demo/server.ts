@@ -943,6 +943,8 @@ export class DemoServer implements Connection {
       case 'keptForPages':
       case 'putSitePassword':
       case 'removeSitePassword':
+      case 'putCertificate':
+      case 'removeCertificate':
       case 'importSitePasswords':
       case 'putCard':
       case 'removeCard':

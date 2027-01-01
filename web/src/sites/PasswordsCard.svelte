@@ -10,6 +10,8 @@
   import Confirm from '../ui/Confirm.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
+  import CertificateDialog from './CertificateDialog.svelte'
+  import CertificateRows from './CertificateRows.svelte'
   import { passwordsIn } from './csv'
   import ImportDialog from './ImportDialog.svelte'
   import { kept, shortSite } from './kept.svelte'
@@ -26,6 +28,8 @@
   const asking = new Asking()
   void asking.run(() => kept.change(app, { type: 'keptForPages' }))
   const sites = $derived(kept.now?.sites ?? [])
+  const certificates = $derived(kept.now?.certificates ?? [])
+  let sending = $state(false)
 
   /** `new` keeps one more; a password changes it. */
   let editing = $state.raw<SitePassword | 'new'>()
@@ -78,7 +82,11 @@
       {/each}
     </ul>
   {/if}
-  <div>
+  {#if certificates.length > 0}
+    <CertificateRows {certificates} onforget={(id) => void asking.run(() => kept.change(app, { type: 'removeCertificate', id }))} />
+  {/if}
+  <div class="flex flex-wrap gap-2">
+    <Button class="h-11 px-4.5" onclick={() => (sending = true)}>{t.sites.certificate.add}</Button>
     <Button class="h-11 px-4.5" onclick={() => picker?.click()}>{t.sites.bring}</Button>
     <input class="hidden" type="file" accept=".csv,text/csv" aria-label={t.sites.bring} bind:this={picker} onchange={(event) => void read(event.currentTarget)} />
   </div>
@@ -87,6 +95,9 @@
 
 {#if editing}
   <PasswordDialog one={editing === 'new' ? undefined : editing} onclose={() => (editing = undefined)} />
+{/if}
+{#if sending}
+  <CertificateDialog onclose={() => (sending = false)} />
 {/if}
 {#if found}
   <ImportDialog {found} onclose={() => (found = undefined)} />

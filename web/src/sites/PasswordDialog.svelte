@@ -1,13 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { choosable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { SitePassword } from '../lib/protocol'
   import { newId } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
-  import Bot from '../ui/Bot.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
@@ -15,6 +13,7 @@
   import Credentials from './Credentials.svelte'
   import { kept, shortSite } from './kept.svelte'
   import TextField from './TextField.svelte'
+  import WhoUses from './WhoUses.svelte'
 
   /** Without a password, keeps a new one. */
   type Props = { one?: SitePassword; onclose: () => void }
@@ -66,17 +65,6 @@
       get={() => byMail}
       set={(on) => (byMail = on)}
     />
-    <fieldset>
-      <legend class="mb-0.5 font-medium">{t.sites.who}</legend>
-      {#each choosable(app.workspace?.agents ?? []) as agent (agent.id)}
-        <SwitchLine
-          name={agent.name}
-          get={() => agentIds.includes(agent.id)}
-          set={(on) => (agentIds = on ? [...agentIds, agent.id] : agentIds.filter((id) => id !== agent.id))}
-        >
-          {#snippet lead()}<Bot {agent} size={36} />{/snippet}
-        </SwitchLine>
-      {/each}
-    </fieldset>
+    <WhoUses bind:agentIds />
   </div>
 </Dialog>

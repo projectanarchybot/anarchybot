@@ -20,6 +20,8 @@ mod calendar;
 mod calls;
 #[path = "core/care.rs"]
 mod care;
+#[path = "core/certificates.rs"]
+mod certificates;
 #[path = "core/chat_bots.rs"]
 mod chat_bots;
 #[path = "core/cheaper.rs"]

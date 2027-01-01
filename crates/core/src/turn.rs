@@ -98,6 +98,8 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
                 inner.engines.tidy();
                 let of_browsers = Arc::clone(&inner);
                 inner.spawn(async move { of_browsers.tidy_browsers().await });
+                let of_certificates = Arc::clone(&inner);
+                inner.spawn(async move { of_certificates.warn_certificates().await });
             }
         }
     }

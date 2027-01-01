@@ -378,6 +378,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::PutSitePassword { id, agent_ids, .. } => {
             vec![Bots(agent_ids, Some(BotList::SitePassword(id.clone())))]
         }
+        Command::PutCertificate { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::Certificate(id.clone())))]
+        }
         Command::PutRole { named } => {
             let list = BotList::Role(named.id.clone());
             let bots = named.bots.iter_mut();
@@ -597,6 +600,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::BrowserProfiles
         | Command::RemoveBrowserProfile { .. }
         | Command::RemoveSitePassword { .. }
+        | Command::RemoveCertificate { .. }
         | Command::ImportSitePasswords { .. }
         | Command::PutCard { .. }
         | Command::SetCardCeilings { .. }
@@ -1040,6 +1044,7 @@ mod tests {
         "limitConnector",
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
+        "removeCertificate",
         "answerOffer",
         "skillExamples",
         "removeExample",
