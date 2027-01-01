@@ -63,6 +63,9 @@ data class Act(
 ) {
     /** Pressed twice, it is the same one. */
     val key: String get() = "${deed.name}:$target:${at.orEmpty()}"
+
+    /** Marked and unmarked of the same thing take each other back. */
+    fun takesBack(other: Act) = target == other.target && at == other.at && setOf(deed, other.deed) == setOf(Deed.Done, Deed.Undone)
 }
 
 /** An act waiting for the server: whose it is, and when it was pressed. */
@@ -73,3 +76,13 @@ data class Pending(
     val act: Act,
     val made: Long,
 )
+
+/**
+ * What waits, with what was just pressed. Pressed twice, it is there once. Taken back, the earlier press leaves, so
+ * that the same can be pressed again and the last one is what gets there.
+ */
+fun List<Pending>.pressed(one: Pending): List<Pending> {
+    fun Pending.sameOwner() = server == one.server && person == one.person
+    val standing = filterNot { it.sameOwner() && it.act.takesBack(one.act) }
+    return if (standing.any { it.sameOwner() && it.act.key == one.act.key }) standing else standing + one
+}

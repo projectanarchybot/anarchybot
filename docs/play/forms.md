@@ -4,7 +4,7 @@ Answers for the app as it is in this repository, each with where the code shows 
 
 ## App access
 
-The app opens nothing without a server. Give the reviewer the address and the code of a server made for them ([reviewer.md](reviewer.md)). Entrance: `android/app/src/main/kotlin/anarchy/app/screens/Entrance.kt`.
+The app opens nothing without an account and a server on it. Give the reviewer the test account made for them ([reviewer.md](reviewer.md)). Entrance: `android/app/src/main/kotlin/anarchy/app/screens/AccountEntrance.kt`.
 
 ## Ads
 
