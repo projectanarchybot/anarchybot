@@ -21,7 +21,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, DATABASE, elsewhere, moving, pulse};
+use crate::{App, DATABASE, elsewhere, moving, pulse, updating};
 
 /// Says, inside the data, that they are to be erased. It is the last of them to go.
 const MARKER: &str = "removal.json";
@@ -98,6 +98,8 @@ const BESIDE_CONVERSATIONS: [&str; 3] = [".bin", ".incoming", ".sized"];
 pub struct Uninstall {
     /// The installer that put the program here, which takes it away again.
     pub installer: Option<PathBuf>,
+    /// The system that changes the program of a server installed for all takes it away.
+    pub by_system: bool,
     /// How long it can be given up. Five minutes when not said.
     pub wait: Option<Duration>,
 }
@@ -108,6 +110,8 @@ struct Marker {
     files: PathBuf,
     conversations: Vec<String>,
     installer: Option<PathBuf>,
+    #[serde(default)]
+    by_system: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,7 +176,7 @@ impl Removal {
             },
             download: stage == Stage::Copying { by_person: true },
             erasing: stage == Stage::Erasing,
-            program_goes: self.how.installer.is_some(),
+            program_goes: self.how.installer.is_some() || self.how.by_system,
         })
     }
 
@@ -315,6 +319,7 @@ async fn erase(app: &App, give_up: &CancellationToken) -> Result<()> {
         files: app.removal.files.clone(),
         conversations: app.core.conversation_ids().await?,
         installer: app.removal.how.installer.clone(),
+        by_system: app.removal.how.by_system,
     };
     // The last moment to give up: from here it is written down, and done even when cut.
     if !app.removal.go_on(give_up, Stage::Erasing) {
@@ -332,15 +337,20 @@ async fn erase(app: &App, give_up: &CancellationToken) -> Result<()> {
 pub struct Left {
     data: PathBuf,
     installer: Option<PathBuf>,
+    by_system: bool,
 }
 
 impl Left {
-    /// Has the installer take the program away, when one put it here. It goes on after this one.
+    /// Has the program taken away: by the system on a server installed for all, by the installer
+    /// when one put it here. It goes on after this one.
     ///
     /// # Errors
     ///
-    /// Fails when the installer cannot be started.
+    /// Fails when the system cannot be asked or the installer cannot be started.
     pub fn take_program_away(&self) -> Result<()> {
+        if self.by_system {
+            return updating::ask_removal(&self.data).context("could not ask to remove it");
+        }
         let Some(installer) = &self.installer else {
             return Ok(());
         };
@@ -416,6 +426,7 @@ pub fn finish_removal(data: &Path) -> Result<Option<Left>> {
     Ok(Some(Left {
         data: data.to_owned(),
         installer: asked.installer,
+        by_system: asked.by_system,
     }))
 }
 
@@ -464,6 +475,7 @@ mod tests {
                 files: files.to_owned(),
                 conversations: vec!["c1".to_owned()],
                 installer,
+                by_system: false,
             },
         )
     }

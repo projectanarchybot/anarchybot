@@ -20,7 +20,7 @@ pub use message::{Join, Message, Peer, Refusal, is_challenge_value};
 pub use proof::{Identity, Purpose, challenge, mark, verify, verify_certify};
 pub use stream::{INITIAL_WINDOW, Stream};
 pub use ticket::{Confirmation, ServerPass, Ticket};
-pub use way::{Homes, Opened, Peer, WAY_ALPN, WAY_PORTS, answer, ask, asked};
+pub use way::{Homes, Opened, OtherHome, WAY_ALPN, WAY_PORTS, answer, ask, asked};
 
 /// The protocol spoken. A side that speaks another is told and let go.
 pub const VERSION: u32 = 1;

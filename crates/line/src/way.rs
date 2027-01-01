@@ -27,7 +27,7 @@ const LONGEST_ASKED: usize = 264;
 /// One home of an account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Peer {
+pub struct OtherHome {
     pub key: String,
     pub name: String,
     /// Where the bridge takes the visitors of the name.
@@ -47,7 +47,7 @@ pub struct Homes {
     /// When it was made, in seconds since 1970, so that an old one is not taken again.
     pub made: i64,
     /// The others of the account.
-    pub homes: Vec<Peer>,
+    pub homes: Vec<OtherHome>,
 }
 
 impl Homes {
@@ -149,7 +149,7 @@ mod tests {
         Homes {
             home: home.to_owned(),
             made: 100,
-            homes: vec![Peer {
+            homes: vec![OtherHome {
                 key: "another".to_owned(),
                 name: "a.example.org".to_owned(),
                 port: 443,

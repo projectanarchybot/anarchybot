@@ -607,7 +607,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     };
     let data = or_default(data)?;
     Ok(Config {
-        uninstall: uninstall_of(&data, managed),
+        uninstall: uninstall_of(&data, managed, updater.as_deref()),
         autostart,
         awake,
         internet: INTERNET.map(str::to_owned).to_vec(),
@@ -691,15 +691,18 @@ fn packaged() -> Option<Packaged> {
     })
 }
 
-/// How this program is taken away when its owner removes the server on the screen. The installer
-/// does it only for the server it installed, on the computer of a person: elsewhere it stays.
-fn uninstall_of(data: &Path, managed: bool) -> Uninstall {
-    // The service of a server may not take its own program away.
-    let note = match managed {
-        true => None,
-        false => cli::installed::note(),
-    };
-    let Some(note) = note else {
+/// How this program is taken away when its owner removes the server on the screen. On a server
+/// installed for all, by the system that changes it, where there is one. On the computer of a
+/// person, by the installer, only for the server it installed. Elsewhere it stays.
+fn uninstall_of(data: &Path, managed: bool, updater: Option<&Path>) -> Uninstall {
+    // The service of a server may not take its own program away: it asks who may.
+    if managed {
+        return Uninstall {
+            by_system: updater.is_some(),
+            ..Uninstall::default()
+        };
+    }
+    let Some(note) = cli::installed::note() else {
         return Uninstall::default();
     };
     let installed = default_data().is_ok_and(|usual| usual == data) && !in_a_container();
@@ -795,8 +798,17 @@ mod tests {
     /// has none, and the screen says that the program stays.
     #[test]
     fn a_server_run_by_the_system_keeps_its_program() {
-        let how = uninstall_of(Path::new("data"), true);
+        let how = uninstall_of(Path::new("data"), true, None);
 
-        assert!(how.installer.is_none());
+        assert!(how.installer.is_none() && !how.by_system);
+    }
+
+    /// Catches the button leaving on the machine the program of a server that has who may take it
+    /// away.
+    #[test]
+    fn a_server_the_system_changes_is_taken_away_by_it() {
+        let how = uninstall_of(Path::new("data"), true, Some(Path::new("updates")));
+
+        assert!(how.by_system && how.installer.is_none());
     }
 }

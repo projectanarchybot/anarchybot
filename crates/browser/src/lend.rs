@@ -27,7 +27,7 @@ pub enum NotLent {
 
 /// What this computer never opens beyond what no page reaches.
 #[derive(Debug, Clone, Default)]
-pub struct Own {
+pub struct OffLimits {
     /// The names it is known by.
     pub names: Vec<String>,
     /// Addresses of it or of its house that look public: of IPv6, its whole network.
@@ -39,7 +39,7 @@ pub struct Own {
 /// # Errors
 ///
 /// Fails when the place is not one to be opened, or does not answer.
-pub async fn lend(host: &str, port: u16, own: &Own) -> Result<TcpStream, NotLent> {
+pub async fn lend(host: &str, port: u16, own: &OffLimits) -> Result<TcpStream, NotLent> {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     let name = bare.trim_end_matches('.').to_ascii_lowercase();
     if !WAY_PORTS.contains(&port) || own.names.iter().any(|one| one.eq_ignore_ascii_case(&name)) {
@@ -64,7 +64,7 @@ fn without_delay(stream: &TcpStream) -> io::Result<()> {
 
 /// All of `found`, when each is of the public internet and none is of this computer's house. One
 /// bad address among good ones is a name not to be trusted.
-fn checked(found: Vec<SocketAddr>, own: &Own) -> Result<Vec<SocketAddr>, NotLent> {
+fn checked(found: Vec<SocketAddr>, own: &OffLimits) -> Result<Vec<SocketAddr>, NotLent> {
     let forbidden = found.iter().any(|at| {
         let ip = at.ip().to_canonical();
         place(ip) != Place::Public || own.addresses.iter().any(|one| of_one_house(ip, *one))
@@ -89,10 +89,10 @@ fn of_one_house(ip: IpAddr, own: IpAddr) -> bool {
 mod tests {
     use anyhow::{Context, Result, ensure};
 
-    use super::{NotLent, Own, checked, lend};
+    use super::{NotLent, OffLimits, checked, lend};
 
-    fn own() -> Result<Own> {
-        Ok(Own {
+    fn own() -> Result<OffLimits> {
+        Ok(OffLimits {
             names: vec!["casa.example.org".to_owned()],
             addresses: vec![
                 "2804:14d:1:2::10".parse().context("v6")?,

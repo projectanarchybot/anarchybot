@@ -1097,6 +1097,11 @@ pub async fn fetch_update(into: &Path, test: bool) -> String {
     }
 }
 
+/// Asks the system that changes the program of a server to take it away.
+pub(crate) fn ask_removal(data: &Path) -> io::Result<()> {
+    swapper::ask_removal(&data.join(FOLDER))
+}
+
 /// A newer program kept in the data of a container that stays up is taken to be well.
 pub(crate) async fn prove_by_time(data: PathBuf, stop: CancellationToken) {
     volume::proven_after(data.join(FOLDER), volume::STAYS_UP, stop).await;

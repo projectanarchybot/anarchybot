@@ -319,10 +319,28 @@ NothingOfTheBots
 Check (Test-Path "$state\data\anarchy.db") 'the data stays'
 
 # As the setup of Windows puts a server, with the files it brought.
-$said = Installer (@('--server', '--yes', '--unpacked', "$work\first-files") + $given)
+$again = "$work\window-again"
+$null = New-Item -ItemType Directory $again
+$said = Installer (@('--server', '--yes', '--unpacked', "$work\first-files", '--window', $again) + $given)
 Check (In) 'installed again over the data'
-$said = Installer @('uninstall', '--delete-data', '--yes')
-Check (-not (Test-Path $state)) 'removed with the data'
+
+# Removed from the screen: the server erases what it kept, and the system takes the program, the
+# services, the account of the bots and the rules of the firewall away, with nothing typed.
+$here = "$(Get-Content "$again\entry" -Raw)"
+$headers = "$(curl.exe --silent --output NUL --dump-header - $here)"
+$owner = [regex]::Match($headers, '(?i)set-cookie: ([^;]*)').Groups[1].Value
+$said = "$(node .github/scripts/remove-from-screen.mjs ($here -replace '/enter.*') $owner)"
+Check ($said -match 'the program goes too') 'removed from the screen of a server'
+foreach ($i in 1..120) {
+    if (-not (Test-Path $programs) -and -not (Test-Path $state) -and
+        -not (Get-ScheduledTask anarchy-bot-update -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Seconds 1
+}
+Check (-not (Get-Service anarchy-bot -ErrorAction SilentlyContinue)) 'the service is gone'
+Check (-not (Test-Path $programs)) 'the program is gone'
+Check (-not (Test-Path $state)) 'and what it kept'
+Check (-not (Get-ScheduledTask anarchy-bot-update -ErrorAction SilentlyContinue)) 'the task is gone'
+Check (-not (Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction SilentlyContinue)) 'the firewall is closed again'
 NothingOfTheBots
 
 # --- A server of the version before, updated --------------------------------------------------

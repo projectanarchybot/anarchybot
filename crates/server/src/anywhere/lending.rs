@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{NotLent, Own, Reached, lend};
+use anarchy_browser::{NotLent, OffLimits, Reached, lend};
 use anarchy_core::now;
 use anarchy_line::{
     Event, Limits, Message, Opened, Purpose, Refusal, Stream, VERSION, WAY_PORTS, answer, asked,
@@ -274,7 +274,7 @@ impl Lending {
         self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn open(&self, host: &str, port: u16, own: &Own) -> Result<TcpStream, NotLent> {
+    async fn open(&self, host: &str, port: u16, own: &OffLimits) -> Result<TcpStream, NotLent> {
         let stand_in = self.lent.stand_ins.iter().find(|(name, _)| name == host);
         match stand_in {
             Some((_, at)) if WAY_PORTS.contains(&port) => TcpStream::connect(at)
@@ -286,7 +286,7 @@ impl Lending {
 }
 
 /// What this computer never opens for another: its own names, and the addresses of its house.
-fn own(app: &App) -> Own {
+fn own(app: &App) -> OffLimits {
     let names = [
         Some(app.access.local()),
         app.access.given(),
@@ -307,7 +307,7 @@ fn own(app: &App) -> Own {
         .into_iter()
         .chain(app.anywhere.seen_from())
         .collect();
-    Own { names, addresses }
+    OffLimits { names, addresses }
 }
 
 /// One connection of a computer of the account, from its greeting of the line to its end.
@@ -400,7 +400,7 @@ async fn borrowed(app: &Arc<App>, stream: Reached, session: &[u8; 32]) -> Result
 }
 
 /// One connection asked of this computer.
-async fn one(app: &App, mut inside: Stream, own: &Own, key: &str, name: &str) -> Result<()> {
+async fn one(app: &App, mut inside: Stream, own: &OffLimits, key: &str, name: &str) -> Result<()> {
     let (host, port) = timeout(SAYING, asked(&mut inside)).await??;
     let lending = &app.anywhere.lending;
     if lending.over() {

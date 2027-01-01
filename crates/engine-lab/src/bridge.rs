@@ -14,8 +14,8 @@ use std::{
 
 use anarchy_core::CentralEntry;
 use anarchy_line::{
-    ALPN, Confirmation, EXPORTER, Event, Homes, Identity, Join, Limits, Line, Message, PORTS, Peer,
-    Purpose, Refusal, ServerPass, SiteAsk, Ticket, VERSION, challenge,
+    ALPN, Confirmation, EXPORTER, Event, Homes, Identity, Join, Limits, Line, Message, OtherHome,
+    PORTS, Peer, Purpose, Refusal, ServerPass, SiteAsk, Ticket, VERSION, challenge,
     entry::{ASK, Ask, OFFERS, seal},
     is_challenge_value, is_this_computer, mark,
     telegram::{self, Want},
@@ -184,7 +184,7 @@ impl Shared {
                     made: self.time(),
                     homes: others
                         .filter_map(|(key, one)| {
-                            Some(Peer {
+                            Some(OtherHome {
                                 key: key.clone(),
                                 name: one.name.clone()?,
                                 port: self.visitors_at.load(Ordering::Relaxed),

@@ -313,20 +313,20 @@ install_server --yes "${given[@]}" --from "/root/first/$packed" "${quiet[@]}" >/
 talks
 check 'installed again over the data'
 
-# Removed from the screen: the server erases what it kept and stops, and says what takes the
-# program, which it has no power to do.
+# Removed from the screen: the server erases what it kept, and the system takes the program, the
+# services and the users away, with nothing typed.
 NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" \
     "$(inside sh -c "journalctl --unit anarchy-bot --output cat | sed -n 's/^or enter the code //p' | tail -n 1")" |
     tee "$work/said"
-grep -qx 'sudo anarchy-bot uninstall --delete-data' "$work/said"
-for _ in $(seq 30); do inside test -e "$state/data/private/anarchy.db" || break; sleep 1; done
-inside test ! -e "$state/data/private/anarchy.db"
-inside test ! -e "$state/data/private/vault.key"
-inside test -x /usr/local/bin/anarchy-bot
-check 'removed from the screen: what it kept is erased'
-
-inside anarchy-bot uninstall --delete-data --yes
+grep -qx 'the program goes too' "$work/said"
+for _ in $(seq 60); do inside sh -c "test -e '$state' || getent passwd anarchy-bots >/dev/null" || break; sleep 1; done
 inside test ! -e "$state"
 inside test ! -e /etc/anarchy-bot
+inside test ! -e /opt/anarchy-bot
+inside test ! -e /usr/local/bin/anarchy-bot
+for unit in anarchy-bot.service anarchy-bot-guard.service anarchy-bot-update.path anarchy-bot-update.service; do
+    inside test ! -e "/etc/systemd/system/$unit"
+done
 inside sh -c '! getent passwd anarchy && ! getent passwd anarchy-bots'
-check 'removed with the data'
+inside sh -c '! nft list table inet anarchy_bot'
+check 'removed from the screen: nothing of it is left'

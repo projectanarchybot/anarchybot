@@ -195,7 +195,8 @@ jobs:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
     # The server is installed a second time, as the version before, and updated.
-    timeout-minutes: 40
+    # Removing from the screen waits five minutes, in which it can be given up.
+    timeout-minutes: 50
     steps:
       - *checkout
       - *node

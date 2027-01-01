@@ -23,7 +23,7 @@ use std::{
 };
 
 use anarchy_core::now;
-use anarchy_line::{Homes, Identity, Join, Message, PORTS, Peer, Refusal, Ticket};
+use anarchy_line::{Homes, Identity, Join, Message, OtherHome, PORTS, Refusal, Ticket};
 use anarchy_store::BrowserId;
 use anyhow::{Result, ensure};
 use serde::Serialize;
@@ -257,7 +257,7 @@ struct State {
     /// How far the clock of the service is ahead of this one, in seconds.
     ahead: i64,
     /// The other computers of the account, from a service that lists them.
-    homes: Option<Vec<Peer>>,
+    homes: Option<Vec<OtherHome>>,
     /// Grows with each list taken: what failed before one may work after it.
     heard: u32,
     /// The address the bridge sees this computer come from.
@@ -386,7 +386,7 @@ impl Anywhere {
     }
 
     /// The computer of the account that has this key.
-    fn peer(&self, key: &str) -> Option<Peer> {
+    fn peer(&self, key: &str) -> Option<OtherHome> {
         let state = self.state();
         let homes = state.homes.iter().flatten();
         homes.into_iter().find(|peer| peer.key == key).cloned()

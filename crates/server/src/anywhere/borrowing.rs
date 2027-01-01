@@ -13,7 +13,7 @@ use std::{
 
 use anarchy_browser::{Missed, Reached, Through};
 use anarchy_line::{
-    Event, Limits, Line, Message, Opened, Peer, Purpose, VERSION, WAY_ALPN, ask, verify,
+    Event, Limits, Line, Message, Opened, OtherHome, Purpose, VERSION, WAY_ALPN, ask, verify,
 };
 use anyhow::{Context, Result, bail, ensure};
 use tokio::{
@@ -139,7 +139,7 @@ impl Ways {
 }
 
 /// A connection to the computer of `peer`, which proved it is that one.
-async fn dial(app: &App, peer: &Peer) -> Result<Carrier> {
+async fn dial(app: &App, peer: &OtherHome) -> Result<Carrier> {
     let identity = app.anywhere.identity()?;
     let (visited, root) = app.anywhere.visiting().context("no service")?;
     let connection = match visited {

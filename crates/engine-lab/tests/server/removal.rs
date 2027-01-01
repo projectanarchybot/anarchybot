@@ -32,6 +32,12 @@ async fn take_copy(running: &Running, tab: &mut Tab) -> Result<(u16, Vec<u8>)> {
     Ok((status, copy))
 }
 
+/// Where the server keeps its data, and the end of waiting for it to ask to be started again.
+fn watched(running: &Running) -> (PathBuf, impl Future<Output = ()> + use<>) {
+    let data = running.folders.root.path().join("data");
+    (data, running.server.restart_asked())
+}
+
 /// Stops the server and checks that nothing was written down to erase.
 async fn nothing_was_asked(running: Running) -> Result<()> {
     let data = running.folders.root.path().join("data");
@@ -86,8 +92,7 @@ async fn the_server_is_erased_once_its_copy_went_out_and_the_installer_is_run() 
         ..Uninstall::default()
     })
     .await?;
-    let data = running.folders.root.path().join("data");
-    let asked = running.server.restart_asked();
+    let (data, asked) = watched(&running);
 
     // Answered only once the copy is out.
     let removal = tab.ask(remove(&called, true)).await?;
@@ -126,6 +131,38 @@ async fn the_server_is_erased_once_its_copy_went_out_and_the_installer_is_run() 
         fs::read_to_string(&ran)?.trim(),
         "uninstall --delete-data --yes"
     );
+    drop(folders);
+    Ok(())
+}
+
+/// Catches a server installed for all saying that its program stays, or asking the system to take
+/// it away before what it kept is erased, or with words of its own.
+#[tokio::test]
+async fn a_server_the_system_changes_asks_it_to_take_the_program_once_erased() -> Result<()> {
+    let how = Uninstall {
+        by_system: true,
+        wait: Some(Duration::from_millis(500)),
+        ..Uninstall::default()
+    };
+    let (running, mut tab, called) = started(how).await?;
+    let (data, asked) = watched(&running);
+    let request = data.join("update/remove");
+
+    tab.done(remove(&called, false)).await?;
+    tab.workspace_where(|workspace| workspace["removal"]["programGoes"] == true)
+        .await?;
+    timeout(PATIENCE, asked).await?;
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    assert!(!request.exists(), "asked before anything was erased");
+    let left = finish_removal(&data)?.context("nothing was asked")?;
+    left.take_program_away()?;
+
+    assert!(!data.join("anarchy.db").exists());
+    assert_eq!(fs::metadata(&request)?.len(), 0);
     drop(folders);
     Ok(())
 }
