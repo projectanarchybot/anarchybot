@@ -76,7 +76,7 @@ pub(super) fn service(program: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn as_service(serve: impl FnOnce() -> io::Result<()> + Send + 'static) -> io::Result<()> {
+fn as_service(serve: impl FnOnce() -> io::Result<()> + Send + Sync + 'static) -> io::Result<()> {
     let mut serve = Some(serve);
     windows_services::Service::new()
         .can_stop()
@@ -243,7 +243,7 @@ fn start(prepared: Prepared) -> io::Result<Started> {
 async fn run(stream: TcpStream, runner: &Runner, request: Request) -> io::Result<()> {
     let caller = request.caller;
     let started = prepare(request, &runner.settings.home).and_then(start);
-    let (mut from, mut to) = stream.into_split();
+    let (from, mut to) = stream.into_split();
     let mut started = match started {
         Ok(started) => started,
         Err(error) => {
@@ -261,10 +261,7 @@ async fn run(stream: TcpStream, runner: &Runner, request: Request) -> io::Result
         tokio::spawn(say(started.output, Kind::Output, pieces.clone())),
         tokio::spawn(say(started.errors, Kind::Errors, pieces)),
     ];
-    let mut typing = tokio::spawn(async move {
-        let gone = type_in(&mut from, started.input).await;
-        (gone, from)
-    });
+    let mut typing = tokio::spawn(type_in(from, started.input));
     // How the program ended, unless who asked is gone or hears nothing more.
     let ended = {
         let said = async {
@@ -317,9 +314,9 @@ async fn say(mut from: Said, kind: Kind, pieces: mpsc::Sender<(Kind, Vec<u8>)>) 
 }
 
 /// Types what comes into the program until who asked is gone.
-async fn type_in(from: &mut OwnedReadHalf, input: Typed) {
+async fn type_in(mut from: OwnedReadHalf, input: Typed) {
     let mut input = Some(input);
-    while let Ok((kind, piece)) = wire::receive(from).await {
+    while let Ok((kind, piece)) = wire::receive(&mut from).await {
         match (kind, &mut input) {
             (Kind::Input, Some(open)) => {
                 // A program that takes no more is one that is ending.

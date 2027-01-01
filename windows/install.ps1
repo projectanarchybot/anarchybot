@@ -675,8 +675,8 @@ namespace AnarchyBot {
         $about = 'Runs the bots of anarchy-bot'
         $there = Get-LocalUser -Name $botsUser -ErrorAction SilentlyContinue
         if ($there -and $there.Description -ne $about) {
-            throw (T "there is already an account called $botsUser on this machine, made by someone else: remove it and run this again" `
-                    "j&aacute; existe uma conta chamada $botsUser nesta m&aacute;quina, criada por outra pessoa: apague e rode de novo")
+            throw (T "there is already an account called $botsUser on this machine, made by someone else: remove it and run the installation again" `
+                    "j&aacute; existe uma conta chamada $botsUser nesta m&aacute;quina, criada por outra pessoa. Remova essa conta e execute a instala&ccedil;&atilde;o novamente")
         }
         # The ending is for the rules of Windows about what a password holds.
         $password = ConvertTo-SecureString "$(Random64)aA1!" -AsPlainText -Force
@@ -766,8 +766,8 @@ namespace AnarchyBot {
                 "Path=$bots\.local\bin;$([Environment]::GetEnvironmentVariable('Path', 'Machine'))"
             ))
         if (-not (StartBots)) {
-            throw (T 'the account of the bots did not start: see anarchy-bot logs' `
-                    'a conta dos bots n&atilde;o ligou: veja anarchy-bot logs')
+            throw (T 'the account of the bots did not start: run the installation again' `
+                    'N&atilde;o foi poss&iacute;vel iniciar a conta dos bots. Execute a instala&ccedil;&atilde;o novamente')
         }
     }
 
@@ -1163,8 +1163,8 @@ namespace AnarchyBot {
                     "instalar o anarchy-bot em $programs como servi&ccedil;o do Windows, com uma conta s&oacute; dele")
             Item (T 'open ports 80 and 443 in the firewall and answer by HTTPS, with a certificate from Let''s Encrypt, whose terms you accept with this' `
                     'abrir as portas 80 e 443 no firewall e responder por HTTPS, com um certificado do Let''s Encrypt, cujos termos voc&ecirc; aceita com isto')
-            Item (T 'run the bots in an account of their own, which nobody signs in to and which cannot read what the server keeps' `
-                    'rodar os bots numa conta s&oacute; deles, em que ningu&eacute;m entra e que n&atilde;o l&ecirc; o que o servidor guarda')
+            Item (T 'run the bots in a separate account, which cannot sign in to this machine nor read the database of the server or the key of the saved passwords' `
+                    'executar os bots em uma conta separada, sem acesso &agrave; m&aacute;quina, ao banco de dados do servidor nem &agrave; chave das senhas salvas')
         }
         if (-not $options['no-tools']) {
             Item (T 'put Claude Code and Codex, by their official installers' `

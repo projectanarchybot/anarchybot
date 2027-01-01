@@ -48,7 +48,7 @@ pub(super) fn stand_for(program: &Path, name: &str) -> io::Result<i32> {
     // Windows would look for libraries where an agent writes.
     program::leave_start_folder();
     let runtime = Builder::new_current_thread().enable_all().build()?;
-    runtime.block_on(async {
+    let ended = runtime.block_on(async {
         let stream = call(&settings).await?;
         pass(
             stream,
@@ -58,7 +58,10 @@ pub(super) fn stand_for(program: &Path, name: &str) -> io::Result<i32> {
             tokio::io::stderr(),
         )
         .await
-    })
+    });
+    // What reads the keyboard may wait for a line that never comes, and dropping would wait for it.
+    runtime.shutdown_background();
+    ended
 }
 
 /// A connection with the service of the bots, each side proved to the other.
