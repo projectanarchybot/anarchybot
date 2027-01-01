@@ -89,7 +89,7 @@ export class RealServer {
       join(PROGRAMS, 'anarchy-bot'),
       args,
       // A test never talks to the real service of accounts.
-      { env: { ...process.env, ANARCHY_NO_ACCOUNTS: '1', ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
+      { env: { ...process.env, ANARCHY_NO_ACCOUNTS: '1', ANARCHY_FOUND_SERVERS: at('found'), ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     this.code = ''

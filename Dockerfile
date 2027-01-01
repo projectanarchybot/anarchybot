@@ -8,6 +8,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web .
 # The services of the store, which the screen and the program read from one list.
 COPY crates/core/src/services.json /crates/core/src/
+COPY crates/store/src/shapes.json crates/store/src/said.json /crates/store/src/
 RUN npm run build
 
 # The program, with the screen inside

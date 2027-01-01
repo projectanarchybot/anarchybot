@@ -20,7 +20,7 @@
   let password = $state('')
 
   async function link() {
-    const calendar = other ? { kind: 'caldav' as const, address, user, password } : { kind: 'ics' as const, address }
+    const calendar = other ? { kind: 'caldav' as const, address: '', user, password } : { kind: 'ics' as const, address }
     const linked = await linking.run(() => app.ask({ type: 'addCalendar', calendar }))
     if (!linked) return
     onlinked()
@@ -34,17 +34,19 @@
   note={t.linking.calendarNote}
   linked={calendars.map((one) => ({ id: one.id, name: one.name, detail: one.host, error: one.error }))}
   busy={linking.busy}
-  failure={linking.failure && t.linking.failed}
+  failure={linking.failure && (linking.reason === 'missing' ? t.linking.calendarNotFound : t.linking.failed)}
+  stuck={linking.reason === 'missing' ? t.linking.calendarHelp : undefined}
   back={calendars.length > 0 ? AGENDA : APPS}
   bind:other
   onlink={() => void link()}
   onunlink={(id) => void linking.run(() => app.ask({ type: 'removeCalendar', id }))}
   onretry={() => void linking.run(() => app.ask({ type: 'refreshCalendars' }))}
 >
-  <Input label={other ? t.linking.server : t.linking.address} bind:value={address} type="url" required help={other ? undefined : t.linking.addressHelp} />
   {#if other}
     <Input label={t.linking.user} bind:value={user} autocomplete="username" required />
     <Input label={t.linking.password} bind:value={password} type="password" autocomplete="off" required help={t.linking.passwordHelp} />
     <PasswordHelp />
+  {:else}
+    <Input label={t.linking.address} bind:value={address} type="url" required help={t.linking.addressHelp} />
   {/if}
 </LinkPage>

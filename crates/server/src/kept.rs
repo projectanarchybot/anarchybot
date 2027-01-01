@@ -26,6 +26,7 @@ impl Session {
                 agent_ids,
                 code_key,
                 by_mail,
+                ask_each,
             } => {
                 let put = PutPassword {
                     id,
@@ -35,6 +36,7 @@ impl Session {
                     agent_ids,
                     code_key,
                     by_mail,
+                    ask_each,
                 };
                 core.put_site_password(person.clone(), put).await?;
             }

@@ -36,6 +36,7 @@ use crate::{
 
 mod booking;
 mod filling;
+mod kept;
 mod person;
 mod proof;
 mod video;

@@ -554,7 +554,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm' | 'password'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -2160,10 +2160,11 @@ export type EngineInfo = {
 /** How signing an account in goes. */
 export type AccountEntry = {
   id: string
-  engine: CliEngine
+  /** `acp` for another tool, whose id is the tool's. */
+  engine: Engine
   /** The page of the maker where the person signs in. */
   address?: string
-  /** What the person types on that page, of Codex. */
+  /** What the person types on that page, of Codex and of another tool. */
   code?: string
   step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
   failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
@@ -2778,6 +2779,8 @@ export type Settings = {
   sessions: Session[]
   notices: Notices
   registrations: Registration[]
+  /** The page where the person is entering a password vault right now. */
+  vaultPage?: string
   google: GoogleApps
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
@@ -3166,6 +3169,7 @@ export type Question =
   | { type: 'writePayment'; approvalId: string; code: string }
   | BrowserQuestion
   | KeptQuestion
+  | KeptAsideQuestion
   | { type: 'home' }
   | { type: 'persona' }
   | { type: 'readyBots' }
@@ -3392,8 +3396,8 @@ export type ToolInfo = {
   newer?: { version: string; bytes?: number; summed: boolean }
   /** Of a tool of the person. */
   command?: string
-  /** What the person types to sign it in. */
-  signIn?: string
+  /** It is not signed in, and may be from the screen, on the page of its maker. */
+  signIn?: true
   licence?: string
   from?: string
 }
@@ -3407,7 +3411,8 @@ export type Installation = {
   total?: number
   /** `wait` is for who is answering to end. */
   step: 'download' | 'wait' | 'check'
-  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+  /** `blocked` is by the system or an antivirus, which did not let the file be written. */
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
 }
 
 export type ToolsStatus = {
@@ -3750,8 +3755,10 @@ export type ProgramState = {
   contained: boolean
   /** With `contained`, changed by the command that installed it on a server, not by itself. */
   managed?: boolean
+  /** A package of the system installed it: a newer one is opened in the system's installer. */
+  packaged?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
-  problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+  problem?: 'unreachable' | 'checksum' | 'start' | 'write' | 'installer'
   /** Taken only between 2:00 and 5:00 of the house. */
   atNight: boolean
   /** The versions still being tried are taken too. */
@@ -3975,6 +3982,10 @@ export type SitePassword = {
   hasKey: boolean
   /** The code that comes by e-mail is read. */
   byMail: boolean
+  /** Each use waits for the person's yes. */
+  askEach: boolean
+  /** The last time a bot wrote it: who and where are absent once gone. */
+  used?: { at: number; bot?: string; conversation?: string }
 }
 
 /** What may be shown of the card. */
@@ -3995,7 +4006,7 @@ export type Brought = { site: string; user: string; password: string }
 export type KeptQuestion =
   | { type: 'keptForPages' }
   /** Without a password, the one there is stays; so does the key, which an empty one takes away. */
-  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean }
+  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean; askEach?: boolean }
   | { type: 'removeSitePassword'; id: string }
   | { type: 'importSitePasswords'; entries: Brought[] }
   | { type: 'putCard'; number: string; holder: string; expiry: string }
@@ -4096,6 +4107,17 @@ export type BrowserProfile = {
   agentIds: string[]
 }
 
+/** A site the bots of a person are signed in to: its name and since when, never more. */
+export type SignedSite = { site: string; agentIds: string[]; since: number; usedAt: number }
+
+/** What the browsers of the bots keep of who asks, and the values covered in what a bot said. */
+export type KeptAsideQuestion =
+  | { type: 'signedInSites' }
+  /** Without a site, every one. */
+  | { type: 'leaveSite'; site?: string }
+  | { type: 'visitedAddresses' }
+  | { type: 'uncover'; conversationId: string; messageId: string }
+
 /** Each of these is answered with the profiles of the browser after it. */
 export type BrowserQuestion =
   | { type: 'browserProfiles' }
@@ -4163,6 +4185,9 @@ type ReplyData = {
   usage: MonthUsage
   accountLimits: AccountLimit[]
   browserProfiles: BrowserProfile[]
+  signedSites: SignedSite[]
+  visited: string[]
+  uncovered: string[]
   flows: Flow[]
   flowSources: FlowSources
   flowVersions: FlowVersion[]

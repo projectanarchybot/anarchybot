@@ -8,7 +8,7 @@ import { t } from '../lib/texts'
 import type { Registrable } from '../lib/protocol'
 import type words from '../lib/words/pages/registrations-pt'
 
-export type Copy = 'redirect' | 'manifest' | 'origin' | 'create' | 'grant'
+export type Copy = 'redirect' | 'manifest' | 'origin'
 /** One thing to do, at `link`, with what is to be copied there. */
 export type Step = { text: string; link?: string; copy?: Copy }
 /** What each step says, in the order of its places. */
@@ -23,7 +23,7 @@ export const FIELDS: Record<Registrable, (keyof RegistrationWords['fields'])[]> 
   discord: ['botToken'],
   onepassword: ['token'],
   bitwarden: ['clientId', 'clientSecret', 'password'],
-  protonpass: ['token'],
+  protonpass: ['vaultName', 'extraPassword'],
 }
 
 export const isVault = (provider: Registrable): boolean => provider === 'onepassword' || provider === 'bitwarden' || provider === 'protonpass'
@@ -63,18 +63,14 @@ const PLACES: Record<Registrable, Omit<Step, 'text'>[]> = {
   onepassword: [
     {},
     { link: 'https://developer.1password.com/docs/service-accounts/get-started/' },
-    { link: 'https://developer.1password.com/docs/cli/get-started/' },
   ],
   bitwarden: [
     { link: 'https://vault.bitwarden.com' },
     { link: 'https://bitwarden.com/help/personal-api-key/' },
-    { link: 'https://bitwarden.com/help/cli/' },
   ],
   protonpass: [
     {},
-    { link: 'https://protonpass.github.io/pass-cli/get-started/installation/' },
-    { copy: 'create' },
-    { copy: 'grant' },
+    {},
   ],
 }
 
@@ -97,13 +93,11 @@ const slackScopes = table.services.find((one) => one.key === 'slack')?.scopes?.s
 
 const manifest = (name: string, rest: object): string => JSON.stringify({ display_information: { name }, ...rest })
 
-/** What a step has to be copied: an address of this server, a manifest or a command. */
-export function copied(provider: Registrable, copy: Copy, origin: string, vaultName: string): string {
+/** What a step has to be copied: an address of this server or a manifest. */
+export function copied(provider: Registrable, copy: Copy, origin: string): string {
   const redirect = `${origin}/oauth/return`
   if (copy === 'redirect') return redirect
   if (copy === 'origin') return origin
-  if (copy === 'create') return 'pass-cli pat create --name anarchy --expiration 1y'
-  if (copy === 'grant') return `pass-cli pat access grant --personal-access-token-name anarchy --vault-name ${vaultName} --role viewer`
   if (provider === 'slack') return manifest('anarchy', { oauth_config: { redirect_urls: [redirect], scopes: { user: slackScopes } } })
   return manifest('anarchy', {
     features: { app_home: { messages_tab_enabled: true, messages_tab_read_only_enabled: false }, bot_user: { display_name: 'anarchy', always_online: true } },

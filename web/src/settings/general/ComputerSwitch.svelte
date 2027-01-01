@@ -6,25 +6,24 @@
   import Alert from '../../ui/Alert.svelte'
   import Switch from '../../ui/Switch.svelte'
 
-  /** Starting with the computer, or keeping it awake: both change it, and take the code alike. */
+  /** Starting with the computer, or keeping it awake: both change it, and are confirmed alike. */
   type Props = { of: 'computer' | 'awake'; upkeep: Upkeep; label: string; onchange: (upkeep: Upkeep) => void }
   let { of, upkeep, label, onchange }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
-  /** What the code is being asked for. */
+  /** What is being confirmed. */
   let turning = $state<boolean>()
 
   /** As it is, which for the sleep may not be as it was asked: one the system refused is off. */
   const checked = $derived(of === 'computer' ? upkeep.autostart === true : upkeep.awake === 'held' || upkeep.awake === 'battery')
 
-  async function turn(on: boolean, code?: string) {
+  async function turn(on: boolean) {
     const type = of === 'computer' ? 'setAutostart' : 'setAwake'
-    const done = await asking.run(async () => onchange(await app.ask({ type, on, ...(code !== undefined && { code }) })))
-    if (done) turning = undefined
+    await asking.run(async () => onchange(await app.ask({ type, on })))
   }
 
-  /** Turning it on waits for the code; the switch ends where the server says. */
+  /** What opens or starts something waits for a yes; the switch ends where the server says. */
   function press(event: MouseEvent & { currentTarget: HTMLInputElement }) {
     const input = event.currentTarget
     const on = !checked
@@ -40,14 +39,7 @@
 </script>
 
 <Switch aria-label={label} {checked} onclick={press} />
-{#if asking.failure && turning === undefined}<Alert>{asking.failure}</Alert>{/if}
+{#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
 {#if turning !== undefined}
-  <SwitchDialog
-    on={turning}
-    {of}
-    busy={asking.busy}
-    failure={asking.failure}
-    onclose={() => (turning = undefined)}
-    onconfirm={(code) => void turn(turning === true, code)}
-  />
+  <SwitchDialog on={turning} {of} onclose={() => (turning = undefined)} />
 {/if}

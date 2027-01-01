@@ -34,6 +34,9 @@ function (spec, ...held) {
     return true
   }
   const open = (field) => field.isConnected && !field.disabled && !field.readOnly && ofSite(field) && seen(field)
+  // A field that hides what is typed asks for a password, whatever kind it says it is.
+  const masked = (field) => (getComputedStyle(field).webkitTextSecurity || 'none') !== 'none'
+  const asPassword = (field) => field.type === 'password' || (['text', 'tel', 'number', 'search'].includes(field.type) && masked(field))
 
   // Reading what a button would send writes nothing, so it is asked of any site.
   const reads = spec.want === 'last'
@@ -104,7 +107,8 @@ function (spec, ...held) {
     const [button] = held
     const form = button.form ?? button.closest('form')
     const secret = (field) =>
-      ['password', 'file'].includes(field.type) ||
+      field.type === 'file' ||
+      asPassword(field) ||
       /\bcc-|password|one-time-code/.test(hints(field).join(' ')) ||
       /senha|password|cvv|cvc|card|cart[aã]o|c[oó]digo de seguran/.test(words(field))
     // Without the words of what is inside it, such as the options of a list.
@@ -117,7 +121,7 @@ function (spec, ...held) {
     for (const field of form ? form.elements : document.querySelectorAll('input, select, textarea')) {
       if (!field.matches('input, select, textarea') || ['submit', 'button', 'reset', 'image'].includes(field.type)) continue
       if (secret(field)) {
-        asksSecret ||= (typed(field) || field.type === 'password') && field.checkVisibility()
+        asksSecret ||= (typed(field) || asPassword(field)) && field.checkVisibility()
         continue
       }
       const chosen = ['checkbox', 'radio'].includes(field.type)
@@ -145,7 +149,7 @@ function (spec, ...held) {
       }
     }
     walk(document)
-    const nameable = (field) => ['text', 'email', 'tel'].includes(field.type) && !isCode(field)
+    const nameable = (field) => ['text', 'email', 'tel'].includes(field.type) && !masked(field) && !isCode(field)
     const nameBefore = (password) =>
       fields
         .slice(0, fields.indexOf(password))
@@ -161,7 +165,7 @@ function (spec, ...held) {
     if (spec.want === 'code') {
       for (const field of codeFields(fields)) take('code', field)
     } else if (spec.want === 'signIn') {
-      const password = fields.find((field) => field.type === 'password' && !hints(field).includes('new-password') && !isCode(field) && open(field))
+      const password = fields.find((field) => asPassword(field) && !hints(field).includes('new-password') && !isCode(field) && open(field))
       if (password) {
         take('user', nameBefore(password))
         take('password', password)
@@ -182,7 +186,7 @@ function (spec, ...held) {
         for (const field of codeFields(fields)) take('code', field)
       }
     } else if (spec.want === 'newPassword') {
-      let passwords = fields.filter((field) => field.type === 'password' && !hints(field).includes('current-password') && open(field))
+      let passwords = fields.filter((field) => asPassword(field) && !hints(field).includes('current-password') && open(field))
       const fresh = passwords.filter((field) => hints(field).includes('new-password'))
       if (fresh.length) passwords = fresh
       passwords = passwords.filter((field) => field.form === passwords[0].form)
@@ -253,7 +257,7 @@ function (spec, ...held) {
   const form = held[0].form
   if (!held.every((field) => field.form === form && open(field))) return { status: 'moved' }
   const passwords = held.filter((_, at) => spec.roles[at] === 'password')
-  if (!passwords.every((field) => field.type === 'password')) return { status: 'moved' }
+  if (!passwords.every(asPassword)) return { status: 'moved' }
   const sameAmount = () => spec.want !== 'card' || JSON.stringify(amountTexts(form)) === JSON.stringify(spec.texts)
   if (!sameAmount()) return { status: 'amount' }
 

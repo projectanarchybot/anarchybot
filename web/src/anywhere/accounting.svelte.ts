@@ -21,18 +21,11 @@ export class Accounting {
     return this.#kept.places()
   }
 
-  /** With no account yet, a computer open to others has only the code of its window to take. */
+  /** A computer open to others is put in an account by who hosts it: the window says so. */
   join(): void {
     this.asking.failure = undefined
     if (this.places?.needsCode) this.open = 'join'
-    else void this.joinWith()
-  }
-
-  async joinWith(code?: string): Promise<boolean> {
-    this.going = true
-    const asked = await this.ask({ type: 'joinAccount', ...(code !== undefined && { code }) })
-    if (!asked) this.going = false
-    return asked
+    else void this.#join()
   }
 
   leave(): void {
@@ -47,6 +40,11 @@ export class Accounting {
     this.open = undefined
     this.going = false
     if (asked) void this.ask({ type: 'cancelJoin' })
+  }
+
+  async #join(): Promise<void> {
+    this.going = true
+    if (!(await this.ask({ type: 'joinAccount' }))) this.going = false
   }
 
   ask(question: Asked): Promise<boolean> {

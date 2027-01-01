@@ -18,7 +18,7 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
     MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
     Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode,
+    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SignedSite,
     SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
     TextView, VoiceStatus, Waiting,
 };
@@ -596,6 +596,19 @@ pub(crate) enum Command {
     RemoveSecret {
         id: SecretId,
     },
+    /// The sites the bots of who asks are signed in to.
+    SignedInSites,
+    /// Leaves a site, or every one without it.
+    LeaveSite {
+        site: Option<String>,
+    },
+    /// The addresses who asks opens most in the browser.
+    VisitedAddresses,
+    /// The passwords and keys covered in a message of a bot.
+    Uncover {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// The profiles of the browser of the bots.
     BrowserProfiles,
     PutBrowserProfile {
@@ -631,6 +644,8 @@ pub(crate) enum Command {
         code_key: Option<Secret>,
         /// Whether the code that comes by e-mail is read; without it, as it was.
         by_mail: Option<bool>,
+        /// Whether each use waits for a yes; without it, as it was.
+        ask_each: Option<bool>,
     },
     RemoveSitePassword {
         id: SitePasswordId,
@@ -2225,6 +2240,9 @@ pub(crate) enum Payload {
     Settings(Box<Settings>),
     Kept(Kept),
     BrowserProfiles(Vec<BrowserProfile>),
+    SignedSites(Vec<SignedSite>),
+    Visited(Vec<String>),
+    Uncovered(Vec<String>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     VoiceOwn(VoiceOwn),
@@ -2519,6 +2537,9 @@ pub(crate) struct Folder {
 pub(crate) struct Settings {
     /// What of the store is registered, as whoever asks may see it.
     pub(crate) registrations: Vec<RegistrationStatus>,
+    /// The page where whoever asks is entering a password vault right now.
+    #[serde(rename = "vaultPage", skip_serializing_if = "Option::is_none")]
+    pub(crate) vault_page: Option<String>,
     /// What of Google the apps of whoever asks use.
     pub(crate) google: GoogleApps,
     pub(crate) engines: Vec<EngineInfo>,
@@ -2613,6 +2634,9 @@ pub(crate) struct ProgramState {
     /// With `contained`, when a server installed by command is changed by that command.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) managed: bool,
+    /// A package of the system installed it: a newer one is opened in the system's installer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) packaged: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) busy: Option<Busy>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4041,9 +4065,9 @@ pub(crate) struct ToolInfo {
     /// Of a tool of the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) command: Option<String>,
-    /// What the person types to sign it in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) sign_in: Option<String>,
+    /// It is not signed in, and may be from the screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) sign_in: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) licence: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -3,6 +3,7 @@
   import type { CliEngine, Settings } from '../lib/protocol'
   import { offersSignIn } from '../engines/signIn'
   import AccountDialog from './AccountDialog.svelte'
+  import { engineNames } from '../lib/texts'
   import EnterDialog from './EnterDialog.svelte'
   import InstallDialog from './InstallDialog.svelte'
   import { followInstall, tools } from './tools.svelte'
@@ -69,7 +70,9 @@
 {/if}
 {#if enteringAccount}
   <EnterDialog
-    account={enteringAccount}
+    id={enteringAccount.id}
+    engine={enteringAccount.engine}
+    name={engineNames[enteringAccount.engine]}
     onclose={() => {
       entering = undefined
       onclose?.()

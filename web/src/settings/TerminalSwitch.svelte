@@ -6,9 +6,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { Settings } from '../lib/protocol'
-  import { CODE_DIGITS } from '../lib/session'
   import Alert from '../ui/Alert.svelte'
-  import CodeField from '../ui/CodeField.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Switch from '../ui/Switch.svelte'
 
@@ -20,18 +18,16 @@
   const asking = new Asking()
   const id = $props.id()
 
-  /** Away from the computer, turning it on waits for the code. */
+  /** Away from the computer, turning it on waits for a yes of the person. */
   let confirming = $state(false)
-  let code = $state('')
   const proof = new Proof(app)
 
   function confirm() {
     if (proof.byAccount) void asking.run(() => proof.go({ type: 'setTerminal', on: true }))
-    else if (code.length === CODE_DIGITS) void change(true, code)
   }
 
-  async function change(on: boolean, proof?: string) {
-    const done = await asking.run(() => app.change({ type: 'setTerminal', on, ...(proof !== undefined && { code: proof }) }))
+  async function change(on: boolean) {
+    const done = await asking.run(() => app.change({ type: 'setTerminal', on }))
     if (done) confirming = false
   }
 
@@ -39,9 +35,8 @@
   function toggle(event: MouseEvent & { currentTarget: HTMLInputElement }) {
     const input = event.currentTarget
     asking.failure = undefined
-    code = ''
     if (input.checked && terminal.needsCode) {
-      // Not moved before the code is typed.
+      // Not moved before the person confirms.
       event.preventDefault()
       confirming = true
     } else void change(input.checked).then(() => (input.checked = terminal.on))
@@ -60,7 +55,7 @@
 {#if confirming}
   <Dialog
     title={t.terminal.setting}
-    submitLabel={proof.byAccount ? t.places.prove : t.terminal.confirm}
+    submitLabel={proof.byAccount ? t.places.prove : undefined}
     busy={asking.busy || proof.offline}
     onclose={() => {
       proof.stop()
@@ -69,12 +64,7 @@
     onsubmit={confirm}
   >
     <div class="flex flex-col gap-3">
-      {#if proof.byAccount}
-        <ProofNote {proof} />
-      {:else}
-        <p class="text-muted">{t.terminal.askCode(computer.in)}</p>
-        <CodeField bind:code />
-      {/if}
+      <ProofNote {proof} />
       {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     </div>
   </Dialog>

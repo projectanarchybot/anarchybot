@@ -57,6 +57,8 @@ pub struct PutPassword {
     pub code_key: Option<Secret>,
     /// Whether the code that comes by e-mail is read. Absent leaves it as it is.
     pub by_mail: Option<bool>,
+    /// Whether each use waits for a yes. Absent leaves it as it is.
+    pub ask_each: Option<bool>,
 }
 
 /// One password brought from a browser.
@@ -67,7 +69,7 @@ pub struct Brought {
     pub password: Secret,
 }
 
-fn password_id(id: &SitePasswordId) -> String {
+pub(crate) fn password_id(id: &SitePasswordId) -> String {
     format!("site:{id}")
 }
 
@@ -160,6 +162,7 @@ impl Core {
             agent_ids,
             code_key,
             by_mail,
+            ask_each,
         } = put;
         let site = site_of_address(&site).ok_or(CoreError::Invalid(BAD_SITE))?;
         let password_to_keep = SitePassword {
@@ -168,6 +171,7 @@ impl Core {
             user: user_of(&user)?,
             agent_ids,
             second: Default::default(),
+            used: None,
         };
         let sealed = match password {
             Some(value) => {
@@ -186,13 +190,18 @@ impl Core {
             }
             None => None,
         };
-        let second = SecondChange { key, by_mail };
+        let second = SecondChange {
+            key,
+            by_mail,
+            ask_each,
+        };
         let store = &self.inner.store;
         store
             .put_site_password(person, password_to_keep, sealed, second, crate::now())
             .await?;
         // What was written of it before says nothing of what was saved now.
         self.inner.entries.forget(&id);
+        self.inner.cover_kept().await;
         Ok(())
     }
 
@@ -254,6 +263,7 @@ impl Core {
         store
             .import_site_passwords(person, sealed, crate::now())
             .await?;
+        self.inner.cover_kept().await;
         Ok(count)
     }
 

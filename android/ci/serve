@@ -15,7 +15,8 @@ for tool in claude codex; do
   touch "$home/$tool.signed-in"
 done
 
-HOME=$home nohup "$programs/anarchy-bot" --port "$port" --data "$home/data" --project "$home/loja" \
+# Where the calendar and the e-mail the walks link are, as the server would find a real one by itself.
+HOME=$home ANARCHY_FOUND_SERVERS=${RUNNER_TEMP:-$home}/fakes nohup "$programs/anarchy-bot" --port "$port" --data "$home/data" --project "$home/loja" \
   --claude "$home/claude" --codex "$home/codex" --web "${ANARCHY_WEB:-$home/web}" "${@:2}" > "$home/said" 2>&1 < /dev/null &
 
 for _ in $(seq 150); do

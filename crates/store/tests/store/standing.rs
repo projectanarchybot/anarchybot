@@ -62,6 +62,7 @@ impl Fixture {
             user: "marina".to_owned(),
             agent_ids: vec![nina],
             second: SecondStep::default(),
+            used: None,
         };
         let sealed = Sealed {
             nonce: vec![1],

@@ -732,6 +732,20 @@ impl Page {
         Ok((dom, secrets))
     }
 
+    /// What hides itself in a picture of the page stays secret from then on.
+    fn keep_masked(&self, painted: &Value) -> HashSet<i64> {
+        let masked = unseen::masked(painted);
+        self.state().secrets.extend(&masked);
+        masked
+    }
+
+    /// The same, for a page that was not read.
+    pub(crate) async fn mark_masked(&self) -> Result<(), BrowserError> {
+        let painted = self.call("DOMSnapshot.captureSnapshot", unseen::asked());
+        self.keep_masked(&painted.await?);
+        Ok(())
+    }
+
     /// The accessible tree of the page and its frames, as text.
     pub(crate) async fn outline(&self) -> Result<String, BrowserError> {
         Ok(self.shown().await?.0)
@@ -739,9 +753,10 @@ impl Page {
 
     /// The outline, and whether the page has a video.
     pub(crate) async fn shown(&self) -> Result<(String, bool), BrowserError> {
-        let (dom, secrets) = self.dom().await?;
+        let (dom, mut secrets) = self.dom().await?;
         let painted = self.call("DOMSnapshot.captureSnapshot", unseen::asked());
         let (trees, painted) = tokio::try_join!(self.trees(), painted)?;
+        secrets.extend(self.keep_masked(&painted));
         let unseen = unseen::unseen(&painted);
         let outline = read::outline(&trees, &secrets, &unseen, &self.known());
         Ok((outline, video::has_video(&dom)))

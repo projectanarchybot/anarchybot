@@ -1,14 +1,14 @@
 //! The password vaults a person sets apart for the bots, read through the program each service
 //! offers for this: `op` with a service account, `bw` with the key of an account, `pass-cli` with
-//! an access token. What opens a vault goes to the program in its environment, never in its
-//! arguments, where the other programs of the computer could read it, and nothing a program says
-//! is ever logged.
+//! an access token. The program is brought from its maker when first needed. What opens a vault
+//! goes to the program in its environment, never in its arguments, where the other programs of the
+//! computer could read it, and nothing a program says is ever logged.
 
 use std::{
     fmt,
     path::{Path, PathBuf},
     process::Stdio,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_platform::{env::inherited, files, process::Tree, program};
@@ -17,8 +17,16 @@ use thiserror::Error;
 use tokio::{io::AsyncReadExt, process::Command, sync::Mutex, time::timeout};
 use zeroize::Zeroizing;
 
+use crate::vault_programs;
+
 /// How long a program of a vault is given for one thing.
 const PATIENCE: Duration = Duration::from_secs(60);
+
+/// How long a person has to enter on the page of a maker.
+const ENTRY_TIME: Duration = Duration::from_secs(15 * 60);
+
+/// How the page where Proton signs a program in begins. No other is ever shown.
+const PROTON_PAGE: &str = "https://account.proton.me/desktop/login";
 
 /// The most a program may say: past this it is not a list of logins.
 const MOST_SAID: u64 = 8 * 1024 * 1024;
@@ -35,8 +43,10 @@ const OFFLINE: [&str; 6] = [
 
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum VaultError {
-    #[error("the program of the vault is not installed")]
+    #[error("the program of the vault could not be put here")]
     Missing,
+    #[error("there is no vault with this name")]
+    NoVault,
     #[error("the vault could not be reached")]
     Unreachable,
     #[error("the vault refused the access")]
@@ -128,17 +138,23 @@ impl Opened {
 /// The programs of the vaults of one server.
 #[derive(Debug)]
 pub struct Vaults {
-    /// Where the programs are looked for, instead of `PATH`.
+    /// Where the programs are looked for, instead of bringing them, to test with.
     programs: Option<PathBuf>,
+    /// Where those brought from their makers are kept.
+    kept: PathBuf,
+    /// One brought at a time.
+    bringing: Mutex<()>,
     /// One at a time: a program keeps its session in a folder, which two would spoil.
     turn: Mutex<()>,
 }
 
 impl Vaults {
     #[must_use]
-    pub fn new(programs: Option<PathBuf>) -> Self {
+    pub fn new(programs: Option<PathBuf>, kept: PathBuf) -> Self {
         Self {
             programs,
+            kept,
+            bringing: Mutex::new(()),
             turn: Mutex::new(()),
         }
     }
@@ -192,6 +208,112 @@ impl Vaults {
         .await;
         self.close(key, &opened).await;
         found
+    }
+
+    /// Has the person enter Proton Pass on its own page, which `page` is told, and makes there
+    /// the access of the bots: a token good for a year that only reads the vault named `vault`.
+    /// `extra` is the second password of Pass, of who made one. `folder` holds the sign-in only
+    /// while this runs.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the program cannot be brought, nobody enters in time or there is no such vault.
+    pub async fn proton_access(
+        &self,
+        folder: &Path,
+        vault: &str,
+        extra: &str,
+        page: impl Fn(&str) + Send,
+    ) -> Result<Zeroizing<String>, VaultError> {
+        files::create_private_folder(folder).map_err(|_| VaultError::Unreadable)?;
+        let folder = folder.to_str().ok_or(VaultError::Unreadable)?;
+        let mut opened = Opened {
+            program: "pass-cli",
+            env: Vec::new(),
+        }
+        .with("PROTON_PASS_SESSION_DIR", folder)
+        .with("PROTON_PASS_KEY_PROVIDER", "fs")
+        // No browser is opened on the server: whoever enters is somewhere else.
+        .with("BROWSER", "true");
+        if !extra.is_empty() {
+            opened = opened.with("PROTON_PASS_EXTRA_PASSWORD", extra);
+        }
+        self.entered(&opened, page).await?;
+        let made = self.proton_token(&opened, vault).await;
+        let _ = self.said(&opened, &["logout", "--force"]).await;
+        made
+    }
+
+    /// Runs the sign-in to its end, telling its page as soon as it is printed whole.
+    async fn entered(&self, opened: &Opened, page: impl Fn(&str) + Send) -> Result<(), VaultError> {
+        let command = self.command(opened, &["login"]).await?;
+        let run = async {
+            let mut tree = Tree::spawn(command).map_err(|_| VaultError::Missing)?;
+            let (stdin, mut stdout, mut stderr) =
+                tree.take_pipes().ok_or(VaultError::Unreadable)?;
+            drop(stdin);
+            let mut said = Zeroizing::new(Vec::new());
+            let (mut out, mut err) = ([0; 1024], [0; 1024]);
+            let (mut more_out, mut more_err) = (true, true);
+            let mut told = false;
+            while (more_out || more_err) && (said.len() as u64) < MOST_SAID {
+                tokio::select! {
+                    read = stdout.read(&mut out), if more_out => match read {
+                        Ok(0) | Err(_) => more_out = false,
+                        Ok(read) => said.extend_from_slice(&out[..read]),
+                    },
+                    read = stderr.read(&mut err), if more_err => match read {
+                        Ok(0) | Err(_) => more_err = false,
+                        Ok(read) => said.extend_from_slice(&err[..read]),
+                    },
+                }
+                if !told && let Some(address) = page_in(&String::from_utf8_lossy(&said)) {
+                    told = true;
+                    page(address);
+                }
+            }
+            let ended = tree.wait().await.map_err(|_| VaultError::Unreadable)?;
+            if ended.success() {
+                Ok(())
+            } else {
+                Err(failed(&said))
+            }
+        };
+        timeout(ENTRY_TIME, run)
+            .await
+            .map_err(|_| VaultError::Refused)?
+    }
+
+    async fn proton_token(
+        &self,
+        opened: &Opened,
+        vault: &str,
+    ) -> Result<Zeroizing<String>, VaultError> {
+        // Each time another name, so that an older access never stands in the way.
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let name = format!("anarchy-{}", now.map_or(0, |now| now.as_secs()));
+        let create = ["pat", "create", "--name", &name, "--expiration", "1y"];
+        let made = self.said(opened, &create).await?;
+        let token = token_in(&made).ok_or(VaultError::Unreadable)?;
+        // Joined, so that a name that starts as a flag does is still a name.
+        let vault = format!("--vault-name={vault}");
+        let grant = [
+            "pat",
+            "access",
+            "grant",
+            "--personal-access-token-name",
+            &name,
+            &vault,
+            "--role",
+            "viewer",
+        ];
+        self.said(opened, &grant)
+            .await
+            .map_err(|error| match error {
+                VaultError::Refused => VaultError::NoVault,
+                error => error,
+            })?;
+        Ok(token)
     }
 
     async fn open(&self, key: VaultKey<'_>, folder: &Path) -> Result<Opened, VaultError> {
@@ -305,11 +427,13 @@ impl Vaults {
         serde_json::from_str(&said).map_err(|_| VaultError::Unreadable)
     }
 
-    /// Runs the program once and returns what it said.
-    async fn said(&self, opened: &Opened, args: &[&str]) -> Result<Zeroizing<String>, VaultError> {
-        let named = match &self.programs {
-            Some(folder) => folder.join(opened.program),
-            None => PathBuf::from(opened.program),
+    /// The program, brought first where it has to be, ready to run with what opens the vault.
+    async fn command(&self, opened: &Opened, args: &[&str]) -> Result<Command, VaultError> {
+        let named = if let Some(folder) = &self.programs {
+            folder.join(opened.program)
+        } else {
+            let _one = self.bringing.lock().await;
+            vault_programs::fetched(&self.kept, opened.program).await?
         };
         let found = program::find(&named).ok_or(VaultError::Missing)?;
         let (program, before) = program::resolve(&found).map_err(|_| VaultError::Missing)?;
@@ -329,6 +453,12 @@ impl Vaults {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        Ok(command)
+    }
+
+    /// Runs the program once and returns what it said.
+    async fn said(&self, opened: &Opened, args: &[&str]) -> Result<Zeroizing<String>, VaultError> {
+        let command = self.command(opened, args).await?;
         let run = async {
             let mut tree = Tree::spawn(command).map_err(|_| VaultError::Missing)?;
             let (stdin, stdout, stderr) = tree.take_pipes().ok_or(VaultError::Unreadable)?;
@@ -343,12 +473,7 @@ impl Vaults {
             read.and(complained).map_err(|_| VaultError::Unreadable)?;
             let ended = tree.wait().await.map_err(|_| VaultError::Unreadable)?;
             if !ended.success() {
-                let complaint = String::from_utf8_lossy(&complaint).to_ascii_lowercase();
-                return Err(if OFFLINE.iter().any(|sign| complaint.contains(sign)) {
-                    VaultError::Unreachable
-                } else {
-                    VaultError::Refused
-                });
+                return Err(failed(&complaint));
             }
             let said = std::str::from_utf8(&said).map_err(|_| VaultError::Unreadable)?;
             Ok(Zeroizing::new(said.to_owned()))
@@ -357,6 +482,31 @@ impl Vaults {
             .await
             .map_err(|_| VaultError::Unreachable)?
     }
+}
+
+/// Why a program that ended badly did, from its complaint.
+fn failed(complaint: &[u8]) -> VaultError {
+    let complaint = String::from_utf8_lossy(complaint).to_ascii_lowercase();
+    if OFFLINE.iter().any(|sign| complaint.contains(sign)) {
+        VaultError::Unreachable
+    } else {
+        VaultError::Refused
+    }
+}
+
+/// The page of the sign-in, once something after it says it is whole.
+fn page_in(said: &str) -> Option<&str> {
+    let rest = &said[said.find(PROTON_PAGE)?..];
+    let end = rest.find(|one: char| one.is_whitespace() || one.is_control())?;
+    Some(&rest[..end])
+}
+
+/// The token the program shows once, however it writes around it.
+fn token_in(said: &str) -> Option<Zeroizing<String>> {
+    let rest = &said[said.find("pst_")?..];
+    let of_a_token = |one: char| one.is_ascii_alphanumeric() || "_-:=+/".contains(one);
+    let end = rest.find(|one| !of_a_token(one)).unwrap_or(rest.len());
+    Some(Zeroizing::new(rest[..end].to_owned()))
 }
 
 const PROTON_VAULTS: [&str; 4] = ["vault", "list", "--output", "json"];
@@ -540,6 +690,60 @@ mod tests {
         assert_eq!(fields.user, "ana@example.com");
         let shares = proton_shares(&json!({"vaults": [{"name": "Bots", "share_id": "s"}]}));
         assert_eq!(shares, ["s"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_page_and_the_token_are_read_whole() {
+        let said =
+            "Open https://account.proton.me/desktop/login?app=pass#payload=abc in your browser";
+        let page = "https://account.proton.me/desktop/login?app=pass#payload=abc";
+        assert_eq!(page_in(said), Some(page));
+        assert_eq!(
+            page_in("https://account.proton.me/desktop/login?app=pa"),
+            None
+        );
+        assert_eq!(page_in("https://exemplo.com/desktop/login ok"), None);
+        let made = "# PROTON_PASS_PERSONAL_ACCESS_TOKEN=pst_ab12::Ky-9_x\n";
+        assert_eq!(
+            token_in(made).as_deref().map(String::as_str),
+            Some("pst_ab12::Ky-9_x")
+        );
+        assert!(token_in("no token here").is_none());
+    }
+
+    /// A stand-in for `pass-cli`, which has one vault, called Bots.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_access_of_the_bots_is_made_by_the_program() -> anyhow::Result<()> {
+        const FAKE: &str = r#"#!/bin/sh
+case "$1 $2" in
+  "login ") echo "Open https://account.proton.me/desktop/login?app=pass#payload=abc to enter" ;;
+  "pat create") echo "PROTON_PASS_PERSONAL_ACCESS_TOKEN=pst_abc123::KEY" ;;
+  "pat access") case "$*" in *--vault-name=Bots*) ;; *) exit 1 ;; esac ;;
+  "logout --force") ;;
+  *) exit 1 ;;
+esac
+"#;
+        let folder = tempfile::tempdir()?;
+        let program = folder.path().join("pass-cli");
+        std::fs::write(&program, FAKE)?;
+        files::set_mode(&program, 0o755)?;
+        let vaults = Vaults::new(Some(folder.path().into()), folder.path().into());
+        let session = folder.path().join("session");
+        let told = std::sync::Mutex::new(Vec::new());
+        let page = |address: &str| {
+            if let Ok(mut told) = told.lock() {
+                told.push(address.to_owned());
+            }
+        };
+
+        let token = vaults.proton_access(&session, "Bots", "", page).await?;
+        anyhow::ensure!(token.as_str() == "pst_abc123::KEY");
+        let pages = told.lock().map(|told| told.len()).unwrap_or_default();
+        anyhow::ensure!(pages == 1);
+        let other = vaults.proton_access(&session, "Casa", "", |_| {}).await;
+        anyhow::ensure!(other.err() == Some(VaultError::NoVault));
         Ok(())
     }
 }

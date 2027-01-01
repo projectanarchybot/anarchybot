@@ -34,6 +34,7 @@ mod connectors;
 mod contacts;
 mod conversations;
 mod conversing;
+mod covering;
 mod day;
 mod deeds;
 mod defaults;
@@ -136,6 +137,7 @@ mod service_offers;
 mod sharing;
 mod shelf;
 mod shortcuts;
+mod signed_in;
 mod signin;
 mod site_desk;
 mod site_icons;
@@ -292,6 +294,7 @@ pub use shelf::{
     CellSaved, CellView, Content, Hand, Merge, SheetView, ShownLink, TextView,
     cloud::{CloudFile, CloudFiles, PictureMaker},
 };
+pub use signed_in::SignedSite;
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
@@ -394,8 +397,11 @@ pub struct Settings {
     pub slack_api: String,
     /// Where the Discord API is asked. Another only to test with.
     pub discord_api: String,
-    /// Where the programs of the password vaults are looked for, instead of `PATH`.
+    /// Where the programs of the password vaults are, instead of bringing them, to test with.
     pub vault_programs: Option<PathBuf>,
+    /// A file that says where the e-mail and calendar servers of any address are, instead of
+    /// looking for them, to test with.
+    pub found_servers: Option<PathBuf>,
     /// Where Google is. Another only to test with.
     pub google: GooglePlaces,
     /// Where people open the screen, when the server has an address, for what a chat sends
@@ -478,6 +484,7 @@ impl Settings {
             slack_api: SLACK_API.to_owned(),
             discord_api: DISCORD_API.to_owned(),
             vault_programs: None,
+            found_servers: None,
             google: GooglePlaces::default(),
             address: None,
             push_service: None,
@@ -553,6 +560,8 @@ struct Inner {
     store: Store,
     /// What looks at the pages a link names, which are never inside.
     web: Fetcher,
+    /// To test with: see [`Settings::found_servers`].
+    found_servers: Option<PathBuf>,
     ahead: Ahead,
     /// See [`Core::person_names`].
     people: sync::RwLock<Arc<[PersonName]>>,
@@ -724,6 +733,7 @@ impl Core {
                 std::path::absolute(&settings.data)?.join("vaults"),
             ),
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
+            found_servers: settings.found_servers,
             server_id,
             watched_origin: settings.watched_origin,
             local_ai: settings.local_ai,
@@ -803,6 +813,8 @@ impl Core {
             summaries: settings.summaries,
             summarizing: AtomicBool::new(false),
         });
+        // Before anything is read to be shown.
+        inner.cover_kept().await;
         // Before the first turn, which may answer with it.
         inner.place_included().await?;
         inner.sweep_files().await?;
@@ -852,6 +864,7 @@ impl Core {
         self.inner.tasks.close();
         self.inner.tasks.wait().await;
         self.inner.browsers.shutdown().await;
+        self.inner.keep_signed().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
             let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
         }

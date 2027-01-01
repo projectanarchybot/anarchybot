@@ -72,18 +72,13 @@ test('who came through the account waits for the person, and gets in once they s
   expect(program.seen).toEqual([])
 })
 
-test('who waits at the door may type the code of the program instead', async ({ page }) => {
-  const program = await signedOut(page, [{ status: 401 }], 'waiting')
+test('who waits at the door is asked for no code', async ({ page }) => {
+  const program = await signedOut(page, [], 'waiting')
   await page.goto('/')
-  const field = page.getByRole('textbox', { name: 'Ou use o código da janela do programa' })
-  await expect(submit(page)).toBeDisabled()
-  await field.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('alert')).toContainText('Esse código não confere')
-  await field.fill('482 917')
-  await submit(page).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
-  expect(program.seen).toEqual(['000000', '482917'])
+  await expect(page.getByRole('heading', { level: 1, name: 'Confirme que é você' })).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('main')).not.toContainText('janela do programa')
+  expect(program.seen).toEqual([])
 })
 
 test('where the server takes it, who waits confirms by e-mail on the site, and types no code', async ({ page }) => {

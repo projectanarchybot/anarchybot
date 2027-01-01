@@ -312,7 +312,7 @@ const picking = opening('Pôr outra ferramenta')
 const consenting = async (page: Page) => {
   await picking(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).first().click()
-  await expect(page.getByRole('dialog', { name: 'Instalar o Goose?' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Instalar o Kimi Code?' })).toBeVisible()
 }
 const installing = async (page: Page) => {
   await consenting(page)
@@ -885,6 +885,25 @@ function siteScreens(): Screen[] {
           await expect(form.getByLabel(/^Palavra para esconder/)).toHaveValue('')
         }
         await expect(form.getByRole('listitem')).toHaveCount(2)
+      },
+    },
+    {
+      name: 'senhas-logins',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        const logins = page.getByRole('region', { name: 'Sites com login' })
+        await expect(logins).toContainText('mercado.exemplo.com')
+        await logins.scrollIntoViewIfNeeded()
+      },
+    },
+    {
+      name: 'senhas-antes-de-mandar',
+      path: '/?scene=sites#/conversa/petshop',
+      prepare: async (page) => {
+        await write('a senha do mercado é Girassol#2026')(page)
+        await press(page, 'Enviar')
+        await expect(page.getByRole('alertdialog', { name: 'Isto parece uma senha' })).toBeVisible()
+        await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('a senha do mercado é ••••••••')
       },
     },
     { name: 'senhas-entrar', path: '/?scene=sites#/conversa/luz', prepare: signing },

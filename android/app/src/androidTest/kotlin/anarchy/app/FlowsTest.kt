@@ -273,7 +273,6 @@ class FlowsTest : Walking() {
         picture("agenda-ligar")
         everythingIsNamed()
         tap(hasText(words.linking_other))
-        node(tag("calendarAddress")).performTextInput(argument("calendar"))
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
         press(hasText(words.linking_link))

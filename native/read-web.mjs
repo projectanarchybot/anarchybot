@@ -48,7 +48,7 @@ const SAID = [
   'agendaPage.nextWeek', 'agendaPage.previousWeek', 'agendaPage.details', 'linking.calendarTitle',
   'linking.calendarNote', 'linking.link', 'linking.linking', 'linking.other', 'linking.back', 'linking.address',
   'linking.addressHelp', 'linking.server', 'linking.user', 'linking.password', 'linking.passwordHelp', 'linking.how',
-  'linking.howText', 'linking.failed', 'linking.linked', 'linking.removeTitle', 'linking.removeText',
+  'linking.howText', 'linking.failed', 'linking.calendarNotFound', 'linking.askBot', 'linking.calendarHelp', 'linking.linked', 'linking.removeTitle', 'linking.removeText',
   'linking.unlink', 'linking.remove', 'linking.errors', 'linking.retry',
   'form.save', 'adjust.pinned', 'adjust.unpinned', 'request', 'emptyPlaceholder', 'agents',
   'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',

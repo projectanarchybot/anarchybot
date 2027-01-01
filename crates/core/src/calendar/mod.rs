@@ -26,7 +26,7 @@ use anarchy_store::{
     CalendarId, CalendarKind, CalendarSource, Item, ItemFilter, KeptObject, PersonId, Sight,
     SourceError, StoreError,
 };
-use anarchy_tools::{Address, Dav, FetchError, Fetcher, Login};
+use anarchy_tools::{Address, Dav, FetchError, Fetcher, Login, calendar_addresses};
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex as Turn;
@@ -305,6 +305,92 @@ impl Inner {
     }
 }
 
+impl Inner {
+    /// Links the calendars of an account whose server nobody typed, looked for by its address.
+    async fn find_calendar(
+        self: &Arc<Self>,
+        person: PersonId,
+        new: NewCalendar,
+    ) -> Result<(), CoreError> {
+        let user = new.user.as_deref().map(str::trim).unwrap_or_default();
+        let domain = user.rsplit_once('@').map_or("", |(_, domain)| domain);
+        let fetcher = &self.calendars.fetcher;
+        let found = match self.said_of_servers("calendar").await {
+            Some(address) => vec![address],
+            None => calendar_addresses(domain).await,
+        };
+        let addresses: Vec<_> = found
+            .iter()
+            .filter_map(|address| Address::parse(address).ok())
+            .filter(|address| fetcher.allows(address))
+            .collect();
+        self.account_calendars(person, new, addresses).await
+    }
+
+    /// Links the calendars of the account at the first of `addresses` that has it.
+    async fn account_calendars(
+        self: &Arc<Self>,
+        person: PersonId,
+        new: NewCalendar,
+        addresses: Vec<Address>,
+    ) -> Result<(), CoreError> {
+        let name = new.name.filter(|name| !name.trim().is_empty());
+        let user = new.user.unwrap_or_default().trim().to_owned();
+        let password = new.password.unwrap_or_else(|| Secret::new(String::new()));
+        if !(1..=LONGEST_USER).contains(&user.len())
+            || !(1..=LONGEST_PASSWORD).contains(&password.expose().len())
+        {
+            return Err(CoreError::Invalid("a name and a password are needed"));
+        }
+        let only = addresses.len() == 1;
+        let mut failed = None;
+        for address in addresses {
+            let dav = Dav {
+                fetcher: &self.calendars.fetcher,
+                login: Login {
+                    user: &user,
+                    password: password.expose(),
+                    home: &address,
+                    bearer: false,
+                },
+            };
+            let collections = match dav.discover(&address).await {
+                Ok(collections) => collections,
+                Err(error) => {
+                    // A password that was not taken says more than a place with no calendar.
+                    if only || matches!(error, FetchError::Refused) {
+                        failed = Some(error);
+                    }
+                    continue;
+                }
+            };
+            for found in collections {
+                let name = match (&name, found.name.as_str()) {
+                    (Some(name), "") => name,
+                    (_, "") => address.host(),
+                    (_, own) => own,
+                };
+                // Cut, as the server says what it likes.
+                let name: String = name.chars().take(crate::LONGEST_NAME).collect();
+                self.link_calendar(
+                    person.clone(),
+                    new.kind,
+                    &name,
+                    &found.address,
+                    Credentials::Password {
+                        user: user.clone(),
+                        password: &password,
+                    },
+                )
+                .await?;
+            }
+            self.tell(Event::Calendar);
+            return Ok(());
+        }
+        Err(failed.map_or_else(|| StoreError::NotFound("calendar server").into(), refused))
+    }
+}
+
 /// How a calendar is signed in to.
 enum Credentials<'a> {
     /// An address that asks for nothing more.
@@ -383,12 +469,15 @@ impl Core {
             Some(rest) => format!("https://{rest}"),
             None => typed.to_owned(),
         };
+        if new.kind == CalendarKind::Caldav && typed.is_empty() {
+            return inner.find_calendar(person, new).await;
+        }
         let address = Address::parse(&typed)
             .ok()
             .filter(|address| address.may_carry_a_key() && inner.calendars.fetcher.allows(address))
             .ok_or(CoreError::Invalid("this address cannot be used"))?;
-        let name = new.name.filter(|name| !name.trim().is_empty());
         if new.kind == CalendarKind::Ics {
+            let name = new.name.filter(|name| !name.trim().is_empty());
             let name = name.as_deref().unwrap_or(address.host());
             inner
                 .link_calendar(person, new.kind, name, &address, Credentials::None)
@@ -397,45 +486,7 @@ impl Core {
             inner.tell(Event::Calendar);
             return Ok(());
         }
-        let user = new.user.unwrap_or_default().trim().to_owned();
-        let password = new.password.unwrap_or_else(|| Secret::new(String::new()));
-        if !(1..=LONGEST_USER).contains(&user.len())
-            || !(1..=LONGEST_PASSWORD).contains(&password.expose().len())
-        {
-            return Err(CoreError::Invalid("a name and a password are needed"));
-        }
-        let dav = Dav {
-            fetcher: &inner.calendars.fetcher,
-            login: Login {
-                user: &user,
-                password: password.expose(),
-                home: &address,
-                bearer: false,
-            },
-        };
-        for found in dav.discover(&address).await.map_err(refused)? {
-            let name = match (&name, found.name.as_str()) {
-                (Some(name), "") => name,
-                (_, "") => address.host(),
-                (_, own) => own,
-            };
-            // Cut, as the server says what it likes.
-            let name: String = name.chars().take(crate::LONGEST_NAME).collect();
-            inner
-                .link_calendar(
-                    person.clone(),
-                    new.kind,
-                    &name,
-                    &found.address,
-                    Credentials::Password {
-                        user: user.clone(),
-                        password: &password,
-                    },
-                )
-                .await?;
-        }
-        inner.tell(Event::Calendar);
-        Ok(())
+        inner.account_calendars(person, new, vec![address]).await
     }
 
     /// # Errors

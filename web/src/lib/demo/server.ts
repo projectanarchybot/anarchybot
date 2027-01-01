@@ -114,7 +114,7 @@ import { arrangedFolders } from './folders'
 import { calendarOf, changeRoutines, comingAfter, dayRoutines, demoCalls, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { ACCOUNTS, DemoLife, lifeThings, lifeWorkspace } from './life'
-import { DemoKept, nearbyConversations, nearbyProfiles, nearbyWorkspace, paidConversations, paidWorkspace, sitesConversations, sitesWorkspace } from './sites'
+import { DemoKept, DemoKeptAside, nearbyConversations, nearbyProfiles, nearbyWorkspace, paidConversations, paidWorkspace, sitesConversations, sitesWorkspace } from './sites'
 import { DemoFiles } from './files'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoOffers } from './offers'
@@ -233,6 +233,7 @@ export class DemoServer implements Connection {
   #things: DemoThings
   #files: DemoFiles
   #forPages: DemoKept
+  #aside: DemoKeptAside
   #board: DemoBoard
   #browser = new DemoBrowser()
   #general: DemoGeneral
@@ -338,6 +339,7 @@ export class DemoServer implements Connection {
     this.#things = new DemoThings(scene === 'things')
     this.#files = new DemoFiles(scene === 'things')
     this.#forPages = new DemoKept(isNew)
+    this.#aside = new DemoKeptAside(isNew, scene === 'sites')
     this.#trust = new DemoTrust(scene === 'paid')
     this.#tools = new DemoTools(scene === 'broken', (engine) => (this.#settings = toolInstalled(this.#settings, engine)))
     // The drawing names Rui, who is not in every demonstration.
@@ -505,7 +507,9 @@ export class DemoServer implements Connection {
     this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
     // What the computer of a new server already has, asked in the address.
     const has = address?.get('has')
-    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' ? toollessSettings : emptySettings
+    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' || has === 'nodownload' ? toollessSettings : emptySettings
+    // Nothing arrives, as on a computer whose line is down.
+    this.#tools.offline = has === 'nodownload'
     this.#routines = []
     this.#automations = []
     this.#flows = []
@@ -935,6 +939,11 @@ export class DemoServer implements Connection {
       case 'putBrowserProfile':
       case 'removeBrowserProfile':
         return (this.#browserProfiles = changedProfiles(this.#browserProfiles, question))
+      case 'signedInSites':
+      case 'leaveSite':
+      case 'visitedAddresses':
+      case 'uncover':
+        return this.#aside.ask(question)
       case 'writeSignIn':
         return this.#answer(question.approvalId, 'once')
       case 'writePayment':
@@ -1292,7 +1301,10 @@ export class DemoServer implements Connection {
       case 'accountCode':
       case 'accountStop': {
         const entry = this.#entries.answer(question, this.#settings)
-        if (entry?.step === 'done') this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        if (entry?.step === 'done') {
+          if (entry.engine === 'acp') this.#tools.signedIn(entry.id)
+          else this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        }
         return entry
       }
       case 'tools':

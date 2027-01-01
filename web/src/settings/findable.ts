@@ -35,6 +35,7 @@ export const CARDS: Record<Findable, Card> = {
   cofre: group('cofre'),
   senhas: group('senhas'),
   navegador: { screen: 'senhas', has: (app) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas') },
+  logins: { screen: 'senhas', has: (app) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas') },
   dados: group('dados'),
   notas: { screen: 'dados', has: (app) => app.owns },
   sistema: { screen: 'avisos', has: (app) => app.participates },
