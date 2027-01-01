@@ -253,10 +253,21 @@ test('the address of the browser offers what was opened before', async ({ page }
 /** The demonstration opens no file: any bytes stand for one, and `errada` for a wrong password. */
 const CERTIFICATE = { name: 'marina.pfx', mimeType: 'application/x-pkcs12', buffer: Buffer.alloc(2000) }
 
-async function sendCertificate(page: Page, password: string, size = CERTIFICATE.buffer.length) {
+async function certificateForm(page: Page) {
   await card(page, 'Senhas dos sites').getByRole('button', { name: 'Enviar certificado digital' }).click()
-  const form = dialog(page, 'Certificado digital')
-  await form.getByLabel('Arquivo do certificado (.pfx ou .p12)').setInputFiles({ ...CERTIFICATE, buffer: Buffer.alloc(size) })
+  return dialog(page, 'Certificado digital')
+}
+
+/** Chooses as a person does, by the button, so that the control of the browser is never needed. */
+async function chooseFile(page: Page, button: Locator, size: number, name = CERTIFICATE.name) {
+  const chooser = page.waitForEvent('filechooser')
+  await button.click()
+  await (await chooser).setFiles({ ...CERTIFICATE, name, buffer: Buffer.alloc(size) })
+}
+
+async function sendCertificate(page: Page, password: string, size = CERTIFICATE.buffer.length) {
+  const form = await certificateForm(page)
+  await chooseFile(page, form.getByRole('button', { name: /^Escolher arquivo/ }), size)
   await form.getByLabel('Senha do arquivo').fill(password)
   await keep(form)
   return form
@@ -270,7 +281,7 @@ test('a certificate is sent, says whose it is with the number covered, and is fo
   const kept = row(page, 'MARINA EXEMPLO')
   await expect(kept).toContainText('e-CPF ***.000.000-**')
   await expect(kept).toContainText('válido até')
-  await expect(kept).toContainText('ninguém usa ainda')
+  await expect(kept).toContainText('sem bot autorizado')
 
   await passwords.getByRole('button', { name: 'Mais em MARINA EXEMPLO' }).click()
   await page.getByRole('button', { name: 'Mudar', exact: true }).click()
@@ -295,6 +306,43 @@ test('a wrong password and a file too big say so, and the form stays', async ({ 
   const big = await sendCertificate(page, 'certa', 70_000)
   await expect(big.getByRole('alert')).toHaveText('Este arquivo é grande demais para ser um certificado.')
   await expect(card(page, 'Senhas dos sites')).not.toContainText('MARINA EXEMPLO')
+})
+
+test('the file of a certificate is chosen by a button of ours, by keyboard too, and its name is cut to fit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openSettings(page, 'senhas')
+  const form = await certificateForm(page)
+  await expect(form.locator('input[type=file]')).toBeHidden()
+
+  // Without a file, the refusal is said of the button, which takes the cursor.
+  await keep(form)
+  const choose = form.getByRole('button', { name: /^Escolher arquivo/ })
+  await expect(form.getByRole('alert')).toHaveText('Escolha o arquivo do certificado.')
+  await expect(choose).toHaveAccessibleDescription(/Escolha o arquivo do certificado\./)
+  await expect(choose).toBeFocused()
+
+  const name = `certificado-${'marina-exemplo-'.repeat(8)}.pfx`
+  const chooser = page.waitForEvent('filechooser')
+  await page.keyboard.press('Enter')
+  await (await chooser).setFiles({ ...CERTIFICATE, name })
+  const change = form.getByRole('button', { name: /^Trocar arquivo/ })
+  await expect(change).toHaveAccessibleDescription(name)
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  expect(await form.getByText(name).evaluate((shown) => shown.scrollWidth > shown.clientWidth)).toBe(true)
+  expect(await form.evaluate((window) => window.scrollWidth <= window.clientWidth)).toBe(true)
+
+  await chooseFile(page, change, CERTIFICATE.buffer.length)
+  await expect(change).toHaveAccessibleDescription(CERTIFICATE.name)
+})
+
+test('on a phone, what is said of a certificate fits in two lines', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openSettings(page, 'senhas')
+  await expect(await sendCertificate(page, 'certa')).toHaveCount(0)
+  const said = row(page, 'MARINA EXEMPLO').getByText(/válido até/)
+  await expect(said).toContainText('sem bot autorizado')
+  // Two lines of 18 px.
+  expect((await said.boundingBox())!.height).toBeLessThanOrEqual(36)
 })
 
 const certificates = async (page: Page) => {

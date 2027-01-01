@@ -34,7 +34,8 @@
 
 <div class="flex flex-col gap-2">
   <div class="flex flex-col">
-    <label class="font-medium" for={id}>{label}</label>
+    <!-- Named, for a control that has words of its own to be read with it. -->
+    <label class="font-medium" for={id} id="{id}-label">{label}</label>
     {#if !helpBelow}{@render told()}{/if}
   </div>
   {@render children({ id, 'aria-invalid': error !== undefined, 'aria-describedby': describedBy })}

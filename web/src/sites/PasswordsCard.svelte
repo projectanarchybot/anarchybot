@@ -10,6 +10,7 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
+  import FilePick from '../ui/FilePick.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import CertificateDialog from './CertificateDialog.svelte'
   import CertificateRows from './CertificateRows.svelte'
@@ -40,7 +41,6 @@
   /** What was read from the file, to be chosen. */
   let found = $state.raw<Brought[]>()
   let unreadable = $state(false)
-  let picker = $state<HTMLInputElement>()
 
   function detail({ user, agentIds, hasKey }: SitePassword): string {
     const names = list(app.agentsOf(agentIds).map((agent) => agent.name))
@@ -55,10 +55,7 @@
   }
 
   /** The file is read here: only what the person chooses is sent. */
-  async function read(input: HTMLInputElement) {
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file) return
+  async function read(file: File) {
     found = passwordsIn(await file.text())
     unreadable = !found
   }
@@ -92,8 +89,7 @@
   {/if}
   <div class="flex flex-wrap gap-2">
     <Button class="h-11 px-4.5" onclick={() => (sending = true)}>{t.sites.certificate.add}</Button>
-    <Button class="h-11 px-4.5" onclick={() => picker?.click()}>{t.sites.bring}</Button>
-    <input class="hidden" type="file" accept=".csv,text/csv" aria-label={t.sites.bring} bind:this={picker} onchange={(event) => void read(event.currentTarget)} />
+    <FilePick class="h-11 px-4.5" label={t.sites.bring} accept=".csv,text/csv" onpicked={(file) => void read(file)} />
   </div>
   <SafeNote text={t.sites.safe} />
 </SettingsCard>

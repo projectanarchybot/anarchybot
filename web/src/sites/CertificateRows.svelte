@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { list } from '../lib/format'
-  import { longDate } from '../lib/page-format'
+  import { numericDate } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Certificate } from '../lib/protocol'
   import CertificateDialog from './CertificateDialog.svelte'
@@ -18,25 +18,28 @@
 
   const KINDS = { person: 'e-CPF', company: 'e-CNPJ', other: '' }
 
-  function detail({ holder, number, until, agentIds, used }: Certificate): string {
+  function detail({ holder, number, until, agentIds }: Certificate): string {
     const words = t.sites.certificate
-    const day = longDate(until)
+    const day = numericDate(until)
     const kind = [KINDS[holder], number].filter(Boolean).join(' ')
     const names = list(app.agentsOf(agentIds).map((agent) => agent.name))
     const parts = [
       kind,
       until < Date.now() ? words.expired(day) : words.validUntil(day),
       agentIds.length === 0 ? words.unused : words.usedBy(names),
-      used ? words.lastUse(shortSite(used.site), longDate(used.at)) : '',
     ]
     return parts.filter(Boolean).join(' · ')
+  }
+
+  function lastUse({ used }: Certificate): string | undefined {
+    return used && t.sites.certificate.lastUse(shortSite(used.site), numericDate(used.at))
   }
 </script>
 
 <ul class="flex flex-col gap-2">
   {#each certificates as one (one.id)}
     <li>
-      <KeptRow icon="shield" tone="green" title={one.name} detail={detail(one)}>
+      <KeptRow icon="shield" tone="green" title={one.name} detail={detail(one)} last={lastUse(one)}>
         {#snippet end()}
           <KeptMenu
             name={one.name}

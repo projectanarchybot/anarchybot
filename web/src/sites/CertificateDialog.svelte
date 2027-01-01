@@ -9,6 +9,7 @@
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
+  import FilePick from '../ui/FilePick.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import { kept } from './kept.svelte'
   import WhoUses from './WhoUses.svelte'
@@ -20,19 +21,30 @@
   /** As the server takes it, so that a file far beyond is not even sent. */
   const LARGEST = 64 * 1024
 
+  const nameId = $props.id()
   const app = useApp()
   const asking = new Asking()
   let file = $state.raw<File>()
   /** Lives only while the dialog is open. */
   let password = $state('')
   let agentIds = $state.raw(untrack(() => one?.agentIds ?? []))
-  let problem = $state<DigitalCertificateProblem>()
+  /** `noFile` is found here: nothing is sent without one. */
+  let problem = $state<DigitalCertificateProblem | 'noFile'>()
+  let chooser: HTMLElement | undefined
 
   /** Said under the field it is about. */
   const ofPassword = $derived(problem === 'wrongPassword' ? t.sites.certificate.problems[problem] : undefined)
-  const ofFile = $derived(problem && problem !== 'wrongPassword' ? t.sites.certificate.problems[problem] : undefined)
+  const ofFile = $derived.by(() => {
+    if (problem === 'noFile') return t.sites.certificate.noFile
+    return problem && problem !== 'wrongPassword' ? t.sites.certificate.problems[problem] : undefined
+  })
 
   async function save() {
+    if (!one && !file) {
+      problem = 'noFile'
+      chooser?.focus()
+      return
+    }
     problem = file && file.size > LARGEST ? 'tooBig' : undefined
     if (problem) return
     const done = await asking.run(async () => {
@@ -51,17 +63,23 @@
     {#if !one}
       <Field label={t.sites.certificate.file} error={ofFile}>
         {#snippet children(field)}
-          <input
-            {...field}
-            type="file"
-            class="control h-12 py-2.5"
-            accept=".pfx,.p12,application/x-pkcs12"
-            required
-            onchange={(event) => {
-              file = event.currentTarget.files?.[0]
-              problem = undefined
-            }}
-          />
+          <div class="flex items-center gap-3">
+            <!-- Named by what it says and then by the field, and described by the file chosen. -->
+            <FilePick
+              id={field.id}
+              class="h-11 px-4.5"
+              label={file ? t.sites.certificate.changeFile : t.flows.chooseFile}
+              accept=".pfx,.p12,application/x-pkcs12"
+              aria-labelledby="{field.id} {field.id}-label"
+              aria-describedby={[file && nameId, field['aria-describedby']].filter(Boolean).join(' ') || undefined}
+              onpicked={(picked) => {
+                file = picked
+                problem = undefined
+              }}
+              {@attach (button: HTMLElement) => void (chooser = button)}
+            />
+            {#if file}<span class="min-w-0 truncate text-muted" id={nameId}>{file.name}</span>{/if}
+          </div>
         {/snippet}
       </Field>
       <Field label={t.sites.certificate.password} error={ofPassword}>

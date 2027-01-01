@@ -48,9 +48,9 @@ export const monthTitle = (first: Date, now: number): string => capitalized(mont
 export const shortDay = (at: number | Date): string => day.format(at)
 
 const fullDay = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'long' })
-const dayOfYear = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short', year: 'numeric' })
-/** A day that may be of another year, as the end of a certificate. */
-export const longDate = (at: number): string => dayOfYear.format(at)
+const inFigures = new Intl.DateTimeFormat(t.language, { day: '2-digit', month: '2-digit', year: 'numeric' })
+/** A day that may be of another year, in figures for where room is short: the end of a certificate. */
+export const numericDate = (at: number): string => inFigures.format(at)
 
 /** A day with the whole name of its month, "5 de janeiro". */
 export const longDay = (at: number): string => fullDay.format(at)
