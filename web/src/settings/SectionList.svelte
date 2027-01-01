@@ -87,6 +87,7 @@
               {...sectionLooks[one]}
               title={words.names[one]}
               note={notes[one]}
+              wrap
               count={one === 'provedores' ? broken : 0}
               tag={one === 'servidor' && fresh ? words.newVersion : undefined}
               lead={one === 'perfil' && face?.name ? me : undefined}

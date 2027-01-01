@@ -38,8 +38,9 @@
 
 <nav class="flex w-66 flex-none flex-col gap-0.5 overflow-y-auto rounded-[24px] surface p-3" aria-label={t.settings}>
   <a class="flex h-12 flex-none items-center px-2 text-22 font-semibold" href={SETTINGS}>{t.settings}</a>
-  <SettingsSearch />
+  <!-- A size under the one of the page, so that its words fit the column. -->
+  <SettingsSearch class="text-14" />
   {@render rows(words.personal, lists.own)}
   {@render rows(words.ofServer(app.workspace?.serverName), lists.server)}
-  <div class="mt-auto pt-3"><HelpRow /></div>
+  <div class="mt-auto pt-3"><HelpRow compact /></div>
 </nav>

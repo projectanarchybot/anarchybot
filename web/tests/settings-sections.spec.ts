@@ -80,3 +80,36 @@ test('the profile tells the year of the person, and a year just begun says so', 
   await expect(card(page, 'Consumo por bot')).toContainText('48%')
   await expect(page.getByText('Dias consecutivos')).toBeVisible()
 })
+
+// Catches results of the search mixed with the whole list of sections, which the drawing replaces.
+test('while something is searched, the way in shows only what was found', async ({ page }) => {
+  await openSettings(page)
+  const profile = page.getByRole('main').getByRole('link', { name: /^Perfil/ })
+  const search = page.getByRole('searchbox', { name: 'Buscar nas configurações' })
+  await search.fill('gastar')
+  await expect(page.getByRole('button', { name: /^Limite de todos/ })).toBeVisible()
+  await expect(profile).toHaveCount(0)
+  await search.fill('')
+  await expect(profile).toBeVisible()
+})
+
+// Catches the help in the column drawn as a card whose sentence does not fit it.
+test('the help in the column is a row like the others', async ({ page }) => {
+  await openSettings(page, 'perfil')
+  await expect(page.getByRole('navigation', { name: 'Configurações' }).getByRole('button', { name: 'Ajuda', exact: true })).toBeVisible()
+})
+
+// Catches how a section stands being cut in the middle of its sentence.
+test('the way in says how each section stands in whole', async ({ page }) => {
+  await openSettings(page)
+  const said = page.getByRole('main').getByRole('link', { name: /^Provedores de IA/ }).getByText(/US\$/)
+  expect(await said.evaluate((line) => line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight)).toBe(true)
+})
+
+// Catches the choices of the theme squeezing their own title into a thin column on a phone.
+test('on a phone the theme is chosen under its title', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openSettings(page, 'aparencia')
+  const [title, choices] = await Promise.all([page.getByRole('heading', { name: 'Tema', exact: true }).boundingBox(), page.getByRole('radiogroup', { name: 'Tema' }).boundingBox()])
+  expect(choices!.y).toBeGreaterThanOrEqual(title!.y + title!.height)
+})
