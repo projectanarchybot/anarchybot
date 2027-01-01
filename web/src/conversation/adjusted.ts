@@ -5,7 +5,7 @@ import { effortName } from '../lib/page-agents'
 import { capitalized, shortDay } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { Adjustment, AgentColor, Proposed, Scene } from '../lib/protocol'
-import { AGENTS, EMAIL, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
+import { AGENTS, EMAIL, settingsHref, type SettingsGroup, type SettingsSection } from '../lib/route'
 import type { IconName } from '../ui/icons'
 
 const NOTICES = 'notices'
@@ -99,15 +99,20 @@ const GROUPS: Record<string, SettingsGroup> = {
   spending: 'limite',
 }
 
-/** What is changed in the cards of the general settings, which are on the page itself. */
-const GENERAL = ['outside_content', 'program', 'restart', 'running', 'bot_defaults']
+/** What is changed in the cards of the general settings, and the section each is in. */
+const GENERAL: Record<string, SettingsSection> = {
+  outside_content: 'bots',
+  running: 'bots',
+  program: 'servidor',
+  restart: 'servidor',
+  bot_defaults: 'provedores',
+}
 
 /** Where only the person changes it, and how that place is named. Absent for what is not of a screen. */
 export function placeOf(setting: string): { href: string; where: string } | undefined {
   if (setting === 'mail_account') return { href: EMAIL, where: t.adjust.inPage(t.adjust.mail) }
   if (setting === 'autonomy' || setting === 'bot_tools') return { href: AGENTS, where: t.adjust.inPage(t.adjust.bots) }
-  if (GENERAL.includes(setting)) return { href: SETTINGS, where: t.adjust.inSettings }
-  const group = GROUPS[setting]
+  const group = GENERAL[setting] ?? GROUPS[setting]
   return group && { href: settingsHref(group), where: t.adjust.inSettings }
 }
 

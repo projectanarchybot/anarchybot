@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test as base, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { botCard } from '../arranged'
+import { appBar, botCard } from '../arranged'
 
 /** Where cargo leaves the programs. */
 export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
@@ -143,9 +143,9 @@ export const test = base.extend<{ server: RealServer }>({
 /** Follows the link and turns the advanced mode on: a new server begins with the simple screens. */
 export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.goto(server.link)
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/aparencia'))
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
-  await expect(page.getByRole('link', { name: 'Bots' })).toBeVisible()
+  await expect(appBar(page).getByRole('link', { name: 'Bots' })).toBeVisible()
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 

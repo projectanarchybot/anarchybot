@@ -139,6 +139,8 @@ export class DemoInside {
   #drawn: boolean
   #tables: Kept[]
   #rules = new Map<string, BotRules>()
+  /** The bots told of in full whatever the channels say. */
+  #inFull = new Set<string>()
   /** The questions apart that were answered, until one is put in its conversation. */
   #asides = new Map<string, { conversationId: string; question: string; agentId: string; text: string }>()
 
@@ -226,8 +228,13 @@ export class DemoInside {
       case 'setBotFolders':
         this.#rules.set(question.agentId, { ...this.#rulesOf(question.agentId), folders: question.folders })
         return {}
+      case 'noticeChoices': {
+        const own = [...this.#rules].filter(([agentId, { about }]) => about !== 'all' || this.#inFull.has(agentId))
+        return { answer: own.map(([agentId, { about }]) => ({ agentId, about })) }
+      }
       case 'setNoticeChoice':
         this.#rules.set(question.agentId, { ...this.#rulesOf(question.agentId), about: question.about })
+        this.#inFull[question.about === 'all' && question.exception ? 'add' : 'delete'](question.agentId)
         return {}
       case 'tables':
         return { answer: this.#tables.map((one) => one.table).filter((table) => table.agentId === question.agentId) }

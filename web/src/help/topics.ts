@@ -1,7 +1,7 @@
 import { choosable } from '../lib/agents'
 import type { App } from '../lib/app.svelte'
 import type { Workspace } from '../lib/protocol'
-import { newAgentHref, newConversationHref, ROUTINES, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
+import { newAgentHref, newConversationHref, ROUTINES, settingsHref, type SettingsGroup } from '../lib/route'
 import { hasGroup } from '../settings/groups'
 
 /** The twelve short answers, which a bot reads too: the server takes them from the same files. */
@@ -20,11 +20,11 @@ export function destination(topic: Topic, app: App, workspace: Workspace): strin
     ask: () => talk,
     photo: () => talk,
     routine: () => does(ROUTINES),
-    call: () => SETTINGS,
+    call: () => settingsHref('aparencia'),
     notices: () => group('avisos'),
     app: () => group('avisos'),
     spend: () => group('limite'),
-    look: () => SETTINGS,
+    look: () => settingsHref('aparencia'),
     passwords: () => group('senhas'),
     people: () => group('pessoas'),
     backup: () => group('backup'),

@@ -26,7 +26,7 @@ async function connectorServer() {
 test('a connector added by the person gives its tool to an agent, who asks to use it', async ({ page, server }) => {
   const mcp = await connectorServer()
   await enter(page, server)
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/provedores'))
   // The connectors are kept in the store: the settings lead there.
   await page.getByRole('main').getByRole('link', { name: /^Conectores/ }).click()
   await page.getByRole('button', { name: 'Adicionar o seu' }).click()

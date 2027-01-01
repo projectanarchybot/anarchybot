@@ -20,7 +20,7 @@ const entries: Entry[] = [
   line(1, { kind: 'wrongCode', times: 3, place: 'home' }),
 ]
 
-async function openSettings(page: Page, part: 'acesso' | 'backup'): Promise<Server> {
+async function openSettings(page: Page, part: 'acesso' | 'backup' | 'perfil'): Promise<Server> {
   const server = await Server.on(page)
   await page.goto(`/#/configuracoes/${part}`)
   await server.welcome(house)
@@ -43,7 +43,7 @@ test('the record says who entered, and who it was not is sent away', async ({ pa
 })
 
 test('an account asked to be erased says the day and can be kept', async ({ page }) => {
-  const server = await openSettings(page, 'acesso')
+  const server = await openSettings(page, 'perfil')
   await server.reply('ownData', { ownData: {} })
   await press(page, 'Apagar a conta')
   await expect(dialog(page, 'Apagar a sua conta?')).toBeVisible()
@@ -91,12 +91,13 @@ for (const theme of ['light', 'dark'] as const) {
 
       const server = await openSettings(page, 'acesso')
       await server.reply('entries', { entries })
-      await server.reply('ownData', { ownData: {} })
       // The logo of the opening is over the screen until it gives place to it.
       await expect(page.locator('#opening')).toHaveCount(0)
       const record = page.getByRole('heading', { name: 'Registro' })
       await record.scrollIntoViewIfNeeded()
       await shot('f549')
+      await page.evaluate(() => (location.hash = '#/configuracoes/perfil'))
+      await server.reply('ownData', { ownData: {} })
       await page.getByRole('button', { name: 'Baixar meus dados' }).scrollIntoViewIfNeeded()
       await shot('f419')
       await faultless(page, problems)

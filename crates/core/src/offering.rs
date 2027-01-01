@@ -10,8 +10,8 @@ mod week;
 use std::sync::Arc;
 
 use anarchy_store::{
-    AgentId, HelpKept, Home, Language, NewHelpOffer, Often, PersonId, Place, ProjectId, Routine,
-    RoutineId, RoutinePlan, Rules, Sight, StoreError, TurnId, When,
+    AgentId, HelpKept, Home, Language, NewHelpOffer, OfferTopic, Often, PersonId, Place, ProjectId,
+    Routine, RoutineId, RoutinePlan, Rules, Sight, StoreError, TurnId, When,
 };
 use jiff::{ToSpan, civil, tz::TimeZone};
 use serde::Serialize;
@@ -44,10 +44,12 @@ fn pace_of(reach: Often) -> (u32, u32) {
 }
 
 /// Whether the bot looks for something to offer, and how much.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OfferingState {
     pub on: bool,
     pub reach: Often,
+    /// The subjects the person accepts suggestions about.
+    pub topics: Vec<OfferTopic>,
     /// The last ones were ignored, so half as many are made until one is taken.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub halved: bool,
@@ -126,6 +128,7 @@ pub(crate) struct Said {
     pub(crate) title: String,
     pub(crate) detail: String,
     pub(crate) button: String,
+    pub(crate) topic: OfferTopic,
 }
 
 /// The name of the routine and what it asks, in the language of the person.
@@ -167,6 +170,7 @@ impl Core {
         Ok(OfferingState {
             on: kept.on,
             reach: kept.pace,
+            topics: kept.topics,
             halved: store.offers_ignored(person, now()).await?,
         })
     }
@@ -210,6 +214,20 @@ impl Core {
             .await?;
         self.inner.tell(Event::Routines);
         self.offering(person).await
+    }
+
+    /// Keeps which subjects the person accepts suggestions about.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_offer_topics(
+        &self,
+        person: PersonId,
+        topics: Vec<OfferTopic>,
+    ) -> Result<(), CoreError> {
+        self.inner.store.set_offer_topics(person, topics).await?;
+        Ok(())
     }
 
     async fn make_offering(
@@ -417,6 +435,7 @@ impl Inner {
                     ends_at,
                     day,
                     at,
+                    topic: said.topic,
                 },
                 pace_of(reach).0,
             )

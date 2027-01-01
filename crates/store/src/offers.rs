@@ -5,7 +5,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
-use crate::{AgentId, Often, PersonId, RoutineId, Store, StoreError, TurnId};
+use crate::{AgentId, OfferTopic, Often, PersonId, RoutineId, Store, StoreError, TurnId};
 
 /// Offers older than this are forgotten.
 const KEPT_MS: i64 = 90 * 24 * 60 * 60 * 1000;
@@ -14,14 +14,45 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const IGNORED_IN_A_ROW: u32 = 3;
 /// How long what was refused stays quiet, the more the oftener.
 const QUIET_DAYS: [i64; 4] = [2, 7, 30, 90];
+/// A no also rests the whole topic: a day more each time, and never more than a week.
+const TOPIC_QUIET_DAYS: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
+/// The topics turned off before anyone chose, one bit each: ideas alone.
+const OFF_AT_FIRST: u8 = 1 << OfferTopic::Ideas as u8;
 
 /// The setting of one person.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offering {
     pub pace: Often,
+    /// The subjects the person accepts suggestions about.
+    pub topics: Vec<OfferTopic>,
     pub routine_id: Option<RoutineId>,
     /// The routine is there and on.
     pub on: bool,
+}
+
+impl Default for Offering {
+    fn default() -> Self {
+        Self {
+            pace: Often::default(),
+            topics: topics_on(OFF_AT_FIRST),
+            routine_id: None,
+            on: false,
+        }
+    }
+}
+
+const TOPICS: [OfferTopic; 4] = [
+    OfferTopic::Deadlines,
+    OfferTopic::Replies,
+    OfferTopic::Next,
+    OfferTopic::Ideas,
+];
+
+fn topics_on(off: u8) -> Vec<OfferTopic> {
+    TOPICS
+        .into_iter()
+        .filter(|topic| off & 1 << *topic as u8 == 0)
+        .collect()
 }
 
 /// An offer as the screen shows it: one thing, one button.
@@ -49,6 +80,7 @@ pub struct NewHelpOffer {
     /// The day of the person it is made on.
     pub day: String,
     pub at: i64,
+    pub topic: OfferTopic,
 }
 
 /// Why an offer was not kept, or that it was.
@@ -61,6 +93,8 @@ pub enum HelpKept {
     Again,
     /// The day holds no more.
     Full,
+    /// They turned the topic off.
+    Off,
 }
 
 /// One of the numbers that make a week good, as it stands.
@@ -102,7 +136,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn offering(&self, person: PersonId) -> Result<Offering, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT o.pace, o.routine_id, ifnull(r.enabled, 0) FROM offering o
+            let sql =
+                "SELECT o.pace, o.routine_id, ifnull(r.enabled, 0), o.topics_off FROM offering o
                 LEFT JOIN routines r ON r.id = o.routine_id WHERE o.person_id = ?1";
             let found = connection
                 .prepare_cached(sql)?
@@ -111,6 +146,7 @@ impl Store {
                         pace: row.get(0)?,
                         routine_id: row.get(1)?,
                         on: row.get(2)?,
+                        topics: topics_on(row.get(3)?),
                     })
                 })
                 .optional()?;
@@ -135,6 +171,29 @@ impl Store {
             // It looks at what is theirs, so nobody else sees it.
             let sql = "UPDATE routines SET owner = ?1 WHERE id = ?2";
             connection.execute(sql, params![person, routine])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps which subjects the person accepts suggestions about.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_offer_topics(
+        &self,
+        person: PersonId,
+        on: Vec<OfferTopic>,
+    ) -> Result<(), StoreError> {
+        let off = TOPICS
+            .into_iter()
+            .filter(|topic| !on.contains(topic))
+            .fold(0_u8, |off, topic| off | 1 << topic as u8);
+        let change = move |connection: &Connection| {
+            let sql = "INSERT INTO offering (person_id, topics_off) VALUES (?1, ?2)
+                ON CONFLICT (person_id) DO UPDATE SET topics_off = ?2";
+            connection.execute(sql, params![person, off])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -233,10 +292,25 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "DELETE FROM offers WHERE made_at < ?1";
             connection.execute(sql, [offer.at - KEPT_MS])?;
+            let off: Option<u8> = connection
+                .query_row(
+                    "SELECT topics_off FROM offering WHERE person_id = ?1",
+                    [&offer.person_id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if off.unwrap_or(OFF_AT_FIRST) & 1 << offer.topic as u8 != 0 {
+                return Ok(HelpKept::Off);
+            }
             let refused: bool = connection.query_row(
                 "SELECT EXISTS (SELECT 1 FROM offer_refusals
-                    WHERE person_id = ?1 AND subject = ?2 AND until > ?3)",
-                params![offer.person_id, offer.subject, offer.at],
+                    WHERE person_id = ?1 AND subject IN (?2, ?3) AND until > ?4)",
+                params![
+                    offer.person_id,
+                    offer.subject,
+                    topic_subject(offer.topic),
+                    offer.at
+                ],
                 |row| row.get(0),
             )?;
             if refused {
@@ -261,8 +335,8 @@ impl Store {
                 return Ok(HelpKept::Full);
             }
             let sql = "INSERT INTO offers (id, person_id, agent_id, subject, title, detail,
-                    button, shows_at, ends_at, day, made_at, announced)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?8 <= ?11)";
+                    button, shows_at, ends_at, day, made_at, announced, topic)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?8 <= ?11, ?12)";
             connection.execute(
                 sql,
                 params![
@@ -277,6 +351,7 @@ impl Store {
                     offer.ends_at,
                     offer.day,
                     offer.at,
+                    offer.topic,
                 ],
             )?;
             Ok(HelpKept::Kept)
@@ -325,7 +400,8 @@ impl Store {
         at: i64,
     ) -> Result<Vec<String>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT subject FROM offer_refusals WHERE person_id = ?1 AND until > ?2
+            let sql = "SELECT subject FROM offer_refusals
+                WHERE person_id = ?1 AND until > ?2 AND subject NOT LIKE 'topic:%'
                 UNION SELECT subject FROM offers WHERE person_id = ?1 AND made_at > ?2 - ?3
                     AND subject NOT LIKE 'clash:%'";
             let mut query = connection.prepare_cached(sql)?;
@@ -350,14 +426,18 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE offers SET state = ?3 WHERE id = ?2 AND person_id = ?1
-                AND state = 'open' RETURNING subject";
+                AND state = 'open' RETURNING subject, topic";
             let state = if yes { "taken" } else { "refused" };
-            let subject: String = connection
-                .query_row(sql, params![person, id, state], |row| row.get(0))
+            let (subject, topic): (String, OfferTopic) = connection
+                .query_row(sql, params![person, id, state], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
                 .optional()?
                 .ok_or(StoreError::NotFound("offer"))?;
             if !yes {
-                refuse(connection, &person, &subject, at)?;
+                refuse(connection, &person, &subject, &QUIET_DAYS, at)?;
+                let topic = topic_subject(topic);
+                refuse(connection, &person, &topic, &TOPIC_QUIET_DAYS, at)?;
             }
             Ok(())
         };
@@ -504,10 +584,17 @@ impl Store {
     }
 }
 
+/// How a topic is kept among what was said no to.
+fn topic_subject(topic: OfferTopic) -> String {
+    format!("topic:{}", topic.as_str())
+}
+
+/// Rests `subject` for the days of `quiet` that match how many times it was refused.
 fn refuse(
     connection: &Connection,
     person: &PersonId,
     subject: &str,
+    quiet: &[i64],
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "SELECT times FROM offer_refusals WHERE person_id = ?1 AND subject = ?2";
@@ -516,7 +603,7 @@ fn refuse(
         .optional()?
         .unwrap_or(0);
     let step = usize::try_from(times).unwrap_or(usize::MAX);
-    let days = QUIET_DAYS[step.min(QUIET_DAYS.len() - 1)];
+    let days = quiet[step.min(quiet.len() - 1)];
     let sql = "INSERT INTO offer_refusals (person_id, subject, times, until)
         VALUES (?1, ?2, ?3, ?4) ON CONFLICT (person_id, subject)
         DO UPDATE SET times = ?3, until = ?4";

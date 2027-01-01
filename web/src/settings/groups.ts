@@ -1,12 +1,13 @@
-import { narrow, type App } from '../lib/app.svelte'
+import type { App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
-import type { Connector } from '../lib/protocol'
-import type { SettingsGroup } from '../lib/route'
+import type { Connector, Often } from '../lib/protocol'
+import type { SettingsGroup, SettingsSection } from '../lib/route'
 import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
+import { sought } from './finding.svelte'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
-export type CardName = SettingsGroup | 'sistema' | 'notas' | 'servidores' | 'aperto' | 'antigas' | 'fora' | 'tema' | 'fundo' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'logins' | 'extensao' | 'oferecer' | 'denuncias' | 'conta' | 'registro' | 'nome' | CareCard | GeneralCard
+export type CardName = SettingsGroup | 'sistema' | 'notas' | 'servidores' | 'aperto' | 'antigas' | 'fora' | 'excecoes' | 'silencio' | 'som' | 'temas' | 'tema' | 'fundo' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'logins' | 'extensao' | 'oferecer' | 'denuncias' | 'conta' | 'registro' | 'nome' | 'terminal' | CareCard | GeneralCard
 
 /** The cards about keeping the server well. */
 type CareCard = 'tudo' | 'sozinho' | 'espaco' | 'outrosApps' | 'certo' | 'ligacao'
@@ -23,8 +24,29 @@ export type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'oran
 export const hasGroup = ({ owns, participates }: App, name: SettingsGroup): boolean =>
   (owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)) && (participates || !ANSWERING_GROUPS.includes(name))
 
+export const sectionLooks: Record<SettingsSection, Look> = {
+  perfil: { icon: more.user, tone: 'blue' },
+  aparencia: { icon: more.palette, tone: 'violet' },
+  avisos: { icon: 'bell', tone: 'orange' },
+  sugestoes: { icon: 'hand', tone: 'violet' },
+  permissoes: { icon: 'shield', tone: 'green' },
+  dados: { icon: more.key, tone: 'orange' },
+  dispositivos: { icon: more.smartphone, tone: 'green' },
+  provedores: { icon: more.cpu, tone: 'blue' },
+  bots: { icon: 'users', tone: 'violet' },
+  pessoas: { icon: 'users', tone: 'pink' },
+  servidor: { icon: more.server, tone: 'orange' },
+}
+
+/** How many a day each choice of the offering lets through, as the server counts them. */
+export const TIMES: Record<Often, number> = { calm: 1, normal: 3, active: 6 }
+
 /** Only of who has everything shown: the simple screens neither name nor offer them. */
 export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'conectores', 'cofre']
+
+/** Whether the card of a group is on its section: an advanced one also for who asked for it by its address. */
+export const showsGroup = (app: App, name: SettingsGroup, wanted?: SettingsGroup): boolean =>
+  hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || wanted === name)
 
 /** What a person keeps for the bots to fill in: nothing for who only watches. */
 export const KEPT_GROUPS: SettingsGroup[] = ['senhas', 'dados']
@@ -47,6 +69,10 @@ export const groupLooks: Record<CardName, Look> = {
   registro: { icon: 'shield', tone: 'green' },
   nome: { icon: more.server, tone: 'orange' },
   onde: { icon: 'send', tone: 'blue' },
+  excecoes: { icon: 'users', tone: 'violet' },
+  silencio: { icon: 'calendarClock', tone: 'violet' },
+  som: { icon: 'bell', tone: 'blue' },
+  temas: { icon: 'sparkle', tone: 'violet' },
   sistema: { icon: 'send', tone: 'violet' },
   notas: { icon: more.archive, tone: 'violet' },
   instalar: { icon: more.smartphone, tone: 'green' },
@@ -76,6 +102,7 @@ export const groupLooks: Record<CardName, Look> = {
   outrosApps: { icon: 'plug', tone: 'violet' },
   certo: { icon: more.wrench, tone: 'orange' },
   ligacao: { icon: 'wifi', tone: 'green' },
+  terminal: { icon: 'squareTerminal', tone: 'violet' },
   programa: { icon: more.refresh, tone: 'green' },
   rodando: { icon: 'play', tone: 'pink' },
   ritmo: { icon: 'zap', tone: 'blue' },
@@ -83,9 +110,9 @@ export const groupLooks: Record<CardName, Look> = {
   padrao: { icon: 'users', tone: 'violet' },
 }
 
-/** Brings the card the address asks for into view, where all cards share one page. */
+/** Brings the card the address asks for into view. The search marks the one it was after by itself. */
 export const shows = (wanted: boolean) => (card: HTMLElement) => {
-  if (!wanted || narrow.current) return
+  if (!wanted || sought.name) return
   card.scrollIntoView({ block: 'nearest' })
   card.focus({ preventScroll: true })
 }

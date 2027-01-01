@@ -5,7 +5,7 @@ const card = (page: Page) => page.getByRole('region', { name: 'Seus servidores' 
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 
 async function open(page: Page) {
-  await page.goto('/?scene=still&places=several#/configuracoes/lugar')
+  await page.goto('/?scene=still&places=several#/configuracoes/servidores')
   await expect(card(page)).toContainText('Loja')
 }
 

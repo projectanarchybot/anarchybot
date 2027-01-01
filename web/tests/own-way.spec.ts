@@ -95,7 +95,7 @@ test('Escape gives up a key being changed, and only then closes', async ({ page 
 })
 
 test('the screen chosen is the one entering leads to', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/aparencia')
   await card(page).getByRole('combobox', { name: 'Abrir em' }).selectOption({ label: 'Conversas' })
   await expect(card(page).getByRole('combobox', { name: 'Abrir em' })).toHaveValue('conversas')
   await page.goto('/?scene=still')
@@ -126,11 +126,11 @@ test('the sounds are off until turned on, and one is heard then', async ({ page 
       createGain = () => ({ gain, connect: (to: unknown) => to })
     } as unknown as typeof AudioContext
   })
-  await page.goto('/?scene=still#/configuracoes')
-  const sounds = card(page).getByRole('switch', { name: 'Sons curtos' })
-  await expect(sounds).not.toBeChecked()
-  await sounds.click()
-  await expect(sounds).toBeChecked()
+  await page.goto('/?scene=still#/configuracoes/avisos')
+  const sounds = page.getByRole('region', { name: 'Som de conclusão' })
+  await expect(sounds.getByRole('radio', { name: 'Nenhum' })).toBeChecked()
+  await sounds.getByRole('radio', { name: 'Sino' }).click()
+  await expect(sounds.getByRole('radio', { name: 'Sino' })).toBeChecked()
   await expect.poll(() => page.evaluate(() => (window as unknown as { notes: number }).notes)).toBe(2)
 })
 
@@ -270,7 +270,7 @@ photographed('the keys', 'f490', async (page) => {
 })
 
 photographed('the card of the settings, with the screen and the sounds', 'f491', async (page) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/aparencia')
   await card(page).scrollIntoViewIfNeeded()
 })
 

@@ -6,7 +6,7 @@ const PROGRAM = 'O programa'
 const CHANGE = 'Mudar horário e tipo de versão'
 
 async function openSettings(page: Page, state = '') {
-  await page.goto(`/?scene=still${state && `&program=${state}`}#/configuracoes`)
+  await page.goto(`/?scene=still${state && `&program=${state}`}#/configuracoes/servidor`)
   const program = card(page, PROGRAM)
   await expect(program).toContainText('Versão 1.4')
   return program
@@ -91,7 +91,7 @@ test('it is all said in English too, without a thing a screen reader trips on', 
   const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
   const problems = problemsOf(page)
-  await page.goto('/?scene=still&program=new#/configuracoes')
+  await page.goto('/?scene=still&program=new#/configuracoes/servidor')
   const program = card(page, 'The program')
 
   await program.getByRole('button', { name: 'Change the time and kind of version' }).click()

@@ -58,7 +58,7 @@ test('the menu shows the choice while the window is open, and only saving keeps 
 test('on a phone the window is a sheet, and the screen of conversations has the scene', async ({ page }) => {
   const problems = problemsOf(page)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=day#/configuracoes')
+  await page.goto('/?scene=day#/configuracoes/aparencia')
   const window = await changeBackground(page)
   await window.getByRole('radio', { name: 'No topo do menu' }).check()
   await faultless(page, problems)

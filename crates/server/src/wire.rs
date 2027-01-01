@@ -38,9 +38,9 @@ use anarchy_store::{
     JoinRequest, KeptPhoneNotice, KeptServer, KindCount, Language, Leaving, Linked, ListChange,
     ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
     MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview,
-    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind,
-    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, OwnMonth,
-    OwnWayChange, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
+    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, MyYear,
+    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, OfferTopic, Often, OnFail,
+    OwnMonth, OwnWayChange, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
     PersonName, PersonUse, Persona, PersonalData, PhoneNotice, Picked, PlaceId, Profile, ProfileId,
     ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction, ReportReason, Role,
     RoleId, Routine, RoutineCall, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled,
@@ -74,10 +74,13 @@ use crate::{
 };
 
 /// What `offering` sets.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct OfferingSet {
     pub(crate) on: bool,
     pub(crate) reach: Often,
+    /// Absent leaves the topics as they were, which an older phone does.
+    #[serde(default)]
+    pub(crate) topics: Option<Vec<OfferTopic>>,
 }
 
 /// From a tab.
@@ -538,6 +541,10 @@ pub(crate) enum Command {
     Usage {
         month: String,
         /// How far the clock of the tab is ahead of UTC, in minutes.
+        offset: i32,
+    },
+    /// The year of who asks, by day and by bot: nobody else's.
+    MyYear {
         offset: i32,
     },
     Settings,
@@ -2556,6 +2563,7 @@ pub(crate) enum Payload {
     Proved(Vec<Proved>),
     Found(Vec<Found>),
     Usage(MonthUsage),
+    MyYear(MyYear),
     Routines(Listed<Routine>),
     RoutineCalendar(Box<RoutineAgenda>),
     RoutineCalls(Vec<RoutineCall>),

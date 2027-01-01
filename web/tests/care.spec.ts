@@ -6,7 +6,7 @@ import { backupCard, card, dialog } from './regions'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
-async function open(page: Page, path = '') {
+async function open(page: Page, path = '/servidor') {
   await atCareHour(page)
   await page.goto(`/?scene=still#/configuracoes${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -17,7 +17,7 @@ const clean = async (page: Page) => expect((await new AxeBuilder({ page }).analy
 
 test('what fills the disk is shown, and what can be made again is cleaned', async ({ page }) => {
   const problems = problemsOf(page)
-  await open(page)
+  await open(page, '/espaco')
   const space = card(page, 'Espaço')
   await expect(space).toContainText('38 de 120 GB')
   await expect(space).toContainText('Só é removido o que pode ser recriado.')
@@ -46,7 +46,7 @@ test('a moment is picked from a point with a name, or typed, and gone back to', 
 })
 
 test('the tools say their versions, and why one stayed', async ({ page }) => {
-  await open(page)
+  await open(page, '/provedores')
   const tools = card(page, 'Ferramentas em dia')
   await expect(tools).toContainText('Claude Code 2.1')
   await expect(tools).toContainText('Atualizado hoje, 3:10, sem interromper nada')
@@ -60,7 +60,7 @@ test('the tools say their versions, and why one stayed', async ({ page }) => {
 })
 
 test('a check says what is in order, and a repair is shown before it is done', async ({ page }) => {
-  await open(page)
+  await open(page, '/certo')
   const checkup = card(page, 'Tudo certo?')
   await expect(checkup).toContainText('11 coisas em ordem')
   await expect(checkup).toContainText('O backup não é executado há 3 dias')
@@ -76,7 +76,7 @@ test('a check says what is in order, and a repair is shown before it is done', a
 })
 
 test('how the server is stands with the check, and what tells of it is turned on there', async ({ page }) => {
-  await open(page)
+  await open(page, '/certo')
   const checkup = card(page, 'Tudo certo?')
   await expect(checkup).toContainText('82 GB de 120 GB')
   await expect(checkup).toContainText('de hoje, 7:40 até hoje, 8:05')
@@ -97,7 +97,7 @@ test('how the server is stands with the check, and what tells of it is turned on
 test('another program gets a key, is told what it asked and loses the access', async ({ page }) => {
   // Three looks at the accessibility of the largest page there is take a busy machine near the limit.
   test.slow()
-  await open(page)
+  await open(page, '/outrosApps')
   const apps = card(page, 'Outros apps')
   await expect(apps).toContainText('Só Ivo, até 30 de janeiro')
   await expect(apps).toContainText('Só Dora, sem data para acabar')
@@ -131,7 +131,7 @@ test('another program gets a key, is told what it asked and loses the access', a
 })
 
 test('the way to the server comes up with its delay and falls', async ({ page }) => {
-  await open(page)
+  await open(page, '/dispositivos')
   const link = card(page, 'Ligação com o servidor')
   await expect(link).toContainText('Boa')
   await expect(link).toContainText('38 ms')
@@ -155,7 +155,7 @@ test('a linked app says how much it was used, and takes a limit for the month', 
 /** The card with everything of the server, under the name the person gave it. */
 async function server(page: Page) {
   await atCareHour(page)
-  await page.goto('/?scene=still&called=Casa#/configuracoes')
+  await page.goto('/?scene=still&called=Casa#/configuracoes/tudo')
   return card(page, 'Casa')
 }
 
@@ -218,7 +218,7 @@ test('the server is removed only with its name typed, can be given up, and is no
   await going.getByRole('button', { name: 'Cancelar remoção' }).click()
   await expect(going).toHaveCount(0)
 
-  await page.goto('/?scene=viewer#/configuracoes')
+  await page.goto('/?scene=viewer#/configuracoes/servidor')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remover o servidor' })).toHaveCount(0)
   expect(problems).toEqual([])

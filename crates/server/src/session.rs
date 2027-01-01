@@ -1380,6 +1380,10 @@ impl Session {
                 usage.agents.retain(|one| !unused.contains(&one.agent_id));
                 return Ok(Some(Payload::Usage(usage)));
             }
+            Command::MyYear { offset } => {
+                let year = core.my_year(self.who.person.clone(), offset).await?;
+                return Ok(Some(Payload::MyYear(year)));
+            }
             Command::Typing {
                 conversation_id,
                 text,
@@ -1832,7 +1836,10 @@ impl Session {
             Command::Offering { set } => {
                 let person = self.who.person.clone();
                 let state = match set {
-                    Some(OfferingSet { on, reach }) => {
+                    Some(OfferingSet { on, reach, topics }) => {
+                        if let Some(topics) = topics {
+                            core.set_offer_topics(person.clone(), topics).await?;
+                        }
                         core.set_offering(person, self.project()?, on, reach)
                             .await?
                     }

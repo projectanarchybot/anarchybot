@@ -4,7 +4,7 @@ import { begin, createAgent, enter, go, press, test } from './server'
 test('a date said in a conversation is offered help with before the day, and a no takes it away', async ({ page, server }) => {
   await enter(page, server)
   await createAgent(page, 'Lia')
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/sugestoes')
   const on = page.getByRole('switch', { name: 'Oferecer ajuda' })
   await on.check()
   await expect(on).toBeChecked()

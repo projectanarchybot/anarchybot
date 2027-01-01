@@ -251,7 +251,7 @@ for (const [device, size] of [
 
 for (const scene of ['viewer', 'guest']) {
   test(`who is not the owner has no connectors (${scene})`, async ({ page }) => {
-    await open(page, `/?scene=${scene}#/configuracoes`)
+    await open(page, `/?scene=${scene}#/configuracoes/provedores`)
     await expect(connectors(page)).toHaveCount(0)
   })
 }
@@ -261,6 +261,7 @@ test('a member has no connectors', async ({ page }) => {
   await page.goto('/#/configuracoes')
   await server.welcome({ ...workspace, me: { id: 'bia', role: 'member' } })
   await server.reply('settings', { settings: emptySettings })
+  await page.getByRole('link', { name: /^Dispositivos/ }).click()
   await expect(card(page, 'Acesso')).toBeVisible()
   await expect(page.getByRole('link', { name: /^Conectores/ })).toHaveCount(0)
 })

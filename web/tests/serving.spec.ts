@@ -15,7 +15,7 @@ const cards = async (page: Page) => {
 }
 
 async function alone(page: Page) {
-  await open(page, '/configuracoes')
+  await open(page, '/configuracoes/sozinho')
   await card(page, 'Cuidar sozinho').getByRole('switch', { name: 'Cuidar sozinho' }).check()
   await expect(card(page, 'Cuidar sozinho').getByRole('switch', { name: 'Liberar espaço' })).toBeChecked()
 }
@@ -40,7 +40,7 @@ test('one touch does what the bot prepared, and "not now" leaves it', async ({ p
 })
 
 test('looking after itself comes off, and each thing of it is turned off apart', async ({ page }) => {
-  await open(page, '/configuracoes')
+  await open(page, '/configuracoes/sozinho')
   const care = card(page, 'Cuidar sozinho')
   await expect(care.getByRole('switch')).toHaveCount(1)
   await expect(care.getByRole('switch')).not.toBeChecked()
@@ -54,7 +54,7 @@ test('looking after itself comes off, and each thing of it is turned off apart',
 })
 
 test('a program installed for a task is removed on the screen', async ({ page }) => {
-  await open(page, '/configuracoes')
+  await open(page, '/configuracoes/espaco')
   const space = card(page, 'Espaço')
   await space.getByRole('button', { name: 'Remover Conversor de vídeo' }).click()
   await expect(space).not.toContainText('Programas para tarefas')

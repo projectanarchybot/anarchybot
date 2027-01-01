@@ -3,6 +3,7 @@ import { untrack } from 'svelte'
 import { choosable } from './agents'
 import type { App } from './app.svelte'
 import { isMuted } from './arranged'
+import type { Chime } from './protocol'
 
 export type Heard = 'asks' | 'done'
 
@@ -16,18 +17,20 @@ export function heard(before: Standing, now: Standing, muted: (botId: string) =>
   if (now.done.some((bot) => before.busy.includes(bot) && !muted(bot))) return 'done'
 }
 
-/** Each sound is two short notes, told apart by going up or down. */
-const NOTES: Record<Heard, readonly number[]> = { asks: [660, 880], done: [784, 587] }
+/** Short notes, told apart by going up or down. */
+const ASKS = [660, 880]
+const DONE: Record<Chime, readonly number[]> = { bell: [784, 587], drop: [1047, 523], ring: [659, 784, 988] }
 const NOTE_S = 0.09
 
 let context: AudioContext | undefined
 
-export function play(which: Heard): void {
+export function play(which: Heard, chime: Chime = 'bell'): void {
   context ??= new AudioContext()
   const at = context.currentTime
   // One made before the person touched the page waits for that, and says nothing until then.
   void context.resume().catch(() => {})
-  NOTES[which].forEach((pitch, index) => {
+  const notes = which === 'asks' ? ASKS : DONE[chime]
+  notes.forEach((pitch, index) => {
     const tone = context!.createOscillator()
     const volume = context!.createGain()
     const start = at + index * NOTE_S
@@ -42,11 +45,11 @@ export function play(which: Heard): void {
 }
 
 /** Several tabs open hear one sound between them. */
-async function once(which: Heard): Promise<void> {
-  if (!('locks' in navigator)) return play(which)
+async function once(which: Heard, chime: Chime | undefined): Promise<void> {
+  if (!('locks' in navigator)) return play(which, chime)
   await navigator.locks.request('anarchy.sound', { ifAvailable: true }, async (lock) => {
     if (!lock) return
-    play(which)
+    play(which, chime)
     await new Promise((done) => setTimeout(done, 500))
   })
 }
@@ -72,7 +75,7 @@ export function listen(app: App): () => void {
         // The call is what is being listened to, and the server knows the hours of quiet.
         if (!which || app.call) return
         app.ask({ type: 'way' }).then(
-          (quietUntil) => (quietUntil === null ? void once(which) : undefined),
+          (quietUntil) => (quietUntil === null ? void once(which, app.order.way?.sound) : undefined),
           () => {},
         )
       })

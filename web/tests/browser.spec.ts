@@ -142,7 +142,7 @@ test('on a phone the page takes the screen, with what acts on it under the thumb
 
 test('the profiles of the browser are listed, changed, made and removed', async ({ page }) => {
   const problems = problemsOf(page)
-  await page.goto('/?scene=nearby#/configuracoes')
+  await page.goto('/?scene=nearby#/configuracoes/dados')
   const card = page.getByRole('region', { name: 'Navegador dos bots' })
   await expect(card.getByRole('button', { name: /Pessoal/ })).toContainText('Tobias, Dora e Rui')
   await expect(card.getByRole('button', { name: /Trabalho/ })).toContainText('Ivo, sai por outro endereço')

@@ -5,7 +5,7 @@
 
 use anarchy_store::{
     AgentId, CalendarId, ClashLook, HelpKept, ItemFilter, ItemId, KeptObject, Language,
-    NewHelpOffer, Often, PersonId, StoreError,
+    NewHelpOffer, OfferTopic, Often, PersonId, StoreError,
 };
 use anarchy_tools::text::clean;
 use jiff::{ToSpan, civil, tz::TimeZone};
@@ -367,6 +367,7 @@ impl Inner {
             ends_at: clash.first.start.clamp(at + HOUR, at + SHOWN_FOR),
             day: today.to_string(),
             at,
+            topic: said.topic,
         };
         let kept = self.store.add_offer(offer, pace_of(reach).0).await?;
         if kept == HelpKept::Full {
@@ -420,6 +421,7 @@ fn said(zone: &TimeZone, language: Language, clash: &Clash) -> super::Said {
         title: title.to_owned(),
         detail,
         button: words.button.to_owned(),
+        topic: OfferTopic::Deadlines,
     }
 }
 

@@ -230,6 +230,16 @@ impl Engine {
 }
 
 text_enums! {
+    /// What a suggestion is about, which a person may turn off.
+    #[derive(Default)]
+    OfferTopic {
+        Deadlines = "deadlines",
+        Replies = "replies",
+        #[default]
+        Next = "next",
+        /// Kept to be seen, and off until asked for.
+        Ideas = "ideas",
+    }
     /// How long the voice waits until the person finishes what they are saying.
     #[derive(Default)]
     VoiceWait {

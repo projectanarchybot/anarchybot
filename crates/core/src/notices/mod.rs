@@ -561,24 +561,34 @@ impl Notice {
             (None, Kind::CopyAsked(_)) => ("copy-asked".to_owned(), "#/".to_owned()),
             // Where a device is told to leave.
             (None, Kind::GotIn) => ("got-in".to_owned(), "#/configuracoes/acesso".to_owned()),
-            (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::CareStuck) => ("care".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes/espaco".to_owned()),
+            (None, Kind::CareStuck) => ("care".to_owned(), "#/configuracoes/sozinho".to_owned()),
             (None, Kind::SignInEnded | Kind::OpenThere) => {
                 ("store".to_owned(), "#/prontos".to_owned())
             }
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
             (None, Kind::PersonLeaving) => ("person-leaving".to_owned(), "#/".to_owned()),
-            (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::UpdateWaiting) => {
+                ("program".to_owned(), "#/configuracoes/programa".to_owned())
+            }
             (None, Kind::AsksToJoin | Kind::CameIn) => {
                 ("join".to_owned(), "#/configuracoes/pessoas".to_owned())
             }
             (None, Kind::HandedIn) => ("handed-in".to_owned(), "#/quadro".to_owned()),
             (None, Kind::PersonAtLimit) => ("person-limit".to_owned(), "#/uso".to_owned()),
-            (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::CopiesAgreed(_)) => ("copies".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::AnswerReported) => ("report".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::MemoryFilling(_)) => {
+                ("memory".to_owned(), "#/configuracoes/certo".to_owned())
+            }
+            (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes/tudo".to_owned()),
+            (None, Kind::ToolKept) => {
+                ("tools".to_owned(), "#/configuracoes/ferramentas".to_owned())
+            }
+            (None, Kind::CopiesAgreed(_)) => {
+                ("copies".to_owned(), "#/configuracoes/fora".to_owned())
+            }
+            (None, Kind::AnswerReported) => {
+                ("report".to_owned(), "#/configuracoes/denuncias".to_owned())
+            }
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -1217,7 +1227,7 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let notice = Notice::of(Kind::Calling, self.agent_name(agent_id).await?);
         let to = To::AllBut(HashSet::new());
-        self.push(&notice, false, Some(person), &to).await
+        self.push(&notice, false, Some(person), &to, None).await
     }
 
     /// Only to the phones of the owner, and at once: it asks for an answer while somebody waits.
@@ -1238,7 +1248,8 @@ impl Inner {
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
             let to = To::AllBut(HashSet::new());
-            self.push(&notice, preferences.with_text, None, &to).await?;
+            self.push(&notice, preferences.with_text, None, &to, None)
+                .await?;
         }
         Ok(())
     }
@@ -1324,8 +1335,11 @@ impl Inner {
         to: &To,
     ) -> Result<(), CoreError> {
         let preferences = self.store.notice_preferences().await?;
-        if notice.kind.wanted(preferences.push) {
-            self.push(notice, preferences.with_text, None, to).await?;
+        // Of a bot the channels leave out, who asked for everything of it is still told.
+        if notice.kind.wanted(preferences.push) || notice.kind.of_a_bot() {
+            let kinds = Some(preferences.push);
+            self.push(notice, preferences.with_text, None, to, kinds)
+                .await?;
         }
         let chats = self.store.chats().await?;
         if chats.is_empty() {
@@ -1350,11 +1364,11 @@ impl Inner {
                 .iter()
                 .any(|(way, person)| *way == chat.way && *person == chat.person);
             if to.takes(&chat.person)
-                && notice.kind.wanted(kinds)
                 && !told
                 && hearing.contains(&chat.person)
                 && (concerns(notice, &chat.person, asker.as_ref())
                     || notice.person.is_none() && carer.as_ref() == Some(&chat.person))
+                && self.wanted_by(notice, kinds, &chat.person).await?
                 && !self
                     .kept_from(notice, chat.person.clone(), chat.way.as_str())
                     .await?
@@ -1394,6 +1408,29 @@ impl Inner {
             (None, None) => return Ok(people),
         };
         Ok(self.store.seeing(thing, people).await?)
+    }
+
+    /// Whether this person is told of a notice by a channel that is told `kinds`: because the
+    /// channel takes it, or because they asked for everything of the bot it is of.
+    async fn wanted_by(
+        &self,
+        notice: &Notice,
+        kinds: NoticeKinds,
+        person: &PersonId,
+    ) -> Result<bool, CoreError> {
+        if notice.kind.wanted(kinds) {
+            return Ok(true);
+        }
+        if !notice.kind.of_a_bot() {
+            return Ok(false);
+        }
+        let told = self.store.told_in_full(
+            person.clone(),
+            notice.agent_id.clone(),
+            notice.conversation_id.clone(),
+            now(),
+        );
+        Ok(told.await?)
     }
 
     /// Whether a notice does not go to this person now: they turned off who it is about, or
@@ -1482,7 +1519,7 @@ impl Inner {
             let with_text = self.store.notice_preferences().await?.with_text;
             if held.way == NoticeWay::Push.as_str() {
                 let to = To::AllBut(HashSet::new());
-                self.push(&notice, with_text, Some(held.person.clone()), &to)
+                self.push(&notice, with_text, Some(held.person.clone()), &to, None)
                     .await?;
             } else {
                 let chats = self.store.chats().await?;
@@ -1513,13 +1550,15 @@ impl Inner {
     }
 
     /// Sends to every browser that subscribed, without waiting for the services. `only` is the
-    /// person it is for, when it is not told by what the notice is about.
+    /// person it is for, when it is not told by what the notice is about, and `kinds` what the
+    /// browsers are told of, absent for what goes whatever they are told of.
     async fn push(
         self: &Arc<Self>,
         notice: &Notice,
         with_text: bool,
         only: Option<PersonId>,
         to: &To,
+        kinds: Option<NoticeKinds>,
     ) -> Result<(), CoreError> {
         let of = only
             .or_else(|| notice.person.clone())
@@ -1543,7 +1582,10 @@ impl Inner {
             let held = match quiet.get(&person) {
                 Some(held) => *held,
                 None => {
-                    let held = self.kept_from(notice, person.clone(), "push").await?;
+                    let held = match kinds {
+                        Some(kinds) if !self.wanted_by(notice, kinds, &person).await? => true,
+                        _ => self.kept_from(notice, person.clone(), "push").await?,
+                    };
                     quiet.insert(person.clone(), held);
                     held
                 }
@@ -2025,6 +2067,25 @@ mod tests {
         let said = payload(&notice, false, Language::Pt);
         assert!(said.contains("De fora"), "{said}");
         assert!(said.contains("#/configuracoes/lugar"), "{said}");
+    }
+
+    // Catches a notice about one thing of the server that only opens the way in of the settings.
+    #[test]
+    fn a_notice_of_the_server_opens_the_card_it_is_about() {
+        for (kind, card) in [
+            (Kind::DiskFilling, "espaco"),
+            (Kind::CareStuck, "sozinho"),
+            (Kind::UpdateWaiting, "programa"),
+            (Kind::ToolKept, "ferramentas"),
+            (Kind::AnswerReported, "denuncias"),
+        ] {
+            let said = payload(&Notice::of(kind, PROGRAM), false, Language::Pt);
+
+            assert!(
+                said.contains(&format!("#/configuracoes/{card}\"")),
+                "{said}"
+            );
+        }
     }
 
     #[test]

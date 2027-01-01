@@ -72,11 +72,18 @@ export type Route =
   | { page: 'prontos'; view?: StoreView }
   /** What was shared to the program, waiting to be told what to do with, over home. */
   | { page: 'share' }
-  /** `group` is one screen on the phone, and the card to show on a wide one. */
-  | { page: 'settings'; group?: SettingsGroup }
+  /** `group` asks for one card, and `section` for a section as a whole. */
+  | { page: 'settings'; group?: SettingsGroup; section?: SettingsSection; card?: SettingsCardName }
 
 export const SETTINGS_GROUPS = ['modelos', 'servicos', 'ferramentas', 'limite', 'avisos', 'conectores', 'cofre', 'senhas', 'dados', 'backup', 'pessoas', 'acesso', 'confianca', 'lugar'] as const
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
+
+/** The sections of the settings with an address of their own: the other three are the groups of the same name. */
+export const SETTINGS_SECTIONS = ['perfil', 'aparencia', 'sugestoes', 'permissoes', 'dispositivos', 'provedores', 'bots', 'servidor'] as const
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number] | 'avisos' | 'dados' | 'pessoas'
+/** The cards of the server with an address of their own, which its notices lead to. */
+export const SETTINGS_CARDS = ['tudo', 'programa', 'certo', 'sozinho', 'espaco', 'horario', 'fora', 'denuncias', 'outrosApps', 'servidores', 'terminal'] as const
+export type SettingsCardName = (typeof SETTINGS_CARDS)[number]
 
 export const NEW_CONVERSATION = '#/nova'
 export const AGENTS = '#/agentes'
@@ -140,7 +147,7 @@ export const composingIn = (hash: string): { agentId?: string } | undefined => {
 export type PanelName = 'terminal' | 'preview'
 export const panelHref = (name: PanelName) => `#/painel/${name}`
 
-export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
+export const settingsHref = (part: SettingsGroup | SettingsSection | SettingsCardName): string => `${SETTINGS}/${part}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
 export const callHref = (id: string): string => `#/ligacao/${encodeURIComponent(id)}`
@@ -243,7 +250,12 @@ export function readRoute(address: string): Route {
     return { page: 'memory', id: page && decodeURIComponent(page), suggestedTitle: title && decodeURIComponent(title) }
   }
   const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)
-  if (settings) return { page: 'settings', group: SETTINGS_GROUPS.find((group) => group === settings[1]) }
+  if (settings) {
+    const group = SETTINGS_GROUPS.find((one) => one === settings[1])
+    const section = SETTINGS_SECTIONS.find((one) => one === settings[1])
+    const card = SETTINGS_CARDS.find((one) => one === settings[1])
+    return { page: 'settings', ...(group && { group }), ...(section && { section }), ...(card && { card }) }
+  }
   const agents = /^#\/agentes(?:\/([^/?]+)(\/feito)?)?(?:\?(?:nome=(.*)|parte=(\w+)))?$/.exec(hash)
   if (!agents) return { page: 'home' }
   const [, id, made, name, part] = agents

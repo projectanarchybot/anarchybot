@@ -87,7 +87,7 @@ test('the month tells what kind of asking it went to', async ({ page }) => {
 })
 
 test('the part kept, the spare and the limit of the day are changed in the settings', async ({ page }) => {
-  await open(page, '/?scene=still#/configuracoes')
+  await open(page, '/?scene=still#/configuracoes/provedores')
   const card = tightCard(page)
   await expect(card).toContainText('20% de cada limite é reservado para as suas conversas')
   await keepThirty(page)

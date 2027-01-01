@@ -8,7 +8,7 @@ const SIZES = [
 ] as const
 
 async function open(page: Page) {
-  await page.goto('/?scene=still&places=linked#/configuracoes/lugar')
+  await page.goto('/?scene=still&places=linked#/configuracoes/servidores')
   return card(page, 'Seus servidores')
 }
 
@@ -48,7 +48,7 @@ test('Abrir goes to the one kept, and the others are listed on the site of the a
 
 test('the card speaks English', async ({ browser }) => {
   const page = await browser.newPage({ locale: 'en-US' })
-  await page.goto('/?scene=still#/configuracoes/lugar')
+  await page.goto('/?scene=still#/configuracoes/servidores')
   await expect(card(page, 'Your servers')).toContainText('You are here')
   await page.close()
 })

@@ -8,7 +8,7 @@ const BOTH = { android: link(APK), iphone: link('https://exemplo.com/casa') }
 
 async function open(page: Page, said: object) {
   await page.route('**/app/android/install', (route) => route.fulfill({ json: said }))
-  await page.goto('/?scene=still#/configuracoes/avisos')
+  await page.goto('/?scene=still#/configuracoes/dispositivos')
   await expect(card(page, 'Instalar')).toBeVisible()
 }
 

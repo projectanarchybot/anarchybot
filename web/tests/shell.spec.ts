@@ -15,7 +15,7 @@ test('the person chooses which apps stay in the menu, and it stays after a reloa
 })
 
 test('the advanced mode only brings more apps, and takes them back', async ({ page }) => {
-  await page.goto('/?scene=day#/configuracoes')
+  await page.goto('/?scene=day#/configuracoes/aparencia')
   await expect(page.getByRole('main')).toBeVisible()
   await expect(bar(page).getByRole('link', { name: 'Consumo' })).toHaveCount(0)
   await page.getByRole('switch', { name: 'Modo avançado' }).check()

@@ -129,6 +129,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Only the phone that was asked may say it, which is looked at where it is done.
         | Command::AlarmDone { .. }
         | Command::Usage { .. }
+        | Command::MyYear { .. }
         | Command::Voice
         | Command::VoiceOwn
         | Command::SetVoiceOwn { .. }
@@ -618,6 +619,7 @@ fn inside(command: &InsideCommand) -> Role {
         | InsideCommand::ConversationSummary { .. }
         | InsideCommand::SubjectNotes { .. }
         | InsideCommand::BotRules { .. }
+        | InsideCommand::NoticeChoices {}
         | InsideCommand::SetNoticeChoice { .. }
         | InsideCommand::Tables { .. }
         | InsideCommand::Table { .. }
@@ -694,7 +696,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 630);
+        assert_eq!(kinds.len(), 632);
         Ok(())
     }
 

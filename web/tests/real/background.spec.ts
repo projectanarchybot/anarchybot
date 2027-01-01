@@ -17,7 +17,7 @@ test('a background chosen on one device is seen on the other, and by no other pe
   await expect(scene(other)).toHaveAttribute('data-scene', 'mountains')
   const { bia, context: ofBia } = await bringIn(page, browser)
 
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/aparencia'))
   const window = await changeBackground(page)
   await givePhoto(page, 'white')
   await expect(window.getByRole('button', { name: 'Trocar foto' })).toBeVisible()

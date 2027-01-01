@@ -9,7 +9,7 @@ const TYPED = /Endereço|Chave|Comando/
 
 const turnSimple = async (page: Page, more = '') => {
   await atDrawingHour(page)
-  await page.goto(`/?scene=still${more}#/configuracoes`)
+  await page.goto(`/?scene=still${more}#/configuracoes/aparencia`)
   await page.getByRole('switch', { name: 'Modo avançado' }).uncheck()
 }
 

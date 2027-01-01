@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
-  import { SETTINGS_GROUPS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
   import { marked } from './finding.svelte'
@@ -15,20 +14,25 @@
     wanted?: boolean
     /** In place of the name of the group: what the card is about has a name of its own. */
     title?: string
+    /** One line under the name. */
+    note?: string
+    /** Drawn in place of the icon of the group, on a phone too. */
+    lead?: Snippet
   }
-  let { group, action, children, wanted = false, title }: Props = $props()
+  let { group, action, children, wanted = false, title, note, lead }: Props = $props()
 
   const id = $props.id()
-  // The cards that share a screen of a phone keep their names there.
-  const alone = $derived(narrow.current && SETTINGS_GROUPS.some((name) => name === group))
   const look: Look = $derived(groupLooks[group])
 </script>
 
-<!-- On a phone, a group alone on its screen is already named by it, and the list has no room for icons here. -->
+<!-- A phone has no room for the icon. -->
 <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby={id} tabindex="-1" {@attach shows(wanted)} {@attach marked(group)}>
-  <div class={['flex items-center gap-3', alone && 'justify-end']}>
-    {#if !narrow.current}<IconTile {...look} />{/if}
-    <h2 class={['min-w-0 flex-1 text-16 font-semibold', alone && 'sr-only']} {id}>{title ?? t.settingsPage.groups[group]}</h2>
+  <div class="flex items-center gap-3">
+    {#if lead}{@render lead()}{:else if !narrow.current}<IconTile {...look} />{/if}
+    <div class="min-w-0 flex-1">
+      <h2 class="text-16 font-semibold" {id}>{title ?? t.settingsPage.groups[group]}</h2>
+      {#if note}<p class="text-13 text-muted">{note}</p>{/if}
+    </div>
     {@render action?.()}
   </div>
   {@render children()}

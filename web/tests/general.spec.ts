@@ -1,10 +1,10 @@
+import { openSettings as open } from './openSettings'
 import { expect, test, type Page } from '@playwright/test'
 import { card, dialog } from './regions'
 
 
-async function openSettings(page: Page) {
-  await page.goto('/?scene=still#/configuracoes')
-  await expect(card(page, 'O programa')).toBeVisible()
+async function openSettings(page: Page, section: 'servidor' | 'horario' | 'bots' | 'provedores' = 'servidor') {
+  await open(page, section)
 }
 
 test('the program says its version, is looked for and restarts once the bots end', async ({ page }) => {
@@ -28,7 +28,7 @@ test('the program says its version, is looked for and restarts once the bots end
 })
 
 test('what runs behind is shown with its bot and stopped', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'bots')
   const running = card(page, 'Processos em segundo plano')
   await expect(running).toContainText('Tobias, há 2 h')
   await expect(running).toContainText('Dora, há 4 min')
@@ -40,7 +40,7 @@ test('what runs behind is shown with its bot and stopped', async ({ page }) => {
 })
 
 test('the pace of the bots and the time zone are picked', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'bots')
   const pace = card(page, 'Ritmo dos bots')
   await expect(pace).toContainText('Automático, 4 neste computador')
 
@@ -54,13 +54,14 @@ test('the pace of the bots and the time zone are picked', async ({ page }) => {
   await plan.uncheck()
   await expect(plan).not.toBeChecked()
 
+  await openSettings(page, 'horario')
   const zone = card(page, 'Horário').getByRole('combobox', { name: 'Fuso' })
   await zone.selectOption('Asia/Tokyo')
   await expect(zone).toHaveValue('Asia/Tokyo')
 })
 
 test('doing the simplest requests without a bot is turned off and on', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'bots')
   const simple = card(page, 'Ritmo dos bots').getByRole('switch', { name: 'Pedidos simples na hora' })
   await expect(simple).toBeChecked()
 
@@ -72,7 +73,7 @@ test('doing the simplest requests without a bot is turned off and on', async ({ 
 })
 
 test('a default is changed for the followers, who has its own way is matched, and it is undone', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
   const defaults = card(page, 'Padrão dos bots')
   await expect(defaults).toContainText('Seguido por 9 de 11')
@@ -164,7 +165,7 @@ for (const [address, title, said, leave] of [
 
 test('the computer is kept awake once the account says it is the person, and let go without asking', async ({ page }) => {
   await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
-  await page.goto('/?scene=still&places=linked#/configuracoes')
+  await page.goto('/?scene=still&places=linked#/configuracoes/servidor')
   const program = card(page, 'O programa')
   const kept = program.getByRole('switch', { name: 'Impedir a suspensão do computador' })
   await expect(kept).not.toBeChecked()
@@ -178,7 +179,7 @@ test('the computer is kept awake once the account says it is the person, and let
 
   await page.goto('/?scene=still&places=linked#/confirmed/sim.assinado')
   // The page goes back to where it was asked from once the confirmation is taken.
-  await expect(page).toHaveURL(/#\/configuracoes$/)
+  await expect(page).toHaveURL(/#\/configuracoes\/servidor$/)
   await expect(kept).toBeChecked()
   await expect(program).toContainText('Ativo agora. A tela ainda desliga automaticamente')
 
@@ -191,7 +192,7 @@ for (const [state, said, checked] of [
   ['refused', 'Este computador não deixou. Mude em Energia, nas configurações dele', false],
 ] as const) {
   test(`what keeps the computer awake is said as it is: ${state}`, async ({ page }) => {
-    await page.goto(`/?scene=still&awake=${state}#/configuracoes`)
+    await page.goto(`/?scene=still&awake=${state}#/configuracoes/servidor`)
     const program = card(page, 'O programa')
     await expect(program).toContainText(said)
     await expect(program.getByRole('switch', { name: 'Impedir a suspensão do computador' })).toBeChecked({ checked })

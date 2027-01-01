@@ -46,9 +46,12 @@ test('the devices that came in through the account are listed, and each one leav
   await expect(card(page)).not.toContainText('Chrome · Android')
   await expect(card(page)).toContainText('Chrome · Windows')
   // No other device is brought in by a code, nor a server by what is typed.
-  await expect(card(page, 'Acesso').getByRole('button', { name: 'Entrar em outro aparelho' })).toHaveCount(0)
+  await page.evaluate(() => (location.hash = '#/configuracoes/servidores'))
   await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Adicionar um servidor' })).toHaveCount(0)
   await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Abrir o site' })).toBeVisible()
+  await page.evaluate(() => (location.hash = '#/configuracoes/dispositivos'))
+  await expect(card(page, 'Acesso')).toBeVisible()
+  await expect(card(page, 'Acesso').getByRole('button', { name: 'Entrar em outro aparelho' })).toHaveCount(0)
   expect(problems).toEqual([])
 })
 
@@ -88,7 +91,7 @@ test('a computer open to others leaves joining to who looks after it, and asks n
 // Catches a window that says to use the account and has nothing to press.
 test('with no account to confirm by, the window that asks for it opens the site of the accounts', async ({ page }) => {
   await site(page)
-  await page.goto('/?scene=still&places=away#/configuracoes')
+  await page.goto('/?scene=still&places=away#/configuracoes/servidor')
   await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
   const asked = dialog(page, 'Impedir a suspensão do computador?')
   await expect(asked).toContainText('abra o anarchy pela sua conta')

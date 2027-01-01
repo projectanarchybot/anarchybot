@@ -4,7 +4,7 @@ import { speakPages } from '../lib/page-texts'
 import { speak } from '../lib/texts'
 import pt from '../lib/words/pt'
 import { t } from '../lib/page-texts'
-import { addressOf, CARDS, findCards, noteOf, titleOf } from './findable'
+import { addressOf, CARDS, findCards, hasSection, noteOf, OF_SERVER, PERSONAL, titleOf } from './findable'
 import type { Findable } from './finding.svelte'
 
 const all = Object.keys(CARDS) as Findable[]
@@ -29,6 +29,8 @@ describe('the search of the settings', () => {
 
   it('finds by the words people use, with or without accents and capitals', () => {
     expect(findCards(person({}), 'som')).toContain('voz')
+    expect(findCards(person({}), 'som')).toContain('som')
+    expect(findCards(person({}), 'som')).toContain('silencio')
     expect(findCards(person({}), 'GASTAR')).toContain('limite')
     expect(findCards(person({}), 'celular')).toContain('instalar')
     expect(findCards(person({}), 'preco')).toContain('limite')
@@ -51,10 +53,20 @@ describe('the search of the settings', () => {
     expect(findCards(person({ owns: false }), 'gastar')).not.toContain('limite')
   })
 
-  it('leads to the screen of the group on a phone and to the settings on a wide screen', () => {
-    expect(addressOf('limite', person({}), true)).toBe('#/configuracoes/limite')
-    expect(addressOf('limite', person({}), false)).toBe('#/configuracoes')
-    expect(addressOf('servidores', person({ owns: false }), true)).toBe('#/configuracoes/acesso')
-    expect(addressOf('pessoas', person({}), false)).toBe('#/configuracoes/pessoas')
+  it('leads to the section of the card', () => {
+    expect(addressOf('limite', person({}))).toBe('#/configuracoes/provedores')
+    expect(addressOf('servidores', person({}))).toBe('#/configuracoes/servidor')
+    expect(addressOf('servidores', person({ owns: false }))).toBe('#/configuracoes/dispositivos')
+    expect(addressOf('antigas', person({ owns: false }))).toBe('#/configuracoes/dados')
+    expect(addressOf('pessoas', person({}))).toBe('#/configuracoes/pessoas')
+    expect(addressOf('conectores', person({}))).toBe('#/configuracoes/conectores')
+    expect(addressOf('ajuda', person({}))).toBe('#/configuracoes')
+  })
+
+  // Catches a section listed with nothing in it for this person, or hidden with something.
+  it('has a section only with a card in it', () => {
+    const viewer = person({ owns: false, manages: false, participates: false, assistantId: undefined })
+    expect([...PERSONAL, ...OF_SERVER].filter((one) => hasSection(viewer, one))).toEqual(['perfil', 'aparencia', 'avisos', 'permissoes', 'dispositivos'])
+    expect([...PERSONAL, ...OF_SERVER].filter((one) => hasSection(person({}), one))).toEqual([...PERSONAL, ...OF_SERVER])
   })
 })

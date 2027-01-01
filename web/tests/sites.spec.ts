@@ -201,11 +201,11 @@ test('the same forms wait on the first screen, and can be refused there', async 
 test('on a phone each is a group of its own, and who only watches has neither', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=sites#/configuracoes')
-  await page.getByRole('link', { name: /^Senhas dos sites/ }).click()
+  await page.getByRole('link', { name: /^Seus dados/ }).click()
   await expect(card(page, 'Senhas dos sites')).toContainText('mercadoexemplo.com')
 
   await page.goto('/?scene=viewer#/configuracoes')
-  await expect(page.getByRole('link', { name: /^Acesso/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Dispositivos/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /^Senhas dos sites|^Seus dados/ })).toHaveCount(0)
 })
 

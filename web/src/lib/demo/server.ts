@@ -163,7 +163,7 @@ import { drawnWatches, watchConversations } from './watches'
 import { bookingConversations, bookingWorkspace } from './booking'
 import { changeBatches, changeFlows, demoFlows, demoSources, mended, startedRun, versionsOf, type Versions } from './flows'
 import { limitsOf } from './limits'
-import { usageOf } from './usage'
+import { usageOf, yearOf } from './usage'
 import { DemoPlaces, type PlacesStart } from './places'
 import { DemoAccountServers } from './account-servers'
 import { DemoVoice, heard, type VoiceStart } from './voice'
@@ -846,6 +846,8 @@ export class DemoServer implements Connection {
         return undefined
       case 'usage':
         return usageOf(question.month, new Date())
+      case 'myYear':
+        return yearOf(new Date())
       case 'accountLimits':
         return limitsOf(this.#settings)
       case 'signIn':
@@ -915,6 +917,7 @@ export class DemoServer implements Connection {
       case 'keepApart':
       case 'botRules':
       case 'setBotFolders':
+      case 'noticeChoices':
       case 'setNoticeChoice':
       case 'tables':
       case 'table':

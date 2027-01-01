@@ -105,7 +105,7 @@ test('someone from outside has the group they were invited to, and nothing aroun
 
 test('a system is linked by its address and a key that goes to the vault', async ({ page }) => {
   const problems = problemsOf(page)
-  await open(page, '/?scene=teams#/configuracoes')
+  await open(page, '/?scene=teams#/configuracoes/aparencia')
   // An address and a key are typed in the advanced mode.
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
   await page.evaluate(() => (location.hash = '#/conversa/faculdade'))

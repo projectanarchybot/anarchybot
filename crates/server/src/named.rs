@@ -759,6 +759,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::GetBrowser
         | Command::UpdateTool { .. }
         | Command::Usage { .. }
+        | Command::MyYear { .. }
         | Command::UseAccount { .. }
         | Command::MoveAccount { .. }
         | Command::Voice
@@ -975,7 +976,7 @@ fn of_inside(command: &mut InsideCommand) -> Vec<Thing<'_>> {
             vec![Table(table_id)]
         }
         // Its id is of an answer held for who asked, looked up as theirs.
-        InsideCommand::KeepApart { .. } => Vec::new(),
+        InsideCommand::KeepApart { .. } | InsideCommand::NoticeChoices {} => Vec::new(),
     }
 }
 

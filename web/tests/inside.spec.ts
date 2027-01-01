@@ -191,7 +191,7 @@ test('the details of a bot lead to what it knows and holds to', async ({ page })
   await expect(page.getByRole('button', { name: 'Modelo Sonnet' })).toBeVisible()
   await clean(page)
 
-  await page.getByRole('button', { name: 'Avisar sobre O que me espera' }).click()
+  await page.getByRole('button', { name: 'Avisar sobre Somente aprovações' }).click()
   const notice = page.getByRole('dialog', { name: 'Avisar sobre' })
   await notice.getByRole('radio', { name: 'Nada' }).check()
   await notice.getByRole('button', { name: 'Salvar' }).click()

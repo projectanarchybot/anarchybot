@@ -1,8 +1,9 @@
 /** The window of the background and the photos given to it, as the screen tests use them. */
 import type { Page } from '@playwright/test'
 
-/** From Configurações, on the screen already there. */
+/** From Configurações, by way of its section of appearance when it is not the one open. */
 export async function changeBackground(page: Page) {
+  if (!page.url().endsWith('/aparencia')) await page.getByRole('link', { name: /^Aparência e conversa/ }).click()
   await page.getByRole('region', { name: 'Fundo' }).getByRole('button', { name: 'Mudar' }).click()
   return page.getByRole('dialog', { name: 'Fundo' })
 }
