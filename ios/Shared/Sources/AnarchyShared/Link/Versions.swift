@@ -47,7 +47,7 @@ public struct StoreApp: Sendable, Equatable {
     }
 }
 
-private struct Listed: Decodable {
+private struct Found: Decodable {
     struct Result: Decodable {
         let version: String
         let trackViewUrl: String
@@ -57,7 +57,7 @@ private struct Listed: Decodable {
 }
 
 func storeApp(in data: Data) -> StoreApp? {
-    guard let found = (try? JSONDecoder().decode(Listed.self, from: data))?.results.first,
+    guard let found = (try? JSONDecoder().decode(Found.self, from: data))?.results.first,
         found.trackViewUrl.hasPrefix("https://apps.apple.com/")
     else { return nil }
     return StoreApp(version: found.version, page: found.trackViewUrl)
