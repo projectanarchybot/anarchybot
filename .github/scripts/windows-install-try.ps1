@@ -40,13 +40,20 @@ function Listening {
     (Get-NetTCPConnection -LocalPort 4317 -State Listen -ErrorAction SilentlyContinue).LocalAddress
 }
 
+# What an older installation left: the shortcut of its name, and the one that showed a code in a
+# window of a terminal.
+$old = "$shortcuts\anarchy-bot.lnk", "$shortcuts\See the code of anarchy-bot.lnk"
+$null = New-Item -ItemType Directory -Force $shortcuts
+$old | ForEach-Object { Set-Content $_ 'old' }
+
 Install @('/TASKS=autostart')
 Check (Test-Path $program) 'the program is in the folder of the person'
 Add-Type -Namespace Win32 -Name Icons -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);'
 foreach ($carrier in $program, "$app\anarchy-botw.exe") {
     Check ([Win32.Icons]::ExtractIconEx($carrier, -1, $null, $null, 0) -gt 0) "$carrier carries the icon"
 }
-Check (Test-Path "$shortcuts\anarchy-bot.lnk") 'there is a shortcut'
+Check (Test-Path "$shortcuts\Open anarchy.lnk") 'there is a shortcut that opens it'
+Check (-not ($old | Where-Object { Test-Path $_ })) 'and those of before are gone'
 $said = (Get-ItemProperty $run -Name anarchy-bot).'anarchy-bot'
 Check ($said -eq "`"$app\anarchy-botw.exe`" start") 'it starts with Windows, as asked, with no window'
 
@@ -121,3 +128,10 @@ Check (-not (AutoStarts)) 'it no longer starts with Windows'
 Check (-not (Get-Process anarchy-bot -ErrorAction SilentlyContinue) -and -not (Listening)) 'nothing is left running'
 Check ((Get-Content "$data\kept") -eq 'mine') 'the data stays'
 Check (Test-Path "$data\anarchy.db") 'the database stays'
+
+# A new install, with nothing said, starts with Windows, as the first page of the setup chooses.
+Install @()
+Check (AutoStarts) 'a new install starts with Windows'
+$removed = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
+Check ($removed.ExitCode -eq 0 -and -not (Test-Path $program)) 'removed again'
+Check ((Get-Content "$data\kept") -eq 'mine') 'the data still stays'

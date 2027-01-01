@@ -115,8 +115,18 @@ $second = ServerRelease 'second' { param($files) Add-Content "$files\anarchy-bot
 $broken = ServerRelease 'broken' { param($files) Copy-Item "$env:SystemRoot\System32\where.exe" "$files\anarchy-bot.exe" -Force }
 
 $given = @('--domain', $name, '--certificate', 'C:\certificate\chain.pem', '--certificate-key', 'C:\certificate\key.pem', '--no-tools')
-$said = Installer (@('--server', '--yes', '--from', $first) + $given)
+# As the setup of Windows runs it: what it hands over is in a folder, the way in included.
+$window = "$work\window"
+$null = New-Item -ItemType Directory $window
+$said = Installer (@('--server', '--yes', '--from', $first, '--window', $window) + $given)
 Check ($said -match 'HTTPS on') 'installed as a service'
+Check ((Get-Content "$window\stage") -eq 'entry') 'it says where it is'
+Check ($said -notmatch 'once=' -and (Get-Content "$window\log" -Raw) -notmatch 'once=') 'the way in is neither said nor logged'
+# The window of the setup opens it on this computer, where nothing is asked to get in.
+$here = "$(Get-Content "$window\entry" -Raw)"
+Check ($here -match '^http://127\.0\.0\.1:\d+/enter\?once=[0-9a-f]+$') 'it hands a way in of this computer'
+$headers = "$(curl.exe --silent --output NUL --dump-header - $here)"
+Check ($headers -match '(?i)set-cookie: ') 'which gets in'
 $service = Get-CimInstance Win32_Service -Filter "Name='anarchy-bot'"
 Check ($service.StartName -eq 'NT SERVICE\anarchy-bot') 'with an account of its own'
 Check ($service.StartMode -eq 'Auto') 'which starts with Windows'
@@ -135,7 +145,7 @@ Check ([bool](Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction Silently
 function Https([string[]]$words) {
     curl.exe --silent --show-error --cacert "$work\root.crt" --ssl-no-revoke --resolve "$($name):443:127.0.0.1" --retry 30 --retry-all-errors --retry-delay 1 @words
 }
-$link = [regex]::Match($said, "https://$name/enter\?once=[0-9a-f]+").Value
+$link = [regex]::Match("$(& "$programs\anarchy-bot.exe" link)", "https://$name/enter\?once=[0-9a-f]+").Value
 $headers = "$(Https @('--output', 'NUL', '--dump-header', '-', $link))"
 $cookie = [regex]::Match($headers, '(?i)set-cookie: ([^;]*)').Groups[1].Value
 Check ([bool]$cookie) 'entered by HTTPS'
@@ -164,7 +174,8 @@ Check (-not (Test-Path $programs)) 'the program is gone'
 Check (-not (Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction SilentlyContinue)) 'the firewall is closed again'
 Check (Test-Path "$state\data\anarchy.db") 'the data stays'
 
-$said = Installer (@('--server', '--yes', '--from', $first) + $given)
+# As the setup of Windows puts a server, with the files it brought.
+$said = Installer (@('--server', '--yes', '--unpacked', "$work\first-files") + $given)
 Check (In) 'installed again over the data'
 $said = Installer @('uninstall', '--delete-data', '--yes')
 Check (-not (Test-Path $state)) 'removed with the data'
