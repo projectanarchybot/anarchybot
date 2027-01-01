@@ -227,6 +227,7 @@
     {"type": "endCalendarFeed"},
     {"type": "moveItem", "id": "a", "stage": "doing"},
     {"type": "startItem", "id": "a"},
+    {"type": "answerRow", "id": "a", "text": "b"},
     {"type": "performance", "period": "week", "conversationId": "a"},
     {"type": "cancelWait", "id": "a"},
     {"type": "keepRoutines", "keep": true},

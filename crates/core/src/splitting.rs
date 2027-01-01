@@ -2,7 +2,9 @@
 //! task of the board, with its own bot and conversation, so that none waits for another.
 
 use anarchy_engine::{OfferedTool, ToolReply};
-use anarchy_store::{ConversationId, Item, MessageId, PersonId, SplitRow, TurnId};
+use anarchy_store::{
+    ConversationId, Item, ItemId, MessageId, PersonId, ProjectId, SplitRow, TurnId,
+};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -82,6 +84,35 @@ impl Core {
             row.said = first.map(|line| cut_line(line, LONGEST_SAID));
         }
         Ok(rows)
+    }
+}
+
+impl Core {
+    /// Puts what the person said in the task of a row that never began, and begins it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person may not change the task or there is nothing said.
+    pub async fn answer_row(
+        &self,
+        project_id: ProjectId,
+        person: PersonId,
+        id: ItemId,
+        said: &str,
+    ) -> Result<(), CoreError> {
+        let said = said.trim();
+        if said.is_empty() {
+            return Err(CoreError::Invalid("say what is missing"));
+        }
+        let sight = Some(person.clone());
+        let item = self.inner.store.item(sight, id.clone()).await?;
+        let text = format!("{}\n{}", item.text, cut_line(said, LONGEST_DETAIL));
+        let input = json!({"id": id, "text": text.trim()});
+        let input = serde_json::from_value(input)
+            .map_err(|_| CoreError::Invalid("the answer could not be written"))?;
+        self.save_item(person.clone(), input).await?;
+        self.start_item(project_id, person, id).await?;
+        Ok(())
     }
 }
 

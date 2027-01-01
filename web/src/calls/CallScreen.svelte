@@ -7,11 +7,13 @@
   const openPoint = lazy(() => import('../meetings/OpenPoint.svelte'))
   const site = lazy(() => import('./Site.svelte'))
   const holdButton = lazy(() => import('./Hold.svelte'))
+  const bringDialog = lazy(() => import('./BringDialog.svelte'))
 </script>
 
 <script lang="ts">
   import { untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
+  import { choosable } from '../lib/agents'
   import { narrow, touch, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { stopwatch } from '../lib/format'
@@ -54,7 +56,20 @@
   $effect.pre(() => {
     if (meeting?.speaker) spoke = meeting.speaker
   })
-  const speaker = $derived(meeting ? (spoke ?? meeting.chair) : call.agentId)
+  const speaker = $derived(meeting ? (spoke ?? meeting.chair) : (call.speaker ?? call.agentId))
+  const host = $derived(meeting ? app.agent(speaker) : app.agent(call.agentId))
+  /** With others brought in, who is not speaking stands smaller beside who is. */
+  const beside = $derived(
+    call.guests.length === 0 ? [] : [call.agentId, ...call.guests.map((one) => one.agentId)].filter((id) => id !== speaker),
+  )
+  const bringable = $derived(
+    meeting || !app.participates
+      ? []
+      : choosable(app.workspace?.agents ?? []).filter(
+          (one) => one.id !== call.agentId && !call.guests.some((guest) => guest.agentId === one.id),
+        ),
+  )
+  let bringing = $state(false)
   const agent = $derived(app.agent(speaker))
   const asks = $derived(meeting?.asking ? meeting.points.findLast((point) => point.kind === 'open') : undefined)
   /** On a phone the agenda takes the place of who speaks. */
@@ -213,13 +228,13 @@
 
 <div class="flex h-full min-w-0 flex-1 gap-3">
   <main class="flex min-h-0 min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
-    <h1 class="sr-only">{meeting?.title ?? t.call.title(agent.name)}</h1>
+    <h1 class="sr-only">{meeting?.title ?? t.call.title(host.name)}</h1>
     <header class="flex h-15 flex-none items-center gap-2 px-3 mid:h-[72px] mid:px-6">
       {#if narrow.current}
         <IconButton icon="chevronDown" label={t.call.minimize} size={44} iconSize={22} href={back} />
       {/if}
       <div class="min-w-0 flex-1 max-mid:text-center">
-        <p class="truncate text-18 font-semibold max-mid:text-16">{agenda ? t.meetings.agenda : (meeting?.title ?? agent.name)}</p>
+        <p class="truncate text-18 font-semibold max-mid:text-16">{agenda ? t.meetings.agenda : (meeting?.title ?? host.name)}</p>
         <p class="truncate text-13 text-muted">
           {#if agenda}{t.meetings.left(minutesLeft(agenda))}{:else if narrow.current}{meeting ? placeOf(meeting) : stopwatch(call.time)}{:else}{conversation.title}{/if}
         </p>
@@ -237,7 +252,7 @@
     </header>
 
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
-    <div bind:this={body} class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7" role="region" aria-label={t.call.title(agent.name)} tabindex="0">
+    <div bind:this={body} class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7" role="region" aria-label={t.call.title(host.name)} tabindex="0">
       {#if agenda}
         <div class="-mx-3 flex w-[calc(100%+24px)] flex-col gap-3 pb-3">
           {#await side() then { default: Side }}<Side meeting={agenda!} controls={false} headed={false} />{/await}
@@ -250,9 +265,15 @@
           {/await}
         {:else}
           <!-- On a phone the face gives up the room the button to hold takes. -->
-          {const width = $derived(narrow.current && call.hold ? (short.current ? 140 : 200) : meeting ? (narrow.current ? 250 : 290) : undefined)}
-          <Face {agent} {call} {width} />
+          {const width = $derived(narrow.current && call.hold ? (short.current ? 140 : 200) : meeting || beside.length > 0 ? (narrow.current ? 220 : 290) : undefined)}
+          <div class="flex max-w-full items-center justify-center gap-2">
+            <Face {agent} {call} {width} />
+            {#each beside as id (id)}
+              <span class="flex-none"><Bot agent={app.agent(id)} size={narrow.current ? 56 : 72} state="listening" /></span>
+            {/each}
+          </div>
         {/if}
+        {#if beside.length > 0}<p class="text-14 font-semibold">{agent.name}</p>{/if}
         {#if meeting}
           <p class="text-14 text-muted">{agent.role ? t.meetings.named(agent.name, agent.role.toLocaleLowerCase(t.language)) : agent.name}</p>
         {/if}
@@ -286,6 +307,21 @@
           {#if call.fellBack}<p class="text-13 text-muted" role="status">{t.voice.fellBack}</p>{/if}
         {/if}
       </div>
+      {#if call.guests.length > 0}
+        <ul class="flex w-full max-w-105 flex-none flex-col gap-2 border-t border-line py-3">
+          {#each call.guests as guest (guest.agentId)}
+            {const who = $derived(app.agent(guest.agentId))}
+            <li class="flex items-center gap-3">
+              <Bot agent={who} size={36} />
+              <p class="min-w-0 flex-1">
+                <span class="block truncate text-14 font-semibold">{t.call.joined(who.name)}</span>
+                <span class="block truncate text-13 text-muted tabular-nums">{t.call.since(stopwatch(guest.heardFrom))}</span>
+              </p>
+              <Button class="h-11 px-4.5" aria-label="{t.call.remove} {who.name}" onclick={() => call.dismiss(guest.agentId)}>{t.call.remove}</Button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
       {#if narrow.current && !meeting}
         <div class="flex w-full flex-col gap-3 pb-3">{@render cards()}</div>
       {/if}
@@ -377,6 +413,7 @@
             />
           {/if}
           <Control icon={more.keyboard} label={t.call.write} press={() => (writing = !writing)} pressed={writing} />
+          {#if bringable.length > 0}<Control icon="userPlus" label={t.call.bring} press={() => (bringing = true)} />{/if}
           <Control icon={more.phoneOff} label={meeting ? t.meetings.finish : t.call.hangUp} press={finish} look="bg-red text-white" />
         </Pill>
       {/if}
@@ -391,4 +428,6 @@
     <aside class="flex w-81 flex-none flex-col gap-3 overflow-y-auto">{@render cards()}</aside>
   {/if}
 </div>
-
+{#if bringing}
+  {#await bringDialog() then { default: BringDialog }}<BringDialog {call} bots={bringable} onclose={() => (bringing = false)} />{/await}
+{/if}

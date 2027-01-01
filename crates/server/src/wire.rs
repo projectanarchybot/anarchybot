@@ -938,6 +938,11 @@ pub(crate) enum Command {
     StartItem {
         id: ItemId,
     },
+    /// Says what a row that never began was missing, and begins it.
+    AnswerRow {
+        id: ItemId,
+        text: String,
+    },
     SaveItem {
         item: ItemInput,
     },

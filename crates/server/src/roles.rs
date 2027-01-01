@@ -328,6 +328,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Noting(_)
         | Command::Call(_)
         | Command::StartItem { .. }
+        | Command::AnswerRow { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
@@ -611,7 +612,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 532);
+        assert_eq!(kinds.len(), 533);
         Ok(())
     }
 

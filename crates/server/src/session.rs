@@ -1651,6 +1651,10 @@ impl Session {
                 core.move_item(self.who.person.clone(), id, stage, before)
                     .await?;
             }
+            Command::AnswerRow { id, text } => {
+                let person = self.who.person.clone();
+                core.answer_row(self.project()?, person, id, &text).await?;
+            }
             Command::StartItem { id } => {
                 core.start_item(self.project()?, self.who.person.clone(), id)
                     .await?;

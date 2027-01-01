@@ -1,6 +1,6 @@
 import { touch, type App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
-import type { CallListener, CallNews, CallState, Phone } from '../lib/protocol'
+import type { CallGuest, CallListener, CallNews, CallState, Phone } from '../lib/protocol'
 import { conversationHref, callHref } from '../lib/route'
 import { remembered } from '../lib/storage'
 import { spokenLanguage } from '../voice/listen'
@@ -70,6 +70,9 @@ export class CallSession implements CallListener {
   /** Since when the call is being recorded. */
   recording = $state<number>()
   notRecorded = $state(false)
+  /** Who was brought in, and who speaks among all of them. */
+  guests = $state.raw<CallGuest[]>([])
+  speaker = $state<string>()
   /** The bot used its browser in this call, and whether what it does there is on screen. */
   sited = $state(false)
   watching = $state(false)
@@ -243,6 +246,10 @@ export class CallSession implements CallListener {
         this.watching ||= !this.sited
         this.sited = true
         break
+      case 'cast':
+        this.guests = news.guests
+        this.speaker = news.speaker
+        break
       // The call went to another device, and goes on there.
       case 'moved':
       case 'ended':
@@ -285,6 +292,16 @@ export class CallSession implements CallListener {
   record(on: boolean): void {
     this.notRecorded = false
     void this.#order('callRecord', { on })
+  }
+
+  /** Brings a bot into the call. Fails when it cannot come, which the screen says. */
+  async invite(agentId: string): Promise<void> {
+    if (this.#id === undefined) return
+    await this.#app.ask({ type: 'callInvite', callId: this.#id, agentId })
+  }
+
+  dismiss(agentId: string): void {
+    void this.#order('callDismiss', { agentId })
   }
 
   holdToTalk(hold: boolean): void {
@@ -338,7 +355,7 @@ export class CallSession implements CallListener {
   }
 
   /** The server may have ended the call meanwhile, which needs no telling. */
-  async #order<T extends 'callHangUp' | 'callPlayed' | 'callCardShown' | 'callRecord' | 'callHold'>(type: T, more?: object): Promise<void> {
+  async #order<T extends 'callHangUp' | 'callPlayed' | 'callCardShown' | 'callRecord' | 'callHold' | 'callDismiss'>(type: T, more?: object): Promise<void> {
     if (this.#id === undefined) return
     await this.#app.ask({ type, callId: this.#id, ...more } as never).catch(() => undefined)
   }

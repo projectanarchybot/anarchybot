@@ -682,6 +682,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SortMail { .. }
         | Command::Start { .. }
         | Command::StartItem { .. }
+        | Command::AnswerRow { .. }
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
         | Command::RemoveBackgroundPhoto

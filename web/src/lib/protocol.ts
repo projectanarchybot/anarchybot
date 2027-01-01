@@ -835,7 +835,36 @@ export type Message = {
 }
 
 /** An idea that waits for a go-ahead, next steps to tick or a text ready to be sent. */
-export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string }; paid?: Receipt[] }
+export type Card = {
+  proposal?: true
+  steps?: string[]
+  ready?: { title: string; text: string }
+  paid?: Receipt[]
+  /** What the program saw that shows something is done. */
+  proof?: Proof
+  /** The request was split in rows, which are under this answer. */
+  split?: true
+  /** Who answered is not in the group, and was asked this once. */
+  once?: true
+}
+
+/** `paper`, `before` and `after` are attachments of the conversation. */
+export type Proof = { checks?: string[]; unchecked?: true; again?: true; paper?: string; before?: string; after?: string }
+
+/** One thing of a request split in several: a task of the board. */
+export type SplitRow = {
+  id: string
+  title: string
+  agentId?: string
+  stage: Stage
+  /** Why it was left undone: `stopped`, or why its answer failed. */
+  reason?: string
+  /** What only the person can say. */
+  asks?: string
+  /** How its bot ended it. */
+  said?: string
+  conversationId?: string
+}
 
 /** A message kept to be sent at an hour. With `failed`, no bot could answer it then. */
 export type Scheduled = { id: string; conversationId: string; text: string; at: number; failed: boolean }
@@ -1199,7 +1228,12 @@ export type CallNews = { type: 'call'; callId: string } & (
   | { news: 'notRecorded' }
   /** The bot used its browser in this call. */
   | { news: 'site' }
+  /** Who was brought into the call, and who speaks. */
+  | { news: 'cast'; speaker: string; guests: CallGuest[] }
 )
+
+/** A bot brought into the call of another. `heardFrom`: how long into the call, in milliseconds. */
+export type CallGuest = { agentId: string; heardFrom: number }
 
 /** The calls of whoever the tab is: one that rings for them, and the one they are on anywhere. */
 export type Phone = {
@@ -3108,6 +3142,8 @@ export type Question =
   /** The card of a request is on the screen. */
   | { type: 'callCardShown'; callId: string; approvalId: string }
   | { type: 'callRecord'; callId: string; on: boolean }
+  | { type: 'callInvite'; callId: string; agentId: string }
+  | { type: 'callDismiss'; callId: string; agentId: string }
   /** The person holds to speak, or let go and what they said is sent. */
   | { type: 'callHold'; callId: string; held: boolean }
   /** A yes or a no said to a request, by the rule of the yes of a call. */
@@ -3220,6 +3256,12 @@ export type Question =
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
   | { type: 'topics'; conversationId: string }
+  /** The rows under an answer that split a request. */
+  | { type: 'splitRows'; conversationId: string; messageId: string }
+  /** Looks tomorrow, once, at what an answer could not check. */
+  | { type: 'lookAgain'; conversationId: string; messageId: string }
+  /** A bot that is not in the group answers this one message, and stays out. */
+  | { type: 'askOnce'; conversationId: string; agentId: string; message: NewMessage }
   /** The message offered apart is answered where it was written. */
   | { type: 'answerServiceOffer'; conversationId: string; messageId: string; link: boolean }
   | { type: 'keepHere'; conversationId: string; messageId: string }
@@ -3675,6 +3717,8 @@ export type ItemQuestion =
   | { type: 'moveItem'; id: string; stage: Stage; before?: string }
   /** Gives a task to its agent, in a new conversation. */
   | { type: 'startItem'; id: string }
+  /** Says what a row that never began was missing, and begins it. */
+  | { type: 'answerRow'; id: string; text: string }
   /** `at` says which dose of a medicine, `HH:MM`. */
   | { type: 'finishItem'; id: string; done: boolean; at?: string }
   /** How the bots did this week or month, only those of the team of a group when given. */
@@ -4254,6 +4298,7 @@ type ReplyData = {
   proved: Proved[]
   handoffs: Handoff[]
   topics: Topic[]
+  splitRows: SplitRow[]
   proposals: Profile[]
   signIn: SignInNext
   people: People
