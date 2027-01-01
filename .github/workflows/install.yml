@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: shellcheck linux/install.sh linux/start linux/guard linux/anarchy-bot linux/as-agent docker/guard-network
+      - run: shellcheck linux/install.sh linux/start linux/guard linux/anarchy-bot linux/as-agent docker/guard-network linux/package/*.sh .github/scripts/package-try.sh
       - name: As the shell of Debian reads them
         run: |
           for script in linux/{install.sh,start,guard,anarchy-bot,as-agent}; do

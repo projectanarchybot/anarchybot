@@ -759,9 +759,9 @@ pub(crate) enum Command {
         id: ConnectorId,
         client: Option<ClientTyped>,
     },
-    /// The address the browser stopped at, when it could not reach the server.
-    FinishSignIn {
-        address: String,
+    /// A notice to who asks, to link `name` at the computer of the server.
+    AskAtTheComputer {
+        name: String,
     },
     SignOut {
         id: ConnectorId,
@@ -2077,6 +2077,11 @@ pub(crate) enum SignInNext {
     Visit { path: String, host: String },
     /// Types the id of a client registered with this address to come back to.
     Client { redirect: String },
+    /// Goes to the computer of the server: the service sends a browser back nowhere else.
+    AtTheComputer {
+        #[serde(rename = "atTheComputer")]
+        at_the_computer: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -2583,6 +2588,9 @@ pub(crate) struct Folder {
 pub(crate) struct Settings {
     /// What of the store is registered, as whoever asks may see it.
     pub(crate) registrations: Vec<RegistrationStatus>,
+    /// The page where whoever asks is entering a password vault right now.
+    #[serde(rename = "vaultPage", skip_serializing_if = "Option::is_none")]
+    pub(crate) vault_page: Option<String>,
     /// What of Google the apps of whoever asks use.
     pub(crate) google: GoogleApps,
     pub(crate) engines: Vec<EngineInfo>,
@@ -2677,6 +2685,9 @@ pub(crate) struct ProgramState {
     /// With `contained`, when a server installed by command is changed by that command.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) managed: bool,
+    /// A package of the system installed it: a newer one is opened in the system's installer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) packaged: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) busy: Option<Busy>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2933,6 +2944,8 @@ pub(crate) enum LinkedNext {
     },
     /// The service only takes programs it knows.
     Unwelcome,
+    /// It is linked at the computer of the server.
+    AtTheComputer,
 }
 
 #[derive(Debug, Serialize)]
@@ -4135,9 +4148,9 @@ pub(crate) struct ToolInfo {
     /// Of a tool of the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) command: Option<String>,
-    /// What the person types to sign it in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) sign_in: Option<String>,
+    /// It is not signed in, and may be from the screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) sign_in: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) licence: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]

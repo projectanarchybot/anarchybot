@@ -18,10 +18,10 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Uninstall, Updates,
-    UsageMapSetting, back_up, check, end_visits, export, finish_removal, guard, guard_if_watching,
-    hand_over, link, restore_elsewhere, restore_taken_out, try_out, usage_map_choice, use_numbers,
-    visit_link,
+    PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Uninstall,
+    Updates, UsageMapSetting, back_up, check, end_visits, export, finish_removal, guard,
+    guard_if_watching, hand_over, link, restore_elsewhere, restore_taken_out, try_out,
+    usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -207,12 +207,11 @@ pub(crate) async fn serve(words: Vec<OsString>) -> Result<Option<Again>> {
         warn_of_readers(&data);
     }
     // Whoever started it may read the link and close: that is no reason to end.
-    let _ = writeln!(
-        io::stdout(),
-        "Open {}\nor enter the code {}",
-        server.link(),
-        server.code()
-    );
+    let _ = writeln!(io::stdout(), "Open {}", server.link());
+    // The link enters by itself. The digits are for what drives the program in a test.
+    if was_set("ANARCHY_PRINT_CODE") {
+        let _ = writeln!(io::stdout(), "or enter the code {}", server.code());
+    }
     for line in server.usage_map_notice().into_iter().flatten() {
         let _ = writeln!(io::stdout(), "{line}");
     }
@@ -620,19 +619,21 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         discord_api: None,
         google: None,
         vault_programs: None,
+        found_servers: env::var_os("ANARCHY_FOUND_SERVERS").map(PathBuf::from),
         push_service: None,
         updates: Updates {
             contained: in_a_container(),
             managed,
+            packaged: packaged(),
             ..Updates::default()
         },
         anywhere: account_service(),
         usage_map: UsageMapSetting {
-            off: asked_off("ANARCHY_NO_MAP"),
+            off: was_set("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
         reports: ReportsSetting {
-            off: asked_off("ANARCHY_NO_REPORTS"),
+            off: was_set("ANARCHY_NO_REPORTS"),
             ..ReportsSetting::default()
         },
         maker: None,
@@ -666,15 +667,26 @@ fn uninstall_of(data: &Path, managed: bool) -> Uninstall {
     }
 }
 
-/// Whether whoever installs it asked, by this variable, for something to stay off.
-fn asked_off(variable: &str) -> bool {
+/// How a package of the system installed this program, when one did.
+fn packaged() -> Option<Packaged> {
+    let kind = cli::installed::note()?.package?;
+    let downloads = program::home_folder().map(|home| home.join("Downloads"));
+    Some(Packaged {
+        kind,
+        downloads: downloads.filter(|folder| folder.is_dir()),
+        opener: None,
+    })
+}
+
+/// Whether whoever started it set this variable to something but 0.
+fn was_set(variable: &str) -> bool {
     env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
 }
 
 /// With the service of accounts, unless `ANARCHY_NO_ACCOUNTS` keeps the server out of it.
 fn account_service() -> AnywhereSetting {
     AnywhereSetting {
-        off: asked_off("ANARCHY_NO_ACCOUNTS"),
+        off: was_set("ANARCHY_NO_ACCOUNTS"),
         ..AnywhereSetting::default()
     }
 }

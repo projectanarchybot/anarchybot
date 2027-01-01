@@ -14,7 +14,6 @@
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import Command from '../ui/Command.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
   import { more } from '../ui/moreIcons'
   import MoveOutDialog from './MoveOutDialog.svelte'
@@ -30,7 +29,6 @@
   const days = $derived(daysWithCopy(backup.days, now()))
   const run = $derived(streak(days))
 
-  let restoring = $state(false)
   let movingOut = $state(false)
   let goingBack = $state(false)
   let toCopy = $state(false)
@@ -65,7 +63,7 @@
     <Button class="h-10 px-3.5 max-mid:h-11" aria-busy={asking.busy} onclick={() => void asking.run(() => app.change({ type: 'backUp' }))}>
       {t.backup.now}
     </Button>
-    <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" aria-expanded={restoring} onclick={() => (restoring = !restoring)}>
+    <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" onclick={() => (toCopy = true)}>
       {t.backup.restore}
     </Button>
     <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" onclick={() => (goingBack = true)}>{t.care.moments.button}</Button>
@@ -77,21 +75,6 @@
   {#if downloading}<DownloadWindow onclose={() => (downloading = false)} />{/if}
   {#if movingOut}<MoveOutDialog onclose={() => (movingOut = false)} />{/if}
   {#if goingBack}<MomentWindow onclose={() => (goingBack = false)} />{/if}
-  {#if restoring}
-    <div class="flex flex-col gap-2 text-13">
-      <p>{t.backup.how(computer.in)}</p>
-      <Command command="anarchy-bot restore <{t.backup.file}>" />
-      <p class="text-muted [overflow-wrap:anywhere]">{t.backup.keptIn(backup.folder)}</p>
-      <ul class="flex max-h-40 flex-col gap-1 overflow-y-auto">
-        {#each backup.copies as copy (copy.name)}
-          <li class="flex gap-2">
-            <code class="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">{copy.name}</code>
-            <span class="text-muted">{dayOf(copy.at, now())}</span>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
   <div class="-mx-3.5">
     <LinkRow icon={more.history} tone="blue" title={t.copies.door} note={t.copies.doorNote} onclick={() => (toCopy = true)} />
     <BinDoor />

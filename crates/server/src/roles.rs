@@ -393,8 +393,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Register { .. }
         | Command::Unregister { .. }
         | Command::SetVaultBots { .. }
-        // Finishes only a sign-in that this very browser began.
-        | Command::FinishSignIn { .. } => Role::Member,
+        // A notice to who asks, and to nobody else.
+        | Command::AskAtTheComputer { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
         // As many bots as it has.

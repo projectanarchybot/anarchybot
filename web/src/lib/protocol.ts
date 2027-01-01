@@ -477,7 +477,7 @@ export type OwnBrowser = {
   state: 'toCome' | 'coming' | 'failed' | 'lacks' | 'unmade'
   done?: number
   total?: number
-  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
   fixable?: boolean
 }
 
@@ -1945,7 +1945,7 @@ export type RunBack = { seq: number; undoneAt?: number; entries: RunEntry[] }
 export type CalendarKind = 'ics' | 'caldav'
 
 /** A calendar a person linked. Only the host of its address is told. */
-export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; error?: 'offline' | 'refused' | 'unreadable' }
+export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; account?: string; error?: 'offline' | 'refused' | 'unreadable' }
 
 /** An account of a calendar server takes a user and a password of its own. */
 export type NewCalendar = { kind: CalendarKind; address: string; name?: string; user?: string; password?: string }
@@ -2154,7 +2154,7 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
-export type Door = {
+export type AccountStanding = {
   door: 'account'
   arrival: 'none' | 'waiting' | 'refused'
   computer: string
@@ -2163,7 +2163,20 @@ export type Door = {
   sure?: string
 }
 
-/** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
+/** The same at an address of the server itself. */
+export type HomeStanding = {
+  door: 'home'
+  /** The server is in an account. */
+  joined: boolean
+  /** This browser is on the computer of the server. */
+  here: boolean
+  /** Where that account is entered, once the site has answered the server. */
+  site?: string
+}
+
+export type Door = AccountStanding | HomeStanding
+
+/** `expired` says this browser was in before. */
 export type Link =
   /** `renew`: the server is another one than this page came from, of this version when it says it. */
   | { state: 'online'; renew?: string }
@@ -2201,10 +2214,11 @@ export type EngineInfo = {
 /** How signing an account in goes. */
 export type AccountEntry = {
   id: string
-  engine: CliEngine
+  /** `acp` for another tool, whose id is the tool's. */
+  engine: Engine
   /** The page of the maker where the person signs in. */
   address?: string
-  /** What the person types on that page, of Codex. */
+  /** What the person types on that page, of Codex and of another tool. */
   code?: string
   step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
   failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
@@ -2314,7 +2328,7 @@ export type ServiceLevel = 'reads' | 'asks' | 'does'
 export type BotLevel = { agentId: string; level?: ServiceLevel }
 
 /** What linking a service came to: done, a page to sign in at, or a service that only takes programs it knows. */
-export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' }
+export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' } | { state: 'atTheComputer' }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
 export type ByKey = { header?: string; reads: KeyedRead[] }
@@ -2332,7 +2346,7 @@ export type TriedRead = {
 }
 
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
-export type SignInNext = { path: string; host: string } | { redirect: string }
+export type SignInNext = { path: string; host: string } | { redirect: string } | { atTheComputer: true }
 
 /** A key kept for the agents. Its value is never sent back. */
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
@@ -2880,6 +2894,8 @@ export type Settings = {
   sessions: Session[]
   notices: Notices
   registrations: Registration[]
+  /** The page where the person is entering a password vault right now. */
+  vaultPage?: string
   google: GoogleApps
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
@@ -3495,8 +3511,8 @@ export type ToolInfo = {
   newer?: { version: string; bytes?: number; summed: boolean }
   /** Of a tool of the person. */
   command?: string
-  /** What the person types to sign it in. */
-  signIn?: string
+  /** It is not signed in, and may be from the screen, on the page of its maker. */
+  signIn?: true
   licence?: string
   from?: string
 }
@@ -3510,7 +3526,8 @@ export type Installation = {
   total?: number
   /** `wait` is for who is answering to end. */
   step: 'download' | 'wait' | 'check'
-  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+  /** `blocked` is by the system or an antivirus, which did not let the file be written. */
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
 }
 
 export type ToolsStatus = {
@@ -3863,8 +3880,10 @@ export type ProgramState = {
   contained: boolean
   /** With `contained`, changed by the command that installed it on a server, not by itself. */
   managed?: boolean
+  /** A package of the system installed it: a newer one is opened in the system's installer. */
+  packaged?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
-  problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+  problem?: 'unreachable' | 'checksum' | 'start' | 'write' | 'installer'
   /** Taken only between 2:00 and 5:00 of the house. */
   atNight: boolean
   /** The versions still being tried are taken too. */
@@ -4153,8 +4172,8 @@ export type SettingsQuestion =
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey; command?: string; agreed?: boolean }
   | { type: 'removeConnector'; id: string }
-  /** The address the browser stopped at, when it could not reach the server. */
-  | { type: 'finishSignIn'; address: string }
+  /** A notice to who asks, to link `name` at the computer of the server. */
+  | { type: 'askAtTheComputer'; name: string }
   | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
   | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }

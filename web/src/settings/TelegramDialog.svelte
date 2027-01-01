@@ -41,22 +41,20 @@
       </Field>
     {:else}
       {#if bot.error}<Alert>{t.notices.errors[bot.error]}</Alert>{/if}
-      {#if bot.phone}
+      <!-- On a phone the picture would be read by the same screen: the link opens the chat there. -->
+      {#if bot.phone && !narrow.current}
         <div class="flex flex-col items-center gap-3">
-          <!-- On a phone the picture would be read by the same screen: the link opens the chat there. -->
-          {#if !narrow.current}
-            <svg class="size-44 rounded-2xl bg-white text-[#101214]" viewBox="-2 -2 {bot.phone.side + 4} {bot.phone.side + 4}" role="img" aria-label={t.chatPicture.label}>
-              <path d={bot.phone.path} fill="currentColor" shape-rendering="crispEdges" />
-            </svg>
-            <p class="text-13 text-muted">{t.chatPicture.help}</p>
-          {/if}
-          <a class="finger flex h-11 items-center rounded-full surface px-4.5 font-medium" href={bot.phone.open} target="_blank" rel="noreferrer">{t.chatPicture.open}</a>
+          <svg class="size-44 rounded-2xl bg-white text-[#101214]" viewBox="-2 -2 {bot.phone.side + 4} {bot.phone.side + 4}" role="img" aria-label={t.chatPicture.label}>
+            <path d={bot.phone.path} fill="currentColor" shape-rendering="crispEdges" />
+          </svg>
+          <p class="text-13 text-muted">{t.chatPicture.help}</p>
         </div>
       {/if}
       <ChatTie
         way="telegram"
         tied={bot.tied}
         code={bot.code}
+        open={bot.phone && { href: bot.phone.open, label: t.chatPicture.open }}
         chatting={t.notices.chatWith(bot.name)}
         sending={t.notices.sendCode(bot.name)}
         change={(question) => void change(question)}

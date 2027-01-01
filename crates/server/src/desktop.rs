@@ -219,12 +219,20 @@ fn start(asked: &mut Asked) -> Result<()> {
 /// Starts it when needed, and opens the browser with a link that enters it once.
 fn open(given: &[OsString]) -> Result<()> {
     let mut asked = asked(given)?;
+    // A package of the system cannot set up, as root, what starts for each person: the first
+    // opening does, as the setups of the other systems do at their end.
+    let first =
+        !asked.data.exists() && cli::installed::note().is_some_and(|note| note.package.is_some());
     if let Err(error) = start(&mut asked) {
         // With no window, the log is what there is to show.
         program::open_in_browser(&asked.data.join(LOG).to_string_lossy())?;
         return Err(error);
     }
     program::open_in_browser(&link(&asked.data, &asked.address_here())?)?;
+    // Where the system has no services of the person, it still opens from the menu.
+    if first && let Err(error) = autostart(&["on".into()]) {
+        tracing::warn!(%error, "it will not start by itself");
+    }
     Ok(())
 }
 

@@ -29,7 +29,8 @@ export class DemoComputer {
   ask(question: Extract<PreparingQuestion, { type: 'computer' | 'upkeep' | 'setAutostart' | 'setAwake' | 'setBotsFolder' }>): Computer | Upkeep {
     if (question.type === 'computer') return COMPUTER
     if (question.type === 'setAutostart' || question.type === 'setAwake') {
-      if (question.on && question.code !== WINDOW_CODE) throw new Refusal('wrongCode')
+      // What the site confirms has a dot, which no code of the window has.
+      if (question.on && question.code !== WINDOW_CODE && !question.code?.includes('.')) throw new Refusal('wrongCode')
       const kept = question.type === 'setAutostart' ? { autostart: question.on } : { awake: question.on ? ('held' as const) : ('off' as const) }
       this.#upkeep = { ...this.#upkeep, ...kept }
     }

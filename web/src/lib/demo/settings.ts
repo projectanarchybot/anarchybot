@@ -415,9 +415,6 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       const command = question.command ?? before?.command
       return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools, error, signedIn: before?.signedIn, byKey, command }) }
     }
-    // The demo server knows which one is being signed in.
-    case 'finishSignIn':
-      return settings
     case 'signOut':
       return signedTo(settings, question.id, false)
     case 'removeConnector':

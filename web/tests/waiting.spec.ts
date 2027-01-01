@@ -133,7 +133,8 @@ test('ready routines are offered once the e-mail is linked, and what is on is ma
 test('on a phone the offer of a calendar is a screen of its own, and may be declined', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/?scene=day#/agenda')
-  await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
+  await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
+  await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await press(page, 'Ligar')
   await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
   await press(page, 'Agora não')

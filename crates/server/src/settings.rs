@@ -70,6 +70,7 @@ pub(crate) async fn read(
     let connectors = apps(app, who, connectors, &unused).await?;
     Ok(Settings {
         registrations,
+        vault_page: app.core.vault_page(&who.person),
         google,
         engines: engines.map(engine).collect(),
         accounts: accounts
@@ -125,6 +126,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
     let notices = notice_info(notices, false);
     Ok(Settings {
         registrations,
+        vault_page: app.core.vault_page(&who.person),
         google,
         engines: engines
             .map(|status| EngineInfo {

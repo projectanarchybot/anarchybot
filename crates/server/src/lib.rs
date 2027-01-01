@@ -214,6 +214,8 @@ pub struct Config {
     pub google: Option<anarchy_core::GooglePlaces>,
     /// Where the programs of the password vaults are, instead of `PATH`, to test with.
     pub vault_programs: Option<PathBuf>,
+    /// Where the e-mail and calendar servers of any address are said to be, to test with.
+    pub found_servers: Option<PathBuf>,
     /// An origin taken for a push service besides those of the browsers, and for the address
     /// that waits for signs of life besides those of the web, to test with.
     pub push_service: Option<String>,
@@ -272,6 +274,20 @@ pub struct Updates {
     pub managed: bool,
     /// How long those who are there are warned before it starts again. Two minutes when not said.
     pub warning: Option<Duration>,
+    /// A package of the system installed the program, and is what writes over it.
+    pub packaged: Option<Packaged>,
+}
+
+/// How a newer version gets to a program that a package of the system installed: its package is
+/// downloaded, checked, and given to the installer of the system, which asks the person.
+#[derive(Debug, Clone)]
+pub struct Packaged {
+    /// `deb` or `rpm`.
+    pub kind: &'static str,
+    /// Where the package is left for the installer of the system, which may not read the data.
+    pub downloads: Option<PathBuf>,
+    /// What opens it, in the place of the system's own. To test with.
+    pub opener: Option<PathBuf>,
 }
 
 /// What the parts of a running server share.
@@ -441,6 +457,7 @@ impl Server {
             settings.google = places;
         }
         settings.vault_programs = config.vault_programs;
+        settings.found_servers = config.found_servers;
         settings.push_service.clone_from(&config.push_service);
         // In the tests, the same imitation stands for another system told of what ends and for an
         // AI of this machine.
@@ -634,6 +651,7 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        app.spawn(updating::watch_replaced(Arc::clone(&app), stop.clone()));
         if app.reports_out.on() {
             app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
         }

@@ -6,9 +6,9 @@ import { photographed } from './photos'
 import { problemsOf } from './problems'
 import { card, dialog } from './regions'
 
-const open = async (page: Page) => {
+const open = async (page: Page, more = '') => {
   await atDrawingHour(page)
-  await page.goto('/?scene=offering#/conversa/lista')
+  await page.goto(`/?scene=offering${more}#/conversa/lista`)
   await expect(card(page, 'Ligar Todoist')).toBeVisible()
 }
 
@@ -28,7 +28,7 @@ test('not now takes the card away, from the keyboard', async ({ page }) => {
 
 test('given up halfway the card stays, and once linked the conversation goes on by itself', async ({ page }) => {
   const problems = problemsOf(page)
-  await open(page)
+  await open(page, '&back=now')
   await link(page).press('Enter')
   const todoist = dialog(page, 'Todoist')
   await expect(todoist).toContainText('Oficial, do próprio Todoist')
@@ -40,8 +40,6 @@ test('given up halfway the card stays, and once linked the conversation goes on 
   const opened = page.waitForEvent('popup')
   await todoist.getByRole('button', { name: 'Ligar', exact: true }).click()
   await (await opened).close()
-  await todoist.getByRole('textbox', { name: /Cole o endereço/ }).fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
-  await todoist.getByRole('button', { name: 'Concluir' }).click()
 
   await expect(page.getByText('Pronto: mandei as 6 tarefas para o seu Todoist.')).toBeVisible()
   await expect(offer(page)).toHaveCount(0)

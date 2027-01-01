@@ -51,12 +51,15 @@ fun CalendarLink(
     state: TeamState,
     calendars: List<Calendar>,
     back: () -> Unit,
+    askForHelp: () -> Unit,
     done: () -> Unit,
 ) {
     val w = LocalWords.current
     val colors = LocalColors.current
     val look = AppLooks.getValue("agenda")
-    var other by remember { mutableStateOf(false) }
+    var byLink by remember { mutableStateOf(false) }
+    // A calendar only read, by the link it gives: of the advanced mode alone.
+    val linkOnly = state.advanced && byLink
     // A password is typed here: none of this is kept on the device, not even to turn the screen.
     var address by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -64,6 +67,8 @@ fun CalendarLink(
     var how by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf("") }
+    // The program looked and found no server of this account.
+    var lost by remember { mutableStateOf(false) }
     var unlinking by remember { mutableStateOf<Calendar?>(null) }
     DisposableEffect(Unit) {
         activity.secret(true)
@@ -76,10 +81,16 @@ fun CalendarLink(
     ) {
         busy = true
         failed = ""
+        lost = false
         activity.graph.tell {
             ask(command) { reply ->
                 busy = false
-                if (reply.error == null) then() else failed = w.refusal[reply.reason] ?: w.linking_failed
+                if (reply.error == null) {
+                    then()
+                } else {
+                    lost = !linkOnly && reply.reason == "missing"
+                    failed = if (lost) w.linking_calendarNotFound else w.refusal[reply.reason] ?: w.linking_failed
+                }
             }
         }
     }
@@ -87,9 +98,9 @@ fun CalendarLink(
     fun link() {
         val calendar =
             buildJsonObject {
-                put("kind", if (other) "caldav" else "ics")
-                put("address", address.trim())
-                if (other) {
+                put("kind", if (linkOnly) "ics" else "caldav")
+                put("address", if (linkOnly) address.trim() else "")
+                if (!linkOnly) {
                     put("user", user)
                     put("password", password)
                 }
@@ -112,7 +123,8 @@ fun CalendarLink(
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Say(one.name, weight = FontWeight.SemiBold, lines = 1)
-                                Say(one.host, size = LetterSizes.s13, color = colors.muted, lines = 1)
+                                val detail = one.account ?: if (one.kind == "ics") w.linking_byLink else ""
+                                Say(detail, size = LetterSizes.s13, color = colors.muted, lines = 1)
                             }
                             Button(w.linking_unlink, { unlinking = one }, height = 44.dp)
                         }
@@ -123,10 +135,18 @@ fun CalendarLink(
                     }
                 }
                 Failure(failed)
-                val addressName = if (other) w.linking_server else w.linking_address
-                Label(addressName)
-                Field(address, { address = it }, addressName, Modifier.testTag("calendarAddress"), keyboard = KeyboardType.Uri)
-                if (other) {
+                if (lost) Button(w.linking_askBot, askForHelp, height = 44.dp)
+                if (linkOnly) {
+                    Label(w.linking_address)
+                    Field(
+                        address,
+                        { address = it },
+                        w.linking_address,
+                        Modifier.testTag("calendarAddress"),
+                        keyboard = KeyboardType.Uri,
+                    )
+                    Label(w.linking_addressHelp)
+                } else {
                     Label(w.linking_user)
                     Field(user, { user = it }, w.linking_user)
                     Label(w.linking_password)
@@ -134,21 +154,21 @@ fun CalendarLink(
                     Label(w.linking_passwordHelp)
                     Button(w.linking_how, { how = !how }, look = Look.Quiet, height = 44.dp)
                     if (how) Label(w.linking_howText)
-                } else {
-                    Label(w.linking_addressHelp)
                 }
             }
         }
         if (!state.watches) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp)) {
-                val filled = address.isNotBlank() && (!other || user.isNotBlank() && password.isNotEmpty())
+                val filled = if (linkOnly) address.isNotBlank() else user.isNotBlank() && password.isNotEmpty()
                 Submit(if (busy) w.linking_linking else w.linking_link, ::link, enabled = filled && !busy)
-                Button(
-                    if (other) w.linking_back else w.linking_other,
-                    { other = !other },
-                    Modifier.fillMaxWidth(),
-                    Look.Quiet,
-                )
+                if (state.advanced) {
+                    Button(
+                        if (byLink) w.linking_back else w.linking_byLink,
+                        { byLink = !byLink },
+                        Modifier.fillMaxWidth(),
+                        Look.Quiet,
+                    )
+                }
             }
         }
     }

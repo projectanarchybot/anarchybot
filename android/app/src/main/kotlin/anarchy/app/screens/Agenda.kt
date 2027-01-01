@@ -157,6 +157,7 @@ fun AgendaScreen(
     state: TeamState,
     way: Way,
 ) {
+    val w = LocalWords.current
     val linked = state.workspace?.calendarOf?.contains(state.me) == true
     var linking by rememberSaveable { mutableStateOf(false) }
     val calendarRev = state.workspace?.calendarRev
@@ -167,7 +168,9 @@ fun AgendaScreen(
     if (offering) {
         LinkedOffers(activity, state, mail = false) { offering = false }
     } else if (linking || !linked) {
-        CalendarLink(activity, state, calendars, back = { if (linked) linking = false else way.back() }) {
+        val help = w.linking_calendarHelp
+        val askForHelp = { askHelper(state, way, "", help) }
+        CalendarLink(activity, state, calendars, { if (linked) linking = false else way.back() }, askForHelp) {
             linking = false
             // With no bot there is nobody to offer anything.
             offering = state.participates && state.bots.isNotEmpty()

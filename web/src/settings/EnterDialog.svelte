@@ -2,9 +2,8 @@
   import { onMount } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { AccountEntry, AccountInfo } from '../lib/protocol'
+  import type { AccountEntry, Engine } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { engineNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import CopyButton from '../ui/CopyButton.svelte'
@@ -13,9 +12,9 @@
   import { more } from '../ui/moreIcons'
   import Spinner from '../ui/Spinner.svelte'
 
-  /** Signing one account in, on the page of its maker. */
-  type Props = { account: AccountInfo; onclose: () => void }
-  let { account, onclose }: Props = $props()
+  /** Signing an account or another tool in, on the page of its maker. */
+  type Props = { id: string; engine: Engine; name: string; onclose: () => void }
+  let { id, engine, name, onclose }: Props = $props()
 
   /** How often the server is asked how it goes. */
   const EVERY_MS = 1000
@@ -23,7 +22,7 @@
   const app = useApp()
   const asking = new Asking()
   const words = $derived(t.entry)
-  const id = $props.id()
+  const uid = $props.id()
 
   /** `null` when the server keeps none any more, as after it started again. */
   let entry = $state.raw<AccountEntry | null>()
@@ -32,14 +31,14 @@
   const failure = $derived(entry === null ? 'other' : entry?.failure)
   const spent = $derived(failure === 'code' || failure === 'expired')
   const going = $derived(entry?.step === 'waiting' || entry?.step === 'checking')
-  /** Claude takes a code from the person; Codex gives one to type on its page. */
-  const takesCode = $derived(account.engine === 'claude')
+  /** Claude takes a code from the person; the others give one to type on their page. */
+  const takesCode = $derived(engine === 'claude')
   const site = $derived(entry?.address ? new URL(entry.address).hostname.split('.').slice(-2).join('.') : '')
 
   const enter = () => {
     code = ''
     entry = undefined
-    void asking.run(async () => (entry = await app.ask({ type: 'accountEnter', id: account.id })))
+    void asking.run(async () => (entry = await app.ask({ type: 'accountEnter', id })))
   }
   onMount(enter)
 
@@ -48,7 +47,7 @@
     // Each answer brings the next question.
     void entry
     const timer = setTimeout(() => {
-      void app.ask({ type: 'accountEntry', id: account.id }).then(
+      void app.ask({ type: 'accountEntry', id }).then(
         (answer) => (entry = answer),
         () => (entry = entry && { ...entry }),
       )
@@ -63,12 +62,12 @@
   })
 
   function close() {
-    void app.ask({ type: 'accountStop', id: account.id }).catch(() => {})
+    void app.ask({ type: 'accountStop', id }).catch(() => {})
     onclose()
   }
 
   function send() {
-    if (code.trim() !== '') void asking.run(async () => (entry = await app.ask({ type: 'accountCode', id: account.id, code: code.trim() })))
+    if (code.trim() !== '') void asking.run(async () => (entry = await app.ask({ type: 'accountCode', id, code: code.trim() })))
   }
 </script>
 
@@ -91,7 +90,7 @@
 {/snippet}
 
 <Dialog
-  title={words.title(engineNames[account.engine])}
+  title={words.title(name)}
   submitLabel={takesCode && going ? words.enter : undefined}
   busy={asking.busy || entry?.step === 'checking'}
   dimmed
@@ -106,21 +105,21 @@
         <div class="min-w-0">
           <p class="font-semibold">{spent ? words.spent : words.failed}</p>
           <p class="text-13 text-muted">
-            {spent ? words.spentText : failure === 'refused' ? words.refused(account.engine) : words[failure as 'network' | 'missing' | 'old' | 'other']}
+            {spent ? words.spentText : failure === 'refused' ? words.refused(engine) : words[failure as 'network' | 'missing' | 'old' | 'other']}
           </p>
         </div>
       </div>
       <Button class="h-11 w-full" onclick={enter}>{words.again}</Button>
     {:else if going && entry}
       {#if takesCode}
-        {@render step(1, words.claudeFirst, `${id}-first`)}
+        {@render step(1, words.claudeFirst, `${uid}-first`)}
         {@render page()}
-        {@render step(2, words.claudeSecond, `${id}-second`)}
+        {@render step(2, words.claudeSecond, `${uid}-second`)}
         <!-- The control is as wide as what holds it: the margin is of the holder. -->
         <div class="ml-9">
           <input
             class="control h-12 max-mid:text-16"
-            aria-labelledby="{id}-second"
+            aria-labelledby="{uid}-second"
             placeholder={words.code}
             autocomplete="off"
             autocapitalize="off"
@@ -129,12 +128,12 @@
           />
         </div>
       {:else}
-        {@render step(1, words.codexFirst, `${id}-first`)}
+        {@render step(1, words.codexFirst, `${uid}-first`)}
         <div class="ml-9 flex h-14 items-center gap-2 rounded-[14px] bg-field pr-1.5 pl-4">
           <output class="min-w-0 flex-1 text-20 font-semibold select-all">{entry.code}</output>
           <CopyButton text={entry.code ?? ''} size={44} />
         </div>
-        {@render step(2, words.codexSecond, `${id}-second`)}
+        {@render step(2, words.codexSecond, `${uid}-second`)}
         {@render page()}
         <p class="text-13 text-muted">{words.codexNote}</p>
       {/if}

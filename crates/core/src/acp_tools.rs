@@ -92,8 +92,8 @@ pub struct AddedTool {
     /// Of one of our list.
     pub licence: Option<&'static str>,
     pub from: Option<&'static str>,
-    /// What the person types to sign it in, when it is not.
-    pub sign_in: Option<String>,
+    /// It is not signed in, and may be from the screen.
+    pub sign_in: bool,
 }
 
 /// A tool of our list that may be installed.
@@ -137,6 +137,12 @@ fn own_started(words: &[String], unasked: bool) -> Started {
         env: Vec::new(),
         unasked,
     }
+}
+
+/// The one of our list that a tool is, when it signs in on a page of its maker.
+fn by_page(tool: &AcpTool) -> Option<&'static Listed> {
+    list::find(tool.id.as_str())
+        .filter(|listed| tool.command.is_none() && !listed.sign_in.is_empty())
 }
 
 /// Where the program of one of our list is, and the script it runs, when it runs one.
@@ -204,38 +210,23 @@ impl Inner {
         }
     }
 
-    /// What the person types to sign in one of our list, where the tools run.
-    fn tool_sign_in(&self, listed: &Listed, version: &str) -> String {
-        let folder = self.acp.folder_of(listed.id, version);
-        let (program, script) = parts(listed, &folder);
-        let home = self.engines.folder_of(listed.id);
-        let env: Vec<_> = environment(listed, &home, false)
-            .into_iter()
-            .map(|(name, value)| {
-                (
-                    name.to_string_lossy().into_owned(),
-                    value.to_string_lossy().into_owned(),
-                )
-            })
-            .collect();
-        let variables: Vec<_> = env
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-            .collect();
-        let words: Vec<&str> = script
-            .iter()
-            .map(String::as_str)
-            .chain(listed.sign_in.iter().copied())
-            .collect();
-        self.accounts
-            .typed(&variables, &program.to_string_lossy(), &words)
+    /// How a tool of our list that signs in on a page of its maker is started to do it: where,
+    /// and with which words. None for one that has no such way.
+    pub(crate) fn tool_entry(&self, tool: &AcpTool) -> Option<(Access, Vec<String>)> {
+        let listed = by_page(tool)?;
+        let folder = self.acp.folder_of(listed.id, &tool.version);
+        let script = parts(listed, &folder).1;
+        let access = self.tool_access(tool)?;
+        let words = listed.sign_in.iter().map(|&word| word.to_owned());
+        let words = self
+            .engines
+            .tool_words(&access, script.into_iter().chain(words));
+        Some((access, words))
     }
 
     fn added(&self, tool: AcpTool) -> AddedTool {
         let listed = list::find(tool.id.as_str()).filter(|_| tool.command.is_none());
-        let sign_in = listed
-            .filter(|_| !tool.signed_in && !self.accounts.keys_only())
-            .map(|listed| self.tool_sign_in(listed, &tool.version));
+        let sign_in = !tool.signed_in && !self.accounts.keys_only() && by_page(&tool).is_some();
         AddedTool {
             licence: listed.map(|listed| listed.licence),
             from: listed.map(|listed| listed.source.host()),
@@ -279,7 +270,7 @@ impl Inner {
         self.acp.looking.store(false, Ordering::Release);
     }
 
-    async fn greet_again(&self, tool: &AcpTool) {
+    pub(crate) async fn greet_again(&self, tool: &AcpTool) {
         let Some(access) = self.tool_access(tool) else {
             return;
         };
@@ -319,6 +310,8 @@ impl Core {
         let node = program::find(Path::new("node")).is_some();
         let offers = list::LIST
             .iter()
+            // One that only signs in at a terminal would be installed and then stuck.
+            .filter(|listed| !listed.sign_in.is_empty())
             .filter(|listed| tools.iter().all(|tool| tool.id.as_str() != listed.id))
             .filter_map(|listed| {
                 Some(ToolOffer {

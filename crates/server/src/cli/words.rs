@@ -32,6 +32,8 @@ pub(super) struct Words {
     pub(super) in_an_account: &'static str,
     pub(super) not_joined: &'static str,
     pub(super) word_refused: &'static str,
+    pub(super) updated_by_system: &'static str,
+    pub(super) removed_by_system: &'static str,
 }
 
 pub(super) const EN: Words = Words {
@@ -67,6 +69,8 @@ pub(super) const EN: Words = Words {
     in_an_account: "This computer is in an account already, as",
     not_joined: "It was not joined to an account: run anarchy-bot setup again",
     word_refused: "The line was already used or is too old: ask the app for a new one",
+    updated_by_system: "A package of the system installed it: open the newer package to update",
+    removed_by_system: "A package of the system installed it. To remove it, keeping the data:",
 };
 
 pub(super) const PT: Words = Words {
@@ -102,7 +106,20 @@ pub(super) const PT: Words = Words {
     in_an_account: "Este computador já está numa conta, como",
     not_joined: "Não entrou numa conta: rode anarchy-bot setup de novo",
     word_refused: "A linha já foi usada ou venceu: peça outra no app",
+    updated_by_system: "Foi instalado por um pacote do sistema: abra o pacote novo para atualizar",
+    removed_by_system: "Foi instalado por um pacote do sistema. Para remover, guardando os dados:",
 };
+
+impl Words {
+    /// What is typed in place of `update` or `uninstall` where a package of the system did it.
+    pub(super) fn by_the_system(&self, package: &str, verb: &str) -> String {
+        let tool = if package == "deb" { "apt" } else { "dnf" };
+        match verb {
+            "uninstall" => format!("{} sudo {tool} remove anarchy-bot", self.removed_by_system),
+            _ => self.updated_by_system.to_owned(),
+        }
+    }
+}
 
 pub(super) fn here() -> &'static Words {
     let portuguese =

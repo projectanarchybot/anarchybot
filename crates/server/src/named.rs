@@ -484,7 +484,6 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::FinishItem { .. }
-        | Command::FinishSignIn { .. }
         | Command::Flows
         | Command::FlowSources { .. }
         | Command::FlowVersions { .. }
@@ -558,6 +557,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::TestConnector { .. }
         | Command::ReadyServices
         // Whose an account is, and which bots they use, is asked where it is done.
+        | Command::AskAtTheComputer { .. }
         | Command::LinkService { .. }
         | Command::SetServiceLevels { .. }
         | Command::UnlinkService { .. }

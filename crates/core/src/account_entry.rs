@@ -11,7 +11,7 @@ use std::{
 };
 
 use anarchy_engine::Dialogue;
-use anarchy_store::{AccountId, Engine};
+use anarchy_store::{AccountId, AcpTool, Engine};
 use tokio::{
     sync::{mpsc, watch},
     time::{sleep, timeout},
@@ -67,7 +67,7 @@ pub struct AccountEntry {
     pub engine: Engine,
     /// The page of the maker where the person signs in.
     pub address: Option<String>,
-    /// The code the person types on that page, of Codex.
+    /// The code the person types on that page, of Codex and of another tool.
     pub code: Option<String>,
     pub step: EntryStep,
 }
@@ -118,8 +118,8 @@ impl Entries {
 }
 
 impl Core {
-    /// Starts to sign an account in, or gives how the sign-in that runs for it stands. Whoever
-    /// comes back to it, or asks meanwhile, sees the same one.
+    /// Starts to sign an account or another tool in, or gives how the sign-in that runs for it
+    /// stands. Whoever comes back to it, or asks meanwhile, sees the same one.
     ///
     /// # Errors
     ///
@@ -127,9 +127,18 @@ impl Core {
     pub async fn enter_account(&self, id: AccountId) -> Result<AccountEntry, CoreError> {
         let inner = &self.inner;
         inner.signs_in(&id)?;
-        let engine = inner.engine_of(&id).await?;
-        slot(engine)?;
-        let mut shown = inner.start_entry(id, engine);
+        let tool = match id.as_str().parse() {
+            Ok(tool) => inner.store.acp_tool(tool).await?,
+            Err(_) => None,
+        };
+        let engine = if tool.is_some() {
+            Engine::Acp
+        } else {
+            let engine = inner.engine_of(&id).await?;
+            slot(engine)?;
+            engine
+        };
+        let mut shown = inner.start_entry(id, engine, tool);
         // Answered anyway when it says nothing: the screen asks again.
         let _ = timeout(
             FIRST_WORD,
@@ -221,6 +230,7 @@ impl Inner {
         self: &Arc<Self>,
         id: AccountId,
         engine: Engine,
+        tool: Option<AcpTool>,
     ) -> watch::Receiver<AccountEntry> {
         let mut going = self.accounts.entries.going();
         if let Some(running) = going.get(&id).filter(|going| going.running()) {
@@ -236,11 +246,12 @@ impl Inner {
         let receiver = shown.subscribe();
         let (typed, to_type) = mpsc::channel(1);
         let stop = self.stop.child_token();
-        match self.sign_in_dialogue(&id, engine) {
+        match self.sign_in_dialogue(&id, engine, tool.as_ref()) {
             Ok(dialogue) => {
                 let talk = Talk {
                     id: id.clone(),
                     engine,
+                    tool,
                     dialogue,
                     shown: shown.clone(),
                     typed: to_type,
@@ -259,19 +270,30 @@ impl Inner {
         receiver
     }
 
-    fn sign_in_dialogue(&self, id: &AccountId, engine: Engine) -> Result<Dialogue, EntryFailure> {
-        let access = self.engines.account_access(id, engine, None);
+    fn sign_in_dialogue(
+        &self,
+        id: &AccountId,
+        engine: Engine,
+        tool: Option<&AcpTool>,
+    ) -> Result<Dialogue, EntryFailure> {
+        let (access, words) = if let Some(tool) = tool {
+            self.tool_entry(tool).ok_or(EntryFailure::Old)?
+        } else {
+            let words: &[&str] = match engine {
+                Engine::Claude => &["auth", "login"],
+                Engine::Codex | Engine::Acp => &["login", "--device-auth"],
+            };
+            let words = words.iter().map(|&word| word.to_owned()).collect();
+            (self.engines.account_access(id, engine, None), words)
+        };
         if let Err(error) = self.engines.prepare(&access) {
             tracing::warn!(%error, "could not make the folder of an account");
         }
         let mut launch = self.engines.launch(&access, env::temp_dir());
         // No browser is opened on the server: whoever signs in is somewhere else.
         launch.env.push(("BROWSER".into(), "true".into()));
-        let args: &[&str] = match engine {
-            Engine::Claude => &["auth", "login"],
-            Engine::Codex | Engine::Acp => &["login", "--device-auth"],
-        };
-        Dialogue::start(&launch, args).map_err(|error| {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        Dialogue::start(&launch, &words).map_err(|error| {
             tracing::debug!(%error, "a sign-in did not start");
             EntryFailure::Missing
         })
@@ -282,6 +304,7 @@ impl Inner {
         let Talk {
             id,
             engine,
+            tool,
             mut dialogue,
             shown,
             mut typed,
@@ -321,7 +344,11 @@ impl Inner {
             None => {
                 let code = dialogue.end().await;
                 if code == Some(0) {
-                    self.account_entered(engine, &id).await;
+                    match &tool {
+                        // It says itself whether it is in, and what it offers.
+                        Some(tool) => self.greet_again(tool).await,
+                        None => self.account_entered(engine, &id).await,
+                    }
                     EntryStep::Done
                 } else {
                     EntryStep::Failed(why(&dialogue.said(), code))
@@ -345,6 +372,8 @@ impl Inner {
 struct Talk {
     id: AccountId,
     engine: Engine,
+    /// Of another tool, which has no account.
+    tool: Option<AcpTool>,
     dialogue: Dialogue,
     shown: watch::Sender<AccountEntry>,
     typed: mpsc::Receiver<Secret>,
@@ -372,7 +401,15 @@ fn hosts(engine: Engine) -> &'static [&'static str] {
             "console.anthropic.com",
         ],
         Engine::Codex => &["auth.openai.com"],
-        Engine::Acp => &[],
+        // Of the one other tool of our list that signs in on a page: Kimi Code.
+        Engine::Acp => &[
+            "www.kimi.com",
+            "kimi.com",
+            "auth.kimi.com",
+            "www.kimi.ai",
+            "kimi.ai",
+            "auth.kimi.ai",
+        ],
     }
 }
 
@@ -392,7 +429,8 @@ fn read(engine: Engine, said: &str) -> Said {
         .map(str::trim_end);
     let asks = said.contains(match engine {
         Engine::Claude => "Paste code here",
-        _ => "one-time code",
+        Engine::Codex => "one-time code",
+        Engine::Acp => "enter code",
     });
     let Some(address) = words.find(|word| official(engine, word)) else {
         let elsewhere = asks && said.contains("://");
@@ -404,15 +442,27 @@ fn read(engine: Engine, said: &str) -> Said {
     };
     let code = match engine {
         Engine::Claude => None,
-        _ => match words.find(|word| one_time_code(word)) {
-            Some(code) => Some(code.to_owned()),
-            None => return Said::NotYet,
-        },
+        Engine::Codex => words.find(|word| one_time_code(word)),
+        Engine::Acp => words
+            .skip_while(|word| *word != "code:")
+            .nth(1)
+            .filter(|word| device_code(word)),
     };
+    if code.is_none() && engine != Engine::Claude {
+        return Said::NotYet;
+    }
     Said::Page {
         address: address.to_owned(),
-        code,
+        code: code.map(str::to_owned),
     }
+}
+
+/// The code of another tool, as its maker writes it after `code:`.
+fn device_code(word: &str) -> bool {
+    (4..=20).contains(&word.len())
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// Two groups of capitals and figures, as `KD7F-4MQ2R`.
@@ -498,6 +548,24 @@ mod tests {
             let at = said.find(cut).map_or(0, |at| at + cut.len());
             ensure!(read(engine, &said[..at]) == Said::NotYet, "{cut}");
         }
+        Ok(())
+    }
+
+    const KIMI: &str = "Opening browser for Kimi device login: \
+        https://www.kimi.com/code/authorize_device?user_code=WXYZ-9K2Q\nIf the browser did not \
+        open, paste the URL above and enter code: WXYZ-9K2Q\nCode expires in 600s.\n";
+
+    #[test]
+    fn the_page_and_the_code_of_another_tool_are_read_whole() -> Result<()> {
+        let whole = Said::Page {
+            address: "https://www.kimi.com/code/authorize_device?user_code=WXYZ-9K2Q".to_owned(),
+            code: Some("WXYZ-9K2Q".to_owned()),
+        };
+        ensure!(read(Engine::Acp, KIMI) == whole);
+        let cut = KIMI.find("code: WXYZ").map_or(0, |at| at + 10);
+        ensure!(read(Engine::Acp, &KIMI[..cut]) == Said::NotYet);
+        let elsewhere = KIMI.replace("www.kimi.com", "kimi.com.exemplo.com");
+        ensure!(read(Engine::Acp, &elsewhere) == Said::Elsewhere);
         Ok(())
     }
 

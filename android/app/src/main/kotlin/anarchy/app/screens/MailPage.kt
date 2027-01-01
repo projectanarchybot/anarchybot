@@ -70,9 +70,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private const val IMAP_PORT = "993"
-private const val SMTP_PORT = "465"
-
 private fun dayAt(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
 /** What the pages of e-mail read, asked again when the server says it changed. */
@@ -133,7 +130,8 @@ fun MailScreen(
         return
     }
     if (!mail.linked || linking) {
-        MailLink(activity, state, mail.accounts, { if (linking) linking = false else way.back() }) {
+        val askForHelp = { askHelper(state, way, "", pages.linking_mailHelp) }
+        MailLink(activity, state, mail.accounts, { if (linking) linking = false else way.back() }, askForHelp) {
             linking = false
             offering = state.participates && state.bots.isNotEmpty()
         }
@@ -312,22 +310,18 @@ private fun MailLink(
     state: TeamState,
     accounts: List<MailAccount>,
     back: () -> Unit,
+    askForHelp: () -> Unit,
     done: () -> Unit,
 ) {
     Secret(activity)
     val w = LocalWords.current
     val pages = pageWords()
     val colors = LocalColors.current
-    var other by remember { mutableStateOf(false) }
     // A password is typed here: none of this is kept on the device, not even to turn the screen.
     var address by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var imapHost by remember { mutableStateOf("") }
-    var imapPort by remember { mutableStateOf(IMAP_PORT) }
-    var smtpHost by remember { mutableStateOf("") }
-    var smtpPort by remember { mutableStateOf(SMTP_PORT) }
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
     var unlinking by remember { mutableStateOf<MailAccount?>(null) }
 
     fun put(
@@ -335,21 +329,13 @@ private fun MailLink(
         then: () -> Unit = {},
     ) {
         busy = true
-        failed = false
+        failed = null
         activity.graph.tell {
             ask(command) { reply ->
                 busy = false
-                if (reply.error == null) then() else failed = true
+                if (reply.error == null) then() else failed = reply.reason
             }
         }
-    }
-
-    fun server(
-        host: String,
-        port: String,
-    ) = buildJsonObject {
-        put("host", host.trim())
-        put("port", port.trim().toIntOrNull() ?: 0)
     }
 
     fun link() {
@@ -357,16 +343,11 @@ private fun MailLink(
             buildJsonObject {
                 put("address", address.trim())
                 put("password", password)
-                if (other) {
-                    put("imap", server(imapHost, imapPort))
-                    put("smtp", server(smtpHost, smtpPort))
-                }
             }
         put(PageCommands.addMailAccount(account), done)
     }
 
-    val filled =
-        address.isNotBlank() && password.isNotEmpty() && (!other || imapHost.isNotBlank() && smtpHost.isNotBlank())
+    val filled = address.isNotBlank() && password.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         Header(w.apps["email"].orEmpty(), back, section = true)
         Listing(activity, state, "mailLink", 12) {
@@ -386,27 +367,16 @@ private fun MailLink(
             if (state.watches) return@Listing
             item {
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    if (failed) Failure(pages.linking_failed)
+                    failed?.let {
+                        Failure(if (it == "missing") pages.linking_mailNotFound else pages.linking_failed)
+                        if (it == "missing") Button(pages.linking_askBot, askForHelp, height = 44.dp)
+                    }
                     Label(pages.linking_mail)
                     Field(address, { address = it }, pages.linking_mail, Modifier.testTag("mailAddress"), keyboard = KeyboardType.Email)
                     Label(pages.linking_password)
                     Field(password, { password = it }, pages.linking_password, keyboard = KeyboardType.Password, hidden = true)
                     Label(pages.linking_passwordHelp)
-                    if (other) {
-                        Label(pages.linking_reading)
-                        Field(imapHost, { imapHost = it }, pages.linking_host, keyboard = KeyboardType.Uri)
-                        Field(imapPort, { imapPort = it }, pages.linking_port, keyboard = KeyboardType.Number)
-                        Label(pages.linking_sending)
-                        Field(smtpHost, { smtpHost = it }, pages.linking_host, keyboard = KeyboardType.Uri)
-                        Field(smtpPort, { smtpPort = it }, pages.linking_port, keyboard = KeyboardType.Number)
-                    }
                     Submit(if (busy) pages.linking_linking else pages.linking_link, ::link, enabled = filled && !busy)
-                    Button(
-                        if (other) pages.linking_back else pages.linking_other,
-                        { other = !other },
-                        Modifier.fillMaxWidth(),
-                        Look.Quiet,
-                    )
                 }
             }
         }

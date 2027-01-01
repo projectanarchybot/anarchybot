@@ -106,6 +106,7 @@ fn failure(failed: InstallFailure) -> &'static str {
         InstallFailure::Checksum => "checksum",
         InstallFailure::Disk => "disk",
         InstallFailure::Broken => "broken",
+        InstallFailure::Blocked => "blocked",
     }
 }
 
