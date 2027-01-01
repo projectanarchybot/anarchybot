@@ -14,12 +14,12 @@ export const servingConversation: Conversation = {
   activities: [],
   messages: [
     { id: 'servir-1', at: at(9, 0), text: 'atualiza o servidor' },
-    said('servir-2', 0, 'Deixei pronto. É só tocar.', card('servir-atualizar', 'update', '1.4.1')),
+    said('servir-2', 0, 'A ação está preparada. Confirme no cartão.', card('servir-atualizar', 'update', '1.4.1')),
     { id: 'servir-3', at: at(9, 1), text: 'preciso converter um vídeo' },
     said('servir-4', 1, 'Para isso falta um programa.', card('servir-instalar', 'install', 'video|78000000')),
     { id: 'servir-5', at: at(9, 2), text: 'faz uma cópia' },
-    said('servir-6', 2, 'Feita a pedido.', card('servir-copia', 'copy_now', undefined, 'done')),
+    said('servir-6', 2, 'Cópia solicitada.', card('servir-copia', 'copy_now', undefined, 'done')),
     { id: 'servir-7', at: at(9, 3), text: 'reinicia a máquina' },
-    said('servir-8', 3, 'Deixei pronto.', card('servir-maquina', 'vps_restart', 'casa.exemplo')),
+    said('servir-8', 3, 'A ação está preparada.', card('servir-maquina', 'vps_restart', 'casa.exemplo')),
   ],
 }

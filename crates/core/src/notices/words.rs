@@ -306,7 +306,7 @@ const PT: Words = Words {
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
     disk_filling: "O disco está quase cheio. Veja o que dá para limpar em Configurações.",
-    care_stuck: "Cuidar sozinho não está conseguindo liberar espaço. Veja em Configurações.",
+    care_stuck: "Cuidar sozinho não conseguiu liberar espaço. Verifique em Configurações.",
     update_waiting: "Uma versão nova espera há 7 noites, porque o servidor estava em uso. \
         Atualize em Configurações quando puder.",
     away_from_to: ["O servidor ficou fora de", "até"],
@@ -520,7 +520,7 @@ const EN: Words = Words {
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",
     disk_filling: "The disk is nearly full. See in Settings what can be cleaned.",
-    care_stuck: "Looking after itself is not managing to free space. See in Settings.",
+    care_stuck: "Looking after itself could not free space. Check Settings.",
     update_waiting: "A new version has waited for 7 nights, as the server was in use. \
         Update in Settings when you can.",
     away_from_to: ["The server was away from", "to"],

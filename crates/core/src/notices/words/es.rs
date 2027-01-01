@@ -32,7 +32,7 @@ pub(super) const ES: Words = Words {
     near_limit: "El equipo ya gastó el 80% del límite del mes",
     limit_reached: "Se acabó el límite del mes. Nadie empieza otra respuesta.",
     disk_filling: "El disco está casi lleno. Mira en Ajustes lo que se puede limpiar.",
-    care_stuck: "Cuidar solo no está logrando liberar espacio. Mira en Ajustes.",
+    care_stuck: "Cuidar solo no logró liberar espacio. Revisa en Ajustes.",
     update_waiting: "Una versión nueva espera hace 7 noches, porque el servidor estaba en uso. \
         Actualiza en Ajustes cuando puedas.",
     away_from_to: ["El servidor estuvo fuera de", "a"],
