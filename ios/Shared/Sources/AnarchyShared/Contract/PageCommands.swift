@@ -4,6 +4,12 @@
 let pageCommandsSent = [
     "items", "saveItem", "moveItem", "startItem", "finishItem", "removeItem", "boardLine", "lineUp", "agenda",
     "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
+    "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress",
+    "waits", "cancelWait", "writeFrom", "flows",
+    "facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "restoreFact", "pinFact",
+    "correctFact", "automations", "setAutomation", "putAutomation", "removeAutomation", "automationPast",
+    "automationRuns", "undoRun", "testAutomation", "putFlow", "acceptFlow", "removeFlow", "runFlow", "answerProposal",
+    "answerImports", "answerFinding", "importMemory", "revealItemField", "answerCopyAsk",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -18,14 +24,15 @@ private func texts(_ values: [String]) -> Value {
 extension Command {
     static func items(
         page: Int, stage: String? = nil, from: String? = nil, to: String? = nil, done: Bool? = nil,
-        doneSince: Int64? = nil, kind: String? = nil
+        doneSince: Int64? = nil, kind: String? = nil, list: String? = nil,
+        text: String? = nil
     ) -> Command {
         plain(
             "items",
             [
                 "stage": stage.map(Value.text), "from": from.map(Value.text), "to": to.map(Value.text),
                 "done": done.map(Value.flag), "doneSince": doneSince.map(Value.number), "kind": kind.map(Value.text),
-                "page": .number(Int64(page)),
+                "list": list.map(Value.text), "text": text.map(Value.text), "page": .number(Int64(page)),
             ])
     }
 
@@ -56,8 +63,72 @@ extension Command {
         plain("money", ["month": .text(month)])
     }
 
+    public static func answerCopyAsk(_ id: String, yes: Bool) -> Command {
+        plain("answerCopyAsk", ["id": .text(id), "yes": .flag(yes)])
+    }
+
     public static func routines() -> Command {
         plain("routines")
+    }
+
+    /// `routine` is what `planOf` gives.
+    public static func putRoutine(_ routine: Value) -> Command {
+        plain("putRoutine", ["routine": routine])
+    }
+
+    public static func runRoutine(_ id: String) -> Command {
+        plain("runRoutine", ["id": .text(id)])
+    }
+
+    public static func removeRoutine(_ id: String) -> Command {
+        plain("removeRoutine", ["id": .text(id)])
+    }
+
+    /// A new address to call a routine at, told once.
+    static func newCallAddress(_ id: String) -> Command {
+        plain("newCallAddress", ["id": .text(id)])
+    }
+
+    static func waits() -> Command {
+        plain("waits")
+    }
+
+    public static func cancelWait(_ id: String) -> Command {
+        plain("cancelWait", ["id": .text(id)])
+    }
+
+    /// `what` is `routine` or `automation`: a sentence that fills the form, and changes nothing.
+    static func writeFrom(_ what: String, _ sentence: String) -> Command {
+        plain("writeFrom", ["what": .text(what), "sentence": .text(sentence)])
+    }
+
+    static func flows() -> Command {
+        plain("flows")
+    }
+
+    static func itemLists() -> Command {
+        plain("itemLists")
+    }
+
+    /// What changed lately in a list, or in one of the ready ones by its kind.
+    static func itemChanges(kind: String, list: String) -> Command {
+        plain("itemChanges", ["kind": .text(kind), "list": .text(list)])
+    }
+
+    public static func undoItem(_ id: String) -> Command {
+        plain("undoItem", ["id": .text(id)])
+    }
+
+    /// Renames a list, shares it or not, or takes it away.
+    public static func changeList(
+        _ list: String, to: String? = nil, everybody: Bool? = nil, remove: Bool = false
+    ) -> Command {
+        plain(
+            "changeList",
+            [
+                "list": .text(list), "to": to.map(Value.text), "everybody": everybody.map(Value.flag),
+                "remove": remove ? true : nil,
+            ])
     }
 
     static func boardLine() -> Command {
@@ -95,5 +166,114 @@ extension Command {
     /// Takes an event out of its calendar.
     public static func takeOut(_ eventId: String) -> Command {
         putEvent(["id": .text(eventId), "remove": .flag(true)])
+    }
+
+    static func facts(page: Int, archived: Bool) -> Command {
+        plain("facts", ["archived": .flag(archived), "page": .number(Int64(page))])
+    }
+
+    static func memory() -> Command {
+        plain("memory")
+    }
+
+    static func memoryFindings() -> Command {
+        plain("memoryFindings")
+    }
+
+    static func documentFiles() -> Command {
+        plain("documentFiles")
+    }
+
+    /// Forgets a sentence, which `restoreFact` brings back.
+    public static func removeMemoryNote(_ id: String) -> Command {
+        plain("removeMemoryNote", ["id": .text(id)])
+    }
+
+    public static func confirmFact(_ id: String) -> Command {
+        plain("confirmFact", ["id": .text(id)])
+    }
+
+    public static func restoreFact(_ id: String) -> Command {
+        plain("restoreFact", ["id": .text(id)])
+    }
+
+    public static func pinFact(_ id: String, _ pinned: Bool) -> Command {
+        plain("pinFact", ["id": .text(id), "pinned": .flag(pinned)])
+    }
+
+    public static func correctFact(_ id: String, text: String, subject: String) -> Command {
+        plain("correctFact", ["id": .text(id), "text": .text(text), "subject": .text(subject)])
+    }
+
+    public static func answerProposal(_ id: String, keep: Bool, everyone: Bool = false) -> Command {
+        plain("answerProposal", ["id": .text(id), "keep": .flag(keep), "everyone": .flag(everyone)])
+    }
+
+    public static func answerImports(keep: Bool) -> Command {
+        plain("answerImports", ["keep": .flag(keep)])
+    }
+
+    public static func answerFinding(_ id: String, _ verdict: String) -> Command {
+        plain("answerFinding", ["id": .text(id), "verdict": .text(verdict)])
+    }
+
+    static func importMemory(_ text: String) -> Command {
+        plain("importMemory", ["text": .text(text)])
+    }
+
+    static func revealItemField(_ id: String, _ field: String) -> Command {
+        plain("revealItemField", ["id": .text(id), "field": .text(field)])
+    }
+
+    public static func automations() -> Command {
+        plain("automations")
+    }
+
+    public static func setAutomation(_ id: String, on: Bool) -> Command {
+        plain("setAutomation", ["id": .text(id), "on": .flag(on)])
+    }
+
+    /// `automation` is what `plan(of:)` gives.
+    public static func putAutomation(_ automation: Value) -> Command {
+        plain("putAutomation", ["automation": automation])
+    }
+
+    public static func removeAutomation(_ id: String) -> Command {
+        plain("removeAutomation", ["id": .text(id)])
+    }
+
+    static func automationPast(_ automation: Value) -> Command {
+        plain("automationPast", ["automation": automation])
+    }
+
+    static func automationRuns(_ id: String) -> Command {
+        plain("automationRuns", ["id": .text(id)])
+    }
+
+    static func undoRun(_ id: String, run: Int64) -> Command {
+        plain("undoRun", ["id": .text(id), "run": .number(run)])
+    }
+
+    static func testAutomation(_ automation: Value, conversationId: String) -> Command {
+        plain("testAutomation", ["automation": automation, "conversationId": .text(conversationId)])
+    }
+
+    public static func putFlow(_ id: String, name: String, steps: Value) -> Command {
+        plain("putFlow", ["id": .text(id), "name": .text(name), "steps": steps])
+    }
+
+    public static func acceptFlow(_ id: String) -> Command {
+        plain("acceptFlow", ["id": .text(id)])
+    }
+
+    public static func removeFlow(_ id: String) -> Command {
+        plain("removeFlow", ["id": .text(id)])
+    }
+
+    /// Runs it with what is asked, in a conversation made for it.
+    static func runFlow(_ id: String, conversationId: String, messageId: String, text: String) -> Command {
+        plain(
+            "runFlow",
+            ["id": .text(id), "conversationId": .text(conversationId), "message": messageOf(messageId, text)])
     }
 }

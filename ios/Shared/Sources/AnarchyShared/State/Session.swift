@@ -222,6 +222,68 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
+    /// A new address to call a routine at, or why there is none.
+    public func callAddress(_ routineId: String) async -> (CallAddress?, String?) {
+        await told(.newCallAddress(routineId), "callAddress")
+    }
+
+    /// The form a sentence makes of a routine or an automation, `what` saying which, or why there is none.
+    public func filled(_ what: String, from sentence: String) async -> (Value?, String?) {
+        await told(.writeFrom(what, sentence), "filledForm")
+    }
+
+    /// The whole of a field of a thing that is only told by its end, when the server tells it.
+    public func reveal(_ id: String, _ field: String) async -> String? {
+        await ask(.revealItemField(id, field)).read(String.self, at: "revealed")
+    }
+
+    /// Reads what another assistant knew into sentences that wait for a yes. How many there were, and why not.
+    public func bring(_ text: String) async -> (Int?, String?) {
+        await told(.importMemory(text), "imported")
+    }
+
+    /// Keeps a document of the person. The status, or nothing when it never got there.
+    public func keepDocument(_ name: String, file: URL) async -> Int? {
+        await door.keepDocument(server, name: name, file: file)
+    }
+
+    /// Brings what is at `path` of the server into `file`.
+    public func download(_ path: String, into file: URL) async -> Bool {
+        await door.download(server, path: path, into: file)
+    }
+
+    /// What a plan would have done with what already happened. Spends nothing.
+    public func past(_ automation: Value) async -> (AutomationPast?, String?) {
+        await told(.automationPast(automation), "automationPast")
+    }
+
+    /// The runs of an automation that ended, with what each did.
+    public func runsBack(_ id: String) async -> ([RunBack]?, String?) {
+        await told(.automationRuns(id), "automationRuns")
+    }
+
+    /// Takes one run back, once, and is answered with what stayed.
+    public func undo(_ id: String, run: Int64) async -> ([RunEntry]?, String?) {
+        await told(.undoRun(id, run: run), "runLeft")
+    }
+
+    /// Says in a conversation made for it what an automation would do. Why not, when it would not.
+    public func test(_ automation: Value, in conversationId: String) async -> String? {
+        let reply = await ask(.testAutomation(automation, conversationId: conversationId))
+        return reply.error == nil ? nil : reply.reason
+    }
+
+    /// Runs a flow with what is asked, in the conversation given. Why not, when it did not.
+    public func run(flow id: String, in conversationId: String, asking text: String) async -> String? {
+        let reply = await ask(.runFlow(id, conversationId: conversationId, messageId: newId(), text: text))
+        return reply.error == nil ? nil : reply.reason
+    }
+
+    private func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
+        let reply = await ask(command)
+        return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)
+    }
+
     /// Says a command whose answer is waited for by who asks, however long it takes.
     func tell(_ command: Command, reply: @escaping (Reply) -> Void) {
         link.tell(command, reply: reply)

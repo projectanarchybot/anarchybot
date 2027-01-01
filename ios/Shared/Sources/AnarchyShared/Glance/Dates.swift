@@ -9,7 +9,7 @@ func clock(_ time: String) -> String {
 }
 
 extension Words {
-    var locale: Locale { Locale(identifier: language) }
+    public var locale: Locale { Locale(identifier: language) }
 
     private func written(_ day: String, _ portuguese: String, _ english: String, _ calendar: Calendar) -> String {
         guard let date = Days.date(day, calendar) else { return day }
@@ -21,7 +21,7 @@ extension Words {
         return format.string(from: date).replacingOccurrences(of: "-feira", with: "")
     }
 
-    func sentence(_ text: String) -> String {
+    public func sentence(_ text: String) -> String {
         text.prefix(1).uppercased(with: locale) + text.dropFirst()
     }
 
@@ -41,13 +41,22 @@ extension Words {
 
     /// Without its cents when there are none, as `R$ 1.240`.
     func money(_ amount: Amount) -> String {
+        written(amount, cents: amount.cents % 100 == 0 ? 0 : 2)
+    }
+
+    /// With its cents, as the pages write it.
+    public func price(_ amount: Amount) -> String {
+        written(amount, cents: 2)
+    }
+
+    private func written(_ amount: Amount, cents: Int) -> String {
         guard !amount.currency.isEmpty else { return "" }
         let value = Decimal(amount.cents) / 100
         let style = Decimal.FormatStyle.Currency(code: amount.currency, locale: locale)
-            .precision(.fractionLength(amount.cents % 100 == 0 ? 0 : 2))
+            .precision(.fractionLength(cents))
         return value.formatted(style).replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 }
 
 /// The currency meant by an amount that says none, by the language of the screen.
-func homeCurrency(_ language: String) -> String { language.hasPrefix("pt") ? "BRL" : "USD" }
+public func homeCurrency(_ language: String) -> String { language.hasPrefix("pt") ? "BRL" : "USD" }

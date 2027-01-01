@@ -51,11 +51,16 @@ private final class Grace {
     }
 }
 
+/// How long one may be away without being asked again, so that choosing a file or taking a picture is not leaving.
+private let awayAllowed = Duration.seconds(30)
+
 @MainActor @Observable
 final class Graph {
     static let shared = Graph()
 
     let choices = Choices()
+    private(set) var locked = Choices.lockChosen
+    private var leftAt: ContinuousClock.Instant?
     let updating = Updating()
     private(set) var session: Session?
     private(set) var team = TeamState()
@@ -323,7 +328,13 @@ final class Graph {
         }
     }
 
+    func unlock() {
+        leftAt = nil
+        locked = false
+    }
+
     func appeared() {
+        if choices.lock, let leftAt, ContinuousClock.now - leftAt >= awayAllowed { locked = true }
         visible = true
         takeAskedPlace()
         seen = seen ?? hold()
@@ -333,6 +344,7 @@ final class Graph {
 
     /// Closed in the background: at once, or after what the system gives when notices are wanted.
     func left() {
+        leftAt = .now
         visible = false
         // What is shown may go without news from now on.
         tellWork()

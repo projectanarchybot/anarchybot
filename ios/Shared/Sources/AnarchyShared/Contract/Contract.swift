@@ -27,6 +27,8 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var color: String = ""
     @Lenient public var removed: Bool = false
     public var freeSince: Int64?
+    /// `claude` or `codex`.
+    @Lenient public var engine: String = ""
 }
 
 public struct ConversationSummary: Codable, Sendable, Equatable, Identifiable {
@@ -99,9 +101,29 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var calendarOf: [String] = []
     /// Another one means the things, or the events, are to be asked for again.
     @Lenient public var itemsRev: Int64 = 0
+    /// Another one means what is known of the person is to be asked for again.
+    @Lenient public var memoryRev: Int64 = 0
+    /// Another one means an automation changed or ran.
+    @Lenient public var automationsRev: Int64 = 0
+    /// Another one means a flow changed.
+    @Lenient public var flowsRev: Int64 = 0
     @Lenient public var calendarRev: Int64 = 0
     /// What a call needs is there.
     @Lenient public var calls: Bool = false
+    /// What the other servers of the account have to do with this one.
+    public var anywhere: Anywhere?
+}
+
+public struct Anywhere: Codable, Sendable, Equatable {
+    /// Waits for the owner to say whether it is theirs.
+    public var copyAsked: CopyAsked?
+}
+
+/// Another server of the account, named `label`, asks for the backup kept on this one, of the server `replaces`.
+public struct CopyAsked: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var label: String = ""
+    @Lenient public var replaces: String = ""
 }
 
 public struct Step: Codable, Sendable, Equatable, Identifiable {
@@ -193,6 +215,9 @@ public struct RunStep: Codable, Sendable, Equatable {
     @Lenient public var task: String = ""
     public var title: String?
     @Lenient public var state: String = ""
+    /// The person is asked before it begins.
+    @Lenient public var wait: Bool = false
+    @Lenient public var ways: [PathWay] = []
 }
 
 public struct FlowRun: Codable, Sendable, Equatable, Identifiable {
@@ -202,33 +227,9 @@ public struct FlowRun: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var state: String = ""
     @Lenient public var step: Int = 0
     @Lenient public var steps: [RunStep] = []
-}
-
-/// When a routine runs, as much of it as a widget looks at.
-public struct When: Codable, Sendable, Equatable {
-    @Lenient public var kind: String = ""
-    /// `HH:MM`.
-    @Lenient public var at: String = ""
-    public var monthDay: Int?
-}
-
-public struct Run: Codable, Sendable, Equatable {
-    @Lenient public var at: Int64 = 0
-    @Lenient public var status: String = ""
-    @Lenient public var conversationId: String = ""
-    /// It found nothing to say.
-    @Lenient public var quiet: Bool = false
-}
-
-public struct Routine: Codable, Sendable, Equatable, Identifiable {
-    public var id: String
-    @Lenient public var name: String = ""
-    @Lenient public var agentId: String = ""
-    @Lenient public var on: Bool = false
-    public var `when`: When
-    /// Present in one that only watches.
-    public var watch: Value?
-    @Lenient public var runs: [Run] = []
+    @Lenient public var flowId: String = ""
+    /// A step of it waits for the person.
+    @Lenient public var waiting: Bool = false
 }
 
 /// A summary the server can speak, at `/listen/{id}`.

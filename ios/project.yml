@@ -60,6 +60,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: $(WHY_CAMERA)
+        NSFaceIDUsageDescription: $(WHY_FACE_ID)
         NSLocalNetworkUsageDescription: $(WHY_LOCAL_NETWORK)
         NSMicrophoneUsageDescription: $(WHY_MICROPHONE)
         # Closed, except to what is at home.

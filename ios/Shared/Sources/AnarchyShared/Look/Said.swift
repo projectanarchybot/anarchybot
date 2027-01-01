@@ -82,6 +82,11 @@ extension Words {
         String(weekday(date, calendar: calendar).prefix(1))
     }
 
+    /// "Sexta-feira, 1 de janeiro": a day with the month written out.
+    public func longDate(_ date: Date, calendar: Calendar = .current) -> String {
+        longDay(Days.text(date, calendar), calendar)
+    }
+
     /// A day and its month, as short as the language writes them.
     public func shortDay(_ date: Date, calendar: Calendar = .current) -> String {
         written(date, "dMMM", calendar)

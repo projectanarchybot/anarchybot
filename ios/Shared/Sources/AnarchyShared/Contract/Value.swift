@@ -76,3 +76,16 @@ extension Value: ExpressibleByStringLiteral, ExpressibleByBooleanLiteral {
         self = .flag(value)
     }
 }
+
+extension Value {
+    /// What something written as JSON is, for what is sent back and what is put over what was read.
+    public init(of one: some Encodable) {
+        let data = (try? JSONEncoder().encode(one)) ?? Data()
+        self = (try? JSONDecoder().decode(Value.self, from: data)) ?? .nothing
+    }
+
+    public func read<Read: Decodable>(_: Read.Type) -> Read? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return try? JSONDecoder().decode(Read.self, from: data)
+    }
+}

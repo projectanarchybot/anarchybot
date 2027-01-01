@@ -9,9 +9,9 @@ extension Item {
 
     private func texts(_ name: String) -> [String] { data[name]?.items.compactMap(\.string) ?? [] }
 
-    var marks: [String] { texts("marks") }
+    public var marks: [String] { texts("marks") }
 
-    var ingredients: [String] { texts("ingredients") }
+    public var ingredients: [String] { texts("ingredients") }
 
     public var amount: Amount? {
         guard case .number(let cents)? = data["amount"]?["cents"] else { return nil }
@@ -19,16 +19,16 @@ extension Item {
     }
 
     /// The times of day of a medicine, each with whether today's was marked.
-    func doses(_ today: String) -> [Dose] {
+    public func doses(_ today: String) -> [Dose] {
         texts("times").sorted().map { Dose(time: $0, taken: marks.contains("\(today) \($0)")) }
     }
 
     /// The times of a habit since `monday`.
-    func doneSince(_ monday: String) -> Int {
+    public func doneSince(_ monday: String) -> Int {
         marks.filter { String($0.prefix(10)) >= monday }.count
     }
 
-    var timesAWeek: Int {
+    public var timesAWeek: Int {
         if case .number(let times)? = data["per_week"] { Int(times) } else { 1 }
     }
 }
@@ -39,9 +39,9 @@ public struct Amount: Sendable, Equatable {
     public var currency: String
 }
 
-struct Dose: Equatable {
-    let time: String
-    let taken: Bool
+public struct Dose: Equatable, Sendable {
+    public let time: String
+    public let taken: Bool
 }
 
 private let quantity =
@@ -57,7 +57,7 @@ private func named(_ written: String) -> String {
 
 /// The ingredients of the meals of the week, each once, that the list of shopping neither holds nor had
 /// marked. A meal without a day counts.
-func missingFor(_ meals: [Item], _ list: [Item], today: String, calendar: Calendar) -> [String] {
+public func missingFor(_ meals: [Item], _ list: [Item], today: String, calendar: Calendar) -> [String] {
     let last = Days.adding(menuDays - 1, to: today, calendar)
     var had = Set(list.map { named($0.title) })
     return meals.filter { meal in meal.day.map { $0 >= today && $0 <= last } ?? true }
@@ -68,7 +68,7 @@ func missingFor(_ meals: [Item], _ list: [Item], today: String, calendar: Calend
 }
 
 /// One named as such, or else the one with most in it.
-func shoppingList(_ entries: [Item], _ words: any Words) -> String {
+public func shoppingList(_ entries: [Item], _ words: any Words) -> String {
     var names: [String] = []
     for entry in entries where !names.contains(entry.list) { names.append(entry.list) }
     let count = { (name: String) in entries.filter { $0.list == name }.count }

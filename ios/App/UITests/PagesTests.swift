@@ -37,6 +37,40 @@ extension FlowsTests {
         XCTAssertEqual(nameless, [])
     }
 
+    /// Runs after the others too: each page opened from the apps, and the form of those that have one, which
+    /// catches a page that does not open, falls on what the server tells or has a button without a name.
+    func testEThePagesOfTheApps() throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        try startIn(port, code)
+        everyPage("")
+        inOtherLooks { everyPage($0) }
+        XCTAssertEqual(nameless, [])
+    }
+
+    private func everyPage(_ look: String) {
+        // The page, what says that it is drawn and, of those with a form, a field of the form its button opens.
+        let pages = [
+            ("rotinas", "addRoutine", "routineTask"), ("automacoes", "addAutomation", "stepTask"),
+            ("fluxos", "addFlow", "stepTask"), ("listas", "createList", ""), ("dinheiro", "addMoney", ""),
+            ("saude", "addHealth", ""), ("sobre", "searchAbout", ""),
+        ]
+        for (key, ready, form) in pages {
+            opening(key)
+            seen(element(ready))
+            picture("\(key)\(look)")
+            XCTAssertNoThrow(try everythingIsNamed(on: key))
+            if !form.isEmpty {
+                tap(element(ready))
+                seen(element(form))
+                picture("\(key)-nova\(look)")
+                XCTAssertNoThrow(try everythingIsNamed(on: "\(key)-nova"))
+                back()
+            }
+            back()
+        }
+    }
+
     private func turningTheVoiceOn(port: UInt16, code: String) throws {
         let (other, _) = try another(port: port, code: code)
         try finished {

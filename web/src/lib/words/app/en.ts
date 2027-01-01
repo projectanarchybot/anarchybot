@@ -12,6 +12,7 @@ const en: AppWords = {
   whyCamera: 'To take photos for a conversation.',
   whyMicrophone: 'For the call with a bot.',
   whyLocalNetwork: 'To talk with the anarchy that runs at your home.',
+  whyFaceID: 'To open anarchy with your face.',
   noticesWhenAllowed: 'They arrive while the app is open and when the device allows it.',
   noticesNone: 'Without a deliverer of notices on this device, they only arrive while the connection is kept open.',
   noticesKeep: 'Keep the connection open',

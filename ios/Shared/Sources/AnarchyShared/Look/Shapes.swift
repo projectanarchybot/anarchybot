@@ -89,3 +89,26 @@ public struct WordTable<Value: Sendable>: Sendable, ExpressibleByDictionaryLiter
         pairs.first { $0.key == key }?.value
     }
 }
+
+/// One thing the form of a kind asks.
+public struct FormField: Sendable, Equatable {
+    public var name: String
+    public var type: String
+}
+
+/// What draws a kind of thing and what its form asks.
+public struct KindLook: Sendable, Equatable {
+    public var icon: Art
+    public var tone: String
+    public var fields: [FormField]
+    /// `when` or `due`, where it has a day.
+    public var day: String?
+    public var insists: Bool
+    public var rings: Bool
+}
+
+public struct CategoryLook: Sendable, Equatable {
+    public var key: String
+    public var icon: Art
+    public var tone: String
+}
