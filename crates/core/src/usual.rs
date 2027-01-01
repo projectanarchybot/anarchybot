@@ -3,10 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use anarchy_store::{ConversationId, Mask, PersonId, SaidBefore, plain};
+use anarchy_store::{ConversationId, Mask, PersonId, SaidBefore};
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{Core, CoreError, now};
+use crate::{Core, CoreError, choose::plain_words, now};
 
 const HOUR: i64 = 60 * 60 * 1000;
 /// As long as a person was away for a greeting to be a coming back.
@@ -63,15 +63,7 @@ const GREETINGS: [&str; 30] = [
 
 /// The words of a text, small and without accents: what makes two requests the same one.
 fn words(text: &str) -> Vec<String> {
-    text.split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| {
-            word.chars()
-                .flat_map(char::to_lowercase)
-                .map(plain)
-                .collect()
-        })
-        .collect()
+    plain_words(text).collect()
 }
 
 /// The words without letters said twice in a row, so that "Oiii!" is "oi". Only to know a

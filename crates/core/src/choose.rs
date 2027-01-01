@@ -144,6 +144,18 @@ fn words(text: &str, looked_at: usize, mut take: impl FnMut(&str)) {
     }
 }
 
+/// Every word as it was said, small and without accents.
+pub(crate) fn plain_words(text: &str) -> impl Iterator<Item = String> {
+    text.split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            word.chars()
+                .flat_map(char::to_lowercase)
+                .map(plain)
+                .collect()
+        })
+}
+
 /// Every word that says something, once.
 pub(crate) fn word_set(text: &str, looked_at: usize) -> HashSet<String> {
     let mut found = HashSet::new();

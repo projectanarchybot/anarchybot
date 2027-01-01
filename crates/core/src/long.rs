@@ -5,7 +5,11 @@ use anarchy_store::{
     Agent, Conversation, ConversationId, LongView, MessageId, NewMessage, PersonId, SoFar, Topic,
 };
 
-use crate::{Core, CoreError, Event, Inner, choose::word_set, mention, now, title};
+use crate::{
+    Core, CoreError, Event, Inner,
+    choose::{plain_words, word_set},
+    mention, now, title,
+};
 
 /// Days away after which a person is told where they stopped.
 const AWAY_MS: i64 = 3 * 24 * 60 * 60 * 1000;
@@ -209,16 +213,7 @@ fn another_subject(text: &str, at: i64, so_far: &SoFar) -> bool {
     if so_far.asked || at - so_far.last_at < PAUSE_MS {
         return false;
     }
-    let mut written = text
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| {
-            word.chars()
-                .flat_map(char::to_lowercase)
-                .map(anarchy_store::plain)
-                .collect::<String>()
-        })
-        .peekable();
+    let mut written = plain_words(text).peekable();
     if written
         .peek()
         .is_none_or(|first| GOES_ON.contains(&first.as_str()))

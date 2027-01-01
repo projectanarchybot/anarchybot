@@ -150,9 +150,11 @@ async fn a_recording_sent_as_opus_is_heard_and_kept_as_the_wav_it_holds() -> Res
     let answer = running.request("POST", &path, &headers, opus).await?;
     assert_eq!(answer.status, 200);
     let heard: Value = serde_json::from_str(&answer.body)?;
-    assert_eq!(heard["attachment"]["extension"], "wav");
     // A second of sound at 32 KB, not the few KB that came.
     assert!(heard["attachment"]["bytes"].as_u64().context("no size")? > 30_000);
+    let kept = heard["attachment"]["id"].as_str().context("no id")?;
+    let file = running.get(&format!("/files/{kept}"), &headers).await?;
+    assert!(file.body.starts_with("RIFF"));
 
     // One cut in the middle is refused, not kept in part as if it were whole.
     let cut = opus.get(..200).context("a piece")?;

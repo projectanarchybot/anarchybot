@@ -215,7 +215,7 @@
   const greeted = $derived.by(() => {
     const [said, answer] = conversation.messages.slice(-2)
     if (!said || !answer || !app.participates || answering || answer.open) return undefined
-    return said.agentId === undefined && answer.agentId !== undefined && said.text.length <= 40 ? said.id : undefined
+    return said.agentId === undefined && answer.agentId !== undefined && said.plainText.length <= 40 ? said.id : undefined
   })
 
   /** As if the person had written it. */

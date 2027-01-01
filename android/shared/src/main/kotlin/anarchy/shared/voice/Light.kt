@@ -1,11 +1,11 @@
 // What goes to the server to be heard, made light where the device can: Opus in an Ogg file.
 package anarchy.shared.voice
 
-import android.annotation.TargetApi
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Build
+import androidx.annotation.RequiresApi
 import java.io.File
 
 /** Bits a second, as the web's: the same words as from the WAV. */
@@ -35,7 +35,7 @@ fun light(wav: ByteArray): ByteArray? {
     }.getOrNull()
 }
 
-@TargetApi(Build.VERSION_CODES.Q)
+@RequiresApi(Build.VERSION_CODES.Q)
 private fun encode(
     wav: ByteArray,
     into: File,
