@@ -21,16 +21,26 @@ struct BrandMark<Other: View>: View {
 
     var body: some View {
         if let picture = brand.flatMap(brandPicture) {
-            let shape = RoundedRectangle(cornerRadius: size * roundedShare)
-            Image(uiImage: picture)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(Tint.line))
-                .accessibilityHidden(true)
+            MarkPicture(picture: picture, size: size)
         } else {
             other
         }
+    }
+}
+
+/// A picture that is somebody's mark, rounded inside a thin line.
+struct MarkPicture: View {
+    let picture: UIImage
+    let size: Double
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * roundedShare)
+        Image(uiImage: picture)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Tint.line))
+            .accessibilityHidden(true)
     }
 }

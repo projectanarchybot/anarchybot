@@ -159,11 +159,6 @@ public func settingsPlace(_ address: String, _ who: Who) -> SettingsPlace? {
     return .entry
 }
 
-/// Without accents and in small letters, as people type.
-private func plain(_ text: String) -> String {
-    text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
-}
-
 /// The cards that have every word typed in what `said` gives of each: its name and what people call what is in it.
 public func findCards(_ typed: String, _ who: Who, said: (SettingsCard) -> String) -> [SettingsCard] {
     let words = plain(typed).split(whereSeparator: \.isWhitespace)

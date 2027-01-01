@@ -45,6 +45,8 @@ public struct TeamState: Sendable, Equatable {
     public var expected: [String: Expected] = [:]
     /// The way this person has the program.
     public var way = OwnWay()
+    /// The apps of the menu; empty until the person chooses.
+    public var menu: [String] = []
     /// The background of the menu; nothing until the server has said it.
     public var background: Background?
     /// What the pages read, by the name of each question.

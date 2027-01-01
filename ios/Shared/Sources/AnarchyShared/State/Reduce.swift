@@ -18,6 +18,7 @@ extension Conversation {
         case .marked(let messageId, let readBy): next.change(messageId) { $0.readBy = readBy }
         case .activities(let activities): next.activities = activities
         case .attachments(let attachments): next.attachments = attachments
+        case .serviceOffers(let offers, _): next.serviceOffers = offers
         case .other: break
         }
         return next

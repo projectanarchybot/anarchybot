@@ -62,6 +62,7 @@ final class Graph {
     private(set) var locked = Choices.lockChosen
     private var leftAt: ContinuousClock.Instant?
     let updating = Updating()
+    let linking = Linking()
     private(set) var session: Session?
     private(set) var team = TeamState()
     /// Whether what was kept has been looked at.

@@ -105,6 +105,8 @@ targets:
           - "**/AppShortcuts.strings"
           # Only the app draws the background.
           - scenes.json
+          # Only the app opens the store.
+          - "store_*.json"
       - &letters ../android/shared/src/main/res/font/geist.ttf
       - &mono ../android/shared/src/main/res/font/geist_mono.ttf
     dependencies:

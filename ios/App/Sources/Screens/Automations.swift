@@ -85,16 +85,8 @@ struct AutomationsScreen: View {
 
     @ViewBuilder
     private var examples: some View {
-        let names = pages.automations_examples_name
         Heading(pages.automations_examplesTitle).padding(.leading, 10).padding(.top, 20).padding(.bottom, 6)
-        Examples(
-            examples: names.indices.map { at in
-                Example(
-                    id: String(at), name: names[at],
-                    detail: pages.automations_sentence(pages.automations_aBot, pages.automations_examples_does[at]),
-                    color: automationExamples[at].color)
-            }
-        ) { open("new:\($0)") }
+        Examples(examples: automationChoices(pages)) { open("new:\($0)") }
     }
 }
 

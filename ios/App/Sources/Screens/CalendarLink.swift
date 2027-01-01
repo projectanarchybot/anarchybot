@@ -11,6 +11,8 @@ struct CalendarLink: View {
     let linked: Bool
     let askForHelp: () -> Void
     let done: () -> Void
+    /// A calendar was linked here.
+    let added: () -> Void
     /// Only in the advanced mode: a calendar that is read alone, by the address it gives.
     @State var reading = false
     // A password is typed here: none of this is kept on the device.
@@ -99,7 +101,7 @@ struct CalendarLink: View {
             Submit(text: busy ? words.linking_linking : words.linking_link) { link() }
                 .disabled(!filled || busy)
             if graph.team.advanced {
-                PillButton(text: reading ? words.linking_back : words.linking_address, fill: .quiet, wide: true) {
+                PillButton(text: reading ? words.linking_back : words.linking_byLink, fill: .quiet, wide: true) {
                     reading.toggle()
                 }
             }
@@ -115,7 +117,7 @@ struct CalendarLink: View {
             calendar["user"] = .text(user)
             calendar["password"] = .text(password)
         }
-        put(.addCalendar(calendar), then: done)
+        put(.addCalendar(calendar), then: added)
     }
 
     private func put(_ command: Command, then: @escaping () -> Void = {}) {

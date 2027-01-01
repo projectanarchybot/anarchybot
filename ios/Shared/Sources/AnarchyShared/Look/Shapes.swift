@@ -69,11 +69,30 @@ public struct AppLook: Sendable {
     public var icon: Art
     public var color: String
     public var group: String
+    /// In the menu before the person chooses anything.
+    public var starts: Bool
+    /// Only there with everything shown.
+    public var advanced: Bool
 
-    public init(icon: Art, color: String, group: String) {
+    public init(icon: Art, color: String, group: String, starts: Bool, advanced: Bool) {
         self.icon = icon
         self.color = color
         self.group = group
+        self.starts = starts
+        self.advanced = advanced
+    }
+}
+
+/// How a skill of the store is drawn: its icon, and the name and colour the server keeps of it.
+public struct SkillLook: Sendable {
+    public var icon: Art
+    public var tone: String
+    public var mark: String
+
+    public init(icon: Art, tone: String, mark: String) {
+        self.icon = icon
+        self.tone = tone
+        self.mark = mark
     }
 }
 

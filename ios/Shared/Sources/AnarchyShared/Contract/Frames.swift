@@ -20,8 +20,9 @@ public enum Frame: Sendable, Equatable {
     case call(CallNews)
     /// How the calls of whoever this is stand.
     case phone(Phone)
-    /// The way this person has the program, said as the app connects and when it changes.
-    case arranged(OwnWay)
+    /// The way this person has the program and the apps of their menu, said as the app connects and when
+    /// they change.
+    case arranged(OwnWay, apps: [String])
     /// The background of the menu of whoever this is: said as the app connects and when it changes.
     case background(Background)
     /// What changes inside one conversation. `seq` is where the next connection goes on from.
@@ -54,6 +55,8 @@ public enum Event: Sendable, Equatable {
     case marked(messageId: String, readBy: String?)
     case activities([Activity])
     case attachments([Attachment])
+    /// Those waiting for one person, who alone is to see them.
+    case serviceOffers([ServiceOffer], of: String)
     /// Something this app does not show. It still counts where the next connection goes on.
     case other
 }
@@ -63,11 +66,13 @@ let eventsRead = [
     "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
     "text",
     "step", "approval", "closed", "marked", "activities", "attachments", "call", "phone",
-    "arranged", "background",
+    "arranged", "background", "serviceOffers",
 ]
 
 private struct Arrangement: Decodable {
     let way: OwnWay?
+    /// Empty until the person chooses.
+    let apps: [String]?
 }
 
 private struct Head: Decodable {
@@ -137,7 +142,7 @@ public func decodeFrame(_ data: Data) -> Frame? {
             return .phone(try field(data, "phone"))
         case "arranged":
             let order: Arrangement = try field(data, "order")
-            return .arranged(order.way ?? OwnWay())
+            return .arranged(order.way ?? OwnWay(), apps: order.apps ?? [])
         case "background":
             return .background(try field(data, "background"))
         case "conversation":
@@ -167,6 +172,7 @@ private func event(_ type: String, _ data: Data) throws -> Event {
     case "marked": return .marked(messageId: try messageId(), readBy: try? field(data, "readBy"))
     case "activities": return .activities(try field(data, "activities"))
     case "attachments": return .attachments(try field(data, "attachments"))
+    case "serviceOffers": return .serviceOffers(try field(data, "offers"), of: try field(data, "personId"))
     default: return .other
     }
 }

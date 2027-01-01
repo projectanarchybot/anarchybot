@@ -105,8 +105,13 @@ extension FlowsTests {
         write("ana@example.com", into: element("mailAddress"))
         write("senha-do-app", into: app.secureTextFields[pages.linking_password].firstMatch)
         tap(button(pages.linking_link))
-        seen(element("writeMail"))
+        // What can be done with it is offered, and left for later here.
+        seen(element("offers"))
         notSavingThePassword()
+        picture("loja-oferta-email")
+        try everythingIsNamed()
+        tap(button(pages.linking_offers_later))
+        seen(element("writeMail"))
         seen(labelled("Domingo"))
         picture("email")
         try everythingIsNamed()
@@ -159,7 +164,7 @@ extension FlowsTests {
         }
     }
 
-    private func opening(_ key: String) {
+    func opening(_ key: String) {
         tap(tab("apps"))
         tap(button(said.apps[key] ?? key))
     }
@@ -275,7 +280,7 @@ extension FlowsTests {
     }
 
     /// What `see` walks to, again in the dark and with the largest letters.
-    private func inOtherLooks(_ see: (String) -> Void) {
+    func inOtherLooks(_ see: (String) -> Void) {
         for (look, arguments) in otherLooks {
             app.terminate()
             start(arguments)

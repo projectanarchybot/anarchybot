@@ -28,7 +28,8 @@ struct Home: View {
         let requests = team.workspace?.requests ?? []
         let waits = { (bot: Agent) in team.stateOf(bot.id, now: time) == .waiting }
         let busy = bots.filter { [.waiting, .working, .thinking].contains(team.stateOf($0.id, now: time)) }
-        let quiet = busy.isEmpty && requests.isEmpty
+        let quiet = busy.isEmpty && requests.isEmpty && team.going.isEmpty
+        let onAStep = team.onAStep
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
@@ -40,7 +41,8 @@ struct Home: View {
                     if !others.isEmpty { row(of: others.filter(waits) + others.filter { !waits($0) }, team) }
                     if quiet && !bots.isEmpty && !team.watches { suggestions }
                     RequestCards(graph: graph, way: way)
-                    ForEach(busy) { work($0, team) }
+                    RunCards(graph: graph, way: way)
+                    ForEach(busy.filter { !onAStep.contains($0.id) || waits($0) }) { work($0, team) }
                     ready(team)
                     coming(team)
                     if quiet && !bots.isEmpty { canDo(bots) }

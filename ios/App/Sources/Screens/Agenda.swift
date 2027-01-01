@@ -21,6 +21,7 @@ struct AgendaScreen: View {
     let graph: Graph
     let way: Way
     @State var linking = false
+    @State private var offering = false
 
     var body: some View {
         let team = graph.team
@@ -30,10 +31,16 @@ struct AgendaScreen: View {
             if team.workspace == nil {
                 Header(title: graph.words.apps["agenda"] ?? "")
                 Spacer()
+            } else if offering {
+                LinkedOffers(graph: graph, mail: false) { offering = false }
             } else if linking || !linked {
-                CalendarLink(graph: graph, calendars: calendars, linked: linked, askForHelp: askForHelp) {
-                    linking = false
-                }
+                CalendarLink(
+                    graph: graph, calendars: calendars, linked: linked, askForHelp: askForHelp,
+                    done: { linking = false },
+                    added: {
+                        linking = false
+                        offering = team.offers
+                    })
             } else {
                 Week(graph: graph, way: way, calendars: calendars) { linking = true }
             }

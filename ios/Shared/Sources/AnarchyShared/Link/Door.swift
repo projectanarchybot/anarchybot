@@ -216,11 +216,25 @@ public final class Door: Sendable, Arrivals {
         return (status, body)
     }
 
-    func download(_ server: Server, path: String, into file: URL) async -> Bool {
+    func bytes(_ server: Server, path: String) async -> Data? {
         guard let asked = request(server.origin, path, cookie: server.cookie),
             let (brought, response) = try? await session.data(for: asked),
             (response as? HTTPURLResponse)?.statusCode == 200
-        else { return false }
+        else { return nil }
+        return brought
+    }
+
+    func download(_ server: Server, path: String, into file: URL) async -> Bool {
+        guard let brought = await bytes(server, path: path) else { return false }
         return (try? brought.write(to: file, options: .atomic)) != nil
+    }
+
+    /// Where the server's way out to a provider leads, which only who is in may ask. It is said to be of the
+    /// app, so that the way back comes to it.
+    func wayOut(_ server: Server, path: String) async -> URL? {
+        guard let asked = request(server.origin, "\(path)&app=1", cookie: server.cookie),
+            let response = try? await session.data(for: asked).1 as? HTTPURLResponse
+        else { return nil }
+        return response.value(forHTTPHeaderField: "Location").flatMap(URL.init(string:))
     }
 }

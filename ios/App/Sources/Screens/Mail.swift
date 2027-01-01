@@ -57,6 +57,7 @@ struct MailScreen: View {
     @State var newsletters = false
     @State var composing = false
     @State var linking = false
+    @State private var offering = false
     @State var sorted = false
     @State var leaving: Leaving?
 
@@ -64,10 +65,16 @@ struct MailScreen: View {
         let team = graph.team
         let mail = Mailbox(team)
         Group {
-            if !mail.linked || linking {
+            if offering {
+                LinkedOffers(graph: graph, mail: true) { offering = false }
+            } else if !mail.linked || linking {
                 MailLink(
                     graph: graph, accounts: mail.accounts, back: { if linking { linking = false } else { dismiss() } },
-                    askForHelp: { way.ask(team, pages.linking_mailHelp) }, done: { linking = false })
+                    askForHelp: { way.ask(team, pages.linking_mailHelp) },
+                    done: {
+                        linking = false
+                        offering = team.offers
+                    })
             } else {
                 list(mail)
             }

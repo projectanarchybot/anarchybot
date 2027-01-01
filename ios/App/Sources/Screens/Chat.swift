@@ -74,6 +74,7 @@ struct Chat: View {
                 }
                 .padding(.horizontal, 16)
             }
+            FlowStrips(graph: graph, conversationId: id)
             messages(team)
             foot(team, activities: activities, working: working)
         }
@@ -116,6 +117,7 @@ struct Chat: View {
                             writer: message.agentId == nil ? team.otherPerson(message.by) : nil
                         )
                         .id(message.id)
+                        ServiceOffers(graph: graph, conversationId: id, messageId: message.id)
                     }
                     Color.clear.frame(height: 1).id(end)
                 }
