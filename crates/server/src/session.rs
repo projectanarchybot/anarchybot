@@ -916,6 +916,31 @@ impl Session {
                 }
                 core.send_typed(conversation_id, self.said(message)).await?;
             }
+            Command::SplitRows {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                let rows = core.split_rows(person, conversation_id, message_id).await?;
+                return Ok(Some(Payload::SplitRows(rows)));
+            }
+            Command::LookAgain {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                core.look_again(self.project()?, person, conversation_id, message_id)
+                    .await?;
+            }
+            Command::AskOnce {
+                conversation_id,
+                agent_id,
+                message,
+            } => {
+                let person = self.who.person.clone();
+                core.ask_once(person, conversation_id, agent_id, self.said(message))
+                    .await?;
+            }
             Command::Topics { conversation_id } => {
                 let topics = core.topics(conversation_id).await?;
                 let topics = topics.into_iter().map(Topic::from).collect();

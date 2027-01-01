@@ -124,6 +124,9 @@ impl Mask {
         card.paid
             .iter_mut()
             .for_each(|one| self.hide(&mut one.what));
+        if let Some(proof) = &mut card.proof {
+            proof.checks.iter_mut().for_each(|line| self.hide(line));
+        }
         if let Some(ready) = &mut card.ready {
             self.hide(&mut ready.title);
             self.hide(&mut ready.text);

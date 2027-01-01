@@ -1,12 +1,18 @@
 //! The tool a bot puts a card under its answer with: an idea that waits for a go-ahead, next steps
 //! the person ticks, or a text ready to be sent. Nothing is ever guessed from what it writes.
 
-use anarchy_engine::{OfferedTool, ToolReply};
+use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{Card, ReadyText};
 use serde::Deserialize;
 use serde_json::json;
+use std::sync::PoisonError;
 
-use crate::{Event, log, toolbox::OneTurn};
+use crate::{
+    Event,
+    delivery_proof::{Claimed, MOST_CHECKS, Shows},
+    log,
+    toolbox::OneTurn,
+};
 
 pub(crate) const CARD: &str = "answer_card";
 
@@ -30,14 +36,21 @@ pub(crate) struct Asked {
     steps: Vec<String>,
     title: Option<String>,
     text: Option<String>,
+    /// Lines of what was checked; empty when it could not be.
+    checked: Option<Vec<Claimed>>,
+    shows: Option<Shows>,
+    missing: Option<String>,
 }
 
 pub(crate) fn card_tool() -> OfferedTool {
     OfferedTool::new(
         CARD,
-        "Puts buttons under your answer, only when you end it waiting for the person: `proposal` \
-         for one idea that needs their go-ahead, `steps` for next steps they tick, or `title` and \
-         `text` for a message ready to send, which you then leave out of the answer.",
+        "Puts a card under your answer. When you end it waiting for the person: `proposal` for \
+         one idea that needs their go-ahead, `steps` for next steps they tick, or `title` and \
+         `text` for a message ready to send, which you then leave out of the answer. When you say \
+         something is done: `checked`, each line with `saw`, the exact words you read that show it \
+         (empty when you could not check), and `shows`: the file you made, a picture of the page, \
+         or the change from before to after.",
         &[
             ("proposal", json!({"type": "boolean"})),
             (
@@ -46,6 +59,19 @@ pub(crate) fn card_tool() -> OfferedTool {
             ),
             ("title", json!({"type": "string"})),
             ("text", json!({"type": "string"})),
+            (
+                "checked",
+                json!({"type": "array", "maxItems": MOST_CHECKS, "items": {"type": "object",
+                    "properties": {"line": {"type": "string"}, "saw": {"type": "string"}}}}),
+            ),
+            (
+                "shows",
+                json!({"type": "string", "enum": ["file", "picture", "change"]}),
+            ),
+            (
+                "missing",
+                text_property("The one thing only the person can say, as a short question"),
+            ),
         ],
         &[],
     )
@@ -69,14 +95,19 @@ impl Asked {
             (None, None) => None,
             _ => return Err("a ready text needs a short title and a text"),
         };
-        if !self.proposal && self.steps.is_empty() && ready.is_none() {
+        if !self.proposal
+            && self.steps.is_empty()
+            && ready.is_none()
+            && self.checked.is_none()
+            && self.missing.is_none()
+        {
             return Err("there is nothing to show");
         }
         Ok(Card {
             proposal: self.proposal,
             steps: self.steps,
             ready,
-            paid: Vec::new(),
+            ..Card::default()
         })
     }
 }
@@ -84,6 +115,8 @@ impl Asked {
 impl OneTurn {
     pub(crate) async fn show_card(&self, request: CardRequest) -> ToolReply {
         let CardRequest::Card(asked) = request;
+        let proof = asked.checked.clone().map(|checked| (checked, asked.shows));
+        let missing = asked.missing.clone();
         let card = match asked.card() {
             Ok(card) => card,
             Err(why) => return ToolReply::failed(format!("Nothing is shown: {why}.")),
@@ -91,6 +124,15 @@ impl OneTurn {
         let Some(turn) = self.turn else {
             return ToolReply::failed("Nothing is shown here.");
         };
+        if let Some(proof) = proof {
+            *self.claimed.lock().unwrap_or_else(PoisonError::into_inner) = Some(proof);
+        }
+        if let Some(missing) = missing.filter(|missing| !missing.trim().is_empty()) {
+            let missing = cut_line(&missing, LONGEST_STEP);
+            if let Err(error) = self.inner.store.row_asks(turn, missing).await {
+                log("could not keep what a row is missing", &error);
+            }
+        }
         match self.inner.store.put_message_card(turn, &card).await {
             Ok(Some((conversation_id, message_id, card))) => {
                 self.inner.tell(Event::Carded {

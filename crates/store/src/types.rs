@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 use crate::{
     Adjustment, Arrived, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
-    StepBrief, Via,
+    StepBrief, Via, Visit,
 };
 
 const LONGEST_ID: usize = 64;
@@ -1171,6 +1171,37 @@ pub struct Card {
     /// What the bot paid without asking while it wrote this.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paid: Vec<Receipt>,
+    /// What shows that what it says is done was seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<Proof>,
+    /// The request was split in rows, which are under this answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub split: bool,
+    /// Who answered is not in the group, and was asked this once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
+}
+
+/// What the program saw that shows something was done.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proof {
+    /// One line each, all of them seen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<String>,
+    /// Nothing seen shows it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
+    /// The person already asked for it to be looked at again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
+    /// A file or a picture of the page that shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<AttachmentId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<AttachmentId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<AttachmentId>,
 }
 
 /// One payment a bot made without asking, as it is told.
@@ -1483,6 +1514,10 @@ pub struct Down {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StartedTurn {
     pub id: TurnId,
+    /// What a bot gave it as work may do at most, beyond what it is allowed itself.
+    pub held: Option<Ceiling>,
+    /// Of a bot that is not in the conversation.
+    pub visit: Option<Visit>,
     pub conversation_id: ConversationId,
     pub agent: Agent,
     /// The empty message the answer goes into.

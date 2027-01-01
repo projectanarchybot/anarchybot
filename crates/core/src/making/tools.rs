@@ -159,6 +159,25 @@ impl Delivery {
         by: PersonId,
         file: Delivered,
     ) -> Result<Option<String>, CoreError> {
+        let (id, name, extension) = self.hold(by.clone(), file).await?;
+        let store = &self.inner.store;
+        let id = id
+            .as_str()
+            .parse()
+            .map_err(|_| crate::shelf::unreadable())?;
+        let folder = store.place_like(by, id, name, extension).await?;
+        if folder.is_some() {
+            self.inner.tell(Event::Files);
+        }
+        Ok(folder)
+    }
+
+    /// Keeps a file under the answer, and nowhere else.
+    pub(crate) async fn hold(
+        &self,
+        by: PersonId,
+        file: Delivered,
+    ) -> Result<(AttachmentId, String, String), CoreError> {
         let kind = match file.extension {
             "md" | "csv" | "txt" => AttachmentKind::Text,
             "png" | "jpg" | "gif" | "webp" => AttachmentKind::Image,
@@ -184,22 +203,13 @@ impl Delivery {
         };
         let conversation = self.conversation_id.clone();
         let preview = file.written.preview;
-        let id = attachment
-            .id
-            .as_str()
-            .parse()
-            .map_err(|_| crate::shelf::unreadable())?;
         let (name, extension) = (attachment.name.clone(), attachment.extension.clone());
+        let kept = attachment.id.clone();
         let content = (content.as_slice(), preview.as_deref());
         self.inner
-            .keep_made(conversation, attachment, content, by.clone())
+            .keep_made(conversation, attachment, content, by)
             .await?;
-        let store = &self.inner.store;
-        let folder = store.place_like(by, id, name, extension).await?;
-        if folder.is_some() {
-            self.inner.tell(Event::Files);
-        }
-        Ok(folder)
+        Ok((kept, name, extension))
     }
 
     pub(crate) async fn run(&self, request: FileRequest) -> ToolReply {

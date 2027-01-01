@@ -660,6 +660,7 @@ impl Parser {
                 changes: changes.filter(|_| ok),
                 // Nothing told is not the same thing told.
                 result: (!content.is_null()).then(|| fingerprint(&content.to_string())),
+                text: words_of(&content),
             });
         }
     }
@@ -969,6 +970,21 @@ fn action(tool: &str, input: &Value) -> Action {
 }
 
 /// Lines added and removed by an edit, or by a file written anew.
+/// The words of what a tool gave back: a text, or the text parts of a list.
+fn words_of(content: &Value) -> Option<String> {
+    match content {
+        Value::String(text) => Some(text.clone()),
+        Value::Array(parts) => {
+            let words: Vec<&str> = parts
+                .iter()
+                .filter_map(|part| part["text"].as_str())
+                .collect();
+            (!words.is_empty()).then(|| words.join("\n"))
+        }
+        _ => None,
+    }
+}
+
 fn changes_of(result: &Value) -> Option<LineChanges> {
     let hunks = result.get("structuredPatch")?.as_array()?;
     let mut changes = LineChanges::default();

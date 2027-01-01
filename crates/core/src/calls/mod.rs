@@ -118,6 +118,15 @@ impl CallEnd {
     }
 }
 
+/// A bot brought into a call of another.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallGuest {
+    pub agent_id: AgentId,
+    /// How long into the call it was brought in, in milliseconds.
+    pub heard_from: u64,
+}
+
 /// What the browser holding a call is told.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallNews {
@@ -148,6 +157,11 @@ pub enum CallNews {
     NotRecorded,
     /// The bot used its browser: there is a page to look at.
     Site,
+    /// Who was brought into the call, and who speaks now.
+    Cast {
+        speaker: AgentId,
+        guests: Vec<CallGuest>,
+    },
     /// The call went on to another line, and this one is closed.
     Moved,
     Ended(CallEnd),
@@ -199,6 +213,8 @@ pub enum CallControl {
     Record(bool),
     /// The person holds to speak, or lets go.
     Hold(bool),
+    /// Takes a bot that was brought in out of the call.
+    Dismiss(AgentId),
 }
 
 pub(crate) enum Order {
@@ -213,6 +229,8 @@ pub(crate) enum Order {
     Beside(Aside),
     /// The bot used its browser.
     Site,
+    /// Brings another bot in.
+    Invite(AgentId),
 }
 
 struct Live {
@@ -226,6 +244,8 @@ struct Live {
     agent_id: AgentId,
     /// Of a meeting, where any bot of it speaks.
     meeting: bool,
+    /// Those brought in, besides the bot called.
+    guests: Vec<AgentId>,
     orders: mpsc::Sender<Order>,
     microphone: Microphone,
     on_hold: bool,
@@ -275,7 +295,8 @@ fn heard_by<'a>(
     agent_id: &AgentId,
 ) -> Option<&'a mut Live> {
     live.values_mut().find(|call| {
-        call.conversation_id == *conversation_id && (call.meeting || call.agent_id == *agent_id)
+        call.conversation_id == *conversation_id
+            && (call.meeting || call.agent_id == *agent_id || call.guests.contains(agent_id))
     })
 }
 
@@ -490,6 +511,12 @@ impl Calls {
         call.shown.clone()
     }
 
+    fn cast(&self, id: &CallId, guests: Vec<AgentId>) {
+        if let Some(call) = lock(&self.live).get_mut(id) {
+            call.guests = guests;
+        }
+    }
+
     fn hold(&self, id: &CallId, on_hold: bool) {
         if let Some(call) = lock(&self.live).get_mut(id) {
             call.on_hold = on_hold;
@@ -576,15 +603,13 @@ impl Core {
             Some(meeting) => meeting.chair.clone(),
             None => conversation.agent_ids[0].clone(),
         };
-        let bot = vec![Named::Agent(agent_id.clone())];
-        if self.may(&caller.person, bot).await?.first() == Some(&May::Nothing) {
-            return Err(StoreError::NotFound("agent").into());
-        }
-        if meeting.is_none() {
-            let agent = inner.store.agent(agent_id.clone()).await?;
-            if agent.removed || agent.paused_until.is_some_and(|until| until > now()) {
-                return Err(CoreError::Invalid("this bot is paused or retired"));
+        if meeting.is_some() {
+            let bot = vec![Named::Agent(agent_id.clone())];
+            if self.may(&caller.person, bot).await?.first() == Some(&May::Nothing) {
+                return Err(StoreError::NotFound("agent").into());
             }
+        } else {
+            self.reach_bot(&caller.person, &agent_id).await?;
         }
         let client = inner.voice_client()?;
         let status = client.status().await?;
@@ -636,6 +661,7 @@ impl Core {
                 conversation_id: conversation_id.clone(),
                 agent_id: agent_id.clone(),
                 meeting: meeting.is_some(),
+                guests: Vec::new(),
                 leaving: false,
                 orders,
                 microphone,
@@ -663,6 +689,27 @@ impl Core {
             log("could not start the bot of a call ahead", &error);
         }
         Ok((id, told))
+    }
+
+    /// Brings another bot into a call with one bot. It hears from then on, and nothing before.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such call, it is a meeting, or the person does not use that bot or
+    /// it is paused or retired.
+    pub async fn invite_to_call(
+        &self,
+        id: &CallId,
+        holder: &BrowserId,
+        person: &PersonId,
+        agent_id: AgentId,
+    ) -> Result<(), CoreError> {
+        let orders = self.inner.calls.orders(id, holder)?;
+        self.reach_bot(person, &agent_id).await?;
+        orders
+            .send(Order::Invite(agent_id))
+            .await
+            .map_err(|_| CoreError::Invalid("there is no such call"))
     }
 
     /// The line of a call came back. A call whose news are let go of waits for this.

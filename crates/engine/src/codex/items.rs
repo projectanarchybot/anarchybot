@@ -140,6 +140,15 @@ impl Item {
         Some(fingerprint(&came))
     }
 
+    /// The words that came back, of a use that reads.
+    pub(super) fn text(&self) -> Option<String> {
+        match self {
+            Self::McpToolCall { result, .. } => Some(result.to_string()),
+            Self::DynamicToolCall { content, .. } => Some(content.to_string()),
+            _ => None,
+        }
+    }
+
     /// Its id, whether it worked and the lines it changed.
     pub(super) fn ended(&self) -> Option<(String, bool, Option<LineChanges>)> {
         let (id, status, changes) = match self {

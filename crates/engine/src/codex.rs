@@ -700,13 +700,14 @@ impl CodexConversation {
                 }
             }
             NoteKind::ItemEnded(item) => {
-                let result = item.result();
+                let (result, text) = (item.result(), item.text());
                 item.ended()
                     .map(|(id, ok, changes)| EngineEvent::StepEnded {
                         id,
                         ok,
                         changes,
                         result,
+                        text,
                     })
             }
             NoteKind::Asked { id, ask } => Some(self.asked(id, ask)),

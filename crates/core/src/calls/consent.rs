@@ -72,6 +72,39 @@ pub(super) fn is_drop(said: &str, language: Language) -> bool {
     drop.contains(&spoken_alone(said).as_str())
 }
 
+/// Which of these bots what was said asks to bring into the call, as "chama a Lia" or "call Lia":
+/// only an order to call, and only by the name, so that no request to the bot is taken for it.
+pub(super) fn invited(said: &str, language: Language, names: &[&str]) -> Option<usize> {
+    let (verbs, articles): (&[&str], &[&str]) = match language {
+        Language::Pt => (&["chama", "chame", "chamar"], &["a", "o"]),
+        Language::Es => (&["llama", "llamar", "invita"], &["a"]),
+        Language::En => (&["call", "invite"], &["in"]),
+    };
+    let said = spoken_alone(said);
+    let rest = verbs.iter().find_map(|verb| said.strip_prefix(verb))?;
+    let mut rest = rest.strip_prefix(' ')?;
+    for article in articles {
+        if let Some(after) = rest
+            .strip_prefix(article)
+            .and_then(|one| one.strip_prefix(' '))
+        {
+            rest = after;
+            break;
+        }
+    }
+    names
+        .iter()
+        .position(|name| rest == spoken_alone(name).as_str())
+}
+
+/// The first of these names that what was said speaks of.
+pub(super) fn named(said: &str, names: &[&str]) -> Option<usize> {
+    let said = format!(" {} ", spoken_alone(said));
+    names
+        .iter()
+        .position(|name| said.contains(&format!(" {} ", spoken_alone(name))))
+}
+
 /// The words of what was said, without what the hearing puts around them.
 fn spoken_alone(said: &str) -> String {
     let words: Vec<_> = said
@@ -87,6 +120,31 @@ mod tests {
     use anarchy_engine::Deed;
 
     use super::*;
+
+    #[test]
+    fn only_an_order_to_call_brings_a_bot_in() {
+        let names = ["Lia", "Nina"];
+        let of = |said, language| invited(said, language, &names);
+
+        assert_eq!(of("Chama a Nina.", Language::Pt), Some(1));
+        assert_eq!(of("chame Lia", Language::Pt), Some(0));
+        assert_eq!(of("Llama a Nina", Language::Es), Some(1));
+        assert_eq!(of("Call in Lia", Language::En), Some(0));
+        for said in [
+            "Chama um táxi",
+            "Chama a Nina amanhã às nove",
+            "A Nina já chamou?",
+            "Chama a Bia",
+        ] {
+            assert_eq!(of(said, Language::Pt), None, "{said}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_found_as_a_whole_word() {
+        assert_eq!(named("E você, Lia?", &["Ivo", "Lia"]), Some(1));
+        assert_eq!(named("o livro é bom", &["Lia", "Ivo"]), None);
+    }
 
     #[test]
     fn a_voice_allows_only_what_reads_or_looks() {

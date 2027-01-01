@@ -137,6 +137,7 @@ mod skill_files;
 mod skill_tidying;
 mod skills;
 mod spending;
+mod split_rows;
 mod stand_ins;
 mod standing;
 mod steering;
@@ -158,6 +159,7 @@ mod uploads;
 mod usage;
 mod usage_map;
 mod usage_numbers;
+mod visits;
 mod waits;
 mod watches;
 mod writer;
@@ -204,6 +206,7 @@ pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
+pub use cards::LookAgain;
 pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use ceilings::{CARD_CURRENCIES, Ceilings, PastCeiling};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
@@ -334,6 +337,7 @@ pub use skills::{
     SkillsOverview,
 };
 pub use spending::{AgentSpending, Over, Spending};
+pub use split_rows::SplitRow;
 pub use stand_ins::{Absence, StandIn, StoodFor};
 pub use standing::{Leave, Standing};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
@@ -357,7 +361,7 @@ pub use types::{
     InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing, LivePageId,
     MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState,
     Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
-    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
+    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, Proof,
     ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Recorded, Removal,
     ReportReason, RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId,
     SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
@@ -370,6 +374,7 @@ pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use usage_map::{MapNote, choose_usage_map};
 pub use usage_numbers::{SentMoments, sent_by_people};
+pub use visits::{Visit, Visiting};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState, Watched};
 

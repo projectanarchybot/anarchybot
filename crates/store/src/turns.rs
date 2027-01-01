@@ -11,8 +11,8 @@ use crate::{
     agents::agent,
     approvals, apps, asker, attachments, audience, automations, board, briefing, care,
     conversations::{is_removed, touch},
-    conversing, flows, limits, line, meetings, resting, routines, seen_folders, spending, steering,
-    team, together, watches,
+    conversing, flows, limits, line, meetings, resting, routines, seen_folders, spending,
+    split_rows, steering, team, together, visits, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -218,8 +218,17 @@ impl Store {
                 .optional()?
                 .ok_or(StoreError::NotFound("turn"))?;
             let asker = asker::now(connection, turn)?;
-            let (mut news, recalled) =
-                resting::from_the_start(connection, &conversation_id, &agent_id, &asker, seen)?;
+            // A visitor is never told more than it was the first time.
+            let (mut news, recalled) = match visits::of(connection, turn)? {
+                Some(visit) => {
+                    let after = visit.since - 1;
+                    let told = news(connection, &conversation_id, &agent_id, None, after, seen)?;
+                    (told, None)
+                }
+                None => {
+                    resting::from_the_start(connection, &conversation_id, &agent_id, &asker, seen)?
+                }
+            };
             mask.lines(&mut news);
             Ok((news, recalled))
         })
@@ -833,8 +842,10 @@ pub(crate) fn begin(
     };
     let step = flows::brief(connection, id)?;
     let meeting = meetings::brief(connection, id, at)?;
-    // What someone else asked for: it is given what it needs, and none of the conversation.
-    let apart = errand.is_some() || step.is_some() || meeting.is_some();
+    let visit = visits::of(connection, id)?;
+    // What someone else asked for, and a visitor: given what it needs, and no more of the
+    // conversation.
+    let apart = errand.is_some() || step.is_some() || meeting.is_some() || visit.is_some();
     team::answers(connection, id, answer_seq)?;
     let asker = asker::begin(connection, id, &conversation_id, latest)?;
     // One a teammate asked for starts anew: what it was asked, and what it may do, stay out of
@@ -905,19 +916,32 @@ pub(crate) fn begin(
         None => (None, None, None),
     };
     // What a summary left stands in for the messages it covers.
-    let (news, recalled) = if session.is_none() && !apart {
+    let (news, recalled) = if let Some(visit) = visit {
+        let told = news(
+            connection,
+            &conversation_id,
+            &agent_id,
+            None,
+            visit.since - 1,
+            latest,
+        )?;
+        (told, None)
+    } else if session.is_none() && !apart {
         resting::from_the_start(connection, &conversation_id, &agent_id, &asker, latest)?
     } else {
         let news = news(connection, &conversation_id, &agent_id, seen, 0, latest)?;
         (news, None)
     };
-    let files = attachments::for_turn(
-        connection,
-        &conversation_id,
-        &agent_id,
-        id,
-        session.is_some(),
-    )?;
+    let files = match visit {
+        Some(_) => Vec::new(),
+        None => attachments::for_turn(
+            connection,
+            &conversation_id,
+            &agent_id,
+            id,
+            session.is_some(),
+        )?,
+    };
     let sql = "SELECT routine IS NOT NULL FROM messages
         WHERE conversation_id = ?1 AND agent_id IS NULL AND seq <= ?2 ORDER BY seq DESC LIMIT 1";
     let routine = connection
@@ -932,7 +956,10 @@ pub(crate) fn begin(
     } else {
         team::take_beside(connection, &conversation_id, &agent_id)?
     };
+    let held = split_rows::ceiling(connection, &conversation_id)?;
     Ok(StartedTurn {
+        held,
+        visit,
         joined: Vec::new(),
         wake,
         only_news,

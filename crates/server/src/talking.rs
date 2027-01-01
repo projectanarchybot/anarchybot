@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use anarchy_core::{
-    CallControl, CallNews, CallState, Caller, CoreError, HEARD_RATE, SpokenLanguage,
+    CallControl, CallGuest, CallNews, CallState, Caller, CoreError, HEARD_RATE, SpokenLanguage,
 };
-use anarchy_store::CallId;
+use anarchy_store::{AgentId, CallId};
 use axum::body::Bytes;
 use serde::Serialize;
 use tokio::{sync::mpsc, time::Instant};
@@ -84,6 +84,11 @@ enum News {
     },
     NotRecorded,
     Site,
+    /// Who was brought into the call, and who speaks.
+    Cast {
+        speaker: AgentId,
+        guests: Vec<CallGuest>,
+    },
 }
 
 impl Session {
@@ -148,6 +153,12 @@ impl Session {
             } => (call_id, CallControl::CardShown(approval_id)),
             CallCommand::Record { call_id, on } => (call_id, CallControl::Record(on)),
             CallCommand::Hold { call_id, held } => (call_id, CallControl::Hold(held)),
+            CallCommand::Invite { call_id, agent_id } => {
+                core.invite_to_call(&call_id, &holder, &self.who.person, agent_id)
+                    .await?;
+                return Ok(None);
+            }
+            CallCommand::Dismiss { call_id, agent_id } => (call_id, CallControl::Dismiss(agent_id)),
         };
         core.control_call(&id, &holder, control).await?;
         Ok(None)
@@ -245,6 +256,7 @@ async fn tell(tab: Sender, id: CallId, mut news: mpsc::Receiver<CallNews>) {
             CallNews::Recording(ms) => News::Recording { ms },
             CallNews::NotRecorded => News::NotRecorded,
             CallNews::Site => News::Site,
+            CallNews::Cast { speaker, guests } => News::Cast { speaker, guests },
         };
         tab.send(frame(&Told { call_id: &id, news }));
     }

@@ -22,6 +22,7 @@ use anarchy_core::{
     SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
     TextView, VoiceStatus, Waiting,
 };
+use anarchy_store::SplitRow;
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
     AnswerTimes, ApartAnswer, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment,
@@ -163,6 +164,22 @@ pub(crate) enum Command {
     PrivateConversations,
     Send {
         conversation_id: ConversationId,
+        message: Written,
+    },
+    /// The rows under an answer that split one request in several.
+    SplitRows {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// Has tomorrow's look at what an answer could not check made, once.
+    LookAgain {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// Asks a bot from outside a group, which reads only this and does not join.
+    AskOnce {
+        conversation_id: ConversationId,
+        agent_id: AgentId,
         message: Written,
     },
     /// The places of a conversation one can jump to.
@@ -1800,6 +1817,12 @@ pub(crate) enum CallCommand {
     /// The person holds to speak, or let go and what they said is sent.
     #[serde(rename = "callHold")]
     Hold { call_id: CallId, held: bool },
+    /// Brings another bot into the call, which hears from then on.
+    #[serde(rename = "callInvite")]
+    Invite { call_id: CallId, agent_id: AgentId },
+    /// Takes a bot that was brought in out of the call.
+    #[serde(rename = "callDismiss")]
+    Dismiss { call_id: CallId, agent_id: AgentId },
 }
 
 /// What a tab asks of the meetings of a group. Each change is told to whoever follows the
@@ -2293,6 +2316,7 @@ pub(crate) enum Payload {
     ItemLists(Vec<KindCount>),
     ItemChanges(Vec<ListChange>),
     ItemHistory(Vec<ItemChange>),
+    SplitRows(Vec<SplitRow>),
     Revealed(String),
     Quiet(Option<Quiet>),
     Offering(OfferingState),

@@ -8,8 +8,8 @@ use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
 use crate::{
-    Event, adjusting, agent_browser, log, planning, policy::resolve, sites, toolbox::only_reads,
-    turn::Draft,
+    Event, adjusting, agent_browser, delivery_proof, log, planning, policy::resolve, sites,
+    toolbox::only_reads, turn::Draft,
 };
 
 /// Characters kept of what a step was about.
@@ -42,6 +42,9 @@ impl Draft<'_> {
             page: matches!(call.action, Action::Browser { .. } | Action::Site { .. }),
         };
         let message_id = self.answer_id.clone();
+        if delivery_proof::reads(&call.tool, &call.action) {
+            self.reading.insert(call.id.clone());
+        }
         self.steps.insert(
             call.id.clone(),
             (step.clone(), Instant::now(), message_id.clone()),
