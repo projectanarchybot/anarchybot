@@ -65,8 +65,7 @@ impl Core {
         store
             .put_group_fact(conversation_id.clone(), person, id, text.to_owned(), now())
             .await?;
-        self.inner.engines.forget_warm();
-        self.group_changed(conversation_id);
+        self.group_fact_changed(conversation_id);
         Ok(())
     }
 
@@ -76,13 +75,22 @@ impl Core {
     pub async fn remove_group_fact(
         &self,
         conversation_id: ConversationId,
+        person: PersonId,
         id: NoteId,
     ) -> Result<(), CoreError> {
         let store = &self.inner.store;
-        store.remove_group_fact(conversation_id.clone(), id).await?;
+        store
+            .remove_group_fact(conversation_id.clone(), person, id)
+            .await?;
+        self.group_fact_changed(conversation_id);
+        Ok(())
+    }
+
+    /// What a group knows changed, or a change of it began or ended waiting.
+    pub(crate) fn group_fact_changed(&self, conversation_id: ConversationId) {
         self.inner.engines.forget_warm();
         self.group_changed(conversation_id);
-        Ok(())
+        self.inner.tell(Event::Memory);
     }
 
     /// Keeps the group to some people, or lets everybody write again.

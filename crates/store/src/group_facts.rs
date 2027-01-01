@@ -1,6 +1,6 @@
 //! What a group knows: sentences its people keep for its bots, told in it and nowhere else.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::{ConversationId, NoteId, PersonId, Store, StoreError, group_pages::group};
@@ -12,6 +12,9 @@ const MOST: u32 = 40;
 pub struct GroupFact {
     pub id: NoteId,
     pub text: String,
+    /// Another asked to change it, and who wrote it has not said.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 impl Store {
@@ -32,7 +35,8 @@ impl Store {
         Ok(facts)
     }
 
-    /// Keeps a sentence of a group, or changes the one of the id.
+    /// Keeps a sentence of a group, or changes the one of the id. A change of another person waits
+    /// for who wrote it.
     ///
     /// # Errors
     ///
@@ -55,8 +59,11 @@ impl Store {
                     .find(|fact| fact.id == id)
                     .ok_or(StoreError::NotFound("memory"))?;
                 let text = mask.unmask(&[&before.text], text)?;
-                let sql = "UPDATE group_facts SET text = ?2 WHERE id = ?1";
-                connection.execute(sql, params![id, text])?;
+                if !held(connection, &person, &id, Some(&text))? {
+                    let sql = "UPDATE group_facts
+                        SET text = ?2, changed_by = NULL, changed_to = NULL WHERE id = ?1";
+                    connection.execute(sql, params![id, text])?;
+                }
                 return Ok(());
             }
             if kept.len() >= MOST as usize {
@@ -74,21 +81,78 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Takes a sentence away. Asked by another than who wrote it, it waits for them.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
     pub async fn remove_group_fact(
         &self,
         conversation_id: ConversationId,
+        person: PersonId,
         id: NoteId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "DELETE FROM group_facts WHERE id = ?1 AND conversation_id = ?2";
-            connection.execute(sql, params![id, conversation_id])?;
+            if read(connection, &conversation_id)?
+                .iter()
+                .any(|fact| fact.id == id)
+                && !held(connection, &person, &id, None)?
+            {
+                connection.execute("DELETE FROM group_facts WHERE id = ?1", [&id])?;
+            }
             Ok(())
         };
         self.writer.write(change).await
     }
+
+    /// Answers a change that waits for `person`, who wrote the sentence, and gives its group.
+    /// `None` when none waits for them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn answer_group_change(
+        &self,
+        person: PersonId,
+        id: NoteId,
+        accept: bool,
+    ) -> Result<Option<ConversationId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT conversation_id, changed_to FROM group_facts
+                WHERE id = ?1 AND person_id = ?2 AND changed_by IS NOT NULL";
+            let waiting: Option<(ConversationId, Option<String>)> = connection
+                .query_row(sql, params![id, person], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .optional()?;
+            let Some((conversation_id, to)) = waiting else {
+                return Ok(None);
+            };
+            if accept && to.is_none() {
+                connection.execute("DELETE FROM group_facts WHERE id = ?1", [&id])?;
+            } else {
+                let sql = "UPDATE group_facts SET text = coalesce(?2, text), changed_by = NULL,
+                    changed_to = NULL WHERE id = ?1";
+                connection.execute(sql, params![id, to.filter(|_| accept)])?;
+            }
+            Ok(Some(conversation_id))
+        };
+        self.writer.write(change).await
+    }
+}
+
+/// Keeps a change for who wrote the sentence to say, when it is another who makes it. Says
+/// whether it was kept to wait. A writer who left has nobody to ask.
+fn held(
+    connection: &Connection,
+    person: &PersonId,
+    id: &NoteId,
+    to: Option<&str>,
+) -> rusqlite::Result<bool> {
+    let sql = "UPDATE group_facts SET changed_by = ?2, changed_to = ?3
+        WHERE id = ?1 AND person_id <> ?2 AND EXISTS
+            (SELECT 1 FROM people p WHERE p.id = group_facts.person_id AND p.removed_at IS NULL)";
+    Ok(connection.execute(sql, params![id, person, to])? > 0)
 }
 
 /// What a group knows, the oldest first.
@@ -96,13 +160,15 @@ pub(crate) fn read(
     connection: &Connection,
     conversation_id: &ConversationId,
 ) -> rusqlite::Result<Vec<GroupFact>> {
-    let sql = "SELECT id, text FROM group_facts WHERE conversation_id = ?1 ORDER BY at, id";
+    let sql = "SELECT id, text, changed_by IS NOT NULL FROM group_facts
+        WHERE conversation_id = ?1 ORDER BY at, id";
     connection
         .prepare_cached(sql)?
         .query_map([conversation_id], |row| {
             Ok(GroupFact {
                 id: row.get(0)?,
                 text: row.get(1)?,
+                waiting: row.get(2)?,
             })
         })?
         .collect()

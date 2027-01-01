@@ -518,6 +518,8 @@ pub(crate) fn take_out(
         "DELETE FROM note_changes WHERE by_person = ?1
             OR note_id IN (SELECT id FROM memory_notes WHERE by_person = ?1)",
         "UPDATE memory_notes SET by_person = NULL WHERE by_person = ?1",
+        "UPDATE group_facts SET changed_by = NULL, changed_to = NULL
+            WHERE changed_by = ?1 OR person_id = ?1",
         "UPDATE agents SET carer = NULL WHERE carer = ?1",
         "DELETE FROM bot_trials WHERE person_id = ?1",
         "DELETE FROM bot_trial_rounds WHERE person_id = ?1",

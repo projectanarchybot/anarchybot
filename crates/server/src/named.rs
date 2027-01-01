@@ -1074,6 +1074,10 @@ mod tests {
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
         "answerOffer",
+        // An offer and a waiting change are looked up as of who asks; skills are the team's.
+        "answerBotOffer",
+        "answerNoteChange",
+        "skillUsers",
         "skillExamples",
         "removeExample",
         "putFileFolder",

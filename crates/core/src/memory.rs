@@ -231,6 +231,13 @@ impl Core {
         accept: bool,
     ) -> Result<(), CoreError> {
         let store = &self.inner.store;
+        let group = store
+            .answer_group_change(person.clone(), id.clone(), accept)
+            .await?;
+        if let Some(conversation_id) = group {
+            self.group_fact_changed(conversation_id);
+            return Ok(());
+        }
         let waiting = store.take_note_change(person.clone(), id.clone()).await?;
         match waiting.filter(|_| accept) {
             Some(Some(text)) => {

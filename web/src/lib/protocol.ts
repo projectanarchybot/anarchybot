@@ -3083,7 +3083,8 @@ export type BotOffered = { id: string; label: string; times: number }
 /** A change of a shared memory that waits for who wrote it. Without `after` it would be removed. */
 export type NoteChange = { id: string; before: string; after?: string; by: string }
 
-export type GroupFact = { id: string; text: string }
+/** `waiting`: another asked to change it, and who wrote it has not said. */
+export type GroupFact = { id: string; text: string; waiting?: boolean }
 
 /** About bots that prepare themselves, and memory. */
 export type PreparedQuestion =

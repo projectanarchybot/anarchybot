@@ -192,13 +192,13 @@ impl Store {
             let found = connection
                 .prepare_cached(&sql)?
                 .query_row([id], |row| {
-                    let files: String = row.get(11)?;
+                    let files: String = row.get(12)?;
                     Ok(Skill {
                         card: read_card(row)?,
-                        text: row.get(8)?,
+                        text: row.get(9)?,
                         files: skill_files::described(connection, &files)?,
-                        agent_id: row.get(9)?,
-                        at: row.get(10)?,
+                        agent_id: row.get(10)?,
+                        at: row.get(11)?,
                     })
                 })
                 .optional()?;

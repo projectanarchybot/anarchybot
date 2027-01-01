@@ -6,10 +6,8 @@ use std::time::Duration;
 
 use anarchy_core::{Studied, StudyText};
 use anarchy_store::Sight;
-use serde_json::json;
 
 use super::assistant::started;
-use super::known::keeping;
 use super::skills::draft;
 use super::*;
 
@@ -20,7 +18,6 @@ fn owner() -> Sight {
 #[tokio::test]
 async fn a_new_bot_is_asked_about_and_nothing_is_made() -> Result<()> {
     let (team, _) = team_of_one(Engine::Claude, 4).await?;
-    let before = team.core.watch();
     let asked = team
         .core
         .questions_for(
@@ -33,7 +30,7 @@ async fn a_new_bot_is_asked_about_and_nothing_is_made() -> Result<()> {
         .await?;
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].options, ["Só eu", "A casa"]);
-    assert!(before.is_empty(), "asking changed something");
+    assert_eq!(team.core.agents().await?.len(), 1, "asking made a bot");
     Ok(())
 }
 
@@ -135,53 +132,8 @@ async fn a_skill_for_everyone_is_also_of_the_bots_that_come() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn a_shared_memory_another_changed_waits_for_who_wrote_it() -> Result<()> {
-    let (team, nina) = keeping().await?;
-    let kept = json!({"text": "Reunião às 9"});
-    converse_and_wait(&team, &nina, &format!("tool propose_memory {kept}")).await?;
-    let bia = joined(&team, "Bia").await?;
-    let note = team.core.facts(owner(), false, 0).await?.remove(0);
-    assert!(note.shared);
-
-    team.core
-        .correct_fact(
-            Some(bia.clone()),
-            note.id.clone(),
-            "Reunião às 10",
-            None,
-            None,
-        )
-        .await?;
-    assert_eq!(
-        team.core.facts(owner(), false, 0).await?[0].text,
-        "Reunião às 9"
-    );
-    let waiting = team.core.note_changes(PersonId::owner()).await?;
-    assert_eq!(waiting[0].after.as_deref(), Some("Reunião às 10"));
-
-    // Who asked may not say yes to it.
-    let _ = team
-        .core
-        .answer_note_change(bia, note.id.clone(), true)
-        .await;
-    assert_eq!(
-        team.core.facts(owner(), false, 0).await?[0].text,
-        "Reunião às 9"
-    );
-
-    team.core
-        .answer_note_change(PersonId::owner(), note.id, true)
-        .await?;
-    assert_eq!(
-        team.core.facts(owner(), false, 0).await?[0].text,
-        "Reunião às 10"
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn what_a_group_knows_is_told_only_in_it() -> Result<()> {
+/// A group of Nina and Ivo where Nina has not spoken yet, so that what she is told is of now.
+async fn a_group() -> Result<(Team, AgentId, ConversationId)> {
     let (team, nina, ivo) = team_of_two(4).await?;
     let group = ConversationId::random();
     let mut events = team.core.watch();
@@ -189,19 +141,66 @@ async fn what_a_group_knows_is_told_only_in_it() -> Result<()> {
         .create_conversation(
             group.clone(),
             team.project_id.clone(),
-            vec![nina.clone(), ivo],
-            request("echo oi"),
+            vec![nina.clone(), ivo.clone()],
+            request("@Ivo echo oi"),
         )
         .await?;
-    until_done(&mut events, &group, &nina).await?;
+    until_done(&mut events, &group, &ivo).await?;
+    Ok((team, nina, group))
+}
+
+#[tokio::test]
+async fn what_a_group_knows_is_told_only_in_it() -> Result<()> {
+    let (team, nina, group) = a_group().await?;
     team.core
         .put_group_fact(group.clone(), PersonId::owner(), None, "A feira é sábado")
         .await?;
 
-    let told = ask(&team, &group, &nina, "told").await?;
+    let told = ask(&team, &group, &nina, "@Nina told").await?;
     assert!(told.contains("A feira é sábado"), "{told}");
 
     let alone = converse_and_wait(&team, &nina, "told").await?;
     assert!(!last_text(&team, &alone).await?.contains("A feira é sábado"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_another_changed_of_a_group_waits_for_who_wrote_it() -> Result<()> {
+    let (team, _, group) = a_group().await?;
+    let core = &team.core;
+    core.put_group_fact(group.clone(), PersonId::owner(), None, "Reunião às 9")
+        .await?;
+    let bia = joined(&team, "Bia").await?;
+    let fact = core.group_facts(group.clone()).await?.remove(0);
+    let id = Some(fact.id.clone());
+
+    core.put_group_fact(group.clone(), bia.clone(), id, "Reunião às 10")
+        .await?;
+    let kept = core.group_facts(group.clone()).await?.remove(0);
+    assert_eq!((kept.text.as_str(), kept.waiting), ("Reunião às 9", true));
+    let asked = core.note_changes(PersonId::owner()).await?;
+    assert_eq!(asked[0].after.as_deref(), Some("Reunião às 10"));
+
+    // Who asked may not say yes to it.
+    core.answer_note_change(bia.clone(), fact.id.clone(), true)
+        .await?;
+    assert_eq!(
+        core.group_facts(group.clone()).await?[0].text,
+        "Reunião às 9"
+    );
+    core.answer_note_change(PersonId::owner(), fact.id.clone(), true)
+        .await?;
+    assert_eq!(
+        core.group_facts(group.clone()).await?[0].text,
+        "Reunião às 10"
+    );
+
+    // Taking it away waits too, and a no keeps it.
+    core.remove_group_fact(group.clone(), bia, fact.id.clone())
+        .await?;
+    core.answer_note_change(PersonId::owner(), fact.id, false)
+        .await?;
+    let kept = core.group_facts(group).await?.remove(0);
+    assert_eq!((kept.text.as_str(), kept.waiting), ("Reunião às 10", false));
     Ok(())
 }

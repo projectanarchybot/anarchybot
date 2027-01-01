@@ -29,9 +29,14 @@ impl Store {
         let mask = self.mask();
         let mut changes = self
             .read(move |connection| {
-                let sql = "SELECT c.note_id, n.text, c.text, c.by_person
+                // Of a memory everybody has, and of what a group knows.
+                let sql = "SELECT c.note_id, n.text, c.text, c.by_person, c.at
                     FROM note_changes c JOIN memory_notes n ON n.id = c.note_id
-                    WHERE n.owner IS NULL AND ?1 IN (n.by_person, c.by_person) ORDER BY c.at";
+                    WHERE n.owner IS NULL AND ?1 IN (n.by_person, c.by_person)
+                    UNION ALL
+                    SELECT id, text, changed_to, changed_by, at FROM group_facts
+                    WHERE changed_by IS NOT NULL AND ?1 IN (person_id, changed_by)
+                    ORDER BY 5";
                 let changes = connection
                     .prepare_cached(sql)?
                     .query_map([person], |row| {

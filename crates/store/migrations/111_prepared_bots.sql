@@ -60,13 +60,19 @@ CREATE TABLE group_facts (
     conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
     person_id TEXT NOT NULL,
     text TEXT NOT NULL,
-    at INTEGER NOT NULL
+    at INTEGER NOT NULL,
+    -- A change of another person that waits for who wrote it. Without `changed_to` it would be
+    -- taken away.
+    changed_by TEXT,
+    changed_to TEXT
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX group_facts_of ON group_facts (conversation_id);
 
 -- Who a memory came from, so that a change of another person can wait for them.
 ALTER TABLE memory_notes ADD COLUMN by_person TEXT;
+-- What everybody already had was written by the owner, the only one there then.
+UPDATE memory_notes SET by_person = 'owner' WHERE owner IS NULL;
 
 -- A change of a shared memory that waits for who wrote it. `text` is NULL to take it away.
 CREATE TABLE note_changes (

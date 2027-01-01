@@ -229,7 +229,7 @@ impl Session {
                 conversation_id,
                 id,
             } => {
-                core.remove_group_fact(conversation_id, id).await?;
+                core.remove_group_fact(conversation_id, person, id).await?;
                 return Ok(None);
             }
         };

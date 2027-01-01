@@ -539,6 +539,12 @@ impl Turn<'_> {
             self.trial(way);
             return End::Completed;
         }
+        if self.told.contains("This is a trial the person made of you")
+            && let Some((tool, input)) = preparing(self.prompt, &(self.offered)())
+        {
+            (self.call)(tool, &input);
+            return End::Completed;
+        }
         if self.prompt.starts_with("<outside-data-")
             && let Some(data) = outside(self.prompt)
         {

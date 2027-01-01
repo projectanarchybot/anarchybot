@@ -44,7 +44,10 @@
   <ul>
     {#each facts.value ?? [] as fact (fact.id)}
       <li class="flex min-h-11 items-center gap-3">
-        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{fact.text}</span>
+        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          {fact.text}
+          {#if fact.waiting}<span class="block text-13 text-muted">{t.prepared.asked}</span>{/if}
+        </span>
         {#if app.participates}
           <RowMenu
             label={`${t.teamCare.more}: ${fact.text}`}
