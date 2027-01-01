@@ -1,5 +1,6 @@
 import type { App } from '../lib/app.svelte'
-import type { ToolQuestion, ToolsStatus } from '../lib/protocol'
+import { t } from '../lib/page-texts'
+import type { Installation, ToolQuestion, ToolsStatus } from '../lib/protocol'
 import { isCliEngine } from '../lib/texts'
 import { markOf } from '../ui/brands'
 
@@ -20,16 +21,26 @@ class Tools {
 
 export const tools = new Tools()
 
+/** How much of the download came, of a hundred. */
+export const percentOf = (one: Installation | undefined): number => (one?.total ? Math.floor((100 * one.done) / one.total) : 0)
+
+/** How an installation of Claude Code or Codex goes, in a line. */
+export function progressOf(one: Installation): string {
+  if (one.failed) return t.otherTools.failed[one.failed]
+  if (one.step === 'download') return t.accounts.downloading(percentOf(one))
+  return one.step === 'wait' ? t.accounts.waitingBots : t.accounts.checking
+}
+
 /** How often the server is asked how an installation goes. */
 const EVERY_MS = 700
 
-/** Asks how an installation goes while one runs. Called by a component as it is made. */
-export function followInstall(app: App): void {
+/** Asks how an installation goes while one runs, and says when it ended. Called by a component as it is made. */
+export function followInstall(app: App, ended?: () => void): void {
   $effect(() => {
     const installing = tools.status?.installing
     if (!installing || installing.failed) return
     // Each answer brings the next question.
-    const timer = setTimeout(() => void tools.ask(app, { type: 'tools' }).catch(() => {}), EVERY_MS)
+    const timer = setTimeout(() => void tools.ask(app, { type: 'tools' }).then(() => !tools.status?.installing && ended?.(), () => {}), EVERY_MS)
     return () => clearTimeout(timer)
   })
 }

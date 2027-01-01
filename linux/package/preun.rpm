@@ -1,0 +1,5 @@
+# Zero copies are left only when it is removed, not when it is upgraded.
+if [ "$1" = 0 ]; then
+    stop_all
+    each_person forget_start
+fi
