@@ -1,0 +1,72 @@
+name: Battery
+on:
+  push:
+    branches: ['bateria-137']
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - of: before
+            ref: 565231cda1e0bbe7b2429f668cdbc87665368d7c
+          - of: after
+            ref: 09d0b8b9578126b813b5c566e5c6674b792b330b
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cp -r measure "$RUNNER_TEMP/measure"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: 9.9.4
+      - run: >
+          gradle -p android wrapper --gradle-version 9.9.4
+          --gradle-distribution-sha256-sum b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
+      - run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      - run: |
+          cp "$RUNNER_TEMP/measure/BatteryMeasure.kt" android/app/src/androidTest/kotlin/anarchy/app/
+          echo "CODE=$(android/ci/serve 4111)" >> "$GITHUB_ENV"
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        timeout-minutes: 60
+        env:
+          OF: ${{ matrix.of }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          disable-animations: true
+          script: $RUNNER_TEMP/measure/run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: battery-${{ matrix.of }}
+          path: |
+            battery.txt
+            android/app/build/reports

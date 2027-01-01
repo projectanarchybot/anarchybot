@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+cd android || exit 1
+adb logcat -G 16M
+adb reverse tcp:9111 tcp:4111
+./gradlew :app:connectedDirectDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=anarchy.app.BatteryMeasure \
+  -Pandroid.testInstrumentationRunnerArguments.port=4111 -Pandroid.testInstrumentationRunnerArguments.behind=9111 \
+  "-Pandroid.testInstrumentationRunnerArguments.code=$CODE" -Pandroid.testInstrumentationRunnerArguments.timeout_msec=2400000
+status=$?
+adb logcat -d -s BATTERY:I > ../battery.txt
+{ echo "### $OF"; grep -m3 -E 'connection tries|cpu time' ../battery.txt; } >> "$GITHUB_STEP_SUMMARY"
+exit $status
