@@ -76,6 +76,17 @@
     files = [...files, ...more]
   }
 
+  // What was let go over a bot that had no conversation yet.
+  $effect(() => {
+    const dropped = app.dropped
+    if (!dropped || dropped.conversationId !== undefined) return
+    untrack(() => {
+      app.dropped = undefined
+      chosen = [dropped.botId]
+      add(dropped.files)
+    })
+  })
+
   const held = new Held()
 
   function start() {

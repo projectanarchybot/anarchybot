@@ -6,6 +6,7 @@ import './lib/install.svelte'
 import type { Connection } from './lib/protocol'
 import { LiveServer, liveAddress } from './lib/server'
 import { t } from './lib/texts'
+import { keptWay, opening } from './lib/way'
 import { registerWorker } from './lib/worker'
 
 /** The made-up project is only downloaded when the address asks for one of its scenes. */
@@ -50,5 +51,8 @@ export async function start(): Promise<void> {
   const target = document.getElementById('app')
   if (!target) throw new Error('the page has no #app')
   document.documentElement.lang = t.language
+  // Before anything reads the address: entering with none leads where the person chose.
+  const first = location.hash === '' ? opening(keptWay()) : undefined
+  if (first) location.replace(first)
   mount(App, { target, props: { app: new State(await connect()) } })
 }

@@ -2,9 +2,10 @@ import { choosable } from '../lib/agents'
 import type { App } from '../lib/app.svelte'
 import type { Workspace } from '../lib/protocol'
 import { newAgentHref, newConversationHref, ROUTINES, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
-import type { HelpWords } from '../lib/words/pages/help-pt'
 import { hasGroup } from '../settings/groups'
 
+/** The twelve short answers, which a bot reads too: the server takes them from the same files. */
+export type HelpWords = typeof import('../lib/words/pages/help-pt.json')
 export type Topic = keyof HelpWords
 
 /** Where the button of an answer goes: nowhere for who has nothing there, who still reads the answer. */

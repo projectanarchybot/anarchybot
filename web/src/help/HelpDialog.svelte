@@ -4,7 +4,6 @@
   import { plain } from '../lib/mention'
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
-  import type { HelpWords } from '../lib/words/pages/help-pt'
   import Button from '../ui/Button.svelte'
   import DialogHeader from '../ui/DialogHeader.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -14,7 +13,7 @@
   import SearchField from '../ui/SearchField.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import ReportProblem from './ReportProblem.svelte'
-  import { destination, type Topic } from './topics'
+  import { destination, type HelpWords, type Topic } from './topics'
 
   type Props = { workspace: Workspace; onclose: () => void }
   let { workspace, onclose }: Props = $props()
@@ -22,9 +21,9 @@
   const app = useApp()
   const titleId = $props.id()
   const load = {
-    pt: () => import('../lib/words/pages/help-pt'),
-    en: () => import('../lib/words/pages/help-en'),
-    es: () => import('../lib/words/pages/help-es'),
+    pt: () => import('../lib/words/pages/help-pt.json'),
+    en: () => import('../lib/words/pages/help-en.json'),
+    es: () => import('../lib/words/pages/help-es.json'),
   }[tongueOf(t.language)]
 
   let view = $state<'first' | 'answers' | 'tell'>('first')

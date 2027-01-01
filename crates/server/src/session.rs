@@ -1700,6 +1700,10 @@ impl Session {
                 let value = core.reveal_item_field(self.who.sight(), id, &field).await?;
                 return Ok(Some(Payload::Revealed(value.expose().to_owned())));
             }
+            Command::Way { set } => {
+                let until = core.change_way(self.who.person.clone(), set).await?;
+                return Ok(Some(Payload::Way(until)));
+            }
             Command::Quiet { set } => {
                 let person = self.who.person.clone();
                 if let Some(quiet) = set {

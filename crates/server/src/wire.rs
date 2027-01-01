@@ -37,15 +37,15 @@ use anarchy_store::{
     LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId,
     MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
     MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, OwnMonth, PageDraft, PageFound,
-    PageId, PageVersion, PathStep, Period, PersonId, PersonName, PersonUse, Persona, PersonalData,
-    Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet,
-    Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall, RoutineId, RoutinePlan,
-    Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share,
-    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile,
-    SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Standing, Step, StepKind,
-    Tally, TaskTeam, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot, Verdict, VoiceOwn,
-    Wait, WaitId, WaitingId, Watched, WhoIsWaiting,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, OwnMonth, OwnWayChange, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, PersonUse, Persona,
+    PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
+    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
+    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
+    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
+    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
+    Standing, Step, StepKind, Tally, TaskTeam, Team, Teamwork, TidyEvery, Trip, Trust, Unseen,
+    UsesBot, Verdict, VoiceOwn, Wait, WaitId, WaitingId, Watched, WhoIsWaiting,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1123,6 +1123,11 @@ pub(crate) enum Command {
     /// The quiet hours of the person: read, or set when given.
     Quiet {
         set: Option<Quiet>,
+    },
+    /// The program the person's own way: changed when given. The answer is until when they asked
+    /// not to be disturbed, and the change comes with the arrangement.
+    Way {
+        set: Option<OwnWayChange>,
     },
     /// Whether the main bot offers help, and how much: read, or set when given.
     Offering {
@@ -2471,6 +2476,7 @@ pub(crate) enum Payload {
     PeopleUse(Vec<PersonUse>),
     Revealed(String),
     Quiet(Option<Quiet>),
+    Way(Option<i64>),
     Offering(OfferingState),
     WhyNotice(WhyNotice),
     Trials(Vec<Trial>),

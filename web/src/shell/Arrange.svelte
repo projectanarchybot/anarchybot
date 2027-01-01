@@ -13,8 +13,10 @@
   import { foldersOf } from '../folders/folders'
   import { narrow, touch, useApp } from '../lib/app.svelte'
   import { isMuted, shelvesOf } from '../lib/arranged'
+  import { takesDrop } from '../lib/drop'
   import { t } from '../lib/page-texts'
   import type { Arrangeable } from '../lib/protocol'
+  import { conversationHref, newConversationHref } from '../lib/route'
   import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
@@ -105,6 +107,19 @@
       shelved: shelve,
     }),
   )
+
+  // A file let go over a bot goes to the field of its conversation, or of a new one.
+  $effect(() => {
+    if (kind !== 'bot' || !app.canAttach || !app.participates) return
+    const events = new AbortController()
+    takesDrop(row(), 'Files', give, events.signal)
+    return () => events.abort()
+  })
+
+  function give(data: DataTransfer): void {
+    app.dropped = { botId: id, conversationId, files: [...data.files] }
+    location.hash = conversationId === undefined ? newConversationHref(id) : conversationHref(conversationId)
+  }
 
   $effect(() => {
     void app.order

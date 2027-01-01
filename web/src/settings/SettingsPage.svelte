@@ -49,6 +49,7 @@
   import LanguageCard from './LanguageCard.svelte'
   import LeavingCard from './LeavingCard.svelte'
   import ModeCard from './ModeCard.svelte'
+  import WayCard from './WayCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
   import OfferCard from './OfferCard.svelte'
@@ -214,6 +215,7 @@
         <SettingsSearch />
         <YouCard />{#if app.participates}<OutCard />{/if}<ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} />
         {#if app.manages}<ReportsCard />{/if}
+        <WayCard />
       </div>
     {:else}
       <SettingsSearch />
@@ -229,6 +231,7 @@
           <LanguageCard />
           {@render time()}
           <VoiceCard />
+          <WayCard />
         </div>
         <div class="flex flex-col gap-3.5">
           {@render card('avisos')}

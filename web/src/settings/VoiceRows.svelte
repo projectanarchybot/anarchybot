@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { capsOf } from '../keys/keymap'
   import { touch, useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
+  import { DEFAULT_KEYS } from '../lib/way'
   import type { VoiceOwn } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -25,9 +27,17 @@
   const WAITS = ['short', 'normal', 'long'] as const
   const SPEEDS = ['80', '100', '125', '150']
   const times = (speed: string) => `${(Number(speed) / 100).toLocaleString(t.language)}×`
+  /** As they come, the sentence written for them; changed, the keys themselves. */
+  const chosen = $derived(app.order.way?.keys ?? {})
+  const written = (combo: string) => capsOf(combo).join(' + ')
   const keys = $derived([
-    [t.voice.keysDictate, t.voice.keysDictateSaid],
-    [t.voice.keysNextBot, t.voice.keysNextBotSaid],
+    [t.voice.keysDictate, chosen.dictate ? written(chosen.dictate) : t.voice.keysDictateSaid],
+    [
+      t.voice.keysNextBot,
+      chosen.next || chosen.previous
+        ? [written(chosen.next ?? DEFAULT_KEYS.next), written(chosen.previous ?? DEFAULT_KEYS.previous)].join(' · ')
+        : t.voice.keysNextBotSaid,
+    ],
   ])
 </script>
 

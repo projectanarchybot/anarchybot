@@ -3157,7 +3157,25 @@ export type Arrangement = {
   shelved?: { id: string; folder: string }[]
   /** The models they keep out of the lists where one is chosen, as `engine:model`. */
   models?: string[]
+  /** The program the way they have it. */
+  way?: OwnWay
 }
+
+/** The home screen as a person arranged it. A card in neither list keeps its own place. */
+export type HomeWay = { order: string[]; hidden: string[] }
+
+export type OwnWay = {
+  /** The key of the app that opens on entering; home without one. */
+  opens?: string
+  /** Only the keys they changed. */
+  keys?: Partial<Record<string, string>>
+  /** The short sounds. */
+  sounds?: boolean
+  home?: HomeWay
+}
+
+/** Only what is named changes. A key given as `null` goes back to how it comes. */
+export type OwnWayChange = { opens?: string; keys?: Record<string, string | null>; sounds?: boolean; home?: HomeWay }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
 /** Another tab of this person looked at a conversation. */
@@ -4042,6 +4060,8 @@ export type ItemQuestion =
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
   | { type: 'quiet'; set?: Quiet }
+  /** Changes the person's own way when `set` is given. The answer is until when they are not to be disturbed. */
+  | { type: 'way'; set?: OwnWayChange }
   /** Reads whether the main bot offers help, or sets it when `set` is given. */
   | { type: 'offering'; set?: Offering }
   /** `id` of an offer, or `key` of an app that stopped. */
@@ -4611,6 +4631,8 @@ type ReplyData = {
   filledForm: FilledForm
   /** Null when the person has none. */
   quiet: Quiet | null
+  /** Unix milliseconds, or null when nothing keeps quiet now. */
+  way: number | null
   offering: Offering
   callAddress: CallAddress
   terminals: Terminals

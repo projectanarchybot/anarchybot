@@ -115,6 +115,7 @@ mod planning;
 mod policy;
 mod preparing;
 mod prices;
+mod program_help;
 mod projects;
 mod prompt;
 mod proofs;

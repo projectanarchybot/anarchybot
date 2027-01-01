@@ -1,7 +1,7 @@
 /** The order of the lists as the imitated server keeps it, by the rules of the real one. */
 import { choosable } from '../agents'
 import { inOrder } from '../arranged'
-import type { Arrangement, Question, Workspace } from '../protocol'
+import type { Arrangement, Question, OwnWay, OwnWayChange, Workspace } from '../protocol'
 
 type Asked = Extract<Question, { type: 'arrange' }>
 
@@ -42,4 +42,14 @@ export function arranged(order: Arrangement, workspace: Workspace, { kind, id, p
   if (kind === 'bot') return { ...order, bots: list }
   const key = ({ group: 'groups', app: 'apps', made: 'made', unread: 'unread' } as const)[kind]
   return { ...order, [key]: list.map((one) => one.id) }
+}
+
+export function changedWay(way: OwnWay = {}, { opens, keys = {}, sounds, home }: OwnWayChange): OwnWay {
+  const kept = Object.entries({ ...way.keys, ...keys }).flatMap(([action, combo]) => (combo ? [[action, combo]] : []))
+  return {
+    opens: opens === 'inicio' ? undefined : (opens ?? way.opens),
+    keys: Object.fromEntries(kept),
+    sounds: sounds ?? way.sounds,
+    home: home ?? way.home,
+  }
 }

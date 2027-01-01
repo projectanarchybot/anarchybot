@@ -150,6 +150,16 @@
   const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
 
+  // What was let go over the bot in the list, sent as what is dropped here is.
+  $effect(() => {
+    const dropped = app.dropped
+    if (!add || dropped?.conversationId !== conversation.id) return
+    untrack(() => {
+      app.dropped = undefined
+      add(dropped.files)
+    })
+  })
+
   // A message found by a search may be older than what was loaded: it is asked for first.
   $effect(() => {
     const sought = app.sought

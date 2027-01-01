@@ -445,6 +445,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RequestWaits
         | Command::SetRequestWaits { .. }
         | Command::Arrange { .. }
+        | Command::Way { .. }
         | Command::AutomationRuns { .. }
         | Command::MarkPlace { .. }
         | Command::Mute { .. }

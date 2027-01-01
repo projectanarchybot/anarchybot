@@ -9,11 +9,13 @@
   import { folded } from './lib/menu.svelte'
   import { conversationHref } from './lib/route'
   import { remembered } from './lib/storage'
+  import { actionFor, comboOf } from './lib/way'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
   import Menu from './shell/Menu.svelte'
   import { backdrop } from './shell/parts'
   import Ongoing from './shell/Ongoing.svelte'
+  import Coming from './ui/Coming.svelte'
   import Logo from './ui/Logo.svelte'
 
   type Props = { app: App }
@@ -89,6 +91,9 @@
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
   const keys = lazy(() => import('./lib/keys'))
+  const keysDialog = lazy(() => import('./keys/KeysDialog.svelte'))
+  // Only for who turned the short sounds on.
+  const sounds = lazy(() => import('./lib/sounds.svelte'))
 
   const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
   const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
@@ -186,20 +191,35 @@
 
   function shortcut(event: KeyboardEvent) {
     touched()
-    const key = event.key.toLowerCase()
-    const chord = event.ctrlKey || event.metaKey
-    const search = key === 'k' && chord && !event.shiftKey
-    const note = key === 'n' && !chord && !event.repeat && app.participates && !typing(event.target)
-    // Dictate, and the bot after or before: by the place of the key, which shift does not change.
-    const spoken = chord && event.shiftKey && !event.repeat && ['Space', 'Period', 'Comma'].includes(event.code)
-    if (event.altKey || !(search || note || spoken)) return
+    const asks = event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey
+    const action = asks ? undefined : actionFor(event, app.order.way?.keys)
+    // A key with neither Ctrl nor Alt is a letter of whoever is writing.
+    if (!(asks || action) || (!/^[CA]-/.test(comboOf(event)) && typing(event.target))) return
+    if (action && action !== 'search' && event.repeat) return
+    if (action === 'note' && !app.participates) return
     // Where there is nothing to search or keep yet, the browser keeps the keys.
     if (!workspace || starting || app.link.state === 'signedOut') return
     event.preventDefault()
-    if (spoken) void keys().then(({ pressed }) => pressed(app, event.code))
-    else if (search) app.searching = !app.searching
-    else app.noting = true
+    if (asks) app.keysShown = true
+    else if (action === 'search') app.searching = !app.searching
+    else if (action === 'note') app.noting = true
+    else void keys().then(({ pressed }) => pressed(app, action!))
   }
+
+  // Apart, so that another change of the arrangement does not start the listening anew.
+  const soundsOn = $derived(app.order.way?.sounds ?? false)
+  $effect(() => {
+    if (!soundsOn) return
+    let stop: (() => void) | undefined
+    let over = false
+    void sounds().then(({ listen }) => {
+      if (!over) stop = untrack(() => listen(app))
+    })
+    return () => {
+      over = true
+      stop?.()
+    }
+  })
 </script>
 
 <svelte:window
@@ -215,62 +235,64 @@
 <svelte:head><title>{waiting ? `(${waiting}) ` : ''}{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet blank()}<main class="flex-1 mid:rounded-[24px] mid:surface"></main>{/snippet}
+<!-- While a page is on its way, its shape holds its place. -->
+{#snippet coming()}<main class="min-w-0 flex-1 mid:rounded-[24px] mid:surface" aria-busy="true"><Coming /></main>{/snippet}
 
 {#snippet talk(shown: NonNullable<typeof app.current>)}
   <!-- Its place is kept while it comes. -->
-  {#await conversation()}{@render blank()}{:then { default: Conversation }}<Conversation conversation={shown} />{/await}
+  {#await conversation()}{@render coming()}{:then { default: Conversation }}<Conversation conversation={shown} />{/await}
 {/snippet}
 
 {#snippet routines(shown: NonNullable<typeof workspace>)}
-  {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
+  {#await routinesPage()}{@render coming()}{:then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet flows(shown: NonNullable<typeof workspace>)}
-  {#await flowsPage() then { default: FlowsPage }}<FlowsPage workspace={shown} />{/await}
+  {#await flowsPage()}{@render coming()}{:then { default: FlowsPage }}<FlowsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet board(shown: NonNullable<typeof workspace>)}
-  {#await boardPage() then { default: BoardPage }}<BoardPage workspace={shown} />{/await}
+  {#await boardPage()}{@render coming()}{:then { default: BoardPage }}<BoardPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet performance(shown: NonNullable<typeof workspace>)}
-  {#await performancePage() then { default: PerformancePage }}<PerformancePage workspace={shown} />{/await}
+  {#await performancePage()}{@render coming()}{:then { default: PerformancePage }}<PerformancePage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet automations(shown: NonNullable<typeof workspace>)}
-  {#await automationsPage() then { default: AutomationsPage }}<AutomationsPage workspace={shown} />{/await}
+  {#await automationsPage()}{@render coming()}{:then { default: AutomationsPage }}<AutomationsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet agenda(shown: NonNullable<typeof workspace>)}
-  {#await agendaPage() then { default: AgendaPage }}<AgendaPage workspace={shown} />{/await}
+  {#await agendaPage()}{@render coming()}{:then { default: AgendaPage }}<AgendaPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet mail(shown: NonNullable<typeof workspace>)}
-  {#await mailPage() then { default: MailPage }}<MailPage workspace={shown} />{/await}
+  {#await mailPage()}{@render coming()}{:then { default: MailPage }}<MailPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet memory(shown: NonNullable<typeof workspace>)}
-  {#await memoryPage() then { default: MemoryPage }}<MemoryPage workspace={shown} />{/await}
+  {#await memoryPage()}{@render coming()}{:then { default: MemoryPage }}<MemoryPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet settings(shown: NonNullable<typeof workspace>)}
-  {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
+  {#await settingsPage()}{@render coming()}{:then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet usage(shown: NonNullable<typeof workspace>)}
-  {#await usagePage() then { default: UsagePage }}<UsagePage workspace={shown} />{/await}
+  {#await usagePage()}{@render coming()}{:then { default: UsagePage }}<UsagePage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet appList(shown: NonNullable<typeof workspace>)}
-  {#await appsPage() then { default: AppsPage }}<AppsPage workspace={shown} />{/await}
+  {#await appsPage()}{@render coming()}{:then { default: AppsPage }}<AppsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet skills(shown: NonNullable<typeof workspace>)}
-  {#await skillsPage() then { default: SkillsPage }}<SkillsPage workspace={shown} />{/await}
+  {#await skillsPage()}{@render coming()}{:then { default: SkillsPage }}<SkillsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet agents(shown: NonNullable<typeof workspace>)}
-  {#await agentsPage() then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
+  {#await agentsPage()}{@render coming()}{:then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
 {/snippet}
 
 {#if app.invitation !== undefined && (app.link.state === 'signedOut' || workspace)}
@@ -327,7 +349,7 @@
             {/if}
           {/if}
           {#if app.route.page === 'home' || app.route.page === 'share'}
-            {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}
+            {#await homePage()}{@render coming()}{:then { default: HomePage }}<HomePage {workspace} />{/await}
           {:else if app.route.page === 'apps'}
             {@render appList(workspace)}
           {:else if app.route.page === 'agents'}
@@ -349,33 +371,33 @@
           {:else if app.route.page === 'email'}
             {@render mail(workspace)}
           {:else if app.route.page === 'about' && app.participates}
-            {#await aboutPage() then { default: AboutPage }}<AboutPage {workspace} part={app.route.part} />{/await}
+            {#await aboutPage()}{@render coming()}{:then { default: AboutPage }}<AboutPage {workspace} part={app.route.part} />{/await}
           {:else if app.route.page === 'memory' || app.route.page === 'about'}
             <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
             {@render memory(workspace)}
           {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas' || app.route.page === 'files'}
-            {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
+            {#await ofLife[app.route.page]()}{@render coming()}{:then { default: Page }}<Page {workspace} />{/await}
           {:else if app.route.page === 'prontos'}
-            {#await shopPage() then { default: ShopPage }}<ShopPage {workspace} />{/await}
+            {#await shopPage()}{@render coming()}{:then { default: ShopPage }}<ShopPage {workspace} />{/await}
           {:else if app.route.page === 'team'}
             {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
             {#if team}
               {#if app.route.performance && app.participates}
-                {#await teamPerformance() then { default: TeamPerformance }}
+                {#await teamPerformance()}{@render coming()}{:then { default: TeamPerformance }}
                   {#key team.conversationId}<TeamPerformance {workspace} {team} />{/key}
                 {/await}
               {:else}
-                {#await teamPanel() then { default: TeamPanel }}
+                {#await teamPanel()}{@render coming()}{:then { default: TeamPanel }}
                   {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
                 {/await}
               {/if}
             {:else if app.route.id === undefined && app.manages}
-              {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
+              {#await newTeamPage()}{@render coming()}{:then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
             {:else}
               {@render blank()}
             {/if}
           {:else if app.route.page === 'folder' && narrow.current}
-            {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
+            {#await openFolder()}{@render coming()}{:then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
           {:else if app.route.page === 'settings'}
             {@render settings(workspace)}
           {:else if app.route.page === 'usage'}
@@ -388,23 +410,23 @@
             </main>
           {:else if app.route.page === 'browser' && app.participates}
             {#if app.current}
-              {#await browserPage() then { default: BrowserPage }}
+              {#await browserPage()}{@render coming()}{:then { default: BrowserPage }}
                 {#key app.current}<BrowserPage conversation={app.current} />{/key}
               {/await}
             {/if}
           {:else if app.route.page === 'subjects'}
             {const id = $derived(app.route.id)}
-            {#await subjectsPage() then { default: SubjectsPage }}<SubjectsPage agentId={id} />{/await}
+            {#await subjectsPage()}{@render coming()}{:then { default: SubjectsPage }}<SubjectsPage agentId={id} />{/await}
           {:else if app.route.page === 'tables'}
             {const id = $derived(app.route.id)}
-            {#await tablesPage() then { default: TablesPage }}<TablesPage agentId={id} />{/await}
+            {#await tablesPage()}{@render coming()}{:then { default: TablesPage }}<TablesPage agentId={id} />{/await}
           {:else if app.route.page === 'table'}
             {const id = $derived(app.route.id)}
-            {#await tablePage() then { default: TablePage }}<TablePage {id} />{/await}
+            {#await tablePage()}{@render coming()}{:then { default: TablePage }}<TablePage {id} />{/await}
           {:else if app.route.page === 'pins' && app.current}
-            {#await pinsPage() then { default: PinsPage }}<PinsPage conversation={app.current} />{/await}
+            {#await pinsPage()}{@render coming()}{:then { default: PinsPage }}<PinsPage conversation={app.current} />{/await}
           {:else if app.route.page === 'meeting' && app.current}
-            {#await meetingPage() then { default: PlanPage }}
+            {#await meetingPage()}{@render coming()}{:then { default: PlanPage }}
               {#key app.current}<PlanPage conversation={app.current} />{/key}
             {/await}
           {:else if app.route.page === 'call' && app.call && app.current}
@@ -484,6 +506,9 @@
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}
+  {/if}
+  {#if app.keysShown}
+    {#await keysDialog() then { default: KeysDialog }}<KeysDialog />{/await}
   {/if}
   {#if app.linking}
     {const team = $derived(workspace.teams?.find((one) => one.conversationId === app.linking))}

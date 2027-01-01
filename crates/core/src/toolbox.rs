@@ -49,6 +49,7 @@ use crate::{
     pay_alone::Alone,
     planning::{PLAN, PlanRequest, plan_tool},
     policy::{self, AppTool},
+    program_help::{HelpRequest, PROGRAM_HELP, program_help_tool},
     prompt::marked,
     proposing::{ProposeRequest, Proposer, proposing_tools},
     recipes::tools::{Learner, RECIPE, recipe_tool},
@@ -103,8 +104,9 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 31] = [
+const ONLY_READ: [&str; 32] = [
     PLAN,
+    PROGRAM_HELP,
     alarm::LIST,
     "nothing_new",
     "research_begin",
@@ -332,6 +334,7 @@ pub(crate) enum Use {
         request: WhyRequest,
         teller: Arc<OneTurn>,
     },
+    ProgramHelp(HelpRequest),
     Offer {
         request: OfferRequest,
         offerer: Arc<OneTurn>,
@@ -496,6 +499,7 @@ impl Use {
             } => desk.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.tell_why(request).await,
+            Self::ProgramHelp(request) => ToolReply::done(request.answers()),
             Self::Card { request, teller } => teller.show_card(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Service { wanted, offerer } => offerer.run(wanted).await,
@@ -890,6 +894,7 @@ impl Toolbox {
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
+            || HelpRequest::parse(&call.tool, &call.input).is_some()
             || OfferRequest::parse(&call.tool, &call.input).is_some()
             || ServiceWanted::parse(&call.tool, &call.input).is_some()
         {
@@ -1197,6 +1202,9 @@ impl Toolbox {
                 request: request.map_err(ToolReply::failed)?,
                 waiter: Arc::clone(&self.waiter),
             });
+        }
+        if let Some(request) = HelpRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::ProgramHelp(request.map_err(ToolReply::failed)?));
         }
         if let Some(request) = WhyRequest::parse(&call.tool, &call.input) {
             return Ok(Use::Why {
@@ -1788,6 +1796,7 @@ impl Inner {
             (conversation_id.clone(), agent.id.clone())
         });
         offered.push(file_tool().rare());
+        offered.push(program_help_tool().rare());
         // A card stays in the conversation, which one that keeps nothing does not.
         let offers = attended
             && !self.unkept.has(conversation_id)

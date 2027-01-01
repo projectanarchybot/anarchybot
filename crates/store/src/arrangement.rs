@@ -3,7 +3,7 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{Muted, PersonId, Shelved, Store, StoreError, access::seen, contacts};
+use crate::{Muted, OwnWay, PersonId, Shelved, Store, StoreError, access::seen, contacts, way};
 
 /// Keys of apps a menu may hold: far more than there are, so that no one fills the database.
 const MENU_ROOM: usize = 40;
@@ -72,6 +72,9 @@ pub struct Arrangement {
     /// The models this person keeps out of the lists where one is chosen.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<String>,
+    /// The program the way this person has it.
+    #[serde(skip_serializing_if = "OwnWay::is_default")]
+    pub way: OwnWay,
 }
 
 /// One thing taken to another place.
@@ -119,6 +122,7 @@ impl Store {
             arrangement.models = models.collect::<rusqlite::Result<_>>()?;
             arrangement.muted = contacts::muted(connection, &person)?;
             arrangement.shelved = contacts::shelved(connection, &person)?;
+            arrangement.way = way::read(connection, &person)?;
             Ok(arrangement)
         })
         .await

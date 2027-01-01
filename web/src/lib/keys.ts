@@ -3,6 +3,7 @@ import { conversationWith } from './agents'
 import type { App } from './app.svelte'
 import { listedBots } from './arranged'
 import { conversationHref } from './route'
+import type { KeyAction } from './way'
 
 /** The last on screen is the one in front: a dialog comes after the field of the page. */
 const lastShown = (selector: string): HTMLButtonElement | undefined =>
@@ -29,7 +30,7 @@ function otherBot(app: App, step: 1 | -1): void {
   if (next) location.hash = conversationHref(next.conversation)
 }
 
-export function pressed(app: App, code: string): void {
-  if (code === 'Space') dictate()
-  else otherBot(app, code === 'Period' ? 1 : -1)
+export function pressed(app: App, action: KeyAction): void {
+  if (action === 'dictate') dictate()
+  else otherBot(app, action === 'next' ? 1 : -1)
 }

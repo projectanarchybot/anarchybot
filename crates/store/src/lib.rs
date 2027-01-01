@@ -178,6 +178,7 @@ mod usage_numbers;
 mod usual;
 mod waits;
 mod watches;
+mod way;
 mod writer;
 
 use std::{
@@ -404,6 +405,7 @@ pub use usage_numbers::{SentMoments, sent_by_people};
 pub use usual::{LastSaid, SaidBefore};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState, Watched};
+pub use way::{HomeWay, OwnWay, OwnWayChange};
 
 use readers::Readers;
 use writer::Writer;

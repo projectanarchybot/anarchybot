@@ -28,6 +28,7 @@ use crate::{
     general::MOST_AT_ONCE,
     now,
     planning::PLAN,
+    program_help::PROGRAM_HELP,
     routines::{LONGEST_RUN, MOST_BOTS, MOST_PER_DAY},
     service_offers::OFFER_SERVICE,
     toolbox::{asker_of, own_reply, own_use},
@@ -99,6 +100,8 @@ const TOOLS: [(&str, Answers); 39] = [
     (FIND, Answers::Own),
     (CHANGE, Answers::Own),
     (TELL_ONLY, Answers::Own),
+    // Our own words.
+    (PROGRAM_HELP, Answers::Own),
 ];
 
 /// The longest the road between two places may be said to take, in minutes.
@@ -1046,6 +1049,7 @@ mod tests {
 
     use super::*;
     use crate::planning::plan_tool;
+    use crate::program_help::program_help_tool;
     use crate::{
         apart_answers::tell_only_tool,
         calendar::tools::calendar_tools,
@@ -1086,6 +1090,7 @@ mod tests {
         offered.extend(report_tools());
         offered.push(watching_tool());
         offered.push(tell_only_tool());
+        offered.push(program_help_tool());
         offered.push(who_waits_tool());
 
         let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();

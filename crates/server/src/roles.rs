@@ -143,6 +143,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // The order of one's own lists, which changes nothing of the others: who only reads
         // arranges theirs too.
         | Command::Arrange { .. }
+        | Command::Way { .. }
         | Command::Mute { .. }
         // Each person's own places and their own silence.
         | Command::TestNotices { .. }
@@ -660,7 +661,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 590);
+        assert_eq!(kinds.len(), 591);
         Ok(())
     }
 
