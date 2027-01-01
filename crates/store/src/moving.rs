@@ -353,7 +353,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 59] = [
+    const LEFT: [&str; 61] = [
         // Another system is told by this server alone.
         "tells.key",
         "tells.key_nonce",

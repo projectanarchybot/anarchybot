@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { toBase64 } from '../lib/base64'
   import { t } from '../lib/page-texts'
-  import type { Certificate, CertificateProblem } from '../lib/protocol'
+  import type { Certificate, DigitalCertificateProblem } from '../lib/protocol'
   import { newId } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
@@ -26,7 +26,7 @@
   /** Lives only while the dialog is open. */
   let password = $state('')
   let agentIds = $state.raw(untrack(() => one?.agentIds ?? []))
-  let problem = $state<CertificateProblem>()
+  let problem = $state<DigitalCertificateProblem>()
 
   /** Said under the field it is about. */
   const ofPassword = $derived(problem === 'wrongPassword' ? t.sites.certificate.problems[problem] : undefined)

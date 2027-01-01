@@ -3999,10 +3999,10 @@ export type Certificate = {
   used?: { at: number; site: string; bot?: string }
 }
 /** Why a file was not kept. */
-export type CertificateProblem = 'tooBig' | 'wrongPassword' | 'noKey' | 'protection' | 'unreadable' | 'expired'
+export type DigitalCertificateProblem = 'tooBig' | 'wrongPassword' | 'noKey' | 'protection' | 'unreadable' | 'expired'
 
 /** What a person keeps to be written into pages. */
-export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData; hidden: string[]; certificates?: Certificate[]; certificateProblem?: CertificateProblem }
+export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData; hidden: string[]; certificates?: Certificate[]; certificateProblem?: DigitalCertificateProblem }
 
 /** One password read from the file of a browser. */
 export type Brought = { site: string; user: string; password: string }
