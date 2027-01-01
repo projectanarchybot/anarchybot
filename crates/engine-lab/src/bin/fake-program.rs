@@ -51,8 +51,16 @@ async fn main() -> Result<()> {
             held.push(socket);
             continue;
         }
-        let mut asked = [0; 1024];
-        if socket.read(&mut asked).await? == 0 {
+        // The whole of what is asked, which may come in pieces: a connection closed with some
+        // of it unread is cut, and the answer with it.
+        let (mut asked, mut piece) = (Vec::new(), [0; 1024]);
+        while !asked.ends_with(b"\r\n\r\n") {
+            match socket.read(&mut piece).await? {
+                0 => break,
+                came => asked.extend_from_slice(&piece[..came]),
+            }
+        }
+        if asked.is_empty() {
             continue;
         }
         let head = format!("HTTP/1.1 {answer}\r\nConnection: close\r\n\r\n");
