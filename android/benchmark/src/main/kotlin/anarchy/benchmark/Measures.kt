@@ -27,6 +27,7 @@ private const val ROLLS = 5
 private const val FLINGS = 4
 private const val MARGIN = 5
 private const val SETTLE_MS = 1_000L
+private const val NO_FRAMES = "no expect/actual slices"
 private const val ANIMATORS = "settings put global animator_duration_scale"
 
 /**
@@ -125,16 +126,23 @@ class Opening {
     @Test
     fun cold() =
         try {
-            rule.coldStarts(
-                listOf(TraceSectionMetric("opening"), FrameTimingMetric()),
-                // The emulator of the run plays no animation, which would leave no way to measure.
-                before = { device.executeShellCommand("$ANIMATORS 1") },
-                // The way of the ring is nothing to wait for on the screen: it is given its time, and more.
-                after = { SystemClock.sleep(SETTLE_MS) },
-            )
+            measure()
+        } catch (lost: IllegalStateException) {
+            // The emulator loses the frames of a whole trace at times, which is no slowness of the app.
+            if (NO_FRAMES !in lost.message.orEmpty()) throw lost
+            measure()
         } finally {
             UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand("$ANIMATORS 0")
         }
+
+    private fun measure() =
+        rule.coldStarts(
+            listOf(TraceSectionMetric("opening"), FrameTimingMetric()),
+            // The emulator of the run plays no animation, which would leave no way to measure.
+            before = { device.executeShellCommand("$ANIMATORS 1") },
+            // The way of the ring is nothing to wait for on the screen: it is given its time, and more.
+            after = { SystemClock.sleep(SETTLE_MS) },
+        )
 }
 
 /** The classes and methods the start and a conversation use, compiled before the first opening. */
