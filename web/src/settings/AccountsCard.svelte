@@ -7,7 +7,7 @@
   import { comingAt } from '../lib/format'
   import type { AccountInfo, CliEngine, Settings } from '../lib/protocol'
   import ToolsInDay from '../care/ToolsInDay.svelte'
-  import { offersSignIn } from '../engines/signIn'
+  import { offersSignIn, opensThere } from '../engines/signIn'
   import { modelGroups, unhidden } from '../lib/page-agents'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -28,7 +28,7 @@
   import InstallBar from './InstallBar.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
-  import { progressOf, tools } from './tools.svelte'
+  import { enterAfterInstalling, enterOnceInstalled, progressOf, tools } from './tools.svelte'
 
   type Props = { settings: Settings; wanted: boolean }
   let { settings, wanted }: Props = $props()
@@ -69,8 +69,16 @@
   }
   const engineOf = (engine: CliEngine) => settings.engines.find((one) => one.engine === engine)
   const installed = ({ engine }: AccountInfo) => engineOf(engine)?.installed ?? false
-  /** Where the tab is on the computer of the server, the first account signs in in its browser. */
-  const connectable = (one: AccountInfo) => one.window && one.chosen && !one.account && installed(one)
+  const connectable = (one: AccountInfo) => opensThere(one) && !one.account && installed(one)
+  const connect = (engine: CliEngine) => void connecting.run(() => app.change({ type: 'connect', engine }))
+  enterOnceInstalled(
+    () => settings,
+    (account) => {
+      watched = undefined
+      if (opensThere(account)) connect(account.engine)
+      else entering = account.id
+    },
+  )
   /** The installation shown in the row of the account in use of its tool. */
   const installingOf = ({ engine, chosen }: AccountInfo) => (chosen && program?.id === engine ? program : undefined)
   const broken = ({ engine, chosen }: AccountInfo) => signsIn && chosen && engineOf(engine)?.broken
@@ -86,6 +94,12 @@
     return signsIn ? t.accounts.signedOut : t.models.noKey
   }
 
+  /** For an account that lacks its program: installed, and then signed in to by itself. */
+  function installFor({ id, engine }: AccountInfo) {
+    enterAfterInstalling(id)
+    install(engine)
+  }
+
   /** Installs, updates or repairs one of the two programs, and shows how it goes. */
   const install = (engine: CliEngine, type: 'installTool' | 'updateTool' = 'installTool') =>
     void asking.run(async () => {
@@ -93,7 +107,10 @@
       watched = engine
     })
 
-  const stop = () => void asking.run(() => tools.ask(app, { type: 'stopInstalling' }))
+  function stop() {
+    enterAfterInstalling()
+    void asking.run(() => tools.ask(app, { type: 'stopInstalling' }))
+  }
 
   // How the programs stand, and whether newer ones are out.
   if (untrack(() => signsIn)) void asking.run(() => tools.ask(app, { type: 'tools', look: true }))
@@ -140,12 +157,12 @@
           {:else if broken(account)}
             <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => install(account.engine)}>{t.accounts.repair}</Button>
           {:else if signsIn && account.chosen && !account.account && !installed(account)}
-            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => install(account.engine)}>{t.otherTools.install}</Button>
+            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => installFor(account)}>{t.otherTools.install}</Button>
           {:else if connectable(account) && !connecting.busy}
             <Button
               class="h-9 px-3.5 max-mid:h-11"
               aria-label={t.models.connectTo(toolNames[account.engine])}
-              onclick={() => void connecting.run(() => app.change({ type: 'connect', engine: account.engine }))}
+              onclick={() => connect(account.engine)}
             >
               {t.pill.connect}
             </Button>
