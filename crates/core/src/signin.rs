@@ -10,8 +10,8 @@ use std::{
 use anarchy_line::entry::Provider as Entry;
 use anarchy_store::{BrowserId, Connector, ConnectorError, ConnectorId, PersonId, StoreError};
 use anarchy_tools::{
-    Address, Asked, AuthServer, Client, Granted, Oauth, OauthError, Pkce, Protected, Reach,
-    authorize_url, decode_query, random_token,
+    Address, Asked, AuthServer, Client, Oauth, OauthError, Pkce, Protected, Reach, authorize_url,
+    decode_query, random_token,
 };
 
 use crate::{
