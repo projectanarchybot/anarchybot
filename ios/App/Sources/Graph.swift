@@ -56,6 +56,7 @@ final class Graph {
     static let shared = Graph()
 
     let choices = Choices()
+    let updating = Updating()
     private(set) var session: Session?
     private(set) var team = TeamState()
     /// Whether what was kept has been looked at.

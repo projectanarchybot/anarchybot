@@ -87,7 +87,8 @@ func habit(_ input: Input) -> Glimpse {
         return opening(w.app_noHabit, w.about(.habit), art: Icons.repeat, color: "red")
     }
     let done = habit.doneSince(input.monday(of: input.today))
-    let plus = habit.marks.contains(input.today)
+    let plus =
+        habit.marks.contains(input.today)
         ? nil : Tap.act(Act(deed: .done, target: habit.id, kind: habit.kind, version: habit.version))
     return .habit(
         Glimpse.Habit(

@@ -175,3 +175,85 @@ are machines again, set the repository variable `MAC_PACKAGES` to `yes`.
 contract the screen and the server speak; `LEAST_CONTRACT` and `LEAST` say the oldest one still
 taken. Adding to the contract is free. To remove or change something, move the least numbers past the
 contract that has it, which is only accepted six months after it was last published.
+
+## The app of the iPhone
+
+The workflow "TestFlight" archives the app, signs it and sends it to App Store Connect. It only runs by
+hand, never by a push nor in a fork. Until the four secrets below exist it stops at an archive without a
+signature, so running it costs nothing and sends nothing. Everything here is done in a browser.
+
+### Once
+
+1. Enrol in the [Apple Developer Program](https://developer.apple.com/programs/enroll/) (paid, by the
+   year) and accept the agreements that App Store Connect shows.
+2. In the developer site, under **Certificates, Identifiers & Profiles → Identifiers**, register the app
+   group `group.anarchy.app`, then the app identifiers `anarchy.app` and `anarchy.app.widgets`, both
+   with **App Groups** on and that group chosen.
+3. In [App Store Connect](https://appstoreconnect.apple.com), **Apps → + → New App**: iOS, the name of
+   [the listing](appstore/listing.md), Portuguese (Brazil) as the first language, bundle
+   `anarchy.app`, and any short code as SKU.
+4. **Users and Access → Integrations → App Store Connect API**: ask for access, then **Team Keys →
+   Generate**, with the role **Admin** (what lets Apple sign in the cloud). Note the **Issuer ID** and
+   the **Key ID**, and download the file of the key, which is offered only once.
+5. The **Team ID** is shown in the developer site under **Membership details**.
+6. In GitHub, **Settings → Secrets and variables → Actions → New repository secret**, four times:
+   `APP_STORE_KEY` (all that is written in the file of the key, from the first line to the last),
+   `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` and `APPLE_TEAM_ID`.
+
+The key is only read by the step that signs, written to a file that it removes, and never printed.
+
+### Each version
+
+1. **Actions → TestFlight → Run workflow**, on `main`. Check **Also make the pictures of the store** when
+   the screens changed.
+2. In App Store Connect, **TestFlight**: wait for the build to be accepted. Add yourself under
+   **Internal Testing**. For people outside the account, make an external group; Apple reviews the
+   first build of a version before they get it. A build lasts 90 days.
+3. For the store, **Distribution → + version**, choose the build, fill the page from
+   [the listing](appstore/listing.md) and the pictures from the `store-pictures` file of the run, and
+   the questions of privacy from [the answers](appstore/privacy-answers.md).
+4. Under **Phased Release for Automatic Updates** choose **Release update over a 7-day period** (1, 2, 5,
+   10, 20, 50 and 100 in a hundred, by day). It can be paused for up to 30 days in all, or opened to
+   everybody. Whoever presses "Atualizar" in the app gets it at once whatever the day. A first version
+   has no phases.
+5. **Add for Review**.
+
+### What the review needs
+
+- **An account to try it.** App Review only sees the app with an account that has a server on: make an
+  account for them alone, keep that server on while the review lasts, turn the confirmation by e-mail
+  off on it (the reviewer cannot read that e-mail), and write the e-mail and the password in **App
+  Review Information**, never in this repository.
+- **Notes for the reviewer**, in that same box: the app is the screen of an assistant that runs on the
+  person's own computer; the answers of the bots are made by the AI account linked there; a long press on
+  the name of a bot above an answer reports it.
+
+### Risks of refusal known today
+
+Read on Apple's pages on 2027-01-01 ([guidelines](https://developer.apple.com/app-store/review/guidelines/),
+last updated on 2026-10-16). Nothing here is certain until Apple answers.
+
+- **5.1.1(v), deleting the account.** The app opens the page of the site that makes an account, so it must
+  also let the person delete it from the app. It deletes the membership of a server, not the account of
+  the site yet.
+- **5.1.2(i), AI of others.** Apple asks that the person be told, and agree, before what is personal goes
+  to an AI of another company. The privacy policy says it; the app does not ask yet.
+- **4.2.7(e), thin clients.** An app that only shows what runs elsewhere may be read as one.
+- **3.1.1, payments.** "Criar conta" opens the site, where there are paid plans. If the review objects,
+  that button has to go on the iPhone.
+
+### Confirmed on Apple's pages on 2027-01-01
+
+- Uploads are built with Xcode 26 and the iOS 26 SDK or later
+  ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)).
+- [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview):
+  100 internal and 10,000 external testers, builds last 90 days.
+- [Phased release](https://developer.apple.com/help/app-store-connect/update-your-app/release-a-version-update-in-phases):
+  as said above.
+- [Privacy manifest](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files):
+  the app only uses, of what asks a reason, its own settings (`CA92.1`), in `ios/Together/PrivacyInfo.xcprivacy`.
+- [Export of encryption](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance):
+  the app only uses the encryption of the system (HTTPS) and says so in its `Info.plist`.
+- [Screenshots](https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications):
+  at least one of the medium iPhone with the island, without transparency.
+- [Deleting accounts](https://developer.apple.com/support/offering-account-deletion-in-your-app/).

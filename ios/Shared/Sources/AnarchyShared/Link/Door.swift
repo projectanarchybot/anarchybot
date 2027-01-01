@@ -150,6 +150,23 @@ public final class Door: Sendable, Arrivals {
             server: server, held: held)
     }
 
+    /// Asks the server to update itself, by the one way that never changes (`/program/update`).
+    func askUpdate(_ server: Server) async -> Int? {
+        guard var asked = request(server.origin, "/program/update", cookie: server.cookie) else { return nil }
+        asked.httpMethod = "POST"
+        let response = try? await session.data(for: asked).1
+        return (response as? HTTPURLResponse)?.statusCode
+    }
+
+    /// What the server says of the version it hands to the apps, when it says anything.
+    func offer(_ server: Server) async -> ServerOffer? {
+        guard let asked = request(server.origin, "/app/android", cookie: server.cookie),
+            let reply = try? await session.data(for: asked),
+            (reply.1 as? HTTPURLResponse)?.statusCode == 200
+        else { return nil }
+        return serverOffer(in: reply.0)
+    }
+
     /// Whether the server says this cookie is no longer good. Unreachable says nothing of it.
     func lockedOut(_ server: Server) async -> Bool {
         guard let asked = request(server.origin, "/session", cookie: server.cookie) else { return false }

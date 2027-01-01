@@ -1,8 +1,18 @@
 // A frame from the server, told apart by its `type`.
 import Foundation
 
+/// What the server says of itself as the connection opens.
+public struct Greeting: Sendable, Equatable {
+    /// The contract it speaks and the oldest one of an app it takes.
+    public var contract: Int
+    public var least: Int
+    public var version: String?
+    /// What the person calls its computer, when they gave it a name.
+    public var name: String?
+}
+
 public enum Frame: Sendable, Equatable {
-    case welcome(run: String, me: Me?)
+    case welcome(run: String, me: Me?, server: Greeting)
     case reply(Reply)
     /// This device is to look otherwise: `theme` or `language` and its value.
     case look(setting: String, value: String)
@@ -98,7 +108,11 @@ public func decodeFrame(_ data: Data) -> Frame? {
     do {
         switch type {
         case "welcome":
-            return .welcome(run: try field(data, "run"), me: try? field(data, "me"))
+            // A server that says no number is of before there were numbers, and speaks the first.
+            let server = Greeting(
+                contract: (try? field(data, "contract")) ?? 1, least: (try? field(data, "least")) ?? 1,
+                version: try? field(data, "version"), name: try? field(data, "name"))
+            return .welcome(run: try field(data, "run"), me: try? field(data, "me"), server: server)
         case "reply":
             guard let request = head.request else { return nil }
             let reason: String? = try? field(data, "reason")

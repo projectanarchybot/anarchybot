@@ -107,20 +107,7 @@ final class WidgetPicturesTests: XCTestCase {
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .environment(\.words, shown.words)
             .dynamicTypeSize(letters)
-            let host = UIHostingController(rootView: view.ignoresSafeArea())
-            host.overrideUserInterfaceStyle = scheme == .dark || locked ? .dark : .light
-            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-            window.rootViewController = host
-            window.isHidden = false
-            window.layoutIfNeeded()
-            let picture = UIGraphicsImageRenderer(size: size).image { _ in
-                XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
-            }
-            let kept = XCTAttachment(image: picture)
-            kept.name = "\(name)-\(look)"
-            kept.lifetime = .keepAlways
-            add(kept)
-            window.isHidden = true
+            keep(view, size, dark: scheme == .dark || locked, as: "\(name)-\(look)")
         }
     }
 }

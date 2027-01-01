@@ -1,9 +1,11 @@
-// The settings this part has: who is in, the server, the look, the notices and leaving.
+// The settings this part has: who is in, the server, the versions, the look, the notices and leaving.
 import AnarchyShared
 import SwiftUI
 
 struct Settings: View {
     @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.openURL) var open
     let graph: Graph
     @State var leaving = false
     @State var denied = false
@@ -15,8 +17,15 @@ struct Settings: View {
                 VStack(spacing: 14) {
                     who
                     server
+                    VersionSection(graph: graph)
                     look
                     notices
+                    if !graph.team.owns { AccountCard(graph: graph) }
+                    // The store asks for it inside the app too.
+                    PillButton(text: pages.account_privacy, wide: true) {
+                        if let url = URL(string: pages.account_privacyPage) { open(url) }
+                    }
+                    .accessibilityIdentifier("privacy")
                     leave
                 }
                 .padding(16)

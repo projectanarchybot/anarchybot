@@ -45,10 +45,10 @@ private func read(
 
 private func input(
     _ team: TeamState? = team(), choice: Picked? = choiceOfNina, items: [Item] = [], pressed: [Act] = [],
-    words: any Words = PtWords(), at where_: String = server, fetched: Fetched? = nil, now moment: Int64 = now
+    words: any Words = PtWords(), at place: String = server, fetched: Fetched? = nil, now moment: Int64 = now
 ) -> Input {
     Input(
-        words: words, team: team, choice: choice, server: where_, fetched: fetched ?? read(items),
+        words: words, team: team, choice: choice, server: place, fetched: fetched ?? read(items),
         pending: pressed.map { Pending(server: server, person: person, act: $0, made: now) }, now: moment,
         calendar: utc)
 }
@@ -301,8 +301,9 @@ private let pt = PtWords()
         return #expect(Bool(false))
     }
     #expect(shown.locked == ["Nina espera você"])
-    guard case .said(let hidden) = glimpse(
-        of: .waiting, input(state, choice: Picked(server: server, person: person, bot: allBots, text: false)))
+    guard
+        case .said(let hidden) = glimpse(
+            of: .waiting, input(state, choice: Picked(server: server, person: person, bot: allBots, text: false)))
     else { return #expect(Bool(false)) }
     #expect(hidden.line == pt.app_unlockToRead)
     #expect(hidden.keys.map(\.label) == [pt.app_readIt], "nothing is said yes to without being read")

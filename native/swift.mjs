@@ -93,7 +93,7 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening, contract }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
@@ -101,6 +101,12 @@ function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening }) {
     `  MarkDot(x: ${one.x}, y: ${one.y}, radius: ${one.r}, stroke: ${one.stroke}, color: ${text(one.color === 'none' ? 'ink' : one.color)}),`
   return `${HEADER}/** Where the accounts are, from the server's own source. */
 public let serviceDomain = ${text(domain)}
+
+/** The contract this app speaks with the server, and the oldest one of a server it takes. */
+public enum Contract {
+  public static let speaks = ${contract.speaks}
+  public static let least = ${contract.least}
+}
 
 public enum Letters {
 ${letters.join('\n')}
@@ -235,7 +241,7 @@ function icon({ circles, background }) {
 }
 
 /** The reasons the system shows when it asks a permission, which it takes from files of its own. */
-function reasons({ pt, en }) {
+function reasons({ pt, en }, version) {
   const asked = [
     ['NSCameraUsageDescription', 'WHY_CAMERA', 'app_whyCamera'],
     ['NSLocalNetworkUsageDescription', 'WHY_LOCAL_NETWORK', 'app_whyLocalNetwork'],
@@ -243,7 +249,11 @@ function reasons({ pt, en }) {
   ]
   const strings = (said) => asked.map(([key, , word]) => `${text(key)} = ${text(said[word].value)};`).join('\n') + '\n'
   return [
-    ['app/Reasons.xcconfig', asked.map(([, setting, word]) => `${setting} = ${en[word].value}`).join('\n') + '\n'],
+    [
+      'app/Build.xcconfig',
+      // The number of the release, which the app and its widgets are held to.
+      [`MARKETING_VERSION = ${version}`, ...asked.map(([, setting, word]) => `${setting} = ${en[word].value}`)].join('\n') + '\n',
+    ],
     ['app/en.lproj/InfoPlist.strings', strings(en)],
     ['app/pt.lproj/InfoPlist.strings', strings(pt)],
   ]
@@ -285,7 +295,7 @@ export function writeApple(out, said, pages, held) {
     ],
     ['app/Assets.xcassets/AppIcon.appiconset/icon.png', icon(held.launcher)],
     ...colorsets(held),
-    ...reasons(said),
+    ...reasons(said, held.version),
     ...titles(said),
   ]
   for (const [path, content] of files) {

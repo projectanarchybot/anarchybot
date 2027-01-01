@@ -44,7 +44,12 @@ struct Root: View {
             Tint.window.ignoresSafeArea()
             if graph.ready {
                 if graph.session != nil && graph.team.link != .signedOut {
-                    Inside(graph: graph)
+                    // Neither of the two whole screens signs anybody out, nor loses what waits to be sent.
+                    switch graph.team.link {
+                    case .appTooOld: AppOld(graph: graph)
+                    case .serverTooOld(let name): ServerOld(graph: graph, name: name)
+                    default: Inside(graph: graph)
+                    }
                 } else {
                     Entrance(graph: graph, expired: graph.session != nil)
                 }

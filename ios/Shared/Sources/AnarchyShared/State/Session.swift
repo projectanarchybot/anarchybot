@@ -44,11 +44,11 @@ public final class Session: Listener {
 
     private var looked: @Sendable (String, String) -> Void = { _, _ in }
 
-    public init(door: Door, server: Server, store: any Store, zone: String) {
+    public init(door: Door, server: Server, store: any Store, zone: String, numbers: Numbers = Numbers()) {
         self.door = door
         self.server = server
         self.store = store
-        link = Link(door: door, server: server, outbox: store, zone: zone)
+        link = Link(door: door, server: server, outbox: store, zone: zone, numbers: numbers)
         let loaded = store.load()
         kept.workspace = loaded.workspace
         kept.home = loaded.home
@@ -253,6 +253,29 @@ public final class Session: Listener {
         }
     }
 
+    /// Nil when the report got there, or why not.
+    public func report(_ conversationId: String, messageId: String, reason: String, note: String, answer: Bool)
+        async -> String?
+    {
+        await refusal(
+            Commands.report(conversationId, messageId: messageId, reason: reason, note: note, answer: answer))
+    }
+
+    public func eraseAccount() async -> String? {
+        await refusal(Commands.eraseAccount())
+    }
+
+    /// Asks the server to update itself, which is open to an app it is too old for. The status, or nothing
+    /// when it never got there.
+    public func askUpdate() async -> Int? {
+        await door.askUpdate(server)
+    }
+
+    /// What the server says of the version it keeps for the apps.
+    public func offer() async -> ServerOffer? {
+        await door.offer(server)
+    }
+
     public func loadOlder(_ conversationId: String) {
         guard let first = state.conversations[conversationId]?.messages.first else { return }
         link.tell(Commands.older(conversationId, before: first.id)) { [weak self] reply in
@@ -316,7 +339,9 @@ public final class Session: Listener {
             call?.news(news)
         case .phone(let phone):
             state.phone = phone
-        case .welcome, .reply:
+        case .welcome(_, _, let server):
+            state.serverVersion = server.version
+        case .reply:
             break
         }
     }

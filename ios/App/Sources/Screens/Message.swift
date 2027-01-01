@@ -10,6 +10,8 @@ struct MessageRow: View {
     @Environment(\.words) var words
     @Environment(\.locale) var locale
     let graph: Graph
+    /// Nothing before the conversation began.
+    let conversationId: String?
     let message: Message
     /// Nobody when the person wrote it.
     let agent: Agent?
@@ -19,6 +21,8 @@ struct MessageRow: View {
     let asker: String?
     /// Who wrote, when it was one of the other people.
     let writer: String?
+    @Environment(\.pages) var pages
+    @State var reporting = false
 
     var body: some View {
         if let agent {
@@ -54,6 +58,21 @@ struct MessageRow: View {
                 BotFace(shape: agent.shape, tone: tone(agent.color), size: 30, state: face)
                 Text(agent.name).letters(Letters.s15, .semibold)
                 Text(words.when(message.at, locale: locale)).letters(Letters.s13).foregroundStyle(Tint.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            // Anybody who reads an answer may report it, once it is whole.
+            .contextMenu {
+                if !message.open && !message.text.isEmpty && conversationId != nil {
+                    Button(pages.report_menu, systemImage: "exclamationmark.triangle") { reporting = true }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("answerHead")
+            .sheet(isPresented: $reporting) {
+                if let conversationId {
+                    ReportSheet(graph: graph, conversationId: conversationId, messageId: message.id)
+                }
             }
             if let routine = message.routine { from(words.fromRoutine(routine)) }
             if let app = message.app { from(words.fromApp(app)) }

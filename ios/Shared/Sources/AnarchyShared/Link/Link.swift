@@ -13,6 +13,8 @@ private let spread = 0.3
 private let steady: TimeInterval = 5
 private let pingEvery = Duration.seconds(30)
 private let mostDoublings = 10
+/// How the server closes on an app of a contract it no longer takes (crates/server/src/contract.rs).
+private let appTooOldCode = 4426
 /// A conversation that opens may be far larger than what the system takes by itself.
 private let largestFrame = 64 * 1024 * 1024
 
@@ -26,6 +28,10 @@ public enum LinkState: Sendable, Equatable {
     case online
     case offline(retryAt: Date)
     case signedOut
+    /// The server no longer takes this app: it has to be updated.
+    case appTooOld
+    /// The server is older than this app can speak with. It is tried again until it is updated.
+    case serverTooOld(name: String?)
 }
 
 /// What the link is told of and says.
@@ -60,6 +66,9 @@ final class Link {
     private let server: Server
     private let outbox: any Outbox
     private let zone: String
+    private let numbers: Numbers
+    /// Why the two do not understand each other, until a greeting says that they do.
+    private var apart: LinkState?
     weak var listener: (any Listener)?
 
     private var socket: URLSessionWebSocketTask?
@@ -79,7 +88,8 @@ final class Link {
     private var held: [String: (files: Int, commands: [Command])] = [:]
     private var wanted = false
 
-    init(door: Door, server: Server, outbox: any Outbox, zone: String) {
+    init(door: Door, server: Server, outbox: any Outbox, zone: String, numbers: Numbers) {
+        self.numbers = numbers
         self.door = door
         self.server = server
         self.outbox = outbox
@@ -147,6 +157,7 @@ final class Link {
 
     /// What the microphone takes in a call. It is of now: without a connection nothing keeps it.
     func sound(_ samples: Data) {
+        guard welcomed != nil else { return }
         var frame = Data([microphoneFrame])
         frame.append(samples)
         socket?.send(.data(frame)) { _ in }
@@ -164,13 +175,22 @@ final class Link {
         write(json(fields))
     }
 
-    /// Dropped without a connection: what matters is sent again with the next one.
+    /// Nothing goes before the server said that it understands this app. What matters is sent then, and again
+    /// with each new connection.
     private func write(_ frame: String) {
+        if welcomed != nil { send(frame) }
+    }
+
+    private func send(_ frame: String) {
         socket?.send(.string(frame)) { _ in }
     }
 
+    private func say(_ state: LinkState) {
+        listener?.linked(apart ?? state)
+    }
+
     private func connect() {
-        listener?.linked(.connecting)
+        say(.connecting)
         guard let task = door.socket(server) else { return }
         task.maximumMessageSize = largestFrame
         socket = task
@@ -223,7 +243,7 @@ final class Link {
             }
             listen(task)
         case .failure:
-            fell(ended: task.closeCode == .policyViolation)
+            fell(code: task.closeCode.rawValue)
         }
     }
 
@@ -233,27 +253,37 @@ final class Link {
             one["seq"] = seq.map(Value.number)
             return Value.object(one)
         }
-        var start: [String: Value] = ["type": .text("start"), "zone": .text(zone), "open": .list(seen)]
+        var start: [String: Value] = [
+            "type": .text("start"), "zone": .text(zone), "open": .list(seen),
+            "contract": .number(Int64(numbers.speaks)), "least": .number(Int64(numbers.least)),
+        ]
         start["run"] = run.map(Value.text)
         start["projectId"] = project.map(Value.text)
-        write(json(start))
+        send(json(start))
+    }
+
+    /// What was written while the server had not yet spoken goes to it now.
+    private func greeted() {
+        welcomed = Date()
         if watched != nil { writeWatched() }
         for (request, one) in waiting.sorted(by: { $0.key < $1.key }) {
             write(one.command.frame(request))
         }
+        // Last: what is asked on being told goes by itself, and would be sent twice.
+        listener?.linked(.online)
     }
 
     private func receive(_ frame: Frame) {
         switch frame {
-        case .welcome(let run, let me):
+        case .welcome(let run, let me, let server):
+            guard understood(server) else { return }
             // Another run of the server counts from the start again.
             if run != self.run {
                 for id in shown.keys { shown.updateValue(nil, forKey: id) }
             }
             self.run = run
             self.me = me
-            welcomed = Date()
-            listener?.linked(.online)
+            greeted()
         case .reply(let reply):
             settle(reply)
             return
@@ -274,6 +304,21 @@ final class Link {
         listener?.frame(frame)
     }
 
+    /// Whether the two understand each other. When they do not, the connection is let go of and what waits is
+    /// kept: an app too old waits to be updated, a server too old is tried again.
+    private func understood(_ server: Greeting) -> Bool {
+        apart = numbers.apart(from: server)
+        guard let why = apart else { return true }
+        drop()
+        if why == .appTooOld {
+            wanted = false
+            listener?.linked(why)
+        } else {
+            later()
+        }
+        return false
+    }
+
     private func settle(_ reply: Reply) {
         guard let one = waiting.removeValue(forKey: reply.request) else { return }
         if one.command.key != nil {
@@ -290,12 +335,19 @@ final class Link {
     }
 
     /// A refused connection does not say why, so the server is asked whether the app may come in at all.
-    private func fell(ended: Bool) {
+    private func fell(code: Int) {
         drop()
         let wasSteady = welcomed.map { Date().timeIntervalSince($0) >= steady } == true
         let wasIn = welcomed != nil
         welcomed = nil
         guard wanted else { return }
+        if code == appTooOldCode {
+            apart = .appTooOld
+            wanted = false
+            listener?.linked(.appTooOld)
+            return
+        }
+        let ended = code == URLSessionWebSocketTask.CloseCode.policyViolation.rawValue
         if wasSteady { failures = 0 }
         let door = door
         let server = server
@@ -318,7 +370,7 @@ final class Link {
         let usual = min(longestWait, firstWait * Double(1 << min(failures, mostDoublings)))
         let wait = usual * (1 - spread * Double.random(in: 0..<1))
         failures += 1
-        listener?.linked(.offline(retryAt: Date().addingTimeInterval(wait)))
+        say(.offline(retryAt: Date().addingTimeInterval(wait)))
         retry = Task {
             guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return }
             retry = nil

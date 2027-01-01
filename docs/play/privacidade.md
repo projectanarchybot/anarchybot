@@ -1,12 +1,18 @@
 # anarchy — política de privacidade
 
-[English](privacy.md) · Última mudança: 25/12/2026
+[English](privacy.md) · Última mudança: 01/01/2027
 
-Esta é a política de privacidade do **anarchy**, o app de Android (celular e relógio Wear OS) e o programa com que ele conversa, os dois do projeto de código aberto [anarchy-bot](https://github.com/projectanarchybot/anarchybot).
+Esta é a política de privacidade do **anarchy**, o app de Android (celular e relógio Wear OS), o app de iPhone e o programa com que eles conversam, todos do projeto de código aberto [anarchy-bot](https://github.com/projectanarchybot/anarchybot).
 
 ## Em poucas palavras
 
-O anarchy é um cliente do **seu próprio servidor**: o programa roda num computador de que você, ou alguém que você conhece, cuida. O projeto não mantém servidor para você, não guarda conta sua e não recebe nada do que você escreve, fala ou mostra, a não ser o que você denunciar ([abaixo](#denunciar-uma-resposta)). O app não tem propaganda nem biblioteca de análise de uso.
+O anarchy é um cliente do **seu próprio servidor**: o programa roda num computador de que você, ou alguém que você conhece, cuida. O projeto não recebe nada do que você escreve, fala ou mostra, a não ser o que você denunciar ([abaixo](#denunciar-uma-resposta)). O app não tem propaganda nem biblioteca de análise de uso.
+
+## A sua conta
+
+Para entrar sem digitar onde o seu servidor está, o serviço de contas do projeto guarda o seu e-mail, a sua senha (só a prova dela) e quais computadores são seus. Ele não vê o que passa entre o seu celular e o seu servidor. Você pode apagar a conta no site onde a criou.
+
+O app de iPhone, quando você abre as configurações dele ou quando ele é mais antigo que o servidor, pergunta à App Store, da Apple, se há uma versão mais nova dele, dizendo só qual é o app e o país do aparelho.
 
 ## O que fica no seu celular
 

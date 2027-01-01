@@ -6,7 +6,7 @@ import Foundation
     import FoundationNetworking
 #endif
 
-private let patienceSeconds = 20.0
+let patienceSeconds = 20.0
 
 /// The port of the site where the usual one is of other sites.
 private let otherPort = 4443

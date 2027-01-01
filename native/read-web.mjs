@@ -314,6 +314,7 @@ export async function readWeb() {
     ...readColors(),
     icons: await readIcons(),
     contract: readContract(),
+    version: (await load('version.ts')).VERSION,
     brands: await readBrands(),
     domain: (await load('service.ts')).SERVICE_DOMAIN,
     turning: readTurning(),

@@ -240,3 +240,29 @@ private let loud = Data(
     _ = try await until(session, "hung up") { $0.phone.ongoing == nil }
     await following.value
 }
+
+/// A session of the owner that says it speaks these numbers.
+private func speaking(_ numbers: Numbers) async throws -> Session {
+    let session = await Session(
+        door: door, server: try await owner(), store: Memory(), zone: "America/Sao_Paulo", numbers: numbers)
+    await session.start()
+    return session
+}
+
+// The two whole screens are only for those that do not understand each other, and neither signs anybody out.
+@Test func aServerOlderThanTheAppNeedsAndAnAppOlderThanItTakesAreToldApart() async throws {
+    let ahead = try await speaking(Numbers(speaks: Contract.speaks + 9, least: Contract.speaks + 9))
+    let behind = try await speaking(Numbers(speaks: 0, least: 0))
+
+    _ = try await until(ahead, "a server too old") {
+        if case .serverTooOld = $0.link { true } else { false }
+    }
+    _ = try await until(behind, "an app too old") { $0.link == .appTooOld }
+    // Nothing of the server was taken from either.
+    #expect(await ahead.state.workspace == nil)
+    // Who looks after the server asks it to update from the app it refuses: taken, or not now.
+    let asked = await ahead.askUpdate()
+    #expect(asked == 202 || asked == 409)
+    await ahead.stop()
+    await behind.stop()
+}

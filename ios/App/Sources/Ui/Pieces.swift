@@ -201,17 +201,22 @@ extension Header where Actions == EmptyView {
 /// A word about something, as web/src/ui/Tag.svelte in the colour of a field.
 struct Tag: View {
     let text: String
+    /// A small circle of this colour before the word, which says the state.
+    var dot: Color?
 
-    init(_ text: String) {
+    init(_ text: String, dot: Color? = nil) {
         self.text = text
+        self.dot = dot
     }
 
     var body: some View {
-        Text(text)
-            .letters(Letters.s12, .medium)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 26)
-            .background(Tint.field, in: Capsule())
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true) }
+            Text(text).letters(Letters.s12, .medium)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 26)
+        .background(Tint.field, in: Capsule())
     }
 }
 
