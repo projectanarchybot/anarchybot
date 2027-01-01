@@ -23,7 +23,7 @@ pub(crate) struct Tray {
 impl Tray {
     pub(crate) fn new(words: &'static Words, said: UnboundedSender<Said>) -> Self {
         let (shown, mut states) = mpsc::unbounded_channel::<Option<State>>();
-        let clicked = said.clone();
+        let (clicked, drawn) = (said.clone(), said.clone());
         TrayIconEvent::set_event_handler(Some(move |event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -43,10 +43,16 @@ impl Tray {
         })));
         std::thread::spawn(move || {
             winmsg_executor::block_on(async move {
-                let mut icon = None;
+                let (mut icon, mut shown) = (None, true);
                 while let Some(state) = states.recv().await {
-                    if let Err(error) = draw(&mut icon, words, state) {
+                    let done = draw(&mut icon, words, state);
+                    if let Err(error) = &done {
                         tracing::warn!(%error, "no icon by the clock");
+                    }
+                    // Only a change is news: what hears it draws again.
+                    if done.is_ok() != shown {
+                        shown = done.is_ok();
+                        let _ = drawn.send(Said::Shown(shown));
                     }
                 }
             });

@@ -426,11 +426,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Upkeep
         | Command::SetAutostart { .. }
         | Command::SetAwake { .. }
-        | Command::SetOpening { .. }
-        | Command::ShutDown
         | Command::SetBotsFolder { .. }
         | Command::Prepare { .. }
         | Command::SetDailyBackup { .. }
+        | Command::SetOpening { .. }
+        | Command::ShutDown
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
         | Command::Entry(_)

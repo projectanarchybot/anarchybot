@@ -39,10 +39,19 @@ function Wait([scriptblock]$ask, [string]$what) {
     }
 }
 
+# Waits for the program alone, and hands it nothing of this shell: what it leaves running would
+# otherwise keep this waiting for its output.
+function Ran([string[]]$words) {
+    $quoted = $words | ForEach-Object { "`"$_`"" }
+    $process = Start-Process $Program -ArgumentList $quoted -WindowStyle Hidden -PassThru
+    $null = $process.Handle
+    if (-not $process.WaitForExit(120000)) { Check $false "$words ended" }
+    $process.ExitCode
+}
+
 function Opened {
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    & $Program open @options
-    Check ($LASTEXITCODE -eq 0) 'open ended well'
+    Check ((Ran (@('open') + $options)) -eq 0) 'open ended well'
     Wait { (Windows).Count -gt 0 } 'a window'
     $clock.ElapsedMilliseconds
 }
@@ -55,7 +64,7 @@ try {
     Picture 'windows-first'
     $first = (Windows)[0].Id
 
-    & $Program open @options
+    Check ((Ran (@('open') + $options)) -eq 0) 'open again ended well'
     Start-Sleep 2
     Check ((Browsers).Count -eq 1 -and (Windows)[0].Id -eq $first) 'the same window came back'
 
@@ -108,11 +117,10 @@ try {
         Write-Host "no picture of the menu: $_"
     }
 
-    & $Program stop @options
-    Check ($LASTEXITCODE -eq 0) 'stop ended well'
+    Check ((Ran (@('stop') + $options)) -eq 0) 'stop ended well'
     Check ((Companions).Count -eq 0 -and (Browsers).Count -eq 0) 'stop left nothing running'
 } finally {
-    & $Program stop --data $data
+    $null = Ran @('stop', '--data', $data)
     foreach ($log in 'server.log', 'desk.log') {
         if (Test-Path "$data\$log") { Write-Host "--- $log"; Get-Content "$data\$log" -Tail 60 }
     }

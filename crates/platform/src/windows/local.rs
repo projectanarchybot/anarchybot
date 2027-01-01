@@ -10,6 +10,8 @@ use tokio::{
 use super::signals::pipe_name;
 use crate::local::Line;
 
+/// What Windows says to who asks to be the first of a name that another one holds.
+const ACCESS_DENIED: i32 = 5;
 /// Another one is being answered.
 const PIPE_BUSY: i32 = 231;
 /// How many times a busy pipe is tried again, and how far apart.
@@ -26,14 +28,19 @@ pub struct Listener {
 impl Listener {
     /// # Errors
     ///
-    /// Fails when another program holds the name, or the pipe cannot be made.
+    /// Fails with `AddrInUse` when another program holds the name, or when the pipe cannot be
+    /// made.
     // The same shape as on Unix, where it has to wait.
     #[allow(clippy::unused_async)]
     pub async fn listen(data: &Path, name: &str) -> io::Result<Self> {
         let name = format!("{}-{name}", pipe_name(data));
         let next = ServerOptions::new()
             .first_pipe_instance(true)
-            .create(&name)?;
+            .create(&name)
+            .map_err(|error| match error.raw_os_error() {
+                Some(ACCESS_DENIED) => io::Error::new(io::ErrorKind::AddrInUse, error),
+                _ => error,
+            })?;
         Ok(Self { name, next })
     }
 

@@ -27,7 +27,8 @@ pub struct Listener {
 impl Listener {
     /// # Errors
     ///
-    /// Fails when another program holds the name, or the socket cannot be made.
+    /// Fails with `AddrInUse` when another program holds the name, or when the socket cannot be
+    /// made.
     // Async for the callers, as the named pipe of Windows needs a runtime to be made in.
     #[allow(clippy::unused_async)]
     pub async fn listen(data: &Path, name: &str) -> io::Result<Self> {

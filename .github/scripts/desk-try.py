@@ -51,7 +51,7 @@ def program(*words, env=None):
 
 def healthy():
     try:
-        return urllib.request.urlopen("http://127.0.0.1:4317/health", timeout=2).status == 200
+        return urllib.request.urlopen("http://127.0.0.1:4317/health", timeout=2).status == 204
     except OSError:
         return False
 

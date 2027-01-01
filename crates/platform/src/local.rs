@@ -15,8 +15,13 @@ pub type Line = Box<dyn Duplex>;
 
 #[cfg(test)]
 mod tests {
-    use anyhow::{Result, ensure};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use std::{io, time::Duration};
+
+    use anyhow::{Context, Result, ensure};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        time::sleep,
+    };
 
     use super::*;
 
@@ -26,24 +31,37 @@ mod tests {
     async fn one_listens_at_a_time_and_hears_who_connects() -> Result<()> {
         let data = tempfile::tempdir()?;
         ensure!(connect(data.path(), "ask").await.is_err(), "nobody listens");
-        let mut listener = Listener::listen(data.path(), "ask").await?;
-        ensure!(
-            Listener::listen(data.path(), "ask").await.is_err(),
-            "a second one listens"
-        );
+        let mut listener = Listener::listen(data.path(), "ask")
+            .await
+            .context("first")?;
+        let second = Listener::listen(data.path(), "ask").await;
+        ensure!(taken(&second), "a second one was told {second:?}");
 
         let (held, said) = tokio::join!(listener.accept(), async {
-            let mut line = connect(data.path(), "ask").await?;
+            let mut line = connect(data.path(), "ask").await.context("connect")?;
             line.write_all(b"word").await?;
             anyhow::Ok(line)
         });
         let mut heard = [0; 4];
-        held?.read_exact(&mut heard).await?;
+        held.context("accept")?.read_exact(&mut heard).await?;
         drop(said?);
 
         ensure!(&heard == b"word");
         drop(listener);
-        Listener::listen(data.path(), "ask").await?;
+        // Windows closes a pipe only once the runtime has had its turn.
+        let mut again = Listener::listen(data.path(), "ask").await;
+        for _ in 0..100 {
+            if !taken(&again) {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+            again = Listener::listen(data.path(), "ask").await;
+        }
+        again.context("the name stayed taken")?;
         Ok(())
+    }
+
+    fn taken(listened: &io::Result<Listener>) -> bool {
+        matches!(listened, Err(error) if error.kind() == io::ErrorKind::AddrInUse)
     }
 }
