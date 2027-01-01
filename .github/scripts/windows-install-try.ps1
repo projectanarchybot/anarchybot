@@ -121,3 +121,10 @@ Check (-not (AutoStarts)) 'it no longer starts with Windows'
 Check (-not (Get-Process anarchy-bot -ErrorAction SilentlyContinue) -and -not (Listening)) 'nothing is left running'
 Check ((Get-Content "$data\kept") -eq 'mine') 'the data stays'
 Check (Test-Path "$data\anarchy.db") 'the database stays'
+
+# A new install, with nothing said, starts with Windows, as the first page of the setup chooses.
+Install @()
+Check (AutoStarts) 'a new install starts with Windows'
+$removed = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
+Check ($removed.ExitCode -eq 0 -and -not (Test-Path $program)) 'removed again'
+Check ((Get-Content "$data\kept") -eq 'mine') 'the data still stays'

@@ -10,7 +10,7 @@
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import Spinner from '../ui/Spinner.svelte'
-  import StoppedField from './StoppedField.svelte'
+  import AtTheComputer from './AtTheComputer.svelte'
 
   type Props = { connector: Connector; onclose: () => void }
   let { connector, onclose }: Props = $props()
@@ -18,12 +18,12 @@
   const app = useApp()
   const asking = new Asking()
   let next = $state.raw<SignInNext>()
-  let stopped = $state('')
   let clientId = $state('')
   let secret = $state('')
 
   const typing = $derived(next !== undefined && 'redirect' in next)
-  const submitLabel = $derived(typing ? t.form.save : stopped.trim() === '' ? t.connectors.open : t.connectors.finish)
+  const elsewhere = $derived(next !== undefined && 'atTheComputer' in next)
+  const submitLabel = $derived(elsewhere ? undefined : typing ? t.form.save : t.connectors.open)
 
   async function begin(client?: { id: string; secret?: string }) {
     await asking.run(async () => (next = await app.ask({ type: 'signIn', id: untrack(() => connector.id), client })))
@@ -36,15 +36,13 @@
       if (clientId.trim() !== '') void begin({ id: clientId.trim(), secret: secret || undefined })
       return
     }
-    const address = stopped.trim()
     // The click that submits is what lets the browser open a tab.
-    if (address === '') window.open(next.path, '_blank', 'noopener')
-    else void asking.run(() => app.change({ type: 'finishSignIn', address }))
+    if ('path' in next) window.open(next.path, '_blank', 'noopener')
   }
 </script>
 
-<!-- Where the person goes to sign in, shown before they go, and what to do when the way back fails. -->
-<Dialog title={t.connectors.signInTitle(connector.name)} {submitLabel} busy={asking.busy} {onclose} onsubmit={submit}>
+<!-- Where the person goes to sign in, shown before they go. -->
+<Dialog title={t.connectors.signInTitle(connector.name)} {submitLabel} cancelLabel={elsewhere ? t.close : undefined} busy={asking.busy} {onclose} onsubmit={submit}>
   <div class="flex flex-col gap-4">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#if !next}
@@ -62,9 +60,10 @@
           <SecretInput {field} bind:value={secret} placeholder={t.connectors.optional} />
         {/snippet}
       </Field>
+    {:else if 'atTheComputer' in next}
+      <AtTheComputer name={connector.name} />
     {:else}
       <p>{t.connectors.goingTo(next.host)}</p>
-      <StoppedField bind:value={stopped} />
     {/if}
   </div>
 </Dialog>

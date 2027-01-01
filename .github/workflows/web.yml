@@ -44,6 +44,7 @@ jobs:
   browser:
     name: Build and browser, ${{ matrix.part }} of 8
     runs-on: ubuntu-24.04
+    # The tests of a part alone take up to ten minutes; cut there, its pictures are not kept.
     timeout-minutes: 15
     strategy:
       fail-fast: false

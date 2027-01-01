@@ -30,6 +30,8 @@ use crate::{mcp, serving::Serving};
 pub struct Ways {
     /// It registers clients by itself.
     pub registers: bool,
+    /// It only registers a client that comes back to the computer it runs on.
+    pub only_this_computer: bool,
     /// It names itself when it sends the browser back.
     pub says_issuer: bool,
     /// What it says its name is when it does, instead of its own.
@@ -52,6 +54,7 @@ impl Default for Ways {
     fn default() -> Self {
         Self {
             registers: true,
+            only_this_computer: false,
             says_issuer: true,
             sends_issuer: None,
             email: None,
@@ -386,6 +389,13 @@ async fn register(State(shared): State<Shared>, body: Bytes) -> Response {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let mut kept = shared.kept();
+    let back = asked["redirect_uris"][0].as_str().unwrap_or_default();
+    if kept.ways.only_this_computer
+        && !back.starts_with("http://localhost")
+        && !back.starts_with("http://127.0.0.1")
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
     let client = kept.next("client");
     kept.deeds.registrations.push(asked);
     json_answer(StatusCode::CREATED, &json!({"client_id": client}))

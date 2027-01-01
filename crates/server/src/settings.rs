@@ -9,7 +9,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use anarchy_core::{AccountStatus, BotStatus, CoreError, NoticeStatus, Who, now};
+use anarchy_core::{
+    AccountStatus, BotStatus, CoreError, NoticeStatus, NumberProblem, NumberState, Who, now,
+};
 use anarchy_platform::program;
 use anarchy_store::{
     AccountId, AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary,
@@ -22,7 +24,7 @@ use crate::{
     wire::{
         Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BotLevel, BrowserSession,
         ChatInfo, ConnectorInfo, EngineInfo, LinkInfo, NoticeInfo, NumberInfo, NumberSetup,
-        PhoneLink, ProviderInfo, SecretInfo, Settings, Template, TerminalSwitch,
+        PhoneLink, ProviderInfo, SecretInfo, Settings, TerminalSwitch,
     },
 };
 
@@ -70,6 +72,7 @@ pub(crate) async fn read(
     let connectors = apps(app, who, connectors, &unused).await?;
     Ok(Settings {
         registrations,
+        vault_page: app.core.vault_page(&who.person),
         google,
         entry: app.core.entry_offers(),
         engines: engines.map(engine).collect(),
@@ -126,6 +129,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
     let notices = notice_info(notices, false);
     Ok(Settings {
         registrations,
+        vault_page: app.core.vault_page(&who.person),
         google,
         entry: app.core.entry_offers(),
         engines: engines
@@ -201,14 +205,29 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
                 code: whatsapp.code,
                 error: whatsapp.error,
             },
-            setup: owner.then(|| NumberSetup {
-                address: whatsapp.address,
-                check: whatsapp.check,
-                templates: whatsapp
-                    .templates
-                    .map(|(name, text)| Template { name, text }),
-            }),
+            setup: owner.then(|| number_setup(whatsapp.setup)),
         }),
+    }
+}
+
+fn number_setup(state: NumberState) -> NumberSetup {
+    let problem = match state {
+        NumberState::Configuring => return NumberSetup::Configuring,
+        NumberState::Ready => return NumberSetup::Ready,
+        NumberState::Failed(problem) => problem,
+    };
+    let (problem, permission) = match problem {
+        NumberProblem::NoAddress => ("noAddress", None),
+        NumberProblem::Key => ("key", None),
+        NumberProblem::Account => ("account", None),
+        NumberProblem::Permission(name) => ("permission", Some(name)),
+        NumberProblem::Rejected => ("rejected", None),
+        NumberProblem::Unreachable => ("unreachable", None),
+        NumberProblem::Failed => ("failed", None),
+    };
+    NumberSetup::Failed {
+        problem,
+        permission,
     }
 }
 

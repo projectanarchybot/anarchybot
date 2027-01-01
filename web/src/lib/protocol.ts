@@ -1904,7 +1904,7 @@ export type RunBack = { seq: number; undoneAt?: number; entries: RunEntry[] }
 export type CalendarKind = 'ics' | 'caldav'
 
 /** A calendar a person linked. Only the host of its address is told. */
-export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; error?: 'offline' | 'refused' | 'unreadable' }
+export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; account?: string; error?: 'offline' | 'refused' | 'unreadable' }
 
 /** An account of a calendar server takes a user and a password of its own. */
 export type NewCalendar = { kind: CalendarKind; address: string; name?: string; user?: string; password?: string }
@@ -2113,7 +2113,7 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
-export type Door = {
+export type AccountStanding = {
   door: 'account'
   arrival: 'none' | 'waiting' | 'refused'
   computer: string
@@ -2122,14 +2122,27 @@ export type Door = {
   sure?: string
 }
 
-/** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
+/** The same at an address of the server itself. */
+export type HomeStanding = {
+  door: 'home'
+  /** The server is in an account. */
+  joined: boolean
+  /** This browser is on the computer of the server. */
+  here: boolean
+  /** Where that account is entered, once the site has answered the server. */
+  site?: string
+}
+
+export type Door = AccountStanding | HomeStanding
+
+/** `expired` says this browser was in before. */
 export type Link =
   /** `renew`: the server is another one than this page came from, of this version when it says it. */
   | { state: 'online'; renew?: string }
   | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -2160,10 +2173,11 @@ export type EngineInfo = {
 /** How signing an account in goes. */
 export type AccountEntry = {
   id: string
-  engine: CliEngine
+  /** `acp` for another tool, whose id is the tool's. */
+  engine: Engine
   /** The page of the maker where the person signs in. */
   address?: string
-  /** What the person types on that page, of Codex. */
+  /** What the person types on that page, of Codex and of another tool. */
   code?: string
   step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
   failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
@@ -2273,7 +2287,7 @@ export type ServiceLevel = 'reads' | 'asks' | 'does'
 export type BotLevel = { agentId: string; level?: ServiceLevel }
 
 /** What linking a service came to: done, a page to sign in at, or a service that only takes programs it knows. */
-export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' }
+export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' } | { state: 'atTheComputer' }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
 export type ByKey = { header?: string; reads: KeyedRead[] }
@@ -2291,7 +2305,7 @@ export type TriedRead = {
 }
 
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
-export type SignInNext = { path: string; host: string } | { redirect: string }
+export type SignInNext = { path: string; host: string } | { redirect: string } | { atTheComputer: true }
 
 /** A key kept for the agents. Its value is never sent back. */
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
@@ -2373,10 +2387,20 @@ export type Notices = {
     tied: boolean
     code?: string
     error?: 'offline' | 'refused'
-    /** What is typed at the service, which only the owner is told. */
-    setup?: { address?: string; check: string; templates: { name: string; text: string }[] }
+    /** How setting it up at the service stands, which only the owner is told. */
+    setup?: NumberSetup
   }
 }
+
+/** The server sets the number up by itself: this is how far it got. */
+export type NumberSetup =
+  | { state: 'configuring' | 'ready' }
+  | {
+      state: 'failed'
+      problem: 'noAddress' | 'key' | 'account' | 'permission' | 'rejected' | 'unreachable' | 'failed'
+      /** What the key does not allow. */
+      permission?: string
+    }
 
 /** The terminals this browser has in the project of the tab, the oldest first. */
 export type Terminals = { on: boolean; list: string[]; opened?: string }
@@ -2783,6 +2807,8 @@ export type Settings = {
   sessions: Session[]
   notices: Notices
   registrations: Registration[]
+  /** The page where the person is entering a password vault right now. */
+  vaultPage?: string
   google: GoogleApps
   /** What a person enters with nothing registered in this server, and whether that is out. */
   entry: { providers: ('google' | 'microsoft' | 'github' | 'slack')[]; down: boolean }
@@ -3251,8 +3277,10 @@ export type Question =
   | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
-  /** A new code to enter with. */
-  | { type: 'newCode' }
+  /** The link printed when the server started stops entering. */
+  | { type: 'endLink' }
+  /** A notice to who asks, to link `name` at the computer of the server. */
+  | { type: 'askAtTheComputer'; name: string }
   /** What the file with everything would hold. */
   | { type: 'exportPlan' }
   /** An address that downloads that file once. From outside the computer it takes the code. */
@@ -3400,8 +3428,8 @@ export type ToolInfo = {
   newer?: { version: string; bytes?: number; summed: boolean }
   /** Of a tool of the person. */
   command?: string
-  /** What the person types to sign it in. */
-  signIn?: string
+  /** It is not signed in, and may be from the screen, on the page of its maker. */
+  signIn?: true
   licence?: string
   from?: string
 }
@@ -3415,7 +3443,8 @@ export type Installation = {
   total?: number
   /** `wait` is for who is answering to end. */
   step: 'download' | 'wait' | 'check'
-  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+  /** `blocked` is by the system or an antivirus, which did not let the file be written. */
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
 }
 
 export type ToolsStatus = {
@@ -3758,8 +3787,10 @@ export type ProgramState = {
   contained: boolean
   /** With `contained`, changed by the command that installed it on a server, not by itself. */
   managed?: boolean
+  /** A package of the system installed it: a newer one is opened in the system's installer. */
+  packaged?: boolean
   busy?: 'looking' | 'updating' | 'restarting'
-  problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+  problem?: 'unreachable' | 'checksum' | 'start' | 'write' | 'installer'
   /** Taken only between 2:00 and 5:00 of the house. */
   atNight: boolean
   /** The versions still being tried are taken too. */
@@ -4045,8 +4076,6 @@ export type SettingsQuestion =
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey; command?: string; agreed?: boolean }
   | { type: 'removeConnector'; id: string }
-  /** The address the browser stopped at, when it could not reach the server. */
-  | { type: 'finishSignIn'; address: string }
   | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
   | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }
@@ -4066,6 +4095,8 @@ export type SettingsQuestion =
   | { type: 'disconnectTelegram' }
   | { type: 'connectWhatsapp'; token: string; secret: string; phoneId: string; language: Language }
   | { type: 'newWhatsappCode' }
+  /** Sets the number up at the service again. */
+  | { type: 'retryWhatsapp' }
   | { type: 'disconnectWhatsapp' }
   | { type: 'untieChat'; way: NoticeWay }
   | { type: 'newChatCode'; way: AppChat }
@@ -4182,7 +4213,6 @@ type ReplyData = {
   service: ServiceReport
   tried: TriedRead[]
   readyServices: ReadyService[]
-  code: string
   found: Found[]
   usage: MonthUsage
   accountLimits: AccountLimit[]

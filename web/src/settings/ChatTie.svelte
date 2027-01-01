@@ -11,12 +11,14 @@
     way: Exclude<NoticeWay, 'push'>
     tied: boolean
     code?: string
-    /** Said once the chat is tied, and before the code while it is not. */
+    /** A link that opens the chat with what ties it already written: nobody copies the code. */
+    open?: { href: string; label: string }
+    /** Said once the chat is tied, and before the code where there is no such link. */
     chatting: string
-    sending: string
+    sending?: string
     change: (question: SettingsQuestion) => void
   }
-  let { way, tied, code, chatting, sending, change }: Props = $props()
+  let { way, tied, code, open, chatting, sending, change }: Props = $props()
 
   const app = useApp()
 
@@ -45,8 +47,13 @@
     <RemoveButton label={t.notices.untie} title={t.notices.untieTitle} text={t.notices.untieText} onremove={() => change({ type: 'untieChat', way })} />
   {/if}
 {:else}
+  {#if open && code}
+    <a class="finger flex h-11 items-center self-center rounded-full surface px-4.5 font-medium" href={open.href} target="_blank" rel="noreferrer">{open.label}</a>
+  {/if}
   <div role="status">
-    {#if code}
+    {#if code && open}
+      <p>{t.notices.readyThere}</p>
+    {:else if code}
       <p>{sending}</p>
       <p class="text-28 font-semibold tracking-widest">{code}</p>
     {:else}

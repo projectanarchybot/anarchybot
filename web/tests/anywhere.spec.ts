@@ -87,18 +87,14 @@ test('from another device, leaving is confirmed with the account, once', async (
   await expect(card(page)).toContainText('Ligado')
 })
 
-test('a computer open to others takes the code of its window before joining', async ({ page }) => {
-  await site(page)
+test('a computer open to others leaves joining to who looks after it, and asks no code', async ({ page }) => {
   await openAccount(page, 'away')
   await press(page, 'Entrar')
   const asked = dialog(page, 'Entrar na sua conta?')
-  const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
-  await code.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
-  await code.fill('482917')
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
+  await expect(asked).toContainText('Quem o administra conecta a conta')
+  await expect(asked.getByRole('textbox')).toHaveCount(0)
+  await press(page, 'Agora não')
+  await expect(asked).toHaveCount(0)
 })
 
 test('without internet, joining says so and is given up without a dead button', async ({ page }) => {

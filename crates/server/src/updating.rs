@@ -24,7 +24,10 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError, now};
-use anarchy_platform::files::{create_private_folder, private_options};
+use anarchy_platform::{
+    files::{create_private_folder, private_options},
+    program as desktop,
+};
 use anarchy_store::{Backup, Looking, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
 use anyhow::{Context, Result, bail, ensure};
@@ -33,7 +36,7 @@ use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    App, DATABASE, Updates, usage_map,
+    App, DATABASE, Packaged, Updates, usage_map,
     wire::{ProgramChanges, ProgramState},
 };
 use kept::{Keeping, Noted};
@@ -68,15 +71,20 @@ const EVERY: Duration = Duration::from_secs(60 * 60);
 /// How often it is looked whether the bots ended, for who waits to restart.
 const WAIT: Duration = Duration::from_millis(500);
 
-/// What the package of this computer is called in a release.
-fn package() -> &'static str {
-    match (std::env::consts::OS, std::env::consts::ARCH) {
+/// What the package of this computer is called in a release. One of the system has the name of the
+/// archive with its own ending.
+fn package(packaged: Option<&Packaged>) -> String {
+    let archive = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => "anarchy-bot-linux-x64.tar.gz",
         ("linux", "aarch64") => "anarchy-bot-linux-arm64.tar.gz",
         ("macos", "aarch64") => "anarchy-bot-macos-arm64.tar.gz",
         ("macos", "x86_64") => "anarchy-bot-macos-x64.tar.gz",
         ("windows", "x86_64") => "anarchy-bot-windows-x64.zip",
         _ => "",
+    };
+    match (packaged, archive.strip_suffix(".tar.gz")) {
+        (Some(packaged), Some(name)) => format!("{name}.{}", packaged.kind),
+        _ => archive.to_owned(),
     }
 }
 
@@ -113,6 +121,8 @@ pub(crate) enum Problem {
     Start,
     /// It could not be written beside this one.
     Write,
+    /// The installer of the system did not open for its new package.
+    Installer,
 }
 
 #[derive(Debug, Clone)]
@@ -161,6 +171,8 @@ pub(crate) struct Program {
     contained: bool,
     /// On a server installed by command, the program is changed by that command.
     managed: bool,
+    /// The system's own package installed it, and is what writes over it.
+    packaged: Option<Packaged>,
     state: Mutex<State>,
     /// The app of Android of this version, once the signed file told of it.
     app: apk::Kept,
@@ -199,6 +211,7 @@ impl Program {
             list_keys,
             contained,
             managed,
+            packaged,
         } = updates;
         let path = match program {
             Some(program) => program,
@@ -233,6 +246,7 @@ impl Program {
             unsigned: Once::new(),
             contained,
             managed,
+            packaged,
             state: Mutex::default(),
             app: apk::Kept::default(),
             restart: CancellationToken::new(),
@@ -305,6 +319,7 @@ impl Program {
             test: looking.test,
             contained: self.changed_outside(),
             managed: self.managed,
+            packaged: self.packaged.is_some(),
             busy,
             problem,
             changes: changes
@@ -374,8 +389,9 @@ impl Program {
         let Some(told) = self.newest(test).await? else {
             return Ok(None);
         };
+        let package = package(self.packaged.as_ref());
         let offer = told
-            .offer(VERSION, package())
+            .offer(VERSION, &package)
             .map_err(|_| DownloadError::Checksum)?;
         let went = back::went(&self.folder).map(|went| went.version);
         Ok(self.kept.change(|kept| {
@@ -396,12 +412,7 @@ impl Program {
                 let seen =
                     by == By::Person || itself || kept.shown.as_ref() == Some(&offer.version);
                 seen.then(|| Release {
-                    address: format!(
-                        "{}/download/v{}/{}",
-                        self.releases,
-                        offer.version,
-                        package()
-                    ),
+                    address: format!("{}/download/v{}/{}", self.releases, offer.version, package),
                     bytes: offer.bytes,
                     sha256: offer.sha256,
                     version: offer.version,
@@ -467,6 +478,8 @@ impl App {
     /// `false` when it cannot be asked now.
     pub(crate) fn update_program(self: &Arc<Self>, by: By) -> bool {
         if self.program.changed_outside()
+            // A package of the system opens the installer in front of whoever is there.
+            || (by == By::Itself && self.program.packaged.is_some())
             // The one that runs is still to prove itself, and is what going back would put back.
             || watch::pending(&self.program.folder, now())
             || !self.program.take(Busy::Updating)
@@ -496,6 +509,10 @@ impl App {
         let Some(release) = newer.filter(|release| by == By::Person || release.itself) else {
             return Ok(false);
         };
+        if let Some(packaged) = &self.program.packaged {
+            self.hand_to_system(packaged, &release).await?;
+            return Ok(false);
+        }
         let beside = &self.program.folder;
         let trial = beside.join("try");
         let new = beside.join("new");
@@ -505,19 +522,8 @@ impl App {
         let written = |_: io::Error| Problem::Write;
         fs::create_dir_all(&trial).map_err(written)?;
         fs::create_dir_all(&new).map_err(written)?;
-        let packed = beside.join(package());
-        let http = Http::new().map_err(|_| Problem::Unreachable)?;
-        let wanted = Wanted {
-            address: &release.address,
-            bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
-        };
-        let done = AtomicU64::new(0);
-        let arrives = download(&http, wanted, &packed, &done, &self.stop);
-        timeout(DOWNLOAD_WITHIN, arrives)
-            .await
-            .map_err(|_| Problem::Unreachable)?
-            .map_err(problem_of)?;
+        let packed = beside.join(package(None));
+        self.bring(&release, &packed).await?;
         let copy = self.copy_database(&trial).await.map_err(|error| {
             tracing::error!(%error, "could not copy the database before the change");
             Problem::Write
@@ -539,6 +545,52 @@ impl App {
         })?;
         self.program.changed_to(release, copy);
         Ok(true)
+    }
+
+    /// Downloads the package of a release into `file`, which is left only when its sum is right.
+    async fn bring(&self, release: &Release, file: &Path) -> Result<(), Problem> {
+        let http = Http::new().map_err(|_| Problem::Unreachable)?;
+        let wanted = Wanted {
+            address: &release.address,
+            bytes: Some(release.bytes),
+            sha256: Some(&release.sha256),
+        };
+        let done = AtomicU64::new(0);
+        let arrives = download(&http, wanted, file, &done, &self.stop);
+        timeout(DOWNLOAD_WITHIN, arrives)
+            .await
+            .map_err(|_| Problem::Unreachable)?
+            .map_err(problem_of)
+    }
+
+    /// Leaves the new package of the system where its installer reads it, and opens it there,
+    /// which asks the person for the password. The server takes no power for this.
+    async fn hand_to_system(&self, packaged: &Packaged, release: &Release) -> Result<(), Problem> {
+        let folder = packaged.downloads.as_ref().unwrap_or(&self.program.folder);
+        fs::create_dir_all(folder).map_err(|_| Problem::Write)?;
+        let file = folder.join(package(Some(packaged)));
+        self.bring(release, &file).await?;
+        let opened = match &packaged.opener {
+            Some(opener) => Command::new(opener)
+                .arg(&file)
+                .stdin(Stdio::null())
+                .status()
+                .await
+                .and_then(|ended| match ended.success() {
+                    true => Ok(()),
+                    false => Err(io::Error::other("the installer did not open")),
+                }),
+            None => {
+                let file = file.to_string_lossy().into_owned();
+                tokio::task::spawn_blocking(move || desktop::open_in_browser(&file))
+                    .await
+                    .unwrap_or_else(|error| Err(io::Error::other(error)))
+            }
+        };
+        opened.map_err(|error| {
+            tracing::error!(%error, "could not open the package");
+            Problem::Installer
+        })
     }
 
     /// Makes a copy of the database, kept with the others, and another in `trial`.
@@ -615,10 +667,39 @@ pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
             app.program.done(problem);
         }
         let waiting = app.program.state().newer.as_ref().is_some_and(|r| r.itself);
-        if looking.self_update && waiting && !app.program.changed_outside() {
+        let by_itself = !app.program.changed_outside() && app.program.packaged.is_none();
+        if looking.self_update && waiting && by_itself {
             app.take_when_calm(looking.at_night).await;
         }
     }
+}
+
+/// How often it is looked whether the package manager wrote over the program.
+const REPLACED_EVERY: Duration = Duration::from_secs(10);
+
+/// Where a package of the system installed the program, it is written over under the server that
+/// runs, which then starts again in the new one, once no bot is at work and after a backup.
+pub(crate) async fn watch_replaced(app: Arc<App>, stop: CancellationToken) {
+    if app.program.packaged.is_none() {
+        return;
+    }
+    let written = || {
+        let file = fs::metadata(&app.program.path).ok()?;
+        Some((file.modified().ok()?, file.len()))
+    };
+    let started = written();
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            () = tokio::time::sleep(REPLACED_EVERY) => {}
+        }
+        // Gone is being removed, which ends the server by itself.
+        if written().is_some_and(|now| Some(now) != started) {
+            break;
+        }
+    }
+    app.backups.make(&app.core).await;
+    app.restart(false);
 }
 
 impl App {

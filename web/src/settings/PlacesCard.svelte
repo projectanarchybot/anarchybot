@@ -32,7 +32,7 @@
   const here = $derived(sessions.find((session) => session.current)?.name ?? '')
   const bot = $derived(notices.bot)
   const botDetail = $derived(
-    !bot ? t.notices.notConnected : bot.error ? t.notices.errors[bot.error] : bot.tied ? t.notices.chatWith(bot.name) : t.notices.waitingCode,
+    !bot ? t.notices.notConnected : bot.error ? t.notices.errors[bot.error] : bot.tied ? t.notices.chatWith(bot.name) : t.notices.waitingChat,
   )
   const number = $derived(notices.number)
   const numberDetail = $derived(
@@ -42,7 +42,7 @@
         ? t.notices.numberErrors[number.error]
         : number.tied
           ? t.notices.chatWithNumber(number.number)
-          : t.notices.waitingCode,
+          : t.notices.waitingChat,
   )
 
   const botDetailOf = (way: AppChat, one: ChatBot | undefined) =>

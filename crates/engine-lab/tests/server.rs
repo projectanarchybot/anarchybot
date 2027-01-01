@@ -231,6 +231,7 @@ impl Folders {
             discord_api: self.away.as_deref().map(|away| format!("{away}/discord")),
             google: None,
             vault_programs: None,
+            found_servers: None,
             push_service: self.away.clone(),
             browser: None,
             browser_data: None,
@@ -382,6 +383,15 @@ impl Running {
         };
         running.cookie = entered(&running.host, &running.enter).await?;
         Ok(running)
+    }
+
+    /// Stopped, and started again over the same data.
+    async fn restarted(self) -> Result<Self> {
+        let Running {
+            server, folders, ..
+        } = self;
+        server.shutdown().await;
+        Self::over(folders, PING_EVERY).await
     }
 
     /// One request written by hand, to say exactly what is meant.

@@ -51,6 +51,8 @@ pub enum InstallFailure {
     Disk,
     /// It did not open.
     Broken,
+    /// The system or an antivirus did not let its file be written.
+    Blocked,
 }
 
 /// How an installation goes, for the screens: of a tool of our list, or of the program of one with
@@ -427,9 +429,16 @@ pub(crate) fn failure_of(error: &DownloadError) -> InstallFailure {
     }
 }
 
+/// What Windows answers for a file its antivirus holds to be harmful.
+const HELD_BY_ANTIVIRUS: i32 = 225;
+
 pub(crate) fn written(error: &io::Error) -> InstallFailure {
+    let harmful = cfg!(windows) && error.raw_os_error() == Some(HELD_BY_ANTIVIRUS);
     if error.kind() == io::ErrorKind::StorageFull {
         InstallFailure::Disk
+    } else if harmful || error.kind() == io::ErrorKind::PermissionDenied {
+        tracing::warn!(%error, "a tool was blocked");
+        InstallFailure::Blocked
     } else {
         tracing::warn!(%error, "a tool was not kept");
         InstallFailure::Broken

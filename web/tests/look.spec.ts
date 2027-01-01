@@ -87,7 +87,6 @@ const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar C
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
 
-const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
 /** The cards of the care of the server, each in view, and what they open. */
@@ -278,17 +277,12 @@ const timeShown = async (page: Page) => {
   await expect(page.getByText(/^Levou /)).toBeVisible()
 }
 
-const linkingMail = async (page: Page) => {
+/** Fills the form of an account kept elsewhere, until the heading says it is linked. */
+const linking = (heading: string) => async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
-}
-
-const linkingCalendar = async (page: Page) => {
-  await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: heading })).toBeVisible()
 }
 
 /** On a phone the rules are below the fold of the form. */
@@ -327,7 +321,7 @@ const picking = opening('Pôr outra ferramenta')
 const consenting = async (page: Page) => {
   await picking(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).first().click()
-  await expect(page.getByRole('dialog', { name: 'Instalar o Goose?' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Instalar o Kimi Code?' })).toBeVisible()
 }
 const installing = async (page: Page) => {
   await consenting(page)
@@ -471,7 +465,7 @@ const linkingNumber = async (page: Page) => {
   const form = page.getByRole('dialog', { name: 'WhatsApp' })
   for (const label of ['Identificação do número', 'Chave de acesso', 'Chave secreta do aplicativo']) await form.getByLabel(label).fill('100000000000001')
   await page.keyboard.press('Enter')
-  await expect(form).toContainText('bot_request')
+  await expect(form).toContainText('Pronto')
 }
 
 const newAddress = async (page: Page) => {
@@ -1564,10 +1558,10 @@ const screens: Screen[] = [
   ...preparingScreens(), ...mapScreens(), ...programScreens(), ...awakeScreens(),
   ...botlessScreens(),
   ...contactScreens(),
-  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
-  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  { name: 'entrar', path: '/', setup: signedOut, expected: REFUSED_SESSION },
+  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, expected: REFUSED_SESSION },
   ...(['waiting', 'none', 'refused'] as const).flatMap((arrival) => {
-    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, [], arrival), expected: REFUSED_SESSION }
+    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, arrival), expected: REFUSED_SESSION }
     return [door, { ...door, name: `celular-${door.name}`, size: phone }]
   }),
   { name: 'pessoas', path: people, prepare: peopleLoaded },
@@ -1659,8 +1653,8 @@ const screens: Screen[] = [
   // Who comes back after long, and what is offered once something is linked.
   ...[
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
-    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linkingMail },
-    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linkingCalendar },
+    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linking('E-mail ligado') },
+    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linking('Agenda ligada') },
   ].flatMap(atEverySize),
   // What is watched and compared, to be compared with the drawings.
   ...[
@@ -1772,9 +1766,10 @@ const screens: Screen[] = [
     { name: 'loja-antes', path: '/servicos', prepare: opening(/^Canva/) },
     { name: 'loja-ligado', path: '/servicos', prepare: opening(/^Mercado Pago/) },
     { name: 'loja-encerrado', path: '/servicos', prepare: opening(/^Todoist/) },
-    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu') },
-  ].flatMap(({ name, path, prepare }): Screen[] => {
-    const shot = { path: `/?scene=store#/prontos${path}`, prepare, setup: atDrawingHour }
+    // Adding one's own is of the advanced mode, which the store's demo is not in.
+    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu'), scene: 'still' },
+  ].flatMap(({ name, path, prepare, scene = 'store' }): Screen[] => {
+    const shot = { path: `/?scene=${scene}#/prontos${path}`, prepare, setup: atDrawingHour }
     return [
       { ...shot, name },
       { ...shot, name: `celular-${name}`, size: phone },

@@ -8,9 +8,7 @@
   import { fileSize } from '../lib/page-format'
   import type { MovePlan } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { CODE_DIGITS } from '../lib/session'
   import Alert from '../ui/Alert.svelte'
-  import CodeField from '../ui/CodeField.svelte'
   import Dialog from '../ui/Dialog.svelte'
 
   type Props = { onclose: () => void }
@@ -20,10 +18,10 @@
   const asking = new Asking()
 
   let plan = $state.raw<MovePlan>()
-  let code = $state('')
   const proof = new Proof(app)
-  /** Away from the computer, the file takes a yes before it comes: by the account, or by the code. */
+  /** Away from the computer, the file takes a yes of the account before it comes. */
   const byAccount = $derived(plan?.needsCode === true && proof.byAccount)
+  const barred = $derived(plan?.needsCode === true && !proof.byAccount)
 
   onMount(() => void asking.run(async () => (plan = await app.ask({ type: 'exportPlan' }))))
 
@@ -51,15 +49,14 @@
 
   async function download() {
     if (byAccount) return void asking.run(() => proof.go({ type: 'export' }))
-    if (plan === undefined || (plan.needsCode && code.length !== CODE_DIGITS)) return
-    const typed = plan.needsCode ? { code } : {}
+    if (plan === undefined || barred) return
     // The browser takes it from there: the answer is a file, and the page stays.
-    const done = await asking.run(async () => location.assign(await app.ask({ type: 'export', ...typed })))
+    const done = await asking.run(async () => location.assign(await app.ask({ type: 'export' })))
     if (done) onclose()
   }
 </script>
 
-<Dialog title={t.move.title} submitLabel={byAccount ? t.places.prove : t.move.download} busy={asking.busy || proof.offline} {onclose} onsubmit={() => void download()}>
+<Dialog title={t.move.title} submitLabel={byAccount ? t.places.prove : barred ? undefined : t.move.download} busy={asking.busy || proof.offline} {onclose} onsubmit={() => void download()}>
   <div class="flex flex-col gap-4 text-13">
     {#if plan}
       <p class="text-16 font-semibold">{t.move.size(plain(plan.files), fileSize(plan.bytes))}</p>
@@ -83,12 +80,7 @@
         </div>
       {/if}
       <p>{t.move.careful}</p>
-      {#if byAccount}
-        <ProofNote {proof} />
-      {:else if plan.needsCode}
-        <p class="text-muted">{t.move.askCode}</p>
-        <CodeField bind:code />
-      {/if}
+      {#if plan.needsCode}<ProofNote {proof} />{/if}
     {:else if !asking.failure}
       <p role="status">{t.move.reading}</p>
     {/if}

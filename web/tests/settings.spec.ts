@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tryOwnTool } from './ownTool'
-import { card, dialog, disconnectTelegram } from './regions'
+import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 
-async function openSettings(page: Page, path = '') {
-  await page.goto(`/?scene=still#/configuracoes${path}`)
+async function openSettings(page: Page, path = '', more = '') {
+  await page.goto(`/?scene=still${more}#/configuracoes${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
@@ -121,8 +121,8 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
   await expect(connectors).not.toContainText('Docs')
 })
 
-test('a connector is signed in to in another tab, or with the address it stopped at, and left', async ({ page }) => {
-  await openSettings(page, '/conectores')
+test('a connector is signed in to in another tab, which comes back by itself, and left', async ({ page }) => {
+  await openSettings(page, '/conectores', '&back=now')
   const connectors = card(page, 'Adicionados por você')
   await connectors.getByRole('button', { name: 'Entrar: Agenda' }).click()
   const form = dialog(page, 'Entrar em Agenda')
@@ -130,13 +130,6 @@ test('a connector is signed in to in another tab, or with the address it stopped
   const opened = page.waitForEvent('popup')
   await form.getByRole('button', { name: 'Abrir' }).click()
   await (await opened).close()
-
-  const stopped = form.getByRole('textbox', { name: /Cole o endereço/ })
-  await stopped.fill('http://127.0.0.1:4317/elsewhere')
-  await form.getByRole('button', { name: 'Concluir' }).click()
-  await expect(form.getByRole('alert')).toBeVisible()
-  await stopped.fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
-  await form.getByRole('button', { name: 'Concluir' }).click()
   await expect(form).toHaveCount(0)
   await expect(connectors.getByRole('switch', { name: 'Ligar Agenda' })).toBeChecked()
 
@@ -183,26 +176,28 @@ test('a key in the vault is kept, given to agents and deleted, and never shown',
   await expect(vault).not.toContainText('Token de teste')
 })
 
-test('a backup can be made now, and how to restore it is explained', async ({ page }) => {
+test('a backup can be made now, and restoring one opens the copies', async ({ page }) => {
   await openSettings(page)
   const backup = card(page, 'Backup')
   await expect(backup).toContainText('14 dias seguidos com cópia')
   await backup.getByRole('button', { name: 'Fazer agora' }).click()
   await backup.getByRole('button', { name: 'Restaurar' }).click()
-  await expect(backup).toContainText('anarchy-bot restore')
-  await expect(backup).toContainText('~/.local/share/anarchy/backups')
+  const copies = dialog(page, 'Voltar a uma cópia')
+  await expect(copies.getByRole('radio', { name: /Um arquivo meu/ })).toBeVisible()
+  await expect(backup).not.toContainText('anarchy-bot')
 })
 
-test('another browser can be ended and the code changed, both after asking', async ({ page }) => {
+test('another browser and the old link can be ended, both after asking, and no number is shown', async ({ page }) => {
   await openSettings(page)
   const access = card(page, 'Acesso')
   await expect(access).toContainText('Você')
   await access.getByRole('button', { name: 'Encerrar' }).click()
   await dialog(page, 'Encerrar Celular?').getByRole('button', { name: 'Encerrar' }).click()
   await expect(access).not.toContainText('Celular')
-  await access.getByRole('button', { name: 'Trocar o código' }).click()
-  await dialog(page, 'Trocar o código?').getByRole('button', { name: 'Trocar o código' }).click()
-  await expect(access).toContainText('482913')
+  await access.getByRole('button', { name: 'Invalidar o link de acesso' }).click()
+  await dialog(page, 'Invalidar o link de acesso?').getByRole('button', { name: 'Invalidar o link de acesso' }).click()
+  await expect(access.getByRole('status')).toHaveText('O link antigo não dá mais acesso.')
+  await expect(access).not.toContainText(/\d{6}/)
 })
 
 test('theme and language are kept by the browser, the theme already at the first paint', async ({ page }) => {
@@ -266,13 +261,14 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(form).toContainText('aparece no Telegram')
   await token.fill('123456:test-token')
   await page.keyboard.press('Enter')
-  await expect(form).toContainText('K7QM4XWP')
+  await expect(form).toContainText('A mensagem já está escrita')
+  await expect(form).not.toContainText('K7QM4XWP')
   await expect(token).toHaveCount(0)
   // The same code, drawn for the camera of a phone.
   await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
   await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toHaveAttribute('href', 'https://t.me/seu_time_bot?start=K7QM4XWP')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
-  await expect(places).toContainText('Falta mandar o código')
+  await expect(places).toContainText('Falta abrir a conversa')
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()
 })
 
@@ -281,17 +277,15 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   const notices = card(page, 'Avisos')
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
   const places = card(page, 'Onde avisar')
-  await places.getByRole('button', { name: /^WhatsApp/ }).click()
-  const form = dialog(page, 'WhatsApp')
-  await form.getByLabel('Identificação do número').fill('100000000000001')
-  await form.getByLabel('Chave de acesso').fill('test-key')
-  await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
-  await page.keyboard.press('Enter')
-  await expect(form).toContainText('H3NP8RTA')
-  await expect(form).toContainText('https://time.example.com/whatsapp')
-  await expect(form).toContainText('bot_request')
+  const form = await tieWhatsapp(page)
+  await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5511900000000?text=H3NP8RTA')
+  await expect(form).not.toContainText('H3NP8RTA')
+  // The server sets it up at the service: nothing is left to copy there.
+  await expect(form.getByRole('status').filter({ hasText: 'Pronto' })).toBeVisible()
+  await expect(form).not.toContainText('https://')
+  await expect(form).not.toContainText('bot_request')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
-  await expect(places).toContainText('Falta mandar o código')
+  await expect(places).toContainText('Falta abrir a conversa')
   // The card holds two ways: WhatsApp takes the second one only when Telegram leaves it.
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
   const telegram = await disconnectTelegram(page)
@@ -318,7 +312,7 @@ async function addTool(page: Page) {
   return dialog(page, 'Pôr outra ferramenta')
 }
 
-test('a tool of the list is installed only after a yes, and says how to sign in', async ({ page }) => {
+test('a tool of the list is installed only after a yes, and is signed in to on its page', async ({ page }) => {
   await openSettings(page)
   const tools = card(page, 'Outras ferramentas')
   await expect(tools).toContainText('Versão nova: 0.12')
@@ -326,14 +320,19 @@ test('a tool of the list is installed only after a yes, and says how to sign in'
   const picker = await addTool(page)
   await expect(picker).toContainText('Falta o Node')
   await picker.getByRole('button', { name: 'Instalar' }).first().click()
-  const consent = dialog(page, 'Instalar o Goose?')
-  await expect(consent).toContainText('De github.com')
+  const consent = dialog(page, 'Instalar o Kimi Code?')
+  await expect(consent).toContainText('De code.kimi.com')
   await consent.getByRole('button', { name: 'Instalar' }).click()
 
-  const installing = dialog(page, 'Instalando o Goose')
-  await expect(installing).toContainText('goose login')
-  await installing.getByRole('button', { name: 'Fechar' }).click()
-  await expect(tools).toContainText('Goose')
+  const installing = dialog(page, 'Instalando o Kimi Code')
+  await installing.getByRole('button', { name: 'Entrar' }).click()
+  const entering = dialog(page, 'Entrar no Kimi Code')
+  await expect(entering).toContainText('WXYZ-9K2Q')
+  await expect(entering.getByRole('link', { name: 'Abrir kimi.com' })).toBeVisible()
+  // The made-up person enters on the page, and both windows close by themselves.
+  await expect(entering).toHaveCount(0)
+  await expect(installing).toHaveCount(0)
+  await expect(tools).toContainText('Kimi Code')
 })
 
 test('a tool of the person is tried, saved and removed', async ({ page }) => {

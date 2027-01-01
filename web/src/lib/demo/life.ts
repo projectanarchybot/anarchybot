@@ -29,7 +29,7 @@ function onWeek(day: number, hour: number, minute = 0): number {
   return new Date(at(hour, minute)).setDate(today.getDate() - ((today.getDay() + 6) % 7) + day)
 }
 
-const calendar = (id: string, name: string, kind: Calendar['kind'] = 'caldav'): Calendar => ({ id, name, kind, host: 'agenda.exemplo.com' })
+const calendar = (id: string, name: string, kind: Calendar['kind'] = 'caldav'): Calendar => ({ id, name, kind, host: 'agenda.exemplo.com', ...(kind === 'caldav' && { account: 'marina@exemplo.com' }) })
 
 const CALENDARS: Calendar[] = [calendar('pessoal', 'Pessoal'), calendar('escola', 'Escola do Théo'), calendar('academia', 'Academia', 'ics')]
 
@@ -296,6 +296,8 @@ export class DemoLife {
     switch (question.type) {
       case 'addMailAccount':
         if (question.account.password === 'errada') throw new Refusal('invalid')
+        // A domain that says nothing of where its e-mail is.
+        if (question.account.address.endsWith('@nada.exemplo.com')) throw new Refusal('missing')
         this.accounts = ACCOUNTS
         this.#inbox = inbox()
         this.#drafts = drafts()

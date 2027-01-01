@@ -37,7 +37,8 @@ pub(super) struct Listed {
     pub args: &'static [&'static str],
     /// How it behaves. `{folder}` is where it keeps its things.
     pub env: &'static [(&'static str, &'static str)],
-    /// The words that sign it in.
+    /// The words that sign it in on a page of its maker, with no terminal. Empty: it only asks in a
+    /// terminal or takes a key from outside, and is not offered.
     pub sign_in: &'static [&'static str],
     pub builds: &'static [Build],
 }
@@ -112,7 +113,7 @@ pub(super) const LIST: &[Listed] = &[
             ("GOOSE_DISABLE_KEYRING", "1"),
             ("GOOSE_PATH_ROOT", "{folder}"),
         ],
-        sign_in: &["configure"],
+        sign_in: &[],
         builds: &[
             build(
                 "linux",
@@ -170,7 +171,7 @@ pub(super) const LIST: &[Listed] = &[
             ),
             ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
         ],
-        sign_in: &["auth", "login"],
+        sign_in: &[],
         builds: &[
             build(
                 "linux",

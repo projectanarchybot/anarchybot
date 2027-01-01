@@ -2,6 +2,8 @@
 //! given. Written from its public documentation. No error carries a key, a number nor anything
 //! the other side said.
 
+mod setup;
+
 use std::{fmt, str, time::Duration};
 
 use http_body_util::Full;
@@ -17,6 +19,8 @@ use crate::{
         Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, exchange, form, posted, uri,
     },
 };
+
+pub use setup::{NumberAccount, Review, SetupError};
 
 pub const WHATSAPP_API: &str = "https://graph.facebook.com";
 /// Where Meta keeps what people send, besides the API itself.

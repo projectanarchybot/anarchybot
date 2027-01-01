@@ -516,6 +516,7 @@ impl Core {
                 host,
             }),
             SignInStep::NeedsClient { .. } => Ok(LinkOutcome::Unwelcome),
+            SignInStep::AtTheComputer => Ok(LinkOutcome::AtTheComputer),
         }
     }
 }

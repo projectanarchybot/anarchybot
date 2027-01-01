@@ -20,7 +20,8 @@ beforeAll(async () => {
 describe('the search of the settings', () => {
   // Catches a card added without its words, or one whose name does not find it.
   it('finds every card by its name', () => {
-    for (const name of all) {
+    // The extension is not in the store of Chrome yet: its card is on no screen.
+    for (const name of all.filter((one) => one !== 'extensao')) {
       const app = person(name === 'conta' ? { owns: false } : {})
       expect(findCards(app, titleOf(name)), name).toContain(name)
     }
@@ -38,6 +39,11 @@ describe('the search of the settings', () => {
   it('never shows the words a card is found by', () => {
     for (const name of all) expect(noteOf(name, person({})) ?? '', name).not.toBe(t.finding.words[name])
     expect(noteOf('limite', person({}))).toBeUndefined()
+  })
+
+  // Catches the card coming back, by the search, while there is nowhere to install it from.
+  it('offers no extension while it is not in the store', () => {
+    expect(findCards(person({}), titleOf('extensao'))).not.toContain('extensao')
   })
 
   // Catches a result that leads to a card this person does not have.

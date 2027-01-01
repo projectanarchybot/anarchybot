@@ -10,6 +10,7 @@ mod charges;
 mod chat;
 mod copies;
 mod discord;
+mod dns;
 mod download;
 mod fetch;
 mod http;
@@ -31,6 +32,7 @@ mod telegram;
 pub mod text;
 mod translate;
 pub mod unseen;
+mod vault_programs;
 mod vaults;
 mod wall;
 mod whatsapp;
@@ -49,7 +51,8 @@ pub use http::{Address, BadAddress, Http, Reached, provider, web_encryption};
 pub use keyed::{ByKey, KeyedProblem, KeyedRead, KeyedServer};
 pub use mail::{
     Counted, Criterion, Endpoint, Envelope, Folder, Imap, MailError, Message as MailBytes,
-    Part as MailPart, Password, Selected, SignIn, Token, keeps_sent, known_servers, submit,
+    Part as MailPart, Password, Selected, SignIn, Token, calendar_addresses, found_servers,
+    keeps_sent, known_servers, submit,
 };
 pub use mcp::{McpError, McpServer, McpTool};
 pub use oauth::{
@@ -69,4 +72,7 @@ pub use translate::Translator;
 pub use vaults::{VaultError, VaultKey, VaultLogin, Vaults};
 pub use wall::Reach;
 pub use wall::is_public;
-pub use whatsapp::{Cloud, WHATSAPP_API, is_phone_id, read_notification, signed_by};
+pub use whatsapp::{
+    Cloud, NumberAccount, Review, SetupError, WHATSAPP_API, is_phone_id, read_notification,
+    signed_by,
+};

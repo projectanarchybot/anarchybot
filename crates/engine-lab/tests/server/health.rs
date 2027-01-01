@@ -34,11 +34,7 @@ async fn after_being_killed_it_says_once_from_when_to_when_it_was_away() -> Resu
     assert!(from.is_some() && from <= to, "{fall}");
 
     // A stop that was asked for is not a fall.
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    let running = Running::over(folders, PING_EVERY).await?;
+    let running = running.restarted().await?;
     let mut tab = running.tab().await?;
     assert_eq!(checkup(&mut tab).await?["server"]["fall"], fall);
     assert_eq!(fake.pushed("ok").len(), 1);

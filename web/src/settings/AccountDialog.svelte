@@ -5,18 +5,17 @@
   import { Asking } from '../lib/asking.svelte'
   import type { AccountInfo, CliEngine, SettingsQuestion } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { engineOptions, installCommands, toolNames } from '../lib/texts'
+  import { engineOptions, makerNames, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import BrandMark from '../ui/BrandMark.svelte'
   import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
-  import Command from '../ui/Command.svelte'
   import Field from '../ui/Field.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import ItemDialog from './ItemDialog.svelte'
-  import { tools } from './tools.svelte'
+  import { enterAfterInstalling, tools } from './tools.svelte'
 
   /**
    * Without an account, adds one with `id`. `broken` is of its program, which is there and does not
@@ -47,6 +46,7 @@
 
   const install = () =>
     void asking.run(async () => {
+      enterAfterInstalling(id)
       await tools.ask(app, { type: 'installTool', id: engine })
       onwatch(engine)
     })
@@ -90,12 +90,10 @@
       />
     </div>
   {:else if account.command !== undefined && (!installed || broken)}
+    <p class="text-13 text-muted">{t.otherTools.official(makerNames[engine])}</p>
     <Button class="h-10 self-start px-4.5 max-mid:h-11" aria-busy={asking.busy} onclick={install}>
       {broken ? t.accounts.repair : t.otherTools.install}
     </Button>
-  {:else if !installed}
-    <p class="text-13 text-muted">{t.models.install(computer.in)}</p>
-    <Command command={installCommands[account.engine]} />
   {:else if account.command !== undefined && account.account === 'login'}
     <div class="flex flex-col gap-2">
       <div class="flex gap-2">

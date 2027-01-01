@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { photographed } from './photos'
 import { problemsOf } from './problems'
-import { card, dialog } from './regions'
+import { card, dialog, refusedByFigma, tile } from './regions'
 
 const open = async (page: Page, path = '', scene = 'still') => {
   await atDrawingHour(page)
@@ -22,7 +22,6 @@ const dialogAccessible = (page: Page) => accessible(page, 'dialog[open]')
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Buscar na loja' })
 // A linked one is read as linked before its name.
-const tile = (page: Page, name: string) => page.getByRole('main').getByRole('button').filter({ has: page.getByText(name, { exact: true }) }).first()
 
 test('the front has the week, what is linked, what is from Brazil, services and bots', async ({ page }) => {
   const problems = problemsOf(page)
@@ -75,7 +74,7 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   // One walk of many steps over all the cards: more than half of the time of a test on a good machine.
   test.slow()
   const problems = problemsOf(page)
-  await open(page, '/servicos')
+  await open(page, '/servicos', 'still&back=now')
   await tile(page, 'Notion').press('Enter')
   const notion = dialog(page, 'Notion')
   await expect(notion).toContainText('Oficial, do próprio Notion')
@@ -85,8 +84,6 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   const opened = page.waitForEvent('popup')
   await notion.getByRole('button', { name: 'Ligar', exact: true }).click()
   await (await opened).close()
-  await notion.getByRole('textbox', { name: /Cole o endereço/ }).fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
-  await notion.getByRole('button', { name: 'Concluir' }).click()
   await expect(notion).toContainText('Ligado, só sua')
 
   await notion.getByRole('combobox', { name: 'O que Nina pode fazer' }).selectOption({ label: 'Só lê' })
@@ -120,10 +117,7 @@ test('an entry that ended says so and is entered again', async ({ page }) => {
 
 test('a service that only takes programs it knows says so and can be added by hand', async ({ page }) => {
   await open(page, '/servicos')
-  await tile(page, 'Figma').click()
-  const figma = dialog(page, 'Figma')
-  await figma.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
+  const figma = await refusedByFigma(page)
   await figma.getByRole('button', { name: 'Adicionar o seu' }).click()
   await expect(dialog(page, 'Adicionar o seu').getByRole('textbox', { name: 'Endereço' })).toHaveValue(/figma/)
 })

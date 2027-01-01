@@ -93,13 +93,21 @@ impl Running {
     /// The same over what a run before left.
     pub(super) async fn public_over(folders: Folders) -> Result<Self> {
         let mut config = folders.config(PING_EVERY);
-        // Said ahead, as the printed link names the public address.
-        config.port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
-            .local_addr()?
-            .port();
-        config.address = Some("https://anarchy.example".to_owned());
+        published()?(&mut config);
         Self::configured(folders, config).await
     }
+}
+
+/// Gives a server an address of the web. The port is said ahead, as the printed link names that
+/// address.
+pub(super) fn published() -> Result<impl FnOnce(&mut Config)> {
+    let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
+        .local_addr()?
+        .port();
+    Ok(move |config: &mut Config| {
+        config.port = port;
+        config.address = Some("https://anarchy.example".to_owned());
+    })
 }
 
 impl Running {
@@ -488,23 +496,6 @@ async fn away_from_this_machine_it_takes_the_code() -> Result<()> {
         tab.refusal(on(Some(&running.server.code()))).await?.1,
         "tooManyTries"
     );
-    running.server.shutdown().await;
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_code_the_browser_was_shown_turns_nothing_on() -> Result<()> {
-    let running = Running::public().await?;
-    let mut tab = running.tab().await?;
-    let frames = tab.done(json!({"type": "newCode"})).await?;
-    let code = frames.last().context("no reply")?["code"].clone();
-    let code = code.as_str().context("no code")?;
-
-    let refused = tab
-        .refusal(json!({"type": "setTerminal", "on": true, "code": code}))
-        .await?;
-
-    assert_eq!(refused.1, "codeShown");
     running.server.shutdown().await;
     Ok(())
 }
