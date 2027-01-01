@@ -1,26 +1,6 @@
 import type { Guides, RegistrationWords } from '../../../shop/registration'
 
 const guides: Guides = {
-  google: [
-    'Create a project in the Google Cloud console, with your account.',
-    'Enable the APIs of Gmail, Calendar, Drive, Docs, Sheets and Slides.',
-    'Also enable the APIs Google makes for assistants (MCP).',
-    'Under Audience, choose. Only your account: Personal mode, with no review and no warning (it cannot be changed later). The whole house: External, then “Publish app”.',
-    'Gmail and Drive are restricted permissions, and Calendar, Docs, Sheets and Slides are sensitive: for anyone to use them, Google reviews the app. A house does not need that: published without a review it shows a warning (go on under “Advanced”) and works for up to 100 people. In testing mode there is no review either, but the sign-in expires after 7 days.',
-    'Create a client of the type Web application, tick “Use this client for an AI-powered agent” and add this return address. Google only takes https or localhost, never an IP number.',
-    'Copy the client ID and secret and paste them below.',
-  ],
-  github: [
-    'Create an OAuth App in the developer settings of GitHub. Under “Homepage URL”, put the address of this server.',
-    'Under “Authorization callback URL”, put this return address.',
-    'Register it, generate a client secret and paste the Client ID and the secret here.',
-  ],
-  slack: [
-    'In Slack API, choose “Create New App”, “From a manifest”, your workspace, and paste this manifest. The return address has to be https or localhost.',
-    'Under “Agents & AI Apps”, turn on “Model Context Protocol”.',
-    'Install the app in the workspace (“Install App”). Only internal apps like this one, or ones in the Slack directory, may use this connection.',
-    'Under “Basic Information”, copy the Client ID and the Client Secret and paste them here.',
-  ],
   slackChat: [
     'In Slack API, choose “Create New App”, “From a manifest”, your workspace, and paste this manifest.',
     'Install the app (“Install App”) and copy the “Bot User OAuth Token”, which starts with xoxb-.',
@@ -54,7 +34,7 @@ const words: RegistrationWords = {
   enterProton: 'Sign in to Proton',
   protonWaits: 'Sign in on Proton’s page. The vault is then connected automatically.',
   preparing: 'Getting the program of the vault ready.',
-  copy: { redirect: 'Copy the return address', manifest: 'Copy the manifest', origin: 'Copy the address' },
+  copyManifest: 'Copy the manifest',
   fields: {
     vaultName: 'Name of the vault of the bots',
     extraPassword: 'Extra password of Pass (only if you made one)',

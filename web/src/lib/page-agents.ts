@@ -12,6 +12,11 @@ export function latestTeam({ agents, conversations }: Workspace): string[] {
   return again.length > 0 ? again : here.slice(0, 1)
 }
 
+/** The names of these agents that are still on the team: one that left is not named at all. */
+export function namesOf(agents: Pick<Agent, 'id' | 'name' | 'removed'>[], ids: string[]): string[] {
+  return ids.flatMap((id) => agents.find((agent) => agent.id === id && !agent.removed)?.name ?? [])
+}
+
 /** A new agent starts with a look nobody has yet, and asking before what cannot be taken back. */
 export function newProfile({ agents, models }: Workspace, name = ''): Profile {
   const others = choosable(agents)

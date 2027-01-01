@@ -12,6 +12,7 @@ const words: ShopWords = {
   linked: 'Conectados',
   nothingLinked: 'Todavía no hay nada conectado. Elige un servicio abajo.',
   isLinked: 'Conectado',
+  soon: 'Disponible próximamente',
   enter: 'Entrar',
   brazil: 'De Brasil',
   chips: 'Tema',

@@ -26,7 +26,7 @@ test('the name, what the bots call them and a colour are written at once and sho
   await page.goto('/?scene=still#/configuracoes/perfil')
   await expect(you(page)).toContainText('Qual é o seu nome?')
 
-  await you(page).getByRole('button', { name: 'Dizer' }).click()
+  await you(page).getByRole('button', { name: 'Informar' }).click()
   await written(page).getByRole('textbox', { name: 'Seu nome' }).fill('Marina')
   await written(page).getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Má')
   await written(page).getByRole('radio', { name: 'Violeta' }).check()
@@ -50,7 +50,7 @@ test('the name, what the bots call them and a colour are written at once and sho
 test('a photo is adjusted and put by keys alone, taken to the menu and taken away', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=still#/configuracoes/perfil')
-  await you(page).getByRole('button', { name: 'Dizer' }).press('Enter')
+  await you(page).getByRole('button', { name: 'Informar' }).press('Enter')
   await givePhoto(page, 'someone')
   const adjust = dialog(page, 'Ajustar foto')
   const piece = adjust.getByRole('button', { name: /^Pedaço da foto/ })
@@ -87,7 +87,7 @@ test('a photo is adjusted and put by keys alone, taken to the menu and taken awa
 
 test('a file that is no picture says so, and Escape goes back from the photo first', async ({ page }) => {
   await page.goto('/?scene=still#/configuracoes/perfil')
-  await you(page).getByRole('button', { name: 'Dizer' }).click()
+  await you(page).getByRole('button', { name: 'Informar' }).click()
   await written(page).locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') })
   await expect(written(page).getByRole('alert')).toContainText('Não foi possível abrir esta foto.')
 
@@ -104,7 +104,7 @@ test('long names and emoji stay inside, on a phone too', async ({ page }) => {
   // Above what else the profile holds, as drawn.
   const [top, away] = await Promise.all([you(page).boundingBox(), card(page, 'Estou fora').boundingBox()])
   expect(top!.y).toBeLessThan(away!.y)
-  await you(page).getByRole('button', { name: 'Dizer' }).click()
+  await you(page).getByRole('button', { name: 'Informar' }).click()
   await written(page).getByRole('textbox', { name: 'Seu nome' }).fill('🌻abcdefghijklmnopqrstuvwxyzabcdefghij')
   await written(page).getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Maria Aparecida dos Santos Albuquerque')
   await written(page).getByRole('button', { name: 'Salvar' }).click()

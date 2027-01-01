@@ -11,7 +11,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import type { Registering } from './registering.svelte'
-  import { copied, FIELDS, stepsOf } from './registration'
+  import { FIELDS, guided, SLACK_CHAT_MANIFEST, stepsOf } from './registration'
 
   /** The registration of a service: its steps until it is done, and then what was registered. */
   type Props = { form: Registering; name: string }
@@ -43,7 +43,7 @@
       {/if}
     {:else if !form.may}
       <p class="text-muted">{words.ofHouse}</p>
-    {:else}
+    {:else if guided(form.provider)}
       <section class="flex flex-col gap-3">
         <h3 class="font-semibold">{words.steps}</h3>
         <ol class="flex list-decimal flex-col gap-3 pl-5">
@@ -55,7 +55,7 @@
                   <a class="flex min-h-11 items-center self-start font-medium underline" href={step.link} target="_blank" rel="noopener noreferrer">{words.open} {new URL(step.link).host}</a>
                 {/if}
                 {#if step.copy}
-                  <Command command={copied(form.provider, step.copy, location.origin)} label={words.copy[step.copy]} />
+                  <Command command={SLACK_CHAT_MANIFEST} label={words.copyManifest} />
                 {/if}
               </div>
             </li>

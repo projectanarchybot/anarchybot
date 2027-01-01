@@ -1347,7 +1347,7 @@ const es: PageWords = {
     mainName: 'Principal',
     included: 'IA incluida',
     includedNote: 'Viene con este servidor',
-    waiting: 'Esperando',
+    waiting: 'En espera',
     inUse: 'En uso',
     ready: 'Lista',
     noLogin: 'Sin sesión',
@@ -4964,7 +4964,7 @@ const es: PageWords = {
     link: {
       good: 'Buena',
       slow: 'Lenta',
-      delay: 'Demora',
+      delay: 'Tiempo de respuesta',
       falls: 'Caídas hoy',
       fell: (count, time) => `${count}, a las ${time}`,
       help: 'Acércate al router o usa otra red.',
@@ -5302,7 +5302,7 @@ const es: PageWords = {
   youCard: {
     title: 'Tú',
     edit: 'Editar',
-    say: 'Decir',
+    say: 'Informar',
     ask: '¿Cómo te llamas?',
     askWhy: 'Para que los bots sepan con quién hablan',
     forBots: (name: string) => `Para los bots, ${name}`,

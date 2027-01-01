@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { answersWith, effortsOf, nameProblem, newProfile, sameProfile } from './page-agents'
+import { answersWith, effortsOf, nameProblem, newProfile, sameProfile, namesOf } from './page-agents'
 import { speakPages } from './page-texts'
 import type { Agent, Workspace } from './protocol'
 
@@ -45,4 +45,9 @@ describe('a model and how hard it works', () => {
     expect(answersWith({ ...nina, model: 'claude-a-1', effort: 'turbo' }, told)).toBe('A 1, turbo')
     expect(answersWith(nina, told)).toBe('a')
   })
+})
+
+// Catches "used by ?" for a bot that is no longer on the team.
+it('names only who is still on the team', () => {
+  expect(namesOf(workspace.agents, [gone.id, nina.id, 'unknown'])).toEqual([nina.name])
 })

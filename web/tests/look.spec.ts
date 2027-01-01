@@ -111,7 +111,7 @@ function careScreens(): Screen[] {
     { name: 'config-ferramentas-em-dia', group: 'modelos', prepare: shown('Ferramentas em dia', 'Codex 0.148') },
     { name: 'config-tudo-certo', group: 'certo', prepare: shown('Tudo certo?', '11 coisas em ordem') },
     { name: 'config-outros-apps', group: 'outrosApps', prepare: shown('Outros apps', 'Servidor de casa') },
-    { name: 'config-ligacao', group: 'dispositivos', prepare: shown('Ligação com o servidor', '38 ms') },
+    { name: 'config-ligacao', group: 'dispositivos', prepare: shown('Conexão com o servidor', '38 ms') },
     { name: 'config-voltar', group: 'servidor', prepare: shown('Backup', 'seguidos', pressed('Restaurar no tempo')) },
     { name: 'config-conserto', group: 'certo', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
     { name: 'config-app-pediu', group: 'outrosApps', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
@@ -2448,7 +2448,7 @@ screens.push(
 
 /** The card "Você" and its window, with a name, a photo and the colour, on a wide screen and a phone. */
 const youSaid = async (page: Page) => {
-  await page.getByRole('region', { name: 'Você' }).getByRole('button', { name: 'Dizer' }).click()
+  await page.getByRole('region', { name: 'Você' }).getByRole('button', { name: 'Informar' }).click()
   const window = page.getByRole('dialog', { name: 'Você' })
   await window.getByRole('textbox', { name: 'Seu nome' }).fill('Marina')
   await window.getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Má')

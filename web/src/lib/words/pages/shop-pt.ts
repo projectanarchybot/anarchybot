@@ -11,6 +11,7 @@ export default {
   linked: 'Conectados',
   nothingLinked: 'Nada conectado ainda. Escolha um serviço abaixo.',
   isLinked: 'Conectado',
+  soon: 'Disponível em breve',
   enter: 'Entrar',
   brazil: 'Do Brasil',
   chips: 'Assunto',

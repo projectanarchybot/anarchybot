@@ -132,7 +132,7 @@ test('another program gets a key, is told what it asked and loses the access', a
 
 test('the way to the server comes up with its delay and falls', async ({ page }) => {
   await open(page, '/dispositivos')
-  const link = card(page, 'Ligação com o servidor')
+  const link = card(page, 'Conexão com o servidor')
   await expect(link).toContainText('Boa')
   await expect(link).toContainText('38 ms')
   await expect(link).toContainText('1, às 10:12')

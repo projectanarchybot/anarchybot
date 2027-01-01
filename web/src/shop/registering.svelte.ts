@@ -5,7 +5,7 @@ import type { App } from '../lib/app.svelte'
 import { Asking } from '../lib/asking.svelte'
 import { t } from '../lib/page-texts'
 import type { Registrable, Registration } from '../lib/protocol'
-import { FIELDS, isVault, registrationWords, type RegistrationWords } from './registration'
+import { FIELDS, guided, isVault, registrationWords, type Guided, type RegistrationWords } from './registration'
 
 export class Registering {
   readonly asking = new Asking()
@@ -55,7 +55,10 @@ export class Registering {
   /** What the button at the foot of the dialog does, when there is something to keep. */
   get action(): { label: string; run: () => void } | undefined {
     if (!this.words || !this.may) return
-    if (!this.registered) return { label: t.form.save, run: () => void this.#register() }
+    if (!this.registered) {
+      const provider = this.provider
+      return guided(provider) ? { label: t.form.save, run: () => void this.#register(provider) } : undefined
+    }
     if (this.vault && this.#changed) return { label: t.form.save, run: () => void this.#giveBots() }
   }
 
@@ -68,11 +71,11 @@ export class Registering {
     return (this.vault && this.house) || undefined
   }
 
-  async #register(): Promise<void> {
+  async #register(provider: Guided): Promise<void> {
     // The server trims each one and refuses what is missing, which is then said over the fields.
-    const values = Object.fromEntries(FIELDS[this.provider].map((field) => [field, this.values[field] ?? '']))
+    const values = Object.fromEntries(FIELDS[provider].map((field) => [field, this.values[field] ?? '']))
     const agents = this.vault ? this.agents : undefined
-    const done = await this.asking.run(() => this.#app.change({ type: 'register', provider: this.provider, values, house: this.#ofHouse, agents, language: window.language }))
+    const done = await this.asking.run(() => this.#app.change({ type: 'register', provider, values, house: this.#ofHouse, agents, language: window.language }))
     if (done) this.values = {}
   }
 

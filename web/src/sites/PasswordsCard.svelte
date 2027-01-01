@@ -3,6 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { list, since } from '../lib/format'
+  import { namesOf } from '../lib/page-agents'
   import { t } from '../lib/page-texts'
   import type { AgentColor, Brought, SitePassword } from '../lib/protocol'
   import type { Forgetting } from './forgetting'
@@ -43,8 +44,8 @@
   let unreadable = $state(false)
 
   function detail({ user, agentIds, hasKey }: SitePassword): string {
-    const names = list(app.agentsOf(agentIds).map((agent) => agent.name))
-    const use = agentIds.length === 0 ? t.sites.unused : t.sites.usedBy(names)
+    const names = namesOf(app.workspace?.agents ?? [], agentIds)
+    const use = names.length === 0 ? t.sites.unused : t.sites.usedBy(list(names))
     const what = [user, hasKey ? t.sites.keptCode : ''].filter(Boolean)
     return what.length > 0 ? `${list(what)}, ${use}` : use
   }

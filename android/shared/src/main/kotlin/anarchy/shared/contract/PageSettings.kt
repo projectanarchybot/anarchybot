@@ -175,6 +175,7 @@ data class ServerSettings(
     val engines: List<Program> = emptyList(),
     val store: StoreList? = null,
     val registrations: List<Registration> = emptyList(),
+    val entry: EntryOffered = EntryOffered(),
     val google: GoogleApps = GoogleApps(),
     val notices: Notices = Notices(),
     /** Whether the links the bots send show their titles. */

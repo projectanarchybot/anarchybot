@@ -7,8 +7,6 @@ import SwiftUI
 /// What each bot may do with a linked service, from nothing to all of it.
 private let levels = ["none", "reads", "asks", "does"]
 private let revokeAtGoogle = "https://myaccount.google.com/permissions"
-/// What is linked on the web alone: a key, a bot of a chat, what runs on the computer of the server.
-private let onTheWeb: Set = ["key", "vault", "chat", "local"]
 private let hereToo: Set = ["browser", "open", "app"]
 /// A sign-in open for this long is offered to be begun again.
 private let slowAfter = Duration.seconds(600)
@@ -37,12 +35,12 @@ private struct Page {
         return service.key == "google-gmail" ? google.mail : google.calendar
     }
 
-    var elsewhere: Bool {
-        onTheWeb.contains(service.enters)
-            || service.registration.map { wanted in
-                !(settings?.registrations.contains { $0.provider == wanted } ?? false)
-            } ?? false
-    }
+    var door: ServiceDoor? { doorOf(service, settings) }
+
+    var byHere: Bool { door == .here && hereToo.contains(service.enters) }
+
+    /// What is linked already still says who uses it.
+    var soon: Bool { door == .soon && (connector == null || standing != .linked) }
 
     var down: Bool { settings?.store?.down.contains(service.key) ?? false }
 
@@ -177,8 +175,9 @@ struct ServiceSheet: View {
             Text(page.words[1]).letters()
         }
         if page.service.middle { Aside(art: Icons.shield, text: pages.shop_middleWarning(page.service.name)) }
-        if page.service.enters == "parts" { parts(page) }
-        if page.elsewhere {
+        if page.soon { Text(pages.shop_soon).letters().foregroundStyle(Tint.muted) }
+        if page.service.enters == "parts" && !page.soon { parts(page) }
+        if page.door == .web {
             Aside(art: Icons.globe, text: words.app_fillInBrowser)
             if let origin = graph.session?.server.origin {
                 PillButton(text: pages.shop_openSite("anarchy")) { open("\(origin)/#/prontos") }
@@ -191,10 +190,8 @@ struct ServiceSheet: View {
             Note(pages.shop_revoke)
             PillButton(text: pages.shop_revokeLink, fill: .quiet) { open(revokeAtGoogle) }
         }
-        if participates && page.words.count > 2 { requests(page) }
-        if page.connector == nil && participates && !page.elsewhere && hereToo.contains(page.service.enters)
-            && page.service.enters != "app"
-        {
+        if participates && !page.soon && page.words.count > 2 { requests(page) }
+        if page.connector == nil && participates && page.byHere && page.service.enters != "app" {
             if graph.team.who.manages {
                 Text(pages.shop_whose).letters(Letters.s15, .semibold)
                 Segmented(
@@ -272,7 +269,7 @@ struct ServiceSheet: View {
     /// What the button at the foot does, when it does anything.
     private func primary(_ page: Page) -> (text: String, action: () -> Void)? {
         let begin = { start(page) }
-        if waiting || page.elsewhere || !hereToo.contains(page.service.enters) { return nil }
+        if waiting || !page.byHere { return nil }
         if page.service.enters == "app" {
             return participates && !page.accounts.contains(where: \.signedIn) ? (pages.shop_link, begin) : nil
         }

@@ -5,26 +5,6 @@
 import type { Guides } from '../../../shop/registration'
 
 const guides: Guides = {
-  google: [
-    'Crie um projeto no console do Google Cloud, com a sua conta.',
-    'Ative as APIs do Gmail, da Agenda, do Drive, dos Documentos, das Planilhas e das Apresentações.',
-    'Ative também as APIs que o Google faz para assistentes (MCP).',
-    'Em Público-alvo, escolha. Só para a sua conta: modo Pessoal, sem revisão e sem aviso (não é possível mudar depois). Para a casa toda: Externo, e depois “Publicar app”.',
-    'Gmail e Drive são permissões restritas, e Agenda, Documentos, Planilhas e Apresentações são sensíveis: para liberar a qualquer pessoa, o Google revisa o app. Em casa não precisa: publicado sem revisão, ele mostra um aviso (siga em “Avançado”) e vale para até 100 pessoas. Em modo de teste também não há revisão, mas a entrada vence em 7 dias.',
-    'Crie um cliente do tipo Aplicativo da Web, marque “Usar este cliente para um agente com IA” e informe este endereço de retorno. O Google só aceita https ou localhost, nunca um número de IP.',
-    'Copie o ID e a chave secreta do cliente e cole aqui embaixo.',
-  ],
-  github: [
-    'Crie um OAuth App nas configurações de desenvolvedor do GitHub. Em “Homepage URL”, informe o endereço deste servidor.',
-    'Em “Authorization callback URL”, informe este endereço de retorno.',
-    'Registre, gere um “client secret” e cole aqui o Client ID e o secret.',
-  ],
-  slack: [
-    'Em Slack API, escolha “Create New App”, “From a manifest”, o seu espaço de trabalho, e cole este manifesto. O endereço de retorno precisa ser https ou localhost.',
-    'Em “Agents & AI Apps”, ative “Model Context Protocol”.',
-    'Instale o app no espaço de trabalho (“Install App”). Só apps internos como este, ou da loja do Slack, podem usar essa conexão.',
-    'Em “Basic Information”, copie o Client ID e o Client Secret e cole aqui.',
-  ],
   slackChat: [
     'Em Slack API, escolha “Create New App”, “From a manifest”, o seu espaço de trabalho, e cole este manifesto.',
     'Instale o app (“Install App”) e copie o “Bot User OAuth Token”, que começa com xoxb-.',
@@ -58,7 +38,7 @@ export default {
   enterProton: 'Entrar no Proton',
   protonWaits: 'Entre na página do Proton. Em seguida, o cofre é conectado automaticamente.',
   preparing: 'Preparando o programa do cofre.',
-  copy: { redirect: 'Copiar o endereço de retorno', manifest: 'Copiar o manifesto', origin: 'Copiar o endereço' },
+  copyManifest: 'Copiar o manifesto',
   fields: {
     vaultName: 'Nome do cofre dos bots',
     extraPassword: 'Senha extra do Pass (só se você criou uma)',

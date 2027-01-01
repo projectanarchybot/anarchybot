@@ -17,6 +17,7 @@
   import { changed, type Chosen } from './levels'
   import { LinkFlow } from './linking.svelte'
   import { Registering } from './registering.svelte'
+import { guided } from './registration'
   import RegistrationFields from './RegistrationFields.svelte'
   import ServiceCard from './ServiceCard.svelte'
   import ServiceHead from './ServiceHead.svelte'
@@ -60,9 +61,14 @@
   const vault = $derived(service.enters === 'vault')
   /** Entered by our one registration: nothing has to be registered here. */
   const ours = $derived(app.settings?.entry.providers.some((one) => one === service.registration) === true)
-  const missing = $derived(form !== undefined && !form.registered && !ours)
-  /** Registering it oneself is then only for who asked for more, or did it already. */
-  const registering = $derived(!ours || app.advanced || form?.registered !== undefined)
+  const unopened = $derived(form !== undefined && !form.registered && !ours)
+  const byUs = $derived(form !== undefined && !guided(form.provider))
+  /** What is linked already still says who uses it. */
+  const missing = $derived(unopened && !(byUs && connector && standing === 'linked'))
+  /** Nothing the person can do until we have our registration; not said before the settings arrive. */
+  const soon = $derived(missing && byUs && app.settings !== undefined)
+  /** What we register is shown only to who already typed one of their own, to keep or erase it. */
+  const registering = $derived(!byUs || form?.registered !== undefined)
   /** The accounts of E-mail or of Agenda that already are of Google, for the part that goes into them. */
   const used = $derived(service.enters === 'app' ? (app.settings?.google[service.key === 'google-gmail' ? 'mail' : 'calendar'] ?? []) : [])
   const signed = $derived(used.find((one) => one.signedIn))
@@ -85,10 +91,10 @@
   const status = $derived.by((): [string, string] => {
     if (listing) return [s.listing[listing], listing === 'unchecked' ? 'text-muted' : 'text-red-ink']
     if (!connector) {
-      if (service.registration && !ours && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
+      if (service.registration && !byUs && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
       if (signed) return [s.signedAs(signed.name), 'text-green-ink']
       if (used[0]) return [s.withPassword(used[0].name), 'text-muted']
-      return standing === 'off' ? [s.official(service.name), 'text-muted'] : [s.isLinked, 'text-green-ink']
+      return standing === 'off' || soon ? [s.official(service.name), 'text-muted'] : [s.isLinked, 'text-green-ink']
     }
     if (standing === 'ended') return [s.enterAgain, 'text-red-ink']
     if (standing === 'unfinished') return [s.unfinished, 'text-muted']
@@ -147,12 +153,12 @@
     if (waiting || flow.step.at === 'atTheComputer') return
     // A vault and the whole of Google are only registered; their parts are linked one by one.
     if (missing || vault) return form?.action
-    if (service.enters === 'parts') return registering ? form?.action : undefined
+    if (service.enters === 'parts') return
     if (service.enters === 'app') return signed || !app.participates ? undefined : { label: s.link, run: link }
     if (!mayChange) return
     // One that moved is entered again, unless who uses it was being changed.
     if (standing === 'linked') {
-      const moved = listing === 'moved' && changed(connector!.bots, chosen).length === 0
+      const moved = listing === 'moved' && !unopened && changed(connector!.bots, chosen).length === 0
       return moved ? { label: s.enterAgainNow, run: link } : { label: t.form.save, run: save }
     }
     if (!connector && listing === 'down') return
@@ -182,6 +188,10 @@
 {/snippet}
 
 <!-- What a service is for and, once linked, who uses it. -->
+{#snippet comingSoon()}
+  {#if soon}<p class="text-muted">{s.soon}</p>{/if}
+{/snippet}
+
 {#snippet registration()}
   {#if form}<RegistrationFields {form} name={whole?.name ?? service.name} />{/if}
 {/snippet}
@@ -197,9 +207,10 @@
       <AtTheComputer name={service.name} />
     {:else if standing === 'ended'}
       <p>{s.ended(service.name)}{#if without.length > 0}{' '}{s.without(list(without))}{/if}</p>
+      {@render comingSoon()}
     {:else if missing && !vault}
       <p>{words[1]}</p>
-      {@render registration()}
+      {#if byUs}{@render comingSoon()}{:else}{@render registration()}{/if}
     {:else}
       {#if flow.step.at === 'unwelcome'}
         <div class="flex flex-col gap-2" role="alert">
