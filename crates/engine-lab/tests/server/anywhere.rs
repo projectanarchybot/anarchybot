@@ -1453,9 +1453,9 @@ async fn the_copies_go_to_the_server_chosen_by_name_and_come_back() -> Result<()
     assert_eq!(kept["keeps"], COMPUTER, "{kept}");
     assert_eq!(kept["takes"], true, "{kept}");
     // Both keep the key, and the service never saw it.
-    let shown = care(&mut owner, json!({"type": "showCopiesKey"})).await?;
+    let shown = care(&mut owner, json!({"type": "showCopiesKey", "kept": false})).await?;
     let key = shown["key"].as_str().context("no key")?.to_owned();
-    let on_the_other = care(&mut there, json!({"type": "showCopiesKey"})).await?;
+    let on_the_other = care(&mut there, json!({"type": "showCopiesKey", "kept": true})).await?;
     assert_eq!(on_the_other["key"], key.as_str());
     let said = serde_json::to_string(&world.bridge.said())?;
     assert!(!said.contains(&key), "the service was told the key");
