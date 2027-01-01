@@ -22,8 +22,8 @@ private const val MOST_WAITS = 500
 /**
  * The WAV as Opus, about a tenth of its weight, or nothing where the device cannot make it: before
  * Android 10, without the codec, or when it fails.
+ * The watch, whose oldest system is newer, is checked with this file too.
  */
-// The watch, whose oldest system is newer, shares this file.
 @SuppressLint("ObsoleteSdkInt")
 fun light(wav: ByteArray): ByteArray? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null

@@ -103,7 +103,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
 /** What only the store of the Android app says so far: the words of the other systems stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',
-  'laterBots.bots', 'connectors.add', 'connectors.errors',
+  'laterBots.bots', 'connectors.add', 'connectors.errors', 'connectors.atTheComputer', 'connectors.tellComputer', 'connectors.told',
   'connectors.address', 'connectors.tools']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
