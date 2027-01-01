@@ -1,4 +1,4 @@
-; The installer of Windows, for whoever runs it alone: only a server asks to be administrator. Built by
+﻿; The installer of Windows, for whoever runs it alone: only a server asks to be administrator. Built by
 ; the package workflow with `iscc /DVersion=… /DBuild=…`, `Build` being the folder of the programs.
 ; It also makes anarchy-bot.ico, out of the mark of the screen.
 
@@ -53,8 +53,8 @@ pt.OnServer=Em um servidor sem tela
 en.OnServer=On a server with no screen
 pt.OnServerNote=Sempre ativo, com acesso pelo navegador
 en.OnServerNote=Always on, used through the browser
-pt.ServerTerms=O Windows pedirá autorização. O servidor fica acessível pela internet, com certificado da Let's Encrypt, cujos termos você aceita ao instalar. O Claude Code e o Codex vêm dos sites oficiais. Os bots podem ler o que o servidor guarda, inclusive as senhas salvas.
-en.ServerTerms=Windows will ask for permission. The server is reachable over the internet, with a Let's Encrypt certificate, whose terms you accept by installing it. Claude Code and Codex come from their official sites. The bots can read what the server keeps, saved passwords included.
+pt.ServerTerms=Ao instalar, você aceita os termos da Let's Encrypt. O servidor fica acessível pela internet, com Claude Code e Codex. Os bots podem ler os dados dele, inclusive senhas.
+en.ServerTerms=By installing you accept the Let's Encrypt terms. The server is reachable over the internet, with Claude Code and Codex. The bots can read its data, passwords included.
 pt.ServerTitle=Instalando o servidor
 en.ServerTitle=Installing the server
 pt.Doing_check=Verificando este computador
@@ -75,10 +75,8 @@ pt.Doing_entry=Preparando a página de entrada
 en.Doing_entry=Preparing the sign-in page
 pt.DoneTitle=Servidor instalado
 en.DoneTitle=Server installed
-pt.DoneText=A página de entrada foi aberta no navegador.
-en.DoneText=The sign-in page was opened in the browser.
-pt.DoneCode=Confira se a página mostra o código %1.
-en.DoneCode=Check that the page shows the code %1.
+pt.DoneText=A página de entrada foi aberta no navegador deste computador.
+en.DoneText=The sign-in page was opened in the browser of this computer.
 pt.FailedTitle=O servidor não foi instalado
 en.FailedTitle=The server was not installed
 pt.Failed_internet=Não foi possível acessar a internet. Verifique a conexão e tente novamente.
@@ -113,12 +111,10 @@ pt.AutoStart=Iniciar com o computador
 en.AutoStart=Start with the computer
 pt.AutoStartNote=Os bots são reativados automaticamente
 en.AutoStartNote=The bots are started again automatically
+pt.OpenIt=Abrir o anarchy
 pt.StopIt=Parar o anarchy-bot
+en.OpenIt=Open anarchy
 en.StopIt=Stop anarchy-bot
-pt.SeeCode=Ver o código do anarchy-bot
-en.SeeCode=See the code of anarchy-bot
-pt.CodeUse=Digite este código na tela do anarchy-bot. Vale por cinco minutos, uma vez. Enter fecha esta janela.
-en.CodeUse=Type this code on the screen of anarchy-bot. It is good for five minutes, once. Enter closes this window.
 pt.DeleteData=Apagar também as conversas, os backups e as chaves guardadas em %1? Não há como desfazer.
 en.DeleteData=Also delete the conversations, backups and keys kept in %1? This cannot be undone.
 
@@ -137,11 +133,14 @@ Type: files; Name: "{app}\install.env"
 [InstallDelete]
 ; The icon is inside the programs now.
 Type: files; Name: "{app}\anarchy-bot.ico"
+; The shortcuts of before: one had the name of the program, one showed a code in a terminal.
+Type: files; Name: "{group}\anarchy-bot.lnk"
+Type: files; Name: "{group}\Ver o código do anarchy-bot.lnk"
+Type: files; Name: "{group}\See the code of anarchy-bot.lnk"
 
 [Icons]
-Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"
+Name: "{group}\{cm:OpenIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"
 Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"
-Name: "{group}\{cm:SeeCode}"; Filename: "{app}\anarchy-bot.exe"; Parameters: "code --wait ""{cm:CodeUse}"""
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "anarchy-bot"; ValueData: """{app}\anarchy-botw.exe"" start"; Check: StartsWithWindows; Flags: uninsdeletevalue
@@ -169,7 +168,6 @@ var
   Outcome: TWizardPage;
   OutcomeText: TNewStaticText;
   Tried, Installed: Boolean;
-  EntryCode: String;
   Following: Longword;
 
 function SetTimer(Window, Id, Every, Callback: Longword): Longword;
@@ -303,8 +301,8 @@ end;
   person stays. }
 function PutOnServer(): Boolean;
 var
-  Folder, Link, Log: String;
-  Entry: TArrayOfString;
+  Folder, Log: String;
+  Entry: AnsiString;
   Timer: Longword;
   Code: Integer;
 begin
@@ -316,10 +314,10 @@ begin
   Progress.Show;
   Timer := SetTimer(0, 0, 300, Following);
   try
-    Result := ShellExec('runas', ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + Folder +
-      '\install.ps1" install --server --yes --unpacked "' + Folder + '" --window "' +
-      ExpandConstant('{tmp}\window') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    { Through the program with no window, so that no terminal has a console to show. }
+    Result := ShellExec('runas', Folder + '\anarchy-botw.exe', 'put-server --unpacked "' + Folder +
+      '" --window "' + ExpandConstant('{tmp}\window') + '"', '', SW_HIDE, ewWaitUntilTerminated,
+      Code);
   finally
     KillTimer(0, Timer);
     Progress.Hide;
@@ -330,14 +328,11 @@ begin
     Exit;
   end;
   Tried := True;
-  Installed := (Code = 0) and LoadStringsFromFile(Handed('entry'), Entry) and
-    (GetArrayLength(Entry) = 2);
+  Installed := (Code = 0) and LoadStringFromFile(Handed('entry'), Entry);
   if Installed then
   begin
     DeleteFile(Handed('entry'));
-    Link := Entry[0];
-    EntryCode := Entry[1];
-    ShellExec('open', Link, '', '', SW_SHOWNORMAL, ewNoWait, Code);
+    ShellExec('open', String(Entry), '', '', SW_SHOWNORMAL, ewNoWait, Code);
   end
   else
   begin
@@ -357,9 +352,6 @@ begin
   begin
     Title := CustomMessage('DoneTitle');
     OutcomeText.Caption := CustomMessage('DoneText');
-    if EntryCode <> '' then
-      OutcomeText.Caption := OutcomeText.Caption + ' ' +
-        FmtMessage(CustomMessage('DoneCode'), [EntryCode]);
     WizardForm.NextButton.Caption := CustomMessage('Close');
     WizardForm.CancelButton.Visible := False;
   end
@@ -431,12 +423,12 @@ begin
   Say(Rest, CustomMessage('ServerTerms'), Under, ScaleY(88));
   AutoStart := TNewCheckBox.Create(Rest);
   AutoStart.Parent := Rest.Surface;
-  AutoStart.Top := ScaleY(164);
+  AutoStart.Top := ScaleY(136);
   AutoStart.Width := Rest.SurfaceWidth;
   AutoStart.Height := ScaleY(20);
   AutoStart.Caption := CustomMessage('AutoStart');
   AutoStart.Checked := WantsAutoStart();
-  Say(Rest, CustomMessage('AutoStartNote'), Under, ScaleY(186));
+  Say(Rest, CustomMessage('AutoStartNote'), Under, ScaleY(158));
 
   Outcome := CreateCustomPage(Rest.ID, CustomMessage('ServerTitle'), '');
   OutcomeText := Say(Outcome, '', 0, 0);

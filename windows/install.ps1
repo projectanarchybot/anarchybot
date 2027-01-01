@@ -76,14 +76,12 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         try { [IO.File]::WriteAllText((Join-Path $options['window'] 'stage'), $is) } catch { }
     }
 
-    # Where the person signs in, and the code that page shows, for the setup to open. Handed over and
+    # The way in of this computer, where nothing is asked, for the setup to open. Handed over and
     # never said: whoever opens it has the server.
     function HandEntry {
-        $said = "$(& (Join-Path $programs "$name.exe") welcome)"
-        $page = [regex]::Match($said, 'https?://\S+').Value
-        if (-not $page) { throw (T 'there is no page to get in by' 'n&atilde;o h&aacute; p&aacute;gina de entrada') }
-        $code = [regex]::Match($said, '(?<= )[2-9A-HJKMNP-Z]{6}(?=\.)').Value
-        [IO.File]::WriteAllLines((Join-Path $options['window'] 'entry'), [string[]]@($page, $code))
+        $here = "http://127.0.0.1:$(Setting 'PORT')"
+        $way = "$(ProgramSays $programs @('link', '--data', $data, '--address', $here))"
+        [IO.File]::WriteAllText((Join-Path $options['window'] 'entry'), $way)
     }
 
     function IsAdministrator {
@@ -633,14 +631,6 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             Say (T 'Removed.' 'Removido.') Green
         }
     }
-}
-
-# The setup of Windows is of 32 bits, and so is the PowerShell it starts, which looks for the
-# programs in another folder: the one of the system goes on.
-if ($PSCommandPath -and [Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-    & "$env:SystemRoot\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass `
-        -File $PSCommandPath @args
-    exit $LASTEXITCODE
 }
 
 try {

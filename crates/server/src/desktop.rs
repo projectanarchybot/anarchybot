@@ -12,12 +12,12 @@ use std::{
     io::Write as _,
     net::{Ipv4Addr, TcpListener, TcpStream},
     path::{self, Path, PathBuf},
-    process::ExitCode,
+    process::{Command, ExitCode, Stdio},
     time::Duration,
 };
 
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
-use anarchy_server::{Autostart, check, code, link, running_since};
+use anarchy_server::{Autostart, check, code, installer_run, link, running_since};
 use anyhow::{Context, Result, bail};
 
 use crate::{PORT, cli};
@@ -72,6 +72,7 @@ pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
         "open" => open(given).map(|()| ExitCode::SUCCESS),
         "stop" => stop(given).await,
         "code" => show_code(given).map(|()| ExitCode::SUCCESS),
+        "put-server" => put_server(given),
         "setup" => account(given).await.map(|()| ExitCode::SUCCESS),
         "welcome" => cli::welcome(given).await.map(|()| ExitCode::SUCCESS),
         "autostart" => autostart(given).map(|()| ExitCode::SUCCESS),
@@ -236,15 +237,30 @@ fn open(given: &[OsString]) -> Result<()> {
     Ok(())
 }
 
-/// Shows a code that does once what the one of the window does. With `--wait <words>`, for a window
-/// opened only for it, it also says them and stays until Enter.
+/// Shows a code that does once what the one of the window does.
 fn show_code(given: &[OsString]) -> Result<()> {
     println!("{}", code(&asked(given)?.data)?);
-    if let Some(words) = value_of(given, "--wait") {
-        println!("{}", words.to_string_lossy());
-        std::io::stdin().read_line(&mut String::new())?;
-    }
     Ok(())
+}
+
+/// For the setup of Windows, which runs this through `anarchy-botw`: puts a server with the
+/// installer beside this program. There is no console at all for a terminal of the system to show,
+/// which one only hidden would still have.
+fn put_server(given: &[OsString]) -> Result<ExitCode> {
+    let installer = env::current_exe()?.with_file_name("install.ps1");
+    let mut words: Vec<OsString> = ["install", "--server", "--yes"].map(Into::into).to_vec();
+    words.extend_from_slice(given);
+    let (shell, args) = installer_run(&installer, &words);
+    // Nothing is there to be asked: what would wait for an answer is told there is none.
+    let ended = Command::new(shell)
+        .args(args)
+        .stdin(Stdio::null())
+        .status()?;
+    Ok(if ended.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 /// For a computer with no browser: starts the server when needed and says where to sign in, on
