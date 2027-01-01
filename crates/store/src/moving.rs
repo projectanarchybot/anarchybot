@@ -80,6 +80,8 @@ const LEFT_HERE: &str = "
     DELETE FROM browser_visits;
     DELETE FROM invitations;
     DELETE FROM app_keys;
+    -- What failed on this machine says nothing of the one it goes to.
+    DELETE FROM error_counts;
     UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,
         locked_with_nonce = NULL, takes = NULL;
     DELETE FROM connector_logins;

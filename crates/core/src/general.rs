@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use anarchy_store::{AgentId, Looking, MapNote, Pace, PersonId, PersonTime, Sight};
+use anarchy_store::{AgentId, ErrorCount, Looking, MapNote, Pace, PersonId, PersonTime, Sight};
 use jiff::tz::TimeZone;
 
 use crate::{Core, CoreError, Event};
@@ -78,6 +78,19 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn usage_map_sent(&self, at: i64) -> Result<(), CoreError> {
         Ok(self.inner.store.usage_map_sent(at).await?)
+    }
+
+    /// Adds to how many errors of each code there were.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn count_errors(
+        &self,
+        today: i64,
+        counted: Vec<ErrorCount>,
+    ) -> Result<(), CoreError> {
+        Ok(self.inner.store.count_errors(today, counted).await?)
     }
 
     /// Notes a start of the server, and says whether it is the first.

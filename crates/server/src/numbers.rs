@@ -3,20 +3,21 @@
 use std::{collections::BTreeMap, path::Path};
 
 use anarchy_core::now;
-use anarchy_store::{SentMoments, sent_by_people};
+use anarchy_store::{ErrorCount, SentMoments, sent_by_people};
 use anyhow::{Context, Result, ensure};
-use jiff::{Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
+use jiff::{Timestamp, ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
 use serde_json::{Value, json};
 
-use crate::DATABASE;
+use crate::{DATABASE, errors};
 
 /// Today and the days before it.
 const DAYS: i32 = 35;
 /// Longer than those days are anywhere on the clock.
 const READ_BACK: i64 = (DAYS as i64 + 2) * 24 * 60 * 60 * 1000;
 
-/// The messages the people sent in each of the last 35 days and the hour of the latest one, as
-/// JSON, with the server running or not. The days are those of the zone of the owner.
+/// The messages the people sent in each of the last 35 days, the hour of the latest one and how
+/// many errors of each code there were, as JSON, with the server running or not. The days of the
+/// messages are those of the zone of the owner, those of the errors are of UTC.
 ///
 /// # Errors
 ///
@@ -25,7 +26,8 @@ pub fn use_numbers(data: &Path) -> Result<String> {
     let database = data.join(DATABASE);
     ensure!(database.is_file(), "there is no data at {}", data.display());
     let at = now();
-    let sent = sent_by_people(&database, at - READ_BACK).context("could not read the data")?;
+    let sent = sent_by_people(&database, at - READ_BACK, errors::day_of(at))
+        .context("could not read the data")?;
     Ok(report(&sent, at)?.to_string())
 }
 
@@ -54,7 +56,16 @@ fn report(sent: &SentMoments, now: i64) -> Result<Value> {
         .collect();
     let last_hour = sent.last.map(local).transpose()?;
     let last_hour = last_hour.map(|last| last.strftime("%Y-%m-%dT%H:00%:z").to_string());
-    Ok(json!({"zone": name, "days": days, "lastHour": last_hour}))
+    let errors = sent.errors.iter().map(told).collect::<Result<Vec<_>>>()?;
+    Ok(json!({"zone": name, "days": days, "lastHour": last_hour, "errors": errors}))
+}
+
+/// An error as it is told: its code, the version, the day and how many. Never a word of it.
+fn told(one: &ErrorCount) -> Result<Value> {
+    let day = Date::constant(1970, 1, 1).checked_add(one.day.days())?;
+    Ok(
+        json!({"code": one.code, "version": one.version, "day": day.to_string(), "count": one.count}),
+    )
 }
 
 #[cfg(test)]
@@ -79,6 +90,7 @@ mod tests {
                 // A minute before and after midnight of São Paulo.
                 at: vec![at("2026-03-10T02:59:00Z")?, at("2026-03-10T03:01:00Z")?],
                 last: Some(at("2026-03-10T03:01:00Z")?),
+                errors: Vec::new(),
             })
         };
         let there = report(&sent("America/Sao_Paulo")?, now)?;
@@ -98,6 +110,7 @@ mod tests {
             zone: Some("Nowhere/Never".to_owned()),
             at: vec![at("2026-02-04T00:00:00Z")?, at("2026-02-03T23:59:00Z")?],
             last: None,
+            errors: Vec::new(),
         };
         let told = report(&sent, now)?;
         assert_eq!(told["zone"], "UTC");
@@ -105,6 +118,27 @@ mod tests {
         assert_eq!(told["days"][0], json!({"day": "2026-02-04", "messages": 1}));
         assert_eq!(told["days"][34]["day"], "2026-03-10");
         assert_eq!(told["lastHour"], Value::Null);
+        assert_eq!(told["errors"], json!([]));
+        Ok(())
+    }
+
+    /// Catches: something of an error beyond its numbers getting out, or a day told wrong.
+    #[test]
+    fn of_an_error_only_its_numbers_are_told() -> Result<()> {
+        let sent = SentMoments {
+            errors: vec![ErrorCount {
+                day: errors::day_of(at("2026-03-10T23:00:00Z")?),
+                version: "1.2.3".to_owned(),
+                code: 22,
+                count: 4,
+            }],
+            ..SentMoments::default()
+        };
+        let told = report(&sent, at("2026-03-10T12:00:00Z")?)?;
+        assert_eq!(
+            told["errors"],
+            json!([{"code": 22, "version": "1.2.3", "day": "2026-03-10", "count": 4}])
+        );
         Ok(())
     }
 }
