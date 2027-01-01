@@ -4,6 +4,7 @@
 package anarchy.app
 
 import anarchy.app.screens.Linking
+import anarchy.app.screens.Opened
 import anarchy.testing.outputs
 import anarchy.testing.until
 import android.app.Activity
@@ -12,12 +13,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.net.toUri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -121,8 +123,11 @@ class ShopScreenTest : Walking("shop") {
     }
 
     private fun givingUp() {
-        // Two touches, one sign-in.
-        node(tag("serviceGo")).performClick().performClick()
+        // Two touches, one sign-in. Both at once: after the first the button leaves with the answer.
+        node(tag("serviceGo")).performTouchInput {
+            click()
+            click()
+        }
         waitOnScreen("no page to sign in at") { asked.isNotEmpty() }
         assertEquals(1, asked.size)
         leaveTheScreen()
@@ -137,6 +142,7 @@ class ShopScreenTest : Walking("shop") {
         await(hasText(pages.shop_unfinished))
         tap(tag("serviceGo"))
         waitOnScreen("no page to sign in at again") { asked.size == 2 }
+        instrumentation.waitForIdleSync()
         // What is kept for when the system closes the app: which page, and it is enough to come back to it.
         assertEquals(SERVICE, Linking(graph.choices).opened?.key)
     }
@@ -168,7 +174,11 @@ class ShopScreenTest : Walking("shop") {
 
     private fun onlyLooking() {
         val viewer = invited("Bia", "viewer")
+        comeBack("#/")
+        // A page left open is of who opened it, not of who comes in next.
+        instrumentation.runOnMainSync { graph.linking.open(Opened(SERVICE)) }
         enterAs(viewer)
+        assertNull(graph.linking.opened)
         openStore()
         await(tag("chip:services"))
         awaitGone(tag("put:home"))

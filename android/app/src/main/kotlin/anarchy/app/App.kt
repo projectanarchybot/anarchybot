@@ -347,6 +347,8 @@ class Graph(
         call?.hangUp()
         Library.quiet()
         carTrial(false)
+        // A sign-in left half way is of the account that began it.
+        linking.close()
         following?.cancel()
         Notices.forget(context)
         Alarms.forget(context)
