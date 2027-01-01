@@ -172,7 +172,10 @@ private fun WebRows(
     val cards = webCards(reader, section)
     if (cards.isEmpty()) return
     val pages = pageWords()
-    val origin = activity.graph.session?.server?.origin ?: return
+    val origin =
+        activity.graph.session
+            ?.server
+            ?.origin ?: return
     Card(padding = 12.dp, spacing = 4.dp) {
         cards.forEach { card ->
             LinkRow(
@@ -375,7 +378,10 @@ private fun providers(
 private fun Help(activity: MainActivity) {
     val w = LocalWords.current
     val pages = pageWords()
-    val origin = activity.graph.session?.server?.origin
+    val origin =
+        activity.graph.session
+            ?.server
+            ?.origin
     if (origin != null) {
         Card(padding = 12.dp) {
             LinkRow(

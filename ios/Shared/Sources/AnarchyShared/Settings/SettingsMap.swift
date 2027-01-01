@@ -112,7 +112,7 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .modelos, .servicos, .ferramentas, .limite, .avisos, .conectores, .cofre, .senhas, .dados, .backup,
             .pessoas, .acesso, .confianca, .lugar, .tudo, .programa, .certo, .sozinho, .espaco, .horario, .fora,
-            .denuncias, .outrosApps, .servidores, .terminal:
+            .antigas, .denuncias, .outrosApps, .servidores, .terminal:
             true
         default: false
         }

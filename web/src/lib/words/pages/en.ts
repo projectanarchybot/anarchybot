@@ -1338,7 +1338,7 @@ const en: PageWords = {
     removeKey: 'Remove key',
     removeKeyTitle: 'Remove the key?',
     removeKeyText: (whose: string) => `The program goes back to the login ${whose}, if there is one.`,
-    areConnected: (names) => `${names} connected`,
+    areConnected: (names, _n) => `${names} connected`,
     noneConnected: 'None connected',
   },
   accounts: {

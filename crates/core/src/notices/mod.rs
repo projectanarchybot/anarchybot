@@ -546,7 +546,9 @@ impl Notice {
                 )
             }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
-            (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
+            (None, Kind::Leaving(_)) => {
+                ("leaving".to_owned(), "#/configuracoes/antigas".to_owned())
+            }
             (None, Kind::CertificateEnding(_)) => (
                 "certificate".to_owned(),
                 "#/configuracoes/senhas".to_owned(),

@@ -46,9 +46,32 @@ private val ADVANCED = setOf("servicos", "ferramentas", "conectores", "cofre")
 /** The names the web has an address for; the others are opened by their section. */
 private val ADDRESSED =
     setOf(
-        "modelos", "servicos", "ferramentas", "limite", "avisos", "conectores", "cofre", "senhas", "dados", "backup",
-        "pessoas", "acesso", "confianca", "lugar", "tudo", "programa", "certo", "sozinho", "espaco", "horario", "fora",
-        "denuncias", "outrosApps", "servidores", "terminal",
+        "modelos",
+        "servicos",
+        "ferramentas",
+        "limite",
+        "avisos",
+        "conectores",
+        "cofre",
+        "senhas",
+        "dados",
+        "backup",
+        "pessoas",
+        "acesso",
+        "confianca",
+        "lugar",
+        "tudo",
+        "programa",
+        "certo",
+        "sozinho",
+        "espaco",
+        "horario",
+        "fora",
+        "antigas",
+        "denuncias",
+        "outrosApps",
+        "servidores",
+        "terminal",
     )
 
 private fun SettingsReader.group(name: String) =

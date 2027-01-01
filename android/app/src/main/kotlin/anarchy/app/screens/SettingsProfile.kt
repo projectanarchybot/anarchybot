@@ -76,7 +76,10 @@ internal fun ProfileSection(
     val pages = pageWords()
     val colors = LocalColors.current
     val name = state.myName.ifEmpty { w.owner }
-    val origin = activity.graph.session?.server?.origin
+    val origin =
+        activity.graph.session
+            ?.server
+            ?.origin
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         YouFace(state, 48.dp)
         Column(Modifier.weight(1f)) {
@@ -136,7 +139,10 @@ private fun Year(
     }
     val asked =
         shares(year.bots).mapNotNull { (bot, share) ->
-            state.workspace?.agents?.find { it.id == bot.agentId }?.let { Triple(it, bot.requests, share) }
+            state.workspace
+                ?.agents
+                ?.find { it.id == bot.agentId }
+                ?.let { Triple(it, bot.requests, share) }
         }
     val top = asked.maxByOrNull { it.second }?.first
     val sums = byWeekday(year.year, year.days)

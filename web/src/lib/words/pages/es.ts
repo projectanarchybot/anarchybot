@@ -1338,7 +1338,7 @@ const es: PageWords = {
     removeKey: 'Quitar clave',
     removeKeyTitle: '¿Quitar la clave?',
     removeKeyText: (whose: string) => `El programa vuelve a la sesión ${whose}, si hay una.`,
-    areConnected: (names) => `${names} conectado`,
+    areConnected: (names, _n) => `${names} conectado`,
     noneConnected: 'Ninguno conectado',
   },
   accounts: {

@@ -57,9 +57,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import java.time.ZoneId
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
+import java.time.ZoneId
 
 private const val CUSTOM = "custom"
 private val CHIMES = listOf("off", "bell", "drop", "ring")
@@ -201,7 +201,10 @@ private fun ChannelsCard(
     Card {
         Title(pages.settingsPage_groups["onde"].orEmpty(), size = LetterSizes.s16)
         OnThisPhone(activity)
-        val origin = activity.graph.session?.server?.origin
+        val origin =
+            activity.graph.session
+                ?.server
+                ?.origin
         if (notices == null || origin == null) return@Card
         val more = state.owns && state.advanced
         val opens = LocalWords.current.app_opensOnWeb
