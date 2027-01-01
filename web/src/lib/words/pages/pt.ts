@@ -12,7 +12,7 @@ const computerSaid = (server?: string) => {
 }
 
 // Said of this computer and, with the name of the server, of another one.
-const onlyThere = (where: string) => `Este link só funciona ${where}. Para convidar de outro, abra o anarchy com --address e o endereço dele.`
+const onlyThere = (where: string) => `Este link só funciona ${where}. Para convidar de outros lugares, entre na sua conta nele, em “Usar de qualquer lugar”.`
 const onlyReaches = (computer: string) => `Só ${computer} alcança o endereço: um serviço de fora não chega até ele.`
 const trusted = (where: string) => `Quem participa dá ordens a bots que rodam ${where}. Convide só quem é de confiança.`
 const noBrowser = (where: string) => `Instale o Chrome, Chromium ou Edge ${where}`
@@ -20,12 +20,12 @@ const noBrowser = (where: string) => `Instale o Chrome, Chromium ou Edge ${where
 const pt = {
   enter: {
     title: 'Entrar no anarchy',
-    ask: 'Digite o código que aparece na janela do programa.',
+    ask: 'Abra o anarchy pelo atalho no computador, ou entre pela sua conta.',
     expired: 'Sua sessão venceu',
-    again: 'Entre de novo com o código da janela do programa. O que você escreveu está guardado.',
+    again: 'Entre de novo. O que você escreveu está guardado.',
     code: 'Código de 6 números',
     button: 'Entrar',
-    wrong: 'Esse código não confere. Veja o código atual na janela do programa.',
+    wrong: 'Esse código não confere.',
     tooMany: (seconds: number) => `Muitas tentativas. Espere ${seconds} s.`,
     unreachable: 'Não consegui falar com o programa. Tente de novo.',
     link: 'O link que o programa abre já entra sozinho, sem código.',
@@ -1694,7 +1694,6 @@ const pt = {
     bot: 'Bot do Telegram',
     number: 'Número do WhatsApp',
     careful: 'O arquivo leva suas conversas e seus projetos, inclusive arquivos como .env. Guarde com cuidado.',
-    askCode: 'Digite o código que aparece na janela do programa.',
     download: 'Baixar',
   },
   join: {
@@ -1720,7 +1719,6 @@ const pt = {
   door: {
     title: 'Confirme que é você',
     ask: (computer: string) => `Toque em “Sou eu” num aparelho que já entra em “${computer}”.`,
-    code: 'Ou use o código da janela do programa',
     byEmail: 'Confirmar pelo e-mail',
     none: { title: 'Entre pela sua conta', ask: 'Entre na sua conta e escolha este computador.' },
     refused: { title: 'Entrada recusada', ask: 'Num aparelho que já entra, responderam que não era você.' },
@@ -1889,14 +1887,14 @@ const pt = {
     comeBack: 'Para voltar, é preciso entrar nele com a sua conta.',
     proveText: 'Para isso, confirme que é você com a sua conta.',
     prove: 'Confirmar com a minha conta',
+    hosted: 'Este computador está aberto para a internet. Quem cuida dele liga a conta.',
+    noProof: (where: string) => `Para confirmar que é você, abra o anarchy pela sua conta. Ainda sem conta? Entre nela ${where}, em “Usar de qualquer lugar”.`,
     notDone: 'Não deu certo',
     turning: (computer: ReturnType<typeof computerSaid>) => ({
       awake: { on: 'Não deixar o computador dormir?', off: 'Deixar o computador dormir?', text: `Enquanto o anarchy estiver aberto, ${computer.this} não dorme sozinho. A tela ainda apaga.` },
       computer: { on: 'Começar junto com o computador?', off: 'Não começar junto com o computador?', text: `O anarchy abre sozinho quando ${computer.this} liga, e os bots voltam a trabalhar.` },
       account: { on: 'Entrar na sua conta?', off: 'Sair da conta?', text: `Você passa a entrar ${computer.in} de qualquer lugar. As conversas e os arquivos continuam nele.` },
     }),
-    windowCode: 'Código da janela do programa',
-    noWindow: 'Sem janela? No Windows, abra “Ver o código do anarchy-bot” no menu Iniciar. No Linux e no Mac, use o comando anarchy-bot code.',
     notNow: 'Agora não',
     lockTitle: 'O cadeado do site',
     lockEnds: (days: number) => (days === 0 ? 'O cadeado venceu' : days === 1 ? 'O cadeado vence em 1 dia' : `O cadeado vence em ${days} dias`),
@@ -3455,9 +3453,6 @@ const pt = {
     turnOn: 'Ligar nas configurações',
     setting: 'Terminal no navegador',
     settingNote: (where: string) => `Um shell ${where}, para quem entrou.`,
-    askCode: (where: string) => `Quem usa o terminal pode fazer qualquer coisa ${where}. Digite o código que aparece na janela do programa.`,
-    code: 'Código de 6 números',
-    confirm: 'Ligar o terminal',
   },
   browser: {
     title: 'Navegador',
@@ -3600,7 +3595,7 @@ const pt = {
     phone: 'Tamanho de celular',
     apart: 'Abrir à parte',
     close: 'Fechar a prévia',
-    off: 'A prévia está desligada neste endereço. Num endereço público ela precisa de um endereço próprio: abra o programa com --preview-address.',
+    off: 'A prévia está desligada por aqui. No computador do servidor ela abre.',
     pick: 'Escolha a porta do app',
     none: 'Nenhum app desta pasta está ouvindo agora. Se ele está em outra porta, digite no campo acima.',
     wrong: (whose: string) => `Digite uma porta ${whose}, como 5173 ou localhost:5173/pagar.`,
@@ -4176,7 +4171,7 @@ const pt = {
       none: 'Ainda não há cópia para voltar.',
       earliest: (when: string) => `Dá para voltar até ${when}.`,
       future: 'Escolha um momento que já passou.',
-      going: 'Voltando. O programa vai recomeçar. Depois, entre de novo com o link ou o código da janela do programa.',
+      going: 'Voltando. O programa vai recomeçar. Depois, entre de novo.',
       failed: 'A última volta não deu certo, e tudo ficou como estava.',
     },
     inDay: {

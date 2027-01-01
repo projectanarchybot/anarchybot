@@ -11,7 +11,7 @@ const computerSaid = (server?: string) => {
 }
 
 // Said of this computer and, with the name of the server, of another one.
-const onlyThere = (where: string) => `Este enlace solo funciona ${where}. Para invitar desde otra, abre anarchy con --address y su dirección.`
+const onlyThere = (where: string) => `Este enlace solo funciona ${where}. Para invitar desde otros lugares, entra en tu cuenta allí, en “Usar desde cualquier lugar”.`
 const onlyReaches = (computer: string) => `Solo ${computer} llega a la dirección: un servicio de afuera no alcanza.`
 const trusted = (where: string) => `Quien participa da órdenes a bots que se ejecutan ${where}. Invita solo a personas de confianza.`
 const noBrowser = (where: string) => `Instala Chrome, Chromium o Edge ${where}`
@@ -19,12 +19,12 @@ const noBrowser = (where: string) => `Instala Chrome, Chromium o Edge ${where}`
 const es: PageWords = {
   enter: {
     title: 'Entrar en anarchy',
-    ask: 'Escribe el código que aparece en la ventana del programa.',
+    ask: 'Abre anarchy con su acceso directo en el ordenador, o entra con tu cuenta.',
     expired: 'Tu sesión venció',
-    again: 'Entra de nuevo con el código de la ventana del programa. Lo que escribiste se guarda.',
+    again: 'Entra de nuevo. Lo que escribiste está guardado.',
     code: 'Código de 6 dígitos',
     button: 'Entrar',
-    wrong: 'Ese código no coincide. Mira el actual en la ventana del programa.',
+    wrong: 'Ese código no coincide.',
     tooMany: (seconds) => `Demasiados intentos. Espera ${seconds} s.`,
     unreachable: 'No se pudo hablar con el programa. Inténtalo otra vez.',
     link: 'El enlace que abre el programa ya entra, sin código.',
@@ -1682,7 +1682,6 @@ const es: PageWords = {
     bot: 'Bot de Telegram',
     number: 'Número de WhatsApp',
     careful: 'El archivo tiene tus conversaciones y proyectos, incluidos archivos como .env. Guárdalo bien.',
-    askCode: 'Escribe el código que aparece en la ventana del programa.',
     download: 'Descargar',
   },
   join: {
@@ -1708,7 +1707,6 @@ const es: PageWords = {
   door: {
     title: 'Confirma que eres tú',
     ask: (computer: string) => `Toca “Fui yo” en un dispositivo que ya entra en “${computer}”.`,
-    code: 'O usa el código de la ventana del programa',
     byEmail: 'Confirmar por correo',
     none: { title: 'Entra con tu cuenta', ask: 'Inicia sesión en tu cuenta y elige esta computadora.' },
     refused: { title: 'No se dejó entrar', ask: 'En un dispositivo que ya entra, la respuesta fue que no eras tú.' },
@@ -1875,14 +1873,14 @@ const es: PageWords = {
     comeBack: 'Para volver, entra allí con tu cuenta.',
     proveText: 'Para esto, confirma que eres tú con tu cuenta.',
     prove: 'Confirmar con mi cuenta',
+    hosted: 'Este ordenador está abierto a internet. Quien lo cuida conecta la cuenta.',
+    noProof: (where: string) => `Para confirmar que eres tú, abre anarchy con tu cuenta. ¿Aún sin cuenta? Entra en ella ${where}, en “Usar desde cualquier lugar”.`,
     notDone: 'No funcionó',
     turning: (computer: ReturnType<typeof computerSaid>) => ({
       awake: { on: '¿Mantener esta computadora despierta?', off: '¿Dejar que esta computadora duerma?', text: `Mientras anarchy está abierto, ${computer.this} no se duerme sola. La pantalla igual se apaga.` },
       computer: { on: '¿Iniciar con la computadora?', off: '¿Ya no iniciar con la computadora?', text: `anarchy se abre solo al encender ${computer.this}, y los bots vuelven a trabajar.` },
       account: { on: '¿Entrar en tu cuenta?', off: '¿Cerrar la sesión de la cuenta?', text: `Entras en ${computer.this} desde cualquier lugar. Las conversaciones y los archivos se quedan en ella.` },
     }),
-    windowCode: 'Código de la ventana del programa',
-    noWindow: '¿No hay ventana? En Windows, abre “Ver el código de anarchy-bot” en el menú Inicio. En Linux y Mac, usa el comando anarchy-bot code.',
     notNow: 'Ahora no',
     lockTitle: 'El certificado del sitio',
     lockEnds: (days) => (days === 0 ? 'El certificado venció' : days === 1 ? 'El certificado termina en 1 día' : `El certificado termina en ${days} días`),
@@ -3440,9 +3438,6 @@ const es: PageWords = {
     turnOn: 'Actívala en los ajustes',
     setting: 'Terminal en el navegador',
     settingNote: (where: string) => `Un shell ${where}, para quien entró.`,
-    askCode: (where: string) => `Quien usa la terminal puede hacer cualquier cosa ${where}. Escribe el código que aparece en la ventana del programa.`,
-    code: 'Código de 6 dígitos',
-    confirm: 'Activar la terminal',
   },
   browser: {
     title: 'Navegador',
@@ -3585,7 +3580,7 @@ const es: PageWords = {
     phone: 'Tamaño de celular',
     apart: 'Abrir aparte',
     close: 'Cerrar la vista previa',
-    off: 'La vista previa está apagada en esta dirección. En una dirección pública necesita una propia: inicia el programa con --preview-address.',
+    off: 'La vista previa está apagada desde aquí. En el ordenador del servidor sí se abre.',
     pick: 'Elige el puerto de la app',
     none: 'Ninguna app de esta carpeta está escuchando ahora. Si está en otro puerto, escríbelo en el campo de arriba.',
     wrong: (whose: string) => `Escribe un puerto ${whose}, como 5173 o localhost:5173/pago.`,
@@ -4160,7 +4155,7 @@ const es: PageWords = {
       none: 'Todavía no hay una copia a la que volver.',
       earliest: (when) => `Puedes volver hasta ${when}.`,
       future: 'Elige un momento que ya pasó.',
-      going: 'Volviendo. El programa se va a reiniciar. Después entra otra vez con el enlace o el código de la ventana del programa.',
+      going: 'Volviendo. El programa se va a reiniciar. Después entra otra vez.',
       failed: 'La última vez que se volvió no funcionó, y todo quedó como estaba.',
     },
     inDay: {

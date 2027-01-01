@@ -11,7 +11,7 @@ const computerSaid = (server?: string) => {
 }
 
 // Said of this computer and, with the name of the server, of another one.
-const onlyThere = (where: string) => `This link only works ${where}. To invite from another, open anarchy with --address and its address.`
+const onlyThere = (where: string) => `This link only works ${where}. To invite from elsewhere, sign in to your account there, in “Use from anywhere”.`
 const onlyReaches = (computer: string) => `Only ${computer} reaches the address: an outside service does not get to it.`
 const trusted = (where: string) => `Whoever takes part gives orders to bots that run ${where}. Invite only people you trust.`
 const noBrowser = (where: string) => `Install Chrome, Chromium or Edge ${where}`
@@ -19,12 +19,12 @@ const noBrowser = (where: string) => `Install Chrome, Chromium or Edge ${where}`
 const en: PageWords = {
   enter: {
     title: 'Enter anarchy',
-    ask: 'Type the code shown in the window of the program.',
+    ask: 'Open anarchy by its shortcut on the computer, or come in through your account.',
     expired: 'Your session expired',
-    again: 'Enter again with the code in the window of the program. What you typed is kept.',
+    again: 'Enter again. What you typed is kept.',
     code: '6-digit code',
     button: 'Enter',
-    wrong: 'That code does not match. See the current one in the window of the program.',
+    wrong: 'That code does not match.',
     tooMany: (seconds) => `Too many tries. Wait ${seconds} s.`,
     unreachable: 'Could not reach the program. Try again.',
     link: 'The link the program opens already gets in, with no code.',
@@ -1682,7 +1682,6 @@ const en: PageWords = {
     bot: 'Telegram bot',
     number: 'WhatsApp number',
     careful: 'The file holds your conversations and projects, files like .env included. Keep it safe.',
-    askCode: 'Type the code shown in the window of the program.',
     download: 'Download',
   },
   join: {
@@ -1708,7 +1707,6 @@ const en: PageWords = {
   door: {
     title: 'Confirm it is you',
     ask: (computer: string) => `Tap “It was me” on a device that already gets into “${computer}”.`,
-    code: 'Or use the code in the window of the program',
     byEmail: 'Confirm by e-mail',
     none: { title: 'Come in through your account', ask: 'Sign in to your account and choose this computer.' },
     refused: { title: 'Not let in', ask: 'On a device that already gets in, the answer was that this was not you.' },
@@ -1875,14 +1873,14 @@ const en: PageWords = {
     comeBack: 'To come back, sign in there with your account.',
     proveText: 'For this, confirm it is you with your account.',
     prove: 'Confirm with my account',
+    hosted: 'This computer is open to the internet. Whoever looks after it connects the account.',
+    noProof: (where: string) => `To confirm it is you, open anarchy through your account. No account yet? Sign in ${where}, in “Use from anywhere”.`,
     notDone: 'It did not work',
     turning: (computer: ReturnType<typeof computerSaid>) => ({
       awake: { on: 'Keep this computer awake?', off: 'Let this computer sleep?', text: `While anarchy is open, ${computer.this} does not go to sleep by itself. The screen still turns off.` },
       computer: { on: 'Start with the computer?', off: 'No longer start with the computer?', text: `anarchy opens by itself when ${computer.this} is turned on, and the bots are back at work.` },
       account: { on: 'Sign in to your account?', off: 'Sign out of the account?', text: `You get into ${computer.this} from anywhere. The conversations and the files stay on it.` },
     }),
-    windowCode: 'Code of the window of the program',
-    noWindow: 'No window? On Windows, open “See the code of anarchy-bot” in the Start menu. On Linux and Mac, use the command anarchy-bot code.',
     notNow: 'Not now',
     lockTitle: 'The lock of the site',
     lockEnds: (days) => (days === 0 ? 'The lock ran out' : days === 1 ? 'The lock ends in 1 day' : `The lock ends in ${days} days`),
@@ -3440,9 +3438,6 @@ const en: PageWords = {
     turnOn: 'Turn it on in the settings',
     setting: 'Terminal in the browser',
     settingNote: (where: string) => `A shell ${where}, for who entered.`,
-    askCode: (where: string) => `Whoever uses the terminal can do anything ${where}. Type the code shown in the window of the program.`,
-    code: '6-digit code',
-    confirm: 'Turn the terminal on',
   },
   browser: {
     title: 'Browser',
@@ -3585,7 +3580,7 @@ const en: PageWords = {
     phone: 'Phone size',
     apart: 'Open apart',
     close: 'Close the preview',
-    off: 'The preview is off at this address. On a public address it needs one of its own: start the program with --preview-address.',
+    off: 'The preview is off from here. On the computer of the server it opens.',
     pick: 'Choose the port of the app',
     none: 'No app of this folder is listening now. If it is on another port, type it in the field above.',
     wrong: (whose: string) => `Type a port ${whose}, like 5173 or localhost:5173/pay.`,
@@ -4160,7 +4155,7 @@ const en: PageWords = {
       none: 'There is no copy to go back to yet.',
       earliest: (when) => `You can go back as far as ${when}.`,
       future: 'Choose a moment that has passed.',
-      going: 'Going back. The program will start again. Then enter once more with the link or the code of the program window.',
+      going: 'Going back. The program will start again. Then enter once more.',
       failed: 'The last going back did not work, and everything stayed as it was.',
     },
     inDay: {
