@@ -1312,10 +1312,10 @@ function firstDaysScreens(): Screen[] {
 const screens: Screen[] = [
   // The messages ready to who waited, being rewritten, and the list of who waits.
   ...everySize.flatMap(({ name, size }): Screen[] => [
-    { name: `${name}quem-espera`, path: '/?scene=told#/conversas/botas', size, prepare: (page) => expect(page.getByText('Para Marina')).toBeVisible() },
+    { name: `${name}quem-espera`, path: '/?scene=told#/conversa/botas', size, prepare: (page) => expect(page.getByText('Para Marina')).toBeVisible() },
     {
       name: `${name}quem-espera-mudando`,
-      path: '/?scene=told#/conversas/botas',
+      path: '/?scene=told#/conversa/botas',
       size,
       prepare: async (page) => {
         await page.getByRole('button', { name: 'Mudar', exact: true }).click()

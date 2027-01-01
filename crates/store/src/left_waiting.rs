@@ -371,7 +371,7 @@ impl Store {
     pub async fn agreed_waiting(&self) -> Result<Vec<ApprovalId>, StoreError> {
         self.read(|connection| {
             let sql = "SELECT DISTINCT w.card FROM left_waiting w JOIN approvals x ON x.id = w.card
-                WHERE w.state = 'waiting' AND x.answer = 'once'";
+                WHERE w.state = 'waiting' AND x.answer IN ('once', 'turn', 'always')";
             let found = connection
                 .prepare_cached(sql)?
                 .query_map([], |row| row.get(0))?

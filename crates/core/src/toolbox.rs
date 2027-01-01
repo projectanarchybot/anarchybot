@@ -1666,13 +1666,17 @@ impl Inner {
                     .store
                     .waiting_reach(person.clone(), agent.id.clone(), now());
                 match found.await {
-                    Ok((reaches, waiting)) if reaches || !waiting.is_empty() => {
-                        let alone = self.keeps_alone(conversation_id, person).await;
-                        let alone = alone.unwrap_or_else(|error| {
-                            log("could not read who reads a conversation", &error);
-                            false
-                        });
-                        alone.then_some(waiting)
+                    Ok((reaches, mut waiting)) if reaches || !waiting.is_empty() => {
+                        // Where others read too, only who was noted there is said again.
+                        if !waiting.is_empty() {
+                            let alone = self.keeps_alone(conversation_id, person).await;
+                            let alone = alone.unwrap_or_else(|error| {
+                                log("could not read who reads a conversation", &error);
+                                false
+                            });
+                            waiting.retain(|one| alone || one.conversation_id == *conversation_id);
+                        }
+                        Some(waiting)
                     }
                     Ok(_) => None,
                     Err(error) => {

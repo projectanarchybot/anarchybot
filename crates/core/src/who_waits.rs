@@ -38,8 +38,6 @@ const USUAL_DAYS: i64 = 30;
 const MOST_DAYS: i64 = 365;
 /// Of those who wait, how many a turn is told of.
 const MOST_TOLD: usize = 20;
-const OTHERS_READ: &str = "others read this conversation: who waits is noted only in one the \
-    person keeps to themselves";
 const HELD: &str = "The person now reads each message and decides. Do not send them yourself, \
     and do not ask again.";
 
@@ -270,9 +268,6 @@ impl Book {
         } = request;
         let inner = &self.inner;
         let person = asker_of(inner, self.turn, "nobody in particular asks for it").await?;
-        if !inner.keeps_alone(&self.conversation_id, &person).await? {
-            return Err(StoreError::Refused(OTHERS_READ.to_owned()).into());
-        }
         let turn = self.turn.ok_or(CoreError::Invalid("there is no turn"))?;
         for id in drop {
             inner.store.drop_left_waiting(person.clone(), id).await?;
@@ -487,12 +482,6 @@ impl Inner {
                 one.person == place.person && one.conversation_id == place.conversation_id
             });
             rows = rest;
-            if !self
-                .keeps_alone(&place.conversation_id, &place.person)
-                .await?
-            {
-                continue;
-            }
             let words = words(self.language_of(place.person.clone()).await?);
             for one in &mut of_these {
                 let news = words.news.replace("{who}", &one.who);

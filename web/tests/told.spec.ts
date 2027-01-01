@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 const card = (page: Page) => page.getByRole('region', { name: 'Posso enviar?' })
 
 async function open(page: Page) {
-  await page.goto('/?scene=told#/conversas/botas')
+  await page.goto('/?scene=told#/conversa/botas')
   await expect(card(page)).toContainText('Para Marina (marina@exemplo.com):')
 }
 

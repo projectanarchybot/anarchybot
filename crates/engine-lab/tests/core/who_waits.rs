@@ -103,20 +103,20 @@ async fn two_who_waited_are_told_after_one_yes_and_never_again() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_no_sends_nothing_and_nothing_is_asked_again() -> Result<()> {
+async fn a_not_now_sends_nothing_and_they_go_on_waiting() -> Result<()> {
     let (team, nina, server, request) = ready(&[marina()]).await?;
 
     team.core.answer(request.id, Answer::Refuse).await?;
 
     assert!(server.sent().is_empty());
-    assert!(waiting(&team, &nina).await?.is_empty());
+    assert_eq!(waiting(&team, &nina).await?.len(), 1);
     assert_eq!(pending(&team).await?, 0);
     Ok(())
 }
 
 #[tokio::test]
 async fn a_yes_given_after_a_restart_still_sends() -> Result<()> {
-    let (team, nina, server, request) = ready(&[marina()]).await?;
+    let (team, _, server, request) = ready(&[marina()]).await?;
     let team = team.restart().await?;
     let mut events = agreed(&team, request).await?;
 

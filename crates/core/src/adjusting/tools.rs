@@ -1059,6 +1059,7 @@ mod tests {
         toolbox::told_size,
         waiting::tools::{keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools},
         watches::tools::watching_tool,
+        who_waits::who_waits_tool,
         why::why_tool,
     };
 
@@ -1085,6 +1086,7 @@ mod tests {
         offered.extend(report_tools());
         offered.push(watching_tool());
         offered.push(tell_only_tool());
+        offered.push(who_waits_tool());
 
         let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
         let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();
