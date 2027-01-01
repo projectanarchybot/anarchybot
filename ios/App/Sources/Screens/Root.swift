@@ -5,7 +5,7 @@ import UIKit
 
 /// The screens opened from the three of the bar.
 enum Screen: Hashable {
-    case requests, settings, newBot
+    case requests, settings, newBot, help
     /// A section of the settings.
     case section(SettingsSection)
     /// A page opened from the apps, by its key there.
@@ -133,6 +133,7 @@ private struct Inside: View {
             CallStrip(graph: graph)
             screens
                 .modifier(CopyAsk(graph: graph))
+                .modifier(ServerNews(graph: graph))
         }
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
         .sheet(isPresented: unshared) {
@@ -220,6 +221,7 @@ private struct Inside: View {
                     switch opened {
                     case .requests: Requests(graph: graph, way: way)
                     case .settings: Settings(graph: graph, way: way)
+                    case .help: HelpScreen(graph: graph)
                     case .section(let section): SettingsPage(graph: graph, way: way, section: section)
                     case .newBot: NewBot(graph: graph, way: way)
                     case .page(let key): Page(graph: graph, way: way, key: key)

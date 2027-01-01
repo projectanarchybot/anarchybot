@@ -54,7 +54,7 @@ private struct Sheeted<Content: View>: View {
 
 /// Why it was not done, in the words of the screen.
 @MainActor
-private func said(_ problem: Problem?, _ words: any Words, _ pages: any PageWords) -> String {
+func said(_ problem: Problem?, _ words: any Words, _ pages: any PageWords) -> String {
     switch problem {
     case nil: ""
     case .refused: pages.door_refused_ask

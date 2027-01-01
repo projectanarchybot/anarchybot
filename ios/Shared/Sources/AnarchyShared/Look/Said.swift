@@ -60,7 +60,7 @@ extension Words {
 }
 
 extension Words {
-    private func capitalized(_ text: String) -> String {
+    func capitalized(_ text: String) -> String {
         String(text.prefix(1)).uppercased(with: Locale(identifier: language)) + String(text.dropFirst())
     }
 

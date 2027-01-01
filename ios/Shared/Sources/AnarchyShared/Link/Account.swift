@@ -37,6 +37,13 @@ public struct Refusing: Error, Sendable, Equatable {
     }
 }
 
+/// What the page the server sent asks the account to confirm: `…/confirm#<ticket>.<what>`.
+public func askedOf(_ page: String) -> String? {
+    guard let at = page.range(of: "/confirm#") else { return nil }
+    let parts = page[at.upperBound...].split(separator: ".", omittingEmptySubsequences: false)
+    return parts.count > 1 && !parts[1].isEmpty ? String(parts[1]) : nil
+}
+
 public actor Account {
     /// A request and its answer, or nothing when it never got there. A test answers by itself.
     public typealias Send = @Sendable (URLRequest) async -> (status: Int, body: Data)?
@@ -90,6 +97,14 @@ public actor Account {
 
     public func ticket(_ token: String, computer: Int64) async -> Result<String, Refusing> {
         await ask("/api/app/ticket", token, ["id": .number(computer)]) { $0["ticket"]?.string }
+    }
+
+    /// Says with the password that it is them, for what a home asked as `of`. Good for a minute.
+    public func confirm(_ token: String, computer: Int64, password: String, of asked: String) async
+        -> Result<String, Refusing>
+    {
+        let fields: [String: Value] = ["id": .number(computer), "password": .text(password), "of": .text(asked)]
+        return await ask("/api/app/confirm", token, fields) { $0["confirmation"]?.string }
     }
 
     /// The first asking sends the e-mail. The ticket comes once the person said it is them.

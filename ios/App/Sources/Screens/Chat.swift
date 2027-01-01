@@ -263,6 +263,7 @@ struct Chat: View {
             if let suggested, draft.isEmpty {
                 Suggestion(text: suggested) { draft = suggested }
             }
+            if team.workspace?.botsPaused == true && !team.watches { PausedNotice(graph: graph) }
             Quotes(quoting: quoting) { dropped in quoting.removeAll { $0 == dropped } }
             let target = id ?? (photo ? early : nil)
             TalkBox(

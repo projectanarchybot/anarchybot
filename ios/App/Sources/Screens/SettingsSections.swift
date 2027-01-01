@@ -43,15 +43,33 @@ struct SettingsPage: View {
             web(who)
         case .sugestoes: OfferPart(graph: graph)
         case .dispositivos:
+            fromServer { settings, change in
+                DevicesCard(graph: graph, devices: settings.sessions, change: change)
+            }
             DevicesPart(graph: graph)
             web(who)
             LeaveCard(graph: graph)
         case .servidor:
-            ServerHead(graph: graph)
+            if who.owns {
+                fromServer { settings, change in
+                    ServerCareCard(graph: graph, way: way, settings: settings, change: change)
+                }
+                ServerNameLine(graph: graph)
+            } else {
+                ServerHead(graph: graph)
+            }
             web(who)
         case .provedores:
             page("uso", words.apps["uso"] ?? "")
-            if who.owns { page("limites", pages.limits_title) }
+            if who.owns {
+                page("limites", pages.limits_title)
+                fromServer { settings, change in
+                    VStack(alignment: .leading, spacing: 14) {
+                        AccountsCard(graph: graph, settings: settings, change: change)
+                        SpendingLimitCard(graph: graph, settings: settings, change: change)
+                    }
+                }
+            }
             web(who)
         case .bots:
             page("agentes", words.apps["agentes"] ?? "")
@@ -59,6 +77,13 @@ struct SettingsPage: View {
         case .pessoas: page("pessoas", pages.settingsPage_groups["pessoas"] ?? "")
         case .permissoes, .dados: web(who)
         }
+    }
+
+    private func fromServer<Content: View>(
+        @ViewBuilder _ content: @escaping (ServerSettings, @escaping @MainActor ([Command]) -> Void) -> Content
+    ) -> some View {
+        FromServer(
+            graph: graph, answers: ServerSettings.self, command: .settings(), field: "settings", content: content)
     }
 
     private func page(_ key: String, _ name: String) -> some View {
@@ -186,14 +211,7 @@ private struct DevicesPart: View {
     @State var lockMissing = false
 
     var body: some View {
-        Card {
-            Title(words.app_server, size: Letters.s16)
-            Text(graph.session?.server.label ?? "").letters()
-            if let email = Keeper.Safe().signed()?.email {
-                Text(email).letters(Letters.s13).foregroundStyle(Tint.muted)
-                    .accessibilityLabel(words.app_account_named(email))
-            }
-        }
+        ServerNameLine(graph: graph)
         Card {
             Title(words.app_lockTitle, size: Letters.s16)
             if lockMissing { Failure(text: words.app_lockMissing) }
@@ -208,6 +226,23 @@ private struct DevicesPart: View {
             Text(words.app_lockNote).letters(Letters.s13).foregroundStyle(Tint.muted)
         }
         VersionSection(graph: graph)
+    }
+}
+
+/// The server by its name, and never by its address.
+private struct ServerNameLine: View {
+    @Environment(\.words) var words
+    let graph: Graph
+
+    var body: some View {
+        Card {
+            Title(words.app_server, size: Letters.s16)
+            Text(graph.session?.server.label ?? "").letters()
+            if let email = Keeper.Safe().signed()?.email {
+                Text(email).letters(Letters.s13).foregroundStyle(Tint.muted)
+                    .accessibilityLabel(words.app_account_named(email))
+            }
+        }
     }
 }
 

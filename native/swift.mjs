@@ -270,6 +270,7 @@ function reasons({ pt, en }, version) {
     ['NSCameraUsageDescription', 'WHY_CAMERA', 'app_whyCamera'],
     ['NSFaceIDUsageDescription', 'WHY_FACE_ID', 'app_whyFaceID'],
     ['NSLocalNetworkUsageDescription', 'WHY_LOCAL_NETWORK', 'app_whyLocalNetwork'],
+    ['NSLocationWhenInUseUsageDescription', 'WHY_LOCATION', 'app_whyLocation'],
     ['NSMicrophoneUsageDescription', 'WHY_MICROPHONE', 'app_whyMicrophone'],
   ]
   const strings = (said) => asked.map(([key, , word]) => `${text(key)} = ${text(said[word].value)};`).join('\n') + '\n'
