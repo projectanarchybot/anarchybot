@@ -150,7 +150,7 @@ impl Inner {
         let copied = state.copied_at.and_then(|at| {
             let at = jiff::Timestamp::from_millisecond(at).ok()?;
             Some(
-                at.to_zoned(zone.clone())
+                at.to_zoned_datetime(zone.clone())
                     .strftime("%Y-%m-%d %H:%M")
                     .to_string(),
             )
