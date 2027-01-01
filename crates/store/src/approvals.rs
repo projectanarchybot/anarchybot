@@ -241,7 +241,10 @@ impl Store {
                 if once || *answer == Answer::Once {
                     spend(connection, id)?;
                 } else if *answer == Answer::Always {
-                    let sql = "UPDATE approvals SET uses = max(uses, 0) + 1 WHERE id = ?1";
+                    // Having served the request it was given for, it is no longer an unused yes,
+                    // which would serve one from outside too.
+                    let sql = "UPDATE approvals SET used = 1, uses = max(uses, 0) + 1
+                        WHERE id = ?1";
                     connection.prepare_cached(sql)?.execute([id])?;
                 }
                 start(connection, id)?;
@@ -682,14 +685,15 @@ pub(crate) fn tell(
     Ok(answered)
 }
 
-/// A "yes, once" holds only for the turn that was told of it.
+/// A yes not used holds only for the turn that was told of it: one for good goes on by itself
+/// only for the person's own requests.
 pub(crate) fn forget_unused(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent_id: &AgentId,
 ) -> rusqlite::Result<()> {
     let sql = "UPDATE approvals SET used = 1
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND answer = 'once' AND told = 1";
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND answer IN ('once', 'always') AND told = 1";
     connection
         .prepare_cached(sql)?
         .execute(params![conversation_id, agent_id])?;

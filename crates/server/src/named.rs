@@ -889,6 +889,8 @@ mod tests {
     const ELSEWHERE: &[&str] = &[
         // Of whoever asks, and of nothing anyone else has.
         "linkExtension",
+        // A line of the record, which the store finds among those the asker may act on.
+        "disownEntry",
         // A notice and a connector of whoever asks, looked for among that person's.
         "sendTellAgain",
         "whyNotConnected",

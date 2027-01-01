@@ -7,7 +7,7 @@ use crate::{AttachmentId, ConversationId, PersonId, Store, StoreError};
 
 /// The conversation `c` is the person's `?1` alone: theirs by name, or one no other person spoke
 /// in. In one of these what the bots said is theirs too.
-const ALONE: &str = "(c.owner = ?1 OR NOT EXISTS (SELECT 1 FROM messages o
+const ALONE: &str = "(c.owner IS ?1 OR NOT EXISTS (SELECT 1 FROM messages o
     WHERE o.conversation_id = c.id AND o.agent_id IS NULL AND o.routine IS NULL
         AND o.automation IS NULL AND o.app IS NULL AND ifnull(o.person_id, 'owner') <> ?1))";
 /// The message `m` was written by the person `?1`.
@@ -121,7 +121,7 @@ impl Store {
                 "SELECT a.id FROM attachments a
                     JOIN conversations c ON c.id = a.conversation_id
                     LEFT JOIN messages m ON m.id = a.said_in
-                    WHERE c.removed_at IS NULL AND (c.owner = ?1 OR ({THEIRS})
+                    WHERE c.removed_at IS NULL AND (c.owner = ?1 OR (m.id IS NOT NULL AND {THEIRS})
                         OR {ALONE} AND EXISTS (SELECT 1 FROM messages m
                             WHERE m.conversation_id = c.id AND {THEIRS}))
                     ORDER BY a.at"

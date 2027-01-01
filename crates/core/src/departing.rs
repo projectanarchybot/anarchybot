@@ -115,7 +115,7 @@ impl Core {
     pub async fn erase_the_due(&self) -> Result<Vec<BrowserId>, CoreError> {
         let mut ended = Vec::new();
         for person in self.inner.store.due_to_leave(now()).await? {
-            ended.extend(self.erase_now(person).await?);
+            ended.extend(Box::pin(self.erase_now(person)).await?);
         }
         Ok(ended)
     }

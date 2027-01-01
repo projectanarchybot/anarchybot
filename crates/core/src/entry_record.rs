@@ -19,7 +19,8 @@ impl Core {
     ///
     /// Fails when the database cannot be read.
     pub async fn entries(&self, person: PersonId) -> Result<Vec<Entry>, CoreError> {
-        let manages = self.inner.role_of(&person).await? >= Role::Admin;
+        // Nothing for a visit, which is nobody of the house and reads only its own.
+        let manages = self.inner.store.role_of(person.clone()).await? >= Some(Role::Admin);
         Ok(self.inner.store.entries(person, manages, now()).await?)
     }
 

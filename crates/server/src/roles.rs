@@ -41,6 +41,8 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 // Their own lists, which are empty, and which the page of settings asks for.
                 | Command::Rules
                 | Command::KeptServers
+                | Command::Entries
+                | Command::OwnData
                 | Command::Watching { .. }
                 | Command::EndVisit
         ),
