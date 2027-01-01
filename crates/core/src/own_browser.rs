@@ -543,7 +543,7 @@ mod tests {
         );
         let launch = own.launch(PathBuf::from("/tools/browser/1/brave"));
         assert_eq!(launch.program, PathBuf::from("/agent/run"));
-        assert_eq!(launch.first, ["/tools/browser/1/brave"]);
+        assert_eq!(launch.first, [OsString::from("/tools/browser/1/brave")]);
     }
 
     /// A network that is not there is said, and tried again at the next use.

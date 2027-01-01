@@ -13,7 +13,7 @@ use super::connect;
 /// An app that takes longer is listed without a name.
 const WAIT: Duration = Duration::from_millis(700);
 /// The title is at the start of a page.
-const MOST_BYTES: u64 = 64 * 1024;
+const MOST_BYTES: usize = 64 * 1024;
 const MOST_APPS: usize = 8;
 const LONGEST_NAME: usize = 60;
 
@@ -33,7 +33,7 @@ async fn first_page(port: u16) -> Option<Vec<u8>> {
     let mut page = Vec::new();
     let mut piece = [0; 4096];
     // Stops at the title: a server that keeps the connection open is not waited for.
-    while (page.len() as u64) < MOST_BYTES && title(&page).is_none() {
+    while page.len() < MOST_BYTES && title(&page).is_none() {
         match stream.read(&mut piece).await {
             Ok(0) | Err(_) => break,
             Ok(read) => page.extend_from_slice(piece.get(..read)?),
