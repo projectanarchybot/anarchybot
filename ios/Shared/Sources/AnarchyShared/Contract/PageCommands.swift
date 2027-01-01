@@ -4,7 +4,7 @@
 let pageCommandsSent = [
     "items", "saveItem", "moveItem", "startItem", "finishItem", "removeItem", "boardLine", "lineUp", "agenda",
     "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
-    "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
+    "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -19,14 +19,15 @@ private func texts(_ values: [String]) -> Value {
 extension Command {
     static func items(
         page: Int, stage: String? = nil, from: String? = nil, to: String? = nil, done: Bool? = nil,
-        doneSince: Int64? = nil, kind: String? = nil
+        doneSince: Int64? = nil, kind: String? = nil, list: String? = nil,
+        text: String? = nil
     ) -> Command {
         plain(
             "items",
             [
                 "stage": stage.map(Value.text), "from": from.map(Value.text), "to": to.map(Value.text),
                 "done": done.map(Value.flag), "doneSince": doneSince.map(Value.number), "kind": kind.map(Value.text),
-                "page": .number(Int64(page)),
+                "list": list.map(Value.text), "text": text.map(Value.text), "page": .number(Int64(page)),
             ])
     }
 
@@ -94,6 +95,31 @@ extension Command {
 
     static func flows() -> Command {
         plain("flows")
+    }
+
+    static func itemLists() -> Command {
+        plain("itemLists")
+    }
+
+    /// What changed lately in a list, or in one of the ready ones by its kind.
+    static func itemChanges(kind: String, list: String) -> Command {
+        plain("itemChanges", ["kind": .text(kind), "list": .text(list)])
+    }
+
+    public static func undoItem(_ id: String) -> Command {
+        plain("undoItem", ["id": .text(id)])
+    }
+
+    /// Renames a list, shares it or not, or takes it away.
+    public static func changeList(
+        _ list: String, to: String? = nil, everybody: Bool? = nil, remove: Bool = false
+    ) -> Command {
+        plain(
+            "changeList",
+            [
+                "list": .text(list), "to": to.map(Value.text), "everybody": everybody.map(Value.flag),
+                "remove": remove ? true : nil,
+            ])
     }
 
     static func boardLine() -> Command {

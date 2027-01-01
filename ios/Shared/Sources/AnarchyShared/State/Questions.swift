@@ -47,6 +47,35 @@ public enum Questions {
         Question("calendars", field: "calendars") { _ in .calendars() }
     }
 
+    public static var lists: Question<[KindCount]> {
+        Question("itemLists", field: "itemLists", shows: thingWrites.union(["changeList"])) { _ in .itemLists() }
+    }
+
+    /// Every thing of a list of the person, or of a ready one by its kind.
+    public static func things(_ kind: String, list: String? = nil) -> Question<[Item]> {
+        paged("things:\(kind):\(list ?? "")") { .items(page: $0, kind: kind, list: list) }
+    }
+
+    /// What of a kind still waits.
+    public static func waiting(_ kind: String) -> Question<[Item]> {
+        paged("open:\(kind)") { .items(page: $0, done: false, kind: kind) }
+    }
+
+    /// The things whose words have `text`.
+    public static func found(_ text: String) -> Question<[Item]> {
+        paged("found") { .items(page: $0, text: text) }
+    }
+
+    public static func changes(_ kind: String, _ list: String) -> Question<[ListChange]> {
+        Question("changes:\(kind):\(list)", field: "itemChanges", shows: thingWrites.union(["undoItem"])) { _ in
+            .itemChanges(kind: kind, list: list)
+        }
+    }
+
+    public static func money(_ month: String) -> Question<MoneyOfMonth> {
+        Question("money:\(month)", field: "money", shows: thingWrites) { _ in .money(month: month) }
+    }
+
     public static var routines: Question<Listed<Routine>> {
         Question("routines", field: "routines", shows: ["putRoutine", "removeRoutine"]) { _ in .routines() }
     }

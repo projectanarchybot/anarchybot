@@ -17,3 +17,9 @@ public func centsOf(_ text: String) -> Int64? {
     let whole = Int64(digits.filter(\.isNumber)) ?? 0
     return whole * 100 + (Int64((cents + "00").prefix(2)) ?? 0)
 }
+
+/// The amount as it is typed in this language, without the symbol.
+public func typedAmount(_ cents: Int64, language: String) -> String {
+    (Decimal(cents) / 100).formatted(
+        .number.precision(.fractionLength(2)).locale(Locale(identifier: language)))
+}

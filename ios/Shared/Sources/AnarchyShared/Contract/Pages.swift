@@ -38,6 +38,12 @@ public struct Item: Codable, Sendable, Equatable, Identifiable {
     public var `repeat`: Value?
     public var agentId: String?
     public var progress: Progress?
+    /// The name of who noted it.
+    public var madeBy: String?
+    /// Told again until marked.
+    public var insist: Bool?
+    /// When a bot calls about it.
+    public var ring: String?
 }
 
 /// One time of an event of a calendar. One of whole days has `day` and `until`.

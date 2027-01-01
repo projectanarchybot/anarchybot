@@ -32,6 +32,15 @@ final class Way {
         if path.last != screen { path.append(screen) }
     }
 
+    /// A conversation with the request written and not sent; with no bot, making the first.
+    func ask(_ team: TeamState, _ request: String) {
+        if let helper = team.bots.first {
+            go(.begin(helper.id, request))
+        } else {
+            go(.newBot)
+        }
+    }
+
     func show(_ tab: Tab) {
         path = []
         self.tab = tab
@@ -203,6 +212,9 @@ private struct Page: View {
         switch key {
         case "agenda": AgendaScreen(graph: graph, way: way)
         case "rotinas": RoutinesScreen(graph: graph, way: way)
+        case "dinheiro": MoneyScreen(graph: graph, way: way)
+        case "saude": HealthScreen(graph: graph, way: way)
+        case "listas": ListsScreen(graph: graph, way: way)
         default: EmptyView()
         }
     }
@@ -218,6 +230,7 @@ private struct FormPage: View {
     var body: some View {
         switch app {
         case "rotinas": RoutineScreen(graph: graph, way: way, arg: arg)
+        case "listas": ListScreen(graph: graph, way: way, address: arg)
         default: EmptyView()
         }
     }

@@ -93,7 +93,7 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening, kinds, ready, categories }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
@@ -140,7 +140,25 @@ ${logo.map(dot).join('\n')}
 public let appLooks: [String: AppLook] = [
 ${apps.map(({ key, icon, color, group }) => `  ${text(key)}: AppLook(icon: Icons.${id(icon)}, color: ${text(color)}, group: ${text(group ?? '')}),`).join('\n')}
 ]
+
+/** The kinds of things: what draws each and what its form asks. */
+public let thingKinds: [String: KindLook] = [
+${kinds.map(kind).join('\n')}
+]
+
+/** The lists that come ready, in the order they are shown. */
+public let readyKinds: [String] = ${list(ready)}
+
+public let categoryLooks: [CategoryLook] = [
+${categories.map((one) => `  CategoryLook(key: ${text(one.key)}, icon: Icons.${id(one.icon)}, tone: ${text(one.tone)}),`).join('\n')}
+]
 `
+}
+
+function kind({ key, icon, tone, fields, day, insists, rings }) {
+  const asked = fields.map((one) => `FormField(name: ${text(one.name)}, type: ${text(one.type)})`).join(', ')
+  const look = `icon: Icons.${id(icon)}, tone: ${text(tone)}, fields: [${asked}]`
+  return `  ${text(key)}: KindLook(${look}, day: ${day ? text(day) : 'nil'}, insists: ${insists === true}, rings: ${rings === true}),`
 }
 
 const component = (hex, at) => `0x${hex.slice(at, at + 2).toUpperCase()}`

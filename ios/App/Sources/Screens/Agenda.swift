@@ -43,13 +43,8 @@ struct AgendaScreen: View {
         }
     }
 
-    /// A conversation with the request written and not sent; with no bot, making the first.
     private func askForHelp() {
-        if let helper = graph.team.bots.first {
-            way.go(.begin(helper.id, graph.words.linking_calendarHelp))
-        } else {
-            way.go(.newBot)
-        }
+        way.ask(graph.team, graph.words.linking_calendarHelp)
     }
 }
 
