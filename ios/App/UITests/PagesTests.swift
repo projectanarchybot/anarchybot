@@ -68,10 +68,8 @@ extension FlowsTests {
         try everythingIsNamed()
         tap(button(said.linking_other))
         write(address, in: "calendarAddress")
-        app.textFields[said.linking_user].firstMatch.tap()
-        app.textFields[said.linking_user].firstMatch.typeText("ana")
-        app.secureTextFields[said.linking_password].firstMatch.tap()
-        app.secureTextFields[said.linking_password].firstMatch.typeText("senha-do-app")
+        write("ana", into: app.textFields[said.linking_user].firstMatch)
+        write("senha-do-app", into: app.secureTextFields[said.linking_password].firstMatch)
         tap(button(said.linking_link))
         seen(element("addEvent"))
         notSavingThePassword()
@@ -98,7 +96,7 @@ extension FlowsTests {
     private func notSavingThePassword() {
         let notNow = app.buttons["Not Now"]
         if notNow.waitForExistence(timeout: 2 * patience) {
-            notNow.tap()
+            tap(notNow)
             gone(notNow)
         }
     }

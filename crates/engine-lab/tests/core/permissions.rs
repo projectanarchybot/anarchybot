@@ -153,6 +153,34 @@ const CASES: [Case; 3] = [
     },
 ];
 
+/// Sums are not worked out in the head: who may run commands is given the shell to count with.
+#[tokio::test]
+async fn a_bot_that_may_run_commands_is_given_the_shell_to_count_with() -> Result<()> {
+    for commands in [true, false] {
+        let team = Team::start(fake(), 4).await?;
+        let nina = team
+            .agent_with("Nina", Engine::Claude, |profile| {
+                profile.tools.commands = commands;
+            })
+            .await?;
+        let id = converse_and_wait(&team, &nina, "args").await?;
+        let started = last_text(&team, &id).await?;
+        let offered = started
+            .split_once("--tools ")
+            .context("no tools told")?
+            .1
+            .split(' ')
+            .next()
+            .unwrap_or_default();
+        assert_eq!(
+            offered.split(',').any(|tool| tool == "Bash"),
+            commands,
+            "{offered}"
+        );
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn each_level_lets_pass_asks_or_refuses() -> Result<()> {
     for engine in ENGINES {

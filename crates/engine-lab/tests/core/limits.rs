@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use anarchy_core::{AccountLimit, LimitState, Settings};
-use anarchy_store::{AccountId, Month, Spare, SwitchWhy, Switched, When};
+use anarchy_store::{
+    AccountId, ConversationId, Month, RoutineModel, Spare, SwitchWhy, Switched, When,
+};
 use jiff::Timestamp;
 
 use super::{
@@ -145,12 +147,12 @@ async fn run_a_routine(team: &Team, agent: &AgentId) -> Result<Receiver<Event>> 
     Ok(events)
 }
 
-#[tokio::test]
-async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+/// A fifth of an account of Claude that is nearly at its limit, which renews in a moment, kept for
+/// the person.
+async fn keep_for_the_person(team: &Team) -> Result<()> {
     let soon = Timestamp::from_millisecond(Timestamp::now().as_millisecond() + 4000)?;
     let account = signed_in(
-        &team,
+        team,
         Engine::Claude,
         "Work",
         &claude_answer(90, &soon.to_string()),
@@ -158,26 +160,65 @@ async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> 
     .await?;
     team.core.use_account(account.clone()).await?;
     team.core.set_kept_percent(20).await?;
-    limit_of(&team, &account).await?;
+    limit_of(team, &account).await?;
+    Ok(())
+}
 
-    // The person goes on.
-    converse_and_wait(&team, &nina, "echo oi").await?;
-    let mut events = run_a_routine(&team, &nina).await?;
+/// Where the routine that ran writes.
+async fn kept_conversation(team: &Team) -> Result<ConversationId> {
     let routines = team
         .core
         .routines(team.project_id.clone(), Some(PersonId::owner()))
         .await?;
-    let id = routines
+    routines
         .into_iter()
         .find_map(|one| one.conversation_id)
-        .context("no conversation")?;
+        .context("no conversation")
+}
 
+/// Waits for the routine to be held back, and says where it writes.
+async fn held_back(
+    team: &Team,
+    events: &mut Receiver<Event>,
+    agent: &AgentId,
+) -> Result<ConversationId> {
+    let id = kept_conversation(team).await?;
     let kept = |state: &ActivityState| matches!(state, ActivityState::Paused { kept: true, .. });
-    until_state(&mut events, &id, &nina, kept).await?;
+    until_state(events, &id, agent, kept).await?;
+    Ok(id)
+}
+
+#[tokio::test]
+async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    keep_for_the_person(&team).await?;
+
+    // The person goes on.
+    converse_and_wait(&team, &nina, "echo oi").await?;
+    let mut events = run_a_routine(&team, &nina).await?;
+    let id = held_back(&team, &mut events, &nina).await?;
     until_done(&mut events, &id, &nina).await?;
 
     assert_eq!(messages(&team, &id).await?.len(), 2);
     assert_eq!(last_text(&team, &id).await?, "Nada de novo.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_is_kept_is_weighed_for_the_model_of_the_routine_not_of_the_bot() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Codex, 4).await?;
+    keep_for_the_person(&team).await?;
+
+    let mut routine = plan(&nina, "echo Nada de novo.", When::Call);
+    routine.rules.model = Some(RoutineModel {
+        engine: Engine::Claude,
+        model: "haiku".to_owned(),
+        effort: None,
+    });
+    save(&team, &routine).await?;
+    let mut events = team.core.watch();
+    team.core.run_routine(routine.id, PersonId::owner()).await?;
+    held_back(&team, &mut events, &nina).await?;
     Ok(())
 }
 

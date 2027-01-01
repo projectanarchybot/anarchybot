@@ -166,6 +166,31 @@ async fn what_the_program_of_before_cannot_read_is_kept_aside() -> Result<()> {
     Ok(())
 }
 
+/// The server holds its lock a moment before it tells where it answers, longer on a slow machine.
+/// Looked at then, a version that is well was gone back from.
+#[tokio::test]
+async fn one_that_has_not_told_where_it_answers_is_not_looked_at_yet() -> Result<()> {
+    let change = Change::new("well")?;
+    let held = fs::File::create(change.data.join("update/running"))?;
+    held.lock()?;
+
+    // Long enough for several looks.
+    let looked = async {
+        sleep(PACE.look_every * 8).await;
+        let went_back = change.data.join("update/went-back.json").exists();
+        drop(held);
+        went_back
+    };
+    let (watched, went_back) = tokio::join!(change.watched(), looked);
+
+    watched?;
+    ensure!(
+        !went_back,
+        "gone back from a server that was still getting up"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn one_that_is_well_stays_and_is_watched_no_more() -> Result<()> {
     let change = Change::new("well")?;
