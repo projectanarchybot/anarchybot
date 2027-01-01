@@ -294,7 +294,7 @@ impl Browsers {
             input,
             output,
             errors,
-        } = process::launch(program, &folder, wall.address, self.setup.sandbox)?;
+        } = process::launch(program, &folder, wall.address, self.setup.sandbox, None)?;
         let mut chromium = Chromium::new(tree, errors);
         let cdp = Cdp::start(input, output);
         let ready = async {
