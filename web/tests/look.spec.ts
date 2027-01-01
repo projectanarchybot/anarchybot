@@ -112,7 +112,7 @@ function careScreens(): Screen[] {
     { name: 'config-tudo-certo', group: 'certo', prepare: shown('Tudo certo?', '11 coisas em ordem') },
     { name: 'config-outros-apps', group: 'outrosApps', prepare: shown('Outros apps', 'Servidor de casa') },
     { name: 'config-ligacao', group: 'dispositivos', prepare: shown('Conexão com o servidor', '38 ms') },
-    { name: 'config-voltar', group: 'servidor', prepare: shown('Backup', 'Fazer backup', async (card) => {
+    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'Fazer backup', async (card) => {
       await card.getByRole('button', { name: 'Restaurar', exact: true }).click()
       await card.page().getByRole('button', { name: 'Restaurar no tempo' }).click()
     }) },

@@ -16,6 +16,8 @@ export function bringIntoView(card: HTMLElement): () => void {
   const bring = () => card.scrollIntoView({ block: 'nearest' })
   bring()
   card.focus({ preventScroll: true })
+  // In a window that is still to open, the window gives it the focus as it does.
+  card.dataset.autofocus = ''
   // It says where one landed, and then goes, for the keyboard too.
   const fade = setTimeout(() => (card.style.outline = 'none'), LINE_STAYS_MS)
   const left = () => {

@@ -33,7 +33,7 @@
   const small = $derived(entry && narrow.current)
   const LOOK = $derived([
     'flex w-full items-center text-left',
-    entry ? 'h-16 gap-3.5 rounded-2xl px-2.5 max-mid:h-13' : 'h-17 gap-3 rounded-3xl px-3.5',
+    entry ? 'min-h-16 gap-3.5 rounded-2xl px-2.5 max-mid:min-h-13' : 'h-17 gap-3 rounded-3xl px-3.5',
   ])
 </script>
 
@@ -41,7 +41,7 @@
   {#if lead}{@render lead()}{:else}<IconTile {icon} {tone} size={entry ? (small ? 32 : 40) : 38} />{/if}
   <span class="flex min-w-0 flex-1 flex-col">
     <span class={[entry ? 'font-semibold' : 'font-medium', small ? 'text-14' : 'text-15']}>{title}</span>
-    {#if note}<span class={['text-muted', small ? 'text-12' : 'text-13', wrap && !entry ? 'line-clamp-2' : 'truncate']}>{note}</span>{/if}
+    {#if note}<span class={['text-muted', small ? 'text-12' : 'text-13', wrap ? 'line-clamp-2' : 'truncate']}>{note}</span>{/if}
   </span>
   {#if tag && small}
     <span class="size-2.5 flex-none rounded-full bg-orange"><span class="sr-only">{tag}</span></span>

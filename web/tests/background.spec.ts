@@ -39,7 +39,7 @@ test('the menu shows the choice while the window is open, and only saving keeps 
   await window.getByRole('radio', { name: 'No topo do menu' }).check()
   await window.getByRole('button', { name: 'Salvar' }).click()
   await expect(window).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Fundo' })).toContainText('Cidade à noite · No topo do menu')
+  await expect(page.getByRole('region', { name: 'Fundo' })).toContainText('Cidade à noite, no topo do menu')
   await expect(scene(page)).toHaveAttribute('data-scene', 'city')
 
   await page.reload()
