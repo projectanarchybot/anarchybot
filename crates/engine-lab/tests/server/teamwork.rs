@@ -144,7 +144,7 @@ async fn who_asks_to_come_in_and_who_came_in_are_told_once() -> Result<()> {
     let token = Running::token(&mut team.tab, asking).await?;
     let host = team.running.host.clone();
     for name in ["Carla", "Davi"] {
-        let answer = super::people::accept(&host, &token, name, "").await?;
+        let answer = people::accept(&host, &token, name, "").await?;
         assert_eq!(answer.status, 202);
     }
     fake.called("sendMessage", 2).await?;

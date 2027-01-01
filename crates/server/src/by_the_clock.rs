@@ -30,7 +30,7 @@ impl ByTheClock {
         self.quit.cancel();
     }
 
-    pub(crate) fn quit_asked(&self) -> impl Future<Output = ()> + 'static {
+    pub(crate) fn quit_asked(&self) -> impl Future<Output = ()> + use<> {
         self.quit.clone().cancelled_owned()
     }
 }

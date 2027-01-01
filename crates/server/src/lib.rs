@@ -824,12 +824,12 @@ impl Server {
     }
 
     /// Ends once the person, or a new version, asks for the server to be started again.
-    pub fn restart_asked(&self) -> impl Future<Output = ()> + 'static {
+    pub fn restart_asked(&self) -> impl Future<Output = ()> + use<> {
         self.app.program.restart.clone().cancelled_owned()
     }
 
     /// Ends once the person asks to stop it all from its page.
-    pub fn quit_asked(&self) -> impl Future<Output = ()> + 'static {
+    pub fn quit_asked(&self) -> impl Future<Output = ()> + use<> {
         self.app.clock.quit_asked()
     }
 
