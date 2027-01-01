@@ -124,3 +124,28 @@ fn a_link_that_stays_inside_is_made() -> Result<()> {
     ensure!(fs::read_to_string(into.join("bin/npm"))? == "go");
     Ok(())
 }
+
+/// The browser of macOS comes as a `.zip` whose frameworks are reached by links.
+#[cfg(unix)]
+#[test]
+fn a_link_of_a_zip_is_made_by_the_same_rule() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let linked = |to: &str, archive: &Path| -> Result<()> {
+        let mut zip = ZipWriter::new(File::create(archive)?);
+        zip.start_file("lib/1/core.so", SimpleFileOptions::default())?;
+        zip.write_all(b"go")?;
+        zip.add_symlink("lib/current", to, SimpleFileOptions::default())?;
+        zip.finish()?;
+        Ok(())
+    };
+    let (good, bad) = (folder.path().join("good.zip"), folder.path().join("bad.zip"));
+    linked("1", &good)?;
+    linked("../../out", &bad)?;
+
+    let into = folder.path().join("into");
+    unpack(&good, &into)?;
+    ensure!(fs::read_link(into.join("lib/current"))? == Path::new("1"));
+    ensure!(fs::read_to_string(into.join("lib/current/core.so"))? == "go");
+    ensure!(unpack(&bad, &folder.path().join("other")).is_err());
+    Ok(())
+}
