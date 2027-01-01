@@ -1,6 +1,6 @@
 use std::{io, sync::Arc};
 
-use rusqlite::ffi;
+use rusqlite::{ErrorCode, ffi};
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -55,6 +55,42 @@ impl StoreError {
             _ => "database".to_owned(),
         }
     }
+
+    /// The kind of failure as a number, to be counted by. Like [`StoreError::cause`], it says
+    /// nothing of what was being kept.
+    #[must_use]
+    pub fn number(&self) -> u16 {
+        match self {
+            Self::Files(error) => file_number(error),
+            Self::Sqlite(error) => database_number(error),
+            Self::NotSaved(error) => database_number(error),
+            Self::Damaged => DAMAGED,
+            _ => DATABASE,
+        }
+    }
+}
+
+const DATABASE: u16 = 10;
+const DAMAGED: u16 = 13;
+
+fn database_number(error: &rusqlite::Error) -> u16 {
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => 11,
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => 12,
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => DAMAGED,
+        _ => DATABASE,
+    }
+}
+
+/// [`StoreError::number`] of a failure with the files of the server.
+#[must_use]
+pub fn file_number(error: &io::Error) -> u16 {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => 21,
+        io::ErrorKind::StorageFull => 22,
+        io::ErrorKind::NotFound => 23,
+        _ => 20,
+    }
 }
 
 impl From<rusqlite::Error> for StoreError {
@@ -64,5 +100,31 @@ impl From<rusqlite::Error> for StoreError {
             Some(ffi::SQLITE_CONSTRAINT_FOREIGNKEY) => Self::NotFound("record"),
             _ => Self::Sqlite(error),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Catches: two kinds of failure counted as one, or a number that moved, which whoever reads
+    /// the counts knows them by.
+    #[test]
+    fn each_kind_of_failure_has_its_number() {
+        let database = |code| {
+            let failed = ffi::Error::new(code);
+            StoreError::from(rusqlite::Error::SqliteFailure(failed, None)).number()
+        };
+        assert_eq!(database(ffi::SQLITE_FULL), 11);
+        assert_eq!(database(ffi::SQLITE_BUSY), 12);
+        assert_eq!(database(ffi::SQLITE_CORRUPT), 13);
+        assert_eq!(database(ffi::SQLITE_ERROR), 10);
+        assert_eq!(StoreError::Damaged.number(), 13);
+        assert_eq!(StoreError::Stopped.number(), 10);
+        let files = |kind| StoreError::from(io::Error::from(kind)).number();
+        assert_eq!(files(io::ErrorKind::PermissionDenied), 21);
+        assert_eq!(files(io::ErrorKind::StorageFull), 22);
+        assert_eq!(files(io::ErrorKind::NotFound), 23);
+        assert_eq!(files(io::ErrorKind::BrokenPipe), 20);
     }
 }

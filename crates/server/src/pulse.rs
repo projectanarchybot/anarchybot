@@ -24,7 +24,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::App;
+use crate::{App, errors};
 
 /// Holds the last note.
 const NOTE: &str = "alive";
@@ -212,6 +212,7 @@ pub(crate) async fn beat(app: Arc<App>, stop: CancellationToken) {
             _ = every.tick() => {}
             () = app.pulse.changed.notified() => called = None,
         }
+        save_errors(&app).await;
         let noting = Arc::clone(&app);
         // Waited for, so that no note is written after the goodbye.
         let _ = tokio::task::spawn_blocking(move || noting.pulse.beat(false)).await;
@@ -224,9 +225,24 @@ pub(crate) async fn beat(app: Arc<App>, stop: CancellationToken) {
         if called.is_none_or(|at| at.elapsed() >= CALL_EVERY) {
             called = Some(Instant::now());
             if let Err(error) = call_away(&app).await {
-                tracing::warn!(cause = crate::errors::cause(&error), "could not call");
+                tracing::warn!(cause = errors::cause(&error), "could not call");
             }
         }
+    }
+    // Those of since the last beat would otherwise be lost.
+    save_errors(&app).await;
+}
+
+/// Saves what was counted of errors since the last time, when there is any.
+async fn save_errors(app: &App) {
+    let counted = errors::take_counted();
+    if counted.is_empty() {
+        return;
+    }
+    let today = errors::day_of(now());
+    if let Err(error) = app.core.count_errors(today, counted.clone()).await {
+        tracing::warn!(cause = errors::cause(&error), "could not count the errors");
+        errors::put_back(counted);
     }
 }
 

@@ -2944,7 +2944,8 @@ pub(crate) fn refused(request: u64, reason: Reason, why: &str) -> Utf8Bytes {
         refusal: Some(Refusal {
             error: why.to_owned(),
             reason,
-            code: matches!(reason, Reason::Server).then(|| errors::note(why.to_owned())),
+            code: matches!(reason, Reason::Server)
+                .then(|| errors::note(errors::REFUSED, why.to_owned())),
         }),
         payload: None,
     })
@@ -3010,7 +3011,7 @@ fn explain(error: &CoreError) -> (String, Option<String>) {
             | StoreError::Refused(_),
         ) => (error.to_string(), None),
         _ => {
-            let code = errors::note(errors::cause(error));
+            let code = errors::note(errors::number(error), errors::cause(error));
             ("the server could not do this".to_owned(), Some(code))
         }
     }
