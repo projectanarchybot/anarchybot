@@ -1,7 +1,7 @@
 //! A tool of the person, given by the command that opens it: whether it answers, and whether it
 //! asks before it acts. No shell reads the command.
 
-use std::{env, fs, mem::take, path::Path, time::Duration};
+use std::{fs, mem::take, path::Path, time::Duration};
 
 use anarchy_engine::{
     Conversation, Decision, EngineError, EngineEvent, ToolReply, acp::AcpConversation,
@@ -121,8 +121,9 @@ impl Inner {
             asks: None,
         };
         if greeting.signed_in {
-            let folder = env::temp_dir().join(format!("anarchy-trial-{}", Uuid::new_v4().simple()));
-            let ready = fs::create_dir(&folder).and_then(|()| files::set_mode(&folder, 0o777));
+            let name = format!("anarchy-trial-{}", Uuid::new_v4().simple());
+            let folder = self.engines.trial_folder(&name);
+            let ready = fs::create_dir_all(&folder).and_then(|()| files::set_mode(&folder, 0o777));
             if ready.is_ok() {
                 let seen = timeout(
                     PATIENCE,

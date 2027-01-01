@@ -50,7 +50,7 @@
     if (!program) return { text: '', wrong: false }
     const said = (text: string, wrong = false) => ({ text, wrong })
     if (program.problem) return said(t.general.problems[program.problem], true)
-    if (program.contained) return said(program.managed ? t.general.managed : t.general.contained)
+    if (program.contained) return said(t.general.byAdmin)
     if (news) return said(program.packaged ? t.general.readyPackaged(news) : t.general.ready(news))
     if (wentBack) {
       const { version, apartSince } = wentBack
@@ -124,7 +124,7 @@
       >
         {#snippet end()}
           {#if program.contained}
-            <!-- The image of the container is changed where it is run. -->
+            <!-- Changed by who takes care of the server, with no button here. -->
           {:else if program.latest}
             {@render small(t.general.update, () => void general.change({ type: 'updateProgram' }), updating)}
           {:else}

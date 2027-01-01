@@ -7,6 +7,7 @@
 #
 #   sh install.sh [install] [--computer|--server|--docker] [--domain team.example.com] [--yes]
 #   sh install.sh update | status
+#   sh install.sh auto        what a server installed here is changed by when its button is pressed
 #   sh install.sh uninstall [--delete-data] [--yes]
 #
 # `--join <word>` puts the new server in the account of the app that wrote the line, with nothing
@@ -43,6 +44,8 @@ state=/var/lib/anarchy-bot
 data=$state/data
 bots=$state/bots
 units=/etc/systemd/system
+# Where the system answers the server that asked for a newer program, which it only reads.
+answers=$home/updates
 own=${HOME:-/nonexistent}/.local/lib/anarchy-bot
 networks='^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|198\.1[89]\.|f[cd])'
 
@@ -328,11 +331,15 @@ fetch() {
         sha256sum --check --strict --quiet) || stop "$(t \
         "the sum of $file is not the one published: nothing was changed" \
         "a soma de $file não é a publicada: nada foi alterado")"
-    tar --no-same-owner -xzf "$packed/$file" -C "$1/new"
-    sha256sum "$packed/$file" | cut -d' ' -f1 >"$1/new/sum"
-    chmod 755 "$1" "$1/new"
+    unpack "$packed/$file" "$1"
     rm -rf "$packed"
     step 'Program checked' 'Programa conferido'
+}
+# `unpack <package> <folder>`: into `<folder>/new`, with its sum beside.
+unpack() {
+    tar --no-same-owner -xzf "$1" -C "$2/new" &&
+        sha256sum "$1" | cut -d' ' -f1 >"$2/new/sum" &&
+        chmod 755 "$2" "$2/new"
 }
 first_fetch() {
     [ ! -f "$1/current/sum" ] || return 0
@@ -536,7 +543,7 @@ EnvironmentFile=$settings
 Environment=HOME=/nonexistent ANARCHY_AGENT=$home/agent ANARCHY_DATA=$data
 Environment=ANARCHY_PROJECTS=$state/projects ANARCHY_BOTS=$bots ANARCHY_LISTEN=127.0.0.1
 Environment=ANARCHY_SERVER_PROGRAM=$home/current/anarchy-bot \"ANARCHY_SIGN_IN=sudo anarchy-bot as-bots\"
-ExecStart=$home/current/linux/start --port \${PORT} --domain \${ADDRESS} --managed$own_certificate
+ExecStart=$home/current/linux/start --port \${PORT} --domain \${ADDRESS} --managed --updater $answers$own_certificate
 Restart=on-failure
 RestartSec=2
 AmbientCapabilities=CAP_SETUID CAP_SETGID CAP_KILL CAP_NET_BIND_SERVICE
@@ -558,6 +565,39 @@ LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target"
+}
+
+# The server may not write its program: it leaves an empty file in its folder, and this, run by
+# root, changes the program. Nothing the file or the folder says is read. A script of root's own,
+# since the program it changes is where it came from.
+updater_units() {
+    install -d -m 755 "$answers"
+    cp "$home/current/linux/install.sh" "$home/update.sh.new"
+    chmod 755 "$home/update.sh.new"
+    mv "$home/update.sh.new" "$home/update.sh"
+    unit anarchy-bot-update.path "[Unit]
+Description=Sees that anarchy-bot asks for a newer program
+
+[Path]
+PathExists=$data/private/update/wanted
+PathExists=$data/private/update/wanted-test
+
+[Install]
+WantedBy=multi-user.target"
+    unit anarchy-bot-update.service "[Unit]
+Description=Changes anarchy-bot for a newer one
+# A request that cannot be removed does not have it run forever, and who presses the button again
+# and again is not stopped by it.
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh $home/update.sh auto
+PrivateTmp=yes
+ProtectHome=yes"
+    systemctl enable --quiet anarchy-bot-update.path
+    systemctl start anarchy-bot-update.path
 }
 
 # Everything of a server that is not its data nor its settings, as this version wants it.
@@ -583,6 +623,7 @@ apply_server() {
     ! browser=$(browser_here) || ln -sfn ../current/linux/as-agent "$home/agent/$browser"
     install -m 755 "$home/current/linux/anarchy-bot" /usr/local/bin/anarchy-bot
     server_units
+    updater_units
     systemctl enable --quiet anarchy-bot-guard.service anarchy-bot.service
     systemctl restart anarchy-bot-guard.service || stop "$(t \
         'the rules that keep the bots from what is near did not load: see journalctl -u anarchy-bot-guard' \
@@ -892,6 +933,106 @@ update() {
     done_well "$(t 'Updated.' 'Atualizado.')"
 }
 
+# --- Asked by the button of a server -------------------------------------------------------------
+
+# Written whole: the server reads it while it is written.
+answer() {
+    say "$*" >"$answers/result.new"
+    chmod 644 "$answers/result.new"
+    mv "$answers/result.new" "$answers/result"
+}
+asked() { as_server test -e "$data/private/update/$1"; }
+asked_again() {
+    for each in wanted wanted-test; do
+        ! as_server test "$data/private/update/$each" -nt "$answers/result" || return 0
+    done
+    return 1
+}
+# The request and the word to go on are in a folder of the server, and are removed as its user.
+forget_request() {
+    as_server rm -rf "$data/private/update/wanted" "$data/private/update/wanted-test" \
+        "$data/private/update/go" || :
+}
+
+server_well() {
+    systemctl reset-failed anarchy-bot.service 2>/dev/null || :
+    systemctl restart anarchy-bot.service && healthy "$home/current/anarchy-bot" "$(setting PORT)"
+}
+# The one of before, whose server puts the data back itself when it cannot read it.
+put_back() {
+    # Cut before the one of before was moved: the one there is has nothing to give way to.
+    [ -d "$home/previous" ] || {
+        answer failed start
+        return 1
+    }
+    systemctl stop anarchy-bot.service 2>/dev/null || :
+    rm -rf "$home/current"
+    mv "$home/previous" "$home/current"
+    answer back
+    rm -f "$answers/unproven"
+    sh "$home/current/linux/install.sh" apply && server_well
+}
+
+# The program that is installed looks for a newer one by the keys it carries, never a lower one,
+# and leaves it where only root writes. It is put in its place once the server says no bot is at
+# work and the data is copied. Cut in the middle, it is run again and puts right what was left.
+auto() {
+    kind=server
+    trap forget_request EXIT
+    install -d -m 755 "$answers"
+    [ -d "$home/current" ] || mv "$home/previous" "$home/current"
+    if [ -f "$answers/unproven" ]; then
+        if server_well; then
+            rm -f "$answers/unproven"
+        else
+            put_back
+            return
+        fi
+    fi
+    asked wanted || asked wanted-test || return 0
+    test=
+    ! asked wanted-test || test=--test
+    answer working
+    said=$("$home/current/anarchy-bot" fetch-update --into "$answers/fetched" $test) || said='failed unreachable'
+    case $said in
+        newer\ *) ;;
+        *)
+            answer "$said"
+            return
+            ;;
+    esac
+    rm -rf "$home/new"
+    mkdir -p "$home/new"
+    unpack "$answers/fetched/package" "$home" || {
+        answer failed write
+        return
+    }
+    rm -f "$answers/fetched/package"
+    # One left by a time before would change the program under bots at work.
+    as_server rm -f "$data/private/update/go"
+    answer ready
+    # A server that ended meanwhile waits for nothing.
+    until asked go; do
+        systemctl is-active --quiet anarchy-bot.service || {
+            answer failed write
+            return
+        }
+        # Asked again, as by a server started meanwhile: answered again, or it waits for nothing.
+        ! asked_again || answer ready
+        sleep 1
+    done
+    rm -rf "$home/previous"
+    : >"$answers/unproven"
+    mv "$home/current" "$home/previous"
+    mv "$home/new" "$home/current"
+    if sh "$home/current/linux/install.sh" apply && server_well; then
+        rm -f "$answers/unproven"
+        answer 'done'
+    else
+        put_back
+    fi
+}
+
 status() {
     case $kind in
         computer) computer_program status ;;
@@ -943,8 +1084,10 @@ uninstall() {
             [ -z "$delete" ] || rm -rf "$(computer_data)"
             ;;
         server)
-            systemctl disable --now --quiet anarchy-bot.service anarchy-bot-guard.service 2>/dev/null || :
-            rm -f "$units/anarchy-bot.service" "$units/anarchy-bot-guard.service" /usr/local/bin/anarchy-bot
+            systemctl disable --now --quiet anarchy-bot-update.path anarchy-bot.service \
+                anarchy-bot-guard.service 2>/dev/null || :
+            rm -f "$units/anarchy-bot.service" "$units/anarchy-bot-guard.service" /usr/local/bin/anarchy-bot \
+                "$units/anarchy-bot-update.path" "$units/anarchy-bot-update.service"
             systemctl daemon-reload
             rm -rf "$home"
             if [ -n "$delete" ]; then
@@ -972,7 +1115,7 @@ parse() {
     command=install chosen='' domain='' from='' version='' yes='' delete='' no_tools='' no_browser=''
     certificate='' certificate_key='' join=''
     case ${1:-} in
-        install | setup | update | status | link | uninstall | apply)
+        install | setup | update | status | link | uninstall | apply | auto)
             command=$1
             shift
             ;;
@@ -1127,6 +1270,10 @@ main() {
         apply)
             kind=server
             apply_server
+            return
+            ;;
+        auto)
+            auto
             return
             ;;
         install | setup) choose ;;

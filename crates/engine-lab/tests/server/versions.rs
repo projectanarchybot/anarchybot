@@ -84,6 +84,8 @@ async fn unsigned(contained: bool) -> Result<Running> {
         list_keys: Some(String::new()),
         contained,
         managed: false,
+        updater: None,
+        in_volume: false,
         packaged: None,
         warning: None,
     };

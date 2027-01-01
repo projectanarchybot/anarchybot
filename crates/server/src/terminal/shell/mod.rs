@@ -5,6 +5,8 @@
 #[cfg_attr(windows, path = "windows.rs")]
 mod system;
 
+mod apart;
+
 use std::{sync::Arc, time::Duration};
 
 use tokio::{
@@ -12,6 +14,7 @@ use tokio::{
     time::timeout,
 };
 
+pub(crate) use apart::serve_apart;
 pub(super) use system::spawn;
 use system::{Input, Shell};
 

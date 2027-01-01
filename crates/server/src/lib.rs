@@ -3,6 +3,7 @@
 mod access;
 mod account_entry;
 mod anywhere;
+mod apart;
 mod apps;
 mod attachments;
 mod awake;
@@ -98,7 +99,7 @@ use std::{
 };
 
 use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now};
-use anarchy_platform::{files::create_private_folder, program};
+use anarchy_platform::{files::create_private_folder, program, relayed};
 use anarchy_store::{PersonId, Store};
 use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
@@ -119,6 +120,7 @@ use crate::elsewhere::carried::{self, Shut};
 
 pub use anarchy_core::Programs;
 pub use anywhere::{AnywhereSetting, Setup, TestService, lending::Lent, set_up};
+pub use apart::run_apart;
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
@@ -131,7 +133,10 @@ pub use numbers::use_numbers;
 pub use removal::{Left, Uninstall, finish_removal, installer_run};
 pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
-pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
+pub use updating::{
+    Alive, GuardPace, IMAGE_PROGRAM, fetch_update, guard, guard_if_watching, hand_over,
+    hand_to_kept, running_since,
+};
 pub use usage_map::UsageMapSetting;
 pub use visits::{end_visits, visit_link};
 
@@ -273,10 +278,14 @@ pub struct Updates {
     pub keys: Option<String>,
     /// The same for the list of the store.
     pub list_keys: Option<String>,
-    /// Inside a container the program is changed with its image.
+    /// Inside a container whose program is changed only with its image.
     pub contained: bool,
-    /// The program belongs to whoever installed it on the server, who changes it there.
+    /// The program belongs to whoever installed it on the server, and this one may not write it.
     pub managed: bool,
+    /// Where the system answers, on a server where it changes the program when asked.
+    pub updater: Option<PathBuf>,
+    /// Inside a container that keeps a newer program in its data.
+    pub in_volume: bool,
     /// A package of the system installed the program, and is what writes over it.
     pub packaged: Option<Packaged>,
     /// How long those who are there are warned before it starts again. Two minutes when not said.
@@ -402,6 +411,7 @@ impl Server {
         let screen = Screen::new(config.web).context("this program has no screen: use --web")?;
         let address = given_address(config.address.as_deref(), config.https.as_ref())?;
         private_folder(&config.data)?;
+        updating::settle(&config.data, &config.updates);
         // Before the database is opened, which going back puts another in the place of.
         let went = going_back::at_start(
             &config.data,
@@ -436,7 +446,7 @@ impl Server {
         };
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
-        let contained = config.updates.contained;
+        let contained = config.updates.contained || config.updates.in_volume;
         let anywhere = Anywhere::new(&config.anywhere, &data)?;
         let name = anywhere.name().map(|name| format!("https://{name}"));
         let closed_hosts = [&address, &preview_address, &name]
@@ -480,6 +490,15 @@ impl Server {
             settings.assistant = assistant;
         }
         if let Some(path) = config.accounts {
+            // Where the bots have an account of their own on Windows, what they keep is beside
+            // the accounts the person added, and the server looks at their processes through them.
+            if config.tool_runner.as_deref().is_some_and(relayed)
+                && let Some(home) = path.parent()
+            {
+                settings.codex_home = home.join(".codex");
+                settings.claude_home = Some(home.join(".claude"));
+                anarchy_engine::look_through(config.find.clone());
+            }
             settings.accounts = AccountFolders { path, owned: false };
         }
         settings.sign_in_with = config.sign_in_with;
@@ -666,6 +685,7 @@ impl Server {
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
         app.spawn(updating::watch_replaced(Arc::clone(&app), stop.clone()));
+        app.spawn(updating::prove_by_time(app.data.clone(), stop.clone()));
         if app.reports_out.on() {
             app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
         }

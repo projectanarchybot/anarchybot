@@ -6,6 +6,7 @@ name=team.localhost
 address=172.30.0.10
 work=$(mktemp -d)
 packed=$(basename "$archive")
+releases_port=8200
 
 check() { echo "ok: $1"; }
 # In the machine.
@@ -61,6 +62,8 @@ releases() {
     mkdir "$work/unpacked"
     tar -xzf "$archive" -C "$work/unpacked"
     sed -i "s|^keys='.*'\$|keys='$key'|" "$work/unpacked/linux/install.sh"
+    # Named beside the program, the releases of this try are the ones its button asks for.
+    printf 'http://127.0.0.1:%s\n%s\n' "$releases_port" "$key" >"$work/unpacked/test-releases"
     grep -qxF "keys='$key'" "$work/unpacked/linux/install.sh"
     cp "$work/unpacked/linux/install.sh" "$work/install-server.sh"
     release first "$work/unpacked"
@@ -77,6 +80,35 @@ release() {
     (cd "$work/$1" && sha256sum ./*.tar.gz | sed 's| \./| |' >SHA256SUMS)
     sh release/sign.sh sign "$work/${3:-key}" "$work/$1/SHA256SUMS"
     docker cp "$work/$1" "machine:/root/$1"
+}
+
+# `publish <version> <release> [<key>]`: tells in `$work/served`, signed as the program reads it,
+# that `<version>` is the last, with the package of `<release>`.
+publish() {
+    local told=$work/served/latest/download/stable.json package=$work/$2/$packed
+    rm -rf "$work/served"
+    mkdir -p "$work/served/latest/download" "$work/served/download/v$1"
+    cp "$package" "$work/served/download/v$1/$packed"
+    printf '{"channel":"stable","version":"%s","serial":0,"share":100,"stopped":[],"changes":{"pt":"Teste","en":"Try"},"packages":[{"name":"%s","size":%s,"sha256":"%s"}]}\n' \
+        "$1" "$packed" "$(wc -c <"$package" | tr -d ' ')" "$(sha256sum "$package" | cut -d' ' -f1)" >"$told"
+    # Each signing is a later second than the one before, which an older file is told by.
+    sleep 1
+    sh release/sign.sh sign "$work/${3:-key}" "$told"
+}
+
+# The button of the page that changes the program.
+press() {
+    https --fail --output /dev/null --request POST --header "cookie: $cookie" \
+        --header "origin: https://$name" "https://$name/program/update"
+}
+# `until_so <seconds> <command>...`
+until_so() {
+    local left=$1
+    shift
+    until "$@"; do
+        ((left-- > 0)) || return 1
+        sleep 1
+    done
 }
 
 # `https <curl arguments>`, trusting `$work/root.crt`. Said again to curl, which takes a name of

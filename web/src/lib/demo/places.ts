@@ -2,16 +2,15 @@
 import { Refusal, type Arrival, type Places, type PlacesQuestion, type ReplyTo, type Session, type Workspace } from '../protocol'
 
 /**
- * `failing`: an address of its own with something wrong. The others are of a program with a
- * service of accounts: `account` before joining it, `away` the same seen from another device,
- * `unreached` the same without internet, `linked` in one,
- * `several` in one whose service says which other servers it has, `remote` the same seen from another
- * device, `offline` with the line down, `arrival` with someone at the door, `entered` with someone
- * who just got in, `pretender` with a certificate of the name it did not ask for, and `unchecked`
- * with the public records unread for days, and `lending` one whose account has another computer,
- * and `unsure` taking nobody by what was said in the e-mail.
+ * Of a program with a service of accounts: `account` before joining it, `away` the same seen from
+ * another device, `unreached` the same without internet, `linked` in one, `several` in one whose
+ * service says which other servers it has, `remote` the same seen from another device, `offline`
+ * with the line down, `arrival` with someone at the door, `entered` with someone who just got in,
+ * `pretender` with a certificate of the name it did not ask for, `unchecked` with the public records
+ * unread for days, `lending` one whose account has another computer, and `unsure` taking nobody by
+ * what was said in the e-mail.
  */
-export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked', 'lending', 'unsure'] as const
+export const PLACES_STARTS = ['account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked', 'lending', 'unsure'] as const
 export type PlacesStart = (typeof PLACES_STARTS)[number]
 
 /** The code of the window of the made-up program. */
@@ -29,7 +28,6 @@ const lending = { on: false, used: [], bytes: 0, limit: 20_000_000_000 }
 const used = [{ name: 'Servidor', bytes: 318_000_000, lastAt: Date.now() }]
 
 const starts: Record<PlacesStart, Partial<Places>> = {
-  failing: { own: 'time.exemplo.com', certificate: { days: 6, problem: 'port' } },
   account: { account },
   away: { account, needsCode: true },
   unreached: { account: { preparing: false } },

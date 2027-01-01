@@ -2,6 +2,7 @@
 //! machine. The tool says where to sign in, and that address is drawn for a camera too.
 
 use std::{
+    env,
     ffi::OsString,
     io::{self, IsTerminal as _, Read, Write},
     path::PathBuf,
@@ -11,7 +12,7 @@ use std::{
     thread,
 };
 
-use anarchy_platform::{files, program};
+use anarchy_platform::{env::inherited, files, program, relayed};
 use anyhow::{Context, Result, ensure};
 
 use super::{
@@ -53,20 +54,31 @@ pub(super) fn sign_in(note: Option<&Note>, rest: &[OsString]) -> Result<()> {
     let tool = tool.context(words.say_which_account)?;
     let (name, login) = tool.login();
     let tools = note.and_then(|note| note.tools.as_deref());
-    // A server of Windows keeps them in the folder of its service, where nobody signs in.
-    let wanted = tools.map_or_else(
-        || PathBuf::from(name),
-        |home| home.join(".local").join("bin").join(name),
-    );
+    // Where the bots have an account of their own, the copy that stands for the tool signs in
+    // there.
+    let relay = relay_of(name);
+    let wanted = relay.clone().unwrap_or_else(|| {
+        tools.map_or_else(
+            || PathBuf::from(name),
+            |home| home.join(".local").join("bin").join(name),
+        )
+    });
     let (found, before) =
         program::resolve(&wanted).with_context(|| format!("{name} is not installed"))?;
     let mut command = Command::new(found);
     command.args(before).args(login);
-    if let Some(home) = tools {
+    if relay.is_some() {
+        // What is of who typed this stays theirs, and so does the folder it was typed in, which
+        // the bots may not open.
+        command.env_clear().envs(inherited());
+        if let Some(home) = tools {
+            command.current_dir(home);
+        }
+    } else if let Some(home) = tools {
         command.env("HOME", home).env("USERPROFILE", home);
     }
     // Where signing in is not shared, the server has a folder of its own for Codex.
-    if tool == Tool::Codex && !files::SHARES_SIGN_INS {
+    if tool == Tool::Codex && !files::SHARES_SIGN_INS && relay.is_none() {
         let folder = place(note)?.data.join("codex");
         files::create_private_folder(&folder)?;
         command.env("CODEX_HOME", folder);
@@ -89,6 +101,15 @@ pub(super) fn sign_in(note: Option<&Note>, rest: &[OsString]) -> Result<()> {
     });
     ensure!(running.wait()?.success(), words.not_signed_in);
     Ok(())
+}
+
+/// The copy of this program that stands for the tool `name`, where there is one.
+fn relay_of(name: &str) -> Option<PathBuf> {
+    let here = env::current_exe().ok()?;
+    let relay = here
+        .with_file_name("agent")
+        .join(format!("{name}{}", env::consts::EXE_SUFFIX));
+    relayed(&relay).then_some(relay)
 }
 
 fn ask(words: &Words) -> Result<Option<Tool>> {

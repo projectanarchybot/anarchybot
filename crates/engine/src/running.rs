@@ -4,8 +4,9 @@
 use std::{
     collections::{HashMap, HashSet},
     io,
-    path::Path,
-    sync::Mutex,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{Mutex, OnceLock},
 };
 
 use anarchy_platform::{Listed, process};
@@ -17,6 +18,39 @@ pub const BOT_VARIABLE: &str = "ANARCHY_BOT";
 
 /// The engines alive, by their process, each with the bot it is of when it is of one.
 static ENGINES: Mutex<Vec<(u32, Option<String>)>> = Mutex::new(Vec::new());
+
+/// The program that looks at the processes of the bots and ends them, where they are of an
+/// account this one cannot look into.
+static LOOKS: OnceLock<PathBuf> = OnceLock::new();
+
+/// From now on [`programs`] and [`stop`] ask `program`: `list` answers one [`Listed::line`] for
+/// each process, and `end` ends the ones named.
+pub fn look_through(program: PathBuf) {
+    // Said once, when the server starts.
+    let _ = LOOKS.set(program);
+}
+
+fn list() -> io::Result<Vec<Listed>> {
+    let Some(program) = LOOKS.get() else {
+        return process::list();
+    };
+    let told = Command::new(program).arg("list").output()?;
+    if !told.status.success() {
+        return Err(io::Error::other("the processes of the bots were not told"));
+    }
+    let lines = String::from_utf8_lossy(&told.stdout);
+    Ok(lines.lines().filter_map(Listed::parse).collect())
+}
+
+fn end(pids: &[u32]) -> io::Result<()> {
+    let Some(program) = LOOKS.get() else {
+        process::end(pids);
+        return Ok(());
+    };
+    let pids = pids.iter().map(u32::to_string);
+    Command::new(program).arg("end").args(pids).status()?;
+    Ok(())
+}
 
 /// Keeps an engine listed while it is held.
 #[derive(Debug)]
@@ -56,7 +90,7 @@ pub fn programs() -> io::Result<Vec<Program>> {
     if engines.is_empty() {
         return Ok(Vec::new());
     }
-    let listed = process::list()?;
+    let listed = list()?;
     let mut programs: Vec<_> = engines
         .into_iter()
         .flat_map(|(pid, bot)| {
@@ -84,10 +118,10 @@ pub fn stop(pid: u32) -> io::Result<bool> {
     if !programs()?.iter().any(|program| program.pid == pid) {
         return Ok(false);
     }
-    let listed = process::list()?;
+    let listed = list()?;
     let mut pids = vec![pid];
     pids.extend(below(&[pid], &listed).iter().map(|one| one.pid));
-    process::end(&pids);
+    end(&pids)?;
     Ok(true)
 }
 

@@ -5,19 +5,6 @@ const card = (page: Page, name = 'Acesso de qualquer lugar') => page.getByRole('
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 const press = (page: Page, name: string) => card(page).getByRole('button', { name, exact: true }).click()
 
-async function open(page: Page, places = '') {
-  await page.goto(`/?scene=still${places && `&places=${places}`}#/configuracoes/lugar`)
-  await expect(card(page)).toContainText('localhost:4317')
-}
-
-test('a certificate that is not replaced is said in the card, with what to do', async ({ page }) => {
-  await open(page, 'failing')
-  await expect(card(page)).toContainText('O que já estava aberto continua funcionando.')
-  await expect(card(page)).toContainText('O certificado vence em 6 dias')
-  await press(page, 'Ver')
-  await expect(dialog(page, 'Certificado do site')).toContainText('porta 443')
-})
-
 /** The card of a program with a service of accounts, which shows no address. */
 async function openAccount(page: Page, places: string) {
   await page.goto(`/?scene=still&places=${places}#/configuracoes/lugar`)

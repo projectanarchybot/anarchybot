@@ -17,11 +17,11 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Uninstall,
-    Updates, UsageMapSetting, back_up, check, end_visits, export, finish_removal, guard,
-    guard_if_watching, hand_over, link, restore_elsewhere, restore_taken_out, try_out,
-    usage_map_choice, use_numbers, visit_link,
+    AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, IMAGE_PROGRAM, INTERNET,
+    IncludedAi, PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server,
+    Uninstall, Updates, UsageMapSetting, back_up, check, end_visits, export, fetch_update,
+    finish_removal, guard, guard_if_watching, hand_over, hand_to_kept, link, restore_elsewhere,
+    restore_taken_out, run_apart, try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -38,7 +38,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--included-ai <address> --included-ai-token <file>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
                    [--voice <program>]
-                   [--tools <folder>] [--run-tools-with <program>] [--managed]
+                   [--tools <folder>] [--run-tools-with <program>] [--managed [--updater <folder>]]
                    [--domain team.example.com|203.0.113.5 [--certificate <file> --certificate-key <file>]]
        anarchy-bot start|open|stop|code [the options above]
        anarchy-bot setup
@@ -69,6 +69,10 @@ const NEWER: u8 = 3;
 const PORT: u16 = 4317;
 
 fn main() -> ExitCode {
+    // A copy of this program that stands for one of the bots' does only that.
+    if let Some(done) = run_apart() {
+        return done;
+    }
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match cli::log_file(&args) {
         Some(log) => tracing_subscriber::fmt()
@@ -105,7 +109,24 @@ fn failed(error: &anyhow::Error) -> ExitCode {
 }
 
 async fn run() -> Result<()> {
-    let mut args = env::args_os().skip(1).peekable();
+    let words: Vec<OsString> = env::args_os().skip(1).collect();
+    // In a container the program of the image runs the newer one kept in the data, if there is one.
+    // The word of which one that is stays after a kept one starts again by it.
+    if in_a_container()
+        && installed_program().ok() == env::current_exe().ok()
+        && !words.iter().any(|word| word == "--keys-only")
+    {
+        hand_to_kept(&words);
+    }
+    let mut args = words.into_iter().peekable();
+    // Run by the system, as who may write the program, when the server asked for a newer one.
+    if args.next_if(|first| first == "fetch-update").is_some() {
+        let test = args.next_if(|word| word == "--test").is_some();
+        let [into] = options(["--into"], args)?;
+        let into = PathBuf::from(into.context(USAGE)?);
+        println!("{}", fetch_update(&into, test).await);
+        return Ok(());
+    }
     if args.next_if(|first| first == "backup").is_some() {
         let [data, files] = options(["--data", "--files"], args)?;
         let (data, files) = kept_at(data, files)?;
@@ -198,7 +219,8 @@ pub(crate) async fn serve(words: Vec<OsString>) -> Result<Option<Again>> {
         Some(config.data.clone()).filter(|data| program::default_data().as_ref() != Some(data));
     // Before it starts, so that it can be asked to end from the moment it answers.
     let mut stop = signals::Stop::listen(&config.data)?;
-    let program = env::current_exe()?;
+    // One kept in a container starts again by the program of the image, which checks it again.
+    let program = installed_program()?;
     let (data, files) = (config.data.clone(), config.files.clone());
     // Before the data is opened: a version that does not get that far is watched over too.
     guard_if_watching(&data, &words);
@@ -469,6 +491,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut included_token = None;
     let mut search_tools = false;
     let mut managed = false;
+    let mut updater = None;
     let mut browser = None;
     let mut browser_data = None;
     let mut browser_sandbox = true;
@@ -524,6 +547,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             }
             Some("--shell") => shell = named(value)?,
             Some("--find") => find = named(value)?,
+            Some("--updater") => updater = Some(path::absolute(value)?),
             // Whole, since the program may not stay in the folder it was started in.
             Some("--data") => data = Some(path::absolute(value)?),
             Some("--files") => kept = Some(path::absolute(value)?),
@@ -611,7 +635,8 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         included_ai,
         tools,
         tool_runner,
-        tool_bridge: env::current_exe().ok(),
+        // Run by the user of the bots, who cannot reach what is kept in the data.
+        tool_bridge: installed_program().ok(),
         search_tools,
         ping_every: PING_EVERY,
         telegram_api: None,
@@ -623,8 +648,11 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         found_servers: env::var_os("ANARCHY_FOUND_SERVERS").map(PathBuf::from),
         push_service: None,
         updates: Updates {
-            contained: in_a_container(),
+            // The hosted ones, where customers bring their keys, are changed by who hosts them.
+            contained: in_a_container() && keys_only,
+            in_volume: in_a_container() && !keys_only,
             managed,
+            updater,
             packaged: packaged(),
             ..Updates::default()
         },
@@ -640,6 +668,15 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         maker: None,
         https,
     })
+}
+
+/// The program as it was installed: in a container that runs a newer one kept in its data, the one
+/// of the image.
+fn installed_program() -> io::Result<PathBuf> {
+    match env::var_os(IMAGE_PROGRAM) {
+        Some(image) => Ok(image.into()),
+        None => env::current_exe(),
+    }
 }
 
 /// How a package of the system installed this program, when one did.

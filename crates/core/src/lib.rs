@@ -337,7 +337,7 @@ pub use tells::{TellOf, Telling};
 pub use transcript::Transcript;
 pub use trusting::AppTool;
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
-pub use vault::{Secret, Vault};
+pub use vault::{Secret, Vault, hex};
 pub use warm::Ahead;
 pub use why_not::WhyNot;
 pub use writing::{FilledForm, Make};

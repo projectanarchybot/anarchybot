@@ -1,9 +1,12 @@
 # Puts what was built on this runner on a Windows by the installer of the terminal, as a person
 # would: on a computer, and as the service of a server, which runs with nobody signed in. The
-# server is entered by HTTPS, ended, updated, made to fail an update and removed.
-# `windows-command-try.ps1 -Setup <setup> -Zip <packed program>`, run as administrator from the
-# root of the project.
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Zip)
+# server is entered by HTTPS, ended, updated, made to fail an update and removed. Its bots are tried
+# in their account: what they are refused, a turn, a command and the browser. Then a server of the
+# version before is updated.
+# `windows-command-try.ps1 -Setup <setup> -Zip <packed program> -Before <packed program of the
+# version before> -Fake <fake tool>`, run as administrator from the root of the project.
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Zip,
+    [Parameter(Mandatory)][string]$Before, [Parameter(Mandatory)][string]$Fake)
 $ErrorActionPreference = 'Stop'
 # A test never talks to the real service of accounts, nor to who makes anarchy.
 $env:ANARCHY_NO_ACCOUNTS = '1'
@@ -26,17 +29,20 @@ function Check([bool]$good, [string]$what) {
 function Slashed([string]$path) { $path -replace '\\', '/' }
 
 # Runs the installer in a PowerShell of its own, as a person does, and returns what it said.
-function Installer([string[]]$words) {
-    $said = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$work\install.ps1" @words 6>&1
+function Installer([string[]]$words, [string]$script = "$work\install.ps1") {
+    $said = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script @words 6>&1
     $said | Out-Host
     "$said"
 }
 
 # The key of this try, written into the installer as the packaging writes ours.
 $key = & $bash release/sign.sh keys (Slashed "$work\key")
-$text = [IO.File]::ReadAllText("$PWD\windows\install.ps1") -replace "(?m)^    \`$keys = '[^']*'", "    `$keys = '$key'"
-[IO.File]::WriteAllText("$work\install.ps1", $text)
-Check ($text.Contains($key)) 'the installer has the key of this try'
+function Keyed([string]$from, [string]$to) {
+    $text = [IO.File]::ReadAllText($from) -replace "(?m)^    \`$keys = '[^']*'", "    `$keys = '$key'"
+    [IO.File]::WriteAllText($to, $text)
+    Check ($text.Contains($key)) 'the installer has the key of this try'
+}
+Keyed "$PWD\windows\install.ps1" "$work\install.ps1"
 
 # A release: a folder with the files, their sums and the signature of the sums.
 function Release([string]$folder, [string]$file) {
@@ -99,9 +105,9 @@ $null = New-Item -ItemType Directory -Force 'C:\certificate'
 Copy-Item "$work\chain.pem", "$work\key.pem" 'C:\certificate'
 
 # Three releases: the one built, another of it and one that does not start.
-function ServerRelease([string]$folder, [scriptblock]$change) {
+function ServerRelease([string]$folder, [scriptblock]$change, [string]$from = $Zip) {
     $files = "$work\$folder-files"
-    Expand-Archive $Zip $files
+    Expand-Archive $from $files
     Copy-Item "$work\install.ps1" "$files\install.ps1" -Force
     & $change $files
     $null = New-Item -ItemType Directory "$work\$folder"
@@ -113,6 +119,10 @@ $first = ServerRelease 'first' { }
 # What follows a program in its file is not read by Windows, and makes it another file.
 $second = ServerRelease 'second' { param($files) Add-Content "$files\anarchy-bot.exe" 'again' }
 $broken = ServerRelease 'broken' { param($files) Copy-Item "$env:SystemRoot\System32\where.exe" "$files\anarchy-bot.exe" -Force }
+
+Expand-Archive $Before "$work\of-before"
+Keyed "$work\of-before\install.ps1" "$work\of-before\keyed.ps1"
+$old = ServerRelease 'old' { param($files) Copy-Item "$work\of-before\keyed.ps1" "$files\install.ps1" -Force } $Before
 
 $given = @('--domain', $name, '--certificate', 'C:\certificate\chain.pem', '--certificate-key', 'C:\certificate\key.pem', '--no-tools')
 # As the setup of Windows runs it: what it hands over is in a folder, the way in included.
@@ -156,7 +166,108 @@ Stop-Process -Id $service.ProcessId -Force
 Start-Sleep -Seconds 5
 Check (In) 'back after the server fell'
 
+# --- The account of the bots ------------------------------------------------------------------
+
+$bots = "$state\bots"
+$agent = "$programs\agent"
+# The turn of a bot is asked by the name of the certificate.
+Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 $name"
+$env:NODE_EXTRA_CA_CERTS = "$work\root.crt"
+
+# Runs a program in the account of the bots, by the copy the server uses, and returns what it said
+# and how it ended.
+function AsBots([string[]]$words) {
+    Push-Location $bots
+    $ErrorActionPreference = 'Continue'
+    try { $said = "$(& "$agent\run.exe" @words 2>&1)" } finally { Pop-Location }
+    @{ said = $said; code = $LASTEXITCODE }
+}
+function Refused([string]$what, [string[]]$words) {
+    $ran = AsBots (@('cmd.exe', '/d', '/c') + $words)
+    Check ($ran.code -ne 0 -and $ran.said -match 'Access is denied') "the bots are refused $what`: $($ran.said)"
+}
+# What curl ends with: 7 is a connection that was not made.
+function Reached([string]$url) { (AsBots @('curl.exe', '--silent', '--insecure', '--max-time', '5', $url)).code }
+
+# The tool that answers in the turns, signed in, where the bots have theirs.
+function PutFake {
+    $null = New-Item -ItemType Directory -Force "$bots\.local\bin", "$bots\.claude"
+    Copy-Item $Fake "$bots\.local\bin\claude.exe" -Force
+    foreach ($mark in "$bots\.local\bin\claude.signed-in", "$bots\.claude\signed-in") { $null = New-Item -Force $mark }
+    Restart-Service anarchy-bot
+}
+
+# A turn, asked of the server as a tab asks, and the browser, driven as the server drives it.
+function Turn {
+    Check (In) 'the server answers before the turn'
+    node .github/scripts/windows-bots-turn.mjs $name $cookie "$agent\chromium.exe" "$bots\browser-try"
+    Check ($LASTEXITCODE -eq 0) 'a turn of a bot and the browser work'
+    $answering = @(Get-CimInstance Win32_Process -Filter "Name='claude.exe'" | Where-Object { $_.ExecutablePath -like "$bots\*" })
+    Check ($answering.Count -gt 0) 'the tool of the turn is still there'
+    foreach ($one in $answering) {
+        Check ((Invoke-CimMethod $one -MethodName GetOwner).User -eq 'anarchy-bots') 'in the account of the bots'
+    }
+}
+
+function BotsAreApart {
+    $hands = Get-CimInstance Win32_Service -Filter "Name='anarchy-bot-bots'"
+    Check ($hands.StartName -match '\\anarchy-bots$') "a second service, in the account of the bots: $($hands.StartName)"
+    Check ($hands.StartMode -eq 'Auto') 'which starts with Windows'
+    # Not by `Get-LocalGroupMember`, which fails on a group with a member that no longer exists.
+    $admins = net.exe localgroup Administrators
+    Check (-not ($admins -match 'anarchy-bots')) 'the account does not take care of the machine'
+    $ran = AsBots @('whoami.exe')
+    Check ($ran.code -eq 0 -and $ran.said -match '\\anarchy-bots$') "a command runs as the bots: $($ran.said)"
+    $powers = [regex]::Matches((AsBots @('whoami.exe', '/priv')).said, 'Se\w+Privilege').Value
+    Check (($powers -join ',') -eq 'SeChangeNotifyPrivilege') "with no power of its own: $powers"
+
+    # Each is there, or being refused it would say nothing.
+    $null = New-Item -ItemType Directory -Force "$state\data\backups"
+    foreach ($one in "$state\data\backups\copy", "$env:USERPROFILE\of-another") { Set-Content $one 'private' }
+    foreach ($one in "$state\data\anarchy.db", "$state\data\vault.key", "$state\data\backups\copy", "$env:USERPROFILE\of-another") {
+        Check (Test-Path $one) "there is $one"
+        Refused "to read $one" @('type', $one)
+    }
+    Refused 'to list what the server keeps' @('dir', "$state\data")
+    Refused 'to write beside the program' @('copy', 'nul', "$programs\of-the-bots")
+    Refused 'to write in what the server keeps' @('copy', 'nul', "$state\data\of-the-bots")
+    $ran = AsBots @('cmd.exe', '/d', '/c', 'copy', 'nul', "$state\projects\of-the-bots")
+    Check ($ran.code -eq 0) "they write in the projects: $($ran.said)"
+
+    # Something of the machine listening, on each of its addresses, and one of the ports the bots
+    # reach: a server they start themselves.
+    $here = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127|169)\.' } | Select-Object -First 1).IPAddress
+    $listening = foreach ($at in @('127.0.0.1', 7777), @('::1', 7777), @($here, 7778), @('127.0.0.1', 49700)) {
+        $one = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Parse($at[0])), $at[1]
+        $one.Start()
+        $one
+    }
+    try {
+        curl.exe --silent --max-time 2 http://127.0.0.1:7777
+        Check ($LASTEXITCODE -ne 7) 'who takes care of the machine reaches its port'
+        foreach ($url in 'http://127.0.0.1:7777', 'http://[::1]:7777', "http://$($here):7778", 'https://127.0.0.1:443', 'http://169.254.169.254') {
+            Check ((Reached $url) -eq 7) "the bots do not reach $url"
+        }
+        Check ((Reached 'http://127.0.0.1:49700') -ne 7) 'they reach what they start above the ports of the machine'
+    } finally {
+        foreach ($one in $listening) { $one.Stop() }
+    }
+    Check ((Reached 'https://github.com') -eq 0) 'and the internet'
+
+    PutFake
+    Turn
+}
+
+function NothingOfTheBots {
+    Check (-not (Get-Service anarchy-bot-bots -ErrorAction SilentlyContinue)) 'the service of the bots is gone'
+    Check (-not (Get-LocalUser -Name anarchy-bots -ErrorAction SilentlyContinue)) 'and their account'
+    netsh.exe wfp show filters "file=$work\filters.xml" | Out-Null
+    Check (-not (Select-String -Quiet -Path "$work\filters.xml" -Pattern 'What the bots do not reach')) 'and their filters'
+}
+
 $command = "$programs\anarchy-bot.exe"
+BotsAreApart
+
 $said = "$(& $command)"
 Check ($said -match "https://$name") 'anarchy-bot says how it stands'
 $said = "$(& $command update --from $second 6>&1)"
@@ -168,10 +279,43 @@ Write-Host $said
 Check ($said -match 'the one before is back') 'went back from one that does not start'
 Check (In) 'still in after going back'
 
+# The button of the page: the server, which may not write its program, asks the task of the system,
+# which looks in the releases named beside the program.
+$third = ServerRelease 'third' { param($files) Add-Content "$files\anarchy-bot.exe" 'third' }
+$served = "$work\served"
+$null = New-Item -ItemType Directory "$served\latest\download", "$served\download\v999.0.0"
+Copy-Item $third "$served\download\v999.0.0\anarchy-bot-windows-x64.zip"
+$sum = (Get-FileHash $third -Algorithm SHA256).Hash.ToLowerInvariant()
+$told = '{"channel":"stable","version":"999.0.0","serial":0,"share":100,"stopped":[],' +
+    '"changes":{"pt":"Teste","en":"Try"},"packages":[{"name":"anarchy-bot-windows-x64.zip",' +
+    "`"size`":$((Get-Item $third).Length),`"sha256`":`"$sum`"}]}"
+[IO.File]::WriteAllText("$served\latest\download\stable.json", $told)
+& $bash release/sign.sh sign (Slashed "$work\key") (Slashed "$served\latest\download\stable.json") | Out-Host
+Check ($LASTEXITCODE -eq 0) 'signed what the release says'
+$web = Start-Process python -ArgumentList '-m', 'http.server', '8200', '--bind', '127.0.0.1', '--directory', "`"$served`"" -PassThru -WindowStyle Hidden
+[IO.File]::WriteAllText("$programs\test-releases", "http://127.0.0.1:8200`n$key`n")
+Restart-Service anarchy-bot
+Check (In) 'reads where to look'
+Https @('--request', 'POST', '--fail', '--header', "cookie: $cookie", '--header', "origin: https://$name", "https://$name/program/update")
+Check ($LASTEXITCODE -eq 0) 'the button was pressed'
+$result = "$programs\updates\result"
+for ($i = 0; $i -lt 240 -and "$(Get-Content $result -ErrorAction SilentlyContinue)" -ne 'done'; $i++) { Start-Sleep -Seconds 1 }
+Get-ScheduledTaskInfo anarchy-bot-update | Out-Host
+Check ("$(Get-Content $result -ErrorAction SilentlyContinue)" -eq 'done') "updated by the button: $(Get-Content $result -ErrorAction SilentlyContinue)"
+Check ((Get-FileHash $command).Hash -eq (Get-FileHash "$work\third-files\anarchy-bot.exe").Hash) 'by the program that was published'
+Check (In) 'still in after the button'
+Stop-Process -Id $web.Id
+# The task of the system, not a person, ran the installer of the new version.
+Check ((AsBots @('whoami.exe')).said -match '\\anarchy-bots$') 'the bots are still in their account'
+Refused 'to read the key after the button' @('type', "$state\data\vault.key")
+Turn
+
 & $command uninstall --yes | Out-Host
 Check (-not (Get-Service anarchy-bot -ErrorAction SilentlyContinue)) 'the service is gone'
 Check (-not (Test-Path $programs)) 'the program is gone'
+Check (-not (Get-ScheduledTask anarchy-bot-update -ErrorAction SilentlyContinue)) 'the task is gone'
 Check (-not (Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction SilentlyContinue)) 'the firewall is closed again'
+NothingOfTheBots
 Check (Test-Path "$state\data\anarchy.db") 'the data stays'
 
 # As the setup of Windows puts a server, with the files it brought.
@@ -179,3 +323,28 @@ $said = Installer (@('--server', '--yes', '--unpacked', "$work\first-files") + $
 Check (In) 'installed again over the data'
 $said = Installer @('uninstall', '--delete-data', '--yes')
 Check (-not (Test-Path $state)) 'removed with the data'
+NothingOfTheBots
+
+# --- A server of the version before, updated --------------------------------------------------
+
+$said = Installer (@('--server', '--yes', '--from', $old) + $given) "$work\of-before\keyed.ps1"
+Check (-not (Get-Service anarchy-bot-bots -ErrorAction SilentlyContinue)) 'the version before has one account'
+$link = [regex]::Match($said, "https://$name/enter\?once=[0-9a-f]+").Value
+$headers = "$(Https @('--output', 'NUL', '--dump-header', '-', $link))"
+$cookie = [regex]::Match($headers, '(?i)set-cookie: ([^;]*)').Groups[1].Value
+Check (In) 'entered the server of before'
+# The sign-in of Codex, which it keeps with the data, and that of Claude, with the bots.
+$null = New-Item -ItemType Directory -Force "$state\data\codex", "$bots\.claude"
+Set-Content "$state\data\codex\auth.json" 'of codex'
+Set-Content "$bots\.claude\.credentials.json" 'of claude'
+
+$said = "$(& $command update --from $second 6>&1)"
+Write-Host $said
+Check ($said -match 'Updated') 'updated from the version before'
+Check (In) 'still in'
+Check ((Get-Content "$bots\.codex\auth.json") -eq 'of codex') 'Codex is still signed in'
+Check ((Get-Content "$bots\.claude\.credentials.json") -eq 'of claude') 'and Claude'
+BotsAreApart
+$said = Installer @('uninstall', '--delete-data', '--yes')
+Check (-not (Test-Path $state)) 'removed with the data'
+NothingOfTheBots

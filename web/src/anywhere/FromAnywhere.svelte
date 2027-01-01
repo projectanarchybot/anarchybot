@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
@@ -21,10 +20,8 @@
   type Props = {
     account: AccountPlace
     accounting: Accounting
-    /** What else is wrong with reaching it, in rows. */
-    children: Snippet
   }
-  let { account, accounting, children }: Props = $props()
+  let { account, accounting }: Props = $props()
 
   const app = useApp()
   const ending = new Asking()
@@ -93,7 +90,6 @@
       </PlaceRow>
     {/each}
   {/if}
-  {@render children()}
 </ul>
 {#if joined}
   <p class="text-13 text-muted">

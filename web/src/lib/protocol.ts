@@ -2727,9 +2727,6 @@ export type MovePlan = {
   needsCode: boolean
 }
 
-/** Why the certificate of the server is not being replaced. */
-export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
-
 /** Someone at the door of the account. `device` is the browser and system they use, and `at` in milliseconds. */
 export type Arrival = { id: string; device: string; near?: string; at: number }
 
@@ -2777,10 +2774,6 @@ export type Lending = {
 export type Places = {
   /** At its own computer. */
   local: string
-  /** The name given at the start, of a server of one's own. */
-  own?: string
-  /** Of the certificate the program takes care of. `days` until it ends. */
-  certificate?: { days?: number; problem?: CertificateProblem }
   /** Absent while the program has no service of accounts. */
   account?: AccountPlace
   /** Joining an account from here takes the code of the program. */
@@ -4242,8 +4235,6 @@ export type ProgramState = {
   selfUpdate: boolean
   /** Changed with the image of its container, not by itself. */
   contained: boolean
-  /** With `contained`, changed by the command that installed it on a server, not by itself. */
-  managed?: boolean
   /** A package of the system installed it: a newer one is opened in the system's installer. */
   packaged?: boolean
   busy?: 'looking' | 'updating' | 'restarting'

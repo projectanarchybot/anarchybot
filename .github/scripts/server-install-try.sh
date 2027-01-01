@@ -202,9 +202,109 @@ refused 'the one before is back' install_server update --from "/root/broken/$pac
 talks
 check 'went back from one that does not start'
 
+# --- By the button of the page -----------------------------------------------------------------
+
+program=/opt/anarchy-bot/current
+asks=$state/data/private/update
+# What is served from here on; the server and who changes the program both ask for it.
+served_now() {
+    inside rm -rf /srv/releases
+    docker cp "$work/served" machine:/srv/releases
+}
+# Who changes the program has ended, and removed what asked for it.
+rested() {
+    [[ $(inside systemctl show --property ActiveState --value anarchy-bot-update.service) =~ ^(inactive|failed)$ ]]
+}
+# As a server taken over could: whatever it likes, where it may write.
+forge() {
+    until_so 120 rested
+    inside systemctl reset-failed anarchy-bot-update.service 2>/dev/null || true
+    inside rm -f /opt/anarchy-bot/updates/result
+    inside setpriv --reuid anarchy --regid anarchy --clear-groups sh -c "mkdir -p $asks && cd $asks && $1"
+}
+says() { [[ $(inside cat /opt/anarchy-bot/updates/result 2>/dev/null) == "$1" ]]; }
+answered() {
+    until_so 240 says "$1" && rested && return 0
+    inside cat /opt/anarchy-bot/updates/result || true
+    inside journalctl --unit anarchy-bot-update --no-pager --lines 40 || true
+    return 1
+}
+unchanged() {
+    inside test ! -e "$program/THIRD"
+    inside test ! -e "$asks/wanted"
+    talks
+}
+
+inside systemctl is-active --quiet anarchy-bot-update.path
+docker exec --detach machine python3 -m http.server --bind 127.0.0.1 "$releases_port" --directory /srv/releases
+echo third >"$work/unpacked/THIRD"
+tar -xzf "$work/second/$packed" -C "$work/unpacked" ./anarchy-bot
+release third "$work/unpacked"
+
+publish 999.0.0 third stranger
+served_now
+forge 'echo "version=999.0.0 address=http://127.0.0.1:1 path=/etc" >wanted'
+answered 'failed checksum'
+unchanged
+press
+sleep 5
+unchanged
+check 'a release signed by a stranger is taken neither by the button nor by a forged request'
+
+publish 0.0.1 third
+served_now
+forge 'echo version=0.0.1 >wanted'
+answered current
+unchanged
+sum=$(inside sha256sum /etc/shadow)
+forge 'ln -s /etc/shadow wanted && mkdir wanted-test'
+answered current
+unchanged
+[[ $sum == "$(inside sha256sum /etc/shadow)" ]]
+inside test ! -e "$asks/wanted-test"
+check 'never a lower version, and what is put in place of the request is only removed'
+
+publish 999.0.0 third
+served_now
+until_so 120 rested
+inside rm -f /opt/anarchy-bot/updates/result
+inside systemctl reset-failed anarchy-bot-update.service 2>/dev/null || true
+press
+answered done
+inside test -e "$program/THIRD"
+until_so 60 talks
+pid=$(inside systemctl show --property MainPID --value anarchy-bot)
+refused 'Read-only\|Permission denied' served touch /opt/anarchy-bot/updates/x
+refused 'Read-only\|Permission denied' served touch "$program/x"
+check 'updated by the button, by a server that may not write its program'
+
+publish 999.0.1 broken
+served_now
+until_so 120 rested
+inside rm -f /opt/anarchy-bot/updates/result
+until_so 30 press
+answered back
+inside test -e "$program/THIRD"
+until_so 60 talks
+check 'went back by itself from one that does not start, asked by the button'
+
+# Turned off in the middle of a change: the new one half there, or the one before moved away.
+inside cp -a "$program" /opt/anarchy-bot/previous
+inside sh -c "rm $program/anarchy-bot && printf '#!/bin/sh\nexit 1\n' >$program/anarchy-bot &&
+    chmod 755 $program/anarchy-bot && touch /opt/anarchy-bot/updates/unproven"
+inside rm /opt/anarchy-bot/updates/result
+inside systemctl start anarchy-bot-update.service
+answered back
+until_so 60 talks
+inside mv "$program" /opt/anarchy-bot/previous
+inside systemctl start anarchy-bot-update.service
+inside test -e "$program/THIRD"
+check 'a change cut in the middle is put right'
+
 inside anarchy-bot uninstall --yes
 inside test ! -e /opt/anarchy-bot
 inside test ! -e /usr/local/bin/anarchy-bot
+inside test ! -e /etc/systemd/system/anarchy-bot-update.path
 inside test -f "$state/data/private/anarchy.db"
 inside sh -c '! nft list table inet anarchy_bot'
 check 'removed, keeping the data'

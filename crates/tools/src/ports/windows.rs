@@ -7,15 +7,27 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anarchy_platform::{files, process};
+use anarchy_platform::{files, process, relayed};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tokio::{process::Command, task::spawn_blocking};
 
 use super::said_by;
 
-/// Empty where processes cannot be looked at: the port is then typed. The `find` of Unix is not
-/// used here.
-pub async fn listening(_find: &Path, folder: &Path) -> Vec<u16> {
+/// Empty where processes cannot be looked at: the port is then typed. Where the bots have an
+/// account of their own, only it can tell the folder its processes work in, and `find` stands for
+/// it; the `find` of Unix is not used here.
+pub async fn listening(find: &Path, folder: &Path) -> Vec<u16> {
+    if relayed(find) {
+        let mut asking = Command::new(find);
+        asking.arg("ports").arg(folder);
+        process::without_window(&mut asking);
+        let told = said_by(asking).await.unwrap_or_default();
+        let told = String::from_utf8_lossy(&told);
+        return told
+            .lines()
+            .filter_map(|line| line.trim().parse().ok())
+            .collect();
+    }
     let Some(system) = env::var_os("SystemRoot") else {
         return Vec::new();
     };

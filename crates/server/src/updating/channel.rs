@@ -102,6 +102,11 @@ pub(crate) fn signed(
 }
 
 impl Channel {
+    /// The channel it says it is of.
+    pub(crate) fn name(&self) -> &str {
+        &self.channel
+    }
+
     /// Whether this file names a later version than `other` does.
     pub(crate) fn passes(&self, other: &Channel) -> bool {
         is_newer(&self.version, &other.version)

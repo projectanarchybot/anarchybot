@@ -6,6 +6,8 @@
 #
 #   powershell -File install.ps1 [install] [--computer|--server] [--domain team.example.com] [--yes]
 #   powershell -File install.ps1 update | status
+#   powershell -File install.ps1 auto     what a server installed here is changed by when its button
+#                                         is pressed
 #   powershell -File install.ps1 uninstall [--delete-data] [--yes]
 #
 # `--domain` is only for whoever has one; `--certificate <file> --certificate-key <file>` are its
@@ -39,6 +41,11 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     $state = Join-Path $env:ProgramData $name
     $data = Join-Path $state 'data'
     $bots = Join-Path $state 'bots'
+    # The account the bots run in, its service, and the copies of the program that stand for what
+    # they use.
+    $botsUser = 'anarchy-bots'
+    $hands = "$name-bots"
+    $agent = Join-Path $programs 'agent'
     $mine = Join-Path $env:LOCALAPPDATA "Programs\$name"
     $portuguese = (Get-UICulture).TwoLetterISOLanguageName -eq 'pt'
 
@@ -57,7 +64,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     for ($at = 0; $at -lt $Words.Count; $at++) {
         $word = $Words[$at] -replace '^-+', ''
         switch ($word) {
-            { $_ -in 'install', 'setup', 'update', 'status', 'uninstall' } { $options.command = $_ }
+            { $_ -in 'install', 'setup', 'update', 'status', 'uninstall', 'apply', 'auto' } { $options.command = $_ }
             { $_ -in 'yes', 'computer', 'server', 'delete-data', 'no-tools' } { $options[$_] = $true }
             { $_ -in 'domain', 'from', 'version', 'certificate', 'certificate-key', 'unpacked', 'window' } {
                 if ($at + 1 -ge $Words.Count) { throw (T "$word needs a value" "$word precisa de um valor") }
@@ -230,8 +237,9 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     # --- The bots' tools ------------------------------------------------------------------------
 
     # By the installer each publishes, into the home of the bots, in a PowerShell of its own so that
-    # what it does to the folders of a person stays in it.
-    function PutTools([string]$home_) {
+    # what it does to the folders of a person stays in it. On a server `$shell` is the copy that
+    # runs it in the account of the bots: what is downloaded never runs as who installs.
+    function PutTools([string]$home_, [string[]]$shell) {
         if ($options['no-tools']) { return }
         Stage 'tools'
         $tools = @(
@@ -246,11 +254,16 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             }
             Say (T "$($tool.name), by its official installer..." "$($tool.name), pelo instalador oficial...")
             $local = Join-Path $home_ 'AppData\Local'
-            $null = New-Item -ItemType Directory -Force $local
             $script = "`$env:USERPROFILE='$home_'; `$env:HOME='$home_'; `$env:LOCALAPPDATA='$local'; " +
                 "`$env:CODEX_INSTALL_DIR='$bin'; `$env:CODEX_NON_INTERACTIVE='1'; " +
+                "`$null = New-Item -ItemType Directory -Force '$local'; " +
                 "[Net.ServicePointManager]::SecurityProtocol='Tls12'; irm $($tool.from) | iex"
-            & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $script | Out-Host
+            $words = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $script)
+            if ($shell) {
+                InBots { & $shell[0] powershell.exe @words | Out-Host }
+            } else {
+                & powershell.exe @words | Out-Host
+            }
             if (Test-Path (Join-Path $bin "$($tool.file).exe")) {
                 Step "$($tool.name) installed" "$($tool.name) instalado"
             } else {
@@ -282,8 +295,11 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     # A program that runs, like the one that asked for this, cannot be written over nor removed,
     # but it can be moved away.
     function SetAside([string]$folder) {
-        foreach ($each in "$name.exe", "${name}w.exe", 'anarchy-voice.exe') {
-            $path = Join-Path $folder $each
+        $held = @("$name.exe", "${name}w.exe", 'anarchy-voice.exe' | ForEach-Object { Join-Path $folder $_ })
+        # The copies that stand for what the bots use are the program under more names, held as it is.
+        $held += @(Get-ChildItem (Join-Path $folder 'agent\*') -Include '*.exe', '*.old' -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.FullName })
+        foreach ($path in $held) {
             if (Test-Path $path) {
                 Move-Item $path (Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).old") -Force
             }
@@ -330,15 +346,22 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     # --- A server, as a service of Windows -------------------------------------------------------
 
     function StopService_ {
-        if (Get-Service $name -ErrorAction SilentlyContinue) {
-            Stop-Service $name -Force
-            (Get-Service $name).WaitForStatus('Stopped', '00:00:30')
-            # The process lets go of the program a moment after Windows calls it stopped.
-            Start-Sleep -Seconds 1
+        foreach ($each in $name, $hands) {
+            if (Get-Service $each -ErrorAction SilentlyContinue) {
+                Stop-Service $each -Force
+                (Get-Service $each).WaitForStatus('Stopped', '00:00:30')
+                # The process lets go of the program a moment after Windows calls it stopped.
+                Start-Sleep -Seconds 1
+            }
         }
     }
 
     function StartService_ {
+        if (Get-Service $hands -ErrorAction SilentlyContinue) {
+            # The copies follow the program that is installed, a newer one or the one of before.
+            Links
+            if (-not (StartBots)) { return $false }
+        }
         try { Start-Service $name } catch { return $false }
         Healthy $programs @('--port', (Setting 'PORT'))
     }
@@ -371,6 +394,490 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     }
 
     function Quoted([string]$text) { if ($text -match '\s') { "`"$text`"" } else { $text } }
+
+    # --- The account of the bots ---------------------------------------------------------------
+
+    # What Windows only lets be done by its own calls: which account may sign in how, and the
+    # filters of the network by account, the loopback included, which the firewall does not see.
+    function Native {
+        if ('AnarchyBot.Account' -as [type]) { return }
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+
+namespace AnarchyBot {
+    public static class Account {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Text { public ushort Length; public ushort Room; public IntPtr Buffer; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Attributes {
+            public int Length; public IntPtr Root; public IntPtr Name; public uint Flags;
+            public IntPtr Descriptor; public IntPtr Quality;
+        }
+        [DllImport("advapi32.dll")]
+        static extern uint LsaOpenPolicy(IntPtr system, ref Attributes attributes, uint access, out IntPtr policy);
+        [DllImport("advapi32.dll")]
+        static extern uint LsaAddAccountRights(IntPtr policy, byte[] sid, Text[] rights, int count);
+        [DllImport("advapi32.dll")]
+        static extern uint LsaRemoveAccountRights(IntPtr policy, byte[] sid, byte all, IntPtr rights, int count);
+        [DllImport("advapi32.dll")]
+        static extern uint LsaClose(IntPtr policy);
+        [DllImport("advapi32.dll")]
+        static extern int LsaNtStatusToWinError(uint status);
+
+        static byte[] Bytes(string sid) {
+            SecurityIdentifier who = new SecurityIdentifier(sid);
+            byte[] bytes = new byte[who.BinaryLength];
+            who.GetBinaryForm(bytes, 0);
+            return bytes;
+        }
+        static IntPtr Open() {
+            Attributes none = new Attributes();
+            IntPtr policy;
+            // To look up names and to make the entry of an account.
+            Check(LsaOpenPolicy(IntPtr.Zero, ref none, 0x810, out policy));
+            return policy;
+        }
+        static void Check(uint status) {
+            if (status != 0) { throw new Win32Exception(LsaNtStatusToWinError(status)); }
+        }
+        public static void Give(string sid, string[] rights) {
+            Text[] texts = new Text[rights.Length];
+            for (int at = 0; at < rights.Length; at++) {
+                texts[at].Length = (ushort)(rights[at].Length * 2);
+                texts[at].Room = (ushort)(rights[at].Length * 2 + 2);
+                texts[at].Buffer = Marshal.StringToHGlobalUni(rights[at]);
+            }
+            IntPtr policy = Open();
+            try { Check(LsaAddAccountRights(policy, Bytes(sid), texts, texts.Length)); }
+            finally { LsaClose(policy); }
+        }
+        public static void Forget(string sid) {
+            IntPtr policy = Open();
+            // One that was given nothing has nothing to forget.
+            try { LsaRemoveAccountRights(policy, Bytes(sid), 1, IntPtr.Zero, 0); }
+            finally { LsaClose(policy); }
+        }
+    }
+
+    public static class Wall {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Display {
+            [MarshalAs(UnmanagedType.LPWStr)] public string Name;
+            [MarshalAs(UnmanagedType.LPWStr)] public string Description;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Blob { public uint Size; public IntPtr Data; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Value { public uint Type; public IntPtr Data; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Provider {
+            public Guid Key; public Display Display; public uint Flags; public Blob Data; public IntPtr Service;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Sublayer {
+            public Guid Key; public Display Display; public uint Flags; public IntPtr Provider; public Blob Data;
+            public ushort Weight;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Condition { public Guid Field; public uint Match; public Value Value; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Filter {
+            public Guid Key; public Display Display; public uint Flags; public IntPtr Provider; public Blob Data;
+            public Guid Layer; public Guid Sublayer; public Value Weight; public uint Count; public IntPtr Conditions;
+            public uint Action; public Guid ActionType; public ulong Context; public ulong MoreContext;
+            public IntPtr Reserved; public ulong Id; public Value Effective;
+        }
+        [DllImport("fwpuclnt.dll", CharSet = CharSet.Unicode)]
+        static extern uint FwpmEngineOpen0(string server, uint authentication, IntPtr identity, IntPtr session, out IntPtr engine);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmEngineClose0(IntPtr engine);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmProviderAdd0(IntPtr engine, ref Provider provider, IntPtr descriptor);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmProviderDeleteByKey0(IntPtr engine, ref Guid key);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmSubLayerAdd0(IntPtr engine, ref Sublayer sublayer, IntPtr descriptor);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmSubLayerDeleteByKey0(IntPtr engine, ref Guid key);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmFilterAdd0(IntPtr engine, ref Filter filter, IntPtr descriptor, out ulong id);
+        [DllImport("fwpuclnt.dll")]
+        static extern uint FwpmFilterDeleteByKey0(IntPtr engine, ref Guid key);
+
+        // Ours, so that they are found again to be replaced and removed.
+        static Guid ProviderKey = new Guid("8c1d7a52-2f0e-4b7a-9d3c-61f0b8a4e201");
+        static Guid SublayerKey = new Guid("8c1d7a52-2f0e-4b7a-9d3c-61f0b8a4e202");
+        static Guid[] FilterKeys = {
+            new Guid("8c1d7a52-2f0e-4b7a-9d3c-61f0b8a4e211"), new Guid("8c1d7a52-2f0e-4b7a-9d3c-61f0b8a4e212"),
+            new Guid("8c1d7a52-2f0e-4b7a-9d3c-61f0b8a4e213"), new Guid("8c1d7a52-2f0e-4b7a-9d3c-61f0b8a4e214")
+        };
+        static Guid ConnectV4 = new Guid("c38d57d1-05a7-4c33-904f-7fbceee60e82");
+        static Guid ConnectV6 = new Guid("4a72393b-319f-44bc-84c3-ba54dcb3b6b4");
+        static Guid User = new Guid("af043a0a-b34d-4f86-979c-c90371af6e66");
+        static Guid Flags = new Guid("632ce23b-5167-435c-86d7-e903684aa80c");
+        static Guid RemotePort = new Guid("c35a604d-d22b-4e1a-91b4-68f674ee674b");
+        static Guid RemoteAddress = new Guid("b235ae9a-1d64-49b8-a44c-5ff3d9095045");
+
+        const uint Persistent = 1, Block = 0x1001, Equal = 0, Less = 2, AllSet = 6;
+        const uint Uint16 = 2, Uint32 = 3, Descriptor = 14, V4Mask = 0x100, V6Mask = 0x101;
+        // Already there, and not there.
+        const uint Exists = 0x80320009, NoFilter = 0x80320003, NoProvider = 0x80320005, NoSublayer = 0x80320007;
+
+        static void Check(uint status, params uint[] fine) {
+            if (status != 0 && Array.IndexOf(fine, status) < 0) { throw new Win32Exception((int)status); }
+        }
+        static IntPtr Kept(List<IntPtr> kept, int size) {
+            IntPtr at = Marshal.AllocHGlobal(size);
+            kept.Add(at);
+            return at;
+        }
+        static Condition Of(Guid field, uint match, uint type, IntPtr data) {
+            Condition condition = new Condition();
+            condition.Field = field;
+            condition.Match = match;
+            condition.Value.Type = type;
+            condition.Value.Data = data;
+            return condition;
+        }
+        // "address/bits", of either family.
+        static Condition Network(List<IntPtr> kept, string network) {
+            string[] parts = network.Split('/');
+            byte[] address = IPAddress.Parse(parts[0]).GetAddressBytes();
+            int bits = int.Parse(parts[1]);
+            if (address.Length == 4) {
+                IntPtr four = Kept(kept, 8);
+                Array.Reverse(address);
+                Marshal.WriteInt32(four, 0, BitConverter.ToInt32(address, 0));
+                Marshal.WriteInt32(four, 4, unchecked((int)(0xffffffffu << (32 - bits))));
+                return Of(RemoteAddress, Equal, V4Mask, four);
+            }
+            IntPtr six = Kept(kept, 17);
+            Marshal.Copy(address, 0, six, 16);
+            Marshal.WriteByte(six, 16, (byte)bits);
+            return Of(RemoteAddress, Equal, V6Mask, six);
+        }
+        static void Add(IntPtr engine, List<IntPtr> kept, int number, Guid layer, List<Condition> conditions) {
+            int size = Marshal.SizeOf(typeof(Condition));
+            IntPtr all = Kept(kept, size * conditions.Count);
+            for (int at = 0; at < conditions.Count; at++) {
+                Marshal.StructureToPtr(conditions[at], IntPtr.Add(all, at * size), false);
+            }
+            IntPtr provider = Kept(kept, 16);
+            Marshal.StructureToPtr(ProviderKey, provider, false);
+            Filter filter = new Filter();
+            filter.Key = FilterKeys[number];
+            filter.Display.Name = "anarchy-bot";
+            filter.Display.Description = "What the bots do not reach";
+            filter.Flags = Persistent;
+            filter.Provider = provider;
+            filter.Layer = layer;
+            filter.Sublayer = SublayerKey;
+            filter.Count = (uint)conditions.Count;
+            filter.Conditions = all;
+            filter.Action = Block;
+            ulong id;
+            Check(FwpmFilterAdd0(engine, ref filter, IntPtr.Zero, out id));
+        }
+        static void Delete(IntPtr engine) {
+            for (int at = 0; at < FilterKeys.Length; at++) {
+                Check(FwpmFilterDeleteByKey0(engine, ref FilterKeys[at]), NoFilter);
+            }
+        }
+        static IntPtr Open() {
+            IntPtr engine;
+            Check(FwpmEngineOpen0(null, 10, IntPtr.Zero, IntPtr.Zero, out engine));
+            return engine;
+        }
+
+        // The account `sid` starts nothing towards the networks given, nor towards any port of this
+        // machine below the ones Windows hands out by itself, where what the machine offers listens.
+        public static void Raise(string sid, string[] networks) {
+            IntPtr engine = Open();
+            List<IntPtr> kept = new List<IntPtr>();
+            try {
+                Provider provider = new Provider();
+                provider.Key = ProviderKey;
+                provider.Display.Name = "anarchy-bot";
+                provider.Flags = Persistent;
+                Check(FwpmProviderAdd0(engine, ref provider, IntPtr.Zero), Exists);
+                Sublayer sublayer = new Sublayer();
+                sublayer.Key = SublayerKey;
+                sublayer.Display.Name = "anarchy-bot";
+                sublayer.Flags = Persistent;
+                sublayer.Weight = 0x8000;
+                Check(FwpmSubLayerAdd0(engine, ref sublayer, IntPtr.Zero), Exists);
+                Delete(engine);
+
+                RawSecurityDescriptor only = new RawSecurityDescriptor("D:(A;;CC;;;" + sid + ")");
+                byte[] bytes = new byte[only.BinaryLength];
+                only.GetBinaryForm(bytes, 0);
+                Blob blob = new Blob();
+                blob.Size = (uint)bytes.Length;
+                blob.Data = Kept(kept, bytes.Length);
+                Marshal.Copy(bytes, 0, blob.Data, bytes.Length);
+                IntPtr account = Kept(kept, Marshal.SizeOf(typeof(Blob)));
+                Marshal.StructureToPtr(blob, account, false);
+                Condition who = Of(User, Equal, Descriptor, account);
+
+                Guid[] layers = { ConnectV4, ConnectV6 };
+                for (int family = 0; family < 2; family++) {
+                    List<Condition> here = new List<Condition>();
+                    here.Add(who);
+                    // The loopback, which takes in every address of this machine.
+                    here.Add(Of(Flags, AllSet, Uint32, new IntPtr(1)));
+                    here.Add(Of(RemotePort, Less, Uint16, new IntPtr(49152)));
+                    Add(engine, kept, family, layers[family], here);
+
+                    List<Condition> near = new List<Condition>();
+                    near.Add(who);
+                    foreach (string network in networks) {
+                        if (network.Contains(":") == (family == 1)) { near.Add(Network(kept, network)); }
+                    }
+                    Add(engine, kept, 2 + family, layers[family], near);
+                }
+            } finally {
+                foreach (IntPtr at in kept) { Marshal.FreeHGlobal(at); }
+                FwpmEngineClose0(engine);
+            }
+        }
+        public static void Lower() {
+            IntPtr engine = Open();
+            try {
+                Delete(engine);
+                Check(FwpmSubLayerDeleteByKey0(engine, ref SublayerKey), NoSublayer);
+                Check(FwpmProviderDeleteByKey0(engine, ref ProviderKey), NoProvider);
+            } finally { FwpmEngineClose0(engine); }
+        }
+    }
+}
+'@
+    }
+
+    # A script block that starts something in the account of the bots, from a folder it may open.
+    function InBots([scriptblock]$do) {
+        $ErrorActionPreference = 'Continue'
+        Push-Location $bots
+        try { & $do } finally { Pop-Location }
+    }
+
+    # Copies of the program named after what each stands for, as one file under many names.
+    function Links {
+        $null = New-Item -ItemType Directory -Force $agent
+        Remove-Item (Join-Path $agent '*.old') -Force -ErrorAction SilentlyContinue
+        foreach ($each in 'hands', 'claude', 'codex', 'run', 'chromium', 'look', 'shell') {
+            $link = Join-Path $agent "$each.exe"
+            # One that runs cannot be removed, but it can be renamed.
+            if (Test-Path $link) { Rename-Item $link "$([guid]::NewGuid()).old" }
+            $null = New-Item -ItemType HardLink -Path $link -Value (Join-Path $programs "$name.exe")
+        }
+    }
+
+    # Whether the service of the bots answers, and from their account.
+    function StartBots {
+        try { Start-Service $hands } catch { return $false }
+        $said = InBots { "$(& (Join-Path $agent 'run.exe') whoami.exe 2>&1)" }
+        $said -match "\\$botsUser$"
+    }
+
+    function Random64 {
+        $bytes = New-Object byte[] 32
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
+    }
+
+    function SidOf([string]$account) {
+        (New-Object Security.Principal.NTAccount($account)).Translate([Security.Principal.SecurityIdentifier]).Value
+    }
+
+    # Makes the account, or gives it a new password, which nobody sees: it goes to Windows alone,
+    # for the service, and is forgotten here.
+    function BotsAccount {
+        $about = 'Runs the bots of anarchy-bot'
+        $there = Get-LocalUser -Name $botsUser -ErrorAction SilentlyContinue
+        if ($there -and $there.Description -ne $about) {
+            throw (T "there is already an account called $botsUser on this machine, made by someone else: remove it and run the installation again" `
+                    "j&aacute; existe uma conta chamada $botsUser nesta m&aacute;quina, criada por outra pessoa. Remova essa conta e execute a instala&ccedil;&atilde;o novamente")
+        }
+        # The ending is for the rules of Windows about what a password holds.
+        $password = ConvertTo-SecureString "$(Random64)aA1!" -AsPlainText -Force
+        if ($there) {
+            Set-LocalUser -Name $botsUser -Password $password
+        } else {
+            $null = New-LocalUser -Name $botsUser -Password $password -Description $about `
+                -PasswordNeverExpires -AccountNeverExpires -UserMayNotChangePassword
+        }
+        $sid = (Get-LocalUser -Name $botsUser).SID.Value
+        Native
+        [AnarchyBot.Account]::Give($sid, [string[]]('SeServiceLogonRight', 'SeDenyInteractiveLogonRight',
+                'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight', 'SeDenyBatchLogonRight'))
+        # Not offered on the screen where people sign in.
+        $hidden = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList'
+        if (-not (Test-Path $hidden)) { $null = New-Item $hidden -Force }
+        $null = New-ItemProperty $hidden -Name $botsUser -Value 0 -PropertyType DWord -Force
+        @{ sid = $sid; credential = New-Object Management.Automation.PSCredential(".\$botsUser", $password) }
+    }
+
+    # What the bots may open: their home and the projects, and of the data only the files sent to
+    # them and the tools, which they read. Nothing is reset by following what they may have left:
+    # `/L` takes a link for itself, and their own folders are not walked.
+    function Folders([string]$sid) {
+        $files = Join-Path $data 'files'
+        $projects = Join-Path $state 'projects'
+        foreach ($folder in $state, $data, $files, (Join-Path $data 'tools'), (Join-Path $data 'home'),
+            (Join-Path $data 'tmp'), $projects, (Join-Path $projects 'assistant'), $bots) {
+            $null = New-Item -ItemType Directory -Force $folder
+        }
+        # Only the system, who takes care of the machine and the service: nothing is inherited,
+        # and nothing that was there before stays.
+        icacls.exe $state /setowner '*S-1-5-32-544' /Q | Out-Null
+        icacls.exe $state /reset /Q | Out-Null
+        icacls.exe $state /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "NT SERVICE\$($name):(OI)(CI)M" "*$($sid):(RX)" /Q |
+            Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls $state" }
+        icacls.exe $data /reset /T /L /C /Q | Out-Null
+        foreach ($folder in $projects, $bots) {
+            icacls.exe $folder /reset /Q | Out-Null
+            icacls.exe $folder /grant "*$($sid):(OI)(CI)M" /Q | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls $folder" }
+        }
+        # Passed through, not listed.
+        $through = "*$($sid):(X,RA,REA,RC,S)"
+        icacls.exe $data /grant $through /Q | Out-Null
+        icacls.exe $files /grant $through "*$($sid):(OI)(CI)(IO)(RX)" /Q | Out-Null
+        icacls.exe (Join-Path $data 'tools') /grant "*$($sid):(OI)(CI)(RX)" /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls $data" }
+    }
+
+    # The service of the bots, which has none of the powers of a service, and its settings, which
+    # only the two accounts and who takes care of the machine read.
+    function Hands($account) {
+        StopService_
+        Links
+        $settings = Join-Path $agent 'hands.env'
+        if (-not (Test-Path $settings)) {
+            # Below the ports the bots reach on this machine.
+            for ($port = 14317; Holder $port; $port++) { }
+            [IO.File]::WriteAllLines($settings, [string[]]("PORT=$port", "KEY=$(Random64)", "HOME=$bots"))
+        }
+        icacls.exe $settings /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' "*$(SidOf "NT SERVICE\$name"):R" "*$($account.sid):R" /Q |
+            Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls $settings" }
+
+        $line = "`"$(Join-Path $agent 'hands.exe')`""
+        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$hands"
+        if (Get-Service $hands -ErrorAction SilentlyContinue) {
+            Set-ItemProperty $service ImagePath $line
+            # Not by a command, whose line other programs can read.
+            $changed = Get-CimInstance Win32_Service -Filter "Name='$hands'" | Invoke-CimMethod -MethodName Change `
+                -Arguments @{ StartName = ".\$botsUser"; StartPassword = $account.credential.GetNetworkCredential().Password }
+            if ($changed.ReturnValue -ne 0) { throw "$hands could not be changed: $($changed.ReturnValue)" }
+        } else {
+            $null = New-Service $hands -BinaryPathName $line -DisplayName $hands -StartupType Automatic `
+                -Credential $account.credential
+        }
+        sc.exe privs $hands SeChangeNotifyPrivilege | Out-Null
+        sc.exe failure $hands reset= 60 actions= restart/2000/restart/5000/restart/10000 | Out-Null
+        sc.exe failureflag $hands 1 | Out-Null
+        $local = Join-Path $bots 'AppData\Local'
+        $null = New-Item -ItemType Directory -Force (Join-Path $local 'Temp')
+        Set-ItemProperty $service Environment -Type MultiString -Value ([string[]](
+                "USERPROFILE=$bots", "HOME=$bots", "APPDATA=$bots\AppData\Roaming", "LOCALAPPDATA=$local",
+                "TEMP=$local\Temp", "TMP=$local\Temp",
+                "Path=$bots\.local\bin;$([Environment]::GetEnvironmentVariable('Path', 'Machine'))"
+            ))
+        if (-not (StartBots)) {
+            throw (T 'the account of the bots did not start: run the installation again' `
+                    'N&atilde;o foi poss&iacute;vel iniciar a conta dos bots. Execute a instala&ccedil;&atilde;o novamente')
+        }
+    }
+
+    # What the bots do not reach: the machine itself and the networks it is in, the address where
+    # hosting companies answer about it among them.
+    function Wall([string]$sid) {
+        Native
+        [AnarchyBot.Wall]::Raise($sid, [string[]](
+                '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '169.254.0.0/16', '172.16.0.0/12',
+                '192.168.0.0/16', '198.18.0.0/15', '224.0.0.0/3', '::/128', 'fc00::/7', 'fe80::/10', 'ff00::/8'))
+    }
+
+    # Puts the bots in their account, on a new server and on one of before, and points the server
+    # at it. The server changes last: anything that fails before leaves it as it was.
+    function Apart([switch]$tools) {
+        $account = BotsAccount
+        Folders $account.sid
+        Wall $account.sid
+        Hands $account
+        if ($tools) { PutTools $bots @(Join-Path $agent 'run.exe') }
+        # Projects made by the server, and by the service of before, are of another account.
+        InBots { & (Join-Path $agent 'run.exe') git.exe config --global --replace-all safe.directory '*' 2>&1 | Out-Null }
+
+        # The sign-in of Codex, which the service of before kept with the data. It stays there too,
+        # for who goes back.
+        $from = Join-Path $data 'codex'
+        $to = Join-Path $bots '.codex'
+        if ((Test-Path $from) -and -not (Test-Path (Join-Path $to 'auth.json'))) {
+            $null = New-Item -ItemType Directory -Force $to
+            # Not written through a link someone left there.
+            if (-not ((Get-Item $to -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Get-ChildItem $from -Force | Where-Object { -not (Test-Path (Join-Path $to $_.Name)) } |
+                    ForEach-Object { Copy-Item $_.FullName $to -Recurse }
+            }
+        }
+
+        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+        $line = (Get-ItemProperty $service).ImagePath -replace ' --(claude|codex|run-tools-with|shell|find|browser) ("[^"]*"|\S+)'
+        $words = @()
+        foreach ($pair in @('claude', 'claude'), @('codex', 'codex'), @('run-tools-with', 'run'), @('shell', 'shell'), @('find', 'look')) {
+            $words += "--$($pair[0])", (Join-Path $agent "$($pair[1]).exe")
+        }
+        # Where the machine has a browser, the bots use it from their account.
+        $browsers = foreach ($root in $env:ProgramFiles, ${env:ProgramFiles(x86)}) {
+            "$root\Google\Chrome\Application\chrome.exe", "$root\Microsoft\Edge\Application\msedge.exe"
+        }
+        if ($browsers | Where-Object { Test-Path $_ }) { $words += '--browser', (Join-Path $agent 'chromium.exe') }
+        Set-ItemProperty $service ImagePath "$line $(($words | ForEach-Object { Quoted $_ }) -join ' ')"
+
+        # The server looks for nothing where the bots write: not programs, not modules of
+        # PowerShell, not temporary files.
+        $home_ = Join-Path $data 'home'
+        $environment = @(
+            "USERPROFILE=$home_", "HOME=$home_", "APPDATA=$home_\AppData\Roaming", "LOCALAPPDATA=$home_\AppData\Local",
+            "TEMP=$data\tmp", "TMP=$data\tmp", "Path=$([Environment]::GetEnvironmentVariable('Path', 'Machine'))"
+        )
+        # What was asked to stay off, now or a time before.
+        $kept = (Get-ItemProperty $service).PSObject.Properties['Environment']
+        $before = if ($kept) { @($kept.Value) } else { @() }
+        foreach ($off in 'ANARCHY_NO_MAP', 'ANARCHY_NO_ACCOUNTS', 'ANARCHY_NO_REPORTS') {
+            $value = [Environment]::GetEnvironmentVariable($off)
+            if (-not $value) { $value = @($before -like "$off=*") -replace '^[^=]*=' | Select-Object -First 1 }
+            if ($value) {
+                $environment += "$off=$value"
+                # The commands run here ask the server, which has to be told the same.
+                Set-Item "env:$off" $value
+            }
+        }
+        Set-ItemProperty $service Environment ([string[]]$environment) -Type MultiString
+    }
+
+    function RemoveBots {
+        Native
+        [AnarchyBot.Wall]::Lower()
+        if (Get-Service $hands -ErrorAction SilentlyContinue) { sc.exe delete $hands | Out-Null }
+        $there = Get-LocalUser -Name $botsUser -ErrorAction SilentlyContinue
+        if (-not $there) { return }
+        [AnarchyBot.Account]::Forget($there.SID.Value)
+        # The folder Windows made for it the first time it ran.
+        Get-CimInstance Win32_UserProfile -Filter "SID='$($there.SID.Value)'" | Remove-CimInstance -ErrorAction SilentlyContinue
+        Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList' `
+            -Name $botsUser -ErrorAction SilentlyContinue
+        Remove-LocalUser -Name $botsUser
+    }
 
     function InstallServer {
         Stage 'internet'
@@ -426,39 +933,9 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         sc.exe failure $name reset= 60 actions= restart/2000/restart/5000/restart/10000 | Out-Null
         sc.exe failureflag $name 1 | Out-Null
 
-        foreach ($folder in $state, $data, $files, $projects, (Join-Path $projects 'assistant'), $bots) {
-            $null = New-Item -ItemType Directory -Force $folder
-        }
-        # Only the system, who takes care of the machine and the service: nothing is inherited,
-        # and nothing that was there before stays.
-        icacls.exe $state /setowner '*S-1-5-32-544' /Q | Out-Null
-        icacls.exe $state /reset /Q | Out-Null
-        icacls.exe $state /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "NT SERVICE\$($name):(OI)(CI)M" /Q |
-            Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "icacls $state" }
-        icacls.exe "$state\*" /reset /T /C /Q | Out-Null
-
-        PutTools $bots
-
+        Apart -tools
         $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-        $environment = @(
-            "USERPROFILE=$bots", "HOME=$bots", "APPDATA=$bots\AppData\Roaming",
-            "LOCALAPPDATA=$bots\AppData\Local", "Path=$bots\.local\bin;$path"
-        )
-        # What was asked to stay off, now or a time before.
-        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
-        $kept = (Get-ItemProperty $service).PSObject.Properties['Environment']
-        $before = if ($kept) { @($kept.Value) } else { @() }
-        foreach ($off in 'ANARCHY_NO_MAP', 'ANARCHY_NO_ACCOUNTS', 'ANARCHY_NO_REPORTS') {
-            $value = [Environment]::GetEnvironmentVariable($off)
-            if (-not $value) { $value = @($before -like "$off=*") -replace '^[^=]*=' | Select-Object -First 1 }
-            if ($value) {
-                $environment += "$off=$value"
-                # The commands run here ask the server, which has to be told the same.
-                Set-Item "env:$off" $value
-            }
-        }
-        Set-ItemProperty $service Environment ([string[]]$environment) -Type MultiString
+        Updater
         if (($path -split ';') -notcontains $programs) {
             [Environment]::SetEnvironmentVariable('Path', "$path;$programs", 'Machine')
         }
@@ -480,6 +957,144 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         if ($fresh) { & (Join-Path $programs "$name.exe") map --data $data | Out-Host }
     }
 
+    # --- Asked by the button of a server ------------------------------------------------------
+
+    # The server may not write its program: it leaves an empty file in its folder and runs a task,
+    # which the system runs, and which is all the account of the service may do about it. Nothing
+    # the file or the folder says is read. The task runs a script of its own, since the one beside
+    # the program is changed with it.
+    function Updater {
+        $null = New-Item -ItemType Directory -Force (Join-Path $programs 'updates')
+        $script = Join-Path $programs 'update.ps1'
+        Copy-Item (Join-Path $programs 'install.ps1') "$script.new" -Force
+        Move-Item "$script.new" $script -Force
+
+        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+        $line = (Get-ItemProperty $service).ImagePath
+        if ($line -notmatch ' --updater ') {
+            Set-ItemProperty $service ImagePath "$line --updater $(Quoted (Join-Path $programs 'updates'))"
+        }
+
+        $task = "$name-update"
+        # Not registered again while it may be the one running this.
+        if ($options.command -eq 'apply' -and (Get-ScheduledTask $task -ErrorAction SilentlyContinue)) { return }
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+            -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" auto"
+        $system = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit ([TimeSpan]::Zero)
+        # At startup too, to put right a change that was cut in the middle.
+        $null = Register-ScheduledTask $task -Action $action -Principal $system -Settings $settings `
+            -Trigger (New-ScheduledTaskTrigger -AtStartup) -Force
+        $who = (New-Object Security.Principal.NTAccount("NT SERVICE\$name")).Translate(
+            [Security.Principal.SecurityIdentifier]).Value
+        $tasks = New-Object -ComObject Schedule.Service
+        $tasks.Connect()
+        $tasks.GetFolder('\').GetTask($task).SetSecurityDescriptor(
+            "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$who)", 0)
+    }
+
+    # Written whole: the server reads it while it is written.
+    function Answer([string]$line) {
+        $file = Join-Path $programs 'updates\result'
+        [IO.File]::WriteAllText("$file.new", $line)
+        Move-Item "$file.new" $file -Force
+    }
+
+    # Whether the server left `$file` after what was last answered. It is in a folder the bots
+    # write too, so it is looked at and never opened nor removed.
+    function Asked([string]$file) {
+        $path = Join-Path $data "update\$file"
+        $answer = Join-Path $programs 'updates\result'
+        (Test-Path -LiteralPath $path) -and (-not (Test-Path $answer) -or
+            (Get-Item -LiteralPath $path -Force).LastWriteTimeUtc -ge (Get-Item $answer).LastWriteTimeUtc)
+    }
+
+    # The one of before, whose server puts the data back itself when it cannot read it.
+    function PutBack {
+        StopService_
+        SetAside $programs
+        Copy-Item (Join-Path $programs 'previous\*.exe'), (Join-Path $programs 'previous\install.ps1') $programs -Force
+        # How the server was started, which the version that did not get well may have changed.
+        $kept = Join-Path $programs 'previous\service.json'
+        if (Test-Path $kept) {
+            $was = Get-Content $kept -Raw | ConvertFrom-Json
+            $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+            Set-ItemProperty $service ImagePath $was.line
+            Set-ItemProperty $service Environment ([string[]]$was.environment) -Type MultiString
+        }
+        Answer 'back'
+        Remove-Item (Join-Path $programs 'updates\unproven') -Force
+        $null = StartService_
+    }
+
+    # The program that is installed looks for a newer one by the keys it carries, never a lower
+    # one, and leaves it where only the system writes. It is put in its place once the server
+    # says no bot is at work and the data is copied. Cut in the middle, it is run again and puts
+    # right what was left.
+    function AutoUpdate {
+        $answers = Join-Path $programs 'updates'
+        $unproven = Join-Path $answers 'unproven'
+        if (Test-Path $unproven) {
+            if (StartService_) { Remove-Item $unproven -Force } else { PutBack }
+            return
+        }
+        $test = Asked 'wanted-test'
+        if (-not $test -and -not (Asked 'wanted')) { return }
+        Answer 'working'
+        $fetched = Join-Path $answers 'fetched'
+        if (Test-Path $fetched) { Remove-Item $fetched -Recurse -Force }
+        $words = @('fetch-update') + @(if ($test) { '--test' }) + @('--into', $fetched)
+        # What the program says by the way of errors is not an end of this script.
+        $said = & { $ErrorActionPreference = 'Continue'; & (Join-Path $programs "$name.exe") @words } |
+            Select-Object -Last 1
+        if ("$said" -notmatch '^newer ') {
+            Answer $(if ($said) { "$said" } else { 'failed unreachable' })
+            return
+        }
+        $new = Join-Path $fetched 'new'
+        try {
+            Move-Item (Join-Path $fetched 'package') (Join-Path $fetched 'package.zip')
+            Expand-Archive (Join-Path $fetched 'package.zip') $new
+        } catch {
+            Answer 'failed write'
+            return
+        }
+        Answer 'ready'
+        # A server that ended meanwhile waits for nothing.
+        while (-not (Asked 'go')) {
+            if ((Get-Service $name).Status -ne 'Running') {
+                Answer 'failed write'
+                return
+            }
+            # Asked again, as by a server started meanwhile: answered again, or it waits for nothing.
+            if ((Asked 'wanted') -or (Asked 'wanted-test')) { Answer 'ready' }
+            Start-Sleep -Seconds 1
+        }
+        $previous = Join-Path $programs 'previous'
+        $null = New-Item -ItemType Directory -Force $previous
+        Copy-Item (Join-Path $programs '*.exe'), (Join-Path $programs 'install.ps1') $previous -Force
+        $service = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+        @{ line = $service.ImagePath; environment = @($service.Environment) } | ConvertTo-Json |
+            Set-Content (Join-Path $previous 'service.json') -Encoding UTF8
+        Set-Content $unproven 'changing' -Encoding Ascii
+        try {
+            StopService_
+            SetAside $programs
+            PutProgram $new
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $programs 'install.ps1') apply
+            $well = $LASTEXITCODE -eq 0 -and (StartService_)
+        } catch {
+            $well = $false
+        }
+        if ($well) {
+            Remove-Item $unproven -Force
+            Answer 'done'
+        } else {
+            PutBack
+        }
+    }
+
     function UpdateServer {
         $unpacked = Unpack
         $installed = (Get-FileHash (Join-Path $programs "$name.exe")).Hash
@@ -489,11 +1104,18 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         Update $programs @('--data', $data, '--files', (Join-Path $data 'files')) `
             { PutProgram $unpacked; $true } { StartService_ } { StopService_ }
+        # The installer of the version just put says what else it needs.
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $programs 'install.ps1') apply
+        if ($LASTEXITCODE -ne 0) { throw "install.ps1 apply" }
+        StopService_
+        $null = StartService_
     }
 
     function RemoveServer {
+        Unregister-ScheduledTask "$name-update" -Confirm:$false -ErrorAction SilentlyContinue
         StopService_
         if (Get-Service $name -ErrorAction SilentlyContinue) { sc.exe delete $name | Out-Null }
+        RemoveBots
         Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
         $path = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' | Where-Object { $_ -ne $programs }
         [Environment]::SetEnvironmentVariable('Path', $path -join ';', 'Machine')
@@ -573,8 +1195,8 @@ function Invoke-AnarchyInstall([string[]]$Words) {
                     "instalar o anarchy-bot em $programs como servi&ccedil;o do Windows, com uma conta s&oacute; dele")
             Item (T 'open ports 80 and 443 in the firewall and answer by HTTPS, with a certificate from Let''s Encrypt, whose terms you accept with this' `
                     'abrir as portas 80 e 443 no firewall e responder por HTTPS, com um certificado do Let''s Encrypt, cujos termos voc&ecirc; aceita com isto')
-            Item (T 'run the bots under the same account as the server: on Windows they can read what it keeps, the key of the saved passwords too' `
-                    'rodar os bots na mesma conta do servidor: no Windows eles conseguem ler o que ele guarda, inclusive a chave das senhas salvas')
+            Item (T 'run the bots in a separate account, which cannot sign in to this machine nor read the database of the server or the key of the saved passwords' `
+                    'executar os bots em uma conta separada, sem acesso &agrave; m&aacute;quina, ao banco de dados do servidor nem &agrave; chave das senhas salvas')
         }
         if (-not $options['no-tools']) {
             Item (T 'put Claude Code and Codex, by their official installers' `
@@ -617,6 +1239,8 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     switch ($options.command) {
         { $_ -in 'install', 'setup' } { if ($kind -eq 'server') { InstallServer } else { InstallComputer } }
         'update' { if ($kind -eq 'server') { UpdateServer } else { UpdateComputer } }
+        'apply' { if ($kind -eq 'server') { Apart; Updater } }
+        'auto' { if ($kind -eq 'server') { AutoUpdate } }
         'status' { & (Join-Path $(if ($kind -eq 'server') { $programs } else { $mine }) "$name.exe") status }
         'uninstall' {
             Say $(if ($options['delete-data']) {

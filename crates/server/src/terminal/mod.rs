@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use screen::{Screen, Watching};
 use shell::Size;
+pub(crate) use shell::serve_apart;
 
 /// Open at the same time, of everyone.
 const MOST: usize = 8;

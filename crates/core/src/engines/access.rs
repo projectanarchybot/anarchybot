@@ -3,7 +3,7 @@
 
 use std::{
     ffi::OsString,
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -16,7 +16,7 @@ use anarchy_engine::{
     codex::{CodexProvider, CodexServer, PROVIDER_KEY, clean_home, private_home},
 };
 use anarchy_platform::files;
-use anarchy_store::{AccountId, Engine, Provider, model_of};
+use anarchy_store::{AccountId, Engine, Provider, model_of, remove_folder};
 use anarchy_tools::{Address, Http, Translator};
 
 use super::Engines;
@@ -340,7 +340,7 @@ impl Engines {
     pub(crate) async fn remove_tool_folder(&self, id: &str) -> io::Result<()> {
         let folder = self.folder_of(id);
         match &self.runner {
-            Some(runner) if !self.accounts.owned => {
+            Some(runner) if !self.accounts.owned && cfg!(unix) => {
                 let removed = Command::new(runner)
                     .args(["rm", "-rf"])
                     .arg(folder)
@@ -352,6 +352,8 @@ impl Engines {
                     .then_some(())
                     .ok_or_else(|| io::Error::other("could not remove what a tool kept"))
             }
+            // Windows has no `rm` to hand this to, and there the server may do it.
+            _ if self.is_held() && cfg!(windows) => remove_folder(&folder),
             _ => self.remove_folder(&folder),
         }
     }
@@ -361,9 +363,16 @@ impl Engines {
         if !self.accounts.owned {
             return Ok(());
         }
-        match fs::remove_dir_all(folder) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        remove_folder(folder)
+    }
+
+    /// Where something is tried with no request: a temporary folder the tools may write, which on
+    /// a server of Windows is among their accounts, since that of the server is closed to them.
+    pub(crate) fn trial_folder(&self, name: &str) -> PathBuf {
+        if self.is_held() && cfg!(windows) {
+            self.accounts.path.join(name)
+        } else {
+            std::env::temp_dir().join(name)
         }
     }
 }

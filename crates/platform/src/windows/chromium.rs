@@ -12,7 +12,7 @@ use std::{
 use tokio::process::Command;
 
 use super::process::Tree;
-use crate::{Driven, env::inherited};
+use crate::{Driven, PIPES_THROUGH, env::inherited, relayed};
 
 /// The end of a pipe the server keeps, as a copy no program inherits: an end held by a child
 /// would keep the pipe open after the other side is gone.
@@ -31,6 +31,7 @@ pub type Started = Driven<tokio::fs::File, tokio::fs::File>;
 ///
 /// Fails when it cannot be started.
 pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
+    let through = relayed(program);
     let (to_browser, browser_reads) = interprocess::unnamed_pipe::pipe()?;
     let (browser_writes, from_browser) = interprocess::unnamed_pipe::pipe()?;
     let (input, output) = (kept(to_browser)?, kept(from_browser)?);
@@ -41,16 +42,25 @@ pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
     let mut command = Command::new(program);
     command
         .args(args)
-        .arg(format!(
-            "--remote-debugging-io-pipes={},{}",
-            browser_reads.as_raw_handle().addr(),
-            browser_writes.as_raw_handle().addr()
-        ))
         .env_clear()
         .envs(inherited())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    if through {
+        // It stands for a browser of another account: the handles would mean nothing there.
+        command
+            .arg(PIPES_THROUGH)
+            .stdin(Stdio::from(browser_reads))
+            .stdout(Stdio::from(browser_writes));
+    } else {
+        command
+            .arg(format!(
+                "--remote-debugging-io-pipes={},{}",
+                browser_reads.as_raw_handle().addr(),
+                browser_writes.as_raw_handle().addr()
+            ))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+    }
     let mut tree = Tree::spawn(command)?;
     let errors = tree
         .take_errors()

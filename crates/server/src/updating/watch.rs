@@ -25,7 +25,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, sleep};
 
-use super::{FOLDER, VERSION, back, write_whole};
+use super::{FOLDER, VERSION, back, volume, write_whole};
 use crate::health;
 
 const WATCH: &str = "watch.json";
@@ -180,6 +180,7 @@ impl Alive {
 
     /// Notes that the server was asked to stop, so that its ending is not a fall.
     pub fn goodbye(&self) {
+        volume::proven(&self.folder);
         change(&self.folder, |watch| watch.up = false);
     }
 }
@@ -236,7 +237,8 @@ fn millis(time: Duration) -> i64 {
 /// one watches already.
 pub(crate) fn start_guard(data: &Path, args: &[OsString]) {
     let folder = data.join(FOLDER);
-    let Some(watch) = read(&folder) else {
+    // With no program of ours to put back, another watches over it.
+    let Some(watch) = read(&folder).filter(|watch| !watch.program.as_os_str().is_empty()) else {
         return;
     };
     if held(&folder.join(GUARDING)) {
