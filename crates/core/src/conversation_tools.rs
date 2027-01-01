@@ -132,6 +132,9 @@ impl InConversation {
             let done = done.map_err(Into::into);
             return own_reply(done, "could not read the votes", "They could not be read.");
         };
+        let Some(turn) = self.turn else {
+            return ToolReply::failed("Nothing is shown here.");
+        };
         let at = now();
         let rules = VoteRules {
             question,
@@ -143,9 +146,6 @@ impl InConversation {
         let rules = match accepted(rules, at) {
             Ok(rules) => rules,
             Err(why) => return ToolReply::failed(format!("Nothing is shown: {why}.")),
-        };
-        let Some(turn) = self.turn else {
-            return ToolReply::failed("Nothing is shown here.");
         };
         let put = self
             .inner

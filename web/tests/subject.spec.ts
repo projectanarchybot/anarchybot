@@ -62,7 +62,7 @@ async function markPhoto(page: Page) {
 async function openNotes(page: Page) {
   await page.goto('/?scene=inside#/conversa/dentista')
   await nameButton(page).click()
-  await press(page, 'Detalhes de Nina')
+  await press(page, page.viewportSize()!.width < 820 ? 'Detalhes' : 'Detalhes de Nina')
   return page.getByRole('region', { name: 'Notas' })
 }
 
