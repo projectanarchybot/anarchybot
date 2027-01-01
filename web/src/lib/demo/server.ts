@@ -773,6 +773,7 @@ export class DemoServer implements Connection {
         return next
       }
       case 'askAtTheComputer':
+      case 'endLink':
         return undefined
       case 'folders':
         return { path: question.path, folders: this.#folders(question.path) }

@@ -324,18 +324,12 @@ const timeShown = async (page: Page) => {
   await expect(page.getByText(/^Levou /)).toBeVisible()
 }
 
-const linkingMail = async (page: Page) => {
+/** Fills the form of an account kept elsewhere, until the heading says it is linked. */
+const linking = (heading: string) => async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
-}
-
-const linkingCalendar = async (page: Page) => {
-  await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
-  await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: heading })).toBeVisible()
 }
 
 /** On a phone the rules are below the fold of the form. */
@@ -843,11 +837,12 @@ function bookingScreens(): Screen[] {
 function elsewhereScreens(): Screen[] {
   const at = (state: string) => `/?scene=still${state}#/configuracoes`
   const card = (page: Page) => page.getByRole('region', { name: 'Cópia fora daqui' })
-  const shown = (text: string, open?: (page: Page) => Promise<void>) => async (page: Page) => {
+  // `over`: the window on top, where what is opened leaves more than one.
+  const shown = (text: string, open?: (page: Page) => Promise<void>, over?: string) => async (page: Page) => {
     await expect(card(page)).toContainText(text)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(page)
-    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+    if (open) await expect(page.getByRole('dialog', { name: over })).toBeVisible()
   }
   const turnOn = (page: Page) => card(page).getByRole('switch').click()
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
@@ -870,7 +865,7 @@ function elsewhereScreens(): Screen[] {
     { name: 'fora-chave', state: '', prepare: shown('Último backup', newKey) },
     { name: 'fora-ver-chave', state: '', prepare: shown('Último backup', showKey) },
     { name: 'fora-guarda', state: '&copies=kept', prepare: shown('Guarda a cópia de') },
-    { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer) },
+    { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer, 'Confirmar este servidor') },
   ]
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()
@@ -1703,8 +1698,8 @@ const screens: Screen[] = [
   // Who comes back after long, and what is offered once something is linked.
   ...[
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
-    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linkingMail },
-    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linkingCalendar },
+    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linking('E-mail ligado') },
+    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linking('Agenda ligada') },
   ].flatMap(atEverySize),
   // What is watched and compared, to be compared with the drawings.
   ...[
@@ -1816,9 +1811,10 @@ const screens: Screen[] = [
     { name: 'loja-antes', path: '/servicos', prepare: opening(/^Canva/) },
     { name: 'loja-ligado', path: '/servicos', prepare: opening(/^Mercado Pago/) },
     { name: 'loja-encerrado', path: '/servicos', prepare: opening(/^Todoist/) },
-    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu') },
-  ].flatMap(({ name, path, prepare }): Screen[] => {
-    const shot = { path: `/?scene=store#/prontos${path}`, prepare, setup: atDrawingHour }
+    // Adding one's own is of the advanced mode, which the store's demo is not in.
+    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu'), scene: 'still' },
+  ].flatMap(({ name, path, prepare, scene = 'store' }): Screen[] => {
+    const shot = { path: `/?scene=${scene}#/prontos${path}`, prepare, setup: atDrawingHour }
     return [
       { ...shot, name },
       { ...shot, name: `celular-${name}`, size: phone },

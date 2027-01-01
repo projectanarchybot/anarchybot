@@ -418,6 +418,7 @@ async fn read(
             limit_usd: spending.limit_usd,
         },
     };
+    let workspace = Box::new(workspace);
     Ok(frame(&Notice::Workspace { workspace }))
 }
 
@@ -568,6 +569,7 @@ async fn to_guest(
             limit_usd: None,
         },
     };
+    let workspace = Box::new(workspace);
     Ok(frame(&Notice::Workspace { workspace }))
 }
 

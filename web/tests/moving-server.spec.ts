@@ -39,7 +39,7 @@ test('a server in use is written over only after saying so', async ({ page }) =>
   await open(page)
   await card(page).getByRole('button', { name: 'Mudar de máquina' }).click()
   const asked = dialog(page, 'Mudar de máquina')
-  await asked.getByRole('button', { name: 'Escolher outro servidor' }).click()
+  await asked.getByRole('button', { name: 'Mudar o destino' }).click()
   await asked.getByRole('button', { name: /^Estudio/ }).click()
   await expect(asked).toContainText('Já em uso')
   await expect(asked.getByRole('button', { name: 'Mudar', exact: true })).toHaveCount(0)

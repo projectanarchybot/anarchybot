@@ -52,12 +52,32 @@ pub struct ToolState {
 }
 
 /// A newer version as its makers published it.
-#[derive(Debug)]
-struct Release {
-    version: String,
-    address: String,
-    bytes: u64,
-    sha256: String,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Release {
+    pub(crate) version: String,
+    pub(crate) address: String,
+    pub(crate) bytes: u64,
+    pub(crate) sha256: String,
+}
+
+impl Release {
+    /// Downloads it to `file`, which is left only when it is what its makers published.
+    pub(crate) async fn bring_to(
+        &self,
+        file: &Path,
+        done: &AtomicU64,
+        cancel: &CancellationToken,
+    ) -> Result<(), InstallFailure> {
+        let http = Http::new().map_err(|_| InstallFailure::Network)?;
+        let wanted = Wanted {
+            address: &self.address,
+            bytes: Some(self.bytes),
+            sha256: Some(&self.sha256),
+        };
+        download(&http, wanted, file, done, cancel)
+            .await
+            .map_err(|error| failure_of(&error))
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -325,15 +345,7 @@ impl Inner {
         let downloads = root.join("download");
         make_room(&self.acp.folder, &downloads, Some(release.bytes))?;
         let file = downloads.join("release");
-        let http = Http::new().map_err(|_| InstallFailure::Network)?;
-        let wanted = Wanted {
-            address: &release.address,
-            bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
-        };
-        download(&http, wanted, &file, done, cancel)
-            .await
-            .map_err(|error| failure_of(&error))?;
+        release.bring_to(&file, done, cancel).await?;
         let folder = root.join(&release.version);
         let program = self.downloaded(engine, &release.version);
         let into = folder.clone();

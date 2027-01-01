@@ -14,8 +14,8 @@
   const asking = new Asking()
   // Apart, so that an app chosen while they are looked for is not dropped.
   const looking = new Asking()
+  const pickHint = $props.id()
 
-  let on = $state(true)
   /** The apps of the project that are open, and what those with a title call themselves. */
   let found = $state.raw<PreviewPorts>({ on: true, ports: [] })
   /** What is in the frame, and the address that showed it, which is good once. */
@@ -93,12 +93,13 @@
       type="button"
       class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-3.5 text-left max-mid:h-11"
       disabled={!shown}
-      aria-description={shown ? t.preview.pick : undefined}
+      aria-describedby={shown ? pickHint : undefined}
       onclick={choose}
     >
       <span class={['size-2 flex-none rounded-full', shown ? 'bg-green' : 'bg-outline']} aria-hidden="true"></span>
       <span class="truncate text-13 max-mid:text-16">{shown ? nameOf(shown.port) : t.preview.apps}</span>
     </button>
+    <span id={pickHint} hidden>{t.preview.pick}</span>
     <span class={['flex rounded-full', phone && 'bg-field']}>
       <IconButton icon={more.smartphone} label={t.preview.phone} size={36} pressed={phone} onclick={() => (phone = !phone)} />
     </span>

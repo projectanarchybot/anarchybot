@@ -2160,35 +2160,25 @@ pub(crate) enum Notice<'a> {
         payload: Option<Payload>,
     },
     Workspace {
-        workspace: Workspace<'a>,
+        /// Apart from the others: it is far the largest.
+        workspace: Box<Workspace<'a>>,
     },
     /// Another tab of this person looked at a conversation.
-    Looked {
-        conversation_id: ConversationId,
-    },
+    Looked { conversation_id: ConversationId },
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
-    Arranged {
-        order: &'a Arrangement,
-    },
+    Arranged { order: &'a Arrangement },
     /// The background of the menu of whoever the tab is: sent as it opens, and again when it
     /// changes.
-    Background {
-        background: &'a Background,
-    },
+    Background { background: &'a Background },
     /// How the calls of whoever the tab is stand: sent as it opens, and again when they change.
-    Phone {
-        phone: &'a Phone,
-    },
+    Phone { phone: &'a Phone },
     /// The app of this phone is asked about its alarms.
     Alarm {
         #[serde(flatten)]
         asked: &'a AlarmAsked,
     },
     /// This browser is to look otherwise: a bot changed it when asked from here.
-    Appearance {
-        setting: &'a str,
-        value: &'a str,
-    },
+    Appearance { setting: &'a str, value: &'a str },
     /// The favourites of the person in a conversation.
     #[serde(rename_all = "camelCase")]
     Favourites {

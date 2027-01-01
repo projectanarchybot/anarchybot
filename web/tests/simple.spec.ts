@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
-import { card, dialog, tile } from './regions'
+import { card, dialog, refusedByFigma, tile } from './regions'
 
 /** The technical fields there were, by what labels them. */
 const TYPED = /Endereço|Chave|Comando/
@@ -34,10 +34,7 @@ test('the store offers no connector of one’s own, and what was set up is still
 test('a service that takes only programs it knows sends nobody to type its address', async ({ page }) => {
   await turnSimple(page)
   await at(page, '#/prontos/servicos')
-  await tile(page, 'Figma').click()
-  const figma = dialog(page, 'Figma')
-  await figma.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
+  const figma = await refusedByFigma(page)
   await expect(figma.getByRole('alert')).not.toContainText('Adicionar o seu')
   await expect(figma.getByRole('button', { name: 'Adicionar o seu' })).toHaveCount(0)
 })

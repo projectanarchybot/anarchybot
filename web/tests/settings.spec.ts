@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tryOwnTool } from './ownTool'
-import { card, dialog, disconnectTelegram } from './regions'
+import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 
 async function openSettings(page: Page, path = '', more = '') {
@@ -277,12 +277,7 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   const notices = card(page, 'Avisos')
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
   const places = card(page, 'Onde avisar')
-  await places.getByRole('button', { name: /^WhatsApp/ }).click()
-  const form = dialog(page, 'WhatsApp')
-  await form.getByLabel('Identificação do número').fill('100000000000001')
-  await form.getByLabel('Chave de acesso').fill('test-key')
-  await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
-  await page.keyboard.press('Enter')
+  const form = await tieWhatsapp(page)
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5511900000000?text=H3NP8RTA')
   await expect(form).not.toContainText('H3NP8RTA')
   await expect(form).toContainText('https://time.example.com/whatsapp')

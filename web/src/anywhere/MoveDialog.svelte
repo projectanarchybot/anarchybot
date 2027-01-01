@@ -39,7 +39,7 @@
     void looking.inTurn(server.name, async () => {
       const told = await app.ask({ type: 'moveTarget', server: server.name })
       // Another may have been chosen while this one answered.
-      if (chosen.name === server.name) target = told
+      if (chosen?.name === server.name) target = told
     })
   }
   onMount(() => {
@@ -51,8 +51,9 @@
   const ready = $derived(target !== undefined && !trouble && (target.empty || replace))
 
   async function move() {
-    if (!ready) return
-    const done = await moving.run(async () => onmoving(await app.ask({ type: 'moveTo', server: chosen.name, replace })))
+    const server = chosen?.name
+    if (!ready || !server) return
+    const done = await moving.run(async () => onmoving(await app.ask({ type: 'moveTo', server, replace })))
     if (done) onclose()
   }
 </script>
@@ -79,7 +80,7 @@
       </ul>
       {#if choosing}
         <ul class="flex flex-col gap-2" aria-label={t.servers.other}>
-          {#each servers.filter((server) => server.name !== chosen.name) as server (server.name)}
+          {#each servers.filter((server) => server.name !== chosen?.name) as server (server.name)}
             <PlaceRow title={server.label} detail={server.name} onopen={() => look(server)}>
               {#snippet start()}{@render tile()}{/snippet}
             </PlaceRow>

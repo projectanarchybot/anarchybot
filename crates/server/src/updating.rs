@@ -282,7 +282,7 @@ impl Program {
             return Vec::new();
         }
         let mut left = vec![self.folder.join("try"), self.folder.join("new")];
-        let name = package();
+        let name = package(self.packaged.as_ref());
         if !name.is_empty() {
             left.push(self.folder.join(name));
             left.push(self.folder.join(format!("{name}.part")));
@@ -806,7 +806,7 @@ pub(crate) async fn watch_replaced(app: Arc<App>, stop: CancellationToken) {
             break;
         }
     }
-    app.backups.make(&app.core).await;
+    app.backups.make(&app.core, &app.history).await;
     app.restart(false);
 }
 
