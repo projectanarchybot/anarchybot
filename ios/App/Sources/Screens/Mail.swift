@@ -47,6 +47,7 @@ private struct Leaving: Identifiable {
 }
 
 struct MailScreen: View {
+    @Environment(\.locale) var locale
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.dismiss) var dismiss
@@ -155,7 +156,7 @@ struct MailScreen: View {
             let name = head.map(sender) ?? nameOf(ready.draft.to.first ?? "")
             MailRow(
                 name: name, subject: head?.subject ?? ready.draft.subject,
-                time: mailWhen(head?.at ?? ready.draft.changedAt, words),
+                time: words.when(head?.at ?? ready.draft.changedAt, locale: locale),
                 open: { way.go(.form("email", ready.draft.id)) }
             ) {
                 if let id = ready.draft.agentId {
@@ -170,7 +171,7 @@ struct MailScreen: View {
             MailRow(
                 name: sent.name ?? sent.recipient,
                 subject: pages.mailPage_since(sent.subject, daysBetween(since, Days.text(Date()))),
-                time: mailWhen(sent.sentAt, words)
+                time: words.when(sent.sentAt, locale: locale)
             ) {
                 if !team.watches {
                     PillButton(text: pages.mailPage_chase, height: 44) {
@@ -183,7 +184,7 @@ struct MailScreen: View {
         heading(pages.mailPage_groups_arrived, unless: arrived.isEmpty)
         ForEach(arrived) { head in
             MailRow(
-                name: sender(head), subject: head.subject, time: mailWhen(head.at, words),
+                name: sender(head), subject: head.subject, time: words.when(head.at, locale: locale),
                 open: { way.go(.form("email", head.id)) })
         }
         if !groups.newsletters.isEmpty && !newsletters {

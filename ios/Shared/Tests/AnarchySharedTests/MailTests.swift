@@ -58,11 +58,12 @@ private func head(_ id: String, _ name: String, _ subject: String, newsletter: B
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo") ?? .gmt
     let words = words(for: "pt")
+    let pt = Locale(identifier: "pt_BR")
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let at = { (date: Date) in Int64(date.timeIntervalSince1970 * 1000) }
 
-    #expect(mailWhen(0, words, now: now, calendar: calendar).isEmpty)
-    #expect(mailWhen(at(now), words, now: now, calendar: calendar).contains(":"))
-    #expect(mailWhen(at(now - 86_400), words, now: now, calendar: calendar) == words.yesterday)
-    #expect(mailWhen(at(now - 30 * 86_400), words, now: now, calendar: calendar).contains("/"))
+    #expect(words.when(0, locale: pt, now: now, calendar: calendar).isEmpty)
+    #expect(words.when(at(now), locale: pt, now: now, calendar: calendar).contains(":"))
+    #expect(words.when(at(now - 86_400), locale: pt, now: now, calendar: calendar) == words.yesterday)
+    #expect(words.when(at(now - 30 * 86_400), locale: pt, now: now, calendar: calendar).contains("/"))
 }

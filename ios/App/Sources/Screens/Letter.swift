@@ -7,6 +7,7 @@ private let textMost = 100_000
 
 /// `id` is that of a message that arrived, or of a draft.
 struct LetterScreen: View {
+    @Environment(\.locale) var locale
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.dismiss) var dismiss
@@ -82,7 +83,7 @@ struct LetterScreen: View {
     @ViewBuilder
     private func read(_ message: MailMessage) -> some View {
         let from = message.from.name.isEmpty ? message.from.address : message.from.name
-        Note("\(from), \(mailWhen(message.at, words))")
+        Note("\(from), \(words.when(message.at, locale: locale))")
         // As it came: nothing in it is a link, and nothing it names is fetched.
         Text(verbatim: message.text).letters(Letters.s16).textSelection(.enabled)
         if message.cut { Note(pages.mailPage_cut) }
