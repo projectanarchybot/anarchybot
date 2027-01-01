@@ -8,7 +8,7 @@ import android.os.Build
 import java.io.File
 
 /** Bits a second, as the web's: the same words as from the WAV. */
-private const val BIT_RATE = 24_000
+private const val BIT_RATE = 12_000
 
 /** Silence after what was said: the end of an Ogg file is told only to the packet. */
 private const val TAIL = HEARD_RATE / 25 * 2

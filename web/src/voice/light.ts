@@ -2,8 +2,8 @@
 import { oggOf, opusHead } from './ogg'
 import { HEARD_RATE, WAV_HEADER } from './sound'
 
-/** Bits a second. Chosen by what is heard: the same words as from the WAV. */
-const BITRATE = 24_000
+/** Bits a second. Of four rates heard, the one that changed the fewest words of the WAV. */
+const BITRATE = 12_000
 
 /** The recording as Opus, about a tenth of its weight, or as it is where that cannot be made. */
 export async function light(wav: Blob): Promise<Blob> {
