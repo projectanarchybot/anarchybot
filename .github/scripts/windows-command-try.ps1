@@ -363,8 +363,9 @@ $null = New-Item -ItemType Directory -Force "$state\data\codex", "$bots\.claude"
 Set-Content "$state\data\codex\auth.json" 'of codex'
 Set-Content "$bots\.claude\.credentials.json" 'of claude'
 
-$said = "$(& $command update --from $second 6>&1)"
-Write-Host $said
+# By the installer of the new version, as whoever downloads it does: the one of before changes the
+# program and knows nothing of the account of the bots.
+$said = Installer @('update', '--from', $second)
 Check ($said -match 'Updated') 'updated from the version before'
 Check (In) 'still in'
 Check ((Get-Content "$bots\.codex\auth.json") -eq 'of codex') 'Codex is still signed in'

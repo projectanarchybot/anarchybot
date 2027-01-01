@@ -21,6 +21,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val TIMES = 7
+
+/** Fewer: each fills the screen many times over, and takes most of a minute on a machine of GitHub. */
+private const val ROLLS = 5
 private const val FLINGS = 4
 private const val MARGIN = 5
 private const val SETTLE_MS = 1_000L
@@ -81,7 +84,7 @@ private fun MacrobenchmarkRule.rolls(
         packageName = APP,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(),
-        iterations = TIMES,
+        iterations = ROLLS,
         setupBlock = {
             startActivityAndWait()
             if (!ready) {
