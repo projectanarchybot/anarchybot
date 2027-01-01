@@ -121,7 +121,7 @@ extension TeamState {
     /// Who looks, to tell what is theirs from what others wrote.
     func reader(
         _ words: any Words, _ pages: any PageWords, marked: [String: (String, String)] = [:]
-    ) -> Reader {
-        Reader(words: words, pages: pages, today: Days.text(Date()), mine: [me, myName], marked: marked)
+    ) -> RowReader {
+        RowReader(words: words, pages: pages, today: Days.text(Date()), mine: [me, myName], marked: marked)
     }
 }

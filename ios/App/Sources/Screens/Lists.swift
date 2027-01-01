@@ -347,7 +347,7 @@ struct ListScreen: View {
         graph.tell { $0.write(command) }
     }
 
-    private func row(_ item: Item, _ reader: Reader) -> some View {
+    private func row(_ item: Item, _ reader: RowReader) -> some View {
         let takesPart = !graph.team.watches
         let today = Days.text(Date())
         let touch: () -> Void = {

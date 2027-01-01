@@ -27,7 +27,7 @@ public struct RowView: Sendable, Equatable {
 }
 
 /// Who looks, to tell what is theirs from what others wrote.
-public struct Reader: Sendable {
+public struct RowReader: Sendable {
     let words: any Words
     let pages: any PageWords
     let today: String
@@ -104,17 +104,17 @@ private func daysToBirthday(_ birthday: String, today: String, _ calendar: Calen
 }
 
 extension Item {
-    private func dayText(_ reader: Reader) -> String {
+    private func dayText(_ reader: RowReader) -> String {
         day.map { dayLabel(reader.words, reader.pages, $0, today: reader.today, calendar: reader.calendar) } ?? ""
     }
 
-    private func since(_ reader: Reader) -> String? {
+    private func since(_ reader: RowReader) -> String? {
         Days.date(field("used"), reader.calendar).map {
             reader.pages.things_unusedSince(reader.words.monthName($0, calendar: reader.calendar))
         }
     }
 
-    public func row(_ reader: Reader) -> RowView {
+    public func row(_ reader: RowReader) -> RowView {
         let pages = reader.pages
         let drawn = Lead.drawn(lookOf(kind).art, tone: lookOf(kind).tone)
         switch kind {

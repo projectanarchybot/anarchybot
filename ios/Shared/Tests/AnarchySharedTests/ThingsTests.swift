@@ -4,8 +4,8 @@ import Testing
 
 @testable import AnarchyShared
 
-private func reader() -> Reader {
-    Reader(words: words(for: "pt"), pages: pageWords(for: "pt"), today: "2027-01-01", mine: ["Marina"])
+private func reader() -> RowReader {
+    RowReader(words: words(for: "pt"), pages: pageWords(for: "pt"), today: "2027-01-01", mine: ["Marina"])
 }
 
 // It catches the things of another person told as one's own, and a habit counting last week.
