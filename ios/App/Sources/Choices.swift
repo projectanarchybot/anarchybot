@@ -28,6 +28,11 @@ final class Choices {
         }
     }
 
+    /// When the server came back from the last time it was out that was read.
+    var outRead = Int64(UserDefaults.standard.integer(forKey: "outRead")) {
+        didSet { kept.set(outRead, forKey: "outRead") }
+    }
+
     /// The calendars this device does not show.
     var unshown = Set(UserDefaults.standard.stringArray(forKey: "unshown") ?? []) {
         didSet { kept.set(unshown.sorted(), forKey: "unshown") }

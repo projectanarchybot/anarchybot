@@ -3,11 +3,11 @@
 import AnarchyShared
 import SwiftUI
 
-/// A sign in, a payment or a confirmation is written in a form, and a place told, in what the app does not
-/// have.
-private let written: Set = ["signIn", "pay", "confirm", "location"]
-/// What only the person does, by writing it or by taking over the browser: never just allowed.
-private let byHand = written.union(["handover"])
+/// A sign in, a payment or a confirmation is written in a form the app does not have.
+private let written: Set = ["signIn", "pay", "confirm"]
+/// What only the person does, by writing it, by taking over the browser or by telling where they are: never
+/// just allowed.
+private let byHand = written.union(["handover", "location"])
 /// Nothing to allow for good: there is no identical request to come.
 private let once = byHand.union(["step", "details", "adjust", "plan"])
 /// From how close to the end the time left is said, in minutes.
@@ -112,6 +112,15 @@ struct Answers: View {
         // Who only looks reads it in its conversation.
         let may = !graph.team.watches
         Failure(text: answer.failed)
+        if approval.kind == "location" && read == nil && may {
+            Whereabouts(graph: graph, approval: approval, sent: answer.sent) { say("refuse") }
+        } else {
+            buttons(step: step, may: may)
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(step: Bool, may: Bool) -> some View {
         HStack(spacing: 8) {
             if let read {
                 PillButton(text: words.requests_read, wide: true, action: read)

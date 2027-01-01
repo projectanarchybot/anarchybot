@@ -70,22 +70,37 @@ public struct ServerNotices: Codable, Sendable, Equatable {
     public var level: NoticeLevel? { levelOf(push: push, chats: ways.dropFirst().map(\.kinds)) }
 }
 
+/// How one of the programs that run the models stands. `broken`: it is there and does not open.
 public struct ServerEngine: Codable, Sendable, Equatable {
     public var engine: String
     public var account: Value?
+    @Lenient public var installed: Bool = false
+    public var version: String?
+    @Lenient public var broken: Bool = false
+
+    public init(engine: String, installed: Bool = false, broken: Bool = false) {
+        self.engine = engine
+        self.installed = installed
+        self.broken = broken
+    }
 }
 
 public struct ServerBackup: Codable, Sendable, Equatable {
     public var at: Int64?
+    @Lenient public var failed: Bool = false
+    @Lenient public var copies: [KeptBackup] = []
 }
 
 /// What of the settings of the server the app says.
 public struct ServerSettings: Codable, Sendable, Equatable {
     @Lenient public var engines: [ServerEngine] = []
-    @Lenient public var sessions: [Value] = []
+    @Lenient public var sessions: [Device] = []
+    @Lenient public var accounts: [ProviderAccount] = []
     public var notices: ServerNotices?
     public var backup: ServerBackup?
     public var limitUsd: Double?
+    public var dayLimitUsd: Double?
+    public var terminal: TerminalState?
 }
 
 public struct YearBot: Codable, Sendable, Equatable {

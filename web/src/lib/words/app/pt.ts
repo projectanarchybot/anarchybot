@@ -10,6 +10,7 @@ const pt = {
   noticesBy: (name: string) => `Chegam pelo ${name}`,
   whyCamera: 'Para tirar fotos para uma conversa.',
   whyMicrophone: 'Para a ligação com um bot.',
+  whyLocation: 'Para informar a um bot onde você está, quando ele solicitar.',
   whyLocalNetwork: 'Para falar com o anarchy que roda na sua casa.',
   whyFaceID: 'Para abrir o anarchy com o seu rosto.',
   noticesWhenAllowed: 'Chegam com o app aberto e quando o aparelho deixa.',

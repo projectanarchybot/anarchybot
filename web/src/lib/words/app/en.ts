@@ -11,6 +11,7 @@ const en: AppWords = {
   noticesBy: (name: string) => `They arrive through ${name}`,
   whyCamera: 'To take photos for a conversation.',
   whyMicrophone: 'For the call with a bot.',
+  whyLocation: 'To tell a bot where you are, when it asks.',
   whyLocalNetwork: 'To talk with the anarchy that runs at your home.',
   whyFaceID: 'To open anarchy with your face.',
   noticesWhenAllowed: 'They arrive while the app is open and when the device allows it.',

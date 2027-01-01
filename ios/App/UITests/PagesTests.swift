@@ -62,6 +62,62 @@ extension FlowsTests {
         XCTAssertEqual(nameless, [])
     }
 
+    /// Looking after the server and the providers of AI, each thing on its card and what rises from it. Nothing
+    /// is confirmed: the server of the walk goes on as it was.
+    func testGTheServerAndTheAccounts() throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        try startIn(port, code)
+        try lookingAfter("")
+        inOtherLooks { XCTAssertNoThrow(try lookingAfter($0)) }
+        XCTAssertEqual(nameless, [])
+    }
+
+    private func lookingAfter(_ look: String) throws {
+        let pages = pageWords(for: "pt")
+        tap(tab("apps"))
+        tap(button(said.settings))
+        tap(element("help"))
+        seen(element("web-help"))
+        picture("servidor-ajuda\(look)")
+        try everythingIsNamed(on: "servidor-ajuda\(look)")
+        back()
+
+        tap(element("section-servidor"))
+        seen(element("repair"))
+        seen(element("copyNow"))
+        picture("servidor-cartao\(look)")
+        try everythingIsNamed(on: "servidor-cartao\(look)")
+        try rising("repair", showing: button(pages.care_fixing_again), "servidor-reparo\(look)")
+        try rising("happened", showing: button(said.close), "servidor-historico\(look)")
+        try rising("removeServer", showing: element("removeName"), "servidor-remover\(look)", leave: said.cancel)
+        back()
+
+        tap(element("section-provedores"))
+        seen(element("accounts"))
+        picture("contas-cartao\(look)")
+        try everythingIsNamed(on: "contas-cartao\(look)")
+        try rising("changeLimit", showing: element("monthLimit"), "contas-limite\(look)", leave: said.cancel)
+        back()
+
+        tap(element("section-dispositivos"))
+        seen(element("endLink"))
+        picture("servidor-aparelhos\(look)")
+        try rising("endLink", showing: element("confirm"), "servidor-encerrar-link\(look)", leave: said.cancel)
+    }
+
+    /// Opens what the button of `identifier` raises, looks at it and leaves it as it was.
+    private func rising(
+        _ identifier: String, showing shown: XCUIElement, _ name: String, leave: String? = nil
+    ) throws {
+        tap(element(identifier))
+        seen(shown)
+        picture(name)
+        try everythingIsNamed(on: name, underASheet: true)
+        tap(button(leave ?? said.close))
+        gone(shown)
+    }
+
     private func theTeam(_ look: String) {
         opening("agentes")
         seen(element("addBot"))

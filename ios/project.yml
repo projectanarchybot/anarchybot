@@ -70,6 +70,7 @@ targets:
         NSCameraUsageDescription: $(WHY_CAMERA)
         NSFaceIDUsageDescription: $(WHY_FACE_ID)
         NSLocalNetworkUsageDescription: $(WHY_LOCAL_NETWORK)
+        NSLocationWhenInUseUsageDescription: $(WHY_LOCATION)
         NSMicrophoneUsageDescription: $(WHY_MICROPHONE)
         # Closed, except to what is at home.
         NSAppTransportSecurity:

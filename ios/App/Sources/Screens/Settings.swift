@@ -6,7 +6,6 @@ import SwiftUI
 struct Settings: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
-    @Environment(\.openURL) var open
     let graph: Graph
     let way: Way
     @State var typed = ""
@@ -18,10 +17,8 @@ struct Settings: View {
         let who = graph.team.who
         VStack(spacing: 0) {
             Header(title: words.settings) {
-                IconButton(art: Icons.bookOpen, label: pages.helpDesk_title, size: 44) {
-                    if let url = graph.web(webSettings()) { open(url) }
-                }
-                .accessibilityHint(words.app_opensBrowser)
+                IconButton(art: Icons.bookOpen, label: pages.helpDesk_title, size: 44) { way.go(.help) }
+                    .accessibilityIdentifier("help")
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {

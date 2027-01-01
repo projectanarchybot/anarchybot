@@ -155,6 +155,10 @@ public struct Workspace: Codable, Sendable, Equatable {
     public var browser: Bool?
     public var spend: Spend?
     public var models: Models?
+    @Lenient public var botsPaused: Bool = false
+    public var removal: Removing?
+    public var restarting: Restarting?
+    public var wasOut: WasOut?
 }
 
 /// What was consumed in the month.

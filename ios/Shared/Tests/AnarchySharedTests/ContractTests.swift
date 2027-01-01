@@ -44,10 +44,13 @@ private func written(_ name: String, in source: String) throws -> Set<String> {
 @Test func theServerHasEveryCommandTheAppSends() throws {
     let server = try wire()
     var had: Set<String> = []
-    for name in ["Command", "CareCommand", "TeamCareCommand", "FilesCommand", "InsideCommand"] {
+    for name in [
+        "Command", "CareCommand", "TeamCareCommand", "FilesCommand", "InsideCommand", "GeneralCommand",
+        "AccountCommand",
+    ] {
         had.formUnion(try variants(name, in: server))
     }
-    for name in ["CallCommand", "MeetingCommand"] {
+    for name in ["CallCommand", "MeetingCommand", "EntryCommand"] {
         had.formUnion(try written(name, in: server))
     }
     #expect(commandsSent.filter { !had.contains($0) } == [])

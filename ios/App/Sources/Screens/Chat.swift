@@ -187,6 +187,7 @@ struct Chat: View {
             if let suggested, draft.isEmpty {
                 Suggestion(text: suggested) { draft = suggested }
             }
+            if team.workspace?.botsPaused == true && !team.watches { PausedNotice(graph: graph) }
             AskBox(text: $draft, conversationId: id, graph: graph) { send(working: working) }
         }
         .padding(.horizontal, 16)

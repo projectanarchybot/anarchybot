@@ -458,7 +458,7 @@ final class FlowsTests: XCTestCase {
             ("perfil", element("privacy")), ("aparencia", element("fundo")), ("avisos", element("addException")),
             ("sugestoes", app.switches[pages.offering_topics_name["deadlines"] ?? ""].firstMatch),
             ("permissoes", element("web-regras")), ("dados", element("web-senhas")),
-            ("dispositivos", element("leave")), ("provedores", element("web-modelos")),
+            ("dispositivos", element("leave")), ("provedores", element("accounts")),
             ("bots", element("web-ritmo")), ("pessoas", element("page-pessoas")), ("servidor", element("web-nome")),
         ]
         for one in there {
