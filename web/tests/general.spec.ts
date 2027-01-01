@@ -149,8 +149,8 @@ test('how it opens, and the icon by the clock, are chosen on the card of the pro
 
 for (const [address, title, said, leave] of [
   ['#/celular', 'Entrar no celular', 'entre com esta mesma conta', 'Entendi'],
-  ['#/janela', 'Pode fechar quando quiser', 'não para os bots', 'Entendi'],
-  ['#/parar', 'Parar tudo?', 'o trabalho fica pela metade', 'Cancelar'],
+  ['#/janela', 'Você pode fechar a janela', 'continuam ativos', 'Entendi'],
+  ['#/parar', 'Parar tudo?', 'ela será interrompida', 'Cancelar'],
 ] as const) {
   test(`what the icon by the clock asks for opens over the page and closes: ${address}`, async ({ page }) => {
     await page.goto(`/?scene=still${address}`)

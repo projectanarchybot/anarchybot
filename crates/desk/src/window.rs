@@ -67,28 +67,30 @@ impl Window {
     }
 
     async fn try_front(&self, route: &str) -> Option<()> {
-        let call = |method, params| self.cdp.call(None, method, params);
-        let targets = call("Target.getTargets", json!({})).await.ok()?;
+        let targets = self.ask_browser("Target.getTargets", json!({})).await?;
         let page = targets["targetInfos"]
             .as_array()?
             .iter()
             .filter(|target| target["type"] == "page")
             .find(|target| host(text(&target["url"])) == self.host)?;
         let target = json!({"targetId": page["targetId"]});
-        call("Target.activateTarget", target.clone()).await.ok()?;
-        let window = call("Browser.getWindowForTarget", target).await.ok()?;
+        self.ask_browser("Target.activateTarget", target.clone())
+            .await?;
+        let window = self
+            .ask_browser("Browser.getWindowForTarget", target)
+            .await?;
         let was = text(&window["bounds"]["windowState"]);
         // Shrunk and shown again: what brings it over the others where activating does not.
         let states = ["minimized", "normal"].into_iter();
         let back = Some(was).filter(|was| matches!(*was, "maximized" | "fullscreen"));
         for state in states.chain(back) {
             let bounds = json!({"windowId": window["windowId"], "bounds": {"windowState": state}});
-            call("Browser.setWindowBounds", bounds).await.ok()?;
+            self.ask_browser("Browser.setWindowBounds", bounds).await?;
         }
         if !route.is_empty() {
             let here = text(&page["url"]).split('#').next().unwrap_or_default();
             let attach = json!({"targetId": page["targetId"], "flatten": true});
-            let attached = call("Target.attachToTarget", attach).await.ok()?;
+            let attached = self.ask_browser("Target.attachToTarget", attach).await?;
             let session = text(&attached["sessionId"]);
             let to = json!({"url": format!("{here}{route}")});
             self.cdp
@@ -96,9 +98,14 @@ impl Window {
                 .await
                 .ok()?;
             let detach = json!({"sessionId": session});
-            call("Target.detachFromTarget", detach).await.ok()?;
+            self.ask_browser("Target.detachFromTarget", detach).await?;
         }
         Some(())
+    }
+
+    /// A command to the whole browser, and what it answers.
+    async fn ask_browser(&self, method: &str, params: Value) -> Option<Value> {
+        self.cdp.call(None, method, params).await.ok()
     }
 
     /// Closes the window.

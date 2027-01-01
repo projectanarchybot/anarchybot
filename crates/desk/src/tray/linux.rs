@@ -38,7 +38,7 @@ impl ksni::Tray for Item {
             return Vec::new();
         };
         // How solid comes first here.
-        for dot in data.chunks_exact_mut(4) {
+        for dot in data.as_chunks_mut::<4>().0 {
             dot.rotate_right(1);
         }
         let (Ok(width), Ok(height)) = (i32::try_from(width), i32::try_from(height)) else {
@@ -74,7 +74,7 @@ impl ksni::Tray for Item {
                 label: pick.label(self.words).to_owned(),
                 icon_data: icons::of_pick(pick).to_vec(),
                 enabled: pick.enabled(self.state),
-                activate: Box::new(move |item: &mut Self| item.say(Said::Picked(pick))),
+                activate: Box::new(move |item: &mut Self, _token| item.say(Said::Picked(pick))),
                 ..StandardItem::default()
             }
             .into()

@@ -1185,7 +1185,7 @@ function programScreens(): Screen[] {
   const each = SIZES.flatMap(({ prefix, size }) => [
     ...['', 'new', 'back', 'apart', 'stopped'].map((state): Screen => ({ name: `${prefix}versoes-${state || 'em-dia'}`, path: at(state), size, prepare: shown })),
     { name: `${prefix}versoes-janela`, path: at(''), size, prepare: updates },
-    ...([['celular', 'Entrar no celular'], ['parar', 'Parar tudo?'], ['janela', 'Pode fechar quando quiser']] as const).map(
+    ...([['celular', 'Entrar no celular'], ['parar', 'Parar tudo?'], ['janela', 'Você pode fechar a janela']] as const).map(
       ([asked, title]): Screen => ({ name: `${prefix}relogio-${asked}`, path: `/?scene=still#/${asked}`, size, prepare: appears('dialog', title) }),
     ),
     { name: `${prefix}versoes-mudou`, path: at('new'), size, prepare: changes },

@@ -75,6 +75,8 @@ pub fn launch(program: &Path, options: &[OsString], data: &Path) -> io::Result<(
 }
 
 /// What the program hears.
+// A system with no icon by the clock picks nothing from it.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
 pub(crate) enum Said {
     Picked(Pick),
     /// Whether the desktop shows the icon.

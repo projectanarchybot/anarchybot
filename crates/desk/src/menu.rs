@@ -85,10 +85,10 @@ mod tests {
         let said = |state| header(PORTUGUESE, state);
         ensure!(said(State::Stopped) == "Parado");
         ensure!(said(on(0, 0)) == "Ligado");
-        ensure!(said(on(1, 0)) == "Ligado, 1 bot trabalhando");
-        ensure!(said(on(2, 0)) == "Ligado, 2 bots trabalhando");
-        ensure!(said(on(3, 1)) == "Um bot espera você");
-        ensure!(said(on(0, 2)) == "2 bots esperam você");
+        ensure!(said(on(1, 0)) == "Ligado, 1 bot em atividade");
+        ensure!(said(on(2, 0)) == "Ligado, 2 bots em atividade");
+        ensure!(said(on(3, 1)) == "1 solicitação de aprovação");
+        ensure!(said(on(0, 2)) == "2 solicitações de aprovação");
         Ok(())
     }
 

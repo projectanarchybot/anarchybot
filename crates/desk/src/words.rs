@@ -16,8 +16,11 @@ pub(crate) struct Words {
 
 const PT: Words = Words {
     on: "Ligado",
-    working: ["1 bot trabalhando", "{n} bots trabalhando"],
-    waiting: ["Um bot espera você", "{n} bots esperam você"],
+    working: ["1 bot em atividade", "{n} bots em atividade"],
+    waiting: [
+        "1 solicitação de aprovação",
+        "{n} solicitações de aprovação",
+    ],
     stopped: "Parado",
     open: "Abrir",
     phone: "Entrar no celular",
@@ -27,8 +30,8 @@ const PT: Words = Words {
 
 const EN: Words = Words {
     on: "On",
-    working: ["1 bot working", "{n} bots working"],
-    waiting: ["A bot is waiting for you", "{n} bots are waiting for you"],
+    working: ["1 bot active", "{n} bots active"],
+    waiting: ["1 approval request", "{n} approval requests"],
     stopped: "Stopped",
     open: "Open",
     phone: "Sign in on your phone",
@@ -38,8 +41,8 @@ const EN: Words = Words {
 
 const ES: Words = Words {
     on: "Encendido",
-    working: ["1 bot trabajando", "{n} bots trabajando"],
-    waiting: ["Un bot te espera", "{n} bots te esperan"],
+    working: ["1 bot en actividad", "{n} bots en actividad"],
+    waiting: ["1 solicitud de aprobación", "{n} solicitudes de aprobación"],
     stopped: "Detenido",
     open: "Abrir",
     phone: "Entrar en el celular",
