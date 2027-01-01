@@ -4,7 +4,7 @@ import SwiftUI
 
 private struct Day: Identifiable {
     let id: String
-    var done: [Deed]
+    var done: [BotDeed]
 }
 
 struct DeedsCard: View {
@@ -44,7 +44,7 @@ struct DeedsCard: View {
         }
     }
 
-    private func days(_ deeds: [Deed]) -> [Day] {
+    private func days(_ deeds: [BotDeed]) -> [Day] {
         deeds.reduce(into: []) { found, deed in
             let name = dayName(deed.at)
             if found.last?.id == name {
@@ -62,7 +62,7 @@ struct DeedsCard: View {
         return date.formatted(.dateTime.day().month(.abbreviated).locale(words.locale))
     }
 
-    private func row(_ deed: Deed) -> some View {
+    private func row(_ deed: BotDeed) -> some View {
         let bot = deed.agentId.map { graph.team.agent($0) }
         let when = [clock(deed.at, locale: words.locale), deed.by(pages)].compactMap { $0 }.joined(separator: ", ")
         return HStack(spacing: 12) {
@@ -90,7 +90,7 @@ struct DeedsCard: View {
         .frame(minHeight: 56)
     }
 
-    private func takeBack(_ deed: Deed) {
+    private func takeBack(_ deed: BotDeed) {
         failed = ""
         Task {
             // What could not be taken back may stand otherwise now.

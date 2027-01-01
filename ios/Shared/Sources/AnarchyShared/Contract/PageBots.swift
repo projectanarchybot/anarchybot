@@ -95,7 +95,7 @@ public struct BotPeople: Codable, Sendable, Equatable {
 }
 
 /// One thing a bot did, and what can still be done about it: `undo`, `forget`, `never` or `undone`.
-public struct Deed: Codable, Sendable, Equatable, Identifiable {
+public struct BotDeed: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var agentId: String?
     @Lenient public var at: Int64 = 0
@@ -292,7 +292,7 @@ extension Questions {
         Question("botPeople:\(agentId)", field: "botPeople") { _ in .botPeople(agentId) }
     }
 
-    public static func deeds(_ agentId: String) -> Question<[Deed]> {
+    public static func deeds(_ agentId: String) -> Question<[BotDeed]> {
         Question("deeds:\(agentId)", field: "deeds") { _ in .deeds(agentId) }
     }
 

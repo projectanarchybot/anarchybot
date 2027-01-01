@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 private let mostWalked = 100
 
 /// The files read on the phone, or the key of the word for why they cannot be.
-struct Picked: Sendable, Identifiable {
+struct PickedFiles: Sendable, Identifiable {
     let id = UUID()
     var files: [Slim] = []
     var problem: String?
@@ -48,7 +48,7 @@ private func within(_ folder: URL) -> [Chosen] {
     return found
 }
 
-private func picked(_ urls: [URL], folder: Bool) -> Picked {
+private func picked(_ urls: [URL], folder: Bool) -> PickedFiles {
     // The permission to read what was chosen covers the reading and nothing after it.
     let opened = urls.filter { $0.startAccessingSecurityScopedResource() }
     defer { for url in opened { url.stopAccessingSecurityScopedResource() } }
@@ -57,14 +57,15 @@ private func picked(_ urls: [URL], folder: Bool) -> Picked {
         ? urls.flatMap(within)
         : urls.map { Chosen(path: $0.lastPathComponent, url: $0, bytes: sized($0)) }.filter { isBotFile($0.path) }
     if let problem = problemOfBotFiles(chosen.count, bytes: chosen.reduce(0) { $0 + $1.bytes }) {
-        return Picked(problem: problem, folder: folder)
+        return PickedFiles(problem: problem, folder: folder)
     }
     var read: [Slim] = []
     for file in chosen {
-        guard let data = try? Data(contentsOf: file.url) else { return Picked(problem: "notOurs", folder: folder) }
+        guard let data = try? Data(contentsOf: file.url) else { return PickedFiles(problem: "notOurs", folder: folder) }
         read.append(slim(BotSource(path: file.path, text: String(decoding: data, as: UTF8.self))))
     }
-    return tooBigToRead(read) ? Picked(problem: "tooBig", folder: folder) : Picked(files: read, folder: folder)
+    return tooBigToRead(read)
+        ? PickedFiles(problem: "tooBig", folder: folder) : PickedFiles(files: read, folder: folder)
 }
 
 /// The ways in for what comes in a file, and what follows once it is picked.
@@ -74,7 +75,7 @@ struct FromFile: View {
     let way: Way
     @State var choosingFiles = false
     @State var choosingFolder = false
-    @State var found: Picked?
+    @State var found: PickedFiles?
 
     var body: some View {
         Flow {
@@ -104,7 +105,7 @@ struct ReceiveSheet: View {
     @Environment(\.dismiss) var dismiss
     let graph: Graph
     let way: Way
-    let picked: Picked
+    let picked: PickedFiles
     @State var read: BotsRead?
     @State var problem: String?
     @State var failed = ""

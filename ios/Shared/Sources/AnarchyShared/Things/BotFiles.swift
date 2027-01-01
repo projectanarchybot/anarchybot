@@ -21,9 +21,9 @@ public struct SkillAttachment: Sendable {
     public let name: String
     private let data: String
     /// Where its entry is in the file.
-    fileprivate let path: [PathStep]
+    fileprivate let path: [FieldStep]
 
-    fileprivate init(name: String, data: String, path: [PathStep]) {
+    fileprivate init(name: String, data: String, path: [FieldStep]) {
         self.name = name
         self.data = data
         self.path = path
@@ -32,7 +32,7 @@ public struct SkillAttachment: Sendable {
     public func bytes() -> Data { Data(base64Encoded: data, options: .ignoreUnknownCharacters) ?? Data() }
 }
 
-private enum PathStep: Sendable {
+private enum FieldStep: Sendable {
     case name(String)
     case at(Int)
 }
@@ -43,10 +43,10 @@ public struct Slim: Sendable {
     public let carried: [SkillAttachment]
     private let whole: Value?
     /// Every entry of an attachment, also those that hold nothing.
-    private let entries: [[PathStep]]
+    private let entries: [[FieldStep]]
 
     fileprivate init(
-        _ source: BotSource, whole: Value? = nil, entries: [[PathStep]] = [], carried: [SkillAttachment] = []
+        _ source: BotSource, whole: Value? = nil, entries: [[FieldStep]] = [], carried: [SkillAttachment] = []
     ) {
         self.source = source
         self.whole = whole
@@ -72,7 +72,7 @@ public struct Slim: Sendable {
     }
 }
 
-private func same(_ one: [PathStep], _ other: [PathStep]) -> Bool {
+private func same(_ one: [FieldStep], _ other: [FieldStep]) -> Bool {
     one.count == other.count && zip(one, other).allSatisfy { step in
         switch step {
         case (.name(let a), .name(let b)): a == b
@@ -83,7 +83,7 @@ private func same(_ one: [PathStep], _ other: [PathStep]) -> Bool {
 }
 
 extension Value {
-    fileprivate func changing(_ path: ArraySlice<PathStep>, _ change: (Value) -> Value) -> Value {
+    fileprivate func changing(_ path: ArraySlice<FieldStep>, _ change: (Value) -> Value) -> Value {
         guard let step = path.first else { return change(self) }
         switch (step, self) {
         case (.name(let name), .object(var fields)):
@@ -98,7 +98,7 @@ extension Value {
 }
 
 /// Where the attachments of the skills of one bot are, or of the skills of nobody, with what each holds.
-private func gathered(_ one: Value, _ under: [PathStep]) -> [(path: [PathStep], entry: Value)] {
+private func gathered(_ one: Value, _ under: [FieldStep]) -> [(path: [FieldStep], entry: Value)] {
     (one["skills"]?.items ?? []).enumerated().flatMap { at, skill in
         (skill["files"]?.items ?? []).enumerated().map { file, entry in
             (path: under + [.name("skills"), .at(at), .name("files"), .at(file)], entry: entry)

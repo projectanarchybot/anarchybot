@@ -39,7 +39,7 @@ public func shownOf(_ made: [Made], kind: String, pinned: Set<String>) -> [Made]
     return shown.filter { pinned.contains($0.id) } + shown.filter { !pinned.contains($0.id) }
 }
 
-extension Deed {
+extension BotDeed {
     public var comesBack: Bool { back == "undo" || back == "forget" }
 
     /// What was done, as its kind says it.

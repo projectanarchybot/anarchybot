@@ -56,16 +56,16 @@ func whatNobodyChoseIsAsTheLevelOfTheBotSays(autonomy: String, area: String, lev
 // What cannot be taken back offers no button, and each kind is said with its own sentence.
 @Test func aDeedSaysWhatWasDoneAndWhyAndWhetherItComesBack() {
     let pages = pageWords(for: "pt")
-    let sent = Deed(id: "d", agentId: "lia", kind: "sent", title: "Recibo", cause: "routine", back: "never")
-    let noted = Deed(id: "n", agentId: "lia", kind: "noted", title: "Pão", cause: "yes", back: "undo")
+    let sent = BotDeed(id: "d", agentId: "lia", kind: "sent", title: "Recibo", cause: "routine", back: "never")
+    let noted = BotDeed(id: "n", agentId: "lia", kind: "noted", title: "Pão", cause: "yes", back: "undo")
 
     #expect(sent.said(pages) == pages.deeds_kinds_sent("Recibo"))
     #expect([sent.comesBack, noted.comesBack] == [false, true])
     #expect(sent.by(pages) == pages.deeds_causes_routine)
     #expect(noted.by(pages) == pages.deeds_causes_yes)
     // What no bot did is what a visit of help did.
-    #expect(Deed(id: "h", kind: "helpPace").by(pages) == pages.deeds_help)
-    #expect(Deed(id: "x", kind: "from_the_future", title: "Algo").said(pages) == "Algo")
+    #expect(BotDeed(id: "h", kind: "helpPace").by(pages) == pages.deeds_help)
+    #expect(BotDeed(id: "x", kind: "from_the_future", title: "Algo").said(pages) == "Algo")
 }
 
 // The order is shown at once, before the server says it back.
