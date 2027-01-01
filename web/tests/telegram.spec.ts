@@ -25,6 +25,20 @@ test('Telegram is linked by one touch, with nothing to copy', async ({ page }) =
   await expect(form).not.toContainText('BotFather')
 })
 
+// Catches a "Fechar" that does nothing in the advanced mode, where the field of a key is there too.
+test('with the invitation on screen, Fechar closes in the advanced mode', async ({ page }) => {
+  await page.goto(`/?scene=ties${SETTINGS}/avisos`)
+  const form = await disconnectTelegram(page)
+  await form.getByRole('button', { name: 'Ligar o Telegram' }).click()
+  await expect(form.getByRole('link', { name: 'Ligar o Telegram' })).toBeVisible()
+  await expect(form.getByLabel('Token do bot')).toBeVisible()
+
+  const close = form.locator('button[type=submit]')
+  await expect(close).toHaveText('Fechar')
+  await close.click()
+  await expect(form).toHaveCount(0)
+})
+
 // Catches the simple mode offering the old way where our bot is not offered.
 test('without our bot, the simple mode says it is not there yet', async ({ page }) => {
   await page.goto(`/?scene=day${SETTINGS}/avisos`)

@@ -54,7 +54,8 @@
     if (typed) {
       if (await change({ type: 'connectTelegram', token: token.trim(), language: window.language })) token = ''
     } else if (toPrepare) await prepare()
-    else if (!byHand) onclose()
+    // With a link on screen the button says "close", also where a key may be typed.
+    else if (!byHand || link) onclose()
   }
 
   async function disconnect() {
