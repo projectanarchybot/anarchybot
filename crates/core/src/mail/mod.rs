@@ -25,7 +25,8 @@ use std::{
 
 use anarchy_store::{MailAccount, MailAccountId, MailServer, PersonId, SourceError, StoreError};
 use anarchy_tools::{
-    Endpoint, Envelope, Fetcher, Imap, MailError, Password, SignIn, Token, known_servers, submit,
+    Endpoint, Envelope, Fetcher, Imap, MailError, Password, SignIn, Token, found_servers,
+    known_servers, submit,
 };
 use serde::{Deserialize, Serialize};
 use tokio::{sync::OwnedMutexGuard, time::sleep};
@@ -229,6 +230,40 @@ fn servers(new: &NewMailAccount) -> Result<(MailServer, MailServer), CoreError> 
 }
 
 impl Inner {
+    async fn found_mail_servers(
+        &self,
+        address: &str,
+    ) -> Result<(MailServer, MailServer), CoreError> {
+        let domain = address.rsplit_once('@').map_or("", |(_, domain)| domain);
+        let found = if self.found_servers.is_some() {
+            let local = |port: String| Endpoint {
+                host: "127.0.0.1".to_owned(),
+                port: port.parse().unwrap_or_default(),
+            };
+            let imap = self.said_of_servers("imap").await.map(local);
+            imap.zip(self.said_of_servers("smtp").await.map(local))
+        } else {
+            found_servers(&self.web, domain).await
+        };
+        let server = |at: Endpoint| MailServer {
+            host: at.host,
+            port: at.port,
+        };
+        found
+            .map(|(imap, smtp)| (server(imap), server(smtp)))
+            .ok_or_else(|| anarchy_store::StoreError::NotFound("mail server").into())
+    }
+
+    /// What the file of a test says of `what`, one line of a name and where it is.
+    pub(crate) async fn said_of_servers(&self, what: &str) -> Option<String> {
+        let file = self.found_servers.as_ref()?;
+        let said = tokio::fs::read_to_string(file).await.ok()?;
+        said.lines().find_map(|line| {
+            let (name, at) = line.split_once(' ')?;
+            (name == what).then(|| at.to_owned())
+        })
+    }
+
     /// What an account signs in with: its password, or a token of the Google account.
     async fn mail_key(&self, account: &MailAccount) -> Result<MailKey, CoreError> {
         let secret = if account.google {
@@ -494,7 +529,14 @@ impl Core {
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
         let address = plain_address(&new.address)?;
-        let (imap, smtp) = servers(&new)?;
+        let (imap, smtp) = match servers(&new) {
+            Ok(servers) => servers,
+            // Nobody is asked for them: they are looked for.
+            Err(_) if new.imap.is_none() && new.smtp.is_none() => {
+                inner.found_mail_servers(&address).await?
+            }
+            Err(error) => return Err(error),
+        };
         let user = new.user.as_deref().map(str::trim).unwrap_or_default();
         let user = if user.is_empty() { &address } else { user };
         if !(1..=LONGEST_PASSWORD).contains(&new.password.expose().len()) {

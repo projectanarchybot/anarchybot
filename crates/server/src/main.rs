@@ -611,6 +611,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         discord_api: None,
         google: None,
         vault_programs: None,
+        found_servers: env::var_os("ANARCHY_FOUND_SERVERS").map(PathBuf::from),
         push_service: None,
         updates: Updates {
             contained: in_a_container(),

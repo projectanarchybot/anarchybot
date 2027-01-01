@@ -88,7 +88,7 @@ fun CalendarLink(
         val calendar =
             buildJsonObject {
                 put("kind", if (other) "caldav" else "ics")
-                put("address", address.trim())
+                put("address", if (other) "" else address.trim())
                 if (other) {
                     put("user", user)
                     put("password", password)
@@ -123,9 +123,6 @@ fun CalendarLink(
                     }
                 }
                 Failure(failed)
-                val addressName = if (other) w.linking_server else w.linking_address
-                Label(addressName)
-                Field(address, { address = it }, addressName, Modifier.testTag("calendarAddress"), keyboard = KeyboardType.Uri)
                 if (other) {
                     Label(w.linking_user)
                     Field(user, { user = it }, w.linking_user)
@@ -135,13 +132,21 @@ fun CalendarLink(
                     Button(w.linking_how, { how = !how }, look = Look.Quiet, height = 44.dp)
                     if (how) Label(w.linking_howText)
                 } else {
+                    Label(w.linking_address)
+                    Field(
+                        address,
+                        { address = it },
+                        w.linking_address,
+                        Modifier.testTag("calendarAddress"),
+                        keyboard = KeyboardType.Uri,
+                    )
                     Label(w.linking_addressHelp)
                 }
             }
         }
         if (!state.watches) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp)) {
-                val filled = address.isNotBlank() && (!other || user.isNotBlank() && password.isNotEmpty())
+                val filled = if (other) user.isNotBlank() && password.isNotEmpty() else address.isNotBlank()
                 Submit(if (busy) w.linking_linking else w.linking_link, ::link, enabled = filled && !busy)
                 Button(
                     if (other) w.linking_back else w.linking_other,

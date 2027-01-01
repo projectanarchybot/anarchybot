@@ -296,6 +296,8 @@ export class DemoLife {
     switch (question.type) {
       case 'addMailAccount':
         if (question.account.password === 'errada') throw new Refusal('invalid')
+        // A domain that says nothing of where its e-mail is.
+        if (question.account.address.endsWith('@nada.exemplo.com')) throw new Refusal('missing')
         this.accounts = ACCOUNTS
         this.#inbox = inbox()
         this.#drafts = drafts()

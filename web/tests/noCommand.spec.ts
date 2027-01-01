@@ -1,6 +1,6 @@
 /** Each moment where a screen asked for a command before, as it is now: a button, or nothing to do. */
 
-import { expect, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { photographed } from './photos'
 import { card, dialog } from './regions'
 
@@ -66,3 +66,36 @@ for (const [name, opened] of [
     await page.getByRole('button', { name: opened }).click()
     await expect(page.getByRole('dialog')).toContainText('Falta o cadastro')
   })
+
+const linkEmail = async (page: Page, address: string) => {
+  await page.goto('/?scene=still#/email/ligar')
+  await page.getByLabel('Seu e-mail').fill(address)
+  await page.getByLabel('Senha de aplicativo').fill('uma senha')
+}
+
+photographed('linking the e-mail with the address and the password alone', 'sc-conta-email', async (page) => {
+  await linkEmail(page, 'marina@exemplo.com')
+  await expect(page.getByLabel(/Servidor|Porta/)).toHaveCount(0)
+})
+
+photographed('an e-mail the program finds nothing of', 'sc-conta-email-nao-achou', async (page) => {
+  await linkEmail(page, 'marina@nada.exemplo.com')
+  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Não achei como entrar neste e-mail')
+  await expect(page.getByLabel(/Servidor|Porta/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pedir ajuda a um bot' })).toBeVisible()
+})
+
+photographed('linking the calendar of an account', 'sc-agenda', async (page) => {
+  await page.goto('/?scene=still#/agenda/ligar')
+  await page.getByRole('button', { name: 'Outro servidor' }).click()
+  await expect(page.getByLabel('Seu e-mail')).toBeVisible()
+  await expect(page.getByLabel(/Endereço|Porta/)).toHaveCount(0)
+})
+
+test('asking a bot for help opens a conversation with the request written', async ({ page }) => {
+  await linkEmail(page, 'marina@nada.exemplo.com')
+  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await page.getByRole('button', { name: 'Pedir ajuda a um bot' }).click()
+  await expect(page.getByRole('textbox')).toHaveValue(/Não consegui ligar o meu e-mail/)
+})

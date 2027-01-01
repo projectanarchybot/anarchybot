@@ -4,6 +4,7 @@
   import { appOf, type AppKey } from '../lib/apps'
   import { t } from '../lib/page-texts'
   import { APPS } from '../lib/route'
+  import { askHelper } from '../things/ask'
   import Alert from '../ui/Alert.svelte'
   import AppIcon from '../ui/AppIcon.svelte'
   import Button from '../ui/Button.svelte'
@@ -18,8 +19,10 @@
     linked: Linked[]
     busy: boolean
     failure?: string
-    /** Whether the fields of another server are shown. */
-    other: boolean
+    /** What to ask a bot, when the program could not find by itself what the account needs. */
+    stuck?: string
+    /** Whether the fields of an account are shown, where there is also another way. */
+    other?: boolean
     back?: string
     onlink: () => void
     onunlink: (id: string) => void
@@ -29,7 +32,7 @@
     /** The fields of the form. */
     children: Snippet
   }
-  let { app, title, note, linked, busy, failure, other = $bindable(), back = APPS, onlink, onunlink, onedit, onretry, children }: Props = $props()
+  let { app, title, note, linked, busy, failure, stuck, other = $bindable(), back = APPS, onlink, onunlink, onedit, onretry, children }: Props = $props()
 
   const session = useApp()
   let unlinking = $state.raw<Linked>()
@@ -75,13 +78,16 @@
           </ul>
         {/if}
         {#if failure}<Alert>{failure}</Alert>{/if}
+        {#if stuck}<Button class="h-11 flex-none self-start px-4" onclick={() => askHelper(session, stuck)}>{t.linking.askBot}</Button>{/if}
         {@render children()}
       {/if}
     </div>
     {#if session.participates}
       <footer class="mx-auto flex w-full max-w-110 flex-none flex-col gap-2 px-4 pt-3 pb-7">
         <Button look="strong" class="h-13 w-full text-15" type="submit" aria-busy={busy}>{busy ? t.linking.linking : t.linking.link}</Button>
-        <Button look="quiet" class="h-12 w-full" onclick={() => (other = !other)}>{other ? t.linking.back : t.linking.other}</Button>
+        {#if other !== undefined}
+          <Button look="quiet" class="h-12 w-full" onclick={() => (other = !other)}>{other ? t.linking.back : t.linking.other}</Button>
+        {/if}
       </footer>
     {/if}
   </form>

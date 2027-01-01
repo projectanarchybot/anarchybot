@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, type Page } from '@playwright/test'
@@ -24,11 +25,12 @@ const PASSWORD = 'senha-do-app'
 test('a calendar and an e-mail account are linked, written in and sent from', async ({ page, server }) => {
   const { program, at } = await pretended()
   try {
+    // Where the server finds them, as it would find those of a real address by itself.
+    await writeFile(join(server.home, 'found'), Object.entries(at).map(([name, where]) => `${name} ${where}\n`).join(''))
     await enter(page, server)
     await page.evaluate(() => (location.hash = '#/agenda'))
     await press(page, 'Outro servidor')
-    await page.getByLabel('Endereço do servidor').fill(at.calendar!)
-    await page.getByLabel('Usuário').fill('ana')
+    await page.getByLabel('Seu e-mail').fill('ana')
     await page.getByLabel('Senha de aplicativo').fill(PASSWORD)
     await press(page, 'Ligar')
     await expect(page.getByRole('button', { name: /Reunião/ })).toBeVisible()
@@ -41,17 +43,10 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await expect(page.getByRole('button', { name: /Café/ })).toBeVisible()
 
     await page.evaluate(() => (location.hash = '#/email'))
-    await press(page, 'Outro servidor')
+    // The e-mail and the password are all that is asked.
+    await expect(page.getByLabel('Servidor')).toHaveCount(0)
     await page.getByLabel('Seu e-mail').fill('ana@example.com')
     await page.getByLabel('Senha de aplicativo').fill(PASSWORD)
-    for (const [group, port] of [
-      ['Para receber', at.imap!],
-      ['Para enviar', at.smtp!],
-    ] as const) {
-      const fields = page.getByRole('group', { name: group })
-      await fields.getByLabel('Servidor').fill('127.0.0.1')
-      await fields.getByLabel('Porta').fill(port)
-    }
     await press(page, 'Ligar')
     await page.getByRole('link', { name: 'Rita', exact: true }).click()
     await expect(page.getByText('Vem almoçar?')).toBeVisible()

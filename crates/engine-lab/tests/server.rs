@@ -227,6 +227,7 @@ impl Folders {
             discord_api: self.away.as_deref().map(|away| format!("{away}/discord")),
             google: None,
             vault_programs: None,
+            found_servers: None,
             push_service: self.away.clone(),
             browser: None,
             browser_data: None,
