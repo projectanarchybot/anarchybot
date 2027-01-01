@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { openNewConversation } from '../organize'
-import { makeBot, pastAccount } from '../preparing'
+import { FIRST_BOT, heading, makeBot, pastAccount } from '../preparing'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
@@ -280,7 +280,9 @@ export async function joined(browser: Browser, link: string, name: string): Prom
   await page.goto(link)
   await page.getByRole('textbox', { name: 'Nome' }).fill(name)
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page).not.toHaveURL(/invite/)
+  // The address leaves the link as soon as the page opens: what says that the server let them in is the
+  // menu or, where there is no bot yet, being asked for the first.
+  await expect(page.getByRole('navigation', { name: 'Seções' }).or(heading(page, FIRST_BOT))).toBeVisible()
   return { context, page }
 }
 
