@@ -374,7 +374,7 @@ export function writeApple(out, said, pages, held, store) {
     ['shared/Words.swift', words('Words', said, HELPERS)],
     // Apart from those of the first screen, as on the web: they are of what opens later.
     ['shared/PageWords.swift', words('PageWords', { pt: all('pt'), en: all('en') })],
-    ['shared/Store.swift', looks(store.looks)],
+    ['shared/SkillLooks.swift', looks(store.looks)],
     // Bundled, and read only when the store opens.
     ['app/store_table.json', JSON.stringify(store.table)],
     ...Object.entries(store.said).map(([language, held]) => [`app/store_${language}.json`, JSON.stringify(held)]),

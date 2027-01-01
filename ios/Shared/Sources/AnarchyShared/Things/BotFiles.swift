@@ -73,13 +73,14 @@ public struct Slim: Sendable {
 }
 
 private func same(_ one: [FieldStep], _ other: [FieldStep]) -> Bool {
-    one.count == other.count && zip(one, other).allSatisfy { step in
-        switch step {
-        case (.name(let a), .name(let b)): a == b
-        case (.at(let a), .at(let b)): a == b
-        default: false
+    one.count == other.count
+        && zip(one, other).allSatisfy { step in
+            switch step {
+            case (.name(let a), .name(let b)): a == b
+            case (.at(let a), .at(let b)): a == b
+            default: false
+            }
         }
-    }
 }
 
 extension Value {

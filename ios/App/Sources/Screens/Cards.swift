@@ -141,13 +141,13 @@ struct RecordCard: View {
         }
     }
 
-    private func kept(_ point: Point) -> Binding<Bool> {
+    private func kept(_ point: MeetingPoint) -> Binding<Bool> {
         Binding(
             get: { point.kept },
             set: { order(graph, .meetingKeep(meeting.id, point: point.id, kept: $0), words, said: $failure) })
     }
 
-    private func task(_ point: Point) -> some View {
+    private func task(_ point: MeetingPoint) -> some View {
         let who = point.agentId.map { graph.team.agent($0) }
         let under = [who?.name, point.due.map { words.dueDay($0) }, point.confirmed ? words.meetings_onBoard : nil]
         return HStack(spacing: 12) {

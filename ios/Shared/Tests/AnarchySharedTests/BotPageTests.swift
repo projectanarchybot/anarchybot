@@ -20,9 +20,10 @@ func whatNobodyChoseIsAsTheLevelOfTheBotSays(autonomy: String, area: String, lev
 
 // One site a line or separated by commas; leaving the field empty lifts the restriction instead of blocking all.
 @Test func theSitesAreReadOneByOneAndNoneMeansAny() {
-    #expect(sites(in: "exemplo.com, loja.exemplo.com\nbanco.exemplo.com ") == [
-        "exemplo.com", "loja.exemplo.com", "banco.exemplo.com",
-    ])
+    #expect(
+        sites(in: "exemplo.com, loja.exemplo.com\nbanco.exemplo.com ") == [
+            "exemplo.com", "loja.exemplo.com", "banco.exemplo.com",
+        ])
     #expect(sites(in: " \n ") == nil)
 }
 

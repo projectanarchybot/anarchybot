@@ -436,8 +436,9 @@ async fn a_spent_limit_holds_the_next_turn_until_it_is_raised() -> Result<()> {
     profile.limit_usd = None;
     team.core.update_agent(nina.clone(), profile).await?;
     team.core.set_limit(Some(0.1)).await?;
-    let over = resumed_until(&team, &id, &nina, is_over).await?;
-    assert!(matches!(over, ActivityState::Limit { of_all: true, .. }));
+    // The limit of the bot may still be told of once more, from before it was taken out.
+    let of_all = |state: &ActivityState| matches!(state, ActivityState::Limit { of_all: true, .. });
+    resumed_until(&team, &id, &nina, of_all).await?;
     team.core.set_limit(None).await?;
     resumed_until_done(&team, &id, &nina).await?;
     assert_eq!(last_text(&team, &id).await?, "dois");

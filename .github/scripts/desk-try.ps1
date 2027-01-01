@@ -21,6 +21,7 @@ function Picture([string]$name) {
     $image.Save("$Pictures\$name.png")
 }
 
+# One alone comes out of a function without its list, and has no count: `@( )` where it is used.
 function Running([string]$pattern) {
     @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like $pattern })
 }
@@ -52,33 +53,33 @@ function Ran([string[]]$words) {
 function Opened {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     Check ((Ran (@('open') + $options)) -eq 0) 'open ended well'
-    Wait { (Windows).Count -gt 0 } 'a window'
+    Wait { @(Windows).Count -gt 0 } 'a window'
     $clock.ElapsedMilliseconds
 }
 
 try {
     Write-Host "cold, from the start of the server to the window: $(Opened) ms"
-    Wait { (Browsers).Count -eq 1 } 'one browser'
-    Wait { (Companions).Count -eq 1 } 'the program of the icon'
+    Wait { @(Browsers).Count -eq 1 } 'one browser'
+    Wait { @(Companions).Count -eq 1 } 'the program of the icon'
     Start-Sleep 5
     Picture 'windows-first'
-    $first = (Windows)[0].Id
+    $first = @(Windows)[0].Id
 
     Check ((Ran (@('open') + $options)) -eq 0) 'open again ended well'
     Start-Sleep 2
-    Check ((Browsers).Count -eq 1 -and (Windows)[0].Id -eq $first) 'the same window came back'
+    Check (@(Browsers).Count -eq 1 -and @(Windows)[0].Id -eq $first) 'the same window came back'
 
-    $null = (Windows)[0].CloseMainWindow()
-    Wait { (Browsers).Count -eq 0 } 'the window closed, and its browser'
+    $null = @(Windows)[0].CloseMainWindow()
+    Wait { @(Browsers).Count -eq 0 } 'the window closed, and its browser'
     & $Program health
     Check ($LASTEXITCODE -eq 0) 'closing the window did not stop the bots'
-    Check ((Companions).Count -eq 1) 'the icon stays'
+    Check (@(Companions).Count -eq 1) 'the icon stays'
 
     Write-Host "from the touch to the window, with the server up: $(Opened) ms"
-    $null = (Windows)[0].CloseMainWindow()
-    Wait { (Browsers).Count -eq 0 } 'the window closed again'
+    $null = @(Windows)[0].CloseMainWindow()
+    Wait { @(Browsers).Count -eq 0 } 'the window closed again'
 
-    $icon = Get-Process -Id (Companions)[0].ProcessId
+    $icon = Get-Process -Id (@(Companions)[0].ProcessId)
     Start-Sleep 5
     $icon.Refresh()
     $before = $icon.TotalProcessorTime.TotalMilliseconds
@@ -118,7 +119,7 @@ try {
     }
 
     Check ((Ran (@('stop') + $options)) -eq 0) 'stop ended well'
-    Check ((Companions).Count -eq 0 -and (Browsers).Count -eq 0) 'stop left nothing running'
+    Check (@(Companions).Count -eq 0 -and @(Browsers).Count -eq 0) 'stop left nothing running'
 } finally {
     $null = Ran @('stop', '--data', $data)
     foreach ($log in 'server.log', 'desk.log') {

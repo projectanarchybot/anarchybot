@@ -100,7 +100,7 @@ struct Agreed: View {
         }
     }
 
-    private func under(_ point: Point, who: Agent?) -> String {
+    private func under(_ point: MeetingPoint, who: Agent?) -> String {
         let due = point.due.map { words.dueDay($0) }
         guard let who else { return due ?? "" }
         return due.map { words.meetings_until(who.name, $0) } ?? who.name
@@ -186,7 +186,7 @@ private struct ShownBlock: View {
 struct OpenPoint: View {
     let graph: Graph
     let conversationId: String
-    let point: Point
+    let point: MeetingPoint
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
