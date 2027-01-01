@@ -55,13 +55,21 @@ private func input(
 
 private struct Other: Error { let shown: Glimpse }
 
+/// What a touch would do, for the one that has to be a deed.
+private func deed(_ tap: Tap?) throws -> Act {
+    guard case .act(let act)? = tap else { throw Untouchable(tap: tap) }
+    return act
+}
+
+private struct Untouchable: Error { let tap: Tap? }
+
 private func note(_ widget: Glance, _ input: Input) throws -> Glimpse.Note {
     let shown = glimpse(of: widget, input)
     guard case .note(let note) = shown else { throw Other(shown: shown) }
     return note
 }
 
-private func medicine(_ input: Input) throws -> Glimpse.Medicine {
+private func doseShown(_ input: Input) throws -> Glimpse.Medicine {
     let shown = glimpse(of: .medicine, input)
     guard case .medicine(let medicine) = shown else { throw Other(shown: shown) }
     return medicine
@@ -79,6 +87,36 @@ private func money(_ input: Input) throws -> Glimpse.Money {
     return money
 }
 
+private func dinner(_ input: Input) throws -> Glimpse.Dinner {
+    let shown = glimpse(of: .menu, input)
+    guard case .dinner(let dinner) = shown else { throw Other(shown: shown) }
+    return dinner
+}
+
+private func shoppingShown(_ input: Input) throws -> Glimpse.Shopping {
+    let shown = glimpse(of: .shopping, input)
+    guard case .shopping(let list) = shown else { throw Other(shown: shown) }
+    return list
+}
+
+private func botShown(_ input: Input) throws -> Glimpse.One {
+    let shown = glimpse(of: .bot, input)
+    guard case .one(let one) = shown else { throw Other(shown: shown) }
+    return one
+}
+
+private func asking(_ input: Input) throws -> Glimpse.Ask {
+    let shown = glimpse(of: .ask, input)
+    guard case .ask(let ask) = shown else { throw Other(shown: shown) }
+    return ask
+}
+
+private func waitingShown(_ input: Input) throws -> Glimpse.Said {
+    let shown = glimpse(of: .waiting, input)
+    guard case .said(let said) = shown else { throw Other(shown: shown) }
+    return said
+}
+
 private func week(_ input: Input) throws -> Glimpse.Week {
     let shown = glimpse(of: .week, input)
     guard case .week(let week) = shown else { throw Other(shown: shown) }
@@ -91,7 +129,7 @@ private func said(_ input: Input) throws -> Glimpse.Said {
     return said
 }
 
-private func tasks(_ input: Input) throws -> Glimpse.Tasks {
+private func tasksShown(_ input: Input) throws -> Glimpse.Tasks {
     let shown = glimpse(of: .tasks, input)
     guard case .tasks(let tasks) = shown else { throw Other(shown: shown) }
     return tasks
@@ -128,7 +166,7 @@ private let pt = PtWords()
 
 @Test func whatWasReadOfAnotherServerIsNotShown() throws {
     let task = item("t", "task", "Ligar para o banco")
-    #expect(try tasks(input(items: [task], at: "https://outra.exemplo.com")).tasks.isEmpty)
+    #expect(try tasksShown(input(items: [task], at: "https://outra.exemplo.com")).tasks.isEmpty)
 }
 
 @Test func leavingShowsNothingOfTheServer() throws {
@@ -140,11 +178,11 @@ private let pt = PtWords()
 @Test func aDoseTakenShowsAtOnce() throws {
     let times = Value.object(["times": .list(["08:00", "22:00"])])
     let vitamin = item("m", "medicine", "Vitamina D", data: times, day: nil)
-    let before = try medicine(input(items: [vitamin]))
+    let before = try doseShown(input(items: [vitamin]))
     #expect(before.time == "Agora, 8:00")
-    guard case .act(let act) = before.take?.tap else { return #expect(Bool(false), "nothing to press") }
+    let act = try deed(before.take?.tap)
     #expect(act.at == "08:00")
-    #expect(try medicine(input(items: [vitamin], pressed: [act])).time == "Hoje, 22:00")
+    #expect(try doseShown(input(items: [vitamin], pressed: [act])).time == "Hoje, 22:00")
 }
 
 @Test func aBillPutOffOrPaidLeavesAndItsValueIsHiddenUnlessAsked() throws {
@@ -162,15 +200,9 @@ private let pt = PtWords()
 @Test func whatTheMenuLacksIsPutOnTheListOnce() throws {
     let potatoes = Value.object(["ingredients": .list(["batata"])])
     let chicken = item("d", "meal", "Frango assado", data: potatoes)
-    guard case .dinner(let before) = glimpse(of: .menu, input(items: [chicken])), case .act(let act) = before.add?.tap
-    else { return #expect(Bool(false), "nothing to add") }
-    guard case .dinner(let after) = glimpse(of: .menu, input(items: [chicken], pressed: [act])) else {
-        return #expect(Bool(false))
-    }
-    #expect(after.add == nil)
-    guard case .shopping(let list) = glimpse(of: .shopping, input(items: [chicken], pressed: [act, act])) else {
-        return #expect(Bool(false))
-    }
+    let act = try deed(try dinner(input(items: [chicken])).add?.tap)
+    #expect(try dinner(input(items: [chicken], pressed: [act])).add == nil)
+    let list = try shoppingShown(input(items: [chicken], pressed: [act, act]))
     #expect(list.rows.map(\.title) == ["Batata"], "pressed twice, it is there once")
     #expect(list.rows.first?.tap == nil, "one on its way has nothing to mark")
 }
@@ -178,11 +210,11 @@ private let pt = PtWords()
 @Test func aTaskMarkedShowsAtOnceAndOldNewsSaysSinceWhen() throws {
     let task = item("t", "task", "Ligar para o banco")
     let act = Act(deed: .done, target: "t", kind: "task", version: 1)
-    let shown = try tasks(input(items: [task], pressed: [act], words: EnWords()))
+    let shown = try tasksShown(input(items: [task], pressed: [act], words: EnWords()))
     #expect(shown.tasks.map(\.done) == [true])
     #expect(shown.count == "1 of 1")
     #expect(shown.since == nil)
-    #expect(try tasks(input(choice: nil, words: EnWords(), fetched: read(at: 1))).since != nil)
+    #expect(try tasksShown(input(choice: nil, words: EnWords(), fetched: read(at: 1))).since != nil)
 }
 
 @Test func theMonthSaysItsTotalAndItsCeilingOnlyWhenThereIsOne() throws {
@@ -279,12 +311,11 @@ private let pt = PtWords()
         ConversationSummary(id: "new", agentIds: ["nina"], latest: "Até já", updatedAt: now),
         ConversationSummary(id: "old", agentIds: ["nina"], latest: "Zero novidades", updatedAt: now - dayMs),
     ]
-    guard case .one(let bot) = glimpse(of: .bot, input(team(talks: talks))) else { return #expect(Bool(false)) }
-    #expect(bot.open == .open("#/conversa/new"))
+    #expect(try botShown(input(team(talks: talks))).open == .open("#/conversa/new"))
 }
 
 @Test func talkingFromAWidgetOpensListening() throws {
-    guard case .ask(let ask) = glimpse(of: .ask, input()) else { return #expect(Bool(false)) }
+    let ask = try asking(input())
     #expect(ask.talk == .open("#/nova/nina/falar"))
     #expect(ask.open == .open("#/nova/nina"))
     #expect(ask.shortcuts.count == 4)
@@ -297,14 +328,9 @@ private let pt = PtWords()
     let approval = Approval(id: "a", kind: "press", target: "Resposta para a escola")
     state.workspace?.requests = [Request(conversationId: "c", messageId: "m", agentId: "nina", approval: approval)]
     let choice = Picked(server: server, person: person, bot: allBots)
-    guard case .said(let shown) = glimpse(of: .waiting, input(state, choice: choice)) else {
-        return #expect(Bool(false))
-    }
-    #expect(shown.locked == ["Nina espera você"])
-    guard
-        case .said(let hidden) = glimpse(
-            of: .waiting, input(state, choice: Picked(server: server, person: person, bot: allBots, text: false)))
-    else { return #expect(Bool(false)) }
+    #expect(try waitingShown(input(state, choice: choice)).locked == ["Nina espera você"])
+    let unread = Picked(server: server, person: person, bot: allBots, text: false)
+    let hidden = try waitingShown(input(state, choice: unread))
     #expect(hidden.line == pt.app_unlockToRead)
     #expect(hidden.keys.map(\.label) == [pt.app_readIt], "nothing is said yes to without being read")
 }

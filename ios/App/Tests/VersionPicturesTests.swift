@@ -8,30 +8,30 @@ import XCTest
 
 final class VersionPicturesTests: XCTestCase {
     @MainActor
-    func testTheVersionsAreDrawn() {
-        draw("versao-app-antigo") {
+    func testTheVersionsAreDrawn() throws {
+        try draw("versao-app-antigo") {
             AppOldScreen(looking: false, found: true, update: {}, again: {})
         }
-        draw("versao-app-sem-loja") {
+        try draw("versao-app-sem-loja") {
             AppOldScreen(looking: false, found: false, update: {}, again: {})
         }
-        draw("versao-servidor-antigo") {
+        try draw("versao-servidor-antigo") {
             ServerOldScreen(name: "Casa", owner: true, updating: false, asked: nil, update: {})
         }
-        draw("versao-servidor-ocupado") {
+        try draw("versao-servidor-ocupado") {
             ServerOldScreen(name: "Casa", owner: true, updating: false, asked: 409, update: {})
         }
-        draw("versao-servidor-de-outra-pessoa") {
+        try draw("versao-servidor-de-outra-pessoa") {
             ServerOldScreen(name: nil, owner: false, updating: false, asked: nil, update: {})
         }
-        draw("versao-cartao") {
+        try draw("versao-cartao") {
             VersionCard(mine: "1.4.2", newer: "1.5.0", server: "1.5.0", upToDate: true, changes: {}, update: {})
                 .padding(16)
         }
     }
 
     @MainActor
-    private func draw(_ name: String, @ViewBuilder _ shown: () -> some View) {
+    private func draw(_ name: String, @ViewBuilder _ shown: () -> some View) throws {
         let looks: [(String, Bool, DynamicTypeSize)] = [
             ("claro", false, .large), ("escuro", true, .large), ("letra-maxima", false, .accessibility5),
         ]
@@ -43,7 +43,7 @@ final class VersionPicturesTests: XCTestCase {
                 .environment(\.words, words(for: "pt"))
                 .environment(\.pages, pageWords(for: "pt"))
                 .dynamicTypeSize(letters)
-            keep(view, CGSize(width: 390, height: 844), dark: dark, as: "\(name)-\(look)")
+            try keep(view, CGSize(width: 390, height: 844), dark: dark, as: "\(name)-\(look)")
         }
     }
 }

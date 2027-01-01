@@ -83,13 +83,13 @@ final class WidgetPicturesTests: XCTestCase {
                 date: Date(), glimpse: glimpse(of: widget, input), words: words, language: "pt", server: server,
                 person: team.me)
             for (family, size) in sizes(widget) {
-                draw(shown, family, size, "widget-\(widget.rawValue)-\(Int(size.width))")
+                try draw(shown, family, size, "widget-\(widget.rawValue)-\(Int(size.width))")
             }
         }
     }
 
     @MainActor
-    private func draw(_ shown: Shown, _ family: WidgetFamily, _ size: CGSize, _ name: String) {
+    private func draw(_ shown: Shown, _ family: WidgetFamily, _ size: CGSize, _ name: String) throws {
         let locked = [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family)
         let looks: [(String, ColorScheme, DynamicTypeSize)] = [
             ("claro", .light, .large), ("escuro", .dark, .large), ("letra-maxima", .light, .accessibility5),
@@ -107,7 +107,7 @@ final class WidgetPicturesTests: XCTestCase {
             .clipShape(RoundedRectangle(cornerRadius: 22))
             .environment(\.words, shown.words)
             .dynamicTypeSize(letters)
-            keep(view, size, dark: scheme == .dark || locked, as: "\(name)-\(look)")
+            try keep(view, size, dark: scheme == .dark || locked, as: "\(name)-\(look)")
         }
     }
 }

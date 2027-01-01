@@ -21,7 +21,7 @@ func tellSystem(_ telling: Telling) async {
     let stale: Date? =
         !telling.online ? Date() : telling.visible ? nil : Date().addingTimeInterval(trusted)
     var told: Set<String> = []
-    for activity in Activity<Work>.activities {
+    for activity in ActivityKit.Activity<Work>.activities {
         let conversation = activity.attributes.conversation
         let going = telling.goings.first { $0.conversation == conversation }
         let same = activity.attributes.server == telling.server && activity.attributes.person == telling.person
@@ -46,10 +46,10 @@ func tellSystem(_ telling: Telling) async {
 
 /// Leaving the server takes all of it away.
 func endWork() async {
-    for activity in Activity<Work>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+    for activity in ActivityKit.Activity<Work>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
 }
 
 /// The conversations whose work is already shown.
 func followedWork() -> Set<String> {
-    Set(Activity<Work>.activities.map(\.attributes.conversation))
+    Set(ActivityKit.Activity<Work>.activities.map(\.attributes.conversation))
 }
