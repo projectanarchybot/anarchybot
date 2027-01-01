@@ -187,7 +187,7 @@ test('who may pretend to be the computer is said with what to do, and records un
   expect(problems).toEqual([])
 })
 
-test('the internet of this computer is lent only once turned on, and a bot goes out by another', async ({ page }) => {
+test('the internet of this computer is lent only once turned on', async ({ page }) => {
   const problems = problemsOf(page)
   await openAccount(page, 'lending')
   const lent = card(page).getByRole('switch')
@@ -200,7 +200,10 @@ test('the internet of this computer is lent only once turned on, and a bot goes 
   await lent.click()
   await expect(lent).not.toBeChecked()
   await faultless(page, problems)
+})
 
+test('a profile of the browser goes out by the internet of another computer', async ({ page }) => {
+  const problems = problemsOf(page)
   await page.goto('/?scene=nearby&places=lending#/configuracoes/senhas')
   const row = page.getByRole('region', { name: 'Navegador dos bots' }).getByRole('button', { name: /Trabalho/ })
   await row.click()
@@ -212,9 +215,11 @@ test('the internet of this computer is lent only once turned on, and a bot goes 
   await opened.getByRole('button', { name: 'Salvar' }).click()
   await expect(row).toContainText('sai pela internet de Casa')
   await faultless(page, problems)
+})
 
+test('the page of the browser says that the computer it goes out by does not answer', async ({ page }) => {
   await page.goto('/?scene=still&places=lending#/navegador/pix')
-  await expect(page.getByRole('alert')).toContainText('A internet de Casa não está respondendo')
+  await expect(page.getByRole('alert')).toContainText('A internet de Casa não responde')
 })
 
 test('someone at the door is asked about, and no key answers by accident', async ({ page }) => {

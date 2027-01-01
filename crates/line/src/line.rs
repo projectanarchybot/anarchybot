@@ -206,6 +206,12 @@ impl Line {
         self.0.cut.cancel();
     }
 
+    /// Whether it was cut, which the side that drives it may not have seen yet.
+    #[must_use]
+    pub fn is_cut(&self) -> bool {
+        self.0.cut.is_cancelled()
+    }
+
     /// Connections open now.
     #[must_use]
     pub fn streams(&self) -> usize {

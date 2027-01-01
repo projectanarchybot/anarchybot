@@ -164,7 +164,7 @@ function anywhereScreens(): Screen[] {
           await page.getByRole('combobox', { name: 'Usar a internet de' }).selectOption('casa')
         },
       },
-      { name: 'navegador-casa-parada', path: '/?scene=still&places=lending#/navegador/pix', prepare: (page: Page) => expect(page.getByText('A internet de Casa não está respondendo')).toBeVisible() },
+      { name: 'navegador-casa-parada', path: '/?scene=still&places=lending#/navegador/pix', prepare: (page: Page) => expect(page.getByText('A internet de Casa não responde')).toBeVisible() },
       { name: 'primeira-conta', path: '/?scene=first&places=account#/', prepare: appears('heading', 'Entre na sua conta') },
       { name: 'primeira-conta-sem-internet', path: '/?scene=first&places=unreached#/', prepare: async (page: Page) => {
         await page.getByRole('button', { name: 'Entrar', exact: true }).click()

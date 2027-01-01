@@ -238,6 +238,8 @@ struct State {
     ahead: i64,
     /// The other computers of the account, from a service that lists them.
     homes: Option<Vec<Peer>>,
+    /// Grows with each list taken: what failed before one may work after it.
+    heard: u32,
     /// The address the bridge sees this computer come from.
     from: Option<IpAddr>,
     rev: u32,
@@ -363,6 +365,10 @@ impl Anywhere {
         homes.into_iter().find(|peer| peer.key == key).cloned()
     }
 
+    fn heard(&self) -> u32 {
+        self.state().heard
+    }
+
     /// Whether this computer says it lends its internet, which a service that does not list
     /// computers could tell nobody.
     fn lends(&self) -> bool {
@@ -428,6 +434,7 @@ impl Anywhere {
             return Ok(());
         }
         state.homes = list.map(|list| list.homes);
+        state.heard = state.heard.wrapping_add(1);
         let keys: Vec<String> = state
             .homes
             .iter()

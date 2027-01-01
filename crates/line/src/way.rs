@@ -184,7 +184,7 @@ mod tests {
         let heard = tokio::spawn(async move {
             let place = asked(&mut home).await?;
             answer(&mut home, Opened::Forbidden).await?;
-            std::io::Result::Ok(place)
+            io::Result::Ok(place)
         });
         let told = ask(&mut asking, "[2001:db8::1]", 443).await?;
 

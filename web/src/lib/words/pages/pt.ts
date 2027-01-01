@@ -3437,7 +3437,7 @@ const pt = {
     confirm: 'Ligar o terminal',
   },
   browser: {
-    homeGone: (name: string) => `A internet de ${name} não está respondendo. Nada sai por aqui sem você pedir.`,
+    homeGone: (name: string) => `A internet de ${name} não responde. Nada sai por aqui sem você pedir.`,
     title: 'Navegador',
     back: 'Voltar',
     forward: 'Avançar',
@@ -3552,7 +3552,7 @@ const pt = {
     home: 'Usar a internet de',
     homeHere: 'Daqui',
     homeOrHere: (name: string) => `Usar a daqui quando a de ${name} cair`,
-    homeOrHereHelp: 'Desligado, as páginas esperam ela voltar.',
+    homeOrHereHelp: 'Desligado, as páginas só abrem quando ela voltar.',
     byHome: (name: string) => `sai pela internet de ${name}`,
     name: 'Nome',
     proxy: 'Sair por outro endereço',

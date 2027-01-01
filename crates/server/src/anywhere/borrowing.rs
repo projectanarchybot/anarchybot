@@ -52,7 +52,8 @@ struct Carrier {
 #[derive(Default)]
 struct Way {
     carriers: Vec<Carrier>,
-    failed: Option<Instant>,
+    /// When it last failed, and what the service had said by then.
+    failed: Option<(Instant, u32)>,
 }
 
 #[derive(Default)]
@@ -99,8 +100,9 @@ impl Ways {
         };
         let mut way = way.lock().await;
         let peer = app.anywhere.peer(key);
-        way.carriers
-            .retain(|one| peer.is_some() && !one.gone.load(Ordering::Relaxed));
+        way.carriers.retain(|one| {
+            peer.is_some() && !one.line.is_cut() && !one.gone.load(Ordering::Relaxed)
+        });
         let peer = peer.ok_or(Missed::Gone)?;
         let least = way
             .carriers
@@ -113,7 +115,10 @@ impl Ways {
             }
             _ => {}
         }
-        if way.failed.is_some_and(|at| at.elapsed() < AGAIN_AFTER) {
+        // News of the account, such as lending turned on again, is tried at once.
+        let heard = app.anywhere.heard();
+        let lately = |(at, then): (Instant, u32)| at.elapsed() < AGAIN_AFTER && then == heard;
+        if way.failed.is_some_and(lately) {
             return least.ok_or(Missed::Gone);
         }
         match timeout(CONNECT, dial(app, &peer)).await {
@@ -126,7 +131,7 @@ impl Ways {
                 if let Ok(Err(error)) = failed {
                     tracing::debug!(error = %format!("{error:#}"), "no way through a computer");
                 }
-                way.failed = Some(Instant::now());
+                way.failed = Some((Instant::now(), heard));
                 least.ok_or(Missed::Gone)
             }
         }

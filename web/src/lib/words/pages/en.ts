@@ -3422,7 +3422,7 @@ const en: PageWords = {
     confirm: 'Turn the terminal on',
   },
   browser: {
-    homeGone: (name: string) => `The internet of ${name} is not answering. Nothing goes out from here unless you ask.`,
+    homeGone: (name: string) => `The internet of ${name} does not answer. Nothing goes out from here unless you ask.`,
     title: 'Browser',
     back: 'Back',
     forward: 'Forward',
@@ -3537,7 +3537,7 @@ const en: PageWords = {
     home: 'Use the internet of',
     homeHere: 'Here',
     homeOrHere: (name: string) => `Use the one here when ${name}'s is down`,
-    homeOrHereHelp: 'Off, pages wait for it to come back.',
+    homeOrHereHelp: 'Off, pages open only once it is back.',
     byHome: (name: string) => `goes out by ${name}'s internet`,
     name: 'Name',
     proxy: 'Go out by another address',

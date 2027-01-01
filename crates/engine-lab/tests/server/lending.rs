@@ -239,6 +239,8 @@ async fn a_bot_goes_out_by_the_home_only_while_it_lends() -> Result<()> {
     two.tab
         .account_where(|account| account["computers"][0]["key"].is_string())
         .await?;
+    two.visits(&nina, "/again").await?;
+    ensure!(site.was_asked("/again"), "turned on again, it is not used");
     // The bridge falls in the middle and comes back.
     two.world.returns(&mut two.owner).await?;
     two.owner
@@ -247,8 +249,28 @@ async fn a_bot_goes_out_by_the_home_only_while_it_lends() -> Result<()> {
     two.tab
         .account_where(|account| account["trouble"].is_null())
         .await?;
-    two.visits(&nina, "/back").await?;
-    ensure!(site.was_asked("/back"), "the way did not come back");
+    // The person tries again until it does: nothing is started over.
+    let until = Instant::now() + 3 * PATIENCE;
+    for attempt in 1.. {
+        let path = format!("/back-{attempt}");
+        let conversation = two.visits(&nina, &path).await?;
+        if site.was_asked(&path) {
+            break;
+        }
+        if Instant::now() > until {
+            let lends = two.owner.places(json!({"type": "places"})).await?;
+            let borrows = two.tab.places(json!({"type": "places"})).await?;
+            let watcher = Watcher::open(&two.server.server).await?;
+            let mut watching = watcher.watch(&conversation).await?;
+            let page = watching.state(|state| state["url"].is_string()).await?;
+            bail!(
+                "the way did not come back: lends {}, borrows {}, page {page}",
+                lends["account"],
+                borrows["account"]
+            );
+        }
+        sleep(Duration::from_millis(500)).await;
+    }
     two.down().await;
     Ok(())
 }

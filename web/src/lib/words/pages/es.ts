@@ -3537,7 +3537,7 @@ const es: PageWords = {
     home: 'Usar el internet de',
     homeHere: 'De aquí',
     homeOrHere: (name: string) => `Usar el de aquí cuando el de ${name} se caiga`,
-    homeOrHereHelp: 'Apagado, las páginas esperan a que vuelva.',
+    homeOrHereHelp: 'Apagado, las páginas solo abren cuando vuelva.',
     byHome: (name: string) => `sale por el internet de ${name}`,
     name: 'Nombre',
     proxy: 'Salir por otra dirección',
