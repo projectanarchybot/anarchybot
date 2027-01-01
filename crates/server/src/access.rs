@@ -141,10 +141,6 @@ impl Access {
         host_of(&self.here[1]).unwrap_or_default()
     }
 
-    pub(crate) fn given(&self) -> Option<&str> {
-        self.given.as_deref()
-    }
-
     /// The server was started to be reached from other machines.
     pub(crate) fn is_public(&self) -> bool {
         self.given.is_some()

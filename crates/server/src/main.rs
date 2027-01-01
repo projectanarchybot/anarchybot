@@ -17,11 +17,11 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates,
-    UsageMapSetting, back_up, check, end_visits, export, fetch_update, guard, guard_if_watching,
-    hand_over, hand_to_kept, link, restore_elsewhere, restore_taken_out, run_apart, try_out,
-    usage_map_choice, use_numbers, visit_link,
+    AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, IMAGE_PROGRAM, INTERNET,
+    IncludedAi, PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server,
+    Updates, UsageMapSetting, back_up, check, end_visits, export, fetch_update, guard,
+    guard_if_watching, hand_over, hand_to_kept, link, restore_elsewhere, restore_taken_out,
+    run_apart, try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
