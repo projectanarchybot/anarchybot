@@ -103,8 +103,8 @@ private func team(_ agentIds: [String]) -> TeamState {
     let server = Server(origin: "http://127.0.0.1:1", cookie: "")
     let session = Session(door: Door(device: "test"), server: server, store: store, zone: "UTC")
 
-    session.write(Commands.finishItem("a", done: true))
-    session.write(Commands.finishItem("b", done: true))
+    session.write(.finishItem("a", done: true))
+    session.write(.finishItem("b", done: true))
     #expect(store.waiting().count == 2)
 
     session.refused(session.state.writes[0].command, reason: "missing")
