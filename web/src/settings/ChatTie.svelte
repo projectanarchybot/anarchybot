@@ -5,9 +5,7 @@
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
-
-  /** How often the server is asked whether the code was typed in the chat. */
-  const ASK_AGAIN_MS = 2000
+  import { askingAgain } from './chats'
 
   type Props = {
     way: Exclude<NoticeWay, 'push'>
@@ -31,9 +29,7 @@
   const newCode = () => change(NEW_CODE[way])
 
   $effect(() => {
-    if (tied) return
-    const timer = setInterval(() => void app.change({ type: 'settings' }).catch(() => {}), ASK_AGAIN_MS)
-    return () => clearInterval(timer)
+    if (!tied) return askingAgain(app)
   })
 
   // Whoever did not connect it has no code yet.

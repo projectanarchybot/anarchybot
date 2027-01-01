@@ -519,6 +519,12 @@ impl Session {
                 let connected = async move { app.core.connect_telegram(token, language).await };
                 return self.settings_later(request, false, connected);
             }
+            // So may our service.
+            Command::LinkTelegram { language } => {
+                let app = Arc::clone(&self.app);
+                let linked = async move { app.core.link_telegram(language).await };
+                return self.settings_later(request, false, linked);
+            }
             Command::DisconnectTelegram => {
                 let done = core.disconnect_telegram().await;
                 return self.settings_later(request, false, ready(done));
@@ -2250,6 +2256,7 @@ impl Session {
             | Command::SetRemindUnread { .. }
             | Command::TestNotices { .. }
             | Command::ConnectTelegram { .. }
+            | Command::LinkTelegram { .. }
             | Command::NewTelegramCode
             | Command::DisconnectTelegram
             | Command::ConnectWhatsapp { .. }

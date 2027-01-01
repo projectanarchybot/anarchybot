@@ -2360,6 +2360,11 @@ export type Notices = {
   subscribed: boolean
   /** The bot of Telegram, absent while none is connected. */
   bot?: ChatBot
+  /**
+   * Linking Telegram by one touch: present for the owner while there is no bot and it is offered.
+   * `phone` opens the bot that makes theirs, while the link holds.
+   */
+  link?: { phone?: { open: string; side: number; path: string }; failed?: 'expired' | 'away' }
   slackBot?: ChatBot
   discordBot?: ChatBot
   /** The number of WhatsApp, when one is linked. */
@@ -4056,6 +4061,7 @@ export type SettingsQuestion =
   /** Whether what was not read after a while is reminded in Telegram. */
   | { type: 'setRemindUnread'; on: boolean }
   | { type: 'connectTelegram'; token: string; language: Language }
+  | { type: 'linkTelegram'; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
   | { type: 'connectWhatsapp'; token: string; secret: string; phoneId: string; language: Language }

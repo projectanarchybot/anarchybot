@@ -238,7 +238,7 @@ pub use calls::{
 };
 pub use care::{Change, Heir, Retiring};
 pub use catalogue::{StoreChanges, StoreList, StoreListing};
-pub use central::{Asking, CentralEntry, EntryOffers};
+pub use central::{Answering, Asking, CentralEntry, EntryOffers};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use contacts::MuteSpan;
@@ -272,7 +272,10 @@ pub use mail::{
 };
 pub use models::{Models, Offers};
 pub use notes::NotesFolder;
-pub use notices::{BotStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus, WhyNotice};
+pub use notices::{
+    BotStatus, LinkFailure, LinkStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus,
+    WhyNotice,
+};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};

@@ -433,6 +433,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Connect { .. }
         | Command::Entry(_)
         | Command::ConnectTelegram { .. }
+        | Command::LinkTelegram { .. }
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }
         | Command::DisconnectWhatsapp
@@ -613,7 +614,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 529);
+        assert_eq!(kinds.len(), 530);
         Ok(())
     }
 

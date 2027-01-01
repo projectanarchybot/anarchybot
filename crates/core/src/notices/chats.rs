@@ -14,7 +14,7 @@ use anarchy_tools::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{BotStatus, WhatsappStatus, words};
+use super::{BotStatus, LinkStatus, WhatsappStatus, one_touch::Linking, words};
 use crate::{
     Core, CoreError, Inner,
     registrations::{Provider, Values},
@@ -37,6 +37,8 @@ pub(super) struct State {
     codes: Vec<Code>,
     /// Why nothing arrives or goes by a way.
     errors: BTreeMap<NoticeWay, ConnectorError>,
+    /// The link of one touch whose bot is awaited.
+    pub(super) linking: Option<Linking>,
 }
 
 #[derive(Debug)]
@@ -103,6 +105,9 @@ impl State {
     fn forget(&mut self, way: NoticeWay) {
         self.codes.retain(|code| code.way != way);
         self.errors.remove(&way);
+        if way == NoticeWay::Telegram {
+            self.linking = None;
+        }
     }
 
     pub(super) fn set_error(&mut self, way: NoticeWay, error: Option<ConnectorError>) {
@@ -311,6 +316,33 @@ impl Inner {
         Ok(Some((cloud, number, keys)))
     }
 
+    /// Keeps a bot of Telegram by its token, once Telegram takes it.
+    pub(super) async fn connect_bot(
+        &self,
+        token: Secret,
+        language: Language,
+    ) -> Result<(), CoreError> {
+        let notices = &self.notices;
+        let unusable = |error| match error {
+            ChatError::Unreachable => CoreError::Offline,
+            _ => CoreError::Invalid("Telegram did not take this token"),
+        };
+        let given = token.expose().trim();
+        let bot =
+            Bot::new(notices.http.clone(), &notices.apis.telegram, given).map_err(unusable)?;
+        let name = bot.name().await.map_err(unusable)?;
+        let sealed = self
+            .accounts
+            .vault()?
+            .seal(TELEGRAM_KEY_ID, &Secret::new(given.to_owned()))?;
+        self.store.connect_telegram(sealed, name, language).await?;
+        let mut state = self.chats();
+        state.forget(NoticeWay::Telegram);
+        state.give(NoticeWay::Telegram, PersonId::owner())?;
+        notices.rewired(NoticeWay::Telegram).notify_one();
+        Ok(())
+    }
+
     /// The service of a way, when it is connected, and what it speaks.
     pub(super) async fn service(
         &self,
@@ -428,6 +460,10 @@ impl Inner {
             error: error(way),
             bot,
         };
+        let offered = self.central.as_ref().and_then(|central| central.offers());
+        let offered = offered.is_some_and(|offers| offers.telegram);
+        let telegram_link =
+            (bot.is_none() && offered).then(|| Linking::status(state.linking.as_ref()));
         let telegram = bot.map(|bot| status(NoticeWay::Telegram, bot.bot));
         let slack = slack.map(|kept| status(NoticeWay::Slack, kept.shown));
         let discord = discord.map(|kept| status(NoticeWay::Discord, kept.shown));
@@ -450,6 +486,7 @@ impl Inner {
         });
         Ok(ChatStatuses {
             telegram,
+            telegram_link,
             whatsapp,
             slack,
             discord,
@@ -460,6 +497,7 @@ impl Inner {
 /// How each chat stands for one person.
 pub(super) struct ChatStatuses {
     pub(super) telegram: Option<BotStatus>,
+    pub(super) telegram_link: Option<LinkStatus>,
     pub(super) whatsapp: Option<WhatsappStatus>,
     pub(super) slack: Option<BotStatus>,
     pub(super) discord: Option<BotStatus>,
@@ -477,26 +515,7 @@ impl Core {
         token: Secret,
         language: Language,
     ) -> Result<(), CoreError> {
-        let inner = &self.inner;
-        let notices = &inner.notices;
-        let unusable = |error| match error {
-            ChatError::Unreachable => CoreError::Offline,
-            _ => CoreError::Invalid("Telegram did not take this token"),
-        };
-        let given = token.expose().trim();
-        let bot =
-            Bot::new(notices.http.clone(), &notices.apis.telegram, given).map_err(unusable)?;
-        let name = bot.name().await.map_err(unusable)?;
-        let sealed = inner
-            .accounts
-            .vault()?
-            .seal(TELEGRAM_KEY_ID, &Secret::new(given.to_owned()))?;
-        inner.store.connect_telegram(sealed, name, language).await?;
-        let mut state = inner.chats();
-        state.forget(NoticeWay::Telegram);
-        state.give(NoticeWay::Telegram, PersonId::owner())?;
-        notices.rewired(NoticeWay::Telegram).notify_one();
-        Ok(())
+        self.inner.connect_bot(token, language).await
     }
 
     /// Connects a number of WhatsApp by its keys, forgetting any before, and makes the code that

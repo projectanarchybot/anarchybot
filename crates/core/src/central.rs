@@ -3,7 +3,10 @@
 
 use std::{fmt, future::Future, pin::Pin};
 
-use anarchy_line::entry::{Grant, Offers, Provider, Tokens};
+use anarchy_line::{
+    entry::{Grant, Offers, Provider, Tokens},
+    telegram::{Begun, Made},
+};
 use anarchy_tools::{Address, Client, Granted, Oauth, OauthError};
 
 use crate::{Core, CoreError, Event, Inner, logins::Login, registrations};
@@ -19,9 +22,15 @@ pub trait CentralEntry: fmt::Debug + Send + Sync {
     fn state(&self, back: &str) -> Option<String>;
     /// Asks what only the secret of our registration does. None answers a revoke.
     fn ask(&self, provider: Provider, grant: Grant) -> Asking<'_>;
+    /// Asks for a link that takes a person to make their bot of Telegram.
+    fn bot_begin(&self, name: String, language: String) -> Answering<'_, Begun>;
+    /// The bot made by the link of `code`, once it is made. [`OauthError::Refused`] when the link
+    /// is over.
+    fn bot_collect(&self, code: String) -> Answering<'_, Option<Made>>;
 }
 
-pub type Asking<'a> = Pin<Box<dyn Future<Output = Result<Option<Tokens>, OauthError>> + Send + 'a>>;
+pub type Answering<'a, T> = Pin<Box<dyn Future<Output = Result<T, OauthError>> + Send + 'a>>;
+pub type Asking<'a> = Answering<'a, Option<Tokens>>;
 
 /// What the screens are told of it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]

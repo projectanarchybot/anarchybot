@@ -17,7 +17,9 @@ use anarchy_line::{
     ALPN, Confirmation, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Purpose,
     Refusal, SiteAsk, Ticket, VERSION, challenge,
     entry::{ASK, Ask, OFFERS, seal},
-    is_challenge_value, is_this_computer, mark, verify, verify_certify,
+    is_challenge_value, is_this_computer, mark,
+    telegram::{self, Want},
+    verify, verify_certify,
 };
 use anarchy_tools::{OauthError, provider};
 use anyhow::{Context, Result, bail, ensure};
@@ -557,24 +559,53 @@ async fn answer_site(
     if method == Method::GET && path == OFFERS {
         return answered(StatusCode::OK, serde_json::to_vec(&entry.offers())?);
     }
-    ensure!(method == Method::POST && path == ASK, "not served: {path}");
+    let of_bots = path == telegram::ASK;
+    ensure!(
+        method == Method::POST && (path == ASK || of_bots),
+        "not served: {path}"
+    );
     let body = request.into_body().collect().await?.to_bytes();
     let body: Value = serde_json::from_slice(&body)?;
     let asked = body["asked"].as_str().context("nothing asked")?;
+    let joined = |key: &str| {
+        let homes = shared.homes();
+        homes.get(key).is_some_and(|home| home.name.is_some())
+    };
+    let sealed = |to: &str, value: &Value| -> Result<Vec<u8>> {
+        let sealed = seal(to, &serde_json::to_vec(value)?).context("not a key")?;
+        Ok(json!({ "sealed": sealed }).to_string().into_bytes())
+    };
+    if of_bots {
+        let ask = telegram::Ask::read(asked, shared.time()).context("not what a home asks")?;
+        if !joined(&ask.key) {
+            return answered(StatusCode::GONE, Vec::new());
+        }
+        let refused = |refused| match refused {
+            OauthError::Refused => StatusCode::GONE,
+            _ => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        return match ask.want {
+            Want::Begin { language, .. } => match entry.begin_bot(&language) {
+                Ok(begun) => answered(StatusCode::OK, serde_json::to_vec(&begun)?),
+                Err(error) => answered(refused(error), Vec::new()),
+            },
+            Want::Collect { seal: to, .. } => match entry.collect_bot() {
+                Ok(Some(made)) => {
+                    answered(StatusCode::OK, sealed(&to, &serde_json::to_value(made)?)?)
+                }
+                Ok(None) => answered(StatusCode::NO_CONTENT, Vec::new()),
+                Err(error) => answered(refused(error), Vec::new()),
+            },
+        };
+    }
     let ask = Ask::read(asked, shared.time()).context("not what a home asks")?;
-    let joined = shared
-        .homes()
-        .get(&ask.key)
-        .is_some_and(|home| home.name.is_some());
-    if !joined {
+    if !joined(&ask.key) {
         return answered(StatusCode::GONE, Vec::new());
     }
     match entry.ask(ask.provider, ask.grant).await {
         Ok(Some(tokens)) => {
-            let written = serde_json::to_vec(&tokens)?;
-            let sealed = seal(&ask.seal, &written).context("not a key")?;
-            let body = json!({ "sealed": sealed }).to_string();
-            answered(StatusCode::OK, body.into_bytes())
+            let body = sealed(&ask.seal, &serde_json::to_value(tokens)?)?;
+            answered(StatusCode::OK, body)
         }
         Ok(None) => answered(StatusCode::NO_CONTENT, Vec::new()),
         Err(OauthError::Refused) => answered(StatusCode::FORBIDDEN, Vec::new()),

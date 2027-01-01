@@ -455,7 +455,11 @@ impl Inner {
                     log("could not send a list to a chat", &error);
                 }
             }
-            // The button that opens a bot, and whatever else it does not know.
+            // The first touch in a bot made by one touch, whose chat is tied already.
+            "/start" if chat.way == NoticeWay::Telegram => {
+                self.say(service, &chat.chat, words.tied).await;
+            }
+            // Whatever else it does not know.
             _ => {}
         }
         Ok(())

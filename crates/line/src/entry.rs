@@ -72,6 +72,9 @@ pub struct Offers {
     /// The one address registered at every provider.
     pub redirect: String,
     pub providers: Vec<Offer>,
+    /// Whether the service makes a bot of Telegram by one touch.
+    #[serde(default)]
+    pub telegram: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,7 +190,7 @@ impl fmt::Debug for Tokens {
 }
 
 /// The key a signed thing says it was signed by, before the signature is checked.
-fn claimed_key(written: &str, largest: usize) -> Option<String> {
+pub(crate) fn claimed_key(written: &str, largest: usize) -> Option<String> {
     #[derive(Deserialize)]
     struct Claimed {
         key: String,

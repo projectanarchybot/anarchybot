@@ -130,6 +130,7 @@
     "goAway",
     "goBack",
     "goBackOpened",
+    "linkTelegram",
     "localAi",
     "notesFolder",
     "openCopy",

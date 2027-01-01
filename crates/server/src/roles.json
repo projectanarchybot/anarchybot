@@ -504,6 +504,7 @@
     {"type": "restart", "atOnce": false},
     {"type": "stopProgram", "pid": 1},
     {"type": "connectTelegram", "token": "t", "language": "en"},
+    {"type": "linkTelegram", "language": "en"},
     {"type": "useAccount", "id": "a"},
     {"type": "moveAccount", "id": "a"},
     {"type": "removeAccount", "id": "a"},

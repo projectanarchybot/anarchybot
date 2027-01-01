@@ -171,6 +171,7 @@ export const ANSWERED_IN = {
   setNoticeText: 'settings',
   setRemindUnread: 'settings',
   connectTelegram: 'settings',
+  linkTelegram: 'settings',
   newTelegramCode: 'settings',
   disconnectTelegram: 'settings',
   connectWhatsapp: 'settings',

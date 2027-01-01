@@ -9,6 +9,7 @@ mod line;
 mod message;
 mod proof;
 mod stream;
+pub mod telegram;
 mod ticket;
 
 pub use ask::{SiteAsk, is_this_computer};

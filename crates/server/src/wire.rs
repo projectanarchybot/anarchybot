@@ -15,12 +15,12 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
     FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
-    LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
-    Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SignedSite,
-    SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
-    TextView, VoiceStatus, Waiting,
+    LinkCard, LinkFailure, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage,
+    Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice,
+    Performance, Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService,
+    ReadyTeam, RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode,
+    SignedSite, SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing,
+    TeamRequest, TextView, VoiceStatus, Waiting,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -864,6 +864,10 @@ pub(crate) enum Command {
     },
     ConnectTelegram {
         token: Secret,
+        language: Language,
+    },
+    /// The bot of Telegram by one touch: a link that takes the owner to make it.
+    LinkTelegram {
         language: Language,
     },
     /// A code for the chat of whoever asks, as the next one.
@@ -2689,6 +2693,9 @@ pub(crate) struct NoticeInfo {
     pub(crate) subscribed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bot: Option<BotInfo>,
+    /// Linking Telegram by one touch, which only the owner is told of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) link: Option<LinkInfo>,
     /// The number of WhatsApp, when one is linked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) number: Option<NumberInfo>,
@@ -2707,6 +2714,15 @@ pub(crate) struct BotInfo {
     pub(crate) phone: Option<PhoneLink>,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LinkInfo {
+    /// The link to open, while it holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) phone: Option<PhoneLink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<LinkFailure>,
 }
 
 /// A link and the picture of it, drawn as a path over a square of `side` modules.

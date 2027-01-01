@@ -28,6 +28,8 @@ pub enum Purpose {
     Entry,
     /// Of what a home asks the service to do at a service it signed in to.
     Exchange,
+    /// Of what a home asks about the bot of Telegram being made for it.
+    Bot,
 }
 
 impl Purpose {
@@ -40,6 +42,7 @@ impl Purpose {
             Self::Confirm => b"anarchy-line confirm\n",
             Self::Entry => b"anarchy-line entry\n",
             Self::Exchange => b"anarchy-line exchange\n",
+            Self::Bot => b"anarchy-line bot\n",
         };
         [name, what].concat()
     }

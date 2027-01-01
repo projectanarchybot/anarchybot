@@ -8,6 +8,7 @@ mod chats;
 mod groups;
 mod inbound;
 mod long_wait;
+mod one_touch;
 mod outbound;
 mod presence;
 mod trial;
@@ -39,6 +40,7 @@ use tokio::{
 };
 
 pub(crate) use inbound::{listen, listen_line};
+pub use one_touch::{LinkFailure, LinkStatus};
 use presence::{HELD_FOR, Presence, To};
 pub use trial::{Trial, TrialWhy};
 pub use why::WhyNotice;
@@ -500,6 +502,8 @@ pub struct NoticeStatus {
     /// Whether this browser is told.
     pub subscribed: bool,
     pub telegram: Option<BotStatus>,
+    /// How linking Telegram by one touch stands, while there is no bot and it is offered.
+    pub telegram_link: Option<LinkStatus>,
     pub whatsapp: Option<WhatsappStatus>,
     pub slack: Option<BotStatus>,
     pub discord: Option<BotStatus>,
@@ -1637,6 +1641,7 @@ impl Core {
                 .iter()
                 .any(|(_, one)| one.browser_id == *browser),
             telegram: chats.telegram,
+            telegram_link: chats.telegram_link,
             whatsapp: chats.whatsapp,
             slack: chats.slack,
             discord: chats.discord,

@@ -465,6 +465,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Connect { .. }
         | Command::Entry(_)
         | Command::ConnectTelegram { .. }
+        | Command::LinkTelegram { .. }
         | Command::ConnectWhatsapp { .. }
         | Command::CorrectFact { .. }
         | Command::CreateAgent { .. }

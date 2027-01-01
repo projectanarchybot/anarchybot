@@ -7,9 +7,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{Asking, CentralEntry, now};
-use anarchy_line::entry::{
-    ASK, ASK_SECONDS, Ask, Grant, OFFERS, Offers, Opener, Provider, STATE_SECONDS, State, Tokens,
+use anarchy_core::{Answering, Asking, CentralEntry, now};
+use anarchy_line::{
+    Identity,
+    entry::{
+        ASK, ASK_SECONDS, Ask, Grant, OFFERS, Offers, Opener, Provider, STATE_SECONDS, State,
+        Tokens,
+    },
+    telegram::{self, Begun, Made, Want},
 };
 use anarchy_tools::{OauthError, provider};
 use anyhow::{Context, Result};
@@ -17,7 +22,7 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, StatusCode, body::Bytes, client::conn::http1, header};
 use hyper_util::rt::TokioIo;
 use rustls::{ClientConfig, pki_types::ServerName};
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::json;
 use tokio::{net::TcpStream, time::sleep, time::timeout};
 use tokio_rustls::TlsConnector;
@@ -139,16 +144,25 @@ impl Central {
         now() / 1000 + self.anywhere.state().ahead
     }
 
-    async fn asked(&self, provider: Provider, grant: Grant) -> Result<Option<Tokens>, OauthError> {
-        #[derive(Deserialize)]
-        struct Answer {
-            sealed: String,
-        }
+    /// The key this computer is known by in its account, when it is of one.
+    fn of_account(&self) -> Result<Identity, OauthError> {
         self.anywhere.account().ok_or(OauthError::Unreachable)?;
-        let identity = self
-            .anywhere
+        self.anywhere
             .identity()
-            .map_err(|_| OauthError::Unreachable)?;
+            .map_err(|_| OauthError::Unreachable)
+    }
+
+    /// Sends what was signed with that key, noting whether the service is out.
+    async fn signed(&self, path: &str, asked: String) -> Option<(StatusCode, Bytes)> {
+        let body = json!({ "asked": asked }).to_string();
+        let answer = self.request(Method::POST, path, body.into_bytes()).await;
+        let status = answer.as_ref().map(|(status, _)| *status);
+        self.heard().down = status.is_none_or(|status| status.is_server_error());
+        answer
+    }
+
+    async fn asked(&self, provider: Provider, grant: Grant) -> Result<Option<Tokens>, OauthError> {
+        let identity = self.of_account()?;
         let opener = Opener::new().map_err(|_| OauthError::Unreachable)?;
         let ask = Ask {
             key: identity.public(),
@@ -157,23 +171,62 @@ impl Central {
             seal: opener.public().to_owned(),
             until: self.time() + ASK_SECONDS,
         };
-        let body = json!({ "asked": ask.sign(&identity) }).to_string();
-        let answer = self.request(Method::POST, ASK, body.into_bytes()).await;
-        let status = answer.as_ref().map(|(status, _)| *status);
-        self.heard().down = status.is_none_or(|status| status.is_server_error());
-        match answer {
-            Some((StatusCode::OK, body)) => {
-                let sealed: Answer =
-                    serde_json::from_slice(&body).map_err(|_| OauthError::Unreadable)?;
-                let opened = opener.open(&sealed.sealed).ok_or(OauthError::Unreadable)?;
-                let tokens = serde_json::from_slice(&opened);
-                tokens.map(Some).map_err(|_| OauthError::Unreadable)
-            }
+        match self.signed(ASK, ask.sign(&identity)).await {
+            Some((StatusCode::OK, body)) => opened(opener, &body).map(Some),
             Some((StatusCode::NO_CONTENT, _)) => Ok(None),
             Some((StatusCode::FORBIDDEN, _)) => Err(OauthError::Refused),
             _ => Err(OauthError::Unreachable),
         }
     }
+
+    /// Asks about the bot of Telegram. Over, or of no account, is told as refused.
+    async fn about_bot(
+        &self,
+        identity: &Identity,
+        want: Want,
+    ) -> Result<(StatusCode, Bytes), OauthError> {
+        let ask = telegram::Ask {
+            key: identity.public(),
+            want,
+            until: self.time() + ASK_SECONDS,
+        };
+        match self.signed(telegram::ASK, ask.sign(identity)).await {
+            Some(answer @ (StatusCode::OK | StatusCode::NO_CONTENT, _)) => Ok(answer),
+            Some((StatusCode::GONE, _)) => Err(OauthError::Refused),
+            _ => Err(OauthError::Unreachable),
+        }
+    }
+
+    async fn begun(&self, name: String, language: String) -> Result<Begun, OauthError> {
+        let identity = self.of_account()?;
+        let want = Want::Begin { name, language };
+        let (_, body) = self.about_bot(&identity, want).await?;
+        serde_json::from_slice(&body).map_err(|_| OauthError::Unreadable)
+    }
+
+    async fn collected(&self, code: String) -> Result<Option<Made>, OauthError> {
+        let identity = self.of_account()?;
+        let opener = Opener::new().map_err(|_| OauthError::Unreachable)?;
+        let want = Want::Collect {
+            code,
+            seal: opener.public().to_owned(),
+        };
+        match self.about_bot(&identity, want).await? {
+            (StatusCode::OK, body) => opened(opener, &body).map(Some),
+            _ => Ok(None),
+        }
+    }
+}
+
+/// What the service sealed to the key of this one answer.
+fn opened<T: DeserializeOwned>(opener: Opener, body: &[u8]) -> Result<T, OauthError> {
+    #[derive(Deserialize)]
+    struct Answer {
+        sealed: String,
+    }
+    let answer: Answer = serde_json::from_slice(body).map_err(|_| OauthError::Unreadable)?;
+    let plain = opener.open(&answer.sealed).ok_or(OauthError::Unreadable)?;
+    serde_json::from_slice(&plain).map_err(|_| OauthError::Unreadable)
 }
 
 impl CentralEntry for Central {
@@ -200,6 +253,14 @@ impl CentralEntry for Central {
 
     fn ask(&self, provider: Provider, grant: Grant) -> Asking<'_> {
         Box::pin(self.asked(provider, grant))
+    }
+
+    fn bot_begin(&self, name: String, language: String) -> Answering<'_, Begun> {
+        Box::pin(self.begun(name, language))
+    }
+
+    fn bot_collect(&self, code: String) -> Answering<'_, Option<Made>> {
+        Box::pin(self.collected(code))
     }
 }
 

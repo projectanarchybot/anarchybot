@@ -21,8 +21,8 @@ use crate::{
     App, named, tools,
     wire::{
         Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BotLevel, BrowserSession,
-        ChatInfo, ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, PhoneLink,
-        ProviderInfo, SecretInfo, Settings, Template, TerminalSwitch,
+        ChatInfo, ConnectorInfo, EngineInfo, LinkInfo, NoticeInfo, NumberInfo, NumberSetup,
+        PhoneLink, ProviderInfo, SecretInfo, Settings, Template, TerminalSwitch,
     },
 };
 
@@ -188,6 +188,10 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
         push_key: status.push_key,
         subscribed: status.subscribed,
         bot: status.telegram.map(telegram_info),
+        link: status.telegram_link.filter(|_| owner).map(|link| LinkInfo {
+            phone: link.open.as_deref().and_then(phone_link),
+            failed: link.failed,
+        }),
         slack_bot: status.slack.map(bot_info),
         discord_bot: status.discord.map(bot_info),
         number: status.whatsapp.map(|whatsapp| NumberInfo {

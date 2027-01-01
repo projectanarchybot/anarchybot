@@ -70,6 +70,8 @@ mod notices;
 mod noting;
 #[path = "server/oauth.rs"]
 mod oauth;
+#[path = "server/one_touch.rs"]
+mod one_touch;
 #[path = "server/pages.rs"]
 mod pages;
 #[path = "server/people.rs"]

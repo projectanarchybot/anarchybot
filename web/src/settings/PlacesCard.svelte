@@ -108,7 +108,7 @@
 </SettingsCard>
 
 {#if connecting === 'telegram'}
-  <TelegramDialog {bot} onclose={() => (connecting = undefined)} />
+  <TelegramDialog {bot} link={notices.link} onclose={() => (connecting = undefined)} />
 {:else if connecting === 'whatsapp'}
   <WhatsappDialog {number} onclose={() => (connecting = undefined)} />
 {:else if connecting}

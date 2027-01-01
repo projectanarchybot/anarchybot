@@ -140,6 +140,7 @@ import {
   listedSettings,
   registeredSettings,
   movePlan,
+  offeringOneTouch,
   replaced,
   signedTo,
   linkService,
@@ -498,6 +499,7 @@ export class DemoServer implements Connection {
     if (!isNew) {
       if (scene === 'signin') this.#settings = awaySettings
       if (scene === 'broken') this.#settings = brokenSettings
+      if (scene === 'ties') this.#settings = offeringOneTouch(this.#settings)
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse), ...(scene === 'proof' && asProving) }
       return
     }

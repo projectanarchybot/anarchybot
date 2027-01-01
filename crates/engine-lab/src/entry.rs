@@ -2,12 +2,15 @@
 //! one registration at every provider, whose secret only it has.
 
 use std::sync::{
-    Arc, Mutex, PoisonError,
+    Arc, Mutex, MutexGuard, PoisonError,
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
 
-use anarchy_core::{Asking, CentralEntry};
-use anarchy_line::entry::{Grant, Offer, Offers, Provider, Tokens};
+use anarchy_core::{Answering, Asking, CentralEntry};
+use anarchy_line::{
+    entry::{Grant, Offer, Offers, Provider, Tokens},
+    telegram::{Begun, Made},
+};
 use anarchy_tools::OauthError;
 use serde_json::Value;
 
@@ -18,12 +21,24 @@ pub const SERVICE_RETURN: &str = "https://conta.exemplo.com/oauth/return";
 /// The id of our registration, which is public.
 pub const SERVICE_CLIENT: &str = "ours";
 
+/// The bot of the service that makes the bots of the people, pretended.
+#[derive(Debug, Default)]
+struct Maker {
+    offered: bool,
+    /// What was asked, as "Begin en" or "Collect".
+    asked: Vec<String>,
+    links: u32,
+    made: Option<Made>,
+    over: bool,
+}
+
 #[derive(Debug)]
 pub struct PretendedEntry {
     provider: Arc<FakeSignIn>,
     out: AtomicBool,
     asked: Mutex<Vec<String>>,
     states: AtomicU32,
+    maker: Mutex<Maker>,
 }
 
 impl PretendedEntry {
@@ -34,7 +49,67 @@ impl PretendedEntry {
             out: AtomicBool::new(false),
             asked: Mutex::default(),
             states: AtomicU32::new(0),
+            maker: Mutex::default(),
         })
+    }
+
+    fn maker(&self) -> MutexGuard<'_, Maker> {
+        self.maker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Starts offering the bot of Telegram by one touch.
+    pub fn offer_bot(&self) {
+        self.maker().offered = true;
+    }
+
+    /// The person made their bot in Telegram.
+    pub fn make_bot(&self, token: &str, user: i64) {
+        self.maker().made = Some(Made {
+            token: token.to_owned(),
+            user,
+        });
+    }
+
+    /// The link is over with no bot made.
+    pub fn end_link(&self) {
+        self.maker().over = true;
+    }
+
+    /// What was asked about bots, without the codes.
+    #[must_use]
+    pub fn asked_of_bots(&self) -> Vec<String> {
+        self.maker().asked.clone()
+    }
+
+    /// # Errors
+    ///
+    /// Fails while the service is out.
+    pub fn begin_bot(&self, language: &str) -> Result<Begun, OauthError> {
+        if self.down() {
+            return Err(OauthError::Unreachable);
+        }
+        let mut maker = self.maker();
+        maker.asked.push(format!("Begin {language}"));
+        maker.links += 1;
+        maker.over = false;
+        let code = format!("code-{}", maker.links);
+        let open = format!("https://t.me/maker_bot?start={code}");
+        Ok(Begun { code, open })
+    }
+
+    /// # Errors
+    ///
+    /// Fails while the service is out, or when the link is over.
+    pub fn collect_bot(&self) -> Result<Option<Made>, OauthError> {
+        if self.down() {
+            return Err(OauthError::Unreachable);
+        }
+        let mut maker = self.maker();
+        maker.asked.push("Collect".to_owned());
+        match maker.over {
+            true => Err(OauthError::Refused),
+            false => Ok(maker.made.clone()),
+        }
     }
 
     /// Stops, or starts again, answering.
@@ -84,6 +159,7 @@ impl CentralEntry for PretendedEntry {
         Some(Offers {
             redirect: SERVICE_RETURN.to_owned(),
             providers: Provider::ALL.map(offer).to_vec(),
+            telegram: self.maker().offered,
         })
     }
 
@@ -98,6 +174,16 @@ impl CentralEntry for PretendedEntry {
 
     fn ask(&self, provider: Provider, grant: Grant) -> Asking<'_> {
         let answer = self.answer(provider, &grant);
+        Box::pin(async move { answer })
+    }
+
+    fn bot_begin(&self, _name: String, language: String) -> Answering<'_, Begun> {
+        let answer = self.begin_bot(&language);
+        Box::pin(async move { answer })
+    }
+
+    fn bot_collect(&self, _code: String) -> Answering<'_, Option<Made>> {
+        let answer = self.collect_bot();
         Box::pin(async move { answer })
     }
 }
