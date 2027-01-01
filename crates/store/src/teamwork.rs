@@ -615,7 +615,8 @@ fn others(
                 AND id NOT IN (SELECT who FROM item_people WHERE item = ?1)
         UNION ALL
         SELECT id, name, 1, 0, 0, 0 FROM agents
-            WHERE removed_at IS NULL AND retired_at IS NULL AND id NOT IN (SELECT who FROM item_people WHERE item = ?1)";
+            WHERE removed_at IS NULL AND retired_at IS NULL
+                AND id NOT IN (SELECT who FROM item_people WHERE item = ?1)";
     let found = connection
         .prepare_cached(sql)?
         .query_map(params![id, person], read_person)?
