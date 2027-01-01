@@ -641,6 +641,7 @@ impl AcpConversation {
         let ours = tracked.call.ours(&self.options.offered).is_some();
         let changes = tracked.call.line_changes().filter(|_| ok);
         let result = tracked.call.result();
+        let text = tracked.call.text();
         if ok && !tracked.asked && !through_us && !ours {
             self.events.push_back(EngineEvent::Unasked(call));
         }
@@ -649,6 +650,7 @@ impl AcpConversation {
             ok,
             changes,
             result,
+            text,
         });
     }
 
@@ -1008,6 +1010,7 @@ impl Conversation for AcpConversation {
                     ok,
                     changes: None,
                     result: None,
+                    text: None,
                 });
             }
             // The protocol has no room for the reason of a refusal.

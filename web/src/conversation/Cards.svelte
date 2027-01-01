@@ -1,3 +1,11 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Only under an answer that has them.
+  const proofBox = lazy(() => import('./Proof.svelte'))
+  const splitRows = lazy(() => import('./Rows.svelte'))
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte'
   import { touch, useApp } from '../lib/app.svelte'
@@ -19,8 +27,8 @@
 
   /**
    * What a bot put under its answer: a proposal, next steps to tick, a text ready to be sent
-   * somewhere, a vote, how a page ended or what it paid alone. A person's message has only a
-   * vote. `row`: the message on screen.
+   * somewhere, a vote, how a page ended, what it paid alone, what shows it did what it says, or the
+   * rows of a split request. A person's message has only a vote. `row`: the message on screen.
    */
   type Props = { conversation: ConversationView; message: MessageView; row: HTMLElement }
   let { conversation, message, row }: Props = $props()
@@ -69,6 +77,18 @@
     }
   }
 </script>
+
+{#if card.once}
+  <p class="text-13 text-muted">{t.once.answered}</p>
+{/if}
+
+{#if card.split}
+  {#await splitRows() then { default: Rows }}<Rows {conversation} {message} />{/await}
+{/if}
+
+{#if card.proof}
+  {#await proofBox() then { default: Proof }}<Proof {conversation} {message} />{/await}
+{/if}
 
 <!-- A guest answers nothing but in words, which the message already says. -->
 {#if card.vote && !app.guest}

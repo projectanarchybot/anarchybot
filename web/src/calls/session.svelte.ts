@@ -1,7 +1,8 @@
 import { touch, type App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
-import type { CallListener, CallNews, CallState, Phone } from '../lib/protocol'
+import type { CallGuest, CallListener, CallNews, CallState, Phone } from '../lib/protocol'
 import { conversationHref, callHref } from '../lib/route'
+import { remembered } from '../lib/storage'
 import { spokenLanguage } from '../voice/listen'
 import { CLEARED, openMicrophone } from '../voice/mic'
 import { Showing, type Shows } from './showing'
@@ -66,6 +67,18 @@ export class CallSession implements CallListener {
   unseen = $state(false)
   /** Why the call could not be made. */
   problem = $state<string>()
+  /** Since when the call is being recorded. */
+  recording = $state<number>()
+  notRecorded = $state(false)
+  /** Who was brought in, and who speaks among all of them. */
+  guests = $state.raw<CallGuest[]>([])
+  speaker = $state<string>()
+  /** The bot used its browser in this call, and whether what it does there is on screen. */
+  sited = $state(false)
+  watching = $state(false)
+  /** Only what is held to be said is heard, which each person chooses for each device. */
+  hold = $state(false)
+  holding = $state(false)
   /** How loud the microphone and the bot are now, from 0 to 1. Read in the rhythm of who draws them. */
   heardLevel = 0
   spokenLevel = 0
@@ -93,6 +106,11 @@ export class CallSession implements CallListener {
     this.conversationId = conversationId
     this.agentId = agentId
     this.#from = from
+    this.hold = remembered.read(this.#holdKey()) !== undefined
+  }
+
+  #holdKey(): string {
+    return `anarchy.hold.${this.#app.person}`
   }
 
   /** Asks for the microphone, which only a touch may lead to, and calls. */
@@ -176,6 +194,10 @@ export class CallSession implements CallListener {
       this.#looked = Date.now()
       void this.showing.look()
     }
+    if (this.hold) {
+      if (this.holding) this.#app.callSound(samples)
+      return
+    }
     if (!this.muted) return this.#app.callSound(samples)
     this.#loud = level > SPEAKING ? this.#loud + 1 : 0
     if (this.#loud === SPEAKING_PIECES) this.unheard = true
@@ -211,6 +233,22 @@ export class CallSession implements CallListener {
         break
       case 'endingSoon':
         this.endingSoon = news.minutes
+        break
+      case 'recording':
+        this.recording = news.ms === undefined ? undefined : Date.now() - news.ms
+        this.notRecorded = false
+        break
+      case 'notRecorded':
+        this.notRecorded = true
+        break
+      case 'site':
+        // Shown by itself the first time, and then as the person left it.
+        this.watching ||= !this.sited
+        this.sited = true
+        break
+      case 'cast':
+        this.guests = news.guests
+        this.speaker = news.speaker
         break
       // The call went to another device, and goes on there.
       case 'moved':
@@ -251,6 +289,40 @@ export class CallSession implements CallListener {
     this.#loud = 0
   }
 
+  record(on: boolean): void {
+    this.notRecorded = false
+    void this.#order('callRecord', { on })
+  }
+
+  /** Brings a bot into the call. Fails when it cannot come, which the screen says. */
+  async invite(agentId: string): Promise<void> {
+    if (this.#id === undefined) return
+    await this.#app.ask({ type: 'callInvite', callId: this.#id, agentId })
+  }
+
+  dismiss(agentId: string): void {
+    void this.#order('callDismiss', { agentId })
+  }
+
+  holdToTalk(hold: boolean): void {
+    this.release()
+    this.hold = hold
+    remembered.write(this.#holdKey(), hold ? '1' : undefined)
+    this.unheard = false
+  }
+
+  press(): void {
+    if (!this.hold || this.holding || this.#id === undefined) return
+    this.holding = true
+    void this.#order('callHold', { held: true })
+  }
+
+  release(): void {
+    if (!this.holding) return
+    this.holding = false
+    void this.#order('callHold', { held: false })
+  }
+
   cardShown(approvalId: string): void {
     void this.#order('callCardShown', { approvalId })
   }
@@ -262,6 +334,8 @@ export class CallSession implements CallListener {
 
   /** The connection fell. */
   fell(): void {
+    // The server lets go of what was held when the line falls.
+    this.holding = false
     this.state = 'onHold'
     this.#speaker?.port.postMessage('clear')
     this.#fallen ??= setTimeout(() => this.#end(), LONGEST_FALL_MS)
@@ -281,7 +355,7 @@ export class CallSession implements CallListener {
   }
 
   /** The server may have ended the call meanwhile, which needs no telling. */
-  async #order<T extends 'callHangUp' | 'callPlayed' | 'callCardShown'>(type: T, more?: object): Promise<void> {
+  async #order<T extends 'callHangUp' | 'callPlayed' | 'callCardShown' | 'callRecord' | 'callHold' | 'callDismiss'>(type: T, more?: object): Promise<void> {
     if (this.#id === undefined) return
     await this.#app.ask({ type, callId: this.#id, ...more } as never).catch(() => undefined)
   }

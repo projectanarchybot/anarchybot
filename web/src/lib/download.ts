@@ -1,10 +1,16 @@
 /** Hands the person a file made here. */
 export function download(name: string, file: Blob): void {
+  const url = URL.createObjectURL(file)
+  downloadFrom(name, url)
+  URL.revokeObjectURL(url)
+}
+
+/** Has the browser keep what an address of ours gives. */
+export function downloadFrom(name: string, url: string): void {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(file)
+  link.href = url
   link.download = name
   link.click()
-  URL.revokeObjectURL(link.href)
 }
 
 /** A name keeps only what every system takes in one. */

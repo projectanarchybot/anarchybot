@@ -90,7 +90,8 @@
     return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
   })
 
-  const made = $derived(conversation.attachments.filter((one) => one.made?.message === message.id))
+  // The paper of a proof is opened from the proof.
+  const made = $derived(conversation.attachments.filter((one) => one.made?.message === message.id && one.id !== message.card?.proof?.paper))
   // Only the answer being written moves, and one that has just ended: the older ones stay still.
   const face = $derived.by((): BotState | undefined => {
     if (message.open) {

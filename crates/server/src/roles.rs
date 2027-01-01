@@ -82,6 +82,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Flows
         | Command::Handoffs { .. }
         | Command::Topics { .. }
+        | Command::SplitRows { .. }
         | Command::LinkCard { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
@@ -339,6 +340,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::AskOnce { .. }
+        | Command::LookAgain { .. }
         | Command::Usual { .. }
         | Command::Queue { .. }
         | Command::Schedule { .. }
@@ -356,6 +359,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Noting(_)
         | Command::Call(_)
         | Command::StartItem { .. }
+        | Command::AnswerRow { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
@@ -677,7 +681,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 606);
+        assert_eq!(kinds.len(), 614);
         Ok(())
     }
 

@@ -937,6 +937,31 @@ impl Session {
                 }
                 core.send_typed(conversation_id, self.said(message)).await?;
             }
+            Command::SplitRows {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                let rows = core.split_rows(person, conversation_id, message_id).await?;
+                return Ok(Some(Payload::SplitRows(rows)));
+            }
+            Command::LookAgain {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                core.look_again(self.project()?, person, conversation_id, message_id)
+                    .await?;
+            }
+            Command::AskOnce {
+                conversation_id,
+                agent_id,
+                message,
+            } => {
+                let person = self.who.person.clone();
+                core.ask_once(person, conversation_id, agent_id, self.said(message))
+                    .await?;
+            }
             Command::Usual { conversation_id } => {
                 let person = self.who.person.clone();
                 let usual = core.usual(conversation_id, person).await?;
@@ -1659,6 +1684,10 @@ impl Session {
             Command::MoveItem { id, stage, before } => {
                 core.move_item(self.who.person.clone(), id, stage, before)
                     .await?;
+            }
+            Command::AnswerRow { id, text } => {
+                let person = self.who.person.clone();
+                core.answer_row(self.project()?, person, id, &text).await?;
             }
             Command::StartItem { id } => {
                 core.start_item(self.project()?, self.who.person.clone(), id)
@@ -2894,7 +2923,7 @@ impl Session {
                         follow.push(id.clone());
                         frames.push(match self.who.role {
                             Role::Guest => snapshot(&moment, said_only(open), LongView::default()),
-                            _ => snapshot(&moment, open, beside),
+                            _ => snapshot(&moment, of_theirs(open, &self.who.person), beside),
                         });
                     }
                     // Anything else matters more than a conversation that is not there.
@@ -2964,6 +2993,12 @@ fn said_only(mut open: OpenConversation) -> OpenConversation {
     open.attachments.clear();
     open.changes = None;
     open.calls.clear();
+    open
+}
+
+/// A conversation as a person reads it: with no recording but theirs.
+fn of_theirs(mut open: OpenConversation, person: &PersonId) -> OpenConversation {
+    open.attachments.retain(|file| file.theirs(person));
     open
 }
 

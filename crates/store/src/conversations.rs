@@ -13,7 +13,7 @@ use crate::{
     binned::Gone,
     board, conversing, group_pages,
     items::json,
-    long, queue, steps, team, transcripts,
+    long, queue, split_rows, steps, team, transcripts,
     turns::enqueue,
 };
 
@@ -310,8 +310,10 @@ impl Store {
         &self,
         id: ConversationId,
     ) -> Result<(Conversation, Vec<Attachment>), StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
-            let files = attachments::of(connection, &id)?;
+            let mut files = attachments::of_with(connection, &id, true)?;
+            mask.recordings(&mut files);
             Ok((conversation(connection, id)?, files))
         })
         .await
@@ -838,6 +840,7 @@ pub(crate) fn receive(
     conversing::add_quotes(connection, conversation_id, seq, &message.quotes)?;
     conversing::claim(connection, conversation_id, seq, asker)?;
     touch(connection, conversation_id, message.at)?;
+    split_rows::answered(connection, conversation_id)?;
     // Whoever is put in line reads what waited too.
     long::close_offer(connection, conversation_id)?;
     let mut joined = Vec::new();

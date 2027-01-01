@@ -7,14 +7,14 @@ use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
-    sync::{Arc, OnceLock, atomic::AtomicBool},
+    sync::{Arc, Mutex, OnceLock, PoisonError, atomic::AtomicBool},
 };
 
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, GroupTurn, Mask, MeetingPart,
-    MessageId, PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, BotApp, Cause, Ceiling, ConversationId, Errand, GroupTurn, Mask,
+    MeetingPart, MessageId, PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
     Http, REQUEST_TOOL, SecretRequest, request_tool,
@@ -36,6 +36,7 @@ use crate::{
     conversation_tools::{
         InConversation, InConversationRequest, NOTES, VOTE, notes_tool, vote_tool,
     },
+    delivery_proof::{Claimed, Shows},
     family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{StepRequest, Stepping, step_tools},
     items::tools::{Counter, ThingsRequest, thing_tools},
@@ -67,8 +68,9 @@ use crate::{
         tools::{self as site_tools, SiteDesk, SiteRequest},
     },
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
+    splitting::{SPLIT, SplitRequest, split_tool},
     tables::tools::{TableDesk, TablesRequest, table_tools},
-    team::{AskRequest, Envoy, Mates},
+    team::{AskRequest, Envoy, Mates, ceiling_of},
     turn_asked::TurnAsked,
     vault::Secret,
     waiting::tools::{
@@ -104,6 +106,11 @@ pub(crate) struct OneTurn {
     /// Absent in a process started ahead.
     pub(crate) turn: Option<TurnId>,
     pub(crate) agent_id: AgentId,
+    pub(crate) conversation_id: ConversationId,
+    /// What a bot this one gives work to may do at most.
+    pub(crate) ceiling: Option<Ceiling>,
+    /// What the bot says it checked, held until the answer ends and all it read is known.
+    pub(crate) claimed: Mutex<Option<(Vec<Claimed>, Option<Shows>)>>,
 }
 
 /// Our tools that change nothing of what the team keeps.
@@ -351,6 +358,10 @@ pub(crate) enum Use {
         request: CardRequest,
         teller: Arc<OneTurn>,
     },
+    Split {
+        request: SplitRequest,
+        teller: Arc<OneTurn>,
+    },
     InConversation {
         request: InConversationRequest,
         desk: Arc<InConversation>,
@@ -513,6 +524,7 @@ impl Use {
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::ProgramHelp(request) => ToolReply::done(request.answers()),
             Self::Card { request, teller } => teller.show_card(request).await,
+            Self::Split { request, teller } => teller.split(request).await,
             Self::InConversation { request, desk } => desk.run(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Service { wanted, offerer } => offerer.run(wanted).await,
@@ -659,6 +671,15 @@ impl Toolbox {
     /// What this turn researches and delivers with, when it reaches the web.
     pub(crate) fn researcher(&self) -> Option<&Researcher> {
         self.web.as_ref().map(|(_, researcher)| &**researcher)
+    }
+
+    /// What the bot said it checked in this answer, taken once it ends.
+    pub(crate) fn take_claimed(&self) -> Option<(Vec<Claimed>, Option<Shows>)> {
+        let claimed = &self.teller.claimed;
+        claimed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Whether a teammate answered since the last time this was asked.
@@ -908,6 +929,7 @@ impl Toolbox {
         } else if call.tool == RECIPE
             || call.tool == END_CALL
             || call.tool == CARD
+            || call.tool == SPLIT
             || call.tool == VOTE
             || call.tool == NOTES
             || call.tool == TELL_ONLY
@@ -1122,6 +1144,12 @@ impl Toolbox {
         }
         if let Some(request) = own_use::<CardRequest>(&[CARD], &call.tool, &call.input) {
             return Ok(Use::Card {
+                request: request.map_err(ToolReply::failed)?,
+                teller: Arc::clone(&self.teller),
+            });
+        }
+        if let Some(request) = own_use::<SplitRequest>(&[SPLIT], &call.tool, &call.input) {
+            return Ok(Use::Split {
                 request: request.map_err(ToolReply::failed)?,
                 teller: Arc::clone(&self.teller),
             });
@@ -1506,13 +1534,19 @@ impl Inner {
         ahead: Option<PersonId>,
     ) -> Arc<Toolbox> {
         let lent = turn.and_then(|turn| turn.errand.as_ref());
+        // What holds this turn to less than its bot has.
+        let ceiling = lent
+            .map(|errand| &errand.ceiling)
+            .or_else(|| turn.and_then(|turn| turn.held.as_ref()));
+        let visit = turn.and_then(|turn| turn.visit);
+        let once = visit.is_some_and(|visit| visit.once);
         let guested = self.guested(conversation_id).await;
         let mut secrets = Vec::new();
         let mut secret_ids = Vec::new();
         match self.store.granted(agent.id.clone()).await {
             Ok(granted) => {
                 for (id, name, sealed) in granted {
-                    if lent.is_some_and(|errand| !errand.ceiling.secrets.contains(&id)) {
+                    if ceiling.is_some_and(|ceiling| !ceiling.secrets.contains(&id)) {
                         continue;
                     }
                     secret_ids.push(id.clone());
@@ -1544,9 +1578,12 @@ impl Inner {
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.pays_brief(agent, sight.clone()).await);
         brief.push_str(&self.rules_brief(sight).await);
-        brief.push_str(&self.panel_brief(conversation_id).await);
         let group = self.group_of(conversation_id, turn_id, &agent.id).await;
-        if !group.told.is_empty() {
+        // A visitor is told nothing of the conversation it is not in.
+        if visit.is_none() {
+            brief.push_str(&self.panel_brief(conversation_id).await);
+        }
+        if visit.is_none() && !group.told.is_empty() {
             brief.push_str("\n\nThe people of this group tell every bot in it:\n");
             brief.push_str(&group.told);
         }
@@ -1623,6 +1660,31 @@ impl Inner {
         // Only the person who reads an answer as it comes can act on a card.
         if attended {
             offered.push(card_tool());
+        }
+        // The work of a row says what it is missing, and splits no further.
+        let row = self
+            .store
+            .is_row(conversation_id.clone())
+            .await
+            .unwrap_or_else(|error| {
+                log("could not read whether this is the work of a row", &error);
+                true
+            });
+        if row && attended {
+            brief.push_str(
+                "\nWhen only the person can say what you need to finish this, ask it and put the \
+                 question in `missing` of answer_card.\n",
+            );
+        }
+        // Rows are for the request of a person, not for the work of a row or of a visitor. They
+        // are of a bot that shares work out, as the assistant does: one with nothing pays nothing.
+        let splits = agent.profile.team.delegates
+            && attended
+            && !row
+            && visit.is_none()
+            && !self.unkept.has(conversation_id);
+        if splits {
+            offered.push(split_tool());
         }
         let kept = !self.unkept.has(conversation_id);
         // Nothing to read, no tool: the first note is the person's.
@@ -1823,6 +1885,9 @@ impl Inner {
             inner: Arc::clone(self),
             turn: turn_id,
             agent_id: agent.id.clone(),
+            conversation_id: conversation_id.clone(),
+            ceiling: turn.map(|turn| ceiling_of(turn, secret_ids.clone())),
+            claimed: Mutex::default(),
         });
         let offerer = match agent.persona.is_some() {
             true => {
@@ -2037,6 +2102,11 @@ impl Inner {
                 Ok(task) => waiter.say_nothing(task),
                 Err(error) => log("could not keep a look quiet", &error),
             }
+        }
+        // One asked once answers with what it knows and the web, and keeps nothing of here.
+        if once {
+            offered.clear();
+            brief.clear();
         }
         Arc::new(Toolbox {
             offered: offered.into(),

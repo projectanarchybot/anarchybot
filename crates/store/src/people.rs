@@ -511,6 +511,7 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM background_photos WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM person_photos WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM apart_answers WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM attachments WHERE recorded ->> 'by' = ?1", [id])?;
     connection.execute("DELETE FROM read_marks WHERE person_id = ?1", [id])?;
     // Nobody answers for who left, and who left answers for nobody.
     connection.execute("DELETE FROM stand_ins WHERE person_id = ?1", [id])?;

@@ -506,6 +506,10 @@ pub(crate) async fn converse(
                 running.requests.retain(|waiting| *waiting != request);
                 // What it says after a teammate answered goes below that answer.
                 draft.read_more |= draft.toolbox.take_answered();
+                let browsed = draft.steps.get(&step).is_some_and(|(step, ..)| step.page);
+                if let Some(picture) = reply.picture.as_deref().filter(|_| browsed) {
+                    draft.seen.pictured(picture);
+                }
                 if long {
                     reply = draft.toolbox.trimmed(reply).await;
                 }
@@ -550,8 +554,15 @@ pub(crate) async fn converse(
                 ok,
                 changes,
                 result,
+                text,
             })) => {
                 quiet.heard();
+                if draft.reading.remove(&id)
+                    && ok
+                    && let Some(text) = &text
+                {
+                    draft.seen.read(text);
+                }
                 if let Some(approved) = running.allowed.remove(&id) {
                     inner.action_ended(approved, ok).await;
                 }

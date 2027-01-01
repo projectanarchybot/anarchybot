@@ -14,16 +14,19 @@ use tokio::{
 };
 
 use super::{
-    Aside, CallControl, CallEnd, CallNews, CallState, Caller, Order, consent,
+    Aside, CallControl, CallEnd, CallGuest, CallNews, CallState, Caller, Order, consent,
+    recording::Recording,
     speaker::{Speaker, Voiced},
     split::Splitter,
 };
-use crate::{ActivityState, Event, Inner, log, now};
+use crate::{ActivityState, CoreError, Event, Inner, log, now};
 
 /// Sentences remembered, to tell how far one was heard.
 const REMEMBERED: usize = 64;
 /// Silence given to the hearing when the line falls, so that what was being said ends.
 const SILENT_FRAMES: usize = 10;
+/// How long what was held to be said waits for the last of it to be written down.
+const RELEASE_WAIT: Duration = Duration::from_secs(3);
 
 /// What a call says by itself, in the language of the person.
 struct Lines {
@@ -33,6 +36,10 @@ struct Lines {
     may_it: &'static str,
     dropped: &'static str,
     stopped: &'static str,
+    recording: &'static str,
+    recorded: &'static str,
+    /// What a recording is called, before the name of the bot.
+    recording_of: &'static str,
 }
 
 /// The sentence of what was left to be done beside the talk, once it ended.
@@ -86,6 +93,9 @@ fn lines(language: Language) -> Lines {
             may_it: "Posso fazer? Diga sim ou toque na tela.",
             dropped: "Certo, cancelado.",
             stopped: "Certo, interrompido.",
+            recording: "Gravando esta ligação.",
+            recorded: "Parei de gravar.",
+            recording_of: "Ligação com",
         },
         Language::Es => Lines {
             anybody_there: "¿Sigues ahí?",
@@ -94,6 +104,9 @@ fn lines(language: Language) -> Lines {
             may_it: "¿Puedo hacerlo? Di que sí o toca la pantalla.",
             dropped: "De acuerdo, cancelado.",
             stopped: "De acuerdo, paré.",
+            recording: "Estoy grabando esta llamada.",
+            recorded: "Dejé de grabar.",
+            recording_of: "Llamada con",
         },
         Language::En => Lines {
             anybody_there: "Are you still there?",
@@ -102,6 +115,9 @@ fn lines(language: Language) -> Lines {
             may_it: "May I? Say yes or touch the screen.",
             dropped: "Okay, I let it go.",
             stopped: "Okay, I stopped.",
+            recording: "Recording this call.",
+            recorded: "I stopped recording.",
+            recording_of: "Call with",
         },
     }
 }
@@ -116,6 +132,15 @@ struct Asked {
 /// How long after the last thing heard of the person the next speaker of a meeting still waits
 /// for them to finish.
 const TALKING: Duration = Duration::from_secs(6);
+
+/// A bot brought into the call.
+struct Guest {
+    id: AgentId,
+    name: String,
+    heard_from: u64,
+    /// The first thing said since it came in: it is told nothing before it.
+    since: Option<MessageId>,
+}
 
 /// The meeting a call is, when it is of a group.
 struct Sitting {
@@ -141,6 +166,21 @@ pub(super) struct Session {
     conversation_id: ConversationId,
     /// The bot of the call, or the one speaking in its meeting.
     agent_id: AgentId,
+    /// The bot called, or who leads the meeting: a recording goes by its name.
+    called: AgentId,
+    guests: Vec<Guest>,
+    host_name: String,
+    /// Who was to say each sentence given and not yet begun, for a recording.
+    said_by: VecDeque<String>,
+    /// The name of the bot speaking and of the person, as a recording writes them.
+    names: (String, String),
+    recording: Option<Recording>,
+    /// What was written down of what the person holds to say.
+    held: Option<Vec<String>>,
+    /// Since they let go, while the last of it is being written down.
+    releasing: Option<Instant>,
+    /// The bot used its browser in this call.
+    sited: bool,
     sitting: Option<Sitting>,
     caller: Caller,
     events: broadcast::Receiver<Event>,
@@ -159,7 +199,7 @@ pub(super) struct Session {
     /// The browser still has sound to play.
     sounding: bool,
     number: u32,
-    sentences: VecDeque<(u32, String)>,
+    sentences: VecDeque<(u32, String, String)>,
     heard: u32,
     /// The open message being said.
     answer: Option<MessageId>,
@@ -201,7 +241,16 @@ impl Session {
             inner,
             id,
             conversation_id,
+            called: agent_id.clone(),
+            guests: Vec::new(),
+            host_name: String::new(),
+            said_by: VecDeque::new(),
             agent_id,
+            names: Default::default(),
+            recording: None,
+            held: None,
+            releasing: None,
+            sited: false,
             sitting: meeting.map(|meeting| Sitting {
                 meeting,
                 held: false,
@@ -279,6 +328,13 @@ impl Session {
                     break end;
                 },
             }
+            if self
+                .releasing
+                .is_some_and(|since| since.elapsed() >= RELEASE_WAIT)
+            {
+                self.send_held().await;
+            }
+            self.write_recording().await;
             // Quiet is counted from when the bot last did something.
             if busy || self.busy() {
                 self.quiet_since = Instant::now();
@@ -369,9 +425,15 @@ impl Session {
         } else {
             self.quiet_since + times.ask_after
         };
-        other
-            .min(longest)
-            .min(self.talking.map_or(longest, |since| since + TALKING))
+        let waits = [
+            self.talking.map(|since| since + TALKING),
+            self.releasing.map(|since| since + RELEASE_WAIT),
+            self.recording.as_ref().map(Recording::due),
+        ];
+        waits
+            .into_iter()
+            .flatten()
+            .fold(other.min(longest), Instant::min)
     }
 
     fn time_passed(&mut self) -> Option<CallEnd> {
@@ -421,7 +483,13 @@ impl Session {
     /// Takes the voice of the bot that is to speak, as it is chosen now.
     async fn take_voice(&mut self) {
         match self.inner.store.agent(self.agent_id.clone()).await {
-            Ok(agent) => self.voice = agent.profile.voice,
+            Ok(agent) => {
+                self.voice = agent.profile.voice;
+                self.names.0 = agent.profile.name.clone();
+                if self.agent_id == self.called {
+                    self.host_name = agent.profile.name;
+                }
+            }
             Err(error) => log("could not read the voice of a bot", &error),
         }
     }
@@ -430,6 +498,7 @@ impl Session {
         let said = (sentence, self.voice);
         if self.news.is_some() && self.speaker.sentences.try_send(said).is_ok() {
             self.queued += 1;
+            self.said_by.push_back(self.names.0.clone());
         }
     }
 
@@ -440,12 +509,16 @@ impl Session {
                 if self.sentences.len() == REMEMBERED {
                     self.sentences.pop_front();
                 }
-                self.sentences.push_back((self.number, text.clone()));
+                let name = self.said_by.pop_front().unwrap_or_default();
+                self.sentences.push_back((self.number, text.clone(), name));
                 let number = self.number;
                 self.tell(CallNews::Sentence { number, text }).await;
             }
             Voiced::Sound(sound) => {
                 self.sounding = true;
+                if let Some(recording) = &self.recording {
+                    recording.tape().said(&sound);
+                }
                 self.tell(CallNews::Sound(sound)).await;
             }
             Voiced::Ends => self.queued = self.queued.saturating_sub(1),
@@ -456,8 +529,12 @@ impl Session {
     fn hush(&mut self) {
         self.speaker = speaker_of(&self.inner, self.caller.language, self.speed);
         self.queued = 0;
+        self.said_by.clear();
         self.sounding = false;
         self.hushed = true;
+        if let Some(recording) = &self.recording {
+            recording.tape().hush();
+        }
     }
 
     /// The person spoke over the bot.
@@ -467,8 +544,8 @@ impl Session {
         let heard = self
             .sentences
             .iter()
-            .find(|(number, _)| *number == self.heard)
-            .map(|(_, text)| text.clone());
+            .find(|(number, ..)| *number == self.heard)
+            .map(|(_, text, _)| text.clone());
         self.inner.calls.interrupted(&self.id, heard);
         // One that waits for a yes has nothing to stop: stopping it would drop what it asked.
         if self.working && self.asked.is_none() {
@@ -490,22 +567,147 @@ impl Session {
         self.inner.calls.stay(&self.id);
         self.asking = None;
         self.quiet_since = Instant::now();
-        self.talking = (!matches!(heard, Heard::Said(_))).then(Instant::now);
+        self.talking = (!matches!(heard, Heard::Said(_) | Heard::Released(_))).then(Instant::now);
         match heard {
             Heard::Speech => {
                 if self.sounding || self.queued > 0 {
                     self.interrupt().await;
                 }
             }
-            Heard::Partial(text) => self.tell(CallNews::Heard { text, done: false }).await,
-            Heard::Said(text) => {
-                let said = CallNews::Heard {
-                    text: text.clone(),
-                    done: true,
-                };
-                self.tell(said).await;
-                self.take_in(text).await;
+            Heard::Partial(text) => {
+                let text = self.with_held(&text);
+                self.tell(CallNews::Heard { text, done: false }).await;
             }
+            // What is said while held waits for the person to let go.
+            Heard::Said(text) if self.held.is_some() => {
+                let text = self.keep_held(text);
+                self.tell(CallNews::Heard { text, done: false }).await;
+            }
+            Heard::Released(text) if self.held.is_some() => {
+                let text = self.keep_held(text);
+                // Unless they hold again already, and it all goes with what comes.
+                if self.releasing.is_some() {
+                    self.send_held().await;
+                } else {
+                    self.tell(CallNews::Heard { text, done: false }).await;
+                }
+            }
+            Heard::Said(text) | Heard::Released(text) => self.said_by_person(text).await,
+        }
+    }
+
+    async fn said_by_person(&mut self, text: String) {
+        if text.is_empty() {
+            return;
+        }
+        let said = CallNews::Heard {
+            text: text.clone(),
+            done: true,
+        };
+        self.tell(said).await;
+        if let Some(recording) = &mut self.recording {
+            recording.line(&self.names.1, &text).await;
+        }
+        self.take_in(text).await;
+    }
+
+    /// What was held so far, and then `more`.
+    fn with_held(&self, more: &str) -> String {
+        let held = self.held.iter().flatten().map(String::as_str);
+        let all: Vec<&str> = held.chain([more]).filter(|one| !one.is_empty()).collect();
+        all.join(" ")
+    }
+
+    fn keep_held(&mut self, text: String) -> String {
+        if let Some(held) = &mut self.held
+            && !text.is_empty()
+        {
+            held.push(text);
+        }
+        self.with_held("")
+    }
+
+    /// The person holds to speak: what the bot is saying stops, and nothing is sent until they
+    /// let go.
+    async fn hold(&mut self) {
+        self.releasing = None;
+        self.held.get_or_insert_default();
+        self.asking = None;
+        self.quiet_since = Instant::now();
+        if self.sounding || self.queued > 0 {
+            self.interrupt().await;
+        }
+    }
+
+    fn release(&mut self) {
+        if self.held.is_some() && self.releasing.is_none() {
+            self.releasing = Some(Instant::now());
+            self.inner.calls.feed(&self.id, None, Vec::new());
+        }
+    }
+
+    async fn send_held(&mut self) {
+        let text = self.with_held("");
+        self.held = None;
+        self.releasing = None;
+        self.said_by_person(text).await;
+    }
+
+    async fn record(&mut self) {
+        if self.recording.is_some() || self.news.is_none() {
+            return;
+        }
+        match self.begin_recording().await {
+            Ok(recording) => {
+                self.inner
+                    .calls
+                    .tape(&self.id, Some(Arc::clone(recording.tape())));
+                self.recording = Some(recording);
+                self.tell(CallNews::Recording(Some(0))).await;
+                self.say(lines(self.caller.language).recording.to_owned());
+            }
+            Err(error) => {
+                log("could not record a call", &error);
+                self.tell(CallNews::NotRecorded).await;
+            }
+        }
+    }
+
+    async fn begin_recording(&mut self) -> Result<Recording, CoreError> {
+        let people = self.inner.store.person_names().await?;
+        let person = people.into_iter().find(|one| one.id == self.caller.person);
+        self.names.1 = person.map(|one| one.name).unwrap_or_default();
+        let called = self.inner.store.agent(self.called.clone()).await?;
+        let of = lines(self.caller.language).recording_of;
+        let name = format!("{of} {}.wav", called.profile.name);
+        let (conversation, agent) = (self.conversation_id.clone(), self.called.clone());
+        let by = self.caller.person.clone();
+        Ok(Recording::begin(&self.inner, conversation, name, agent, by).await?)
+    }
+
+    /// Ends the recording and keeps it. `false` when there was none.
+    async fn stop_recording(&mut self) -> bool {
+        let Some(recording) = self.recording.take() else {
+            return false;
+        };
+        self.inner.calls.tape(&self.id, None);
+        self.tell(CallNews::Recording(None)).await;
+        if let Err(error) = recording.keep(&self.inner).await {
+            log("could not keep the recording of a call", &error);
+            self.tell(CallNews::NotRecorded).await;
+        }
+        true
+    }
+
+    async fn write_recording(&mut self) {
+        let Some(recording) = &mut self.recording else {
+            return;
+        };
+        // What was recorded up to here is kept.
+        if let Err(error) = recording.write_due().await {
+            log("could not write the recording of a call", &error);
+            self.stop_recording().await;
+            self.tell(CallNews::NotRecorded).await;
         }
     }
 
@@ -546,7 +748,14 @@ impl Session {
         if consent::is_drop(&text, self.caller.language) && self.take_back().await {
             return;
         }
+        if self.invite_by_voice(&text).await {
+            return;
+        }
+        let to = self.addressed(&text);
         let id = MessageId::random();
+        for guest in &mut self.guests {
+            guest.since.get_or_insert_with(|| id.clone());
+        }
         self.last_asked = Some(id.clone());
         let message = NewMessage {
             id,
@@ -565,12 +774,125 @@ impl Session {
             sitting.held = false;
         }
         // In a call with one bot it answers, whoever else it brought into the conversation.
-        let only = self.sitting.is_none().then(|| self.agent_id.clone());
+        let only = self.sitting.is_none().then(|| to.clone());
         let conversation = self.conversation_id.clone();
-        if let Err(error) = self.inner.send_to(conversation, message, only).await {
+        let visitor = self.guests.iter().find(|guest| guest.id == to);
+        let sent = match visitor {
+            Some(guest) => {
+                let since = guest.since.clone();
+                let asker = self.caller.person.to_string();
+                let agent = guest.id.clone();
+                let visit = self
+                    .inner
+                    .send_visit(conversation, agent, message, since, asker);
+                visit.await
+            }
+            None => self.inner.send_to(conversation, message, only).await,
+        };
+        if let Err(error) = sent {
             log("could not send what was said in a call", &error);
             self.awaiting = false;
         }
+    }
+
+    /// Who answers what was said: who is spoken to by name, or who spoke last.
+    fn addressed(&self, said: &str) -> AgentId {
+        if self.guests.is_empty() {
+            return self.agent_id.clone();
+        }
+        let names: Vec<&str> = std::iter::once(self.host_name.as_str())
+            .chain(self.guests.iter().map(|guest| guest.name.as_str()))
+            .collect();
+        match consent::named(said, &names) {
+            Some(0) => self.called.clone(),
+            Some(at) => self.guests[at - 1].id.clone(),
+            None => self.agent_id.clone(),
+        }
+    }
+
+    /// Brings in the bot that what was said asks to call. `false` when it asks for none.
+    async fn invite_by_voice(&mut self, said: &str) -> bool {
+        if self.sitting.is_some() {
+            return false;
+        }
+        let team = self.inner.team_of(Some(self.caller.person.clone()));
+        let Ok(team) = team.await else {
+            return false;
+        };
+        let callable: Vec<_> = team
+            .iter()
+            .filter(|agent| !agent.removed && !self.speaks(&agent.id))
+            .collect();
+        let names: Vec<&str> = callable
+            .iter()
+            .map(|one| one.profile.name.as_str())
+            .collect();
+        let Some(at) = consent::invited(said, self.caller.language, &names) else {
+            return false;
+        };
+        self.invite(callable[at].id.clone()).await;
+        true
+    }
+
+    async fn invite(&mut self, agent_id: AgentId) {
+        if self.sitting.is_some() || self.speaks(&agent_id) {
+            return;
+        }
+        let agent = match self.inner.store.agent(agent_id.clone()).await {
+            Ok(agent) => agent,
+            Err(error) => {
+                log("could not bring a bot into a call", &error);
+                return;
+            }
+        };
+        let heard_from = u64::try_from(self.began.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.guests.push(Guest {
+            id: agent_id,
+            name: agent.profile.name,
+            heard_from,
+            since: None,
+        });
+        self.tell_cast().await;
+    }
+
+    /// Takes a guest out, stopping what it was saying.
+    async fn dismiss(&mut self, agent_id: AgentId) {
+        let before = self.guests.len();
+        self.guests.retain(|guest| guest.id != agent_id);
+        if self.guests.len() == before {
+            return;
+        }
+        let conversation = self.conversation_id.clone();
+        if let Err(error) = self.inner.stop_agent(conversation, agent_id.clone()).await {
+            log("could not stop who left a call", &error);
+        }
+        if self.agent_id == agent_id {
+            self.hush();
+            self.tell(CallNews::Hush).await;
+            self.answer = None;
+            self.awaiting = false;
+            self.working = false;
+            self.agent_id = self.called.clone();
+            self.take_voice().await;
+        }
+        self.tell_cast().await;
+    }
+
+    async fn tell_cast(&self) {
+        let guests: Vec<_> = self.guests.iter().map(|guest| guest.id.clone()).collect();
+        self.inner.calls.cast(&self.id, guests);
+        self.tell(CallNews::Cast {
+            speaker: self.agent_id.clone(),
+            guests: self
+                .guests
+                .iter()
+                .map(|guest| CallGuest {
+                    agent_id: guest.id.clone(),
+                    heard_from: guest.heard_from,
+                })
+                .collect(),
+        })
+        .await;
     }
 
     /// Takes back what was last asked in this call: out of what waits when no bot began it,
@@ -607,6 +929,14 @@ impl Session {
         match order {
             Order::Control(CallControl::HangUp) => return Some(CallEnd::HungUp),
             Order::Control(CallControl::Played { sentence, done }) => {
+                // What began to sound since the last time was heard, and is written down.
+                if let Some(recording) = &mut self.recording {
+                    let new = self.heard + 1..=sentence;
+                    let heard = self.sentences.iter().filter(|(one, ..)| new.contains(one));
+                    for (_, text, name) in heard {
+                        recording.line(name, text).await;
+                    }
+                }
                 self.heard = sentence;
                 if done {
                     self.sounding = false;
@@ -618,6 +948,22 @@ impl Session {
                     && asked.id == id
                 {
                     asked.shown = true;
+                }
+            }
+            Order::Control(CallControl::Record(true)) => self.record().await,
+            Order::Control(CallControl::Record(false)) => {
+                if self.stop_recording().await {
+                    self.say(lines(self.caller.language).recorded.to_owned());
+                }
+            }
+            Order::Control(CallControl::Hold(true)) => self.hold().await,
+            Order::Control(CallControl::Hold(false)) => self.release(),
+            Order::Control(CallControl::Dismiss(agent_id)) => self.dismiss(agent_id).await,
+            Order::Invite(agent_id) => self.invite(agent_id).await,
+            Order::Site => {
+                if !self.sited {
+                    self.sited = true;
+                    self.tell(CallNews::Site).await;
                 }
             }
             Order::Back(news) => self.back(news).await,
@@ -652,6 +998,16 @@ impl Session {
         self.inner.calls.hold(&self.id, false);
         // What there is to read, which this line may not have.
         self.show(0).await;
+        if let Some(recording) = &self.recording {
+            self.tell(CallNews::Recording(Some(recording.elapsed())))
+                .await;
+        }
+        if self.sited {
+            self.tell(CallNews::Site).await;
+        }
+        if !self.guests.is_empty() {
+            self.tell_cast().await;
+        }
     }
 
     /// The line fell: the call waits for it for a while, and what was being said to it ends.
@@ -660,6 +1016,7 @@ impl Session {
         self.fallen = Some(Instant::now());
         self.asking = None;
         self.hush();
+        self.release();
         self.inner.calls.hold(&self.id, true);
         for _ in 0..SILENT_FRAMES {
             self.inner.calls.feed(&self.id, None, silence());
@@ -680,6 +1037,7 @@ impl Session {
                 && self.answer.as_ref() != Some(&message.id)
                 && !self.inner.calls.is_aside(&message.id) =>
             {
+                let changed = message.agent_id.as_ref() != Some(&self.agent_id);
                 if let Some(agent_id) = message.agent_id {
                     self.agent_id = agent_id;
                 }
@@ -688,6 +1046,9 @@ impl Session {
                 self.hushed = false;
                 self.awaiting = false;
                 self.take_voice().await;
+                if changed && !self.guests.is_empty() {
+                    self.tell_cast().await;
+                }
                 self.take(&message.text).await;
             }
             Event::Text {
@@ -779,7 +1140,9 @@ impl Session {
     fn speaks(&self, agent_id: &AgentId) -> bool {
         match &self.sitting {
             Some(sitting) => sitting.seats(agent_id),
-            None => *agent_id == self.agent_id,
+            None => {
+                *agent_id == self.called || self.guests.iter().any(|guest| guest.id == *agent_id)
+            }
         }
     }
 
@@ -815,6 +1178,7 @@ impl Session {
 
     async fn finish(mut self, end: CallEnd) {
         self.hush();
+        self.stop_recording().await;
         // A meeting goes on in writing, and keeps a record of its own instead of one of a call.
         if self.sitting.is_some() {
             self.join_meeting(false).await;

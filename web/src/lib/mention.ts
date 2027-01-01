@@ -22,6 +22,14 @@ export function callsIn(text: string): string | undefined {
   return (text.match(/(?<![\p{L}\p{N}_.-])@[\p{L}\p{N}_-]+(?![\p{L}\p{N}_-]|$)/gu) ?? []).join(' ')
 }
 
+/** The bots whose whole name is called in what is written. */
+export function called(agents: Agent[], text: string): Agent[] {
+  const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return agents.filter((agent) =>
+    new RegExp(`(?<![\\p{L}\\p{N}_.-])@${escaped(agent.name)}(?![\\p{L}\\p{N}_-])`, 'u').test(text),
+  )
+}
+
 /** Who can still be meant, those already in the conversation first. Nobody is left to choose once the name is whole. */
 export function choices(agents: Agent[], presentIds: string[], query: string): Agent[] | 'whole' {
   const wanted = plain(query)

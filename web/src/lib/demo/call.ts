@@ -3,10 +3,14 @@ import { at } from './data'
 
 const CALL_STATES = ['listening', 'thinking', 'speaking', 'onHold', 'asking'] as const satisfies CallState[]
 /** How a call of the demo stands, as asked for in the address: ringing, on another device, or here. */
-export const CALL_SCENES = [...CALL_STATES, 'ringing', 'elsewhere'] as const
+export const CALL_SCENES = [...CALL_STATES, 'ringing', 'elsewhere', 'site', 'recorded'] as const
 export type CallScene = (typeof CALL_SCENES)[number]
 /** As the drawing of the call on another device has it. */
 const ON_ELSEWHERE_MS = 192_000
+/** As the drawing of a recording has it. */
+const RECORDING_MS = 134_000
+/** Six minutes of what the server records, as `bytes` of a WAV. */
+const SIX_MINUTES = 44 + 6 * 60 * 32_000
 
 /** A conversation with one bot, with a call that was already made. */
 export const callConversation: Conversation = {
@@ -52,6 +56,14 @@ export class DemoCall {
     this.#script = script
   }
 
+  /** The conversation the calls are in, with a recording where one was made. */
+  conversation(): Conversation {
+    if (this.#scene !== 'recorded') return callConversation
+    const heard = 'Marina: Ela gosta de planta.\nDora: Achei três opções até duzentos reais.'
+    const recorded = { agentId: 'dora', at: at(14, 20) }
+    return { ...callConversation, attachments: [{ id: 'gravacao', name: 'Ligação com Dora.wav', bytes: SIX_MINUTES, kind: 'other', heard, recorded }] }
+  }
+
   listen(listener?: CallListener): void {
     this.#listener = listener
   }
@@ -64,18 +76,31 @@ export class DemoCall {
     return {}
   }
 
-  ask(type: Extract<Question['type'], `call${string}`>): string | undefined {
+  ask(question: Extract<Question, { type: `call${string}` }>): string | undefined {
+    const { type } = question
     if (type !== 'callStart' && type !== 'callAnswer' && type !== 'callTake') {
       if (type === 'callHangUp') this.#tell({ news: 'ended', why: 'hungUp' })
+      else if (type === 'callRecord') this.#tell({ news: 'recording', ms: question.on ? RECORDING_MS : undefined })
+      else if (type === 'callInvite') this.#bring(question.agentId)
+      else if (type === 'callDismiss') this.#tell({ news: 'cast', speaker: 'dora', guests: [] })
+      else if (type === 'callHold' && !question.held) this.#tell({ news: 'heard', text: this.#script.heard, done: true })
       return
     }
     setTimeout(() => this.#play())
     return 'demo-call'
   }
 
+  /** One who was brought in speaks at once. */
+  #bring(agentId: string): void {
+    this.#tell({ news: 'cast', speaker: agentId, guests: [{ agentId, heardFrom: RECORDING_MS }] })
+    this.#tell({ news: 'sentence', number: 3, text: 'Achei a ração por R$ 89.' })
+    this.#listener?.sound(new ArrayBuffer(4800))
+  }
+
   #play(): void {
-    const state = this.#scene === 'ringing' || this.#scene === 'elsewhere' ? 'listening' : this.#scene
+    const state = CALL_STATES.find((one) => one === this.#scene) ?? 'listening'
     this.#tell({ news: 'state', state })
+    if (this.#scene === 'site') this.#tell({ news: 'site' })
     this.#tell({ news: 'heard', text: this.#script.heard, done: true })
     if (this.#scene === 'asking') {
       this.#tell({ news: 'sentence', number: 1, text: 'Você ainda está aí?' })

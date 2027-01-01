@@ -33,7 +33,7 @@ pub struct Sending {
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum Received {
-    Attached(Attachment),
+    Attached(Box<Attachment>),
     Kept(Box<Item>),
 }
 
@@ -227,7 +227,7 @@ impl Core {
         let upload =
             Upload::whole(conversation, pending.person, &pending.name, path, limit).await?;
         Ok(match pending.conversation_id {
-            Some(_) => Received::Attached(self.attach(upload).await?),
+            Some(_) => Received::Attached(Box::new(self.attach(upload).await?)),
             None => Received::Kept(Box::new(self.keep_upload(upload).await?)),
         })
     }

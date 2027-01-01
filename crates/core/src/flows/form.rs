@@ -281,6 +281,7 @@ impl Core {
                 message_id: None,
                 pages: None,
                 made: None,
+                recorded: None,
             };
             make_folder(&folder)?;
             let path = files.path(&conversation_id, &attachment);

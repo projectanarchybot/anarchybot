@@ -4,7 +4,7 @@
 /// Gave up without trying a tool.
 const GAVE_UP: &str = "gave_up";
 /// Said it did something that no tool did.
-const UNBACKED: &str = "unbacked_claim";
+pub(crate) const UNBACKED: &str = "unbacked_claim";
 /// Answered in another language than the person's.
 const LANGUAGE: &str = "other_language";
 

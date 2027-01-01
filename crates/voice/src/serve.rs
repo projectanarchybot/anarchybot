@@ -170,6 +170,7 @@ pub async fn serve<E: Engine>(
                                 Heard::Speech => Tell::Speech,
                                 Heard::Partial(text) => Tell::Partial { text },
                                 Heard::Said(text) => Tell::Said { text },
+                                Heard::Released(text) => Tell::Released { text },
                             };
                             tell(&out, id, what).await;
                         }

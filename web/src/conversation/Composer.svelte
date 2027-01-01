@@ -3,13 +3,16 @@
 
   // Opened from the field: it is there before it is likely to be pressed.
   const plusMenu = later(() => import('../inside/PlusMenu.svelte'))
+  // Only in a group, when a bot from outside it is named.
+  const outsideBot = later(() => import('./OutsideBot.svelte'))
 </script>
 
 <script lang="ts">
   import { untrack } from 'svelte'
   import { touch, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
-  import { callsIn } from '../lib/mention'
+  import { choosable } from '../lib/agents'
+  import { called, callsIn } from '../lib/mention'
   import { CARRIED_MARK } from '../lib/route'
   import { t } from '../lib/texts'
   import FieldForm from '../ui/FieldForm.svelte'
@@ -49,6 +52,14 @@
     if (calls !== undefined) untrack(() => app.typing(conversation, conversation.draft))
   })
 
+  /** The one bot from outside the group that is named, which can be asked only this once. */
+  const outside = $derived.by(() => {
+    if (!plus || !conversation.group || !app.participates || !conversation.draft.includes('@')) return undefined
+    const others = choosable(app.workspace?.agents ?? []).filter((one) => !conversation.agentIds.includes(one.id))
+    const named = called(others, conversation.draft)
+    return named.length === 1 ? named[0] : undefined
+  })
+
   function send() {
     const current = conversation
     const text = current.draft.trim()
@@ -76,6 +87,11 @@
 <HeldBack {held} />
 <Talk ondictate={write} {onspeak} value={conversation.draft} onvalue={(value) => (conversation.draft = value)}>
   {#snippet children(end, talking)}
+    {#if outside && !talking}
+      {#await outsideBot() then { default: OutsideBot }}
+        <OutsideBot {conversation} agent={outside!} onjoin={send} onasked={() => (conversation.draft = '')} />
+      {/await}
+    {/if}
     <FieldForm hidden={talking} onsend={send}>
       {#if plus}
         {#await plusMenu()}

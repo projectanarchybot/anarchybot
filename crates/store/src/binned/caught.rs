@@ -43,6 +43,7 @@ const LET_GO: &[&str] = &[
     "read_marks",
     "missed_summaries",
     "stand_ins",
+    "visits",
     "join_requests",
 ];
 

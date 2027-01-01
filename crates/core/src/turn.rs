@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     iter::once,
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Activity, ActivityState, Event, Inner, Signals,
     checks::{self, Used},
+    delivery_proof::Seen,
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
@@ -127,6 +128,10 @@ pub(crate) struct Draft<'a> {
     pub(crate) steps: HashMap<String, (Step, Instant, MessageId)>,
     /// The files each step that writes is about to write, by the id of the step.
     pub(crate) writing: HashMap<String, Vec<String>>,
+    /// What was read in this answer, which is what can prove something was done.
+    pub(crate) seen: Seen,
+    /// The steps under way whose result is something read.
+    pub(crate) reading: HashSet<String>,
     /// The files written where the agent works, for who waits for them in a chat.
     pub(crate) made: Vec<PathBuf>,
     /// The sites that called for a proof of being human in this answer.
@@ -459,6 +464,23 @@ impl Inner {
                 turn.agent.persona = None;
             }
         }
+        // What a bot gave it as work gives it no more than that bot could do.
+        if let Some(ceiling) = &turn.held {
+            team::lend(&mut turn.agent.profile, &mut turn.folder, ceiling);
+        }
+        // One asked once from outside the group has the question, and the web.
+        if turn.visit.is_some_and(|visit| visit.once) {
+            turn.agent.profile.autonomy = Autonomy::Read;
+            let web = turn.agent.profile.tools.web;
+            turn.agent.profile.tools = Tools {
+                web,
+                files: false,
+                commands: false,
+                ..Tools::default()
+            };
+            turn.agent.profile.team = Teamwork::default();
+            turn.agent.persona = None;
+        }
         // Where a guest reads, a bot works with what was said there and nothing else: it reads and
         // changes nothing on the machine, and nothing of the person's is told to it.
         if self.guested(&turn.conversation_id).await {
@@ -528,6 +550,8 @@ impl Inner {
             saved: None,
             steps: HashMap::new(),
             writing: HashMap::new(),
+            seen: Seen::default(),
+            reading: HashSet::new(),
             made: Vec::new(),
             proofs: ProofsAsked::default(),
             gave_up: false,
@@ -623,6 +647,13 @@ impl Inner {
         let looped = draft.looped;
         let briefing = draft.briefing;
         let made = draft.made;
+        let claimed = draft.toolbox.take_claimed();
+        // Said under the answer of one who is not in the group.
+        if turn.visit.is_some_and(|visit| visit.once) {
+            let put = self.store.put_card_part(turn.id, "once", &true).await;
+            self.tell_card(put, "could not note who answered once");
+        }
+        let seen = draft.seen;
 
         // Stopped before the end is read, so that the parts never add up to more than the whole.
         let spent = draft.clock.stop();
@@ -701,7 +732,7 @@ impl Inner {
             state: ActivityState::Done { took_ms },
         });
         // What it was asked stays out of the session its own answers go on from.
-        if turn.errand.is_some() || turn.step.is_some() {
+        if turn.errand.is_some() || turn.step.is_some() || turn.visit.is_some() {
             end.session = None;
         }
         // One the person stopped, that waits for them or that goes on with another account is not
@@ -743,7 +774,10 @@ impl Inner {
         // A turn a person asked: not a teammate's, a step or part of a meeting.
         let own = turn.errand.is_none() && turn.step.is_none() && turn.meeting.is_none();
         if end.result == TurnResult::Done && own && !apart {
-            self.check(&turn, &end.text, used, at);
+            let unbacked = self.check(&turn, &end.text, used, at);
+            if !turn.routine {
+                self.prove(&turn, claimed, &seen, unbacked).await;
+            }
         }
         // Of what a person asked and got an answer to.
         let answers_person = end.result == TurnResult::Done && own && !turn.routine;
@@ -964,15 +998,18 @@ impl Inner {
         Some(next)
     }
 
-    /// Notes what the checks find in an answer to the person. It changes nothing they see.
-    fn check(&self, turn: &StartedTurn, answer: &str, used: Used, at: i64) {
+    /// Notes what the checks find in an answer to the person, and says whether it says something
+    /// was done that no tool did.
+    fn check(&self, turn: &StartedTurn, answer: &str, used: Used, at: i64) -> bool {
         let Some(asked) = turn.news.iter().rfind(|line| line.by_person) else {
-            return;
+            return false;
         };
         let found = checks::found(&asked.text, answer, used);
+        let unbacked = found.contains(&checks::UNBACKED);
         if !found.is_empty() {
             self.store.count_checks(found, at);
         }
+        unbacked
     }
 
     /// Of a flow, the person hears of the end and of what goes wrong, not of each step, nor of

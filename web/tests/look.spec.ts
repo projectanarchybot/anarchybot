@@ -1077,6 +1077,12 @@ function callScreens(): Screen[] {
     await press(page, 'Ligar')
     await expect(page.getByRole('button', { name: 'Desligar' })).toBeVisible()
   }
+  const option = (name: string, then: string | RegExp) => async (page: Page) => {
+    await answered(page)
+    await press(page, 'Opções da ligação')
+    await press(page, name)
+    await expect(page.getByText(then)).toBeVisible()
+  }
   const states: Screen[] = [
     ...(['listening', 'thinking', 'speaking', 'onHold', 'asking'] as const).map((state) => ({ name: `call-${state}`, path: call(state), prepare: answered })),
     {
@@ -1114,6 +1120,17 @@ function callScreens(): Screen[] {
       },
     },
     { name: 'call-part', path: '/?scene=still&voice=old&call=listening#/conversa/presente', prepare: opening('Ligar') },
+    { name: 'call-recording', path: call('listening'), prepare: option('Gravar a ligação', /^Gravando,/) },
+    { name: 'call-hold', path: call('listening'), prepare: option('Segurar para falar', 'Segure para falar') },
+    {
+      name: 'call-site',
+      path: call('site'),
+      prepare: async (page) => {
+        await answered(page)
+        await expect(page.getByRole('region', { name: 'Tela de Dora' })).toBeVisible()
+      },
+    },
+    { name: 'call-recorded', path: call('recorded'), prepare: (page) => expect(page.getByRole('region', { name: 'Ligação com Dora' })).toBeVisible() },
   ]
   const onPhones: Screen[] = states.map((one) => ({ ...one, name: `${one.name}-phone`, size: phone }))
   // A phone is held in the hand, where the camera takes the place of the screen.

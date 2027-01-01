@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    Core, CoreError, Event, Inner, log,
+    Core, CoreError, Inner, log,
     notices::{Happened, money},
     sites::{MOST_CENTS, short_site},
     trusting::named_sites,
@@ -328,15 +328,8 @@ impl Inner {
             what: alone.what,
             site: short_site(&alone.bill.site),
         };
-        match self.store.add_receipt(alone.turn, &receipt).await {
-            Ok(Some((conversation_id, message_id, card))) => self.tell(Event::Carded {
-                conversation_id,
-                message_id,
-                card: Box::new(card),
-            }),
-            Ok(None) => {}
-            Err(error) => log("could not show what was paid", &error),
-        }
+        let put = self.store.add_receipt(alone.turn, &receipt).await;
+        self.tell_card(put, "could not show what was paid");
         self.notices.happened(Happened::Paid {
             conversation_id,
             person: alone.person.clone(),

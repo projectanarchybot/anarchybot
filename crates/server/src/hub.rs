@@ -137,6 +137,27 @@ struct Kept {
     conversation_id: ConversationId,
     frame: Utf8Bytes,
     for_guests: bool,
+    whose: Whose,
+}
+
+/// Who a change of a conversation is for, among those who may read it.
+#[derive(Debug)]
+enum Whose {
+    All,
+    /// Only who made some of its recordings, who is told of their own.
+    Of(PersonId),
+    /// Everybody else, who is told of none.
+    Not(Vec<PersonId>),
+}
+
+impl Whose {
+    fn includes(&self, person: &PersonId) -> bool {
+        match self {
+            Self::All => true,
+            Self::Of(one) => one == person,
+            Self::Not(those) => !those.contains(person),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -780,11 +801,49 @@ impl State {
 
     fn publish(&mut self, conversation_id: ConversationId, change: &Change) {
         self.seq += 1;
+        match change {
+            // Each of those who recorded here is told of their own alone, under one number.
+            Change::Attachments { attachments, .. }
+                if attachments.iter().any(|one| one.recorded.is_some()) =>
+            {
+                let mut makers: Vec<PersonId> = Vec::new();
+                for recorded in attachments.iter().filter_map(|one| one.recorded.as_ref()) {
+                    if !makers.contains(&recorded.by) {
+                        makers.push(recorded.by.clone());
+                    }
+                }
+                let but = |person: Option<&PersonId>| {
+                    let mut seen = attachments.clone();
+                    seen.retain(|one| match person {
+                        Some(person) => one.theirs(person),
+                        None => one.recorded.is_none(),
+                    });
+                    Change::Attachments {
+                        conversation_id: conversation_id.clone(),
+                        attachments: seen,
+                    }
+                };
+                for maker in &makers {
+                    let change = but(Some(maker));
+                    self.hand_out(conversation_id.clone(), &change, Whose::Of(maker.clone()));
+                }
+                let change = but(None);
+                self.hand_out(conversation_id, &change, Whose::Not(makers));
+            }
+            _ => self.hand_out(conversation_id, change, Whose::All),
+        }
+    }
+
+    /// Sends a change, numbered as the latest, and keeps it for a tab that reconnects.
+    fn hand_out(&mut self, conversation_id: ConversationId, change: &Change, whose: Whose) {
         let seq = self.seq;
         let frame = frame(&Stamped { seq, change });
         let for_guests = change.for_guests();
         self.send_where(&frame, |tab| {
-            !tab.held && tab.may_hear(for_guests) && tab.following.contains(&conversation_id)
+            !tab.held
+                && tab.may_hear(for_guests)
+                && whose.includes(&tab.who.person)
+                && tab.following.contains(&conversation_id)
         });
         self.kept_bytes += frame.len();
         self.kept.push_back(Kept {
@@ -792,6 +851,7 @@ impl State {
             conversation_id,
             frame,
             for_guests,
+            whose,
         });
         while self.kept.len() > KEPT_CHANGES || self.kept_bytes > KEPT_BYTES {
             let Some(oldest) = self.kept.pop_front() else {
@@ -1050,6 +1110,7 @@ impl Sender {
 fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId) -> Option<u64>) {
     for change in kept {
         if tab.may_hear(change.for_guests)
+            && change.whose.includes(&tab.who.person)
             && after(&change.conversation_id).is_some_and(|seq| change.seq > seq)
         {
             tab.push(change.frame.clone());

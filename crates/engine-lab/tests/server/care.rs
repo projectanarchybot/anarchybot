@@ -233,7 +233,11 @@ fn state_of(run: &Value, part: &str) -> Option<String> {
 }
 
 /// Asks what makes the server start again, and gives the one that started.
-async fn started_again(running: Running, tab: &mut Tab, command: Value) -> Result<Running> {
+pub(super) async fn started_again(
+    running: Running,
+    tab: &mut Tab,
+    command: Value,
+) -> Result<Running> {
     let asked = running.server.restart_asked();
     tab.done(command).await?;
     timeout(PATIENCE, asked).await?;

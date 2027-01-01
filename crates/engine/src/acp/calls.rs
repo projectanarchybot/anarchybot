@@ -78,6 +78,12 @@ impl Call {
         (!self.content.is_empty() || !self.output.is_null()).then(|| fingerprint(&came))
     }
 
+    /// The words of what came back.
+    pub(super) fn text(&self) -> Option<String> {
+        (!self.content.is_empty() || !self.output.is_null())
+            .then(|| format!("{:?} {}", self.content, self.output))
+    }
+
     pub(super) fn terminals(&self) -> impl Iterator<Item = &str> {
         self.content.iter().filter_map(|content| match content {
             Content::Terminal { terminal_id } => Some(terminal_id.as_str()),

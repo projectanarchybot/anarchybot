@@ -301,7 +301,7 @@ fn files(connection: &Connection, conversation: &ConversationId) -> rusqlite::Re
                     AND m.routine IS NULL AND m.at >= a.at
                 ORDER BY m.at, m.seq LIMIT 1)),
             a.made ->> 'message'
-        FROM attachments a WHERE a.conversation_id = ?1 AND NOT a.taken";
+        FROM attachments a WHERE a.conversation_id = ?1 AND NOT a.taken AND a.recorded IS NULL";
     connection
         .prepare_cached(sql)?
         .query_map([conversation], |row| {

@@ -13,7 +13,7 @@ use std::{
 use rusqlite::{Connection, params};
 
 use crate::{
-    Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, VoteTally,
+    Attachment, Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, VoteTally,
     kept_values::KeptValues, said, shapes,
 };
 
@@ -200,6 +200,15 @@ impl Mask {
         }
     }
 
+    /// Takes the words out of what was said in the calls recorded, which is read from the database.
+    pub fn recordings(&self, files: &mut [Attachment]) {
+        for file in files.iter_mut().filter(|file| file.recorded.is_some()) {
+            if let Some(heard) = &mut file.heard {
+                self.hide(heard);
+            }
+        }
+    }
+
     /// Takes the words out of what a vote asks and offers.
     pub fn tally(&self, tally: &mut VoteTally) {
         self.hide(&mut tally.question);
@@ -223,6 +232,9 @@ impl Mask {
         card.paid
             .iter_mut()
             .for_each(|one| self.hide(&mut one.what));
+        if let Some(proof) = &mut card.proof {
+            proof.checks.iter_mut().for_each(|line| self.hide(line));
+        }
         if let Some(ready) = &mut card.ready {
             self.hide(&mut ready.title);
             self.hide(&mut ready.text);

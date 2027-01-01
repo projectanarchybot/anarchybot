@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, ConversationId, Engine, FailureKind, FlowId, FlowRunId, MadeFile, MessageId,
-    NewMessage, News, OffReason, PersonId, Place, ProjectId, RoutineId, RoutineLearned, Sealed,
-    Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
+    NewMessage, News, OffReason, PersonId, Place, ProjectId, Recorded, RoutineId, RoutineLearned,
+    Sealed, Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     automations,
     binned::{self, Gone},
@@ -129,7 +129,7 @@ pub enum Overlap {
 }
 
 json_columns!(
-    When, Check, Watch, WatchState, News, MadeFile, Missed, Overlap
+    When, Check, Watch, WatchState, News, MadeFile, Recorded, Missed, Overlap
 );
 
 /// A model a routine runs on, in place of the one of its bot.

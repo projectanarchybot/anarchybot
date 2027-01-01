@@ -159,7 +159,7 @@ impl Gone<'_> {
                 FROM shelf_folders WHERE id = ?1"
             }
             Self::File(_) => {
-                "SELECT a.name, a.extension, c.owner,
+                "SELECT a.name, a.extension, coalesce(a.recorded ->> 'by', c.owner),
                     EXISTS (SELECT 1 FROM shelf_links WHERE thing_id = ?1)
                 FROM attachments a
                 LEFT JOIN conversations c ON c.id = a.conversation_id WHERE a.id = ?1"

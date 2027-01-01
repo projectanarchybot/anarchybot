@@ -89,6 +89,8 @@ impl Store {
             let at = start.message.at;
             let person = sight.clone().unwrap_or_else(PersonId::owner);
             redone(connection, &start.id, at)?;
+            let sql = "UPDATE split_rows SET asks = NULL WHERE item = ?1";
+            connection.execute(sql, [&start.id])?;
             if parts::has_parts(connection, &start.id)? {
                 parts::begin(connection, &start.id, &person, &start.project_id, at)?;
                 return Ok(None);
@@ -231,7 +233,8 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
             EXISTS (SELECT 1 FROM approvals a
                 WHERE a.conversation_id = i.conversation_id AND a.answer IS NULL),
             EXISTS (SELECT 1 FROM turns WHERE conversation_id = i.conversation_id
-                AND state IN ('queued', 'running', 'paused'))
+                AND state IN ('queued', 'running', 'paused')),
+            EXISTS (SELECT 1 FROM split_rows r WHERE r.item = i.id AND r.asks IS NOT NULL)
         FROM items i LEFT JOIN turns t ON t.id = (SELECT max(id) FROM turns
             WHERE conversation_id = i.conversation_id AND agent_id = i.agent_id AND asked = 0)
         WHERE i.working AND i.run_by IS NULL";
@@ -245,16 +248,19 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
                 row.get::<_, Option<String>>(3)?,
                 row.get::<_, bool>(4)?,
                 row.get::<_, bool>(5)?,
+                row.get::<_, bool>(6)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    for (id, stage, turn, failure, asks, busy) in cards {
+    for (id, stage, turn, failure, asks, busy, missing) in cards {
         let (next, reason) = match turn {
             _ if asks => (Stage::Waiting, None),
             Some(TurnState::Queued | TurnState::Running | TurnState::Paused) => {
                 (Stage::Doing, None)
             }
             Some(TurnState::Waiting | TurnState::Limit) => (Stage::Waiting, None),
+            // Its answer asked for what only the person can say.
+            Some(TurnState::Done) if missing && !busy => (Stage::Waiting, None),
             // A teammate it asked still works on its part.
             Some(TurnState::Done) if busy => (Stage::Doing, None),
             Some(TurnState::Done) => (Stage::Done, None),

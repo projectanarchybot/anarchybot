@@ -19,7 +19,9 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
 };
 
-use crate::{Core, CoreError, Event, Inner, now, prompt::marked, sized::SIZED};
+use crate::{
+    Core, CoreError, Event, Inner, calls::recover_recordings, now, prompt::marked, sized::SIZED,
+};
 
 /// What one file may weigh.
 pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
@@ -130,6 +132,7 @@ impl Upload {
             message_id: None,
             pages,
             made: None,
+            recorded: None,
         })
     }
 
@@ -402,6 +405,8 @@ impl Files {
 impl Inner {
     /// Sorts out the files folder before anything else uses it.
     pub(crate) async fn sweep_files(&self) -> Result<(), CoreError> {
+        // Before what was left unfinished goes.
+        recover_recordings(self).await?;
         let kept = self
             .store
             .sweep_attachments(now() - ORPHANS_WAIT_MS)
@@ -423,7 +428,10 @@ impl Inner {
         conversation_id: ConversationId,
     ) -> Result<(), CoreError> {
         let _order = self.order.lock().await;
-        let attachments = self.store.attachments(conversation_id.clone()).await?;
+        let attachments = self
+            .store
+            .attachments_and_recordings(conversation_id.clone());
+        let attachments = attachments.await?;
         self.tell(Event::Attachments {
             conversation_id,
             attachments,
@@ -433,6 +441,41 @@ impl Inner {
 }
 
 impl Inner {
+    /// Where a file of ours waits while it is written, swept at the next start if it never is kept.
+    pub(crate) fn incoming(&self, id: &AttachmentId) -> PathBuf {
+        self.incoming_folder().join(id.to_string())
+    }
+
+    pub(crate) fn incoming_folder(&self) -> PathBuf {
+        self.files.folder.join(INCOMING)
+    }
+
+    /// Keeps the recording of a call, written where [`Inner::incoming`] says, as a file of its
+    /// conversation.
+    pub(crate) async fn keep_recording(
+        &self,
+        conversation_id: ConversationId,
+        recording: Attachment,
+        by: PersonId,
+    ) -> Result<(), CoreError> {
+        let written = self.incoming(&recording.id);
+        // Of who recorded alone: a bot that runs as another user does not open it.
+        open_to_agents(&written, 0o600)?;
+        make_folder(&self.files.of(&conversation_id))?;
+        let path = self.files.path(&conversation_id, &recording);
+        tokio::fs::rename(&written, &path).await?;
+        let added = self
+            .store
+            .add_attachment(conversation_id.clone(), recording, by, now())
+            .await;
+        if let Err(error) = added {
+            tokio::fs::remove_file(&path).await?;
+            return Err(error.into());
+        }
+        self.tell(Event::Files);
+        self.tell_attachments(conversation_id).await
+    }
+
     /// Keeps a file a bot made as one of its conversation, and tells who has it open.
     pub(crate) async fn keep_made(
         &self,
@@ -590,7 +633,11 @@ impl Core {
         read: bool,
     ) -> Result<(Attachment, PathBuf), CoreError> {
         let (conversation_id, mut attachment) = self.inner.store.attachment(id).await?;
-        if let Err(hidden) = self.reach(person, &conversation_id).await {
+        let reached = match attachment.theirs(person) {
+            true => self.reach(person, &conversation_id).await,
+            false => Err(StoreError::NotFound("attachment").into()),
+        };
+        if let Err(hidden) = reached {
             // A file may be shared from a conversation the person does not reach.
             let shared = match attachment.id.as_str().parse() {
                 Ok(file) => self.inner.store.lent_file(person.clone(), file).await?,
@@ -872,6 +919,7 @@ mod tests {
             message_id: None,
             pages: None,
             made: None,
+            recorded: None,
         };
         let path = |conversation| files.path(conversation, &attachment).display().to_string();
         let (known, other) = (path(&here), path(&elsewhere));
@@ -900,6 +948,7 @@ mod tests {
                 message_id: None,
                 pages: None,
                 made: None,
+                recorded: None,
             },
             is_new: true,
         };

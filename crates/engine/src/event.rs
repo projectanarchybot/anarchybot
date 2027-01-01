@@ -22,6 +22,8 @@ pub enum EngineEvent {
         /// A mark of what came back, the same for the same outcome. Absent when the engine
         /// does not tell what did.
         result: Option<u64>,
+        /// The words that came back, when the engine tells them: what an answer read.
+        text: Option<String>,
     },
     /// A tool changed something with no request for it.
     Unasked(ToolCall),

@@ -224,6 +224,10 @@ export type Held = Meeting & { startedAt: number; endedAt: number }
 const isHeld = (meeting: Meeting): meeting is Held =>
   meeting.state === 'ended' && meeting.startedAt !== undefined && meeting.endedAt !== undefined
 
+/** The recording of a call stands where it began, and has nothing said under it to fold. */
+const recordingCard = (file: Attachment) =>
+  file.recorded ? [{ id: file.id, startedAt: file.recorded.at, endedAt: file.recorded.at - 1, file }] : []
+
 /** A group nobody said anything about yet. */
 const UNTOUCHED: GroupPage = { told: '', stopped: [] }
 
@@ -242,7 +246,9 @@ export class ConversationView {
   planned = $derived(this.meetings.find((one) => one.state === 'planned'))
   going = $derived(this.meetings.find((one) => one.state === 'going'))
   /** What stands in the thread as a card: the ended calls and meetings, the oldest first. */
-  cards = $derived([...this.calls, ...this.meetings.filter(isHeld)].toSorted((a, b) => a.startedAt - b.startedAt))
+  cards = $derived(
+    [...this.calls, ...this.meetings.filter(isHeld), ...this.attachments.flatMap(recordingCard)].toSorted((a, b) => a.startedAt - b.startedAt),
+  )
   beside = $state.raw<Beside>({})
   /** Files being sent from this tab, and the ones refused until the person has seen why. */
   uploads = $state.raw<Upload[]>([])

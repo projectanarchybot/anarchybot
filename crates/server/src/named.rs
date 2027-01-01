@@ -116,6 +116,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id, ..
         }
         | Command::Topics { conversation_id }
+        | Command::SplitRows {
+            conversation_id, ..
+        }
+        | Command::LookAgain {
+            conversation_id, ..
+        }
         | Command::Usual { conversation_id }
         | Command::KeepHere {
             conversation_id, ..
@@ -170,6 +176,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::QuietNotice {
             conversation_id, ..
         } => vec![Conversation(conversation_id)],
+        Command::AskOnce {
+            conversation_id,
+            agent_id,
+            ..
+        } => vec![Conversation(conversation_id), Bot(agent_id)],
         Command::SendOn {
             conversation_id,
             targets,
@@ -332,6 +343,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerCode { approval_id } => {
             vec![Approval(approval_id)]
         }
+        Command::Call(
+            CallCommand::Invite { agent_id, .. } | CallCommand::Dismiss { agent_id, .. },
+        ) => vec![Bot(agent_id)],
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
         Command::MendStep { run_id, mend, .. } => {
             let mut things = vec![FlowRun(run_id)];
@@ -704,6 +718,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SortMail { .. }
         | Command::Start { .. }
         | Command::StartItem { .. }
+        | Command::AnswerRow { .. }
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
         | Command::RemoveBackgroundPhoto
@@ -1021,6 +1036,8 @@ mod tests {
         "deliver",
         "moveItem",
         "startItem",
+        // A row is a task: read with the sight of who answers, as `startItem` reads it.
+        "answerRow",
         "finishItem",
         "removeItem",
         "undoItem",
@@ -1060,6 +1077,8 @@ mod tests {
         "callBack",
         "callHangUp",
         "callPlayed",
+        "callRecord",
+        "callHold",
         // Of a meeting, whose conversation is asked for who asks.
         "meetingSave",
         "meetingStart",

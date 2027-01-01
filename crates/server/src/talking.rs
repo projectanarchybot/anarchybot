@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use anarchy_core::{
-    CallControl, CallNews, CallState, Caller, CoreError, HEARD_RATE, SpokenLanguage,
+    CallControl, CallGuest, CallNews, CallState, Caller, CoreError, HEARD_RATE, SpokenLanguage,
 };
-use anarchy_store::CallId;
+use anarchy_store::{AgentId, CallId};
 use axum::body::Bytes;
 use serde::Serialize;
 use tokio::{sync::mpsc, time::Instant};
@@ -55,14 +55,40 @@ struct Told<'a> {
     rename_all_fields = "camelCase"
 )]
 enum News {
-    State { state: &'static str },
-    Heard { text: String, done: bool },
-    Sentence { number: u32, text: String },
-    Shown { markdown: String },
+    State {
+        state: &'static str,
+    },
+    Heard {
+        text: String,
+        done: bool,
+    },
+    Sentence {
+        number: u32,
+        text: String,
+    },
+    Shown {
+        markdown: String,
+    },
     Hush,
-    EndingSoon { minutes: u64 },
+    EndingSoon {
+        minutes: u64,
+    },
     Moved,
-    Ended { why: &'static str },
+    Ended {
+        why: &'static str,
+    },
+    /// Recording for `ms` so far, or not recording.
+    Recording {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ms: Option<u64>,
+    },
+    NotRecorded,
+    Site,
+    /// Who was brought into the call, and who speaks.
+    Cast {
+        speaker: AgentId,
+        guests: Vec<CallGuest>,
+    },
 }
 
 impl Session {
@@ -125,6 +151,14 @@ impl Session {
                 call_id,
                 approval_id,
             } => (call_id, CallControl::CardShown(approval_id)),
+            CallCommand::Record { call_id, on } => (call_id, CallControl::Record(on)),
+            CallCommand::Hold { call_id, held } => (call_id, CallControl::Hold(held)),
+            CallCommand::Invite { call_id, agent_id } => {
+                core.invite_to_call(&call_id, &holder, &self.who.person, agent_id)
+                    .await?;
+                return Ok(None);
+            }
+            CallCommand::Dismiss { call_id, agent_id } => (call_id, CallControl::Dismiss(agent_id)),
         };
         core.control_call(&id, &holder, control).await?;
         Ok(None)
@@ -219,6 +253,10 @@ async fn tell(tab: Sender, id: CallId, mut news: mpsc::Receiver<CallNews>) {
             CallNews::EndingSoon { minutes } => News::EndingSoon { minutes },
             CallNews::Moved => News::Moved,
             CallNews::Ended(end) => News::Ended { why: end.name() },
+            CallNews::Recording(ms) => News::Recording { ms },
+            CallNews::NotRecorded => News::NotRecorded,
+            CallNews::Site => News::Site,
+            CallNews::Cast { speaker, guests } => News::Cast { speaker, guests },
         };
         tab.send(frame(&Told { call_id: &id, news }));
     }

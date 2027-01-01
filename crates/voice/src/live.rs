@@ -67,6 +67,21 @@ impl Live {
         let mut said: Option<(OnlineStream, String)> = None;
         let (mut speech, mut interrupted) = (0, false);
         while let Some(frame) = sound.blocking_recv() {
+            // An empty frame ends what is said here and now, however loud the place goes on.
+            if frame.is_empty() {
+                let text = said.take().map(|(stream, _)| self.end(&stream));
+                detector.reset();
+                detector.clear();
+                before.clear();
+                (speech, interrupted) = (0, false);
+                if heard
+                    .blocking_send(Heard::Released(text.unwrap_or_default()))
+                    .is_err()
+                {
+                    break;
+                }
+                continue;
+            }
             let samples: Vec<f32> = frame
                 .as_chunks::<2>()
                 .0
@@ -104,9 +119,7 @@ impl Live {
             if !detector.is_empty() {
                 detector.clear();
                 if let Some((stream, _)) = said.take() {
-                    self.take(&stream, &[0.0; TAIL]);
-                    stream.input_finished();
-                    let text = self.take(&stream, &[]);
+                    let text = self.end(&stream);
                     interrupted = false;
                     if !text.is_empty() && heard.blocking_send(Heard::Said(text)).is_err() {
                         break;
@@ -143,6 +156,13 @@ impl Live {
         };
         stream.set_option("language", language);
         stream
+    }
+
+    /// What the model understood of all that was said.
+    fn end(&self, stream: &OnlineStream) -> String {
+        self.take(stream, &[0.0; TAIL]);
+        stream.input_finished();
+        self.take(stream, &[])
     }
 
     /// Feeds the model, and returns what it understood so far.

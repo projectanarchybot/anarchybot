@@ -254,6 +254,7 @@ pub(crate) fn holds(file: &str, who: &str) -> String {
     format!(
         "(EXISTS (SELECT 1 FROM attachments ha JOIN conversations hc ON hc.id = ha.conversation_id
             WHERE ha.id = {file} AND hc.removed_at IS NULL AND hc.unkept_of IS NULL
+                AND (ha.recorded IS NULL OR ha.recorded ->> 'by' = {who})
                 AND (hc.owner IS NULL OR hc.owner = {who}))
         OR EXISTS (SELECT 1 FROM documents hd JOIN items hi ON hi.id = hd.item_id
             WHERE hd.item_id = {file} AND (hi.owner IS NULL OR hi.owner = {who})))"
@@ -355,16 +356,16 @@ pub(crate) fn may_file(
     agent: Option<&AgentId>,
 ) -> rusqlite::Result<May> {
     if let Some(group) = guest_of(connection, person)? {
-        let sql =
-            "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 AND conversation_id = ?2)";
+        let sql = "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 AND conversation_id = ?2
+            AND (recorded IS NULL OR recorded ->> 'by' = ?3))";
         let theirs: bool = connection
             .prepare_cached(sql)?
-            .query_row(params![file, group], |row| row.get(0))?;
+            .query_row(params![file, group, person], |row| row.get(0))?;
         return Ok(if theirs { May::Change } else { May::Nothing });
     }
     let sql = format!(
         "SELECT {} FROM attachments a JOIN conversations c ON c.id = a.conversation_id
-            WHERE a.id = ?1
+            WHERE a.id = ?1 AND (a.recorded IS NULL OR a.recorded ->> 'by' = ?2)
         UNION ALL
         SELECT {} FROM documents d JOIN items i ON i.id = d.item_id WHERE d.item_id = ?1",
         seen("c", 2),

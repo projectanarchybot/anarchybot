@@ -435,6 +435,38 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
   expect(median(times)).toBeLessThan(900)
 })
 
+// The screen of a call and the ears of the bot, from the touch: what is added to a call must not slow them.
+test('a call opens and listens soon after the touch', async ({ page }) => {
+  await page.goto('/?scene=still&voice=on&call=listening#/conversa/presente')
+  const opened: number[] = []
+  const listening: number[] = []
+  for (let run = 0; run < 7; run++) {
+    await page.reload()
+    const button = page.getByRole('button', { name: 'Ligar', exact: true })
+    await expect(button).toBeVisible()
+    const [screen, ears] = await button.evaluate(
+      (call) =>
+        new Promise<[number, number]>((done) => {
+          const start = performance.now()
+          let screen = 0
+          const look = () => {
+            const text = document.body.textContent
+            const there = text.includes('Desligar')
+            if (there && !screen) screen = performance.now() - start
+            if (there && !text.includes('Ligando…')) done([screen, performance.now() - start])
+            else requestAnimationFrame(look)
+          }
+          ;(call as HTMLButtonElement).click()
+          requestAnimationFrame(look)
+        }),
+    )
+    opened.push(screen)
+    listening.push(ears)
+  }
+  console.log(`call: screen in median ${median(opened).toFixed(0)} ms (${show(opened)}); listening in median ${median(listening).toFixed(0)} ms (${show(listening)})`)
+  expect(median(listening)).toBeLessThan(1500)
+})
+
 /** The time between one frame and the next while `move` is done. */
 async function framesDuring(page: Page, move: () => Promise<void>): Promise<number[]> {
   await page.evaluate(() => {

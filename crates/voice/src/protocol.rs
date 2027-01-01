@@ -126,6 +126,10 @@ pub(crate) enum Tell {
     Said {
         text: String,
     },
+    /// Answers an empty frame, which ends what was being said: empty when nothing was.
+    Released {
+        text: String,
+    },
     Done,
     Failed {
         why: Failure,
@@ -196,6 +200,8 @@ pub enum Heard {
     Speech,
     Partial(String),
     Said(String),
+    /// What was said up to an empty frame, which a person who holds to speak lets go with.
+    Released(String),
 }
 
 /// Why something asked did not happen, as far as the person can do anything about it.

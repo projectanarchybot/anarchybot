@@ -51,6 +51,30 @@ pub(crate) fn lend(profile: &mut Profile, folder: &mut String, ceiling: &Ceiling
     }
 }
 
+/// What a bot of this turn gives another that it asks for work: never more than it has.
+/// `turn` already works within what it was lent. `secrets` are those it was given.
+pub(crate) fn ceiling_of(turn: &StartedTurn, secrets: Vec<SecretId>) -> Ceiling {
+    let profile = &turn.agent.profile;
+    let lent = turn
+        .errand
+        .as_ref()
+        .map(|errand| &errand.ceiling)
+        .or(turn.held.as_ref());
+    let mut chain = lent.map(|lent| lent.chain.clone()).unwrap_or_default();
+    chain.push(turn.agent.id.clone());
+    let deepest = lent.map_or(DEEPEST, |lent| lent.depth);
+    Ceiling {
+        autonomy: profile.autonomy,
+        tools: profile.tools.clone(),
+        secrets,
+        folder: turn.folder.clone(),
+        chain,
+        depth: profile.team.depth.min(deepest).min(DEEPEST),
+        root: lent.map_or(turn.id, |lent| lent.root),
+        fed: from_outside(turn),
+    }
+}
+
 /// The answer kept for who asked, saying when it was cut.
 pub(crate) fn cut_answer(mut answer: String) -> String {
     if let Some((end, _)) = answer.char_indices().nth(LONGEST_ANSWER) {
@@ -168,6 +192,11 @@ impl Mates {
             .find(|mate| mate.name.to_lowercase() == name)
     }
 
+    /// The name of a teammate that can be asked, as written in its profile.
+    pub(crate) fn name_of(&self, name: &str) -> Option<String> {
+        self.named(name).map(|mate| mate.name.clone())
+    }
+
     fn names(&self) -> String {
         let names = self.callable.iter().map(|mate| mate.name.as_str());
         names.collect::<Vec<_>>().join(", ")
@@ -256,28 +285,13 @@ impl Drop for Errand<'_> {
 }
 
 impl Envoy {
-    /// `turn` already works within what it was lent. `secrets` are those it was given.
     pub(crate) fn new(
         inner: Arc<Inner>,
         turn: &StartedTurn,
         mates: Mates,
         secrets: Vec<SecretId>,
     ) -> Self {
-        let profile = &turn.agent.profile;
-        let lent = turn.errand.as_ref().map(|errand| &errand.ceiling);
-        let mut chain = lent.map(|lent| lent.chain.clone()).unwrap_or_default();
-        chain.push(turn.agent.id.clone());
-        let deepest = lent.map_or(DEEPEST, |lent| lent.depth);
-        let ceiling = Ceiling {
-            autonomy: profile.autonomy,
-            tools: profile.tools.clone(),
-            secrets,
-            folder: turn.folder.clone(),
-            chain,
-            depth: profile.team.depth.min(deepest).min(DEEPEST),
-            root: lent.map_or(turn.id, |lent| lent.root),
-            fed: from_outside(turn),
-        };
+        let ceiling = ceiling_of(turn, secrets);
         Self {
             inner,
             turn: turn.id,
@@ -297,7 +311,7 @@ impl Envoy {
 
     /// The name of a teammate that can be asked, as written in its profile.
     pub(crate) fn name_of(&self, name: &str) -> Option<String> {
-        self.mates.named(name).map(|mate| mate.name.clone())
+        self.mates.name_of(name)
     }
 
     /// The bots the person this turn acts for does not use.

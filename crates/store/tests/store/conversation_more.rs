@@ -162,6 +162,7 @@ async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> 
         message_id: None,
         pages: None,
         made: None,
+        recorded: None,
     };
     let photo = photo_of_receipt.clone();
     let photo_id = photo.id.clone();
@@ -337,7 +338,7 @@ async fn a_card_stays_with_the_answer_and_an_idea_waits_until_the_person_writes(
             title: "Para a oficina".to_owned(),
             text: "Boa tarde".to_owned(),
         }),
-        ..Card::default()
+        ..Card::default()..Card::default()
     };
     let put = fixture.store.put_message_card(turn.id, &card).await?;
     let answer = (fixture.conversation.id.clone(), turn.answer.id.clone());

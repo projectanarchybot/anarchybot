@@ -43,6 +43,7 @@ mod covering;
 mod day;
 mod deeds;
 mod defaults;
+mod delivery_proof;
 mod departing;
 mod documents;
 mod driving;
@@ -158,6 +159,7 @@ mod skill_tidying;
 mod skills;
 mod sources;
 mod spent;
+mod splitting;
 mod stand_ins;
 mod steering;
 mod steps;
@@ -183,6 +185,7 @@ mod uploads;
 mod usual;
 mod vault;
 mod video_words;
+mod visiting;
 mod voice;
 mod votes;
 mod waiting;
@@ -251,7 +254,8 @@ pub use calendar::{
     Agenda, Busy, CalendarEvent, CalendarSummary, EventInput, FreeBusyChoices, Guest, NewCalendar,
 };
 pub use calls::{
-    CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ongoing, Phone, Ringing, Spoken,
+    CallControl, CallEnd, CallGuest, CallNews, CallState, CallTimes, Caller, Ongoing, Phone,
+    Ringing, Spoken,
 };
 pub use care::{Change, Heir, Retiring};
 pub use catalogue::{StoreChanges, StoreList, StoreListing};
