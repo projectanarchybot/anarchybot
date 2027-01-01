@@ -261,8 +261,9 @@ class SigningInTest {
             }
         val said = Account("https://site.test", null, "Android test", client = answering.client).confirm("t", 7, "certa", "secret-1")
         assertEquals("a.b", (said as Said.Got).value)
-        assertTrue(answering.asked.last().second.contains(""""of":"secret-1""""))
-        assertTrue(answering.asked.last().second.contains(""""id":7"""))
+        val sent = answering.asked.last().second
+        assertTrue(sent.contains(""""of":"secret-1""""))
+        assertTrue(sent.contains(""""id":7"""))
         // What is not a page of confirming asks nothing of the site.
         assertNull(askedOf("https://site.test/sure#mark"))
     }
