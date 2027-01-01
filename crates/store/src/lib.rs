@@ -255,7 +255,7 @@ pub use items::{
 };
 pub use kept_servers::KeptServer;
 pub use leaving::{Leaving, LeavingOne, Swept};
-pub use left_waiting::{NewWaiting, TELL_WAITING, Waiting, WaitingWay};
+pub use left_waiting::{NewWaiting, TELL_WAITING, WaitingWay, WhoIsWaiting};
 pub use limits::{LimitChoices, Spare, Spent};
 pub use list_folders::{FolderChange, ListFolder};
 pub use listening::Hearable;

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use anarchy_store::{
-    Answer, BotTableId, Chat, Column, ColumnKind, Language, NoticeWay, RowChange, Waiting,
+    Answer, BotTableId, Chat, Column, ColumnKind, Language, NoticeWay, RowChange, WhoIsWaiting,
 };
 use anyhow::{Context, ensure};
 use engine_lab::FakeMail;
@@ -24,7 +24,7 @@ fn who_waits(input: &Value) -> String {
     tool("who_waits", input)
 }
 
-async fn waiting(team: &Team, nina: &AgentId) -> Result<Vec<Waiting>> {
+async fn waiting(team: &Team, nina: &AgentId) -> Result<Vec<WhoIsWaiting>> {
     let owner = PersonId::owner();
     Ok(team.core.who_waits(owner, nina.clone(), None).await?)
 }

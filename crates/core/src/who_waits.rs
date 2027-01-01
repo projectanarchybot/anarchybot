@@ -10,8 +10,8 @@ use std::{fmt::Write as _, sync::Arc};
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
     AgentId, Approval, ApprovalId, Ask, ConversationId, Exact, Language, MessageId, Named,
-    NewWaiting, PersonId, StepKind, StoreError, TELL_WAITING, TurnId, Waiting, WaitingId,
-    WaitingWay, Weight,
+    NewWaiting, PersonId, StepKind, StoreError, TELL_WAITING, TurnId, WaitingId, WaitingWay,
+    Weight, WhoIsWaiting,
 };
 use jiff::{Span, Timestamp};
 use serde::Deserialize;
@@ -174,7 +174,7 @@ const fn words(language: Language) -> Words {
 }
 
 /// What the person reads before saying yes, and what goes to a chat as the request.
-fn shown(rows: &[Waiting], words: &Words) -> String {
+fn shown(rows: &[WhoIsWaiting], words: &Words) -> String {
     let mut shown = String::new();
     for one in rows {
         let way = match one.way {
@@ -214,7 +214,7 @@ fn message(text: &str) -> Result<String, CoreError> {
 }
 
 /// What a turn is told of who waits, as data. Empty when nobody does.
-pub(crate) fn waiting_note(waiting: &[Waiting]) -> String {
+pub(crate) fn waiting_note(waiting: &[WhoIsWaiting]) -> String {
     if waiting.is_empty() {
         return String::new();
     }
@@ -407,7 +407,7 @@ impl Inner {
     async fn ask_to_tell(
         &self,
         place: Place,
-        rows: Vec<Waiting>,
+        rows: Vec<WhoIsWaiting>,
         why: Option<String>,
     ) -> Result<(), CoreError> {
         let language = self.language_of(place.person.clone()).await?;
@@ -526,7 +526,7 @@ impl Inner {
     async fn send_these(
         self: Arc<Self>,
         card: ApprovalId,
-        rows: Vec<Waiting>,
+        rows: Vec<WhoIsWaiting>,
     ) -> Result<(), CoreError> {
         let Some(first) = rows.first() else {
             return Ok(());
@@ -588,7 +588,7 @@ impl Inner {
     async fn mail_to(
         self: &Arc<Self>,
         person: &PersonId,
-        one: &Waiting,
+        one: &WhoIsWaiting,
     ) -> Result<bool, CoreError> {
         let accounts = self.store.mail_accounts(Some(person.clone())).await?;
         let Some(account) = accounts.first() else {
@@ -618,7 +618,7 @@ impl Core {
         person: PersonId,
         agent: AgentId,
         drop: Option<WaitingId>,
-    ) -> Result<Vec<Waiting>, CoreError> {
+    ) -> Result<Vec<WhoIsWaiting>, CoreError> {
         let store = &self.inner.store;
         if let Some(id) = drop {
             store.drop_left_waiting(person.clone(), id).await?;
@@ -636,7 +636,7 @@ impl Core {
         person: PersonId,
         card: ApprovalId,
         rewritten: Vec<(WaitingId, String)>,
-    ) -> Result<Vec<Waiting>, CoreError> {
+    ) -> Result<Vec<WhoIsWaiting>, CoreError> {
         let store = &self.inner.store;
         let mut rows = store.waiting_of_card(card.clone()).await?;
         rows.retain(|one| one.person == person);
@@ -679,7 +679,7 @@ mod tests {
             + serde_json::to_string(&tool.input_schema)?.len();
         assert!(said < 900, "{said}");
 
-        let one = Waiting {
+        let one = WhoIsWaiting {
             id: WaitingId::random(),
             person: PersonId::owner(),
             agent_id: AgentId::random(),

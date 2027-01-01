@@ -1,6 +1,6 @@
 //! Who was left waiting is one person's alone, is told once, and is not written to after asking.
 
-use anarchy_store::{NewWaiting, Waiting, WaitingId, WaitingWay};
+use anarchy_store::{NewWaiting, WaitingId, WaitingWay, WhoIsWaiting};
 
 use super::*;
 
@@ -39,7 +39,7 @@ impl Fixture {
         Ok((turn, id, card))
     }
 
-    async fn waiting_of(&self, person: PersonId, at: i64) -> Result<Vec<Waiting>> {
+    async fn waiting_of(&self, person: PersonId, at: i64) -> Result<Vec<WhoIsWaiting>> {
         Ok(self
             .store
             .left_waiting(person, self.nina.clone(), at)

@@ -56,7 +56,7 @@ impl WaitingWay {
 /// One who waits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Waiting {
+pub struct WhoIsWaiting {
     pub id: WaitingId,
     #[serde(skip)]
     pub person: PersonId,
@@ -96,8 +96,8 @@ pub struct NewWaiting {
     pub until_at: i64,
 }
 
-fn read(row: &Row<'_>) -> rusqlite::Result<Waiting> {
-    Ok(Waiting {
+fn read(row: &Row<'_>) -> rusqlite::Result<WhoIsWaiting> {
+    Ok(WhoIsWaiting {
         id: row.get(0)?,
         person: row.get(1)?,
         agent_id: row.get(2)?,
@@ -119,7 +119,7 @@ fn many(
     connection: &Connection,
     which: &str,
     params: impl rusqlite::Params,
-) -> rusqlite::Result<Vec<Waiting>> {
+) -> rusqlite::Result<Vec<WhoIsWaiting>> {
     let sql = format!(
         "SELECT {COLUMNS} FROM {ALIVE} WHERE w.state = 'waiting' AND {which}
         ORDER BY w.created_at, w.id"
@@ -241,7 +241,7 @@ impl Store {
         person: PersonId,
         agent: AgentId,
         at: i64,
-    ) -> Result<Vec<Waiting>, StoreError> {
+    ) -> Result<Vec<WhoIsWaiting>, StoreError> {
         self.read(move |connection| {
             let which = "w.person = ?1 AND w.agent_id = ?2 AND w.until_at > ?3";
             Ok(many(connection, which, params![person, agent, at])?)
@@ -260,7 +260,7 @@ impl Store {
         person: PersonId,
         agent: AgentId,
         at: i64,
-    ) -> Result<(bool, Vec<Waiting>), StoreError> {
+    ) -> Result<(bool, Vec<WhoIsWaiting>), StoreError> {
         self.read(move |connection| {
             let sql = "SELECT EXISTS (SELECT 1 FROM chats)
                 OR EXISTS (SELECT 1 FROM mail_accounts WHERE person_id = ?1)
@@ -280,7 +280,11 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn waiting_on(&self, linked: String, at: i64) -> Result<Vec<Waiting>, StoreError> {
+    pub async fn waiting_on(
+        &self,
+        linked: String,
+        at: i64,
+    ) -> Result<Vec<WhoIsWaiting>, StoreError> {
         self.read(move |connection| {
             let which = format!("w.linked = ?1 AND w.until_at > ?2 AND {FREE}");
             Ok(many(connection, &which, params![linked, at])?)
@@ -299,7 +303,7 @@ impl Store {
         agent: AgentId,
         ids: Vec<WaitingId>,
         at: i64,
-    ) -> Result<Vec<Waiting>, StoreError> {
+    ) -> Result<Vec<WhoIsWaiting>, StoreError> {
         self.read(move |connection| {
             let which = format!("w.person = ?1 AND w.agent_id = ?2 AND w.until_at > ?3 AND {FREE}");
             let mut found = many(connection, &which, params![person, agent, at])?;
@@ -328,7 +332,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn waiting_of_card(&self, card: ApprovalId) -> Result<Vec<Waiting>, StoreError> {
+    pub async fn waiting_of_card(&self, card: ApprovalId) -> Result<Vec<WhoIsWaiting>, StoreError> {
         self.read(move |connection| Ok(many(connection, "w.card = ?1", [card])?))
             .await
     }
@@ -387,7 +391,7 @@ impl Store {
         &self,
         card: ApprovalId,
         at: i64,
-    ) -> Result<Vec<Waiting>, StoreError> {
+    ) -> Result<Vec<WhoIsWaiting>, StoreError> {
         let change = move |connection: &Connection| {
             let which = "w.card = ?1 AND w.until_at > ?2";
             let mut found = many(connection, which, params![card, at])?;

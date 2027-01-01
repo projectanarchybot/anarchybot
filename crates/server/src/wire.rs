@@ -43,7 +43,7 @@ use anarchy_store::{
     ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
     SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
     Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Waiting, WaitingId, Watched,
+    Verdict, VoiceOwn, Wait, WaitId, WaitingId, Watched, WhoIsWaiting,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -2297,7 +2297,7 @@ pub(crate) enum Payload {
     /// Told once: only what proves it is kept.
     CalendarAddress(String),
     Waits(Vec<Wait>),
-    WhoWaits(Vec<Waiting>),
+    WhoWaits(Vec<WhoIsWaiting>),
     Items(Vec<Item>),
     Item(Box<Item>),
     Money(Box<Money>),
