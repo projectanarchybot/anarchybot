@@ -11,7 +11,7 @@ test('who asked for a task sends a delivery back and lists one more', async ({ p
   const delivered = page.getByRole('region', { name: 'Bia entregou' })
   await expect(delivered.getByText('convidados.xlsx')).toBeVisible()
   await delivered.getByRole('button', { name: 'Pedir ajuste' }).click()
-  const asking = page.getByRole('dialog', { name: 'O que precisa mudar?' })
+  const asking = page.getByRole('dialog', { name: 'O que mudar' })
   await asking.getByRole('textbox').fill('Falta a Carla')
   await asking.getByRole('button', { name: 'Pedir ajuste' }).click()
   await expect(delivered).toBeHidden()

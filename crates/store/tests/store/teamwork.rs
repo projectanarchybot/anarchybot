@@ -1,7 +1,7 @@
 //! More than one on a task, what each may spend, and who waits at the door.
 
 use anarchy_store::{
-    Asked, Browser, BrowserId, ConversationId, Handed, Invitation, InvitationId, Item, ItemId,
+    Browser, BrowserId, ConversationId, Handed, Invitation, InvitationId, Item, ItemId, JoinAsked,
     Next, PersonId, Role, Stage, Start,
 };
 use rusqlite::{Connection, params};
@@ -396,10 +396,10 @@ async fn who_waits_at_the_door_is_nobody_until_a_yes() -> Result<()> {
     };
     let first = ask("a", 8).await?;
     assert!(
-        matches!(first, Asked::Waiting { tell: Some(_) }),
+        matches!(first, JoinAsked::Waiting { tell: Some(_) }),
         "{first:?}"
     );
-    assert_eq!(ask("b", 9).await?, Asked::Taken);
+    assert_eq!(ask("b", 9).await?, JoinAsked::Taken);
     assert!(store.is_waiting_to_join([8; 32], AT).await?);
     assert_eq!(store.browser([8; 32], 0, false).await?, None);
     assert_eq!(store.person_names().await?.len(), 0);
@@ -441,7 +441,7 @@ async fn a_link_taken_back_takes_who_waited_on_it() -> Result<()> {
                 AT,
             )
             .await?;
-        let was_told = matches!(asked, Asked::Waiting { tell: Some(_) });
+        let was_told = matches!(asked, JoinAsked::Waiting { tell: Some(_) });
         assert_eq!(was_told, told, "one notice for requests close together");
     }
     store.remove_invitation(invitation).await?;

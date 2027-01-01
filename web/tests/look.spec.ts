@@ -1690,7 +1690,7 @@ const screens: Screen[] = [
   // People working together, on each size the drawing has.
   ...[
     { name: 'f535-f536-equipe', path: 'quadro/festa/partes', prepare: appears('button', 'Pedir ajuste') },
-    { name: 'f537-uso', path: 'uso', prepare: showing('Por dia') },
+    { name: 'f537-uso', path: 'uso', prepare: async (page: Page) => page.getByRole('button', { name: 'Mudar limites' }).scrollIntoViewIfNeeded() },
     { name: 'f537-limites', path: 'uso', prepare: opening('Mudar limites') },
     { name: 'f538-pedido', path: 'configuracoes/pessoas', prepare: appears('button', 'Deixar entrar') },
   ].flatMap(({ name, path, prepare }): Screen[] =>

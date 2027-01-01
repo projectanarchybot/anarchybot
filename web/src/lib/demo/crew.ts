@@ -6,7 +6,6 @@ import { replaced } from './settings'
 
 export const crewWorkspace: Workspace = {
   ...dayWorkspace,
-  me: { id: 'owner', role: 'owner' },
   people: [
     { id: 'owner', name: 'Marina' },
     { id: 'bia', name: 'Bia' },
