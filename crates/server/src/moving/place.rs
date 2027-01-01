@@ -9,7 +9,8 @@ use std::{
 use serde::Serialize;
 
 /// The folder of the projects on the new machine.
-const PROJECTS: &str = "/projects";
+/// The folder of the projects on a new machine that is a container.
+pub(super) const PROJECTS: &str = "/projects";
 /// The folder the assistant of a person works in there. No other folder may take the name.
 const ASSISTANT: &str = "assistant";
 /// The longest name a folder may have, in bytes, with room for a number after it.
@@ -81,12 +82,14 @@ pub(super) fn is_rebuilt(folder: &Path) -> bool {
 pub(super) struct Places {
     /// Sorted by name.
     pub tops: Vec<Top>,
+    /// The folder of the projects there.
+    root: String,
 }
 
 impl Places {
     /// `folders` are every folder the database knows, `assistants` those of them where an
     /// assistant works.
-    pub(super) fn new(folders: &[String], assistants: &[String], kept: &Kept) -> Self {
+    pub(super) fn new(folders: &[String], assistants: &[String], kept: &Kept, root: &str) -> Self {
         let mut folders: Vec<&Path> = folders.iter().map(Path::new).collect();
         // Outer ones first, so that an inner one finds them.
         folders.sort_unstable_by_key(|folder| (folder.components().count(), *folder));
@@ -115,8 +118,11 @@ impl Places {
                 carried,
             });
         }
-        name(&mut tops, &assistants);
-        Self { tops }
+        name(&mut tops, &assistants, root);
+        Self {
+            tops,
+            root: root.to_owned(),
+        }
     }
 
     /// Where a folder will be, when it is one of these or inside one.
@@ -128,7 +134,7 @@ impl Places {
             .filter(|top| folder.starts_with(&top.path))
             .max_by_key(|top| top.path.components().count())?;
         // Where it goes is written as that machine writes paths, whatever this one is.
-        let mut moved = format!("{PROJECTS}/{}", top.name);
+        let mut moved = format!("{}/{}", self.root, top.name);
         for part in folder.strip_prefix(&top.path).ok()?.components() {
             if !moved.ends_with('/') {
                 moved.push('/');
@@ -150,18 +156,18 @@ fn reaches(outer: &Path, inner: &Path, kept: &Kept) -> bool {
 }
 
 /// Gives each folder a name of its own: two folders called the same get a number.
-fn name(tops: &mut [Top], assistants: &HashSet<&Path>) {
+fn name(tops: &mut [Top], assistants: &HashSet<&Path>, root: &str) {
     tops.sort_unstable_by(|a, b| {
         let order = |top: &Top| {
-            let first = assistants.contains(top.path.as_path()) || top.path == Path::new(PROJECTS);
+            let first = assistants.contains(top.path.as_path()) || top.path == Path::new(root);
             (!first, top.path.clone())
         };
         order(a).cmp(&order(b))
     });
     let mut taken = HashSet::new();
     // What the folder of the projects itself holds keeps its name.
-    if tops.iter().any(|top| top.path == Path::new(PROJECTS)) {
-        let entries = fs::read_dir(PROJECTS).into_iter().flatten().flatten();
+    if tops.iter().any(|top| top.path == Path::new(root)) {
+        let entries = fs::read_dir(root).into_iter().flatten().flatten();
         taken.extend(entries.filter_map(|entry| entry.file_name().into_string().ok()));
     }
     let has_assistant = tops
@@ -171,7 +177,7 @@ fn name(tops: &mut [Top], assistants: &HashSet<&Path>) {
         taken.insert(ASSISTANT.to_owned());
     }
     for top in tops.iter_mut() {
-        if top.path == Path::new(PROJECTS) {
+        if top.path == Path::new(root) {
             continue;
         }
         let wanted = if assistants.contains(top.path.as_path()) {
@@ -223,7 +229,7 @@ mod tests {
             folders: vec![root.path().join("data")],
             home: Some(PathBuf::from(&home)),
         };
-        let places = Places::new(&folders, &folders[6..7], &kept);
+        let places = Places::new(&folders, &folders[6..7], &kept, PROJECTS);
         let moved: Vec<_> = folders
             .iter()
             .map(|folder| places.relocate(folder))

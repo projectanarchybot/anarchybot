@@ -77,7 +77,7 @@ O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado; serve também para a cópia baixada pela tela, e pergunta a senha quando ela tem uma (ou lê `ANARCHY_COPY_PASSWORD`). Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
-O backup também pode ser guardado fora daqui (em **Configurações › Backup**), em outro servidor seu ou em um lugar que fala S3. A cópia sai trancada com uma chave que aparece uma vez e nunca vai junto: guarde-a, porque sem ela nada abre. Para voltar a última cópia numa máquina vazia, com o servidor parado, use o endereço no lugar do arquivo: `anarchy-bot restore https://exemplo.com`. Ele pergunta a chave do outro servidor (ou as chaves do lugar S3) e a chave das cópias; também aceita `ANARCHY_COPY_SECRET`, `ANARCHY_COPY_KEY`, `ANARCHY_COPY_ACCESS_KEY` e `ANARCHY_COPY_REGION` no ambiente.
+O backup também pode ser guardado fora daqui (em **Configurações › Backup**), em outro servidor seu ou em um lugar que fala S3. A cópia sai trancada com uma chave que aparece uma vez e nunca vai junto: guarde-a, porque sem ela nada abre. Num servidor vazio da sua conta, a tela inicial oferece **Restaurar um backup**: escolha o backup, confirme no servidor que a guarda e pronto. De um lugar S3, com o servidor parado, quem hospeda usa o endereço no lugar do arquivo em `anarchy-bot restore <endereço>`, que pergunta as chaves do lugar e a chave das cópias (ou lê `ANARCHY_COPY_SECRET`, `ANARCHY_COPY_KEY`, `ANARCHY_COPY_ACCESS_KEY` e `ANARCHY_COPY_REGION` do ambiente).
 
 ## De onde usar
 
@@ -91,7 +91,7 @@ O serviço das contas fica em `anarchybot.click`, e o programa só fala com ele 
 - **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
 - **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo).
 
-No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. Quando a tela pedir o código da janela e não houver janela, `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
+No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. O app do iPhone ainda pede um código: `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
 
 ### Num servidor seu
 
@@ -147,7 +147,7 @@ Nos dois, cada pessoa da casa liga a própria conversa, com o próprio código, 
 
 No menu de uma conversa há um **terminal** (um shell na pasta do projeto) e a **prévia do app** que está sendo feito.
 
-Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede o código da janela do programa. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os bots não os alcançam.
+Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede a confirmação pela sua conta. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os bots não os alcançam.
 
 A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto aparece no Linux (`/proc` e GNU `find`) e no Windows (`netstat`); a porta sempre pode ser digitada.
 

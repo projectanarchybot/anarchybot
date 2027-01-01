@@ -31,6 +31,7 @@ use anarchy_store::{
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::{
@@ -160,18 +161,25 @@ pub(crate) enum Happened {
     DiskFilling,
     /// A linked service ended the sign-in of this person.
     SignInEnded { name: String, person: PersonId },
+    /// This person asks to be reminded, where their devices are, of a service to link at the
+    /// computer of the server.
+    OpenThere { name: String, person: PersonId },
     /// A new version waits, since somebody used the server every night it could be taken.
     UpdateWaiting,
     /// The memory of the machine is nearly full.
     MemoryFilling(Most),
     /// The server is back from a stop nobody asked for.
-    CameBack { from: i64, to: i64 },
+    CameBack { from: i64, to: i64, why: WhyOut },
     /// A newer version of this tool did not pass its trial.
     ToolKept(&'static str),
+    /// From now on copies go between this computer and `other`.
+    CopiesAgreed { other: String, kept_here: bool },
     /// There is a certificate of the name of this computer that it did not ask for.
     AnotherMayPretend,
     /// Someone with a ticket waits at the door of this computer for this long.
     AtTheDoor(Duration),
+    /// The computer of this name asks for the backup kept here, and waits this long.
+    CopyAsked { label: String, waits: Duration },
     /// Someone got in by the name of the account, with this browser and system.
     GotIn(String),
     /// Somebody reported an answer of a bot.
@@ -214,6 +222,21 @@ pub enum Most {
     Unknown,
 }
 
+/// Why the server was out, as its own marks and the system say: never a guess.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WhyOut {
+    /// Asked to stop, by the person or by the machine being turned off.
+    Off,
+    Restarted,
+    /// The system ended a program for lack of memory.
+    Memory,
+    /// The machine went off without warning.
+    Power,
+    /// The program stopped without warning.
+    Stopped,
+}
+
 /// What there is to tell of a flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FlowNews {
@@ -240,6 +263,7 @@ enum Kind {
     NotSent,
     VisitorWaits,
     SignInEnded,
+    OpenThere,
     Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
@@ -253,8 +277,11 @@ enum Kind {
     CameBack {
         from: DateTime,
         to: DateTime,
+        why: WhyOut,
     },
     ToolKept,
+    /// Of another server of the account, and whether its copies are the ones kept here.
+    CopiesAgreed(bool),
     AnswerReported,
     ToldApart,
     /// Somebody asks this person to answer for them while away.
@@ -268,6 +295,8 @@ enum Kind {
     AnotherMayPretend,
     /// Someone at the door, who waits this long.
     AtTheDoor(Duration),
+    /// A computer of the account asks for the backup kept here, and waits this long.
+    CopyAsked(Duration),
     /// Someone got in by the name of the account.
     GotIn,
     OutOfUsual,
@@ -287,6 +316,7 @@ impl Kind {
             Self::Request
             | Self::SignInCall
             | Self::AtTheDoor(_)
+            | Self::CopyAsked(_)
             | Self::VisitorWaits
             | Self::StandAsked
             | Self::Standing => kinds.requests,
@@ -317,6 +347,9 @@ impl Kind {
             | Self::AnotherMayPretend
             | Self::GotIn
             | Self::Paid
+            // Nor that everything of this computer now goes to another.
+            | Self::CopiesAgreed(_)
+            | Self::OpenThere
             | Self::Unread
             | Self::Trial => true,
         }
@@ -475,15 +508,20 @@ impl Notice {
                 ("pretender".to_owned(), "#/configuracoes/lugar".to_owned())
             }
             (None, Kind::AtTheDoor(_)) => ("door".to_owned(), "#/".to_owned()),
+            // The question is over whatever screen is open.
+            (None, Kind::CopyAsked(_)) => ("copy-asked".to_owned(), "#/".to_owned()),
             // Where a device is told to leave.
             (None, Kind::GotIn) => ("got-in".to_owned(), "#/configuracoes/acesso".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
+            (None, Kind::SignInEnded | Kind::OpenThere) => {
+                ("store".to_owned(), "#/prontos".to_owned())
+            }
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::CopiesAgreed(_)) => ("copies".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::AnswerReported) => ("report".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
@@ -825,7 +863,12 @@ impl Inner {
                 ..Notice::of(Kind::AnotherMayPretend, PROGRAM)
             },
             // Only to the phone: the question is on the screens already.
-            Happened::AtTheDoor(waits) => return self.push_door(waits).await,
+            Happened::AtTheDoor(waits) => {
+                return self.push_to_owner(Kind::AtTheDoor(waits), PROGRAM).await;
+            }
+            Happened::CopyAsked { label, waits } => {
+                return self.push_to_owner(Kind::CopyAsked(waits), &label).await;
+            }
             Happened::GotIn(device) => Notice {
                 person: Some(PersonId::owner()),
                 ..Notice::of(Kind::GotIn, device)
@@ -851,6 +894,10 @@ impl Inner {
                 ..Notice::of(Kind::SignInEnded, name)
             },
             // Without a word of what was told: a notice is read on a locked screen.
+            Happened::OpenThere { name, person } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::OpenThere, name)
+            },
             Happened::ToldApart {
                 conversation_id,
                 agent_id,
@@ -874,7 +921,7 @@ impl Inner {
             },
             Happened::UpdateWaiting => Notice::of(Kind::UpdateWaiting, PROGRAM),
             Happened::MemoryFilling(most) => Notice::of(Kind::MemoryFilling(most), PROGRAM),
-            Happened::CameBack { from, to } => {
+            Happened::CameBack { from, to, why } => {
                 let zone = self.zone_of(Some(PersonId::owner())).await?.0;
                 let at = |time| {
                     Timestamp::from_millisecond(time)
@@ -885,10 +932,15 @@ impl Inner {
                 let kind = Kind::CameBack {
                     from: at(from),
                     to: at(to),
+                    why,
                 };
                 Notice::of(kind, PROGRAM)
             }
             Happened::ToolKept(name) => Notice::of(Kind::ToolKept, name),
+            Happened::CopiesAgreed { other, kept_here } => Notice {
+                person: Some(PersonId::owner()),
+                ..Notice::of(Kind::CopiesAgreed(kept_here), &other)
+            },
             Happened::AnswerReported => Notice {
                 person: Some(PersonId::owner()),
                 ..Notice::of(Kind::AnswerReported, PROGRAM)
@@ -1061,16 +1113,21 @@ impl Inner {
         self.push(&notice, false, Some(person), &to).await
     }
 
-    /// Tells the browsers of the owner that someone waits at the door, and nothing of who.
-    async fn push_door(self: &Arc<Self>, waits: Duration) -> Result<(), CoreError> {
-        // A stranger with tickets does not fill the phone.
-        if self.notices.door.admit("door", Instant::now()).is_err() {
-            return Ok(());
-        }
+    /// Only to the phones of the owner, and at once: it asks for an answer while somebody waits.
+    async fn push_to_owner(self: &Arc<Self>, kind: Kind, title: &str) -> Result<(), CoreError> {
         let notice = Notice {
             person: Some(PersonId::owner()),
-            ..Notice::of(Kind::AtTheDoor(waits), PROGRAM)
+            ..Notice::of(kind, title)
         };
+        // A stranger with tickets does not fill the phone.
+        if self
+            .notices
+            .door
+            .admit(&notice.place().0, Instant::now())
+            .is_err()
+        {
+            return Ok(());
+        }
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
             let to = To::AllBut(HashSet::new());
@@ -1208,8 +1265,10 @@ impl Inner {
                 | Kind::Standing
                 | Kind::SignInCall
                 | Kind::AtTheDoor(_)
+                | Kind::CopyAsked(_)
                 | Kind::AnotherMayPretend
                 | Kind::GotIn
+                | Kind::OpenThere
         ) || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
@@ -1368,7 +1427,7 @@ impl Inner {
             let tag = group.map_or_else(|| notice.place().0, str::to_owned);
             let lasting = match notice.kind {
                 Kind::Request | Kind::SignInCall => self.approval_lifetime,
-                Kind::AtTheDoor(waits) => waits,
+                Kind::AtTheDoor(waits) | Kind::CopyAsked(waits) => waits,
                 _ => LASTING,
             };
             self.send_push(&key, subscription, payload, &tag, lasting);
@@ -1499,6 +1558,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NotSent => words.not_sent,
         Kind::VisitorWaits => words.visitor_waits,
         Kind::SignInEnded => words.sign_in_ended,
+        Kind::OpenThere => words.open_there,
         Kind::ToldApart => words.told_apart,
         Kind::StandAsked => words.stand_asked,
         Kind::Standing => words.standing,
@@ -1515,16 +1575,18 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::UpdateWaiting => words.update_waiting,
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],
         Kind::ToolKept => words.tool_kept,
+        Kind::CopiesAgreed(kept_here) => words.copies_agreed[usize::from(kept_here)],
         Kind::AnswerReported => words.answer_reported,
-        Kind::CameBack { from, to } => {
+        Kind::CameBack { from, to, why } => {
             let [out, back] = words.away_from_to;
             let (from, to) = (from.strftime(words.time), to.strftime(words.time));
-            return format!("{out} {from} {back} {to}.");
+            return format!("{out} {from} {back} {to}. {}", words.why_out[why as usize]);
         }
         Kind::Reminder => words.reminder,
         Kind::Calling => words.calling,
         Kind::AnotherMayPretend => words.another_may_pretend,
         Kind::AtTheDoor(_) => words.at_the_door,
+        Kind::CopyAsked(_) => words.copy_asked,
         Kind::GotIn => words.got_in,
         Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
@@ -1771,6 +1833,24 @@ mod tests {
             said,
             serde_json::json!({
                 "title": PROGRAM, "body": "É você entrando?", "tag": "door", "url": "#/",
+            })
+            .to_string()
+        );
+    }
+
+    #[test]
+    fn a_backup_asked_for_is_told_with_the_computer_that_asks_and_opens_the_screen() {
+        let notice = Notice::of(Kind::CopyAsked(Duration::from_secs(600)), "Casa");
+
+        let said = payload(&notice, true, Language::Pt);
+
+        assert_eq!(
+            said,
+            serde_json::json!({
+                "title": "Casa",
+                "body": "Pede o backup guardado aqui. Confirme somente se o pedido é seu.",
+                "tag": "copy-asked",
+                "url": "#/",
             })
             .to_string()
         );

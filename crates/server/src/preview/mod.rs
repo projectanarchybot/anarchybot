@@ -3,6 +3,7 @@
 //! good once, turned into a cookie that is worth nothing at the server.
 
 mod proxy;
+mod title;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -20,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use crate::access::{cookies, random_hex, same};
 
 pub(crate) use proxy::router;
+pub(crate) use title::names;
 
 /// The names of the cookies of every server of this kind begin like this.
 pub(crate) const OUR_COOKIES: &str = "anarchy";

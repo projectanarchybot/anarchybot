@@ -36,6 +36,9 @@ pub enum Message {
         house_port: Option<u16>,
         #[serde(skip_serializing_if = "Option::is_none")]
         internet: Option<Ipv6Addr>,
+        /// The version of the program, told to a service that lists the servers of an account.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        program: Option<String>,
     },
     /// The account at the certificate authority the home asks its certificates with.
     Issuer { account: String, proof: String },
@@ -62,7 +65,27 @@ pub enum Message {
         /// The e-mail of the account with its middle left out, to be shown.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<String>,
+        /// The service answers `servers`, `introduce` and `invite`. A home sends none of them to
+        /// one that does not say so, which would close the line on them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        servers: bool,
     },
+    /// From the home: which other computers are of its account.
+    Servers {},
+    /// From the bridge, in answer.
+    ServersAre { list: Vec<Peer> },
+    /// From the home: a pass to come to the computer of this name, of the same account.
+    Introduce { to: String },
+    /// From the bridge, in answer. No pass when that name is not of this account.
+    Introduced {
+        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pass: Option<String>,
+    },
+    /// From the home: a word that puts one new computer in this account.
+    Invite {},
+    /// From the bridge, in answer: good once, for `seconds`.
+    Invited { word: String, seconds: u32 },
     /// From the bridge: the home is of no account.
     Unlinked { time: i64 },
     /// From the bridge, which then closes.
@@ -75,6 +98,22 @@ fn first_port() -> u16 {
     PORTS[0]
 }
 
+/// Another computer of the same account, as the service knows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Peer {
+    pub name: String,
+    /// What the person calls it.
+    pub label: String,
+    #[serde(default = "first_port")]
+    pub port: u16,
+    pub online: bool,
+    /// When it was last heard of, in seconds since 1970.
+    pub seen_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+}
+
 /// What a home of no account is put in one with.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -83,14 +122,17 @@ pub enum Join {
     Grant { grant: String, secret: String },
     /// The code a terminal shows, which the person compares on the site.
     Code { code: String },
+    /// The word a computer already of the account was given for a new one.
+    Invite { invite: String },
 }
 
-/// Neither a grant, a secret nor a code is ever written to a log.
+/// Neither a grant, a secret, a code nor a word is ever written to a log.
 impl fmt::Debug for Join {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         out.write_str(match self {
             Self::Grant { .. } => "Grant",
             Self::Code { .. } => "Code",
+            Self::Invite { .. } => "Invite",
         })
     }
 }

@@ -4,6 +4,7 @@
 use std::{env, ffi::OsString, fs, net::Ipv6Addr, path::PathBuf};
 
 use anarchy_platform::program;
+use anarchy_server::installer_run;
 use anyhow::{Context, Result, bail};
 
 use super::words;
@@ -95,15 +96,9 @@ pub(super) fn change(note: Option<&Note>, verb: &str, rest: &[OsString]) -> Resu
     }
     let installer = note.and_then(|note| note.installer.clone());
     let installer = installer.context(words::here().not_installed)?;
-    let windows = installer.extension().is_some_and(|kind| kind == "ps1");
-    let (shell, mut args): (&str, Vec<OsString>) = if windows {
-        let options = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
-        ("powershell.exe", options.map(Into::into).to_vec())
-    } else {
-        ("sh", Vec::new())
-    };
-    args.extend([installer.into_os_string(), verb.into()]);
-    args.extend_from_slice(rest);
+    let mut words = vec![OsString::from(verb)];
+    words.extend_from_slice(rest);
+    let (shell, args) = installer_run(&installer, &words);
     program::hand_terminal_to(shell.as_ref(), &args).context("the installer did not start")
 }
 

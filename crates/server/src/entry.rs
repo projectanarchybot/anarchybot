@@ -1,16 +1,16 @@
-//! Entering: by the link the server printed, or by typing its code.
+//! Entering: by a link of the server, by its account, or with a code or an invitation sent in.
 
 use std::{net::SocketAddr, sync::Arc, time::Instant};
 
 use anarchy_core::CoreError;
 use axum::{
-    Extension,
+    Extension, Json,
     body::Bytes,
     extract::{ConnectInfo, State},
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Redirect, Response},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     App,
@@ -125,8 +125,20 @@ async fn visit(app: &App, at: &Place, headers: &HeaderMap, link: &str) -> Respon
     }
 }
 
-/// Whether the browser is in. By the name of the account, who waits at the door learns here how
-/// it stands.
+/// What the page of an address of the server shows who is not in.
+#[derive(Serialize)]
+struct AtHome {
+    door: &'static str,
+    /// The server is in an account.
+    joined: bool,
+    /// From a browser of the computer of the server.
+    here: bool,
+    /// Where that account is entered, once the site of the accounts has answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    site: Option<String>,
+}
+
+/// Whether the browser is in. Who is not learns here how the door stands.
 pub(crate) async fn session(
     State(app): State<Arc<App>>,
     Extension(at): Extension<Place>,
@@ -135,7 +147,15 @@ pub(crate) async fn session(
     match access::who(&app, &headers, &at).await {
         Ok(Some(_)) => StatusCode::NO_CONTENT.into_response(),
         Ok(None) if at.anywhere => entering::stands(&app, &at, &headers).await,
-        Ok(None) => CLOSED.into_response(),
+        Ok(None) => {
+            let door = AtHome {
+                door: "home",
+                joined: app.anywhere.name().is_some(),
+                here: at.here,
+                site: app.anywhere.greeting().map(|(_, site)| site),
+            };
+            (StatusCode::UNAUTHORIZED, Json(door)).into_response()
+        }
         Err(error) => failed(&error),
     }
 }
@@ -175,8 +195,7 @@ pub(crate) async fn sign_in(
             }
             Err(error) => failed(error.as_ref()),
         },
-        // Only asked for the terminal: entering takes whichever code there is.
-        Attempt::Wrong | Attempt::Shown => {
+        Attempt::Wrong => {
             if let Some(key) = waiting {
                 entering::guessed(&app, &key);
             }

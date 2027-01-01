@@ -357,11 +357,13 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
         ticket_key: text("k"),
         time: 1,
         account,
+        servers: false,
     };
     let reach = Message::Reach {
         house: Some([192, 168, 0, 10].into()),
         house_port: Some(4318),
         internet: None,
+        program: None,
     };
     for (message, written) in [
         (
@@ -397,6 +399,46 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
         (
             welcome(4443, Some(text("m…@exemplo.com"))),
             r#"{"type":"welcome","name":"q4x7.example.org","label":"Home","port":4443,"ticketKey":"k","time":1,"account":"m…@exemplo.com"}"#,
+        ),
+        // Only to a service that said it answers them, so that an older one never gets one.
+        (Message::Servers {}, r#"{"type":"servers"}"#),
+        (
+            Message::ServersAre {
+                list: vec![Peer {
+                    name: text("b2.example.org"),
+                    label: text("Loja"),
+                    port: 443,
+                    online: false,
+                    seen_at: 5,
+                    program: Some(text("1.4.0")),
+                }],
+            },
+            r#"{"type":"serversAre","list":[{"name":"b2.example.org","label":"Loja","port":443,"online":false,"seenAt":5,"program":"1.4.0"}]}"#,
+        ),
+        (
+            Message::Introduce {
+                to: text("b2.example.org"),
+            },
+            r#"{"type":"introduce","to":"b2.example.org"}"#,
+        ),
+        (
+            Message::Introduced {
+                to: text("b2.example.org"),
+                pass: None,
+            },
+            r#"{"type":"introduced","to":"b2.example.org"}"#,
+        ),
+        (Message::Invite {}, r#"{"type":"invite"}"#),
+        (
+            Message::Invited {
+                word: text("w"),
+                seconds: 600,
+            },
+            r#"{"type":"invited","word":"w","seconds":600}"#,
+        ),
+        (
+            Message::Join(Join::Invite { invite: text("w") }),
+            r#"{"type":"join","invite":"w"}"#,
         ),
     ] {
         assert_eq!(serde_json::to_string(&message)?, written);

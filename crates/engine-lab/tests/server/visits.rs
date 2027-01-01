@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 60] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -92,6 +92,13 @@ const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
     (r#""/figures""#, None),
     ("COPIES", None),
     (r#""/copies/{stamp}/{object}""#, None),
+    // Proved by a pass of the account, and then by what that gave.
+    ("relocating::HELLO", None),
+    ("relocating::PARTS", None),
+    ("relocating::DONE", None),
+    // Proved by a pass of the account.
+    ("elsewhere::GREET", None),
+    ("elsewhere::AGREE", None),
     ("oauth::GO", Some(("GET", "/oauth/go"))),
     ("RETURN_PATH", None),
     ("CLIENT_PATH", None),
@@ -288,11 +295,7 @@ async fn a_link_is_good_once_for_a_while_and_the_visit_outlives_a_restart() -> R
     assert_eq!(running.get("/enter?visit=", &[]).await?.status, 401);
     let cookie = entered.cookie()?;
 
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    let running = Running::over(folders, PING_EVERY).await?;
+    let running = running.restarted().await?;
     assert_eq!(running.status(&cookie).await?, 204);
     let mut owner = running.tab().await?;
     owner.workspace_where(helped).await?;

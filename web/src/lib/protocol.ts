@@ -86,6 +86,28 @@ export type Rule = { id: string; text: string }
 /** Another server the person goes to from this one: a name and where it is. */
 export type KeptServer = { id: string; name: string; address: string }
 
+/** A computer of the account, which is not this one. `seenAt` is when it was last heard of. */
+export type AccountServer = { name: string; label: string; address: string; online: boolean; seenAt: number; version?: string }
+
+export type MoveProblem = 'unreachable' | 'older' | 'room' | 'busy' | 'notEmpty' | 'broke'
+
+/** The move of this computer to another, with how much of the file is there. */
+export type ServerMove = {
+  name: string
+  label: string
+  phase: 'sending' | 'starting' | 'moved' | 'failed'
+  problem?: MoveProblem
+  bytes: number
+  sent: number
+}
+
+/** `listed` is false where the service of the account does not say which computers it has. */
+export type AccountServers = { listed: boolean; servers: AccountServer[]; moving?: ServerMove }
+
+export type MoveTarget = { empty: boolean; free: number; bytes: number; problem?: MoveProblem }
+
+export type ServerInvite = { line: string; minutes: number }
+
 /** One thing a bot did, and what can still be done about it. */
 export type Deed = {
   id: string
@@ -450,6 +472,15 @@ export type Mode = {
   hidesReading?: true
 }
 
+/** `done` and `total` are bytes. `fixable`: the button can bring what the system lacks. */
+export type OwnBrowser = {
+  state: 'toCome' | 'coming' | 'failed' | 'lacks' | 'unmade'
+  done?: number
+  total?: number
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
+  fixable?: boolean
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -471,6 +502,8 @@ export type Workspace = {
   models: Record<CliEngine, string[]> & { offers?: Record<CliEngine, ModelOffer[]>; providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
+  /** The browser the program downloads, while it is not there to be used. */
+  ownBrowser?: OwnBrowser
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
   voice?: 'off' | 'on'
   /** What a call needs is there. */
@@ -486,6 +519,14 @@ export type Workspace = {
   serverName?: string
   /** The name is one a person chose. */
   serverNamed?: true
+  /** Every bot is paused: what is sent waits until they are back. */
+  botsPaused?: true
+  /** For owners: the server is being removed. */
+  removal?: Removal
+  /** The program is about to start again, at `at`; `update`: as a newer version. */
+  restarting?: { at: number; update?: true }
+  /** The server was out from `from` to `at`. Without `why` it came back as another version. */
+  wasOut?: { from: number; at: number; why?: WhyOut }
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -516,6 +557,8 @@ export type Workspace = {
     arrivals: Arrival[]
     /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
     gotIn?: { device: string; at: number }
+    /** The computer of the account that asks for the copy kept here. */
+    copyAsked?: { id: string; label: string; replaces: string }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -1904,7 +1947,7 @@ export type RunBack = { seq: number; undoneAt?: number; entries: RunEntry[] }
 export type CalendarKind = 'ics' | 'caldav'
 
 /** A calendar a person linked. Only the host of its address is told. */
-export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; error?: 'offline' | 'refused' | 'unreadable' }
+export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; account?: string; error?: 'offline' | 'refused' | 'unreadable' }
 
 /** An account of a calendar server takes a user and a password of its own. */
 export type NewCalendar = { kind: CalendarKind; address: string; name?: string; user?: string; password?: string }
@@ -2113,7 +2156,7 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
-export type Door = {
+export type AccountStanding = {
   door: 'account'
   arrival: 'none' | 'waiting' | 'refused'
   computer: string
@@ -2122,14 +2165,27 @@ export type Door = {
   sure?: string
 }
 
-/** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
+/** The same at an address of the server itself. */
+export type HomeStanding = {
+  door: 'home'
+  /** The server is in an account. */
+  joined: boolean
+  /** This browser is on the computer of the server. */
+  here: boolean
+  /** Where that account is entered, once the site has answered the server. */
+  site?: string
+}
+
+export type Door = AccountStanding | HomeStanding
+
+/** `expired` says this browser was in before. */
 export type Link =
   /** `renew`: the server is another one than this page came from, of this version when it says it. */
   | { state: 'online'; renew?: string }
   | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'notCopied' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -2274,7 +2330,7 @@ export type ServiceLevel = 'reads' | 'asks' | 'does'
 export type BotLevel = { agentId: string; level?: ServiceLevel }
 
 /** What linking a service came to: done, a page to sign in at, or a service that only takes programs it knows. */
-export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' }
+export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' } | { state: 'atTheComputer' }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
 export type ByKey = { header?: string; reads: KeyedRead[] }
@@ -2292,7 +2348,7 @@ export type TriedRead = {
 }
 
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
-export type SignInNext = { path: string; host: string } | { redirect: string }
+export type SignInNext = { path: string; host: string } | { redirect: string } | { atTheComputer: true }
 
 /** A key kept for the agents. Its value is never sent back. */
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
@@ -2378,7 +2434,7 @@ export type Notices = {
 export type Terminals = { on: boolean; list: string[]; opened?: string }
 
 /** `ports`: what the apps running in the folder of the project listen on. */
-export type PreviewPorts = { on: boolean; ports: number[] }
+export type PreviewPorts = { on: boolean; ports: number[]; names?: Record<number, string> }
 
 /** What the agent did in the browser. */
 export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver' | 'locate'
@@ -2550,6 +2606,7 @@ export type Sensitive =
   | 'setAwake'
   | 'export'
   | 'setAccountSure'
+  | 'removeServer'
 
 export type PlacesQuestion =
   | { type: 'places' }
@@ -2609,6 +2666,8 @@ export type PreparingQuestion =
   | { type: 'setBotsFolder'; path: string }
   | { type: 'prepare'; step: number }
   | { type: 'botLater' }
+  /** Downloads the browser of the bots now, and brings first what the system lacks. */
+  | { type: 'getBrowser' }
 
 /** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
 /** `bots`: what the conversations, files and browser of each take, the most first. */
@@ -2691,12 +2750,58 @@ export type Copies = {
   sentBytes?: number
   failed: boolean
   takes: boolean
+  /** What the person calls the server of the account the copies go to. */
+  server?: string
+  /** And the one whose copies are kept here. */
+  keeps?: string
 }
+
+/** Why the server was out: by its own marks and what the system says, never a guess. */
+export type WhyOut = 'off' | 'restarted' | 'memory' | 'power' | 'stopped'
+
+/** What "Consertar" looks at, in the order it does. */
+export type FixPart = 'disk' | 'database' | 'internet' | 'clock' | 'certificate' | 'claude' | 'codex' | 'browser' | 'voice' | 'copy'
+
+/** What is missing that only a person gives. */
+export type FixWhy = 'full' | 'damaged' | 'offline' | 'unreached' | 'wrongTime' | 'noCertificate' | 'notThere' | 'signedOut' | 'notCopied' | 'unknown'
+
+/** `fixed` was not right and was put right. */
+export type FixFound = { part: FixPart } & ({ state: 'fine' | 'fixed' } | { state: 'needs'; why: FixWhy })
+
+/** The looking that goes on, or how the last one ended. */
+export type Fixing = { running: boolean; now?: FixPart; found: FixFound[]; tookMs?: number }
+
+/** One thing that happened to the server. */
+export type Mark = { at: number } & (
+  | { what: 'out'; from: number; why: WhyOut }
+  | { what: 'version'; from: number; version: string; newer: boolean }
+  | { what: 'wentBack'; to: number }
+  | { what: 'notWentBack' }
+  | { what: 'copied'; bytes: number }
+  | { what: 'notCopied' }
+  | { what: 'repaired'; part: FixPart }
+  | { what: 'diskShort' }
+  | { what: 'serverConfirmed'; server: string }
+  | { what: 'copyHandedOver'; server: string }
+)
+
+/**
+ * How a removal of the server goes. `at`: when the erasing starts, absent while the copy is made.
+ * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too.
+ */
+export type Removal = { at?: number; download?: true; erasing?: true; programGoes?: true }
 
 /** What each question about keeping the server well is answered with, all under `care`. */
 type CareAnswers = {
   space: Space
   cleanSpace: Space
+  /** The newest first, of the last 90 days. */
+  happened: { marks: Mark[] }
+  /** Starts to look at everything, unless that is going on. */
+  fix: Fixing
+  fixing: Fixing
+  removeServer: { removal?: Removal }
+  giveUpRemoval: { removal?: Removal }
   moments: Moments
   goBack: Moments
   ahead: Ahead
@@ -2720,16 +2825,50 @@ type CareAnswers = {
   copies: Copies
   /** A new key to lock the copies with, of which nothing is kept yet. */
   copyKey: { key: string; address: string }
+  copyToServer: Copies
+  showCopiesKey: { key: string; address: string }
   setCopies: Copies
   stopCopies: Copies
-  /** When on, the one time the key is shown; when off, how it stands. */
-  acceptCopies: { key: string; address: string } | Copies
+  stopTakingCopies: Copies
+  lookForCopies: CopiesThere
+  restoreCopy: { restore?: Restore }
+  restoreState: { restore?: Restore }
+  stopRestore: { restore?: Restore }
+  answerCopyAsk: Copies
+}
+
+/** What the other servers of the account keep, and the names of those that did not answer. */
+export type CopiesThere = {
+  copies: { server: string; keeper: string; label: string; at: number }[]
+  silent: string[]
+  /** They take no asking while getting in by e-mail is off there. `url`: where its owner turns it on. */
+  closed: { server: string; keeper: string; url: string }[]
+}
+
+/** How bringing a copy to this empty server stands. `url`: where the owner of the keeper says yes. */
+export type Restore = {
+  server: string
+  keeper: string
+  url: string
+  step: 'waits' | 'bringing' | 'restarting' | 'failed'
+  failed?: 'refused' | 'expired' | 'offline' | 'space' | 'damaged' | 'newer' | 'notEmpty'
+  done: number
+  total: number
 }
 
 /** Only the owner asks these. */
 export type CareQuestion =
   | { type: 'space' }
   | { type: 'cleanSpace' }
+  | { type: 'happened' }
+  | { type: 'fix' }
+  | { type: 'fixing' }
+  /**
+   * Answered once the copy is out. `code`: as `setAwake` takes it, or a confirmation of the site.
+   * Nothing is erased for five minutes, in which `giveUpRemoval` stops it.
+   */
+  | { type: 'removeServer'; name: string; copy: boolean; code?: string }
+  | { type: 'giveUpRemoval' }
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }
@@ -2754,9 +2893,16 @@ export type CareQuestion =
   | { type: 'limitConnector'; id: string; limit?: number }
   | { type: 'copies' }
   | { type: 'copyKey' }
-  | { type: 'setCopies'; kind: CopyKind; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'setCopies'; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'copyToServer'; server: string; confirmed?: boolean }
+  | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
-  | { type: 'acceptCopies'; on: boolean }
+  | { type: 'stopTakingCopies' }
+  | { type: 'lookForCopies' }
+  | { type: 'restoreCopy'; server: string }
+  | { type: 'restoreState' }
+  | { type: 'stopRestore' }
+  | { type: 'answerCopyAsk'; id: string; yes: boolean }
 
 /** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
 export type LinkQuality = { delays: number[]; drops: number[] }
@@ -3247,8 +3393,10 @@ export type Question =
   | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
-  /** A new code to enter with. */
-  | { type: 'newCode' }
+  /** The link printed when the server started stops entering. */
+  | { type: 'endLink' }
+  /** A notice to who asks, to link `name` at the computer of the server. */
+  | { type: 'askAtTheComputer'; name: string }
   /** What the file with everything would hold. */
   | { type: 'exportPlan' }
   /** An address that downloads that file once. From outside the computer it takes the code. */
@@ -3695,6 +3843,16 @@ export type ItemQuestion =
   | { type: 'rules' }
   | { type: 'addRule'; text: string }
   | { type: 'removeRule'; id: string }
+  /** The other computers of the account, and how the move of this one stands. */
+  | { type: 'accountServers' }
+  /** How the computer of this name stands, before moving to it. */
+  | { type: 'moveTarget'; server: string }
+  /** Moves everything there. `replace` writes over what it already has. */
+  | { type: 'moveTo'; server: string; replace: boolean }
+  /** Gives up a move, or goes back from one: this computer works again. */
+  | { type: 'moveBack' }
+  /** The line that installs the program on a new server, already of this account. */
+  | { type: 'serverInvite' }
   /** The other servers the person keeps. */
   | { type: 'keptServers' }
   /** Keeps one, or changes the one of this id. */
@@ -3816,11 +3974,14 @@ export type GeneralQuestion =
   | { type: 'setTimeZone'; zone: string | null }
   | { type: 'lookProgram' }
   | { type: 'updateProgram' }
+  /** Ten minutes more before a restart that was warned about, asked by anyone who is there. */
+  | { type: 'postponeRestart' }
   | { type: 'setSelfUpdate'; on: boolean }
   | { type: 'setUpdates'; atNight: boolean; test: boolean }
   | { type: 'setUsageMap'; on: boolean }
   /** With nothing written, the server goes back to the name of its computer. */
   | { type: 'setServerName'; name: string }
+  | { type: 'setBotsPaused'; paused: boolean }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }
   | ({ type: 'setBotDefault'; agents: string[] } & BotWay)
@@ -4044,8 +4205,6 @@ export type SettingsQuestion =
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey; command?: string; agreed?: boolean }
   | { type: 'removeConnector'; id: string }
-  /** The address the browser stopped at, when it could not reach the server. */
-  | { type: 'finishSignIn'; address: string }
   | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
   | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }
@@ -4180,7 +4339,6 @@ type ReplyData = {
   service: ServiceReport
   tried: TriedRead[]
   readyServices: ReadyService[]
-  code: string
   found: Found[]
   usage: MonthUsage
   accountLimits: AccountLimit[]
@@ -4232,6 +4390,9 @@ type ReplyData = {
   appTools: AppTool[]
   rules: Rule[]
   keptServers: KeptServer[]
+  servers: AccountServers
+  target: MoveTarget
+  invite: ServerInvite
   deeds: Deed[]
   filledForm: FilledForm
   /** Null when the person has none. */

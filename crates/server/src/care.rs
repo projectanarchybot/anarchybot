@@ -1,11 +1,12 @@
 //! What keeps the server well: what the owner asks about it, and what it looks at by itself.
 
 use std::{
+    path::PathBuf,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
 
-use anarchy_core::{CopiesState, CoreError, ToolState, Who};
+use anarchy_core::{CopiesState, CoreError, ToolState, VoiceState, Who};
 use anarchy_store::{
     AgentId, AppAsk, AppKey, ConnectorId, ConnectorUse, Engine, RestorePoint, StoreError, earliest,
 };
@@ -16,9 +17,13 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    App, apps, carrying, checkup,
-    elsewhere::{CopyKey, carried::Shut},
-    errors, going_back, now, pulse,
+    App,
+    anywhere::Sensitive,
+    apps, carrying, checkup,
+    elsewhere::{self, CopyKey, carried::Shut},
+    errors, fixing, going_back,
+    happened::{Mark, What},
+    now, pulse, removal,
     session::Session,
     space,
     wire::{CareCommand, Payload},
@@ -69,6 +74,11 @@ pub(crate) enum Care {
         uses: Vec<Used>,
     },
     Copies(CopiesState),
+    CopiesThere(elsewhere::Found),
+    Restore {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        restore: Option<elsewhere::Restore>,
+    },
     Figures {
         /// The one time it is shown, when the numbers were just turned on.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,6 +87,14 @@ pub(crate) enum Care {
     },
     Report {
         text: String,
+    },
+    Fixing(fixing::Run),
+    Removal {
+        removal: Option<removal::Shown>,
+    },
+    /// The newest first.
+    Happened {
+        marks: Vec<Mark>,
     },
 }
 
@@ -210,6 +228,12 @@ impl From<ConnectorUse> for Used {
 impl Session {
     /// Measuring and checking take a while.
     pub(crate) fn care(&self, request: u64, command: CareCommand) {
+        // From outside the computer of the server, removing it takes entering again.
+        if let CareCommand::RemoveServer { code, .. } = &command
+            && let Err(refused) = self.prove(code.clone(), Sensitive::RemoveServer)
+        {
+            return self.answer(request, Err(refused));
+        }
         self.later(request, |app, who| async move {
             asked(&app, &who, command).await.map(Payload::Care)
         });
@@ -221,6 +245,26 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
     let core = &app.core;
     match command {
         CareCommand::Space => space_of(app).await,
+        CareCommand::RemoveServer { name, copy, .. } => {
+            removal::ask(app, &name, copy).await?;
+            Ok(Care::Removal {
+                removal: app.removal.shown(),
+            })
+        }
+        CareCommand::GiveUpRemoval => {
+            app.removal.give_up()?;
+            app.hub.mark_changed();
+            Ok(Care::Removal {
+                removal: app.removal.shown(),
+            })
+        }
+        CareCommand::Fix => Ok(Care::Fixing(fixing::begin(app))),
+        CareCommand::Fixing => Ok(Care::Fixing(fixing::state(app).clone())),
+        CareCommand::Happened => {
+            let mut marks = app.history.read();
+            marks.reverse();
+            Ok(Care::Happened { marks })
+        }
         CareCommand::CleanSpace => {
             checkup::repair(app, who, checkup::Check::Disk).await?;
             space_of(app).await
@@ -349,21 +393,39 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             app.copies.wake();
             copies(app).await
         }
+        CareCommand::CopyToServer { server, confirmed } => {
+            elsewhere::choose(app, &server, confirmed).await?;
+            copies(app).await
+        }
+        CareCommand::ShowCopiesKey { kept } => {
+            let key = core.copies_key(kept).await?;
+            let key = key.ok_or(CoreError::Invalid("there is no key of the copies here"))?;
+            Ok(Care::MadeKey {
+                key: key.expose().to_owned(),
+                address: String::new(),
+            })
+        }
         CareCommand::StopCopies => {
             core.stop_copies().await?;
             app.copies.wake();
             copies(app).await
         }
-        CareCommand::AcceptCopies { on: true } => {
-            let (key, hash) = apps::new_key().map_err(|_| CoreError::Crypto)?;
-            core.take_copies(Some(hash)).await?;
-            Ok(Care::MadeKey {
-                key,
-                address: app.access.address(),
-            })
+        CareCommand::StopTakingCopies => {
+            core.stop_taking_copies().await?;
+            copies(app).await
         }
-        CareCommand::AcceptCopies { on: false } => {
-            core.take_copies(None).await?;
+        CareCommand::LookForCopies => Ok(Care::CopiesThere(elsewhere::look_for(app).await?)),
+        CareCommand::RestoreCopy { server } => {
+            elsewhere::start(app, &server).await?;
+            Ok(restore_state(app))
+        }
+        CareCommand::RestoreState => Ok(restore_state(app)),
+        CareCommand::StopRestore => {
+            app.copies.restoring.stop();
+            Ok(restore_state(app))
+        }
+        CareCommand::AnswerCopyAsk { id, yes } => {
+            elsewhere::answer(app, &id, yes)?;
             copies(app).await
         }
     }
@@ -373,12 +435,42 @@ async fn copies(app: &App) -> Result<Care, CoreError> {
     Ok(Care::Copies(app.core.copies_state().await?))
 }
 
+fn restore_state(app: &App) -> Care {
+    Care::Restore {
+        restore: app.copies.restoring.shown(),
+    }
+}
+
 async fn checked(app: &App, who: &Who) -> Result<Care, CoreError> {
     Ok(Care::Checkup(checkup::look(app, who, now()).await?))
 }
 
+/// What may be removed besides the caches of the browsers: each one named, and only what is
+/// downloaded or made again. A file, a conversation, a copy, a memory or a sign-in of anyone is
+/// never among them.
+pub(crate) async fn left_over(app: &App) -> Result<Vec<PathBuf>, CoreError> {
+    let mut old = app.core.old_tool_versions();
+    old.extend(app.core.removed_tool_folders().await?);
+    old.extend(app.program.leftovers());
+    let voice = app.core.voice_status().await;
+    if !matches!(voice, Ok(status) if matches!(status.state, VoiceState::Installing { .. })) {
+        old.extend(space::halves(&app.folders.voice));
+    }
+    Ok(old)
+}
+
+/// Removes what may be removed, off the threads that answer.
+pub(crate) async fn clean(app: &App) -> Result<(), CoreError> {
+    let (folders, old) = (app.folders.clone(), left_over(app).await?);
+    let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;
+    cleaned
+        .map_err(|_| StoreError::Stopped)?
+        .map_err(StoreError::from)?;
+    Ok(())
+}
+
 async fn space_of(app: &App) -> Result<Care, CoreError> {
-    let (folders, old) = (app.folders.clone(), app.core.old_tool_versions());
+    let (folders, old) = (app.folders.clone(), left_over(app).await?);
     let said = app.core.said_by_bot().await?;
     let measured = tokio::task::spawn_blocking(move || folders.measure(&old, &said)).await;
     let measured = measured.map_err(|_| StoreError::Stopped)?;
@@ -446,6 +538,7 @@ pub(crate) async fn watch(app: Arc<App>, stop: CancellationToken) {
                 let full = space::is_full(used, total);
                 if full && !told {
                     app.core.disk_is_filling();
+                    app.history.note(What::DiskShort);
                 }
                 told = full;
             }

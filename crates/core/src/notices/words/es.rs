@@ -17,6 +17,8 @@ pub(super) const ES: Words = Words {
         El texto está guardado.",
     visitor_waits: "Un visitante del sitio quiere hablar con una persona.",
     sign_in_ended: "Cerró tu sesión. Entra otra vez desde la Tienda.",
+    bots_paused: "Los bots están en pausa. Tu mensaje queda guardado y se responde cuando vuelvan.",
+    open_there: "Abre la Tienda en el computador del servidor y conecta este servicio.",
     flow: [
         "Un paso se atrasó",
         "El primer elemento está listo para que lo veas",
@@ -34,6 +36,13 @@ pub(super) const ES: Words = Words {
     update_waiting: "Una versión nueva espera hace 7 noches, porque el servidor estaba en uso. \
         Actualiza en Ajustes cuando puedas.",
     away_from_to: ["El servidor estuvo fuera de", "a"],
+    why_out: [
+        "Se apagó.",
+        "Se reinició.",
+        "Faltó memoria.",
+        "Se quedó sin energía.",
+        "El programa se detuvo sin aviso.",
+    ],
     memory_filling: [
         "La memoria está casi llena. Lo que más ocupa: los bots trabajando.",
         "La memoria está casi llena. Lo que más ocupa: el navegador de los bots.",
@@ -43,6 +52,10 @@ pub(super) const ES: Words = Words {
         "La memoria del servidor está casi llena.",
     ],
     tool_kept: "La versión nueva no pasó la prueba. Sigue la anterior.",
+    copies_agreed: [
+        "Ahora guarda las copias de este servidor.",
+        "Sus copias ahora se guardan en este servidor.",
+    ],
     answer_reported: "Se denunció una respuesta de un bot. Mírala en Ajustes.",
     told_apart: "Te respondió solo a ti",
     stand_asked: "Te pide que respondas los pedidos mientras está fuera",
@@ -62,6 +75,7 @@ pub(super) const ES: Words = Words {
         hacerse pasar por ella. Desactiva “Desde fuera” en Ajustes. La dirección deja de traer \
         hasta aquí, y en casa sigue funcionando.",
     at_the_door: "¿Eres tú quien está entrando?",
+    copy_asked: "Pide el backup guardado aquí. Confirma solo si la solicitud es tuya.",
     got_in: "Entró en esta computadora. Si no fuiste tú, quita el aparato en Ajustes.",
     was_due: "Era para el ",
     time: "%d/%m %H:%M",

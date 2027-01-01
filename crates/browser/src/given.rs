@@ -506,6 +506,7 @@ mod tests {
     fn browsers() -> Arc<Browsers> {
         Browsers::new(Setup {
             program: None,
+            own: None,
             profiles: std::env::temp_dir(),
             sandbox: true,
             find: "find".into(),

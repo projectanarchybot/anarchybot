@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     App,
     hub::Tab,
+    pulse,
     wire::{
         Choices, LeavingMail, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels,
         Spend, Summary, Visit, Workspace, frame,
@@ -334,6 +335,7 @@ async fn read(
         people: &people,
         faces: &faces,
         browser: app.core.has_browser(),
+        own_browser: app.core.own_browser().map(crate::tools::own_browser),
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
@@ -341,10 +343,23 @@ async fn read(
         anywhere: app
             .anywhere
             .shown(&who.browser)
-            .filter(|_| who.role == Role::Owner),
+            .filter(|_| who.role == Role::Owner)
+            .map(|mut shown| {
+                shown.copy_asked = app.copies.asks.waiting();
+                shown
+            }),
         preparing: common.preparing,
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),
+        bots_paused: app.core.bots_paused(),
+        restarting: app.program.restarting().map(Box::new),
+        was_out: pulse::was_out(app.pulse.came_back.as_ref(), app.pulse.started, now())
+            .map(Box::new),
+        removal: app
+            .removal
+            .shown()
+            .filter(|_| who.role == Role::Owner)
+            .map(Box::new),
         largest_file: common.largest_file,
         project: listing(shown).project,
         projects: uses.iter().map(listing).collect(),
@@ -403,6 +418,7 @@ async fn read(
             limit_usd: spending.limit_usd,
         },
     };
+    let workspace = Box::new(workspace);
     Ok(frame(&Notice::Workspace { workspace }))
 }
 
@@ -491,6 +507,7 @@ async fn to_guest(
         people: &people,
         faces: &faces,
         browser: false,
+        own_browser: None,
         voice: None,
         calls: false,
         loads_outside: false,
@@ -500,6 +517,10 @@ async fn to_guest(
         preparing: None,
         server_name: called.as_deref(),
         server_named: who.role != Role::Visitor && common.server_name.is_some(),
+        bots_paused: app.core.bots_paused(),
+        restarting: None,
+        was_out: None,
+        removal: None,
         largest_file: 0,
         project: project(),
         projects: vec![ProjectListing {
@@ -548,6 +569,7 @@ async fn to_guest(
             limit_usd: None,
         },
     };
+    let workspace = Box::new(workspace);
     Ok(frame(&Notice::Workspace { workspace }))
 }
 

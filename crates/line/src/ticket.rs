@@ -96,6 +96,67 @@ impl Confirmation {
     }
 }
 
+/// That one home of an account may come to another of it, to move what it holds. Never a way in
+/// for a visitor: it opens nothing of the screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerPass {
+    /// The public key of the home it is for.
+    pub home: String,
+    /// The public key of the home that brings it, which proves it holds it.
+    pub from: String,
+    /// Another for every pass.
+    pub id: String,
+    /// The last second it is good, since 1970.
+    pub until: i64,
+}
+
+impl ServerPass {
+    #[must_use]
+    pub fn sign(&self, key: &Identity) -> String {
+        signed(self, Purpose::Pass, key)
+    }
+
+    /// The pass to `home` signed by the holder of `key`, still good at `now`.
+    #[must_use]
+    pub fn read(written: &str, key: &str, home: &str, now: i64) -> Option<Self> {
+        let pass: Self = opened(written, Purpose::Pass, key)?;
+        (in_time(pass.until, now) && pass.home == home).then_some(pass)
+    }
+
+    /// The pass signed by the holder of `key` that the home of `from` was given to bring, still
+    /// good at `now`: it names the home it is to.
+    #[must_use]
+    pub fn given(written: &str, key: &str, from: &str, now: i64) -> Option<Self> {
+        let pass: Self = opened(written, Purpose::Pass, key)?;
+        (in_time(pass.until, now) && pass.from == from).then_some(pass)
+    }
+
+    /// What the home a pass is to signs, so that who brought it knows it reached that home and no
+    /// other put in its place.
+    #[must_use]
+    pub fn answer(written: &str, home: &Identity) -> String {
+        home.sign(Purpose::Keeper, written.as_bytes())
+    }
+
+    /// Whether the home of this pass signed that it was shown `written`.
+    #[must_use]
+    pub fn answered(&self, written: &str, proof: &str) -> bool {
+        verify(&self.home, Purpose::Keeper, written.as_bytes(), proof)
+    }
+
+    /// What the home that brings `written` signs, so that who saw a pass cannot use it.
+    #[must_use]
+    pub fn bear(written: &str, bearer: &Identity) -> String {
+        bearer.sign(Purpose::Bearer, written.as_bytes())
+    }
+
+    /// Whether the home of this pass signed that it brings `written`.
+    #[must_use]
+    pub fn borne(&self, written: &str, proof: &str) -> bool {
+        verify(&self.from, Purpose::Bearer, written.as_bytes(), proof)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
@@ -152,6 +213,61 @@ mod tests {
         assert!(!body(&ticket())?.contains("sure"));
         let read = Ticket::read(&sure.sign(&service), &service.public(), "home", 990);
         assert_eq!(read, Some(sure));
+        Ok(())
+    }
+
+    #[test]
+    fn a_pass_is_for_one_home_brought_by_one_home_and_never_a_ticket() -> Result<()> {
+        let (service, _) = Identity::make()?;
+        let (source, _) = Identity::make()?;
+        let key = service.public();
+        let pass = ServerPass {
+            home: "home".to_owned(),
+            from: source.public(),
+            id: "3".to_owned(),
+            until: 1000,
+        };
+        let written = pass.sign(&service);
+
+        let read = ServerPass::read(&written, &key, "home", 990);
+        assert_eq!(read, Some(pass.clone()));
+        assert_eq!(ServerPass::read(&written, &key, "another", 990), None);
+        assert_eq!(ServerPass::read(&written, &key, "home", 1001), None, "late");
+        assert!(pass.borne(&written, &ServerPass::bear(&written, &source)));
+        let (thief, _) = Identity::make()?;
+        assert!(!pass.borne(&written, &ServerPass::bear(&written, &thief)));
+        assert_eq!(Ticket::read(&written, &key, "home", 990), None);
+        assert_eq!(
+            ServerPass::read(&ticket().sign(&service), &key, "home", 990),
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn who_answers_a_pass_shows_it_is_the_home_the_pass_is_to() -> Result<()> {
+        let (service, _) = Identity::make()?;
+        let (source, _) = Identity::make()?;
+        let (home, _) = Identity::make()?;
+        let (another, _) = Identity::make()?;
+        let pass = ServerPass {
+            home: home.public(),
+            from: source.public(),
+            id: "4".to_owned(),
+            until: 1000,
+        };
+        let written = pass.sign(&service);
+        let given = |key: &Identity, from: &Identity| {
+            ServerPass::given(&written, &key.public(), &from.public(), 990)
+        };
+
+        assert_eq!(given(&service, &source), Some(pass.clone()));
+        assert_eq!(given(&service, &another), None, "of another home");
+        assert_eq!(given(&another, &source), None, "not of the service");
+        assert!(pass.answered(&written, &ServerPass::answer(&written, &home)));
+        assert!(!pass.answered(&written, &ServerPass::answer(&written, &another)));
+        // What proves who brings a pass never proves who was reached.
+        assert!(!pass.answered(&written, &ServerPass::bear(&written, &home)));
         Ok(())
     }
 

@@ -120,7 +120,25 @@ const BROWSERS: [(&str, &str); 6] = [
     ("LOCALAPPDATA", r"Chromium\Application\chrome.exe"),
 ];
 
-/// The Chromium asked for, or the first of the machine: nothing is ever downloaded.
+/// Windows has what the browser this program downloads needs.
+#[must_use]
+pub fn browser_lacks(_sandbox: bool) -> Vec<String> {
+    Vec::new()
+}
+
+#[must_use]
+pub fn can_prepare_browser() -> bool {
+    false
+}
+
+/// # Errors
+///
+/// There is never anything to prepare here.
+pub fn prepare_browser(_folder: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+/// The Chromium asked for, or the first of the machine.
 #[must_use]
 pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
     if let Some(asked) = asked {

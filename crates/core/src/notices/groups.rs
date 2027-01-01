@@ -139,7 +139,9 @@ impl Inner {
         let Some(called) = self.called_in_group(&said, username, &person).await? else {
             return Ok(());
         };
-        let resting = called.retired || called.paused_until.is_some_and(|until| until > now());
+        let resting = self.pause.on()
+            || called.retired
+            || called.paused_until.is_some_and(|until| until > now());
         let groups = &self.notices.groups;
         if resting || groups.asked.admit(&said.chat, Instant::now()).is_err() {
             return Ok(());

@@ -74,7 +74,8 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_server::{
-    AnywhereSetting, Config, Figures, PING_EVERY, ReportsSetting, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, Figures, PING_EVERY, ReportsSetting, Server, Uninstall, Updates,
+    UsageMapSetting,
 };
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
@@ -474,6 +475,7 @@ fn config(folder: &Path) -> Result<Config> {
         found_servers: None,
         push_service: None,
         browser: None,
+        browser_releases: None,
         browser_data: None,
         browser_sandbox: true,
         voice: None,
@@ -482,6 +484,7 @@ fn config(folder: &Path) -> Result<Config> {
         autostart: None,
         awake: None,
         internet: Vec::new(),
+        uninstall: Uninstall::default(),
     })
 }
 

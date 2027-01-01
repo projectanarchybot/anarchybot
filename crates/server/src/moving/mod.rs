@@ -27,7 +27,7 @@ use walk::{Kind, Left, Own, walk};
 /// How much is written at once.
 const PIECE: usize = 64 * 1024;
 /// How the copies of the database made to move are named.
-const SCRATCH: &str = "moving-";
+pub(crate) const SCRATCH: &str = "moving-";
 
 /// Takes away the copies that a process left when it died before its end: each is a whole
 /// database. One that `export` is making beside a server that starts is lost, and asked again.
@@ -42,7 +42,7 @@ pub(crate) fn clear_left_over(data: &Path) -> io::Result<()> {
 }
 
 /// Where the things to move are.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Source {
     pub database: PathBuf,
     /// The attached files.
@@ -52,6 +52,8 @@ pub(crate) struct Source {
     pub home: Option<PathBuf>,
     /// Folders taken along that may not be projects yet.
     pub added: Vec<String>,
+    /// The folder of the projects where this goes, when it is not that of a container.
+    pub root: Option<String>,
 }
 
 /// What goes and what does not, told before it starts.
@@ -115,7 +117,8 @@ impl Source {
     fn places(&self, found: &anarchy_store::ToMove, kept: &Kept) -> Places {
         let folders = [&found.projects, &found.agent_folders, &self.added];
         let folders: Vec<String> = folders.into_iter().flatten().cloned().collect();
-        Places::new(&folders, &found.assistant_folders, kept)
+        let root = self.root.as_deref().unwrap_or(place::PROJECTS);
+        Places::new(&folders, &found.assistant_folders, kept, root)
     }
 
     /// Reads everything once, to say its size. Blocks for as long as that takes.

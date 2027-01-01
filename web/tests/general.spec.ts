@@ -146,7 +146,8 @@ test('the computer is kept awake once the account says it is the person, and let
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/confirm#/)
 
   await page.goto('/?scene=still&places=linked#/confirmed/sim.assinado')
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  // The page goes back to where it was asked from once the confirmation is taken.
+  await expect(page).toHaveURL(/#\/configuracoes$/)
   await expect(kept).toBeChecked()
   await expect(program).toContainText('Acordado agora. A tela ainda apaga sozinha')
 

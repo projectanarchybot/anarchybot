@@ -9,7 +9,7 @@ use anarchy_tools::listening;
 use crate::{
     access::Attempt,
     anywhere::Sensitive,
-    preview::Unshown,
+    preview::{Unshown, names},
     session::{Session, refused, reply},
     terminal::Unopened,
     wire::{Command, Payload, PreviewPorts, Reason, TerminalList},
@@ -110,7 +110,6 @@ impl Session {
         let (reason, why) = match self.app.access.prove(&code, Instant::now()) {
             Attempt::Accepted => return Ok(()),
             Attempt::Wrong => (Reason::WrongCode, "wrong code"),
-            Attempt::Shown => (Reason::CodeShown, "the code was shown to a browser"),
             Attempt::Locked(_) => (Reason::TooManyTries, "too many tries"),
         };
         Err(Refused::As(reason, why))
@@ -164,9 +163,11 @@ impl Session {
                     ports = listening(&self.app.find, Path::new(&folder)).await;
                     ports.retain(|port| !preview.own_ports().contains(port));
                 }
+                let names = names(&ports).await;
                 Ok(Some(Payload::Preview(PreviewPorts {
                     on: preview.is_on(),
                     ports,
+                    names,
                 })))
             }
             Command::OpenPreview { port, path } => {

@@ -57,7 +57,9 @@ fun CalendarLink(
     val w = LocalWords.current
     val colors = LocalColors.current
     val look = AppLooks.getValue("agenda")
-    var other by remember { mutableStateOf(false) }
+    var byLink by remember { mutableStateOf(false) }
+    // A calendar only read, by the link it gives: of the advanced mode alone.
+    val linkOnly = state.advanced && byLink
     // A password is typed here: none of this is kept on the device, not even to turn the screen.
     var address by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -86,7 +88,7 @@ fun CalendarLink(
                 if (reply.error == null) {
                     then()
                 } else {
-                    lost = other && reply.reason == "missing"
+                    lost = !linkOnly && reply.reason == "missing"
                     failed = if (lost) w.linking_calendarNotFound else w.refusal[reply.reason] ?: w.linking_failed
                 }
             }
@@ -96,9 +98,9 @@ fun CalendarLink(
     fun link() {
         val calendar =
             buildJsonObject {
-                put("kind", if (other) "caldav" else "ics")
-                put("address", if (other) "" else address.trim())
-                if (other) {
+                put("kind", if (linkOnly) "ics" else "caldav")
+                put("address", if (linkOnly) address.trim() else "")
+                if (!linkOnly) {
                     put("user", user)
                     put("password", password)
                 }
@@ -121,7 +123,8 @@ fun CalendarLink(
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Say(one.name, weight = FontWeight.SemiBold, lines = 1)
-                                Say(one.host, size = LetterSizes.s13, color = colors.muted, lines = 1)
+                                val detail = one.account ?: if (one.kind == "ics") w.linking_byLink else ""
+                                Say(detail, size = LetterSizes.s13, color = colors.muted, lines = 1)
                             }
                             Button(w.linking_unlink, { unlinking = one }, height = 44.dp)
                         }
@@ -133,15 +136,7 @@ fun CalendarLink(
                 }
                 Failure(failed)
                 if (lost) Button(w.linking_askBot, askForHelp, height = 44.dp)
-                if (other) {
-                    Label(w.linking_user)
-                    Field(user, { user = it }, w.linking_user)
-                    Label(w.linking_password)
-                    Field(password, { password = it }, w.linking_password, keyboard = KeyboardType.Password, hidden = true)
-                    Label(w.linking_passwordHelp)
-                    Button(w.linking_how, { how = !how }, look = Look.Quiet, height = 44.dp)
-                    if (how) Label(w.linking_howText)
-                } else {
+                if (linkOnly) {
                     Label(w.linking_address)
                     Field(
                         address,
@@ -151,19 +146,29 @@ fun CalendarLink(
                         keyboard = KeyboardType.Uri,
                     )
                     Label(w.linking_addressHelp)
+                } else {
+                    Label(w.linking_user)
+                    Field(user, { user = it }, w.linking_user)
+                    Label(w.linking_password)
+                    Field(password, { password = it }, w.linking_password, keyboard = KeyboardType.Password, hidden = true)
+                    Label(w.linking_passwordHelp)
+                    Button(w.linking_how, { how = !how }, look = Look.Quiet, height = 44.dp)
+                    if (how) Label(w.linking_howText)
                 }
             }
         }
         if (!state.watches) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp)) {
-                val filled = if (other) user.isNotBlank() && password.isNotEmpty() else address.isNotBlank()
+                val filled = if (linkOnly) address.isNotBlank() else user.isNotBlank() && password.isNotEmpty()
                 Submit(if (busy) w.linking_linking else w.linking_link, ::link, enabled = filled && !busy)
-                Button(
-                    if (other) w.linking_back else w.linking_other,
-                    { other = !other },
-                    Modifier.fillMaxWidth(),
-                    Look.Quiet,
-                )
+                if (state.advanced) {
+                    Button(
+                        if (byLink) w.linking_back else w.linking_byLink,
+                        { byLink = !byLink },
+                        Modifier.fillMaxWidth(),
+                        Look.Quiet,
+                    )
+                }
             }
         }
     }

@@ -1,6 +1,6 @@
 /** The computer of the made-up server, and what its owner chooses in its preparing. */
 import { address } from './data'
-import { Refusal, type Computer, type PreparingQuestion, type Upkeep } from '../protocol'
+import { Refusal, type Computer, type OwnBrowser, type PreparingQuestion, type Upkeep } from '../protocol'
 import { WINDOW_CODE } from './places'
 
 const GIGABYTE = 2 ** 30
@@ -9,6 +9,8 @@ const AWAKE = (address?.get('awake') ?? 'off') as Upkeep['awake']
 
 /** What is missing of the computer, asked in the address: `offline` or `nobrowser`. */
 const MISSING = address?.get('computer')
+/** With `nobrowser`, the download of the browser of the bots did not go through. */
+export const OWN_BROWSER: OwnBrowser | undefined = MISSING === 'nobrowser' ? { state: 'failed', failed: 'network' } : undefined
 /** What it calls itself, which the server goes by while nobody names it. */
 export const COMPUTER_NAME = 'marina-pc'
 

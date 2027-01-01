@@ -77,6 +77,7 @@ data class Calendar(
     val kind: String = "ics",
     val name: String = "",
     val host: String = "",
+    val account: String? = null,
     val error: String? = null,
 )
 

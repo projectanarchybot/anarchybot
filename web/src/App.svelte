@@ -100,8 +100,12 @@
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
   const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
+  const copyAskDialog = lazy(() => import('./anywhere/CopyAskDialog.svelte'))
   const gotInNotice = lazy(() => import('./anywhere/GotIn.svelte'))
   const returned = lazy(() => import('./anywhere/Returned.svelte'))
+  // Only when the server is about to start again, was out, or is being removed.
+  const restarts = lazy(() => import('./shell/Restarts.svelte'))
+  const removalScreen = lazy(() => import('./care/RemovalScreen.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
   const outbox = lazy(() => import('./mail/Outbox.svelte'))
   const binNotice = lazy(() => import('./bin/BinNotice.svelte'))
@@ -277,10 +281,10 @@
   {#if app.invitation === undefined}
   {const expired = $derived(app.link.expired)}
   {const door = $derived(app.link.door)}
-    {#if door}
+    {#if door?.door === 'account'}
       {#await accountDoor() then { default: AccountDoor }}<AccountDoor {door} />{/await}
     {:else}
-      {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+      {#await entering() then { default: Entering }}<Entering {expired} {door} />{/await}
     {/if}
   {/if}
 {:else if workspace}
@@ -424,7 +428,8 @@
        was just sent may be stopped from any page. -->
   {const ongoing = $derived((app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page))}
   {const gotIn = $derived(app.owns ? workspace.anywhere?.gotIn : undefined)}
-  {#if ongoing || workspace.mailLeaving || app.binned || gotIn}
+  {const restarting = $derived(workspace.restarting || workspace.wasOut)}
+  {#if ongoing || workspace.mailLeaving || app.binned || gotIn || restarting}
     <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
       {#if workspace.mailLeaving}
         {const leaving = $derived(workspace.mailLeaving)}
@@ -434,6 +439,9 @@
         {#await binNotice() then { default: BinNotice }}<BinNotice id={app.binned} />{/await}
       {/if}
       {#if ongoing}<Ongoing />{/if}
+      {#if restarting}
+        {#await restarts() then { default: Restarts }}<Restarts />{/await}
+      {/if}
       {#if gotIn}
         {#await gotInNotice() then { default: GotIn }}<GotIn {gotIn} />{/await}
       {/if}
@@ -446,6 +454,14 @@
   {#if app.owns && workspace.anywhere?.arrivals.length}
     {const arrivals = $derived(workspace.anywhere!.arrivals)}
     {#await arrivalDialog() then { default: ArrivalDialog }}<ArrivalDialog {arrivals} />{/await}
+  {/if}
+  {#if app.owns && workspace.anywhere?.copyAsked}
+    {const asked = $derived(workspace.anywhere!.copyAsked!)}
+    {#await copyAskDialog() then { default: CopyAskDialog }}<CopyAskDialog {asked} />{/await}
+  {/if}
+  {#if workspace.removal}
+    {const removal = $derived(workspace.removal!)}
+    {#await removalScreen() then { default: RemovalScreen }}<RemovalScreen {removal} />{/await}
   {/if}
   {#if app.route.page === 'returned'}
     {const back = $derived(app.route)}

@@ -183,6 +183,7 @@ fn with_room(profiles: &Path, ports: Vec<u16>, room: Room) -> Result<Arc<Browser
     });
     Ok(Browsers::new(Setup {
         program: Some(find(None).context("these tests need Chrome, Chromium or Edge")?),
+        own: None,
         profiles: profiles.to_owned(),
         sandbox: true,
         find: "find".into(),

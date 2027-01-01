@@ -30,10 +30,13 @@ pub enum Setup {
     Join { url: String, code: String },
     /// Already of an account, where the computer is called `label`.
     Joined { label: String, site: String },
+    /// The word the installer brought was used or is too old.
+    Refused,
 }
 
 /// Asks the server running on `data` how it joins an account, and waits for up to `patience`.
-/// `None` when this program has no service of accounts.
+/// With the word of `invite`, it joins by it. `None` when this program has no service of
+/// accounts.
 ///
 /// # Errors
 ///
@@ -41,6 +44,7 @@ pub enum Setup {
 pub async fn set_up(
     data: &Path,
     setting: &AnywhereSetting,
+    invite: Option<&str>,
     patience: Duration,
 ) -> Result<Option<Setup>> {
     if !Anywhere::new(setting, data)?.exists() {
@@ -50,7 +54,8 @@ pub async fn set_up(
     create_private_folder(&folder)?;
     let answer = folder.join(ANSWER);
     remove(&answer)?;
-    https::keep(&folder, ASKED, &[]).context("could not ask the server")?;
+    let invite = invite.unwrap_or_default();
+    https::keep(&folder, ASKED, invite.as_bytes()).context("could not ask the server")?;
     let deadline = Instant::now() + patience;
     while Instant::now() < deadline {
         sleep(LOOK_EVERY).await;
@@ -67,14 +72,17 @@ pub async fn set_up(
 impl Anywhere {
     /// Takes what the terminal asked, when it did.
     fn heed_terminal(&self) -> Result<bool> {
-        match fs::remove_file(self.folder.join(ASKED)) {
-            Ok(()) => {}
+        let asked = self.folder.join(ASKED);
+        let word = match fs::read_to_string(&asked) {
+            Ok(word) => word,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
             Err(error) => return Err(error.into()),
-        }
+        };
+        fs::remove_file(asked)?;
         match self.account().and(self.greeting()) {
             Some((label, site)) => self.tell_terminal(&Setup::Joined { label, site })?,
-            None => self.join_by_code()?,
+            None if word.is_empty() => self.join_by_code()?,
+            None => self.join_by_invite(word),
         }
         Ok(true)
     }

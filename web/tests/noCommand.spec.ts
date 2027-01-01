@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { photographed } from './photos'
-import { card, dialog, disconnectTelegram } from './regions'
+import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
 const signIn = (page: Page) => page.getByRole('button', { name: 'Entrar no Claude' }).click()
@@ -47,7 +47,7 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/backup')
   await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
-  await expect(dialog(page, 'Voltar a uma cópia')).toBeVisible()
+  await expect(dialog(page, 'Restaurar um backup')).toBeVisible()
 })
 
 photographed('confirming by the account who it is', 'sc-sou-eu', async (page) => {
@@ -86,11 +86,19 @@ photographed('an e-mail the program finds nothing of', 'sc-conta-email-nao-achou
   await expect(page.getByRole('button', { name: 'Pedir ajuda a um bot' })).toBeVisible()
 })
 
-photographed('linking the calendar of an account', 'sc-agenda', async (page) => {
-  await page.goto('/?scene=still#/agenda/ligar')
-  await page.getByRole('button', { name: 'Outro servidor' }).click()
+photographed('linking the calendar with the address of the e-mail and its password', 'sc-agenda', async (page) => {
+  await page.goto('/?scene=day#/agenda')
   await expect(page.getByLabel('Seu e-mail')).toBeVisible()
-  await expect(page.getByLabel(/Endereço|Porta/)).toHaveCount(0)
+  await expect(page.getByRole('main').getByLabel(/Endereço|Link|Porta|Servidor/)).toHaveCount(0)
+  // Reading by a link is of the advanced mode.
+  await expect(page.getByRole('button', { name: 'Somente leitura, por link' })).toHaveCount(0)
+})
+
+photographed('reading a calendar by its link, in the advanced mode', 'sc-agenda-link', async (page) => {
+  await page.goto('/?scene=still#/agenda/ligar')
+  await expect(page.getByLabel('Seu e-mail')).toBeVisible()
+  await page.getByRole('button', { name: 'Somente leitura, por link' }).click()
+  await page.getByLabel('Link da agenda').fill('https://agenda.exemplo.com/feed.ics')
 })
 
 test('asking a bot for help opens a conversation with the request written', async ({ page }) => {
@@ -110,12 +118,7 @@ photographed('tying the chat of Telegram', 'sc-telegram', async (page) => {
 
 photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
   await page.goto('/?scene=still#/configuracoes')
-  await card(page, 'Onde avisar').getByRole('button', { name: /^WhatsApp/ }).click()
-  const form = dialog(page, 'WhatsApp')
-  await form.getByLabel('Identificação do número').fill('100000000000001')
-  await form.getByLabel('Chave de acesso').fill('test-key')
-  await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
-  await page.keyboard.press('Enter')
+  const form = await tieWhatsapp(page)
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toBeVisible()
 })
 
@@ -123,7 +126,7 @@ test('a restore that stops halfway says so, and can be tried again', async ({ pa
   await page.route('**/own-copy', (route) => route.abort())
   await page.goto('/?scene=still#/configuracoes/backup')
   await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
-  const copies = dialog(page, 'Voltar a uma cópia')
+  const copies = dialog(page, 'Restaurar um backup')
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()
   await copies.locator('input[type="file"]').setInputFiles({ name: 'casa.anbcopy', mimeType: 'application/octet-stream', buffer: Buffer.from('x') })

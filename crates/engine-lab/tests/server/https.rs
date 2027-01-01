@@ -574,13 +574,24 @@ impl Authority {
 
     /// The certificate that signs what Pebble gives.
     pub(super) async fn root(&self) -> Result<CertificateDer<'static>> {
+        let pem = self.root_pem().await?;
+        Ok(CertificateDer::from_pem_slice(pem.as_bytes())?)
+    }
+
+    /// Has who trusts what reaches the authority trust the names it certifies too, as a
+    /// computer of the world outside does.
+    pub(super) async fn trusted_too(&self) -> Result<()> {
+        let path = self.folder.path().join("root.pem");
+        let both = format!("{}\n{}", fs::read_to_string(&path)?, self.root_pem().await?);
+        Ok(fs::write(path, both)?)
+    }
+
+    async fn root_pem(&self) -> Result<String> {
         let host = format!("127.0.0.1:{}", self.management);
         let stream = greet(&trusting(&self.signer.der)?, self.management, "127.0.0.1").await?;
         let answer = exchange_over(stream, &host, "GET", "/roots/0", &[], b"").await?;
         let start = answer.body.find("-----BEGIN").context("no certificate")?;
-        Ok(CertificateDer::from_pem_slice(
-            &answer.body.as_bytes()[start..],
-        )?)
+        Ok(answer.body[start..].to_owned())
     }
 }
 

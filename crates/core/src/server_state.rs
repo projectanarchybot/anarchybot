@@ -7,7 +7,7 @@ use anarchy_store::AgentId;
 
 use crate::{
     Core, CoreError,
-    notices::{Happened, Most},
+    notices::{Happened, Most, WhyOut},
 };
 
 impl Core {
@@ -16,6 +16,15 @@ impl Core {
     /// Fails when the database cannot be asked.
     pub async fn database_is_whole(&self) -> Result<bool, CoreError> {
         Ok(self.inner.store.is_whole().await?)
+    }
+
+    /// Every conversation there is, by the name of its folder of attached files.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn conversation_ids(&self) -> Result<Vec<String>, CoreError> {
+        Ok(self.inner.store.conversation_ids().await?)
     }
 
     /// # Errors
@@ -83,8 +92,10 @@ impl Core {
     }
 
     /// Tells the owner that the server was away from `from` to `to` without being asked to stop.
-    pub fn came_back(&self, from: i64, to: i64) {
-        self.inner.notices.happened(Happened::CameBack { from, to });
+    pub fn came_back(&self, from: i64, to: i64, why: WhyOut) {
+        self.inner
+            .notices
+            .happened(Happened::CameBack { from, to, why });
     }
 
     /// Tells the owner that the memory of the machine is nearly full.
@@ -100,6 +111,13 @@ impl Core {
     /// Tells the owner's phone that someone waits at the door for `waits`.
     pub fn someone_waits(&self, waits: Duration) {
         self.inner.notices.happened(Happened::AtTheDoor(waits));
+    }
+
+    /// Tells the owner's phone that the computer `label` asks for the backup kept here.
+    pub fn backup_is_asked(&self, label: String, waits: Duration) {
+        self.inner
+            .notices
+            .happened(Happened::CopyAsked { label, waits });
     }
 
     /// Tells the owner that `device` got into this computer by the name of the account.

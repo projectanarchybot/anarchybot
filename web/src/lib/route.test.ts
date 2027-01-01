@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentHref, newAgentHref, readRoute, routineHref, ROUTINES, SETTINGS, settingsHref, skillHref, SKILLS } from './route'
+import { agentHref, CARRIED_MARK, newAgentHref, readRoute, routineHref, ROUTINES, SETTINGS, settingsHref, skillHref, SKILLS } from './route'
 
 describe('addresses', () => {
   it.each([
@@ -20,4 +20,8 @@ describe('addresses', () => {
     [settingsHref('cofre'), { page: 'settings', group: 'cofre' }],
     [`${SETTINGS}/nada`, { page: 'settings' }],
   ])('%s is read back', (hash, route) => expect(readRoute(hash)).toEqual(route))
+})
+
+it('what was being written, carried to the locked way, is no part of the screen asked for', () => {
+  expect(readRoute(`#/conversa/a${CARRIED_MARK}oi%20Nina`)).toEqual({ page: 'conversation', id: 'a' })
 })

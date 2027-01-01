@@ -10,11 +10,13 @@
 
   const limit = $derived(spend.limitUsd)
   const share = $derived(limit ? spend.usedUsd / limit : 0)
+  const title = $derived(t.spendOf(monthName(now())))
 </script>
 
-<section class={['flex flex-none flex-col gap-2.5 surface p-4', brief ? 'rounded-[22px]' : 'rounded-[20px]']}>
+<!-- Named, so that it is a part of the page with a name. -->
+<section aria-label={title} class={['flex flex-none flex-col gap-2.5 surface p-4', brief ? 'rounded-[22px]' : 'rounded-[20px]']}>
   <div class="flex items-center justify-between text-13">
-    <h2 class="text-muted">{t.spendOf(monthName(now()))}</h2>
+    <h2 class="text-muted">{title}</h2>
     <span class="font-medium tabular-nums">
       {#if brief}
         {usd(spend.usedUsd, spend.estimated)} {limit === undefined ? '' : t.outOf(plain(limit))}

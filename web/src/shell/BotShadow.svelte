@@ -4,8 +4,8 @@
   import type { BotState } from '../lib/state'
 
   /**
-   * Behind a face of the menu, two see-through copies of a shape that turn against each other: the
-   * shape of a bot behind it, or a wave behind the person. `shape` is a path of 40 by 40, and
+   * Behind a face of the menu, two see-through copies of a shape, which turn against each other
+   * except at rest: the shape of a bot behind it, or a wave behind the person. `shape` is a path of 40 by 40, and
    * `color` a colour of CSS.
    */
   type Props = { shape: string; color: string; state: BotState; freeSince?: number; person?: boolean }
@@ -95,6 +95,11 @@
 
   .turn + .turn {
     animation-direction: reverse;
+  }
+
+  /* Kept where it is: one that turns has the browser draw at every frame for as long as the page is open. */
+  .resting .turn {
+    animation-play-state: paused;
   }
 
   /* Cut to a circle that never goes over a name or another bot: cut here, turning changes nothing of it. */

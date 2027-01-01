@@ -9,7 +9,7 @@ import { more } from '../ui/moreIcons'
 export type CardName = SettingsGroup | 'sistema' | 'notas' | 'servidores' | 'aperto' | 'antigas' | 'fora' | 'tema' | 'fundo' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'logins' | 'extensao' | 'oferecer' | 'denuncias' | 'conta' | 'nome' | CareCard | GeneralCard
 
 /** The cards about keeping the server well. */
-type CareCard = 'espaco' | 'outrosApps' | 'certo' | 'ligacao'
+type CareCard = 'tudo' | 'espaco' | 'outrosApps' | 'certo' | 'ligacao'
 
 /** The cards of the general settings. */
 type GeneralCard = 'programa' | 'rodando' | 'ritmo' | 'horario' | 'padrao'
@@ -69,6 +69,7 @@ export const groupLooks: Record<CardName, Look> = {
   navegador: { icon: 'globe', tone: 'blue' },
   logins: { icon: 'globe', tone: 'blue' },
   extensao: { icon: more.mousePointer, tone: 'blue' },
+  tudo: { icon: more.server, tone: 'green' },
   espaco: { icon: more.server, tone: 'blue' },
   outrosApps: { icon: 'plug', tone: 'violet' },
   certo: { icon: more.wrench, tone: 'orange' },

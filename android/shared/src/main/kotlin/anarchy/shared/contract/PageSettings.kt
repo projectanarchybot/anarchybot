@@ -156,6 +156,31 @@ data class ServerSettings(
     val connectors: List<Connector> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val engines: List<Program> = emptyList(),
+    val backup: LastCopy? = null,
+    val terminal: TerminalState? = null,
+)
+
+/** The part of the copies the card of the server shows. */
+@Serializable
+data class LastCopy(
+    val at: Long? = null,
+    val failed: Boolean = false,
+    val copies: List<KeptBackup> = emptyList(),
+)
+
+/** One of the backups kept. `before`: made on going back, of what there was then. */
+@Serializable
+data class KeptBackup(
+    val name: String,
+    val at: Long,
+    val bytes: Long = 0,
+    val before: Boolean = false,
+)
+
+/** `needsCode`: what turns it on, and what removes the server, takes the person saying again it is them. */
+@Serializable
+data class TerminalState(
+    val needsCode: Boolean = false,
 )
 
 /** With `places` over one it is a link for several, `used` of which came in. */
@@ -237,8 +262,8 @@ object SettingsCommands {
 
     fun endSession(id: String) = plain("endSession") { put("id", id) }
 
-    /** Answered with the new code of the program, told once. */
-    fun newCode() = plain("newCode")
+    /** The link printed when the server started stops entering. */
+    fun endLink() = plain("endLink")
 
     fun people() = plain("people")
 

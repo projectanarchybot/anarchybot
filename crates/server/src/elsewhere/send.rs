@@ -137,7 +137,12 @@ fn whole_copies(there: &[Kept]) -> BTreeSet<&str> {
 }
 
 /// Writes the latest whole copy of the place, still locked, into `into`.
-pub(super) async fn fetch(place: &Place, into: &Path) -> Result<()> {
+/// `progress` is told how many of the parts are here.
+pub(super) async fn fetch(
+    place: &Place,
+    into: &Path,
+    progress: &(dyn Fn(u32, u32) + Send + Sync),
+) -> Result<()> {
     let there = patiently(|| place.list()).await?;
     let stamp = whole_copies(&there).pop_last();
     let stamp = stamp.context("there is no whole copy there")?;
@@ -152,6 +157,7 @@ pub(super) async fn fetch(place: &Place, into: &Path) -> Result<()> {
         let part = patiently(|| place.get(&name, PART)).await?;
         whole.update(&part);
         file.write_all(&part).await?;
+        progress(number + 1, done.parts);
     }
     file.sync_all().await?;
     ensure!(

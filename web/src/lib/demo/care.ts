@@ -1,5 +1,5 @@
 /** How the made-up server is looked after, with what the drawing shows. */
-import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Copies, Space, ToolsInDay } from '../protocol'
+import { Refusal, type AppAsk, type AppKey, type CareQuestion, type Checkup, type ConnectorUse, type Copies, type Fixing, type Mark, type Restore, type Space, type ToolsInDay } from '../protocol'
 import { at, DAY, yesterday } from './data'
 
 const GB = 1_000_000_000
@@ -19,8 +19,28 @@ const asks: AppAsk[] = [
   { number: 1, at: at(9, 42), text: 'Conferir um texto', bot: 'ivo', refused: false, tookMs: 60_000 },
 ]
 
+const fixed: Fixing = {
+  running: false,
+  tookMs: 9_000,
+  found: [
+    { part: 'internet', state: 'fine' },
+    { part: 'claude', state: 'fixed' },
+    { part: 'codex', state: 'needs', why: 'signedOut' },
+  ],
+}
+
+/** The newest first. */
+const marks: Mark[] = [
+  { at: at(3, 12), what: 'version', from: at(3, 12) - 20_000, version: '1.4.0', newer: true },
+  { at: at(3, 10), what: 'copied', bytes: 412_000_000 },
+  { at: yesterday(18) + 47 * 60_000, what: 'out', from: yesterday(18) + 20 * 60_000, why: 'power' },
+]
+
 /** How the card of the copy kept elsewhere starts, when the address asks. */
-export type CopiesStart = 'off' | 'failed'
+export const COPIES_STARTS = ['off', 'failed', 'kept', 'replaced', 'there', 'refused', 'asked', 'closed'] as const
+export type CopiesStart = (typeof COPIES_STARTS)[number]
+
+const bringing = (server: string): Restore => ({ server, keeper: 'Casa', url: `https://${server}`, step: 'waits', done: 0, total: 0 })
 
 export class DemoCare {
   #space: Space = {
@@ -66,11 +86,25 @@ export class DemoCare {
     { id: 'banco', name: 'Banco de teste', calls: 3, limit: 100 },
   ]
   /** As the drawing shows it: sent to another server. */
-  #copies: Copies = { sends: true, kind: 'server', address: 'https://exemplo.com', sentAt: at(3, 10), sentBytes: 412_000_000, failed: false, takes: false }
+  #copies: Copies = { sends: true, kind: 'server', address: 'https://loja-marina.exemplo.com', sentAt: at(3, 10), sentBytes: 412_000_000, failed: false, takes: false, server: 'Loja' }
+
+  /** The server chosen was reinstalled: it is another computer until its owner says it is theirs. */
+  #replaced: boolean
+
+  /** The one that keeps the copy takes no asking. */
+  #closed: boolean
+
+  /** What is being brought to this server from another of the account. */
+  #restore: Restore | undefined
 
   constructor(start?: CopiesStart) {
+    this.#replaced = start === 'replaced'
+    this.#closed = start === 'closed'
+    if (start === 'replaced') this.#copies.failed = true
     if (start === 'off') this.#copies = { sends: false, kind: 'server', address: '', failed: false, takes: false }
     if (start === 'failed') this.#copies.failed = true
+    if (start === 'kept') this.#copies = { ...this.#copies, takes: true, keeps: 'Estudio' }
+    if (start === 'refused') this.#restore = { ...bringing('casa-marina.exemplo.com'), step: 'failed', failed: 'refused' }
   }
   /** The moment gone back to, which the made-up server only says it took. */
   #went: { at: number; failed: boolean } | undefined
@@ -82,6 +116,11 @@ export class DemoCare {
         return this.#space
       case 'space':
         return this.#space
+      case 'happened':
+        return { marks }
+      case 'fix':
+      case 'fixing':
+        return fixed
       case 'goBack':
         this.#went = { at: question.at, failed: false }
         return this.#moments()
@@ -132,16 +171,39 @@ export class DemoCare {
       case 'copyKey':
         return { key: 'exemplo0-exemplo1-exemplo2-exemplo3', address: '' }
       case 'setCopies': {
-        const { kind, address, region, accessKey } = question
-        this.#copies = { ...this.#copies, sends: true, kind, address, region, accessKey, failed: false }
+        const { address, region, accessKey } = question
+        this.#copies = { ...this.#copies, sends: true, kind: 'bucket', address, region, accessKey, failed: false, server: undefined }
         return this.#copies
       }
+      case 'copyToServer': {
+        if (this.#replaced && !question.confirmed) throw new Refusal('invalid')
+        this.#replaced = false
+        const label = question.server.split('-')[0] ?? question.server
+        const server = label.charAt(0).toUpperCase() + label.slice(1)
+        this.#copies = { ...this.#copies, sends: true, kind: 'server', address: `https://${question.server}`, failed: false, server }
+        return this.#copies
+      }
+      case 'showCopiesKey':
+        return { key: 'exemplo0-exemplo1-exemplo2-exemplo3', address: '' }
       case 'stopCopies':
         this.#copies = { ...this.#copies, sends: false }
         return this.#copies
-      case 'acceptCopies':
-        this.#copies = { ...this.#copies, takes: question.on }
-        return question.on ? { key: 'anb-exemplo-9c1d7b6e4a504f2a', address: 'http://localhost:4317' } : this.#copies
+      case 'stopTakingCopies':
+        this.#copies = { ...this.#copies, takes: false, keeps: undefined }
+        return this.#copies
+      case 'lookForCopies':
+        if (this.#closed) return { copies: [], silent: [], closed: [{ server: 'loja-marina.exemplo.com', keeper: 'Loja', url: 'https://loja-marina.exemplo.com' }] }
+        return { copies: [{ server: 'casa-marina.exemplo.com', keeper: 'Casa', label: 'Reserva', at: at(3, 10) }], silent: ['Estudio'], closed: [] }
+      case 'restoreCopy':
+        this.#restore = bringing(question.server)
+        return { restore: this.#restore }
+      case 'restoreState':
+        return { restore: this.#restore }
+      case 'stopRestore':
+        this.#restore = undefined
+        return {}
+      case 'answerCopyAsk':
+        return this.#copies
     }
   }
 

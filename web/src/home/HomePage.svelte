@@ -10,6 +10,7 @@
   const firstSteps = lazy(() => import('./FirstSteps.svelte'))
   const monthCard = lazy(() => import('./MonthCard.svelte'))
   const standIns = lazy(() => import('./StandIns.svelte'))
+  const restoreCard = lazy(() => import('./RestoreCard.svelte'))
 </script>
 
 <script lang="ts">
@@ -219,7 +220,12 @@
         </div>
       </header>
 
-      {#if !main}<NoBot />{/if}
+      {#if !main}
+        <NoBot />
+        {#if app.owns && workspace.anywhere?.joined}
+          {#await restoreCard() then { default: RestoreCard }}<RestoreCard />{/await}
+        {/if}
+      {/if}
 
       {#if narrow.current}
         <ul class="flex flex-none gap-3 overflow-x-auto" aria-label={t.yourBots}>

@@ -1,9 +1,6 @@
 /** The way through the preparing of a new server, shared by its tests and pictures. */
 import { expect, type Page } from '@playwright/test'
 
-/** The code of the window, asked before what opens or starts something. */
-export const WINDOW_CODE = '482917'
-
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name })
 /** Once it is no longer busy with the step before: pressed again meanwhile, it does nothing. */
 export const press = (page: Page, name: string) =>

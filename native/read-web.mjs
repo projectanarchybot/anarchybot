@@ -46,7 +46,7 @@ const SAID = [
   'agendaPage.where', 'agendaPage.day', 'agendaPage.from', 'agendaPage.to', 'agendaPage.place', 'agendaPage.notes',
   'agendaPage.repeats', 'agendaPage.removeTitle', 'agendaPage.removeText', 'agendaPage.removeConfirm',
   'agendaPage.nextWeek', 'agendaPage.previousWeek', 'agendaPage.details', 'linking.calendarTitle',
-  'linking.calendarNote', 'linking.link', 'linking.linking', 'linking.other', 'linking.back', 'linking.address',
+  'linking.calendarNote', 'linking.link', 'linking.linking', 'linking.other', 'linking.byLink', 'linking.back', 'linking.address',
   'linking.addressHelp', 'linking.server', 'linking.user', 'linking.password', 'linking.passwordHelp', 'linking.how',
   'linking.howText', 'linking.failed', 'linking.calendarNotFound', 'linking.askBot', 'linking.calendarHelp', 'linking.linked', 'linking.removeTitle', 'linking.removeText',
   'linking.unlink', 'linking.remove', 'linking.errors', 'linking.retry',
@@ -61,7 +61,7 @@ const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
-  'otherTools.failed',
+  'otherTools.failed', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Set(['things.kinds'])
@@ -77,7 +77,11 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
   'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
   'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
-  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo']
+  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo',
+  'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
+  'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.proveText',
+  'copies.door', 'copies.copy', 'copies.before', 'copies.checked', 'copies.sure', 'copies.leaves', 'copies.nothing', 'copies.stops', 'copies.using',
+  'care.moments.before', 'care.moments.go', 'care.moments.failed', 'care.moments.going', 'care.moments.none', 'restore.askTitle', 'restore.askText', 'restore.replaces', 'restore.yes', 'restore.no']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
@@ -206,8 +210,8 @@ function formula(written, name) {
 }
 
 /** Built code no longer says the types: the name of the parameter does. */
-const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows'])
-const BOOLEANS = new Set(['mine', 'pressure', 'weekend', 'answers', 'near'])
+const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows', 'messages', 'files', 'people'])
+const BOOLEANS = new Set(['mine', 'pressure', 'weekend', 'answers', 'near', 'today'])
 const LISTS = new Set(['others', 'amounts'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')
 

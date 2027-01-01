@@ -13,24 +13,22 @@ async function open(page: Page, state = '') {
 const copies = (page: Page) => card(page, 'Cópia fora daqui')
 const place = (page: Page) => dialog(page, 'Cópia fora daqui')
 
-test('a first place asks to keep the key of the copies before it is turned on', async ({ page }) => {
+test('a first server is chosen by its name, with nothing typed', async ({ page }) => {
   const problems = problemsOf(page)
-  await open(page, '&copies=off')
+  await open(page, '&copies=off&places=several')
   const toggle = copies(page).getByRole('switch', { name: 'Guardar também em outro lugar' })
   await toggle.click()
-  await expect(place(page)).toContainText('exemplo0-exemplo1')
+  await expect(place(page).getByLabel('Outro servidor seu')).toBeVisible()
+  await expect(place(page).getByRole('textbox')).toHaveCount(0)
   await place(page).getByRole('button', { name: 'Cancelar' }).click()
   await expect(toggle).not.toBeChecked()
 
   await toggle.click()
-  await place(page).getByLabel('Endereço').fill('https://exemplo.com')
-  await place(page).getByLabel('Chave do outro servidor').fill('anb-exemplo')
-  await place(page).getByRole('button', { name: 'Salvar' }).click()
-  await expect(place(page).getByRole('alert')).toContainText('Guarde a chave')
-  await place(page).getByRole('checkbox', { name: 'Guardei a chave' }).check()
+  await place(page).getByLabel('Outro servidor seu').selectOption({ label: 'Estudio' })
   await place(page).getByRole('button', { name: 'Salvar' }).click()
   await expect(place(page)).toHaveCount(0)
   await expect(toggle).toBeChecked()
+  await expect(copies(page)).toContainText('Vai para Estudio')
 
   await toggle.click()
   await expect(toggle).not.toBeChecked()
@@ -38,33 +36,49 @@ test('a first place asks to keep the key of the copies before it is turned on', 
   expect(problems).toEqual([])
 })
 
-test('a copy that did not arrive says so, and another kind of place is only kept when saved', async ({ page }) => {
-  await open(page, '&copies=failed')
-  await expect(copies(page).getByRole('status')).toContainText('A última cópia não chegou lá')
-  const where = copies(page).getByLabel('Onde')
-  await where.selectOption('bucket')
-  await expect(place(page).getByLabel('Região')).toBeVisible()
-  await place(page).getByRole('button', { name: 'Cancelar' }).click()
-  await expect(where).toHaveValue('server')
-
-  await where.selectOption('bucket')
-  await place(page).getByLabel('Endereço').fill('https://exemplo.com/copias')
-  await place(page).getByLabel('Chave de acesso').fill('exemplo')
-  await place(page).getByLabel('Chave secreta').fill('exemplo')
-  await place(page).getByRole('button', { name: 'Salvar' }).click()
-  await expect(where).toHaveValue('bucket')
+test('with no other server on the account, it says so and offers no save', async ({ page }) => {
+  await open(page, '&copies=off')
+  await copies(page).getByRole('switch', { name: 'Guardar também em outro lugar' }).click()
+  await expect(place(page)).toContainText('Nenhum outro servidor da conta')
+  await expect(place(page).getByRole('button', { name: 'Salvar' })).toHaveCount(0)
 })
 
-test('a key to take the copy of another server is shown once, and taking can stop', async ({ page }) => {
+test('the key of the copies is shown only to who asks for it', async ({ page }) => {
   await open(page)
-  await copies(page).getByRole('button', { name: 'Receber a cópia de outro servidor' }).click()
-  const made = dialog(page, 'Receber a cópia de outro servidor')
-  await expect(made).toContainText('anb-exemplo-')
-  await expect(made).toContainText('http://localhost:4317')
+  await expect(copies(page)).toContainText('Vai para Loja')
+  await expect(page.getByText('exemplo0-exemplo1')).toHaveCount(0)
+  await copies(page).getByRole('button', { name: 'Ver a chave das cópias' }).click()
+  const shown = dialog(page, 'Chave das cópias')
+  await expect(shown).toContainText('exemplo0-exemplo1')
   // The last one is the button of the window; the first is its cross.
-  await made.getByRole('button', { name: 'Fechar' }).last().click()
+  await shown.getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(shown).toHaveCount(0)
+})
+
+test('keeping the copies of another server is said by its name, and can stop', async ({ page }) => {
+  await open(page, '&copies=kept')
+  await expect(copies(page)).toContainText('Guarda a cópia de Estudio')
   await copies(page).getByRole('button', { name: 'Parar de receber' }).click()
-  await expect(copies(page).getByRole('button', { name: 'Receber a cópia de outro servidor' })).toBeVisible()
+  await expect(copies(page)).not.toContainText('Guarda a cópia de Estudio')
+})
+
+test('a server that was reinstalled is used only once its owner confirms it', async ({ page }) => {
+  await open(page, '&copies=replaced&places=several')
+  await copies(page).getByRole('button', { name: 'Escolher outro servidor' }).click()
+  await place(page).getByRole('button', { name: 'Salvar' }).click()
+  await expect(place(page).getByRole('alert')).toContainText('não é o mesmo servidor')
+  const confirm = place(page).getByRole('button', { name: 'Confirmar este servidor' })
+  await confirm.click()
+  const asked = dialog(page, 'Confirmar este servidor')
+  await expect(asked).toContainText('reinstalado ou trocado')
+  await asked.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(asked).toHaveCount(0)
+  await expect(place(page)).toContainText('não é o mesmo servidor')
+
+  await confirm.click()
+  await asked.getByRole('button', { name: 'Confirmar este servidor' }).click()
+  await expect(place(page)).toHaveCount(0)
+  await expect(copies(page)).toContainText('Vai para')
 })
 
 test('when the spare one comes in is chosen with it', async ({ page }) => {
@@ -98,4 +112,62 @@ test('everyone is called by the last line of the list', async ({ page }) => {
   await composer(page).pressSequentially('@')
   await page.getByRole('option', { name: /@todos/ }).click()
   await expect(composer(page)).toHaveValue('@todos ')
+})
+
+// Catches an empty server that does not offer what another keeps, or that asks for something typed.
+test('an empty server offers the backup another keeps, and says where to confirm it', async ({ page }) => {
+  const problems = problemsOf(page)
+  await atCareHour(page)
+  await page.goto('/?scene=nobody&places=linked&copies=there#/')
+  const restoring = card(page, 'Restaurar um backup')
+  await restoring.getByRole('button', { name: 'Restaurar um backup' }).click()
+  const which = dialog(page, 'Restaurar um backup')
+  await expect(which.getByLabel('Backup')).toContainText('Reserva')
+  await expect(which).toContainText('Guardado em Casa.')
+  await expect(which).toContainText('Sem resposta: Estudio.')
+  await expect(which.getByRole('textbox')).toHaveCount(0)
+  await which.getByRole('button', { name: 'Restaurar' }).click()
+  await expect(which).toHaveCount(0)
+  await expect(restoring).toContainText('Abra Casa e confirme o envio do backup.')
+  await expect(restoring.getByRole('link', { name: 'Abrir Casa' })).toBeVisible()
+  await restoring.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(restoring.getByRole('button', { name: 'Restaurar um backup' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('a refused asking says so and can be tried again', async ({ page }) => {
+  await page.goto('/?scene=nobody&places=linked&copies=refused#/')
+  const restoring = card(page, 'Restaurar um backup')
+  await expect(restoring).toContainText('O envio não foi aceito.')
+  await restoring.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect(restoring).toContainText('Abra Casa e confirme')
+})
+
+test('the server that keeps a copy asks its owner before it leaves', async ({ page }) => {
+  await page.goto('/?scene=still&places=linked&copies=asked#/')
+  const asked = dialog(page, 'Pedido de backup')
+  await expect(asked).toContainText('O servidor Reserva pede o backup guardado aqui')
+  await expect(asked).toContainText('Reserva passará a substituir Loja nos próximos backups.')
+  await expect(asked.getByRole('button', { name: 'Sou eu, enviar' })).not.toBeFocused()
+  await asked.getByRole('button', { name: 'Não enviar' }).click()
+  await expect(asked).toHaveCount(0)
+})
+
+// Catches a keeper that takes no asking looking like an account with no backup at all.
+test('a keeper with e-mail sign-in off is named, with where to turn it on', async ({ page }) => {
+  await atCareHour(page)
+  await page.goto('/?scene=nobody&places=linked&copies=closed#/')
+  await card(page, 'Restaurar um backup').getByRole('button', { name: 'Restaurar um backup' }).click()
+  const which = dialog(page, 'Restaurar um backup')
+  await expect(which).toContainText('Loja não aceita o pedido enquanto a entrada por e-mail estiver desativada nele.')
+  await expect(which).not.toContainText('Nenhum servidor da sua conta')
+  await expect(which.getByRole('link', { name: 'Abrir Loja' })).toHaveAttribute('href', 'https://loja-marina.exemplo.com/#/configuracoes/backup')
+})
+
+// Catches a server that keeps a backup nobody can ask for, with no button to change that.
+test('a keeper with e-mail sign-in off says so and turns it on by a button', async ({ page }) => {
+  await open(page, '&copies=kept&places=unsure')
+  await expect(copies(page)).toContainText('A entrada por e-mail está desativada')
+  await copies(page).getByRole('button', { name: 'Ativar entrada por e-mail' }).click()
+  await expect(copies(page)).not.toContainText('A entrada por e-mail está desativada')
 })

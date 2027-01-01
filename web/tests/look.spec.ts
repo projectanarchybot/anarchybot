@@ -72,7 +72,6 @@ const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar C
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
 
-const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
 /** The cards of the care of the server, each in view, and what they open. */
@@ -91,7 +90,7 @@ function careScreens(): Screen[] {
     { name: 'config-tudo-certo', group: '', prepare: shown('Tudo certo?', '11 coisas em ordem') },
     { name: 'config-outros-apps', group: 'acesso', prepare: shown('Outros apps', 'Servidor de casa') },
     { name: 'config-ligacao', group: 'acesso', prepare: shown('Ligação com o servidor', '38 ms') },
-    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Voltar no tempo')) },
+    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Restaurar no tempo')) },
     { name: 'config-conserto', group: '', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
     { name: 'config-app-pediu', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
     { name: 'config-app-novo', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
@@ -106,6 +105,46 @@ function careScreens(): Screen[] {
       { ...shot, name: `celular-${name}`, path, size: phone },
     ]
   })
+}
+
+/** Everything of the server in one place, what it opens and what it says of a restart (748 to 753, 556 and 557). */
+function serverScreens(): Screen[] {
+  const settings = '/?scene=still&called=Casa#/configuracoes'
+  const server = async (page: Page) => {
+    const card = page.getByRole('region', { name: 'Casa' })
+    await expect(card).toContainText('82 GB livres')
+    await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    return card
+  }
+  const opened = (button: string, shows: string) => async (page: Page) => {
+    await (await server(page)).getByRole('button', { name: button }).click()
+    await expect(page.getByRole('dialog')).toContainText(shows)
+  }
+  const removing = async (page: Page) => {
+    await opened('Remover o servidor', 'Não dá para desfazer')(page)
+    await page.getByRole('textbox', { name: 'Digite Casa para confirmar' }).fill('Casa')
+    await page.getByRole('dialog').getByRole('button', { name: 'Remover', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Removendo Casa' })).toContainText('Baixe a cópia')
+  }
+  const paused = async (page: Page) => {
+    await (await server(page)).getByRole('switch', { name: 'Bots trabalhando' }).uncheck()
+    await page.evaluate(() => (location.hash = '#/conversa/pix'))
+    await expect(page.getByText('Os bots estão pausados')).toBeVisible()
+  }
+  const said = (text: string) => (page: Page) => expect(page.getByText(text)).toBeVisible()
+  return everySize.flatMap(({ name: prefix, size }) =>
+    [
+      { name: 'f748-cartao', path: settings, prepare: async (page: Page) => void (await server(page)) },
+      { name: 'f751-consertar', path: settings, prepare: opened('Consertar', 'Conta do Codex') },
+      { name: 'f752-aconteceu', path: settings, prepare: opened('O que aconteceu', 'Ficou sem energia') },
+      { name: 'f753-remover', path: settings, prepare: opened('Remover o servidor', 'Não dá para desfazer') },
+      { name: 'f753-removendo', path: settings, prepare: removing },
+      { name: 'f749-pausados', path: settings, prepare: paused },
+      { name: 'f556-aviso', path: '/?scene=still&called=Casa&restart=soon#/', prepare: said('Atualiza em 2 min') },
+      { name: 'f557-fora', path: '/?scene=offline&called=Casa&restart=soon#/', prepare: said('O servidor está atualizando') },
+      { name: 'f557-voltou', path: '/?scene=still&called=Casa&restart=back#/', prepare: said('Ficou sem energia') },
+    ].map((screen): Screen => ({ ...screen, name: `${prefix}${screen.name}`, size, setup: atCareHour })),
+  )
 }
 
 /** The card of the addresses in each state, and what it opens. */
@@ -125,10 +164,32 @@ function anywhereScreens(): Screen[] {
     await page.getByRole('button', { name: 'Mandar o time' }).click()
     await appears('dialog', 'Quem vai no arquivo?')(page)
   }
+  // The servers of the account, and what is done with them.
+  const servers = (page: Page) => page.getByRole('region', { name: 'Seus servidores' })
+  const listed = async (page: Page) => {
+    await expect(servers(page)).toContainText('loja-marina.exemplo.com')
+    await servers(page).scrollIntoViewIfNeeded()
+  }
+  const opens = (button: string, shows: string) => async (page: Page) => {
+    await listed(page)
+    await servers(page).getByRole('button', { name: button, exact: true }).click()
+    await expect(page.getByRole('dialog')).toContainText(shows)
+  }
+  const moved = async (page: Page) => {
+    await opens('Mudar de máquina', 'Vazio, com')(page)
+    await page.getByRole('dialog').getByRole('button', { name: 'Mudar', exact: true }).click()
+    await expect(servers(page)).toContainText('Tudo está em Loja')
+  }
   const sent = '/?scene=still#/agentes/dora'
   return [
     { name: 'config-servidores', path: at('&places=linked'), prepare: kept },
     { name: 'celular-config-servidores', path: at('&places=linked'), size: phone, prepare: kept },
+    ...[
+      { name: 'f756-servidores', prepare: listed },
+      { name: 'f754-mudar', prepare: opens('Mudar de máquina', 'Vazio, com') },
+      { name: 'f754-mudado', prepare: moved },
+      { name: 'f554-linha', prepare: opens('Colocar num servidor novo', 'Vale uma vez') },
+    ].map((screen) => ({ ...screen, path: at('&places=several') })).flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
     { name: 'mandar-time', path: sent, prepare: team },
     { name: 'celular-mandar-time', path: sent, size: phone, prepare: team },
     { name: 'config-lugar', path: at(''), prepare: loaded },
@@ -263,17 +324,12 @@ const timeShown = async (page: Page) => {
   await expect(page.getByText(/^Levou /)).toBeVisible()
 }
 
-const linkingMail = async (page: Page) => {
+/** Fills the form of an account kept elsewhere, until the heading says it is linked. */
+const linking = (heading: string) => async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
-}
-
-const linkingCalendar = async (page: Page) => {
-  await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: heading })).toBeVisible()
 }
 
 /** On a phone the rules are below the fold of the form. */
@@ -490,7 +546,7 @@ const terminal = async (page: Page) => {
 
 const preview = async (page: Page) => {
   await openPanel(page, 'Prévia do app')
-  await page.getByRole('button', { name: 'localhost:5173' }).click()
+  await page.getByRole('button', { name: 'Agenda Fácil' }).click()
   await expect(page.locator('iframe').contentFrame().getByRole('heading')).toBeVisible()
 }
 
@@ -781,28 +837,35 @@ function bookingScreens(): Screen[] {
 function elsewhereScreens(): Screen[] {
   const at = (state: string) => `/?scene=still${state}#/configuracoes`
   const card = (page: Page) => page.getByRole('region', { name: 'Cópia fora daqui' })
-  const shown = (text: string, open?: (page: Page) => Promise<void>) => async (page: Page) => {
+  // `over`: the window on top, where what is opened leaves more than one.
+  const shown = (text: string, open?: (page: Page) => Promise<void>, over?: string) => async (page: Page) => {
     await expect(card(page)).toContainText(text)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(page)
-    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+    if (open) await expect(page.getByRole('dialog', { name: over })).toBeVisible()
   }
   const turnOn = (page: Page) => card(page).getByRole('switch').click()
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
   const newKey = async (page: Page) => {
     await chooseBucket(page)
-    await press(page, 'Trocar a chave das cópias')
     await expect(page.getByRole('checkbox', { name: 'Guardei a chave' })).toBeInViewport()
   }
-  const receive = (page: Page) => press(page, 'Receber a cópia de outro servidor')
+  const showKey = (page: Page) => press(page, 'Ver a chave das cópias')
+  const confirmServer = async (page: Page) => {
+    await press(page, 'Escolher outro servidor')
+    await press(page, 'Salvar')
+    await press(page, 'Confirmar este servidor')
+  }
   const views = [
-    { name: 'fora', state: '', prepare: shown('Última cópia') },
+    { name: 'fora', state: '', prepare: shown('Último backup') },
     { name: 'fora-desligada', state: '&copies=off', prepare: shown('Guardar também em outro lugar') },
     { name: 'fora-falha', state: '&copies=failed', prepare: shown('A última cópia não chegou lá') },
-    { name: 'fora-servidor', state: '&copies=off', prepare: shown('Guardar também', turnOn) },
-    { name: 'fora-s3', state: '', prepare: shown('Última cópia', chooseBucket) },
-    { name: 'fora-chave', state: '', prepare: shown('Última cópia', newKey) },
-    { name: 'fora-receber', state: '', prepare: shown('Última cópia', receive) },
+    { name: 'fora-servidor', state: '&copies=off&places=several', prepare: shown('Guardar também', turnOn) },
+    { name: 'fora-s3', state: '', prepare: shown('Último backup', chooseBucket) },
+    { name: 'fora-chave', state: '', prepare: shown('Último backup', newKey) },
+    { name: 'fora-ver-chave', state: '', prepare: shown('Último backup', showKey) },
+    { name: 'fora-guarda', state: '&copies=kept', prepare: shown('Guarda a cópia de') },
+    { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer, 'Confirmar este servidor') },
   ]
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()
@@ -817,6 +880,16 @@ function elsewhereScreens(): Screen[] {
     ...views.flatMap(({ name, state, prepare }): Screen[] => [
       { name: `config-${name}`, path: at(state), prepare, setup: atCareHour },
       { name: `celular-config-${name}`, path: `${at(state)}/backup`, size: phone, prepare, setup: atCareHour },
+    ]),
+    ...[
+      { name: 'restaurar', path: '/?scene=nobody&places=linked&copies=there#/', prepare: opening('Restaurar um backup') },
+      { name: 'restaurar-sem-entrada', path: '/?scene=nobody&places=linked&copies=closed#/', prepare: opening('Restaurar um backup') },
+      { name: 'config-backup-sem-entrada', path: '/?scene=still&places=unsure&copies=kept#/configuracoes/backup', prepare: (page: Page) => expect(page.getByRole('button', { name: 'Ativar entrada por e-mail' })).toBeVisible() },
+      { name: 'restaurar-recusada', path: '/?scene=nobody&places=linked&copies=refused#/', prepare: (page: Page) => expect(page.getByText('O envio não foi aceito.')).toBeVisible() },
+      { name: 'restaurar-pedido', path: '/?scene=still&places=linked&copies=asked#/', prepare: (page: Page) => expect(page.getByRole('dialog', { name: 'Pedido de backup' })).toBeVisible() },
+    ].flatMap((screen): Screen[] => [
+      { ...screen, setup: atCareHour },
+      { ...screen, name: `celular-${screen.name}`, size: phone, setup: atCareHour },
     ]),
     { name: 'celular-config-reserva', path: '/?scene=still#/configuracoes/limite', size: phone, prepare: opening('Mudar a reserva'), setup: limitsDay },
     { name: 'gastam-creditos', path: '/?scene=still#/agentes/ivo', prepare: spending },
@@ -1530,10 +1603,10 @@ const screens: Screen[] = [
   ...preparingScreens(), ...mapScreens(), ...programScreens(), ...awakeScreens(),
   ...botlessScreens(),
   ...contactScreens(),
-  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
-  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  { name: 'entrar', path: '/', setup: signedOut, expected: REFUSED_SESSION },
+  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, expected: REFUSED_SESSION },
   ...(['waiting', 'none', 'refused'] as const).flatMap((arrival) => {
-    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, [], arrival), expected: REFUSED_SESSION }
+    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, arrival), expected: REFUSED_SESSION }
     return [door, { ...door, name: `celular-${door.name}`, size: phone }]
   }),
   { name: 'pessoas', path: people, prepare: peopleLoaded },
@@ -1625,8 +1698,8 @@ const screens: Screen[] = [
   // Who comes back after long, and what is offered once something is linked.
   ...[
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
-    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linkingMail },
-    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linkingCalendar },
+    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linking('E-mail ligado') },
+    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linking('Agenda ligada') },
   ].flatMap(atEverySize),
   // What is watched and compared, to be compared with the drawings.
   ...[
@@ -1738,9 +1811,10 @@ const screens: Screen[] = [
     { name: 'loja-antes', path: '/servicos', prepare: opening(/^Canva/) },
     { name: 'loja-ligado', path: '/servicos', prepare: opening(/^Mercado Pago/) },
     { name: 'loja-encerrado', path: '/servicos', prepare: opening(/^Todoist/) },
-    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu') },
-  ].flatMap(({ name, path, prepare }): Screen[] => {
-    const shot = { path: `/?scene=store#/prontos${path}`, prepare, setup: atDrawingHour }
+    // Adding one's own is of the advanced mode, which the store's demo is not in.
+    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu'), scene: 'still' },
+  ].flatMap(({ name, path, prepare, scene = 'store' }): Screen[] => {
+    const shot = { path: `/?scene=${scene}#/prontos${path}`, prepare, setup: atDrawingHour }
     return [
       { ...shot, name },
       { ...shot, name: `celular-${name}`, size: phone },
@@ -1829,6 +1903,7 @@ const screens: Screen[] = [
   ]),
   ...anywhereScreens(),
   ...careScreens(),
+  ...serverScreens(),
   ...elsewhereScreens(),
   ...voiceScreens(),
   ...notingScreens(),

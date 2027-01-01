@@ -4,6 +4,7 @@
   import { stopwatch } from '../lib/format'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import OpenSafely from './OpenSafely.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Pill from '../ui/Pill.svelte'
@@ -128,6 +129,7 @@
       <span class="min-w-0 flex-1">{problem}</span>
       <Button look="quiet" class="h-11 px-3 text-red-ink" onclick={onclose}>{t.voice.close}</Button>
     </Alert>
+    <OpenSafely />
   {:else}
     <Pill lit>
       {#if understanding}

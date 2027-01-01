@@ -202,7 +202,7 @@ async fn computer(app: &App) -> Computer {
 }
 
 /// Whether any of these answers.
-async fn reaches(hosts: &[String]) -> bool {
+pub(crate) async fn reaches(hosts: &[String]) -> bool {
     let mut tries = JoinSet::new();
     for host in hosts {
         tries.spawn(timeout(REACH_IN, TcpStream::connect(host.clone())));

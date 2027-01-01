@@ -25,12 +25,14 @@ mod extension;
 mod faces;
 mod figures;
 mod files;
+mod fixing;
 mod flow_forms;
 mod folders;
 mod form_page;
 mod general;
 mod going_back;
 mod group;
+mod happened;
 mod health;
 mod help;
 mod home;
@@ -58,6 +60,8 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod relocating;
+mod removal;
 mod reports_out;
 mod roles;
 mod server_name;
@@ -88,7 +92,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
+use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, anyhow, ensure};
@@ -113,11 +117,13 @@ pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
+pub use fixing::{Outside, look_outside};
 pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
+pub use removal::{Left, Uninstall, finish_removal, installer_run};
 pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
 pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
@@ -215,6 +221,8 @@ pub struct Config {
     pub push_service: Option<String>,
     /// The Chromium agents are given. Without one, none of them has a browser.
     pub browser: Option<PathBuf>,
+    /// Where one is downloaded from when there is none. `None` downloads nothing.
+    pub browser_releases: Option<String>,
     /// Where the profiles of the browser are kept, when not inside `data`.
     pub browser_data: Option<PathBuf>,
     /// Off only inside a container.
@@ -238,6 +246,8 @@ pub struct Config {
     pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
     pub internet: Vec<String>,
+    /// How this server is taken off the machine, when its owner asks on the screen.
+    pub uninstall: Uninstall,
 }
 
 /// Where the AI account that comes with the server answers, and the file with its token.
@@ -262,6 +272,8 @@ pub struct Updates {
     pub contained: bool,
     /// The program belongs to whoever installed it on the server, who changes it there.
     pub managed: bool,
+    /// How long those who are there are warned before it starts again. Two minutes when not said.
+    pub warning: Option<Duration>,
     /// A package of the system installed the program, and is what writes over it.
     pub packaged: Option<Packaged>,
 }
@@ -332,10 +344,21 @@ pub(crate) struct App {
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
     anywhere: Anywhere,
+    /// A move to another computer of the account, and what comes from one.
+    relocating: relocating::Relocating,
+    /// The folder the projects are in, absolute.
+    projects: PathBuf,
+    /// What runs a program as who the bots work as, on a server.
+    runner: Option<PathBuf>,
     /// What takes room on the disk.
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
+    /// What happened to the server, in marks of its own.
+    history: happened::History,
+    /// "Consertar", while it looks and after.
+    fixing: std::sync::Mutex<fixing::Run>,
+    removal: removal::Removal,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -377,6 +400,8 @@ impl Server {
             &config.data,
             &kept_in(&config.data, config.files.as_deref()),
         );
+        let resume_moved = relocating::at_start(&config.data, went);
+        let projects = path::absolute(&config.project).context("the project has no path")?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
         // Only now too: the note is of the server that holds the data.
@@ -461,6 +486,7 @@ impl Server {
             config.tool_runner.is_some() || access.is_public(),
         );
         settings.programs_here = programs == programs::ProgramsPlace::Here;
+        let runner = config.tool_runner.clone();
         settings.tool_runner = config.tool_runner;
         settings.tool_bridge = config.tool_bridge;
         settings.keys_only = config.keys_only;
@@ -487,6 +513,7 @@ impl Server {
             own: own.into_iter().flatten().collect(),
             home: config.home.clone(),
             added: Vec::new(),
+            root: None,
         };
         let attachments = settings.files.clone();
         let folders = space::Folders {
@@ -499,6 +526,7 @@ impl Server {
         settings.voice = config.voice;
         let browser = config.browser.clone();
         settings.browsing.program = config.browser;
+        settings.browsing.releases = config.browser_releases;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);
         let mut own_ports: Vec<u16> = [Some(port), bound_to(previews.as_ref())?]
@@ -514,8 +542,11 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program =
-            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
+        let program = updating::Program::new(
+            config.updates,
+            data.join(updating::FOLDER),
+            attachments.clone(),
+        )?;
         program.restore_store_list(&core);
         let maker = config.maker.as_deref();
         let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
@@ -569,6 +600,9 @@ impl Server {
             moving: Moving::new(moving),
             carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
+            history: happened::History::new(&data),
+            fixing: std::sync::Mutex::default(),
+            removal: removal::Removal::new(config.uninstall, attachments.clone()),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
@@ -582,6 +616,7 @@ impl Server {
             stop: stop.clone(),
             showing: Mutex::default(),
             ping_every: config.ping_every,
+            relocating: relocating::Relocating::new(&data),
             data,
             program,
             usage_map,
@@ -590,6 +625,8 @@ impl Server {
             seen: general::Seen::default(),
             certificates,
             anywhere,
+            projects,
+            runner,
             folders,
             went,
             pulse,
@@ -628,6 +665,14 @@ impl Server {
             app.tasks
                 .spawn(anywhere::run(Arc::clone(&app), stop.clone()));
         }
+        // What was paused to move is working again where it arrived.
+        if resume_moved {
+            app.core
+                .resume_all()
+                .await
+                .context("could not go on after the move")?;
+        }
+        relocating::resume(&app);
 
         let previewing = previews.map(|listener| {
             let router = preview::router(Arc::clone(&app.preview));
@@ -660,9 +705,22 @@ impl Server {
             }
         };
         // Only a server that got this far has something to fall from.
-        app.pulse.beat(false);
+        app.pulse.beat();
+        for what in [
+            app.went.map(going_back::Went::mark),
+            app.pulse.came_back.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            app.history.note(what);
+        }
         if let Some(fall) = fell {
-            app.core.came_back(fall.from, fall.to);
+            let why = match app.pulse.came_back {
+                Some(happened::What::Out { why, .. }) => why,
+                _ => WhyOut::Stopped,
+            };
+            app.core.came_back(fall.from, fall.to, why);
         }
         Ok(Self {
             app,
@@ -744,7 +802,8 @@ impl Server {
         if timeout(GOODBYE, alone).await.is_err() {
             tracing::warn!("the data is still held, and is not closed");
         }
-        self.app.pulse.beat(true);
+        let again = self.app.program.restart.is_cancelled();
+        self.app.pulse.goodbye(again);
         if let Some(app) = Arc::into_inner(self.app) {
             app.core.shutdown().await;
         }
@@ -1001,6 +1060,7 @@ pub fn export(
         own: vec![path::absolute(data)?, kept_in(data, files)],
         home: program::home_folder(),
         added: added.into_iter().collect(),
+        root: None,
     };
     moving::write_file(&source, into, tell)
         .with_context(|| format!("could not write {}", into.display()))

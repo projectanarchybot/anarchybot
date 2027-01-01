@@ -9,6 +9,9 @@
 #   sh install.sh update | status
 #   sh install.sh uninstall [--delete-data] [--yes]
 #
+# `--join <word>` puts the new server in the account of the app that wrote the line, with nothing
+# to type after.
+#
 # `--domain` is only for whoever has one: a server answers at its own address without it, and
 # `--certificate <file> --certificate-key <file>` are its own certificate. `--no-tools` and
 # `--no-browser` leave the bots without Claude Code and Codex, or without a browser.
@@ -242,6 +245,8 @@ check_name() {
         stop "$(t "$name leads to $there and not to this server, which is at" \
             "$name leva a $there e não a este servidor, que está em") $(printf '%s' "$public" | tr '\n' ' ')"
     fi
+    # Without a domain of their own, a server is reached through the account, which needs no port.
+    [ -z "$domain" ] && [ -z "$(printenv ANARCHY_NO_ACCOUNTS)" ] && return 0
     warn "$(t "This server is behind a router: ports 80 and 443 of $there have to reach it." \
         "Este servidor está atrás de um roteador: as portas 80 e 443 de $there precisam chegar a ele.")"
 }
@@ -435,6 +440,23 @@ browser_here() {
     done
     return 1
 }
+# Where the system has no package of a browser, the program downloads one: what it is linked with
+# goes in here, and Ubuntu is told it may make its sandbox. The same as `PREPARE` of the program
+# does on the computer of a person, which no shell file of a server can be read from.
+for_own_browser() {
+    command -v apt-get >/dev/null || return 1
+    t64=
+    ! apt-cache show libasound2t64 >/dev/null 2>&1 || t64=t64
+    apt_install "libglib2.0-0$t64" libnss3 libnspr4 libdbus-1-3 "libatk1.0-0$t64" \
+        "libatk-bridge2.0-0$t64" "libatspi2.0-0$t64" "libcups2$t64" libcairo2 libpango-1.0-0 \
+        libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 libgbm1 \
+        libexpat1 libxkbcommon0 "libasound2$t64" fonts-liberation || return 1
+    [ -f /etc/apparmor.d/abi/4.0 ] || return 0
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile anarchy-bot-browser "%s/tools/browser/*/brave" flags=(unconfined) {\n  userns,\n}\n' \
+        "$data" >/etc/apparmor.d/anarchy-bot-browser &&
+        apparmor_parser -r /etc/apparmor.d/anarchy-bot-browser
+}
+
 # A browser for the bots, when there is none and the machine has the memory for one.
 put_browser() {
     if [ -n "$no_browser" ] || browser_here >/dev/null; then
@@ -457,7 +479,7 @@ put_browser() {
             rm -f "$deb"
             ;;
         *) false ;;
-    esac || warn "$(t 'No browser was installed for the bots on this system.' \
+    esac || for_own_browser || warn "$(t 'No browser was installed for the bots on this system.' \
         'Nenhum navegador foi instalado para os bots neste sistema.')"
 }
 
@@ -649,7 +671,7 @@ install_server() {
     }
     step 'HTTPS on' 'HTTPS ligado'
     step 'It comes back by itself after a restart' 'Volta sozinho se reiniciar'
-    as_server "$home/current/anarchy-bot" welcome
+    as_server "$home/current/anarchy-bot" welcome ${join:+--invite "$join"}
     # What this server says by itself, and how to stop it, told once.
     [ -z "$fresh" ] || as_server "$home/current/anarchy-bot" map --data "$data/private"
 }
@@ -685,7 +707,9 @@ docker_keep() {
 docker_unkeep() { docker tag anarchy-bot:previous anarchy-bot; }
 # The image of the program in a folder, under a tag.
 build() {
-    docker build --quiet --build-context "program=$1" --tag "$2" "$1" >/dev/null ||
+    browser='chromium fonts-liberation'
+    [ -z "$no_browser" ] || browser=
+    docker build --quiet --build-context "program=$1" --tag "$2" --build-arg "BROWSER=$browser" "$1" >/dev/null ||
         stop "$(t "could not make the image of $1" "não deu para montar a imagem de $1")"
 }
 docker_prepare() { build "$home/new" anarchy-bot:next; }
@@ -810,8 +834,6 @@ install_computer() {
     computer_program autostart on 2>/dev/null ||
         warn "$(t 'It will not start by itself when you sign in: this system has no user services.' \
             'Ele não vai iniciar sozinho quando você entrar: este sistema não tem serviços de usuário.')"
-    browser_here >/dev/null || warn "$(t 'For the bots to browse, install Chromium or Google Chrome.' \
-        'Para os bots navegarem, instale o Chromium ou o Google Chrome.')"
     step 'Icon in the menu' 'Ícone no menu'
     case :$PATH: in
         *":$HOME/.local/bin:"*) ;;
@@ -948,7 +970,7 @@ uninstall() {
 
 parse() {
     command=install chosen='' domain='' from='' version='' yes='' delete='' no_tools='' no_browser=''
-    certificate='' certificate_key=''
+    certificate='' certificate_key='' join=''
     case ${1:-} in
         install | setup | update | status | link | uninstall | apply)
             command=$1
@@ -962,7 +984,7 @@ parse() {
             --no-tools) no_tools=1 ;;
             --no-browser) no_browser=1 ;;
             --computer | --server | --docker) chosen=${1#--} ;;
-            --domain | --name | --from | --version | --certificate | --certificate-key)
+            --domain | --name | --from | --version | --certificate | --certificate-key | --join)
                 [ $# -gt 1 ] || stop "$(t "$1 needs a value" "$1 precisa de um valor")"
                 case $1 in
                     --domain | --name) domain=$2 ;;
@@ -970,6 +992,14 @@ parse() {
                     --version) version=${2#v} ;;
                     --certificate) certificate=$2 ;;
                     --certificate-key) certificate_key=$2 ;;
+                    # The word of the app: only what one is made of, as it goes on a command.
+                    --join)
+                        case $2 in
+                            '' | *[!A-Za-z0-9-]*) stop "$(t 'this word does not work: ask the app for a new line' \
+                                'esta palavra não serve: peça outra linha no app')" ;;
+                        esac
+                        join=$2
+                        ;;
                 esac
                 shift
                 ;;

@@ -189,6 +189,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Help(_) => Vec::new(),
         Command::Inside(command) => of_inside(command),
         Command::Ties(command) => of_ties(command),
+        // Computers are named by the account, and nothing here has an id.
+        Command::Machines(_) => Vec::new(),
         Command::Group(command) => of_group(command),
         Command::Watching {
             conversation_id, ..
@@ -482,7 +484,6 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::FinishItem { .. }
-        | Command::FinishSignIn { .. }
         | Command::Flows
         | Command::FlowSources { .. }
         | Command::FlowVersions { .. }
@@ -536,7 +537,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FreeBusy { .. }
         | Command::MoveItem { .. }
         | Command::NewCalendarFeed
-        | Command::NewCode
+        | Command::EndLink
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
         | Command::NewChatCode { .. }
@@ -556,6 +557,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::TestConnector { .. }
         | Command::ReadyServices
         // Whose an account is, and which bots they use, is asked where it is done.
+        | Command::AskAtTheComputer { .. }
         | Command::LinkService { .. }
         | Command::SetServiceLevels { .. }
         | Command::UnlinkService { .. }
@@ -699,6 +701,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UntieChat { .. }
         | Command::Upkeep
         | Command::Prepare { .. }
+        | Command::GetBrowser
         | Command::UpdateTool { .. }
         | Command::Usage { .. }
         | Command::UseAccount { .. }
@@ -715,6 +718,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Care(
             CareCommand::Space
             | CareCommand::CleanSpace
+            | CareCommand::Happened
+            | CareCommand::Fix
+            | CareCommand::Fixing
+            | CareCommand::RemoveServer { .. }
+            | CareCommand::GiveUpRemoval
             | CareCommand::Moments
             | CareCommand::GoBack { .. }
             | CareCommand::Ahead { .. }
@@ -736,8 +744,15 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::Copies
             | CareCommand::CopyKey
             | CareCommand::SetCopies(_)
+            | CareCommand::CopyToServer { .. }
+            | CareCommand::ShowCopiesKey { .. }
             | CareCommand::StopCopies
-            | CareCommand::AcceptCopies { .. },
+            | CareCommand::StopTakingCopies
+            | CareCommand::LookForCopies
+            | CareCommand::RestoreCopy { .. }
+            | CareCommand::RestoreState
+            | CareCommand::StopRestore
+            | CareCommand::AnswerCopyAsk { .. },
         )
         | Command::General(
             GeneralCommand::Read
@@ -749,7 +764,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::SetUpdates { .. }
             | GeneralCommand::SetUsageMap { .. }
             | GeneralCommand::SetServerName { .. }
+            | GeneralCommand::SetBotsPaused { .. }
             | GeneralCommand::Restart { .. }
+            | GeneralCommand::PostponeRestart
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
         ) => Vec::new(),

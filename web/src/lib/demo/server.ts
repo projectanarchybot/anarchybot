@@ -89,7 +89,7 @@ import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
 import { DemoBin } from './bin'
 import { type CopiesStart, DemoCare } from './care'
-import { COMPUTER_NAME, DemoComputer } from './computer'
+import { COMPUTER_NAME, DemoComputer, OWN_BROWSER } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
@@ -156,6 +156,7 @@ import { changeBatches, changeFlows, demoFlows, demoSources, mended, startedRun,
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
 import { DemoPlaces, type PlacesStart } from './places'
+import { DemoAccountServers } from './account-servers'
 import { DemoVoice, heard, type VoiceStart } from './voice'
 
 /** A ready bot that only writes in the lists of the person. */
@@ -183,6 +184,8 @@ type Turn = { conversationId: string; agentId: string; text: string }
 
 /** A tool takes a moment to read what it is told. */
 const READ_AFTER_MS = 600
+/** Long enough to press the button that opens the page of a service. */
+const COME_BACK_MS = 2000
 const COORDINATOR_MS = 800
 
 /** What the server says of an answer the routine of the bills brought. */
@@ -222,6 +225,7 @@ export class DemoServer implements Connection {
   #ties: DemoTies
   #trust: DemoTrust
   #keptServers: DemoKeptServers
+  #accountServers: DemoAccountServers
   #life: DemoLife
   /** There is e-mail not seen yet, as the dot on its way in shows. */
   #newMail: boolean
@@ -259,6 +263,8 @@ export class DemoServer implements Connection {
   #kept = new Map<string, Attachment[]>()
 
   #places: DemoPlaces
+  /** Another server of the account asks for the copy kept here. */
+  #copyAsked: boolean
   /** The card of the first steps was closed. */
   #stepsClosed = false
   #call: DemoCall | undefined
@@ -271,9 +277,11 @@ export class DemoServer implements Connection {
     this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
     this.#keptServers = new DemoKeptServers(places === 'linked')
+    this.#accountServers = new DemoAccountServers(places === 'several')
     const devices = this.#places.sessions
     if (devices.length > 0) this.#settings = { ...demoSettings, sessions: [demoSettings.sessions[0]!, ...devices] }
     this.#care = new DemoCare(copies)
+    this.#copyAsked = copies === 'asked'
     this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
@@ -504,7 +512,7 @@ export class DemoServer implements Connection {
     const { models, modes } = workspace
     const project = { id: 'anarchy', name: 'anarchy', path: '~/anarchy-bot' }
     const empty = { project, projects: [{ ...project, conversations: 0 }], models, agents: [], conversations: [], requests: [], live: [] }
-    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
+    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME, browser: true, ownBrowser: OWN_BROWSER }
     // What the computer of a new server already has, asked in the address.
     const has = address?.get('has')
     this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' || has === 'nodownload' ? toollessSettings : emptySettings
@@ -533,6 +541,10 @@ export class DemoServer implements Connection {
     // Any scene of a server a person named.
     const called = address?.get('called')
     if (called) this.#workspace = { ...this.#workspace, serverName: called, serverNamed: true }
+    // The program about to start again, or just back from being out, asked in the address.
+    const restart = address?.get('restart')
+    if (restart === 'soon') this.#workspace = { ...this.#workspace, restarting: { at: Date.now() + 2 * 60_000, update: true } }
+    if (restart === 'back') this.#workspace = { ...this.#workspace, wasOut: { from: Date.now() - 27 * 60_000, at: Date.now(), why: 'power' } }
     if (this.#voice) {
       const { state, parts } = this.#voice.ask('voice')
       const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
@@ -546,7 +558,9 @@ export class DemoServer implements Connection {
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
-    this.#workspace = { ...this.#workspace, anywhere: this.#places.anywhere }
+    const anywhere = this.#places.anywhere
+    const asked = this.#copyAsked && anywhere && { copyAsked: { id: '1', label: 'Reserva', replaces: 'Loja' } }
+    this.#workspace = { ...this.#workspace, anywhere: asked ? { ...anywhere, ...asked } : anywhere }
     onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
     if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
@@ -589,6 +603,21 @@ export class DemoServer implements Connection {
       case 'setServerName':
         this.#name(question.name)
         return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      // Nothing is removed here: the screen of it stays until it is given up.
+      case 'removeServer':
+        this.#setWorkspace({ removal: question.copy ? { download: true, programGoes: true } : { at: Date.now() + 5 * 60_000, programGoes: true } })
+        return { removal: this.#workspace.removal }
+      case 'giveUpRemoval':
+        this.#setWorkspace({ removal: undefined })
+        return {}
+      case 'postponeRestart': {
+        const coming = this.#workspace.restarting
+        if (coming) this.#setWorkspace({ restarting: { ...coming, at: coming.at + 10 * 60_000 } })
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
+      }
+      case 'setBotsPaused':
+        this.#setWorkspace({ botsPaused: question.paused || undefined })
+        return this.#general.answer({ type: 'general' }, this.#scene !== 'viewer')
       case 'computer':
       case 'upkeep':
       case 'setAutostart':
@@ -599,12 +628,17 @@ export class DemoServer implements Connection {
         // One that is over stays over.
         if (this.#workspace.preparing !== undefined) this.#setWorkspace({ preparing: question.step })
         return
+      case 'getBrowser':
+        return this.#setWorkspace({ ownBrowser: { state: 'coming', done: 45, total: 100 } })
       case 'botLater': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ preparing: undefined, modes: [{ personId, advanced: false, later: true }] })
       }
       case 'space':
       case 'cleanSpace':
+      case 'happened':
+      case 'fix':
+      case 'fixing':
       case 'moments':
       case 'goBack':
       case 'ahead':
@@ -626,9 +660,20 @@ export class DemoServer implements Connection {
       case 'copies':
       case 'copyKey':
       case 'setCopies':
+      case 'copyToServer':
+      case 'showCopiesKey':
       case 'stopCopies':
-      case 'acceptCopies':
+      case 'stopTakingCopies':
+      case 'lookForCopies':
+      case 'restoreCopy':
+      case 'restoreState':
+      case 'stopRestore':
         return this.#care.answer(question)
+      case 'answerCopyAsk': {
+        const copies = this.#care.answer(question)
+        this.#setWorkspace({ anywhere: this.#places.anywhere })
+        return copies
+      }
       case 'bin':
       case 'binBack':
       case 'binErase':
@@ -717,16 +762,19 @@ export class DemoServer implements Connection {
       case 'signIn':
         return this.#signIn(question.id, question.client !== undefined)
       case 'linkService': {
+        // With `back=here` in the address, the service only sends back to the computer of the server.
+        if (address?.get('back') === 'here') return { state: 'atTheComputer' }
         const { settings, next } = linkService(this.#settings, question.service, question.house === true)
         this.#settings = settings
-        if (next.state === 'visit') this.#signingIn = next.id
+        if (next.state === 'visit') {
+          this.#signingIn = next.id
+          this.#comeBack()
+        }
         return next
       }
-      case 'finishSignIn':
-        if (!question.address.includes('code=')) throw new Refusal('invalid')
-        this.#settings = signedTo(this.#settings, this.#signingIn, true)
-        this.#serviceOffer.linked()
-        return this.#settings
+      case 'askAtTheComputer':
+      case 'endLink':
+        return undefined
       case 'folders':
         return { path: question.path, folders: this.#folders(question.path) }
       case 'addProject':
@@ -982,6 +1030,12 @@ export class DemoServer implements Connection {
       case 'requestWaits':
       case 'setRequestWaits':
         return this.#trust.respond(question, this.#workspace.agents)
+      case 'accountServers':
+      case 'moveTarget':
+      case 'moveTo':
+      case 'moveBack':
+      case 'serverInvite':
+        return this.#accountServers.respond(question)
       case 'keptServers':
       case 'keepServer':
       case 'forgetServer':
@@ -1002,8 +1056,6 @@ export class DemoServer implements Connection {
       case 'previewPorts':
       case 'openPreview':
         return this.#desk.respond(question, this.#settings.terminal.on)
-      case 'newCode':
-        return '482913'
       case 'exportPlan':
         return movePlan
       case 'export':
@@ -1433,7 +1485,19 @@ export class DemoServer implements Connection {
     this.#signingIn = id
     const connector = this.#settings.connectors.find((one) => one.id === id)
     if (!typed && connector?.address === TYPED_CLIENT_ADDRESS) return { redirect: 'http://127.0.0.1:4317/oauth/return' }
+    if (address?.get('back') === 'here') return { atTheComputer: true }
+    this.#comeBack()
     return { path: 'about:blank', host: 'contas.example.com' }
+  }
+
+  /** With `back=now` in the address, the service sends the browser back by itself. */
+  #comeBack(): void {
+    if (address?.get('back') !== 'now') return
+    setTimeout(() => {
+      this.#settings = signedTo(this.#settings, this.#signingIn, true)
+      this.#serviceOffer.linked()
+      this.#setWorkspace({ connectorsRev: (this.#workspace.connectorsRev ?? 0) + 1 })
+    }, COME_BACK_MS)
   }
 
   #answer(approvalId: string, answer: Answer): void {

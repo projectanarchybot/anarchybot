@@ -82,6 +82,9 @@ pub struct CalendarSummary {
     pub name: String,
     /// Of its address, only where it is.
     pub host: String,
+    /// Whom it is signed in as, where it is an account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<SourceError>,
 }
@@ -450,6 +453,7 @@ impl Core {
                 kind: source.kind,
                 name: source.name,
                 host: source.host,
+                account: Some(source.user).filter(|user| !user.is_empty()),
                 error: source.error,
             })
             .collect())

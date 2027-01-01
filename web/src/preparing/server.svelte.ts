@@ -1,6 +1,7 @@
 import { onMount } from 'svelte'
 import { useApp } from '../lib/app.svelte'
 import { Asking } from '../lib/asking.svelte'
+import { browserSaid } from '../lib/browserSaid'
 import { whole } from '../lib/format'
 import type { Computer } from '../lib/protocol'
 
@@ -29,7 +30,7 @@ export class ServerState {
     return settings !== undefined && !settings.engines.some((engine) => engine.installed) && settings.providers.length === 0 && !workspace?.models.tools?.length
   })
   /** The computer lacks something the bots need. */
-  lacking = $derived(this.computer !== undefined && (!this.computer.internet || !this.computer.browser))
+  lacking = $derived(this.computer !== undefined && (!this.computer.internet || !!browserSaid(this.app.workspace)?.missing))
 
   constructor() {
     onMount(() => void this.look())

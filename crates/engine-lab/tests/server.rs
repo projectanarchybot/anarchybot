@@ -84,6 +84,8 @@ mod preview;
 mod projects;
 #[path = "server/refusals.rs"]
 mod refusals;
+#[path = "server/removal.rs"]
+mod removal;
 #[path = "server/reports.rs"]
 mod reports;
 #[path = "server/routines.rs"]
@@ -124,7 +126,8 @@ use anarchy_platform::{
     program,
 };
 use anarchy_server::{
-    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Updates, UsageMapSetting,
+    AnywhereSetting, Config, PING_EVERY, Programs, ReportsSetting, Server, Uninstall, Updates,
+    UsageMapSetting,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -230,6 +233,7 @@ impl Folders {
             found_servers: None,
             push_service: self.away.clone(),
             browser: None,
+            browser_releases: None,
             browser_data: None,
             browser_sandbox: true,
             voice: None,
@@ -246,6 +250,7 @@ impl Folders {
             autostart: None,
             awake: None,
             internet: Vec::new(),
+            uninstall: Uninstall::default(),
         }
     }
 }
@@ -379,6 +384,15 @@ impl Running {
         };
         running.cookie = entered(&running.host, &running.enter).await?;
         Ok(running)
+    }
+
+    /// Stopped, and started again over the same data.
+    async fn restarted(self) -> Result<Self> {
+        let Running {
+            server, folders, ..
+        } = self;
+        server.shutdown().await;
+        Self::over(folders, PING_EVERY).await
     }
 
     /// One request written by hand, to say exactly what is meant.

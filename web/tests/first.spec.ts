@@ -73,7 +73,11 @@ test('what the computer lacks is said on the first question, with the way to loo
   await expect(main(page)).toContainText('Sem conexão agora')
 
   await page.goto('/?scene=first&computer=nobrowser')
-  await expect(main(page)).toContainText('Nenhum encontrado. Instale o Chrome ou o Edge')
+  // The program brings one by itself: nothing asks the person to install it.
+  await expect(main(page)).toContainText('Sem internet para baixar o navegador')
+  await expect(main(page)).not.toContainText('Instale o Chrome')
+  await main(page).getByRole('button', { name: 'Tentar de novo' }).click()
+  await expect(main(page)).toContainText('Baixando o navegador: 45%')
 })
 
 test('with neither program of an account, the question says what is missing and does not go on', async ({ page }) => {

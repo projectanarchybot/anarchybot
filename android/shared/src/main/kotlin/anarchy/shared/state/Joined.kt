@@ -12,6 +12,8 @@ import anarchy.shared.link.LinkState
 import anarchy.shared.link.Near
 import anarchy.shared.link.Said
 import anarchy.shared.link.Server
+import anarchy.shared.link.Why
+import anarchy.shared.link.askedOf
 import anarchy.shared.look.wordsOf
 import android.content.Context
 import android.net.ConnectivityManager
@@ -96,6 +98,22 @@ abstract class Joined(
 
     /** Coming in through the account, while there is one. */
     val signingIn: SigningIn? get() = accounts()?.second
+
+    /** Whether the person can say again by the account that it is them: the app came to this server by it. */
+    val byAccount: Boolean get() = session?.server?.computer != null && keeper.signed() != null
+
+    /** The confirmation of the site for what the server sent to `page`, by the password. Blocks. */
+    fun confirm(
+        page: String,
+        password: String,
+    ): Said<String> {
+        val token = keeper.signed()?.token ?: return Said.Failed(Why.SignedOut)
+        val computer = session?.server?.computer ?: return Said.Failed(Why.SignedOut)
+        val asked = askedOf(page)
+        val of = account
+        if (asked == null || of == null) return Said.Failed(Why.Offline)
+        return of.confirm(token, computer, password, asked)
+    }
 
     private var watched: Job? = null
     private var soughtAt = 0L

@@ -52,6 +52,7 @@ pub(super) struct Words {
     pub(super) not_sent: &'static str,
     pub(super) visitor_waits: &'static str,
     pub(super) sign_in_ended: &'static str,
+    pub(super) open_there: &'static str,
     /// A step past its deadline, the first item of a list ready and a list done, in the order
     /// of [`FlowNews`](super::FlowNews).
     pub(super) flow: [&'static str; 4],
@@ -64,9 +65,14 @@ pub(super) struct Words {
     pub(super) update_waiting: &'static str,
     /// Before the time it stopped answering, and before the time it was back.
     pub(super) away_from_to: [&'static str; 2],
+    /// In the order of [`WhyOut`](super::WhyOut).
+    pub(super) why_out: [&'static str; 5],
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
+    /// Under the name of the other server: that it keeps the copies of this one, or that its own
+    /// are kept here.
+    pub(super) copies_agreed: [&'static str; 2],
     pub(super) answer_reported: &'static str,
     pub(super) told_apart: &'static str,
     pub(super) stand_asked: &'static str,
@@ -80,11 +86,14 @@ pub(super) struct Words {
     pub(super) too_long: &'static str,
     pub(super) tied: &'static str,
     pub(super) no_conversation: &'static str,
+    pub(super) bots_paused: &'static str,
     pub(super) reminder: &'static str,
     pub(super) calling: &'static str,
     pub(super) another_may_pretend: &'static str,
     /// What the screen asks of who waits at the door.
     pub(super) at_the_door: &'static str,
+    /// After the computer that asks for the backup kept here.
+    pub(super) copy_asked: &'static str,
     /// After the device that got in by the name of the account.
     pub(super) got_in: &'static str,
     /// Before the time of one that went by.
@@ -288,6 +297,7 @@ const PT: Words = Words {
         O texto está guardado.",
     visitor_waits: "Um visitante do site quer falar com uma pessoa.",
     sign_in_ended: "Encerrou a sua entrada. Entre de novo pela Loja.",
+    open_there: "Abra a Loja no computador do servidor e conecte este serviço.",
     flow: [
         "Um passo atrasou",
         "O primeiro item está pronto para você ver",
@@ -305,6 +315,13 @@ const PT: Words = Words {
     update_waiting: "Uma versão nova espera há 7 noites, porque o servidor estava em uso. \
         Atualize em Configurações quando puder.",
     away_from_to: ["O servidor ficou fora de", "até"],
+    why_out: [
+        "Desligou.",
+        "Reiniciou.",
+        "Faltou memória.",
+        "Ficou sem energia.",
+        "O programa parou sem aviso.",
+    ],
     memory_filling: [
         "A memória está quase cheia. O que mais ocupa: os bots no trabalho.",
         "A memória está quase cheia. O que mais ocupa: o navegador dos bots.",
@@ -314,6 +331,10 @@ const PT: Words = Words {
         "A memória do servidor está quase cheia.",
     ],
     tool_kept: "A versão nova falhou no teste. Segue a anterior.",
+    copies_agreed: [
+        "Passa a guardar as cópias deste servidor.",
+        "As cópias dele passam a ficar neste servidor.",
+    ],
     answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
     told_apart: "Respondeu só para você",
     stand_asked: "Pede que você responda os pedidos enquanto está fora",
@@ -327,12 +348,14 @@ const PT: Words = Words {
     too_long: "O pedido é grande demais para mostrar aqui. Responda pela tela.",
     tied: "Conectado. Os avisos chegam aqui.",
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
+    bots_paused: "Os bots estão pausados. Sua mensagem fica guardada e é respondida quando voltarem.",
     reminder: "Lembrete",
     calling: "Está ligando para você",
     another_may_pretend: "Apareceu um cadeado que este computador não pediu: alguém pode se \
         passar por ele. Desligue “De fora” em Configurações. O endereço deixa de trazer até \
         aqui, e em casa continua funcionando.",
     at_the_door: "É você entrando?",
+    copy_asked: "Pede o backup guardado aqui. Confirme somente se o pedido é seu.",
     got_in: "Entrou neste computador. Se não foi você, tire o aparelho em Configurações.",
     was_due: "Era para ",
     time: "%d/%m %H:%M",
@@ -493,6 +516,7 @@ const EN: Words = Words {
         Its text is kept.",
     visitor_waits: "A visitor of the site wants to talk to a person.",
     sign_in_ended: "Ended your sign-in. Sign in again in the Store.",
+    open_there: "Open the Store on the computer of the server and connect this service.",
     flow: [
         "A step is late",
         "The first item is ready for you to see",
@@ -510,6 +534,13 @@ const EN: Words = Words {
     update_waiting: "A new version has waited for 7 nights, as the server was in use. \
         Update in Settings when you can.",
     away_from_to: ["The server was away from", "to"],
+    why_out: [
+        "It was turned off.",
+        "It restarted.",
+        "The memory ran out.",
+        "The power went out.",
+        "The program stopped without warning.",
+    ],
     memory_filling: [
         "The memory is nearly full. What takes most of it: the bots at work.",
         "The memory is nearly full. What takes most of it: the browser of the bots.",
@@ -519,6 +550,10 @@ const EN: Words = Words {
         "The memory of the server is nearly full.",
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
+    copies_agreed: [
+        "Now keeps the copies of this server.",
+        "Its copies are now kept on this server.",
+    ],
     answer_reported: "An answer of a bot was reported. See it in Settings.",
     told_apart: "Answered only to you",
     stand_asked: "Asks you to answer requests while away",
@@ -532,12 +567,14 @@ const EN: Words = Words {
     too_long: "The request is too long to show here. Answer it on the screen.",
     tied: "Connected. Notices arrive here.",
     no_conversation: "There is no conversation to take this message yet.",
+    bots_paused: "The bots are paused. Your message is kept and answered when they are back.",
     reminder: "Reminder",
     calling: "Is calling you",
     another_may_pretend: "A lock this computer did not ask for was made: someone may pretend to \
         be it. Turn off “From outside” in Settings. The address stops leading here, and at home \
         it goes on working.",
     at_the_door: "Is that you coming in?",
+    copy_asked: "Asks for the backup kept here. Confirm only if the request is yours.",
     got_in: "Got into this computer. If it was not you, remove the device in Settings.",
     was_due: "It was due ",
     time: "%b %-d, %H:%M",

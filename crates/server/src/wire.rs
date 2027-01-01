@@ -11,6 +11,7 @@ use anarchy_core::{
 use crate::programs::ProgramsPlace;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
+use crate::{pulse, removal, updating};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
@@ -59,6 +60,7 @@ use crate::{
     flow_forms::ShownForm,
     help::HelpCommand,
     places::{Pairing, Places},
+    relocating::{Machines, MachinesCommand},
     setup::{Computer, Upkeep},
     shelf::{FilesCommand, LinkState},
     team_care::TeamCareCommand,
@@ -757,9 +759,9 @@ pub(crate) enum Command {
         id: ConnectorId,
         client: Option<ClientTyped>,
     },
-    /// The address the browser stopped at, when it could not reach the server.
-    FinishSignIn {
-        address: String,
+    /// A notice to who asks, to link `name` at the computer of the server.
+    AskAtTheComputer {
+        name: String,
     },
     SignOut {
         id: ConnectorId,
@@ -775,7 +777,10 @@ pub(crate) enum Command {
     EndSession {
         id: BrowserId,
     },
-    NewCode,
+    /// The link printed at the start stops entering.
+    EndLink,
+    /// Downloads the browser of the bots now, and brings first what the system lacks for it.
+    GetBrowser,
     /// Where the server is reached from.
     Places,
     /// A code and a link that bring another device in, once.
@@ -1727,6 +1732,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     Ties(TiesCommand),
     #[serde(untagged)]
+    Machines(MachinesCommand),
+    #[serde(untagged)]
     Group(GroupCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
@@ -1908,6 +1915,21 @@ pub(crate) enum AccountCommand {
 pub(crate) enum CareCommand {
     Space,
     CleanSpace,
+    /// What happened to the server in the last 90 days, in its own marks.
+    Happened,
+    /// Looks at everything and puts right what loses nothing.
+    Fix,
+    /// How far that went.
+    Fixing,
+    /// Erases everything the server kept, after the time to give up, and after a copy unless
+    /// told not to. `name` is the one of the server, typed by the person.
+    RemoveServer {
+        name: String,
+        copy: bool,
+        code: Option<String>,
+    },
+    /// Gives up a removal that did not start erasing.
+    GiveUpRemoval,
     Moments,
     /// Puts everything back as it was at `at`, and starts again.
     GoBack {
@@ -1968,10 +1990,33 @@ pub(crate) enum CareCommand {
     /// A key to lock the copies with, shown to be kept. Nothing is kept of it yet.
     CopyKey,
     SetCopies(SendCopies),
+    /// Has the server of the account called `server` keep the copies of this one.
+    CopyToServer {
+        server: String,
+        /// The owner says that the computer now under that name is theirs.
+        #[serde(default)]
+        confirmed: bool,
+    },
+    /// What the copies are locked with, of this server or of the one whose copies are kept here,
+    /// for who asks to see it.
+    ShowCopiesKey {
+        kept: bool,
+    },
     StopCopies,
-    /// Takes the copies of another server here, with a key shown once, or stops.
-    AcceptCopies {
-        on: bool,
+    /// Keeps the copies of another server no more.
+    StopTakingCopies,
+    /// Which copies the other computers of the account keep, for an empty server to bring back.
+    LookForCopies,
+    /// Asks the computer of that name for the copy it keeps.
+    RestoreCopy {
+        server: String,
+    },
+    RestoreState,
+    StopRestore,
+    /// The owner says whether the computer that asks for the copy kept here gets it.
+    AnswerCopyAsk {
+        id: String,
+        yes: bool,
     },
 }
 
@@ -2010,10 +2055,16 @@ pub(crate) enum GeneralCommand {
     SetUsageMap {
         on: bool,
     },
-    /// Once no bot is at work, unless `atOnce`.
+    /// Pauses every bot at once, or lets them work again.
+    SetBotsPaused {
+        paused: bool,
+    },
+    /// Once no bot is at work, unless `atOnce`. Others who are there are warned first.
     Restart {
         at_once: bool,
     },
+    /// Ten minutes more before a restart that was warned about, asked by anyone who is there.
+    PostponeRestart,
     StopProgram {
         pid: u32,
     },
@@ -2040,6 +2091,11 @@ pub(crate) enum SignInNext {
     Visit { path: String, host: String },
     /// Types the id of a client registered with this address to come back to.
     Client { redirect: String },
+    /// Goes to the computer of the server: the service sends a browser back nowhere else.
+    AtTheComputer {
+        #[serde(rename = "atTheComputer")]
+        at_the_computer: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -2104,35 +2160,25 @@ pub(crate) enum Notice<'a> {
         payload: Option<Payload>,
     },
     Workspace {
-        workspace: Workspace<'a>,
+        /// Apart from the others: it is far the largest.
+        workspace: Box<Workspace<'a>>,
     },
     /// Another tab of this person looked at a conversation.
-    Looked {
-        conversation_id: ConversationId,
-    },
+    Looked { conversation_id: ConversationId },
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
-    Arranged {
-        order: &'a Arrangement,
-    },
+    Arranged { order: &'a Arrangement },
     /// The background of the menu of whoever the tab is: sent as it opens, and again when it
     /// changes.
-    Background {
-        background: &'a Background,
-    },
+    Background { background: &'a Background },
     /// How the calls of whoever the tab is stand: sent as it opens, and again when they change.
-    Phone {
-        phone: &'a Phone,
-    },
+    Phone { phone: &'a Phone },
     /// The app of this phone is asked about its alarms.
     Alarm {
         #[serde(flatten)]
         asked: &'a AlarmAsked,
     },
     /// This browser is to look otherwise: a bot changed it when asked from here.
-    Appearance {
-        setting: &'a str,
-        value: &'a str,
-    },
+    Appearance { setting: &'a str, value: &'a str },
     /// The favourites of the person in a conversation.
     #[serde(rename_all = "camelCase")]
     Favourites {
@@ -2188,6 +2234,10 @@ pub(crate) enum Reason {
     Offline,
     Invalid,
     Busy,
+    /// Every bot is paused.
+    Paused,
+    /// The copy before removing the server was not kept.
+    NotCopied,
     Limit,
     Changed,
     NoRoom,
@@ -2196,7 +2246,6 @@ pub(crate) enum Reason {
     Server,
     WrongCode,
     TooManyTries,
-    CodeShown,
     TerminalOff,
     ManyTerminals,
     PreviewOff,
@@ -2251,7 +2300,6 @@ pub(crate) enum Payload {
     Tools(Tools),
     ToolTrial(ToolTrial),
     CallId(CallId),
-    Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
     Leaving(Leaving),
@@ -2388,6 +2436,8 @@ pub(crate) enum Payload {
     #[serde(untagged)]
     Ties(Ties),
     #[serde(untagged)]
+    Machines(Machines),
+    #[serde(untagged)]
     Grouped(Grouped),
 }
 
@@ -2488,6 +2538,9 @@ pub(crate) struct TerminalList {
 pub(crate) struct PreviewPorts {
     pub(crate) on: bool,
     pub(crate) ports: Vec<u16>,
+    /// What those that have one call themselves.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) names: BTreeMap<u16, String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2893,6 +2946,8 @@ pub(crate) enum LinkedNext {
     },
     /// The service only takes programs it knows.
     Unwelcome,
+    /// It is linked at the computer of the server.
+    AtTheComputer,
 }
 
 #[derive(Debug, Serialize)]
@@ -2966,6 +3021,21 @@ pub(crate) struct LeavingMail<'a> {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct OwnBrowser {
+    /// `toCome`, `coming`, `failed`, `lacks` or `unmade`.
+    pub(crate) state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) done: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<&'static str>,
+    /// The button can bring what the system lacks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) fixable: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Workspace<'a> {
     pub(crate) project: Project,
     pub(crate) projects: Vec<ProjectListing>,
@@ -2977,6 +3047,9 @@ pub(crate) struct Workspace<'a> {
     /// Whether this machine has a browser to give to agents.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) browser: bool,
+    /// The browser the program downloads, while it is not there to be used.
+    #[serde(rename = "ownBrowser", skip_serializing_if = "Option::is_none")]
+    pub(crate) own_browser: Option<OwnBrowser>,
     /// `off` or `on`, where the server can talk and listen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) voice: Option<&'static str>,
@@ -3001,6 +3074,18 @@ pub(crate) struct Workspace<'a> {
     /// The name is one a person chose.
     #[serde(rename = "serverNamed", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) server_named: bool,
+    /// Every bot is paused: what is sent waits.
+    #[serde(rename = "botsPaused", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) bots_paused: bool,
+    /// The program is about to start again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) restarting: Option<Box<updating::Restarting>>,
+    /// The server was out for a while before this start.
+    #[serde(rename = "wasOut", skip_serializing_if = "Option::is_none")]
+    pub(crate) was_out: Option<Box<pulse::WasOut>>,
+    /// The server is being removed, which only owners see.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) removal: Option<Box<removal::Shown>>,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,

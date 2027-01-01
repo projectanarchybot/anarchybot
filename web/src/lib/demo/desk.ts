@@ -35,7 +35,7 @@ export class DemoDesk {
       case 'terminals':
         return this.#list(on)
       case 'previewPorts':
-        return { on: true, ports: [5173] }
+        return { on: true, ports: [5173], names: { 5173: 'Agenda Fácil' } }
       case 'openPreview':
         return `${DEMO_APP}${question.path}`
       case 'resizeTerminal':

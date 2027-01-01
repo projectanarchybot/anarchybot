@@ -3,6 +3,8 @@
 
 use std::{
     collections::BTreeMap,
+    fs,
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -15,6 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use sha2::{Digest, Sha256};
+use tempfile::TempDir;
 
 use crate::serving::{Serving, locked};
 
@@ -24,7 +27,10 @@ const NAME: &str = "copies";
 
 #[derive(Debug, Default)]
 struct Kept {
-    objects: BTreeMap<String, Vec<u8>>,
+    /// The size of each one. Its bytes are in `folder`, so that what is measured beside it does
+    /// not count them in memory.
+    objects: BTreeMap<String, usize>,
+    folder: PathBuf,
     /// Every object written, as often as it was.
     written: Vec<String>,
     /// A write to an object ending so is refused, once.
@@ -37,6 +43,7 @@ pub struct FakeBucket {
     kept: Arc<Mutex<Kept>>,
     address: String,
     _serving: Serving,
+    _folder: TempDir,
 }
 
 impl FakeBucket {
@@ -47,13 +54,18 @@ impl FakeBucket {
     ///
     /// Fails when nothing can listen on this machine.
     pub async fn start() -> Result<Self> {
-        let kept = Arc::new(Mutex::new(Kept::default()));
+        let folder = tempfile::tempdir()?;
+        let kept = Arc::new(Mutex::new(Kept {
+            folder: folder.path().to_owned(),
+            ..Kept::default()
+        }));
         let router = Router::new().fallback(answer).with_state(Arc::clone(&kept));
         let serving = Serving::start(router).await?;
         Ok(Self {
             address: format!("{}/{NAME}", serving.origin),
             kept,
             _serving: serving,
+            _folder: folder,
         })
     }
 
@@ -115,8 +127,9 @@ async fn answer(
     let name = below.trim_start_matches('/').to_owned();
     match method {
         Method::GET if name.is_empty() => list(&kept, uri.query().unwrap_or_default()),
-        Method::GET => match kept.objects.get(&name) {
-            Some(object) => object.clone().into_response(),
+        Method::GET => match kept.objects.get(&name).map(|_| fs::read(kept.file(&name))) {
+            Some(Ok(object)) => object.into_response(),
+            Some(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             None => StatusCode::NOT_FOUND.into_response(),
         },
         Method::PUT => {
@@ -128,8 +141,11 @@ async fn answer(
                 kept.refusing = None;
                 return StatusCode::FORBIDDEN.into_response();
             }
+            if fs::write(kept.file(&name), &body).is_err() {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
             kept.written.push(name.clone());
-            kept.objects.insert(name, body.to_vec());
+            kept.objects.insert(name, body.len());
             StatusCode::OK.into_response()
         }
         Method::DELETE => {
@@ -137,6 +153,13 @@ async fn answer(
             StatusCode::NO_CONTENT.into_response()
         }
         _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+    }
+}
+
+impl Kept {
+    /// Where the bytes of an object are. Its name has folders of its own, which a file has not.
+    fn file(&self, name: &str) -> PathBuf {
+        self.folder.join(name.replace('/', "_"))
     }
 }
 
@@ -150,10 +173,9 @@ fn list(kept: &Kept, query: &str) -> Response {
     let mut rest = kept.objects.iter().filter(|(name, _)| **name > after);
     let mut contents = String::new();
     let mut last = "";
-    for (name, object) in rest.by_ref().take(PAGE) {
+    for (name, size) in rest.by_ref().take(PAGE) {
         contents.push_str(&format!(
-            "<Contents><Key>{name}</Key><Size>{}</Size></Contents>",
-            object.len()
+            "<Contents><Key>{name}</Key><Size>{size}</Size></Contents>"
         ));
         last = name;
     }
