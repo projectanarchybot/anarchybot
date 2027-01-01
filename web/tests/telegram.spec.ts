@@ -19,7 +19,8 @@ test('Telegram is linked by one touch, with nothing to copy', async ({ page }) =
   await form.getByRole('button', { name: 'Conectar o Telegram' }).click()
 
   await expect(form.getByRole('link', { name: 'Conectar o Telegram' })).toHaveAttribute('href', THE_BOT)
-  await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
+  // No picture for a camera: the button alone opens the chat.
+  await expect(form.getByRole('img')).toHaveCount(0)
   await expect(form).toContainText('toque em Iniciar e depois em Criar o meu bot')
   await expect(form).toContainText('pode solicitar a chave dele novamente')
   await expect(form).not.toContainText('BotFather')
