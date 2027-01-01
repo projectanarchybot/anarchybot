@@ -1,4 +1,5 @@
 // A name with what stands under it, and the button that solves it at the end, as `Entry` of the Android app.
+import AnarchyShared
 import SwiftUI
 
 struct DetailRow<Lead: View, End: View>: View {

@@ -40,7 +40,7 @@ private struct Page {
     var byHere: Bool { door == .here && hereToo.contains(service.enters) }
 
     /// What is linked already still says who uses it.
-    var soon: Bool { door == .soon && (connector == null || standing != .linked) }
+    var soon: Bool { door == .soon && (connector == nil || standing != .linked) }
 
     var down: Bool { settings?.store?.down.contains(service.key) ?? false }
 

@@ -264,7 +264,7 @@ struct Chats: View {
 /// One line of the list: what stands before the name and what is said of it at the other end.
 private struct ContactRow<Lead: View, Trail: View>: View {
     @Environment(\.dynamicTypeSize) private var size
-    @Environment(\.pages) private var pages
+    @Environment(\.words) private var words
     @Environment(\.tones) private var tones
     let name: String
     var strong = true
@@ -301,7 +301,7 @@ private struct ContactRow<Lead: View, Trail: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(
-            (state + (pinned ? [pages.adjust_pinned] : [])).filter { !$0.isEmpty }.joined(separator: ". "))
+            (state + (pinned ? [words.adjust_pinned] : [])).filter { !$0.isEmpty }.joined(separator: ". "))
     }
 }
 
