@@ -1319,7 +1319,7 @@ async fn everything_moves_to_another_computer_of_the_account_and_the_old_waits()
 
     // Nobody comes to it without a pass of the service.
     let browser = world.browser(&name).await?;
-    let forged = json!({"brought": {"pass": "x", "proof": "y"}, "sha256": "", "bytes": 0,
+    let forged = json!({"pass": "x", "proof": "y", "sha256": "", "bytes": 0,
         "resume": false, "replace": false});
     let json_type = [("Content-Type", "application/json")];
     let body = forged.to_string();
