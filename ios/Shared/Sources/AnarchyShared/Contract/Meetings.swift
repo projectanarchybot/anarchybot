@@ -31,7 +31,7 @@ public struct Topic: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var state: String = ""
 }
 
-public struct Point: Codable, Sendable, Equatable, Identifiable {
+public struct MeetingPoint: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     /// `decided`, `task` or `open`, which only the person can settle.
     public var kind: String
@@ -108,7 +108,7 @@ public struct Meeting: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var asking: Bool = false
     @Lenient public var bots: [MeetingBot] = []
     @Lenient public var topics: [Topic] = []
-    @Lenient public var points: [Point] = []
+    @Lenient public var points: [MeetingPoint] = []
     /// Who asked to speak.
     @Lenient public var hands: [String] = []
     public var speaker: String?
