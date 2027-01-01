@@ -71,3 +71,14 @@ describe('offersEveryone', () => {
     expect(offersEveryone([...team, agent('Todos')], ['Ivo', 'Tomé'], '', 'todos')).toBe(false)
   })
 })
+
+describe('called', () => {
+  const agent = (name: string) => ({ id: name, name }) as Agent
+
+  test('finds a whole name only, and no e-mail address', () => {
+    const bots = [agent('Ana'), agent('Tobias')]
+
+    expect(called(bots, '@Tobias quando vence?').map((one) => one.name)).toEqual(['Tobias'])
+    expect(called(bots, '@Anabela e bia@Tobias.test')).toEqual([])
+  })
+})

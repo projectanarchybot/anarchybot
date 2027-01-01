@@ -133,6 +133,10 @@ impl OneTurn {
                 log("could not keep what a row is missing", &error);
             }
         }
+        // The lines of a proof are shown once the answer ends, and it does not wait for anyone.
+        if card == Card::default() {
+            return ToolReply::done("Kept, and shown under your answer. Finish it.");
+        }
         match self.inner.store.put_message_card(turn, &card).await {
             Ok(Some((conversation_id, message_id, card))) => {
                 self.inner.tell(Event::Carded {
@@ -148,5 +152,19 @@ impl OneTurn {
                 ToolReply::failed("It could not be shown.")
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toolbox::told_size;
+
+    /// What it adds to each turn that offers it, in characters.
+    #[test]
+    fn the_tool_stays_small() {
+        let size = told_size(&[card_tool()]);
+
+        assert!(size < 1_200, "{size}");
     }
 }
