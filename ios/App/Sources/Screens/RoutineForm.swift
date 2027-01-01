@@ -2,7 +2,6 @@
 // WhenPicker, RoutineRules, WatchFields and RunList).
 import AnarchyShared
 import SwiftUI
-import UIKit
 
 private let intervals = [15, 30, 60, 120, 240, 360, 720, 1440]
 private let daysAhead = 30
@@ -68,7 +67,6 @@ private struct RoutineFields: View {
     /// Told once: kept only while the form is open.
     @State private var address: CallAddress?
     @State private var failure = ""
-    @State private var replacing = false
     /// The limit of a price as typed: a number half written is no limit yet.
     @State private var typed: String
 
@@ -111,24 +109,16 @@ private struct RoutineFields: View {
                 WriteCard(graph: graph, what: "routine", hint: pages.write_routine, told: told, use: use)
             }
             fields
-            if draft.when.kind == "call" { callAddress }
+            if draft.when.kind == "call" {
+                CallAddressPart(
+                    address: address, ready: routine != nil && !dirty, reachable: routines.public, make: makeAddress)
+            }
             if let runs = routine?.runs, !runs.isEmpty {
                 Note(pages.routinesPage_latest)
                 ForEach(Array(runs.enumerated()), id: \.offset) { run($0.element) }
             }
         }
         .task { graph.tell { $0.read(Questions.flows) } }
-        .sheet(isPresented: $replacing) {
-            SheetBox {
-                Title(pages.routinesPage_newAddressTitle, size: Letters.s18)
-                Text(pages.routinesPage_newAddressText).letters().foregroundStyle(Tint.muted)
-                Submit(text: pages.routinesPage_newAddress) {
-                    replacing = false
-                    makeAddress()
-                }
-                PillButton(text: words.cancel, fill: .quiet, wide: true) { replacing = false }
-            }
-        }
     }
 
     /// Saves it and, when asked, runs it at once.
@@ -406,37 +396,6 @@ private struct RoutineFields: View {
             found.append(title)
         }
         return found
-    }
-
-    /// The address of one called from outside, and its secret, shown once.
-    @ViewBuilder
-    private var callAddress: some View {
-        if let address {
-            Card {
-                Note(pages.routinesPage_shownOnce, ink: Tint.orangeInk)
-                kept(pages.routinesPage_address, address.url)
-                kept(pages.routinesPage_secret, address.secret)
-            }
-            .privacySensitive()
-        } else if routine != nil && !dirty {
-            PillButton(text: pages.routinesPage_newAddress) { replacing = true }
-        } else {
-            Note(pages.routinesPage_saveFirst)
-        }
-        if !routines.public { Note(pages.routinesPage_onlyHere, ink: Tint.orangeInk) }
-    }
-
-    /// Something to be taken to the service that calls, by a button.
-    @ViewBuilder
-    private func kept(_ label: String, _ text: String) -> some View {
-        Note(label)
-        HStack(spacing: 8) {
-            Text(text).letters(Letters.s13, mono: true).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-            IconButton(art: Icons.copy, label: "\(words.copy): \(label)", size: 44) {
-                UIPasteboard.general.setItems(
-                    [["public.utf8-plain-text": text]], options: [.localOnly: true])
-            }
-        }
     }
 
     /// One of the runs there were; a quiet one left nothing to be opened.

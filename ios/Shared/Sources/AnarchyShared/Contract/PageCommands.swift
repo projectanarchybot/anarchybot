@@ -6,7 +6,8 @@ let pageCommandsSent = [
     "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
     "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
     "facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "restoreFact", "pinFact",
-    "correctFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField",
+    "correctFact", "automations", "setAutomation", "putAutomation", "removeAutomation", "automationPast",
+    "automationRuns", "undoRun", "testAutomation", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -216,5 +217,38 @@ extension Command {
 
     static func revealItemField(_ id: String, _ field: String) -> Command {
         plain("revealItemField", ["id": .text(id), "field": .text(field)])
+    }
+
+    public static func automations() -> Command {
+        plain("automations")
+    }
+
+    public static func setAutomation(_ id: String, on: Bool) -> Command {
+        plain("setAutomation", ["id": .text(id), "on": .flag(on)])
+    }
+
+    /// `automation` is what `plan(of:)` gives.
+    public static func putAutomation(_ automation: Value) -> Command {
+        plain("putAutomation", ["automation": automation])
+    }
+
+    public static func removeAutomation(_ id: String) -> Command {
+        plain("removeAutomation", ["id": .text(id)])
+    }
+
+    static func automationPast(_ automation: Value) -> Command {
+        plain("automationPast", ["automation": automation])
+    }
+
+    static func automationRuns(_ id: String) -> Command {
+        plain("automationRuns", ["id": .text(id)])
+    }
+
+    static func undoRun(_ id: String, run: Int64) -> Command {
+        plain("undoRun", ["id": .text(id), "run": .number(run)])
+    }
+
+    static func testAutomation(_ automation: Value, conversationId: String) -> Command {
+        plain("testAutomation", ["automation": automation, "conversationId": .text(conversationId)])
     }
 }

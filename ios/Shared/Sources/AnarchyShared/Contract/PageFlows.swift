@@ -25,6 +25,13 @@ public struct PathStep: Codable, Sendable, Equatable {
     @Lenient public var wait: Bool = false
     public var title: String?
     public var ways: [PathWay]?
+
+    public init(agentId: String?, task: String = "", title: String? = nil, ways: [PathWay]? = nil) {
+        self.agentId = agentId
+        self.task = task
+        self.title = title
+        self.ways = ways
+    }
 }
 
 public struct SavedFlow: Codable, Sendable, Equatable, Identifiable {

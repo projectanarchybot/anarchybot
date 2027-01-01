@@ -216,6 +216,7 @@ private struct Page: View {
         case "saude": HealthScreen(graph: graph, way: way)
         case "listas": ListsScreen(graph: graph, way: way)
         case "sobre": AboutScreen(graph: graph, way: way)
+        case "automacoes": AutomationsScreen(graph: graph, way: way)
         default: EmptyView()
         }
     }
@@ -232,6 +233,7 @@ private struct FormPage: View {
         switch app {
         case "rotinas": RoutineScreen(graph: graph, way: way, arg: arg)
         case "listas": ListScreen(graph: graph, way: way, address: arg)
+        case "automacoes": AutomationScreen(graph: graph, way: way, arg: arg)
         default: EmptyView()
         }
     }

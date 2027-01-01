@@ -27,6 +27,8 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var color: String = ""
     @Lenient public var removed: Bool = false
     public var freeSince: Int64?
+    /// `claude` or `codex`.
+    @Lenient public var engine: String = ""
 }
 
 public struct ConversationSummary: Codable, Sendable, Equatable, Identifiable {
@@ -101,6 +103,8 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var itemsRev: Int64 = 0
     /// Another one means what is known of the person is to be asked for again.
     @Lenient public var memoryRev: Int64 = 0
+    /// Another one means an automation changed or ran.
+    @Lenient public var automationsRev: Int64 = 0
     @Lenient public var calendarRev: Int64 = 0
     /// What a call needs is there.
     @Lenient public var calls: Bool = false

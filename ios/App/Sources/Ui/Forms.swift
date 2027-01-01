@@ -2,6 +2,7 @@
 // begins it (web/src/ui and web/src/automations/WriteCard.svelte).
 import AnarchyShared
 import SwiftUI
+import UIKit
 
 /// One of several, as a field with an arrow that opens what is offered.
 struct Pick: View {
@@ -10,6 +11,8 @@ struct Pick: View {
     let chosen: String
     /// What shows before anything is chosen.
     var unchosen: String?
+    /// What draws an option beside its name, where one does.
+    var mark: (String) -> (art: Art, tone: String)? = { _ in nil }
     let choose: (String) -> Void
     @State private var open = false
 
@@ -34,9 +37,16 @@ struct Pick: View {
         .sheet(isPresented: $open) {
             SheetBox(title: name) {
                 ForEach(options, id: \.value) { option in
-                    OptionRow(text: option.text, on: option.value == chosen) {
-                        choose(option.value)
-                        open = false
+                    OptionRow(
+                        text: option.text, on: option.value == chosen,
+                        choose: {
+                            choose(option.value)
+                            open = false
+                        }
+                    ) {
+                        if let drawn = mark(option.value) {
+                            Icon(art: drawn.art, ink: tone(drawn.tone), size: 24, lit: true)
+                        }
                     }
                 }
             }
@@ -304,6 +314,60 @@ struct WriteCard: View {
             busy = false
             filled = form
             failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
+        }
+    }
+}
+
+/// The address of one called from outside, and its secret, shown once; a new one is asked about first.
+struct CallAddressPart: View {
+    @Environment(\.words) private var words
+    @Environment(\.pages) private var pages
+    let address: CallAddress?
+    /// Saved as it is, so that an address can be made for it.
+    let ready: Bool
+    /// Whether the server is reached from outside.
+    let reachable: Bool
+    let make: () -> Void
+    @State private var replacing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let address {
+                Card {
+                    Note(pages.routinesPage_shownOnce, ink: Tint.orangeInk)
+                    kept(pages.routinesPage_address, address.url)
+                    kept(pages.routinesPage_secret, address.secret)
+                }
+                .privacySensitive()
+            } else if ready {
+                PillButton(text: pages.routinesPage_newAddress) { replacing = true }
+            } else {
+                Note(pages.routinesPage_saveFirst)
+            }
+            if !reachable { Note(pages.routinesPage_onlyHere, ink: Tint.orangeInk) }
+        }
+        .sheet(isPresented: $replacing) {
+            SheetBox {
+                Title(pages.routinesPage_newAddressTitle, size: Letters.s18)
+                Text(pages.routinesPage_newAddressText).letters().foregroundStyle(Tint.muted)
+                Submit(text: pages.routinesPage_newAddress) {
+                    replacing = false
+                    make()
+                }
+                PillButton(text: words.cancel, fill: .quiet, wide: true) { replacing = false }
+            }
+        }
+    }
+
+    /// Something to be taken to the service that calls, by a button.
+    @ViewBuilder
+    private func kept(_ label: String, _ text: String) -> some View {
+        Note(label)
+        HStack(spacing: 8) {
+            Text(text).letters(Letters.s13, mono: true).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+            IconButton(art: Icons.copy, label: "\(words.copy): \(label)", size: 44) {
+                UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
+            }
         }
     }
 }

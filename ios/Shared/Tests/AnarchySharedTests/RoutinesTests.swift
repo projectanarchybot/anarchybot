@@ -62,3 +62,15 @@ private func calendar() throws -> Calendar {
     #expect(centsOf("R$ 7,5") == 750)
     #expect(centsOf("nada") == nil)
 }
+
+// It catches a plan sent with what the person did not choose, or without what sets it off.
+@Test func thePlanOfAnAutomationHasOnlyWhatWasChosen() {
+    var made = newAutomation("a", ready: 2, pageWords(for: "pt"))
+
+    let sent = plan(of: made)
+    #expect(sent["with"]?["kind"]?.string == "bill")
+    #expect(sent["missing"] == nil && sent["gather"] == nil)
+
+    made.filters = [:]
+    #expect(plan(of: made)["with"] == nil)
+}

@@ -252,6 +252,27 @@ public final class Session: Listener {
         await door.download(server, path: path, into: file)
     }
 
+    /// What a plan would have done with what already happened. Spends nothing.
+    public func past(_ automation: Value) async -> (AutomationPast?, String?) {
+        await told(.automationPast(automation), "automationPast")
+    }
+
+    /// The runs of an automation that ended, with what each did.
+    public func runsBack(_ id: String) async -> ([RunBack]?, String?) {
+        await told(.automationRuns(id), "automationRuns")
+    }
+
+    /// Takes one run back, once, and is answered with what stayed.
+    public func undo(_ id: String, run: Int64) async -> ([RunEntry]?, String?) {
+        await told(.undoRun(id, run: run), "runLeft")
+    }
+
+    /// Says in a conversation made for it what an automation would do. Why not, when it would not.
+    public func test(_ automation: Value, in conversationId: String) async -> String? {
+        let reply = await ask(.testAutomation(automation, conversationId: conversationId))
+        return reply.error == nil ? nil : reply.reason
+    }
+
     private func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
         let reply = await ask(command)
         return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)

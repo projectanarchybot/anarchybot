@@ -212,6 +212,9 @@ func inkOf(_ name: String) -> Color {
     case "green": Tint.greenInk
     case "red": Tint.redInk
     case "blue": Tint.blueInk
+    case "violet": Tint.violetInk
+    case "yellow": Tint.yellowInk
+    case "pink": Tint.pinkInk
     default: Tint.muted
     }
 }

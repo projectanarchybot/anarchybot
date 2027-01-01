@@ -102,6 +102,12 @@ public enum Questions {
         paged("diary") { .items(page: $0, from: from, kind: "diary") }
     }
 
+    public static var automations: Question<Listed<Automation>> {
+        Question("automations", field: "automations", shows: ["setAutomation", "putAutomation", "removeAutomation"]) {
+            _ in .automations()
+        }
+    }
+
     public static var routines: Question<Listed<Routine>> {
         Question("routines", field: "routines", shows: ["putRoutine", "removeRoutine"]) { _ in .routines() }
     }
