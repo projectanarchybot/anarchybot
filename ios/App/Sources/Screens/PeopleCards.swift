@@ -123,7 +123,9 @@ struct RolesCard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
                     "\(ability.text). "
-                        + names.indices.map { "\(names[$0]): \($0 >= ability.least ? pages.people_yes : pages.people_no)" }
+                        + names.indices.map {
+                            "\(names[$0]): \($0 >= ability.least ? pages.people_yes : pages.people_no)"
+                        }
                         .joined(separator: ", "))
             }
         }
