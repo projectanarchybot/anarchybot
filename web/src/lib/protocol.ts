@@ -913,6 +913,13 @@ export type Card = {
   vote?: string
   /** Whose browser the picture of how the page ended is of, who alone may ask for it. */
   page?: string
+  /** What the program saw that shows something is done. */
+  proof?: Proof
+  /** The request was split in rows, which are under this answer. */
+  split?: true
+  /** Who answered is not in the group, and was asked this once. */
+  once?: true
+}
 
 /** A vote as one person is told it. `names` are of the others, and none in a secret one. */
 export type Tally = {
@@ -927,14 +934,6 @@ export type Tally = {
 
 /** What bots take up of a long conversation, and the messages it stands for. */
 export type Summary = { text: string; messages: number }
-  paid?: Receipt[]
-  /** What the program saw that shows something is done. */
-  proof?: Proof
-  /** The request was split in rows, which are under this answer. */
-  split?: true
-  /** Who answered is not in the group, and was asked this once. */
-  once?: true
-}
 
 /** `paper`, `before` and `after` are attachments of the conversation. */
 export type Proof = { checks?: string[]; unchecked?: true; again?: true; paper?: string; before?: string; after?: string }

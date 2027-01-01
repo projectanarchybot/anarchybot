@@ -29,6 +29,7 @@ impl Fixture {
             message_id: None,
             pages: None,
             made: None,
+            recorded: None,
         };
         let id = self.conversation.id.clone();
         self.store.send(id.clone(), said, vec![]).await?;
