@@ -8,9 +8,9 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{CoreError, copy_address};
+use anarchy_core::{CoreError, Secret, copy_address};
 use anarchy_line::Peer;
-use anarchy_store::{PlaceKind, StoreError, readable};
+use anarchy_store::{Peered, PlaceKind, StoreError, readable};
 use anarchy_tools::{Place, PlaceError};
 use anyhow::{Context as _, Result};
 use futures_util::future::join_all;
@@ -26,7 +26,7 @@ use super::{
     CopyKey,
     agree::address,
     clear,
-    handover::{ASK, Asking, HELD, Held, Holding, Noted, TAKE, Taken},
+    handover::{ASK, Asking, HELD, Held, Holding, Noted, TAKE, TAKEN, Taken},
     pack, send,
 };
 use crate::{
@@ -49,6 +49,15 @@ pub(crate) struct Found {
     copies: Vec<KeptThere>,
     /// The names of the computers that did not answer.
     silent: Vec<String>,
+    /// Those that take no asking, where the owner turns that on.
+    closed: Vec<Closed>,
+}
+
+#[derive(Debug, Serialize)]
+struct Closed {
+    server: String,
+    keeper: String,
+    url: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -137,25 +146,32 @@ async fn reach(app: &App, peer: &Peer) -> Result<(Dialled, Brought)> {
     ))
 }
 
-/// Whether who answered with `proof` is the computer the pass was made for.
-fn shown_itself(app: &App, brought: &Brought, proof: &str) -> bool {
-    app.anywhere.answered(&brought.pass, proof).is_some()
+/// What a computer of the account says it keeps.
+enum Keeps {
+    /// The copy of this one, of this moment.
+    Copy(String, i64),
+    Nothing,
+    /// It takes no pass: getting in by e-mail is off there.
+    Closed,
 }
 
-async fn keeps(app: &App, peer: &Peer) -> Result<Option<(String, i64)>> {
+async fn keeps(app: &App, peer: &Peer) -> Result<Keeps> {
     let (mut line, brought) = reach(app, peer).await?;
     let holding = Holding { brought };
     let (status, held) = line.post::<Held>(HELD, None, &holding).await?;
-    // One of a version from before gives nothing this way.
-    if status == 404 {
-        return Ok(None);
+    match status {
+        // One of a version from before gives nothing this way.
+        404 => return Ok(Keeps::Nothing),
+        401 => return Ok(Keeps::Closed),
+        _ => {}
     }
     let held = held.context("it did not say what it keeps")?;
-    anyhow::ensure!(
-        shown_itself(app, &holding.brought, &held.proof),
-        "it did not show it is that computer"
-    );
-    Ok(held.copy.map(|copy| (copy.label, copy.at)))
+    app.anywhere
+        .answered(&holding.brought.pass, &held.proof)
+        .context("it did not show it is that computer")?;
+    Ok(held
+        .copy
+        .map_or(Keeps::Nothing, |copy| Keeps::Copy(copy.label, copy.at)))
 }
 
 fn called(peer: &Peer) -> String {
@@ -170,20 +186,25 @@ pub(crate) async fn look_for(app: &App) -> Result<Found, CoreError> {
     empty(app).await?;
     let peers = app.anywhere.peers().await;
     let peers = peers.map_err(|error| unreachable(&error))?;
-    let (mut copies, mut silent) = (Vec::new(), Vec::new());
+    let (mut copies, mut silent, mut closed) = (Vec::new(), Vec::new(), Vec::new());
     // All at once: one that is off holds back nobody else's answer.
     let asked = peers
         .iter()
         .map(|peer| timeout(ANSWERS_WITHIN, keeps(app, peer)));
     for (peer, said) in peers.iter().zip(join_all(asked).await) {
         match said {
-            Ok(Ok(Some((label, at)))) => copies.push(KeptThere {
+            Ok(Ok(Keeps::Copy(label, at))) => copies.push(KeptThere {
                 keeper: called(peer),
                 server: peer.name.clone(),
                 label,
                 at,
             }),
-            Ok(Ok(None)) => {}
+            Ok(Ok(Keeps::Nothing)) => {}
+            Ok(Ok(Keeps::Closed)) => closed.push(Closed {
+                keeper: called(peer),
+                url: address(peer),
+                server: peer.name.clone(),
+            }),
             Ok(Err(error)) => {
                 tracing::debug!("another computer of the account: {error:#}");
                 silent.push(called(peer));
@@ -192,7 +213,11 @@ pub(crate) async fn look_for(app: &App) -> Result<Found, CoreError> {
         }
     }
     copies.sort_by_key(|copy| std::cmp::Reverse(copy.at));
-    Ok(Found { copies, silent })
+    Ok(Found {
+        copies,
+        silent,
+        closed,
+    })
 }
 
 /// Asks the computer called `server` for the copy it keeps, and follows it from there on.
@@ -220,10 +245,16 @@ pub(crate) async fn start(app: &Arc<App>, server: &str) -> Result<(), CoreError>
         .await
         .map_err(|error| unreachable(&error))?;
     let noted = match (status, noted) {
-        (_, Some(noted)) if shown_itself(app, &asking.brought, &noted.proof) => noted,
+        (_, Some(noted)) => noted,
         (404, _) => return Err(CoreError::Store(StoreError::NotFound("copy"))),
         (409, _) => return Err(CoreError::Busy),
         _ => return Err(CoreError::Offline),
+    };
+    let key = app.anywhere.answered(&asking.brought.pass, &noted.proof);
+    let keeper = Peered {
+        name: peer.name.clone(),
+        label: called(&peer),
+        key: key.ok_or(CoreError::Offline)?,
     };
     let stop = app.stop.child_token();
     let shown = Restore {
@@ -243,7 +274,7 @@ pub(crate) async fn start(app: &Arc<App>, server: &str) -> Result<(), CoreError>
     app.spawn(async move {
         let followed = tokio::select! {
             () = stop.cancelled() => return,
-            followed = follow(&follower, line, &peer, &noted.session, &stop) => followed,
+            followed = follow(&follower, line, &peer, keeper, &noted.session, &stop) => followed,
         };
         let Err(why) = followed else {
             return;
@@ -261,6 +292,7 @@ async fn follow(
     app: &Arc<App>,
     mut line: Dialled,
     peer: &Peer,
+    keeper: Peered,
     session: &str,
     stop: &CancellationToken,
 ) -> Result<(), &'static str> {
@@ -268,17 +300,47 @@ async fn follow(
     app.copies
         .restoring
         .note(stop, |shown| shown.step = "bringing");
+    // Held until the server ends: nothing of what is about to give way is sent anywhere.
+    let _turn = app.copies.sending.lock().await;
     bring(app, line, peer, &key, stop).await.map_err(|error| {
         tracing::warn!("could not bring the copy back: {error:#}");
         why(&error)
     })?;
     // Something may have been made here while it came.
     empty(app).await.map_err(|_| "notEmpty")?;
+    // Without it the copy still comes, and the keeper goes on as it was.
+    if let Err(error) = take_the_place(app, peer, keeper, session, &key).await {
+        tracing::warn!("the keeper did not take this server in the place of the other: {error:#}");
+    }
     going_back::ask_for_opened(&app.data).map_err(|error| why(&error.into()))?;
     app.copies
         .restoring
         .note(stop, |shown| shown.step = "restarting");
     app.restart(true);
+    app.stop.cancelled().await;
+    Ok(())
+}
+
+/// Tells the keeper that the whole copy is here, and from then on sends it the copies of this one.
+async fn take_the_place(
+    app: &App,
+    peer: &Peer,
+    keeper: Peered,
+    session: &str,
+    key: &str,
+) -> Result<()> {
+    let mut line = app.anywhere.dial(peer).await?;
+    let (status, _) = line.post::<bool>(TAKEN, Some(session), &()).await?;
+    anyhow::ensure!(status == 200, "it answered {status}");
+    let asking = CopyKey::read(key).context("the key of the copies is not one")?;
+    let asking = Secret::new(asking.asking()?.to_string());
+    app.core
+        .confirm_copies_server(&keeper.name, &keeper.key)
+        .await?;
+    let lock = Secret::new(key.to_owned());
+    app.core
+        .send_copies_to_server(keeper, address(peer), asking, &lock)
+        .await?;
     Ok(())
 }
 
@@ -318,7 +380,6 @@ async fn bring(
         copy_address(PlaceKind::Server, &address(peer))?,
         key.asking()?,
     );
-    let _turn = app.copies.sending.lock().await;
     let folder = app.copies.folder.clone();
     clear(&folder)?;
     let locked = folder.join("incoming.sealed");

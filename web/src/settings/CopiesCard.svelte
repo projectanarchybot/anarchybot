@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import ProofDialog from '../anywhere/ProofDialog.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { timeOfDay } from '../lib/format'
   import { dayOf, fileSize } from '../lib/page-format'
-  import type { Copies, CopyKind } from '../lib/protocol'
+  import type { Copies, CopyKind, Places } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -30,11 +31,27 @@
   let setting = $state<CopyKind>()
   /** The key of the copies, while who asked for it looks at it. */
   let shown = $state<string>()
+  let places = $state.raw<Places>()
+  /** Turning on getting in by e-mail waits for a yes of the person. */
+  let proving = $state(false)
+  /** What is kept here cannot be asked for by another server while getting in by e-mail is off. */
+  const closed = $derived(copies?.takes === true && places?.account?.sure === false)
 
   const ask = (question: { type: 'copies' } | { type: 'stopCopies' } | { type: 'stopTakingCopies' }) =>
     asking.run(async () => (copies = await app.ask(question)))
 
-  onMount(() => void ask({ type: 'copies' }))
+  onMount(
+    () =>
+      void asking.run(async () => {
+        copies = await app.ask({ type: 'copies' })
+        places = await app.ask({ type: 'places' })
+      }),
+  )
+
+  function takeAskings() {
+    if (places?.needsCode) proving = true
+    else void asking.run(async () => (places = await app.ask({ type: 'setAccountSure', on: true })))
+  }
 
   $effect(() => {
     if (!copies?.sends || copies.sentAt !== undefined || copies.failed) return
@@ -104,6 +121,12 @@
         {@render quiet(t.elsewhere.stopTaking, () => void ask({ type: 'stopTakingCopies' }))}
       </div>
     {/if}
+    {#if closed}
+      <div class="flex flex-wrap items-center gap-2 text-13">
+        <p class="min-w-0 flex-1 text-muted">{t.restore.emailOff}</p>
+        {@render quiet(t.restore.emailOn, takeAskings)}
+      </div>
+    {/if}
   {/if}
 </SettingsCard>
 
@@ -111,6 +134,10 @@
   <CopyServerDialog onclose={() => (setting = undefined)} onset={set} onbucket={bucketToo ? () => (setting = 'bucket') : undefined} />
 {:else if setting && copies}
   <CopyPlaceDialog {copies} onclose={() => (setting = undefined)} onset={set} />
+{/if}
+
+{#if proving}
+  <ProofDialog title={t.restore.emailOn} command={{ type: 'setAccountSure', on: true }} onclose={() => (proving = false)} />
 {/if}
 
 {#if shown !== undefined}

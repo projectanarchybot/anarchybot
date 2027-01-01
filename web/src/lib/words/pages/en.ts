@@ -1592,6 +1592,10 @@ const en: PageWords = {
     askText: (name: string) => `The server ${name} asks for the backup kept here, with everything in it. Confirm only if the request is yours.`,
     yes: 'It is me, send',
     no: 'Do not send',
+    replaces: (name: string, old: string) => `${name} will take the place of ${old} in the next backups.`,
+    closed: (name: string) => `${name} does not take the request while signing in by e-mail is off there.`,
+    emailOff: 'Signing in by e-mail is off, so no other server can ask for this backup.',
+    emailOn: 'Turn on e-mail sign-in',
   },
   elsewhere: {
     title: 'Copy away from here',
@@ -4318,7 +4322,6 @@ const en: PageWords = {
       erasing: 'Erasing.',
       programGoes: 'The program leaves this computer too.',
       programStays: 'The program stays installed. Only the data are erased.',
-      command: 'To take the program away, run this on the server:',
       giveUp: 'Give up',
     },
     space: {

@@ -8,9 +8,10 @@ import { Refusal, type Arrival, type Places, type PlacesQuestion, type ReplyTo, 
  * `several` in one whose service says which other servers it has, `remote` the same seen from another
  * device, `offline` with the line down, `arrival` with someone at the door, `entered` with someone
  * who just got in, `pretender` with a certificate of the name it did not ask for, and `unchecked`
- * with the public records unread for days.
+ * with the public records unread for days,
+ * and `unsure` taking nobody by what was said in the e-mail.
  */
-export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked'] as const
+export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked', 'unsure'] as const
 export type PlacesStart = (typeof PLACES_STARTS)[number]
 
 /** The code of the window of the made-up program. */
@@ -36,6 +37,7 @@ const starts: Record<PlacesStart, Partial<Places>> = {
   entered: { account: linked },
   pretender: { account: { ...linked, strange: true } },
   unchecked: { account: { ...linked, unchecked: true } },
+  unsure: { account: { ...linked, sure: false } },
 }
 
 export class DemoPlaces {
@@ -84,6 +86,9 @@ export class DemoPlaces {
       this.#prove(question.code)
       this.#places = { ...this.#places, account }
       this.#rev++
+    } else if (question.type === 'setAccountSure') {
+      this.#prove(question.code)
+      this.#places = { ...this.#places, account: { ...this.#places.account!, sure: question.on } }
     } else if (question.type === 'answerArrival') this.#arrivals = this.#arrivals.filter((one) => one.id !== question.id)
     return this.#places
   }

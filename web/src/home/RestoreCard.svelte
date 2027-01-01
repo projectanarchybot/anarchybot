@@ -7,6 +7,7 @@
   import { dayOf } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { CopiesThere, Restore } from '../lib/protocol'
+  import { SETTINGS } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
@@ -59,6 +60,10 @@
   }
 </script>
 
+{#snippet openAt(keeper: string, url: string)}
+  <a class="flex h-11 items-center self-start rounded-full bg-strong px-4.5 font-medium text-on-strong" href={url} target="_blank" rel="noopener">{words.openIt(keeper)}</a>
+{/snippet}
+
 <!-- On a server with no bot yet: starting over is above, and here is what another server keeps. -->
 <section class="flex flex-none flex-col items-start gap-3 rounded-3xl surface p-4" aria-label={words.open}>
   {#if asking.failure && !open}<Alert>{asking.failure}</Alert>{/if}
@@ -81,7 +86,7 @@
     {#if restore.step !== 'restarting'}
       <div class="flex flex-wrap gap-2">
         {#if restore.step === 'waits'}
-          <a class="flex h-11 items-center rounded-full bg-strong px-4.5 font-medium text-on-strong" href={restore.url} target="_blank" rel="noopener">{words.openIt(restore.keeper)}</a>
+          {@render openAt(restore.keeper, restore.url)}
         {:else if restore.step === 'failed'}
           {@const { server, keeper } = restore}
           <Button look="strong" class="h-11 px-4.5" aria-busy={asking.busy} onclick={() => void bring(server, keeper)}>{words.retry}</Button>
@@ -114,11 +119,15 @@
         </Field>
         <p class="text-13 text-muted">{words.keptBy(picked.keeper)}</p>
         <p class="text-13 text-muted">{words.after}</p>
-      {:else if there}
+      {:else if there && there.closed.length === 0}
         <p>{words.none}</p>
       {:else if asking.busy}
         <Spinner label={words.looking} />
       {/if}
+      {#each there?.closed ?? [] as closed (closed.server)}
+        <p class="text-13 text-muted">{words.closed(closed.keeper)}</p>
+        {@render openAt(closed.keeper, new URL(`${SETTINGS}/backup`, closed.url).href)}
+      {/each}
       {#if there && there.silent.length > 0}<p class="text-13 text-muted">{words.silent(there.silent.join(', '))}</p>{/if}
       {#if !asking.busy && !picked}
         <Button class="h-11 self-start px-4" onclick={() => void look()}>{words.again}</Button>

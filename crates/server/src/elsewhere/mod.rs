@@ -30,7 +30,7 @@ use tokio::{
 use zeroize::Zeroizing;
 
 pub(crate) use agree::{AGREE, GREET, agree, choose, greet};
-pub(crate) use handover::{ASK, CopyAsked, HELD, TAKE, answer, ask, holds, take};
+pub(crate) use handover::{ASK, CopyAsked, HELD, TAKE, TAKEN, answer, ask, holds, take, taken};
 pub(crate) use receive::{LARGEST_PART, list, read, remove, write};
 pub(crate) use restoring::{Found, Restore, look_for, start};
 pub(crate) use seal::CopyKey;
@@ -113,10 +113,18 @@ pub(crate) async fn send_now(app: &App) -> Result<()> {
         return Ok(());
     };
     let state = app.core.copies_state().await?;
-    let mut latest = app.backups.kept().await?.pop();
-    if latest.as_ref().is_none_or(backups::is_a_day_old) {
+    let mut latest = newest(app).await?;
+    // One of before going back to something is of what is no longer here.
+    let before_going_back = |one: &Backup| {
+        app.went
+            .is_some_and(|went| !went.failed() && one.at < app.pulse.started)
+    };
+    if latest
+        .as_ref()
+        .is_none_or(|one| backups::is_a_day_old(one) || before_going_back(one))
+    {
         app.backups.make(&app.core, &app.history).await;
-        latest = app.backups.kept().await?.pop();
+        latest = newest(app).await?;
     }
     let latest = latest.context("there is no backup to send")?;
     if !state.failed && state.sent_at.is_some_and(|at| at >= latest.at) {
@@ -125,6 +133,12 @@ pub(crate) async fn send_now(app: &App) -> Result<()> {
     let bytes = send_one(app, &to, &latest).await?;
     app.core.copies_sent(Some((latest.at, bytes))).await?;
     Ok(())
+}
+
+/// The latest backup of what is here: not the one kept of what was there before going back.
+async fn newest(app: &App) -> Result<Option<Backup>> {
+    let kept = app.backups.kept().await?;
+    Ok(kept.into_iter().rev().find(|backup| !backup.before))
 }
 
 /// Locks one backup, unless it is locked already, and sends it.

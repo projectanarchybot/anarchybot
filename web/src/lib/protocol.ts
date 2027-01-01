@@ -558,7 +558,7 @@ export type Workspace = {
     /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
     gotIn?: { device: string; at: number }
     /** The computer of the account that asks for the copy kept here. */
-    copyAsked?: { id: string; label: string }
+    copyAsked?: { id: string; label: string; replaces: string }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -2787,10 +2787,9 @@ export type Mark = { at: number } & (
 
 /**
  * How a removal of the server goes. `at`: when the erasing starts, absent while the copy is made.
- * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too;
- * `command` takes it away where the server may not.
+ * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too.
  */
-export type Removal = { at?: number; download?: true; erasing?: true; programGoes?: true; command?: string }
+export type Removal = { at?: number; download?: true; erasing?: true; programGoes?: true }
 
 /** What each question about keeping the server well is answered with, all under `care`. */
 type CareAnswers = {
@@ -2839,7 +2838,12 @@ type CareAnswers = {
 }
 
 /** What the other servers of the account keep, and the names of those that did not answer. */
-export type CopiesThere = { copies: { server: string; keeper: string; label: string; at: number }[]; silent: string[] }
+export type CopiesThere = {
+  copies: { server: string; keeper: string; label: string; at: number }[]
+  silent: string[]
+  /** They take no asking while getting in by e-mail is off there. `url`: where its owner turns it on. */
+  closed: { server: string; keeper: string; url: string }[]
+}
 
 /** How bringing a copy to this empty server stands. `url`: where the owner of the keeper says yes. */
 export type Restore = {

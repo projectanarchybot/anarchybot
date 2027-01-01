@@ -7,7 +7,6 @@
   import type { Removal } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import Command from '../ui/Command.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import Window from '../ui/Window.svelte'
 
@@ -38,12 +37,7 @@
     {:else}
       <p class="flex items-center gap-2.5"><Spinner />{words.copying}</p>
     {/if}
-    {#if removal.command}
-      <p class="text-13 text-muted">{words.command}</p>
-      <Command command={removal.command} />
-    {:else}
-      <p class="text-13 text-muted">{removal.programGoes ? words.programGoes : words.programStays}</p>
-    {/if}
+    <p class="text-13 text-muted">{removal.programGoes ? words.programGoes : words.programStays}</p>
   </div>
   {#snippet actions()}
     {#if !removal.erasing}

@@ -210,6 +210,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(elsewhere::HELD, post(elsewhere::holds))
         .route(elsewhere::ASK, post(elsewhere::ask))
         .route(elsewhere::TAKE, post(elsewhere::take))
+        .route(elsewhere::TAKEN, post(elsewhere::taken))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
         .route(CLIENT_PATH, get(oauth::client))
@@ -333,6 +334,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
                 elsewhere::HELD,
                 elsewhere::ASK,
                 elsewhere::TAKE,
+                elsewhere::TAKEN,
             ]
             .contains(&path))
         || (*request.method() == Method::PUT && path == relocating::PARTS)

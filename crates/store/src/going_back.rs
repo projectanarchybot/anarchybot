@@ -37,6 +37,17 @@ DELETE FROM main.invitations;
 DELETE FROM main.push_subscriptions;
 ";
 
+/// Where a server with nothing in it sends its copies, which it may have just agreed with the one
+/// whose copy it brings.
+const SENDS_AS_TODAY: &str = "
+UPDATE main.elsewhere SET sends = n.sends, kind = n.kind, address = n.address, region = n.region,
+        access_key = n.access_key, secret = n.secret, secret_nonce = n.secret_nonce,
+        locked_with = n.locked_with, locked_with_nonce = n.locked_with_nonce, sent_at = n.sent_at,
+        sent_bytes = n.sent_bytes, failed = n.failed, to_name = n.to_name, to_label = n.to_label
+    FROM today.elsewhere n WHERE n.id = main.elsewhere.id AND n.sends;
+INSERT OR REPLACE INTO main.copy_servers SELECT * FROM today.copy_servers;
+";
+
 /// What of the database of today is kept as it is when going back: who may enter, who sees and uses
 /// what, what bots may do without asking, and every key and link that lets something in or out. Each one that was there at the moment and is not there
 /// today is dropped, and one that was changed since stays changed.
@@ -450,6 +461,9 @@ fn put_over(
         let mut connection = Connection::open(built)?;
         schema::migrate(&mut connection)?;
         connection.execute_batch(NOBODY_IN)?;
+        schema::migrate(&mut Connection::open(database)?)?;
+        attach_today(&connection, database)?;
+        connection.execute_batch(SENDS_AS_TODAY)?;
     } else {
         keep_today(built, database, now)?;
     }
@@ -465,6 +479,14 @@ fn holds_nothing(database: &Path) -> Result<bool, StoreError> {
     Ok(connection.query_row(sql, [], |row| row.get(0))?)
 }
 
+fn attach_today(connection: &Connection, today: &Path) -> Result<(), StoreError> {
+    let today = today
+        .to_str()
+        .ok_or_else(|| std::io::Error::other("the folder has no name in UTF-8"))?;
+    connection.execute("ATTACH DATABASE ?1 AS today", params![today])?;
+    Ok(())
+}
+
 /// Brings the rebuilt database up to date and lays over it what today has to say about who and
 /// what may get in.
 fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
@@ -472,10 +494,7 @@ fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
     let mut connection = Connection::open(built)?;
     schema::migrate(&mut connection)?;
     connection.execute_batch("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON")?;
-    let today = today
-        .to_str()
-        .ok_or_else(|| std::io::Error::other("the folder has no name in UTF-8"))?;
-    connection.execute("ATTACH DATABASE ?1 AS today", params![today])?;
+    attach_today(&connection, today)?;
     let transaction = connection.transaction()?;
     transaction.execute_batch(NOBODY_IN)?;
     let gone: Vec<PersonId> = transaction
@@ -533,6 +552,33 @@ mod tests {
         let mut query = connection.prepare(sql)?;
         let found = query.query_map([], |row| row.get(0))?;
         Ok(found.collect::<rusqlite::Result<_>>()?)
+    }
+
+    #[test]
+    fn where_an_empty_server_sends_its_copies_stays_when_another_database_comes() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let brought = database(
+            folder.path(),
+            "brought.db",
+            "UPDATE elsewhere SET sends = 1, address = 'https://antigo.test';",
+        )?;
+        let today = folder.path().join("today.db");
+        let mut connection = Connection::open(&today)?;
+        schema::migrate(&mut connection)?;
+        connection.execute_batch(
+            "UPDATE elsewhere SET sends = 1, address = 'https://casa.test', to_name = 'casa';
+            INSERT INTO copy_servers (name, key) VALUES ('casa', 'k');",
+        )?;
+        drop(connection);
+        let (files, copies) = (folder.path().join("files"), folder.path().join("copies"));
+
+        go_back_to(&today, &files, &copies, &brought, 1)?;
+
+        let connection = Connection::open(&today)?;
+        let sql = "SELECT address || ' ' || to_name FROM elsewhere
+            UNION ALL SELECT key FROM copy_servers";
+        ensure!(lines(&connection, sql)? == ["https://casa.test casa", "k"]);
+        Ok(())
     }
 
     #[test]

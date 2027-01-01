@@ -47,11 +47,7 @@ async fn nothing_was_asked(running: Running) -> Result<()> {
 
 #[tokio::test]
 async fn removing_takes_the_name_of_the_server_and_can_be_given_up() -> Result<()> {
-    let (running, mut tab, called) = started(Uninstall {
-        command: Some("sudo anarchy-bot uninstall --delete-data"),
-        ..Uninstall::default()
-    })
-    .await?;
+    let (running, mut tab, called) = started(Uninstall::default()).await?;
 
     let refused = tab.refusal(remove("another", false)).await?;
     assert_eq!(refused.1, "invalid");
@@ -60,10 +56,9 @@ async fn removing_takes_the_name_of_the_server_and_can_be_given_up() -> Result<(
     let told = tab
         .workspace_where(|workspace| workspace["removal"]["at"].is_i64())
         .await?;
-    assert_eq!(
-        told["removal"]["command"],
-        "sudo anarchy-bot uninstall --delete-data"
-    );
+    // Where the program cannot take itself away, nothing is given to be typed.
+    assert_eq!(told["removal"]["programGoes"], Value::Null);
+    assert_eq!(told["removal"]["command"], Value::Null);
     // One at a time.
     assert_eq!(tab.refusal(remove(&called, false)).await?.1, "busy");
     tab.done(json!({"type": "giveUpRemoval"})).await?;

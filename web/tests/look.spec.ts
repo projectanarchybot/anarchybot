@@ -887,9 +887,11 @@ function elsewhereScreens(): Screen[] {
       { name: `celular-config-${name}`, path: `${at(state)}/backup`, size: phone, prepare, setup: atCareHour },
     ]),
     ...[
-      { name: 'restaurar', path: '/?scene=nobody&places=linked&copies=there#/', prepare: opening('Restaurar uma cópia') },
+      { name: 'restaurar', path: '/?scene=nobody&places=linked&copies=there#/', prepare: opening('Restaurar um backup') },
+      { name: 'restaurar-sem-entrada', path: '/?scene=nobody&places=linked&copies=closed#/', prepare: opening('Restaurar um backup') },
+      { name: 'config-backup-sem-entrada', path: '/?scene=still&places=unsure&copies=kept#/configuracoes/backup', prepare: (page: Page) => expect(page.getByRole('button', { name: 'Ativar entrada por e-mail' })).toBeVisible() },
       { name: 'restaurar-recusada', path: '/?scene=nobody&places=linked&copies=refused#/', prepare: (page: Page) => expect(page.getByText('O envio não foi aceito.')).toBeVisible() },
-      { name: 'restaurar-pedido', path: '/?scene=still&places=linked&copies=asked#/', prepare: (page: Page) => expect(page.getByRole('dialog', { name: 'Pedido de cópia' })).toBeVisible() },
+      { name: 'restaurar-pedido', path: '/?scene=still&places=linked&copies=asked#/', prepare: (page: Page) => expect(page.getByRole('dialog', { name: 'Pedido de backup' })).toBeVisible() },
     ].flatMap((screen): Screen[] => [
       { ...screen, setup: atCareHour },
       { ...screen, name: `celular-${screen.name}`, size: phone, setup: atCareHour },

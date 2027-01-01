@@ -643,22 +643,14 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
 }
 
 /// How this program is taken away when its owner removes the server on the screen. The installer
-/// does it only for the server it installed, on the computer of a person: elsewhere the program is
-/// of whoever runs the machine, and what they type is said.
+/// does it only for the server it installed, on the computer of a person: elsewhere it stays.
 fn uninstall_of(data: &Path, managed: bool) -> Uninstall {
-    // Before the note of the installer, which the service of a server is not given.
-    if managed {
-        let command = if cfg!(windows) {
-            "anarchy-bot uninstall --delete-data"
-        } else {
-            "sudo anarchy-bot uninstall --delete-data"
-        };
-        return Uninstall {
-            command: Some(command),
-            ..Uninstall::default()
-        };
-    }
-    let Some(note) = cli::installed::note() else {
+    // The service of a server may not take its own program away.
+    let note = match managed {
+        true => None,
+        false => cli::installed::note(),
+    };
+    let Some(note) = note else {
         return Uninstall::default();
     };
     let installed = default_data().is_ok_and(|usual| usual == data) && !in_a_container();
@@ -761,14 +753,12 @@ mod tests {
         Ok(())
     }
 
-    /// The service of a server has no note of its installer beside the program.
+    /// Catches a server run by the system being told a way by hand to take its program away: it
+    /// has none, and the screen says that the program stays.
     #[test]
-    fn an_installed_server_says_what_takes_its_program() {
+    fn a_server_run_by_the_system_keeps_its_program() {
         let how = uninstall_of(Path::new("data"), true);
 
-        assert!(
-            how.command
-                .is_some_and(|one| one.ends_with("anarchy-bot uninstall --delete-data"))
-        );
+        assert!(how.installer.is_none());
     }
 }

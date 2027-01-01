@@ -220,15 +220,13 @@ data class Workspace(
     val wasOut: WasOut? = null,
 )
 
-/** `at` is when the erasing starts, absent while the copy is made. `command` takes the program away
- * where the server may not. */
+/** `at` is when the erasing starts, absent while the copy is made. */
 @Serializable
 data class Removing(
     val at: Long? = null,
     val download: Boolean = false,
     val erasing: Boolean = false,
     val programGoes: Boolean = false,
-    val command: String? = null,
 )
 
 @Serializable

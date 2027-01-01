@@ -559,7 +559,7 @@ export class DemoServer implements Connection {
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
     const anywhere = this.#places.anywhere
-    const asked = this.#copyAsked && anywhere && { copyAsked: { id: '1', label: 'Reserva' } }
+    const asked = this.#copyAsked && anywhere && { copyAsked: { id: '1', label: 'Reserva', replaces: 'Loja' } }
     this.#workspace = { ...this.#workspace, anywhere: asked ? { ...anywhere, ...asked } : anywhere }
     onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })

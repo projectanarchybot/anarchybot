@@ -254,6 +254,27 @@ impl Core {
         }
     }
 
+    /// The server of the account whose copies are kept here.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn copies_sender(&self) -> Result<Peered, CoreError> {
+        Ok(self.inner.store.elsewhere().await?.from)
+    }
+
+    /// The server `new` takes the place of the one of the key `old` as whose copies are kept here.
+    ///
+    /// # Errors
+    ///
+    /// Fails when those of `old` are no longer kept, or nothing can be written.
+    pub async fn replace_copies_sender(&self, old: String, new: Peered) -> Result<(), CoreError> {
+        match self.inner.store.replace_copies_of(old, new).await? {
+            true => Ok(()),
+            false => Err(CoreError::Busy),
+        }
+    }
+
     /// Tells the owner that copies now go between this server and `other`.
     pub fn copies_agreed(&self, other: String, kept_here: bool) {
         self.inner

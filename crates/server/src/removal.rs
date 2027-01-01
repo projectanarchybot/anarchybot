@@ -98,8 +98,6 @@ const BESIDE_CONVERSATIONS: [&str; 3] = [".bin", ".incoming", ".sized"];
 pub struct Uninstall {
     /// The installer that put the program here, which takes it away again.
     pub installer: Option<PathBuf>,
-    /// What takes the program away where the server may not: shown, never run.
-    pub command: Option<&'static str>,
     /// How long it can be given up. Five minutes when not said.
     pub wait: Option<Duration>,
 }
@@ -148,8 +146,6 @@ pub(crate) struct Shown {
     /// The program goes too.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     program_goes: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    command: Option<&'static str>,
 }
 
 impl Removal {
@@ -177,7 +173,6 @@ impl Removal {
             download: stage == Stage::Copying { by_person: true },
             erasing: stage == Stage::Erasing,
             program_goes: self.how.installer.is_some(),
-            command: self.how.command,
         })
     }
 

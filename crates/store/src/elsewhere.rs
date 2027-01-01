@@ -216,6 +216,21 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// The server of the key `new` takes the place of the one of `old` as whose copies are kept
+    /// here, with the same key of the copies. `false` when those of `old` no longer are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn replace_copies_of(&self, old: String, new: Peered) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE elsewhere SET from_key = ?2, from_label = ?3
+                WHERE takes IS NOT NULL AND from_key = ?1";
+            Ok(connection.execute(sql, [old, new.key, new.label])? > 0)
+        };
+        self.writer.write(change).await
+    }
+
     /// Whether this is the hash of the key copies are taken with.
     ///
     /// # Errors
