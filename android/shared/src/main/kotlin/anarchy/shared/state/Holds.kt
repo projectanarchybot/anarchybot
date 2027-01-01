@@ -11,17 +11,25 @@ class Holds(
     private val last: () -> Unit,
 ) {
     private var holders = 0
+    private var busy = 0
 
     val any: Boolean get() = holders > 0
 
-    /** What is given back lets go, once. */
-    fun hold(): () -> Unit {
-        scope.launch { if (holders++ == 0) first() }
+    /** Whether all that holds it can wait to hear: nobody is looking, nor talking through it. */
+    val resting: Boolean get() = busy == 0
+
+    /** What is given back lets go, once. `idle` is what is only kept open. */
+    fun hold(idle: Boolean = false): () -> Unit {
+        scope.launch {
+            if (!idle) busy++
+            if (holders++ == 0) first()
+        }
         var held = true
         return {
             scope.launch {
                 if (held) {
                     held = false
+                    if (!idle) busy--
                     if (--holders == 0) last()
                 }
             }

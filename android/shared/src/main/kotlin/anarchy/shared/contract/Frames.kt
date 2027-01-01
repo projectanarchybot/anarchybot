@@ -116,6 +116,11 @@ sealed interface Event {
         val readBy: String?,
     ) : Event
 
+    class Carded(
+        val messageId: String,
+        val card: AnswerCard,
+    ) : Event
+
     class Activities(
         val activities: List<Activity>,
     ) : Event
@@ -164,6 +169,7 @@ val EVENTS_READ =
         "approval",
         "closed",
         "marked",
+        "carded",
         "activities",
         "attachments",
         "meetings",
@@ -242,6 +248,7 @@ private fun changeOf(
             "approval" -> Event.Asks(messageId(), json.read("approval", Approval.serializer()))
             "closed" -> Event.Closed(messageId())
             "marked" -> Event.Marked(messageId(), json.words("readBy"))
+            "carded" -> Event.Carded(messageId(), json.read("card", AnswerCard.serializer()))
             "activities" -> Event.Activities(json.read("activities", ListSerializer(Activity.serializer())))
             "attachments" -> Event.Attachments(json.read("attachments", ListSerializer(Attachment.serializer())))
             "calls" -> Event.Calls(json.read("calls", ListSerializer(CallRecord.serializer())))

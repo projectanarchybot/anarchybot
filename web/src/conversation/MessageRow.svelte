@@ -39,7 +39,7 @@
 </script>
 
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow, touch, useApp } from '../lib/app.svelte'
   import { whole, type ConversationView, type MessageView } from '../lib/conversation.svelte'
   import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
@@ -126,6 +126,20 @@
     else asked = 'hold'
   })
 
+  // Under fingers, what the menu can reply to is replied to by dragging it too.
+  const draggable = $derived(touch.current && app.participates && !message.open && message.blocks.length > 0)
+  function dragging(node: HTMLElement) {
+    let gone = false
+    let stop: (() => void) | undefined
+    void loadConversing().then(({ swipeToReply }) => {
+      if (!gone) stop = swipeToReply(node, conversation, message.id)
+    })
+    return () => {
+      gone = true
+      stop?.()
+    }
+  }
+
   // Never while it is being written, nor in a conversation that keeps nothing.
   const link = $derived(message.open || conversation.title === '' ? undefined : /https?:\/\/[^\s<>()[\]"'`|*]+/.exec(message.said)?.[0].replace(/[.,;:!?]+$/, ''))
   const files = $derived(conversation.attachments.filter((one) => one.messageId === message.id && !one.saidIn))
@@ -156,6 +170,7 @@
     data-open={message.open || undefined}
     tabindex="-1"
     bind:this={row}
+    {@attach draggable && dragging}
     {...held}
   >
     <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
@@ -350,14 +365,21 @@
     border-radius: 16px;
     transition:
       background-color 400ms,
-      box-shadow 400ms;
+      box-shadow 400ms,
+      transform 200ms;
+  }
+
+  /* While a finger takes it, it stays under the finger. */
+  article:global([data-dragged]) {
+    transition: none;
   }
 
   article:focus {
     outline: none;
   }
 
-  article[data-found] {
+  article[data-found],
+  article:global([data-armed]) {
     background-color: var(--blue-soft);
     box-shadow: 0 0 0 8px var(--blue-soft);
   }

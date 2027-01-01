@@ -721,12 +721,18 @@ async fn the_words_on_what_changed_come_with_the_newer_version() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Result<()> {
+/// A server whose release has the app, and the releases it asks, which serve while they are held.
+async fn with_the_app(app: &[u8]) -> Result<(Releases, Running)> {
     let releases = Releases::serving(Flaw::Stuck).await?;
-    let app = b"the app of the phone";
     releases.keeps_the_app(&sha256_hex(app), app, &releases.main);
     let (running, _, _) = updating(&releases).await?;
+    Ok((releases, running))
+}
+
+#[tokio::test]
+async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Result<()> {
+    let app = b"the app of the phone";
+    let (_releases, running) = with_the_app(app).await?;
     let cookie = [("Cookie", running.cookie.as_str())];
 
     assert_eq!(running.get("/app/android", &[]).await?.status, 401);
@@ -738,6 +744,34 @@ async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Res
     assert_eq!(told["bytes"], app.len());
     assert_eq!(told["changes"]["pt"][0]["title"], "Consertos");
     assert_eq!((handed.status, handed.body.as_bytes()), (200, &app[..]));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// Catches a code that opens another package than this version's, one offered where the release has
+/// no app, and the question answered to who did not enter.
+#[tokio::test]
+async fn the_code_to_install_opens_the_package_of_this_version_and_is_offered_only_when_there_is_one()
+-> Result<()> {
+    const ASKED: &str = "/app/android/install";
+    let (_releases, running) = with_the_app(b"the app of the phone").await?;
+    let cookie = [("Cookie", running.cookie.as_str())];
+
+    assert_eq!(running.get(ASKED, &[]).await?.status, 401);
+    let told: Value = serde_json::from_str(&running.get(ASKED, &cookie).await?.body)?;
+
+    let package = format!("/download/v{}/anarchy-bot.apk", env!("CARGO_PKG_VERSION"));
+    let opens = told["android"]["open"].as_str().context("no code")?;
+    assert!(opens.ends_with(&package), "{opens}");
+    assert!(told["android"]["side"].as_i64() > Some(0), "{told}");
+    // A computer of no account has no site to install from on an iPhone.
+    assert_eq!(told.get("iphone"), None);
+    running.server.shutdown().await;
+
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (running, _, _) = updating(&releases).await?;
+    let cookie = [("Cookie", running.cookie.as_str())];
+    assert_eq!(running.get(ASKED, &cookie).await?.body, "{}");
     running.server.shutdown().await;
     Ok(())
 }

@@ -63,7 +63,8 @@ class Alive : Service() {
             return START_NOT_STICKY
         }
         if (letGo == null) {
-            letGo = graph.hold()
+            // Tries again as soon as a network shows up, however long it was resting.
+            letGo = graph.seen(idle = true)
             watching =
                 graph.scope.launch {
                     var before: TeamState? = null

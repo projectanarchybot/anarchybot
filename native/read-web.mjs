@@ -81,7 +81,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
   'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
   'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
-  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo', 'background',
+  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo', 'conversing.reply', 'conversing.drop', 'conversing.about', 'background',
   'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
   'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.proveText',
   'copies.door', 'copies.copy', 'copies.before', 'copies.checked', 'copies.sure', 'copies.leaves', 'copies.nothing', 'copies.stops', 'copies.using',

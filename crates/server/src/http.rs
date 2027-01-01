@@ -117,6 +117,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         )
         .route(updating::APP, get(updating::app_offered))
         .route(updating::APP_FILE, get(updating::app_file))
+        .route(updating::APP_INSTALL, get(updating::app_install))
         .route("/figures", get(figures::numbers))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.

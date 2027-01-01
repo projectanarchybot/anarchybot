@@ -244,7 +244,7 @@ fn telegram_info(bot: BotStatus) -> BotInfo {
     }
 }
 
-fn phone_link(open: &str) -> Option<PhoneLink> {
+pub(crate) fn phone_link(open: &str) -> Option<PhoneLink> {
     let drawn = QrCode::encode_text(open, QrCodeEcc::Medium).ok()?;
     let side = drawn.size();
     let mut path = String::new();

@@ -272,6 +272,8 @@ const pt = {
     notice: (version: string) => `A versão ${version} do app está pronta`,
     noticeText: 'Toque para atualizar.',
   },
+  pinWidget: 'Pôr na tela inicial',
+  pinNot: 'Não',
   watch: {
     updateApp: 'Atualize o app do relógio',
     updatePhone: 'Atualize o app do telefone',

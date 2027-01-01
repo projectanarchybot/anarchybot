@@ -15,6 +15,7 @@ import anarchy.shared.link.showsTheWeb
 import anarchy.shared.look.AnarchyTheme
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.state.TeamState
 import android.graphics.Color
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
@@ -33,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,13 +112,18 @@ sealed interface Place {
 /** The screens one is in, the last on top. The tabs take the place of all of them. */
 class Way(
     private val stack: SnapshotStateList<Place>,
+    /** Of the list that stays beside the conversation: what it opens takes the place of the one shown. */
+    private val beside: Boolean = false,
 ) {
     val here get() = stack.last()
     val canGoBack get() = stack.size > 1
 
     fun go(place: Place) {
-        if (here != place) stack.add(place)
+        if (here == place) return
+        if (beside && place is Place.Chat && here is Place.Chat) replace(place) else stack.add(place)
     }
+
+    fun beside() = Way(stack, beside = true)
 
     fun back() {
         if (canGoBack) stack.removeAt(stack.lastIndex)
@@ -213,7 +220,7 @@ private fun placeOf(address: String): Place? {
 @Composable
 fun Inside(
     activity: MainActivity,
-    state: anarchy.shared.state.TeamState,
+    state: TeamState,
 ) {
     val way = remember { Way(mutableStateListOf(Place.Home)) }
     val asked = activity.asked
@@ -288,26 +295,36 @@ fun Inside(
         )
         return
     }
+    val list = remember { way.beside() }
+    // Moved, not made again, so that folding or turning the phone keeps what was written and where one was.
+    val contacts = remember { movableContentOf<TeamState, Way> { of, by -> ChatsScreen(activity, of, by) } }
+    val talk = remember { movableContentOf<TeamState, Place.Chat> { of, place -> ChatScreen(activity, of, way, place) } }
+    val wide = twoColumns()
     Column(Modifier.fillMaxSize()) {
         // A column: a screen puts its header and what is under it one after the other.
         Column(Modifier.weight(1f)) {
-            when (val place = way.here) {
-                Place.Home -> HomeScreen(activity, state, way)
-                Place.Chats -> ChatsScreen(activity, state, way)
-                Place.Apps -> AppsScreen(activity, state, way)
-                Place.Requests -> RequestsScreen(activity, state, way)
-                Place.Settings -> SettingsScreen(activity, way)
-                Place.NewBot -> NewBotScreen(activity, state, way)
-                Place.Search -> SearchScreen(activity, state, way)
-                is Place.Folder -> FolderScreen(activity, state, way, place.id)
-                is Place.New -> NewTalkScreen(activity, state, way, place)
-                Place.Board -> BoardScreen(activity, state, way)
-                Place.Agenda -> AgendaScreen(activity, state, way)
-                is Place.Chat -> ChatScreen(activity, state, way, place)
-                is Place.Call -> CallPlace(activity, state, way, place.conversationId)
-                is Place.Browser -> BotBrowser(activity, state, place.conversationId) { if (way.here == place) way.back() }
+            val here = way.here
+            if (wide && (here == Place.Chats || here is Place.Chat)) {
+                TwoColumns(activity, { contacts(state, list) }) { if (here is Place.Chat) talk(state, here) }
+            } else {
+                when (val place = here) {
+                    Place.Home -> HomeScreen(activity, state, way)
+                    Place.Chats -> contacts(state, way)
+                    Place.Apps -> AppsScreen(activity, state, way)
+                    Place.Requests -> RequestsScreen(activity, state, way)
+                    Place.Settings -> SettingsScreen(activity, way)
+                    Place.NewBot -> NewBotScreen(activity, state, way)
+                    Place.Search -> SearchScreen(activity, state, way)
+                    is Place.Folder -> FolderScreen(activity, state, way, place.id)
+                    is Place.New -> NewTalkScreen(activity, state, way, place)
+                    Place.Board -> BoardScreen(activity, state, way)
+                    Place.Agenda -> AgendaScreen(activity, state, way)
+                    is Place.Chat -> talk(state, place)
+                    is Place.Call -> CallPlace(activity, state, way, place.conversationId)
+                    is Place.Browser -> BotBrowser(activity, state, place.conversationId) { if (way.here == place) way.back() }
                 is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
-                is Place.Page -> PageScreen(activity, state, way, place)
+                    is Place.Page -> PageScreen(activity, state, way, place)
+                }
             }
         }
         RestartNews(activity, state, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
@@ -330,7 +347,7 @@ fun Inside(
 @Composable
 fun OnCall(
     activity: MainActivity,
-    state: anarchy.shared.state.TeamState,
+    state: TeamState,
     way: Way,
     modifier: Modifier = Modifier,
 ) {
@@ -350,7 +367,7 @@ fun OnCall(
 @Composable
 private fun CallPlace(
     activity: MainActivity,
-    state: anarchy.shared.state.TeamState,
+    state: TeamState,
     way: Way,
     conversationId: String,
 ) {

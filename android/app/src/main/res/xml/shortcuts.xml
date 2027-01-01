@@ -40,4 +40,9 @@
                 android:value="#/pedidos" />
         </intent>
     </shortcut>
+    <!-- The bots, told while the app runs (ShareTargets), in the list of the system when something is shared. -->
+    <share-target android:targetClass="anarchy.app.MainActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="anarchy.app.category.BOT" />
+    </share-target>
 </shortcuts>

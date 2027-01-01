@@ -29,6 +29,9 @@ import kotlin.random.Random
 
 private const val FIRST_WAIT_MS = 300L
 private const val LONGEST_WAIT_MS = 10_000L
+
+/** While only the kept connection holds the link: trying wakes the phone, which may be in a pocket all night. */
+private const val LONGEST_REST_MS = 300_000L
 private const val SPREAD = 0.3
 private const val STEADY_MS = 5_000L
 private const val ENDED = 1008
@@ -101,6 +104,17 @@ interface Listener {
     )
 }
 
+/** How long to wait before trying again: longer each time, and spread by `chance`, from 0 to 1. */
+fun waitFor(
+    failures: Int,
+    resting: Boolean,
+    chance: Double,
+): Long {
+    val longest = if (resting) LONGEST_REST_MS else LONGEST_WAIT_MS
+    val usual = min(longest, FIRST_WAIT_MS shl min(failures, MOST_DOUBLINGS))
+    return (usual * (1 - SPREAD * chance)).toLong()
+}
+
 /** Everything here runs in `scope`, which must run one thing at a time. */
 class Link(
     private val door: Door,
@@ -111,6 +125,7 @@ class Link(
     private val zone: String,
     private val now: () -> Long = System::currentTimeMillis,
     private val numbers: Numbers = Numbers(),
+    private val resting: () -> Boolean = { false },
 ) {
     private class Waiting(
         val command: Command,
@@ -427,8 +442,7 @@ class Link(
 
     private fun later() {
         if (!wanted || socket != null || retry != null) return
-        val usual = min(LONGEST_WAIT_MS, FIRST_WAIT_MS shl min(failures, MOST_DOUBLINGS))
-        val wait = (usual * (1 - SPREAD * Random.nextDouble())).toLong()
+        val wait = waitFor(failures, resting(), Random.nextDouble())
         failures++
         say(LinkState.Offline(now() + wait))
         retry =

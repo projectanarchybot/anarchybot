@@ -908,6 +908,7 @@ export type Card = {
   proposal?: true
   steps?: string[]
   ready?: { title: string; text: string }
+  widget?: OfferedWidget
   paid?: Receipt[]
   /** A vote under the message, asked for as whoever reads it sees it. */
   vote?: string
@@ -920,6 +921,9 @@ export type Card = {
   /** Who answered is not in the group, and was asked this once. */
   once?: true
 }
+
+/** A widget of the first screen of the phone a bot proposes: only the app of the phone shows it. */
+export type OfferedWidget = { kind: 'parcel' | 'bill' | 'tasks' | 'habit' | 'medicine' | 'shopping' | 'menu'; title: string; text: string }
 
 /** A vote as one person is told it. `names` are of the others, and none in a secret one. */
 export type Tally = {
@@ -2588,6 +2592,11 @@ export type ChatWait = {
   failed?: 'expired' | 'missed' | 'crowded' | 'often' | 'unsent'
 }
 
+/** A link and the picture of it for a camera, drawn as a path over a square of `side` modules. */
+export type PhoneLink = { open: string; side: number; path: string }
+/** Where a phone gets the app, told by `GET /app/android/install`; what there is none of is left out. */
+export type PhoneInstall = { android?: PhoneLink; iphone?: PhoneLink }
+
 /** A bot of a chat. `code` is carried by the link of Telegram while it is tied to nobody. */
 export type ChatBot = {
   name: string
@@ -2595,7 +2604,7 @@ export type ChatBot = {
   code?: string
   error?: 'offline' | 'refused'
   /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
-  phone?: { open: string; side: number; path: string }
+  phone?: PhoneLink
   /** Of Slack and of Discord, while the chat is to be tied: where it opens, and the wait. */
   open?: string
   wait?: ChatWait

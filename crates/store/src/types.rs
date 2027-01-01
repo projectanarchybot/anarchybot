@@ -1190,6 +1190,9 @@ pub struct Card {
     pub steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<ReadyText>,
+    /// A widget of the first screen of the phone the bot proposes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<OfferedWidget>,
     /// What the bot paid without asking while it wrote this.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paid: Vec<Receipt>,
@@ -1230,6 +1233,27 @@ pub struct Proof {
     pub before: Option<AttachmentId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<AttachmentId>,
+}
+
+/// A widget and what it would say today, shown before the person puts it on the screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfferedWidget {
+    pub kind: WidgetKind,
+    pub title: String,
+    pub text: String,
+}
+
+/// Those that say something without being asked anything when they are put on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WidgetKind {
+    Parcel,
+    Bill,
+    Tasks,
+    Habit,
+    Medicine,
+    Shopping,
+    Menu,
 }
 
 /// One payment a bot made without asking, as it is told.

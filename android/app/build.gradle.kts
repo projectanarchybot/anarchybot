@@ -171,6 +171,7 @@ dependencies {
     implementation(libs.car.app.projected)
     implementation(libs.telecom)
     implementation(libs.glance)
+    implementation(libs.window)
     implementation(libs.work)
     implementation(libs.play.wearable)
     "storeImplementation"(libs.play.update)

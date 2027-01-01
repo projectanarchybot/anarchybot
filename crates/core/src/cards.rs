@@ -2,7 +2,9 @@
 //! the person ticks, or a text ready to be sent. Nothing is ever guessed from what it writes.
 
 use anarchy_engine::{OfferedTool, ToolReply};
-use anarchy_store::{Card, ConversationId, MessageId, ReadyText, StoreError};
+use anarchy_store::{
+    Card, ConversationId, MessageId, OfferedWidget, ReadyText, StoreError, WidgetKind,
+};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::PoisonError;
@@ -21,6 +23,8 @@ const MOST_STEPS: usize = 5;
 const LONGEST_STEP: usize = 120;
 const LONGEST_TITLE: usize = 80;
 const LONGEST_TEXT: usize = 4_000;
+/// Of each of the two lines a widget shows.
+const LONGEST_LINE: usize = 40;
 
 #[derive(Debug, Deserialize)]
 pub(crate) enum CardRequest {
@@ -37,6 +41,7 @@ pub(crate) struct Asked {
     steps: Vec<String>,
     title: Option<String>,
     text: Option<String>,
+    widget: Option<WidgetKind>,
     /// Lines of what was checked; empty when it could not be.
     checked: Option<Vec<Claimed>>,
     shows: Option<Shows>,
@@ -49,7 +54,8 @@ pub(crate) fn card_tool() -> OfferedTool {
         "Puts a card under your answer. Waiting for the person: `proposal` (an idea needing a \
          go-ahead), `steps` (to tick) or `title` and `text` (a message to send, not repeated in \
          the answer). Something done: `checked`, each line with `saw`, the exact words you read \
-         that show it (empty if none), and `shows`.",
+         that show it (empty if none), and `shows`. `widget` with \
+         a short `title` and `text` offers to put it on the first screen of their phone.",
         &[
             ("proposal", json!({"type": "boolean"})),
             (
@@ -58,6 +64,10 @@ pub(crate) fn card_tool() -> OfferedTool {
             ),
             ("title", json!({"type": "string"})),
             ("text", json!({"type": "string"})),
+            (
+                "widget",
+                json!({"enum": ["parcel", "bill", "tasks", "habit", "medicine", "shopping", "menu"]}),
+            ),
             (
                 "checked",
                 json!({"type": "array", "maxItems": MOST_CHECKS, "items": {"type": "object",
@@ -82,18 +92,25 @@ impl Asked {
         {
             return Err("give up to five steps, each in a few words");
         }
-        let ready = match (self.title, self.text) {
-            (Some(title), Some(text))
+        let (ready, widget) = match (self.widget, self.title, self.text) {
+            (Some(kind), Some(title), Some(text))
+                if fits(&title, LONGEST_LINE) && fits(&text, LONGEST_LINE) =>
+            {
+                (None, Some(OfferedWidget { kind, title, text }))
+            }
+            (Some(_), ..) => return Err("a widget needs a title and a text, each a few words"),
+            (None, Some(title), Some(text))
                 if fits(&title, LONGEST_TITLE) && fits(&text, LONGEST_TEXT) =>
             {
-                Some(ReadyText { title, text })
+                (Some(ReadyText { title, text }), None)
             }
-            (None, None) => None,
+            (None, None, None) => (None, None),
             _ => return Err("a ready text needs a short title and a text"),
         };
         if !self.proposal
             && self.steps.is_empty()
             && ready.is_none()
+            && widget.is_none()
             && self.checked.is_none()
             && self.missing.is_none()
         {
@@ -103,6 +120,7 @@ impl Asked {
             proposal: self.proposal,
             steps: self.steps,
             ready,
+            widget,
             ..Card::default()
         })
     }

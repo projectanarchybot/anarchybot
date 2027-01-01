@@ -1,6 +1,7 @@
 // While the connection is open anyway, the widgets and the notice of the work follow it.
 package anarchy.app.widgets
 
+import anarchy.app.ShareTargets
 import anarchy.app.graph
 import anarchy.app.notify.Working
 import anarchy.shared.link.LinkState
@@ -26,6 +27,7 @@ private data class Glimpse(
     val conversations: List<Any?>,
     val revisions: Pair<Long, Long>?,
     val signedOut: Boolean,
+    val hidden: Any?,
 )
 
 private fun glimpse(
@@ -46,6 +48,7 @@ private fun glimpse(
             .map { it.id to it.title },
     revisions = state.workspace?.let { it.itemsRev to it.calendarRev },
     signedOut = state.link == LinkState.SignedOut,
+    hidden = state.arranged.hidden,
 )
 
 fun CoroutineScope.follow(
@@ -66,5 +69,6 @@ fun CoroutineScope.follow(
             revisions = seen.revisions
             if (changed) Looks.soon(context)
             redraw(context)
+            ShareTargets.follow(context, session.state.value)
         }
 }
