@@ -26,7 +26,7 @@
   import { clockTime, today } from './dates'
   import { moneyOf } from './describe'
   import { SCREEN_KINDS, type FormField, type KindName, type ScreenKind } from './kinds'
-  import { cents, homeCurrency, typedAmount } from './money'
+  import { cents, homeCurrency, readNumber, typedAmount, typedNumber } from './money'
 
   type Props = {
     /** The kinds a new one may be, the first chosen. */
@@ -59,7 +59,7 @@
     Object.fromEntries(
       Object.entries(data).map(([name, value]) => [
         name,
-        name === 'amount' ? typedAmount(moneyOf({ data } as Item)!.cents) : Array.isArray(value) ? value.join(', ') : String(value),
+        name === 'amount' ? typedAmount(moneyOf({ data } as Item)!.cents) : typeof value === 'number' ? typedNumber(value) : Array.isArray(value) ? value.join(', ') : String(value),
       ]),
     ),
   )
@@ -74,7 +74,7 @@
       const amount = cents(typed)
       return amount === undefined ? null : { cents: amount, currency: moneyOf({ data } as Item)?.currency ?? homeCurrency() }
     }
-    if (field.type === 'number') return Number(typed.replace(',', '.'))
+    if (field.type === 'number') return readNumber(typed, t.language) ?? null
     if (field.type === 'texts') return typed.split(',').map((one) => one.trim()).filter(Boolean)
     return typed
   }

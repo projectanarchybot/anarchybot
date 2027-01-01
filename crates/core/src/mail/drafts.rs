@@ -1,14 +1,15 @@
 //! Drafts of our own, which the person sees and changes, and what is handed to the server: a
 //! draft, as it is, after their yes and the moment in which they may still stop it.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use anarchy_store::{
     AgentId, ConversationId, MailAccount, MailAwaited, MailDraft, MailDraftId, PersonId, StoreError,
 };
-use anarchy_tools::{Envelope, Imap, MailError, keeps_sent, submit};
+use anarchy_tools::{Criterion, Envelope, Imap, MailError, keeps_sent, submit};
 use jiff::Timestamp;
 use serde::Deserialize;
+use tokio::time::sleep;
 
 use super::{
     compose::{Letter, Mailbox, mailbox},
@@ -25,6 +26,14 @@ const LONGEST_SUBJECT: usize = 500;
 const LONGEST_TEXT: usize = 20_000;
 pub(super) const MOST_DAYS: u32 = 365;
 const DAY: i64 = 24 * 60 * 60 * 1000;
+/// How long a server that keeps what it takes may need to show its copy.
+const COPY_SHOWS_IN: Duration = Duration::from_secs(2);
+
+/// What a server took, of which the copy among what was sent may still be owed.
+pub(crate) struct SentLetter {
+    pub(crate) message_id: String,
+    message: String,
+}
 
 /// A draft as it is written: what is left out stays as it was.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -248,14 +257,14 @@ impl Inner {
         self: &Arc<Self>,
         draft: &MailDraft,
         chase_days: Option<u32>,
-    ) -> Result<(), (&'static str, CoreError)> {
+    ) -> Result<(MailAccount, SentLetter), (&'static str, CoreError)> {
         let refusing = |error: CoreError| ("refused", error);
         let person = draft.person_id.clone();
         let (account, letter) = self.ready_to_send(draft).await.map_err(refusing)?;
         let files = self.store.mail_file_contents(draft.id.clone()).await;
         let files = files.map_err(|error| refusing(error.into()))?;
         let recipients = letter.recipients();
-        let message_id = self.send_letter(&account, &letter, &files).await?;
+        let sent = self.send_letter(&account, &letter, &files).await?;
         let name = letter.to.first().map(|one| one.name.clone());
         let at = now();
         // What this one chases is waited for through it from now on, or not at all.
@@ -271,8 +280,8 @@ impl Inner {
         if let Some(days) = chase_days {
             let awaited = MailAwaited {
                 name: name.unwrap_or_default(),
-                account_id: account.id,
-                message_id,
+                account_id: account.id.clone(),
+                message_id: sent.message_id.clone(),
                 recipient: recipients.first().cloned().unwrap_or_default(),
                 subject: draft.subject.clone(),
                 sent_at: at,
@@ -282,17 +291,17 @@ impl Inner {
                 log("could not wait for an answer", &error);
             }
         }
-        Ok(())
+        Ok((account, sent))
     }
 
-    /// Hands a letter to the server of the account and keeps a copy among what was sent, and
-    /// returns the name it went with. What failed says whether it may have gone.
+    /// Hands a letter to the server of the account, and returns what went: the caller then has its
+    /// copy kept. What failed says whether it may have gone.
     pub(crate) async fn send_letter(
         self: &Arc<Self>,
         account: &MailAccount,
         letter: &Letter,
         files: &[(String, Vec<u8>)],
-    ) -> Result<String, (&'static str, CoreError)> {
+    ) -> Result<SentLetter, (&'static str, CoreError)> {
         let refusing = |error: CoreError| ("refused", error);
         let from = letter.from.address.clone();
         let domain = from.rsplit_once('@').map_or("", |(_, one)| one);
@@ -322,13 +331,10 @@ impl Inner {
             };
             return Err((why, refused(error)));
         }
-        if !keeps_sent(&account.smtp.host)
-            && let Err(error) = self.keep_sent(account, &message).await
-        {
-            // It went all the same.
-            log("could not keep a copy of what was sent", &error);
-        }
-        Ok(message_id)
+        Ok(SentLetter {
+            message_id,
+            message,
+        })
     }
 
     /// The account a draft goes from and the message it is, when it can be sent at all.
@@ -346,17 +352,38 @@ impl Inner {
         Ok((account, letter))
     }
 
-    async fn keep_sent(
+    /// Keeps a copy of what went among what was sent, unless the server has one. Called once it
+    /// is on record that it went: a stop while the copy is awaited leaves nothing in doubt.
+    pub(crate) async fn keep_copy(self: &Arc<Self>, account: &MailAccount, sent: &SentLetter) {
+        if keeps_sent(&account.smtp.host) {
+            return;
+        }
+        sleep(COPY_SHOWS_IN).await;
+        if let Err(error) = self.copy_unless_there(account, sent).await {
+            // It went all the same.
+            log("could not keep a copy of what was sent", &error);
+        }
+    }
+
+    /// Some servers keep what they take by themselves, whatever their name.
+    async fn copy_unless_there(
         self: &Arc<Self>,
         account: &MailAccount,
-        message: &str,
+        sent: &SentLetter,
     ) -> Result<(), CoreError> {
         let mut session = self.session(account).await?;
         let imap: &mut Imap = &mut session;
         let folder = name_of_place(imap, &Place::Sent).await?;
-        imap.append(&folder, message.as_bytes())
-            .await
-            .map_err(refused)?;
+        let found = match imap.select(&folder, false).await {
+            Ok(_) => imap.search(&[Criterion::MessageId(&sent.message_id)]).await,
+            Err(error) => Err(error),
+        };
+        // What cannot be looked for is kept: two copies are better than none.
+        if !found.is_ok_and(|found| !found.is_empty()) {
+            imap.append(&folder, sent.message.as_bytes())
+                .await
+                .map_err(refused)?;
+        }
         session.done(self);
         Ok(())
     }

@@ -31,7 +31,9 @@ import anarchy.shared.things.amount
 import anarchy.shared.things.centsOf
 import anarchy.shared.things.clockTime
 import anarchy.shared.things.homeCurrency
+import anarchy.shared.things.readNumber
 import anarchy.shared.things.typedAmount
+import anarchy.shared.things.typedNumber
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -55,6 +57,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 
@@ -80,6 +83,8 @@ private fun textOf(value: JsonElement?): String =
         is JsonPrimitive -> value.content.takeIf { value !is JsonNull }.orEmpty()
         else -> ""
     }
+
+private fun numberOf(value: JsonElement): Double? = (value as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
 
 /** `kinds` are those a new one may be, the first chosen. */
 @Composable
@@ -115,7 +120,7 @@ fun ThingForm(
                             opened?.amount?.let { typedAmount(it.cents, w.language) }
                                 ?: (value as? JsonObject)?.get("cents")?.let { typedAmount(textOf(it).toLong(), w.language) }.orEmpty()
                         } else {
-                            textOf(value)
+                            numberOf(value)?.let { typedNumber(it, w.language) } ?: textOf(value)
                         }
                 },
             ),
@@ -137,7 +142,7 @@ fun ThingForm(
                         put("currency", currency)
                     }
                 } ?: JsonNull
-            field.type == "number" -> typed.replace(',', '.').toDoubleOrNull()?.let(::JsonPrimitive) ?: JsonNull
+            field.type == "number" -> readNumber(typed, w.language)?.let { JsonPrimitive(it.toDouble()) } ?: JsonNull
             field.type == "texts" ->
                 JsonArray(
                     typed

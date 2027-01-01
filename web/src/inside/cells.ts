@@ -1,5 +1,6 @@
 import { t } from '../lib/page-texts'
 import type { Cell, Column } from '../lib/protocol'
+import { readNumber, typedNumber } from '../things/money'
 
 const number = new Intl.NumberFormat(t.language)
 const date = new Intl.DateTimeFormat(t.language, { timeZone: 'UTC' })
@@ -14,10 +15,14 @@ export function shownCell(column: Column, value: Cell): string {
   return number.format(value)
 }
 
-/** A value as it is written in the field that changes it, which the server reads back. */
+/** A value as it is written in the field that changes it, which `typedCell` reads back. */
 export function writtenCell(column: Column, value: Cell): string {
   if (value === null) return ''
   if (column.kind === 'yesno') return value ? 'yes' : 'no'
   if (column.kind === 'money') return String(Number(value) / 100)
-  return String(value)
+  return column.kind === 'number' && typeof value === 'number' ? typedNumber(value) : String(value)
 }
+
+/** What was written in that field, a number already read in the language it was written in. */
+export const typedCell = (column: Column, written: string): Cell =>
+  column.kind === 'number' ? (readNumber(written, t.language) ?? written) : written

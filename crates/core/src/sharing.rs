@@ -193,7 +193,10 @@ impl Core {
             },
             ..agent.profile
         };
-        let arrival = arriving(&bots, Vec::new(), &[new_id], |_| Ok(profile.clone()))?;
+        let mut arrival = arriving(&bots, Vec::new(), &[new_id], |_| Ok(profile.clone()))?;
+        if let Some(copy) = arrival.bots.first_mut() {
+            copy.like = Some(agent_id);
+        }
         self.take_in(arrival, project_id, person).await
     }
 
@@ -630,6 +633,7 @@ fn arriving(
                 .map(draft)
                 .collect::<Result<_, _>>()?,
             routines,
+            like: None,
         });
     }
     Ok(arrival)

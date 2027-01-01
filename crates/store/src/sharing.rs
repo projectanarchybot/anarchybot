@@ -28,6 +28,9 @@ pub struct Arriving {
     pub skills: Vec<SkillDraft>,
     /// Kept off, whatever they say.
     pub routines: Vec<RoutinePlan>,
+    /// The bot this one is a copy of, whose restrictions it takes. None for one of a file or of a
+    /// model: it arrives able to do the least, and what restricts the first stays with who lent it.
+    pub like: Option<AgentId>,
 }
 
 /// Everything that arrives together.
@@ -77,6 +80,11 @@ impl Store {
                 })?;
                 names.insert(profile.name.to_lowercase());
                 insert_agent(connection, Some(&by), &bot.id, &profile, at)?;
+                if let Some(first) = &bot.like {
+                    for (_, sql) in COPIED {
+                        connection.execute(sql, params![first, bot.id])?;
+                    }
+                }
                 for draft in bot.skills {
                     let skill_id = known_or_new(connection, draft, at)?;
                     let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)
@@ -125,6 +133,25 @@ impl Store {
         .await
     }
 }
+
+/// The tables that hold a bot back, each with what gives a copy (`?2`) what the first (`?1`) has:
+/// without it the copy would reach more than the first.
+const COPIED: [(&str, &str); 3] = [
+    (
+        "trust",
+        "INSERT INTO trust (agent_id, data) SELECT ?2, data FROM trust WHERE agent_id = ?1",
+    ),
+    (
+        "agent_folders",
+        "INSERT INTO agent_folders (agent_id, path)
+            SELECT ?2, path FROM agent_folders WHERE agent_id = ?1",
+    ),
+    (
+        "browser_profile_agents",
+        "INSERT INTO browser_profile_agents (agent_id, profile_id)
+            SELECT ?2, profile_id FROM browser_profile_agents WHERE agent_id = ?1",
+    ),
+];
 
 /// The skill that says the same under this name, or a new one under a name nobody has.
 fn known_or_new(
@@ -178,3 +205,106 @@ pub fn free(
 /// The shortest limit a name of the program has, which a numbered one may always reach.
 const ROOM: usize = 40;
 const MOST_NAMESAKES: u32 = 999;
+
+#[cfg(test)]
+mod tests {
+    use anyhow::Result;
+
+    use super::*;
+    use crate::schema::{VERSION, upgraded};
+
+    /// The other tables of a bot, which a copy starts without.
+    const LEFT: &[&str] = &[
+        // What happened with it.
+        "apart_answers",
+        "approvals",
+        "assemblies",
+        "calls",
+        "changes",
+        "deeds",
+        "flow_run_steps",
+        "given",
+        "handoffs",
+        "kept_results",
+        "mail_drafts",
+        "messages",
+        "model_changes",
+        "offers",
+        "pages",
+        "participants",
+        "pay_alone_spending",
+        "quiet_runs",
+        "redone",
+        "routine_runs",
+        "routine_waiting",
+        "service_offers",
+        "sessions",
+        "shelf_changes",
+        "site_days",
+        "site_desks",
+        "site_visits",
+        "transcripts",
+        "turns",
+        "unread_notices",
+        "waits",
+        // Leaves given to it: without them it reaches less.
+        "agent_connectors",
+        "agent_people",
+        "app_keys",
+        "browser_taught",
+        "pay_alone",
+        "registrations",
+        "roles",
+        "secret_agents",
+        "shelf_access",
+        "site_password_agents",
+        "telegram",
+        // What it keeps, knows and does. What the person asks to go along is written anew.
+        "bot_tables",
+        "flow_steps",
+        "items",
+        "memory_notes",
+        "memory_pages",
+        "memory_proposals",
+        "memory_versions",
+        "routine_bots",
+        "routines",
+        "skill_agents",
+        "skill_proposals",
+        "skill_versions",
+        "skills",
+        // Where a person put it.
+        "bot_folders",
+        "group_agents",
+        "hidden_bots",
+        "meeting_bots",
+        "meeting_hands",
+        "meeting_points",
+        "meeting_topics",
+        "meetings",
+        "preferences",
+    ];
+
+    #[test]
+    fn every_table_of_a_bot_is_decided_for_a_copy_of_it() -> Result<()> {
+        let connection = upgraded(VERSION, "")?;
+        let sql = "SELECT t.name FROM sqlite_master t WHERE t.type = 'table' AND (
+                EXISTS (SELECT 1 FROM pragma_table_info(t.name) WHERE name IN
+                    ('agent_id', 'agent', 'agents', 'bot', 'bots', 'chair', 'from_agent'))
+                OR EXISTS (SELECT 1 FROM pragma_foreign_key_list(t.name)
+                    WHERE \"table\" = 'agents'))";
+        let found: HashSet<String> = connection
+            .prepare(sql)?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let copied = COPIED.iter().map(|(table, _)| *table);
+        let decided: Vec<_> = copied.chain(LEFT.iter().copied()).collect();
+
+        let once: HashSet<String> = decided.iter().map(|&table| table.to_owned()).collect();
+        assert_eq!(once.len(), decided.len(), "a table is decided twice");
+        let mut undecided: Vec<_> = found.symmetric_difference(&once).collect();
+        undecided.sort_unstable();
+        assert!(undecided.is_empty(), "{undecided:?}");
+        Ok(())
+    }
+}

@@ -588,6 +588,20 @@ async fn attach(team: &Team, draft: MailDraft, name: &str, bytes: &[u8]) -> Resu
     Ok(team.core.attach_to_mail(owner, draft.id, upload).await?)
 }
 
+#[tokio::test]
+async fn a_server_that_keeps_what_it_sends_is_not_given_a_second_copy() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    // Its copy shows a moment after it took the message.
+    server.keeps_copies(Duration::from_millis(300));
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+
+    send(&team, made, None).await?;
+
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(server.folder("Sent").len(), 1);
+    Ok(())
+}
+
 /// What the server took, once it took this many.
 async fn taken(server: &FakeMail, many: usize) -> Result<Vec<(Vec<String>, String)>> {
     for _ in 0..200 {

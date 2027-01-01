@@ -59,9 +59,11 @@ impl Inner {
             files: Vec::new(),
             calendar: None,
         };
-        self.send_letter(&account, &letter, &[])
+        let sent = self
+            .send_letter(&account, &letter, &[])
             .await
             .map_err(|(_, error)| error)?;
+        self.keep_copy(&account, &sent).await;
         Ok(())
     }
 }

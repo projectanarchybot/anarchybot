@@ -27,6 +27,7 @@ import anarchy.shared.look.brandOf
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
+import anarchy.shared.things.readNumber
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -207,7 +208,7 @@ internal fun Limit(
 
     fun written(value: Double?) = value?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
 
-    fun read(text: String) = text.replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }
+    fun read(text: String) = readNumber(text)?.toDouble()?.takeIf { it >= 0 }
 
     // Kept as typed, so that a number half written is not rewritten under the finger.
     var typed by rememberSaveable { mutableStateOf(written(limit)) }

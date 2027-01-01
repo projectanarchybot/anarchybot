@@ -26,6 +26,7 @@ import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
 import anarchy.shared.things.dollars
+import anarchy.shared.things.readNumber
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,12 +128,7 @@ private fun LimitSheet(
 
     fun written(amount: Double?) = amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
 
-    fun read(typed: String) =
-        typed
-            .trim()
-            .replace(',', '.')
-            .toDoubleOrNull()
-            ?.takeIf { it >= 0 }
+    fun read(typed: String) = readNumber(typed)?.toDouble()?.takeIf { it >= 0 }
 
     fun valid(typed: String) = typed.isBlank() || read(typed) != null
 

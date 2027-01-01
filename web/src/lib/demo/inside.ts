@@ -18,6 +18,7 @@ import {
 import { at, DAY, yesterday } from './data'
 import { routine } from './routines'
 import { replaced, without } from './settings'
+import { readNumber } from '../../things/money'
 
 const nina: Agent = { id: 'nina', name: 'Nina', role: 'Agenda e lembretes', shape: 'arch', color: 'orange', engine: 'claude', model: 'Sonnet', effort: 'medium', spentUsd: 4.1 }
 const tobias: Agent = { id: 'tobias', name: 'Tobias', role: 'Contas e gastos', shape: 'clover', color: 'blue', engine: 'claude', model: 'Sonnet 5.6' }
@@ -236,7 +237,7 @@ export class DemoInside {
           const cells = [...(all.find((row) => row.id === id)?.cells ?? table.columns.map(() => null))]
           for (const [place, value] of values) {
             const kind = table.columns[place]?.kind
-            cells[place] = value === '' ? null : kind === 'money' ? Math.round(Number(String(value).replace(',', '.')) * 100) : kind === 'number' ? Number(String(value).replace(',', '.')) : kind === 'yesno' ? value === 'yes' : value
+            cells[place] = value === '' ? null : kind === 'money' ? Math.round(readNumber(String(value))! * 100) : kind === 'yesno' ? value === 'yes' : value
           }
           return replaced(all, { id, cells })
         }, rows)

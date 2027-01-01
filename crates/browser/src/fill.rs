@@ -247,6 +247,8 @@ pub enum Unfilled {
     OtherSite,
     #[error("there is no field for it on the page")]
     NoFields,
+    #[error("the page asks for a new password")]
+    AsksNew,
     #[error("the fields changed or are hidden")]
     Moved,
     #[error("the amount on the page is not the one that was allowed")]
@@ -469,6 +471,7 @@ async fn locate(page: &Page, site: &str, want: Want, roles: &[&str]) -> Result<F
     match status["status"].as_str() {
         Some("found") => {}
         Some("otherSite") => return Err(Unfilled::OtherSite),
+        Some("newPassword") => return Err(Unfilled::AsksNew),
         _ => return Err(Unfilled::NoFields),
     }
     let texts = |key: &str| {

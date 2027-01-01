@@ -74,6 +74,50 @@ form.addEventListener('input', () => {
 form.addEventListener('submit', () => { state.textContent = 'sent' });
 </script>"#;
 
+/// A page that takes a new password and marks none of its fields as one.
+const UNMARKED: &str = r#"<title>New password</title>
+<form method="post">
+<label>E-mail <input type="email" name="email"></label>
+<label>Nova senha <input type="password" name="one"></label>
+<label>Confirmar senha <input type="password" name="two"></label>
+<button>Salvar</button>
+</form>
+<p id="state">empty</p>
+<script>document.forms[0].addEventListener('input', () => { state.textContent = 'written' })</script>"#;
+
+/// A page made of what comes after `#` in its address. It says which fields were written.
+const MADE: &str = r#"<title>Made</title><body><script>
+document.body.innerHTML = decodeURIComponent(location.hash.slice(1));
+addEventListener('submit', event => event.preventDefault());
+addEventListener('input', event => document.body.append(event.target.id + ' written. '));
+</script>"#;
+
+/// Forms that ask for a new password, none of which is a way in.
+const ASKS_NEW: [&str; 10] = [
+    r#"<form><label>Nova senha <input type="password"></label></form>"#,
+    r#"<form><input type="password" placeholder="Crie uma senha"></form>"#,
+    r#"<form><input type="password" name="new_password"></form>"#,
+    r#"<form><input type="password" aria-label="Confirm password"></form>"#,
+    r#"<form><label>Nueva contraseña <input type="password"></label></form>"#,
+    r#"<form><span id="l">Escolha sua senha</span><input type="password" aria-labelledby="l"></form>"#,
+    r#"<form><input type="password"><input type="password"></form>"#,
+    r#"<form><input type="email"><input type="password" autocomplete="new-password"></form>"#,
+    r#"<form><input type="password" placeholder="Senha novamente"></form>"#,
+    r#"<form><label>Senha atual <input type="password"></label>
+    <label>Nova senha <input type="password"></label></form>"#,
+];
+
+/// Ways in, which are entered as before.
+const WAYS_IN: [&str; 5] = [
+    r#"<form><input name="user"><label>Senha <input type="password"></label></form>"#,
+    r#"<form><label>Contraseña <input type="password" autocomplete="current-password"></label></form>"#,
+    r#"<form><input type="password" placeholder="Digite sua senha"></form>"#,
+    r#"<form><input type="password" aria-label="Password"></form>
+    <form><label>Nova senha <input type="password"></label></form>"#,
+    r#"<form><input type="email" name="email"></form>
+    <form><input type="password" autocomplete="new-password"></form>"#,
+];
+
 const PAY: &str = r#"<title>Checkout</title>
 <p>Subtotal R$ 70,00</p><p>Total R$ <span id="sum">84,90</span></p>
 <form method="post">
@@ -151,6 +195,8 @@ impl Ground {
                     .route("/letters", get(|| async { Html(LETTERS) }))
                     .route("/hidden", get(|| async { Html(HIDDEN_FIELDS) }))
                     .route("/new", get(|| async { Html(NEW_ACCOUNT) }))
+                    .route("/unmarked", get(|| async { Html(UNMARKED) }))
+                    .route("/made", get(|| async { Html(MADE) }))
                     .route("/pay", get(|| async { Html(PAY) }))
                     .route("/details", get(|| async { Html(DETAILS) }))
                     .route("/other-codes", get(|| async { Html(OTHER_CODES) }))
@@ -316,6 +362,65 @@ async fn a_password_goes_only_to_the_page_of_its_site() -> Result<()> {
     assert!(open(ground.url("/framed?src=/login")).await.ok);
     assert!(ground.sign_in(PASSWORD).await?.sent);
     assert!(ground.read("nina").await?.contains("right value"));
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_password_is_not_written_where_a_new_one_is_asked() -> Result<()> {
+    let ground = Ground::hostile().await?;
+    ground.open("nina", "/unmarked").await?;
+
+    let refused = ground.sign_in(PASSWORD).await;
+
+    let page = ground.read("nina").await?;
+    assert!(page.contains("empty"), "{page}");
+    assert!(matches!(refused, Err(Unfilled::AsksNew)), "{refused:?}");
+
+    for (at, form) in ASKS_NEW.iter().enumerate() {
+        ground
+            .open("nina", &format!("/made?new={at}#{form}"))
+            .await?;
+        let refused = ground.sign_in(PASSWORD).await;
+        assert!(
+            matches!(refused, Err(Unfilled::AsksNew)),
+            "{form}: {refused:?}"
+        );
+    }
+    for (at, form) in WAYS_IN.iter().enumerate() {
+        ground
+            .open("nina", &format!("/made?in={at}#{form}"))
+            .await?;
+        let entered = ground.sign_in(PASSWORD).await;
+        assert!(entered.is_ok(), "{form}: {entered:?}");
+    }
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_password_is_not_written_where_the_current_one_is_asked() -> Result<()> {
+    let ground = Ground::hostile().await?;
+    let form = r#"<form><label>Senha atual <input type="password" id="um"></label>
+        <label>Nova senha <input type="password" id="dois"></label>
+        <label>Confirmar <input type="password" id="tres"></label></form>"#;
+    ground.open("nina", &format!("/made#{form}")).await?;
+    let fill = Fill::NewPassword {
+        user: "",
+        password: PASSWORD,
+    };
+
+    ground
+        .browsers
+        .fill("with-nina", "nina", &ground.site(), fill)
+        .await?;
+
+    let page = ground.read("nina").await?;
+    assert!(
+        page.contains("dois written") && page.contains("tres written"),
+        "{page}"
+    );
+    assert!(!page.contains("um written"), "{page}");
     ground.browsers.shutdown().await;
     Ok(())
 }
