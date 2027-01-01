@@ -69,6 +69,8 @@ public struct ConversationSummary: Codable, Sendable, Equatable, Identifiable {
     /// What was said last, as a list of conversations shows it.
     @Lenient public var latest: String = ""
     @Lenient public var updatedAt: Int64 = 0
+    /// Nothing for a loose one.
+    public var folderId: String?
 }
 
 public struct Doing: Codable, Sendable, Equatable {
@@ -124,6 +126,8 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var modes: [Mode] = []
     @Lenient public var conversations: [ConversationSummary] = []
     @Lenient public var requests: [Request] = []
+    @Lenient public var groups: [BotGroup] = []
+    @Lenient public var folders: [Folder] = []
     @Lenient public var live: [Live] = []
     /// The flows that run.
     @Lenient public var runs: [FlowRun] = []
@@ -205,11 +209,17 @@ public struct Message: Codable, Sendable, Equatable, Identifiable {
     public var by: String?
     /// What the answer suggests the person ask next.
     public var next: String?
+    /// The pieces of answers this message of the person is about.
+    @Lenient public var quotes: [Quote] = []
+    public var form: ArrivedForm?
 }
 
 public struct Attachment: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var name: String
+    @Lenient public var bytes: Int64 = 0
+    /// The message that is this recording written down.
+    public var saidIn: String?
 }
 
 public struct Conversation: Codable, Sendable, Equatable, Identifiable {

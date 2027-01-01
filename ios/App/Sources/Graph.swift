@@ -62,6 +62,7 @@ final class Graph {
     private(set) var locked = Choices.lockChosen
     private var leftAt: ContinuousClock.Instant?
     let updating = Updating()
+    let listening = Listening()
     private(set) var session: Session?
     private(set) var team = TeamState()
     /// Whether what was kept has been looked at.
@@ -293,6 +294,7 @@ final class Graph {
             return
         }
         callProblem = nil
+        listening.stop()
         guard await AVAudioApplication.requestRecordPermission() else {
             callProblem = (conversationId, words.app_noMicrophone)
             return

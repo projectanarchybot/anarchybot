@@ -36,6 +36,7 @@ struct SettingsPage: View {
         case .perfil: ProfilePart(graph: graph)
         case .aparencia:
             AppearancePart(graph: graph)
+            if who.owns { ConversationCards(graph: graph) }
             web(who)
         case .avisos:
             NoticesPart(graph: graph)

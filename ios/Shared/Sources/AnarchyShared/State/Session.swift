@@ -10,6 +10,7 @@ private let titleLength = 60
 private let photoKept = 204
 /// The name the background is kept under on the device.
 private let keptBackgroundName = "background"
+private let keptOrderName = "order"
 
 public func newId() -> String {
     UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -59,11 +60,20 @@ public final class Session: Listener {
         let waiting = store.waiting()
         kept.queued = Set(waiting.compactMap(\.messageId))
         kept.writes = waiting.filter { $0.messageId == nil }.map { Write(command: $0) }
-        kept.background = store.kept(keptBackgroundName).flatMap {
-            try? JSONDecoder().decode(Background.self, from: Data($0.utf8))
-        }
+        kept.background = Session.decoded(store.kept(keptBackgroundName))
+        kept.order = Session.decoded(store.kept(keptOrderName)) ?? Arrangement()
+        kept.way = kept.order.way ?? OwnWay()
         state = kept
         link.listener = self
+    }
+
+    private static func decoded<Kind: Decodable>(_ text: String?) -> Kind? {
+        text.flatMap { try? JSONDecoder().decode(Kind.self, from: Data($0.utf8)) }
+    }
+
+    private func keep<Kind: Encodable>(_ value: Kind, as name: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        store.keep(name, String(decoding: data, as: UTF8.self))
     }
 
     /// The state now and each one after it; a slow reader only sees the last.
@@ -166,32 +176,38 @@ public final class Session: Listener {
     }
 
     /// The person's own message as it is shown before the server says it.
-    private func written(_ id: String, _ text: String) -> Message {
-        Message(id: id, at: now(), text: text, by: state.author)
+    private func written(_ id: String, _ text: String, quotes: [Quote] = []) -> Message {
+        Message(id: id, at: now(), text: text, by: state.author, quotes: quotes)
     }
 
     /// `steer` is who is answering now and is to be told at once; without it the message waits its turn.
-    public func send(_ conversationId: String, _ text: String, steer: String? = nil) {
-        let id = newId()
+    /// `id` is given for what was said, whose recording the server already keeps under it.
+    public func send(
+        _ conversationId: String, _ text: String, steer: String? = nil, id: String = newId(), quotes: [Quote] = []
+    ) {
         var next = state
         next.queued.insert(id)
         next.refused[conversationId] = nil
         if steer == nil, let only = next.certainAnswerer(conversationId, text) {
             next.expected[conversationId] = Expected(agentId: only, after: id)
         }
-        next.conversations[conversationId]?.say(written(id, text))
+        next.conversations[conversationId]?.say(written(id, text, quotes: quotes))
         state = next
         keepSoon()
         if let steer {
-            link.tell(Commands.steer(conversationId, agentId: steer, messageId: id, text: text))
+            link.tell(Commands.steer(conversationId, agentId: steer, messageId: id, text: text, quotes: quotes))
         } else {
-            link.tell(Commands.send(conversationId, messageId: id, text: text))
+            link.tell(Commands.send(conversationId, messageId: id, text: text, quotes: quotes))
         }
     }
 
-    /// A new conversation with these bots, and its first message.
-    public func create(_ agentIds: [String], _ text: String, conversationId: String = newId()) {
-        let id = newId()
+    /// A new conversation with these bots and its first message, kept in a folder and with files if asked.
+    public func create(
+        _ agentIds: [String], _ text: String, conversationId: String = newId(), id: String = newId(),
+        folderId: String? = nil, files: [(name: String, file: URL)] = []
+    ) {
+        // The message waits until the files are there.
+        attach(conversationId, files)
         let title = text.split(separator: "\n", maxSplits: 1).first.map { String($0.prefix(titleLength)) } ?? ""
         var next = state
         next.queued.insert(id)
@@ -201,7 +217,8 @@ public final class Session: Listener {
             next.expected[conversationId] = Expected(agentId: only, after: id)
         }
         state = next
-        link.tell(Commands.create(conversationId, agentIds: agentIds, messageId: id, text: text))
+        link.tell(
+            Commands.create(conversationId, agentIds: agentIds, messageId: id, text: text, folderId: folderId))
     }
 
     public func stopAnswer(_ conversationId: String, agentId: String) {
@@ -262,6 +279,19 @@ public final class Session: Listener {
     func upload(_ conversationId: String, name: String, file: URL) async -> Int? {
         await door.upload(server, conversationId: conversationId, name: name, file: file)
     }
+
+    /// Writes down what was recorded; with a conversation it is kept there as the voice of `messageId`.
+    /// Nothing when the server did not answer.
+    public func hear(_ recording: URL, conversationId: String? = nil, messageId: String? = nil) async -> Heard? {
+        await door.hear(server, file: recording, conversationId: conversationId, messageId: messageId)
+    }
+
+    #if !canImport(FoundationNetworking)
+        /// A sound of the server, read as it arrives.
+        public func sound(at path: String) async -> URLSession.AsyncBytes? {
+            await door.stream(server, path: path)
+        }
+    #endif
 
     /// Why the choice of background was not taken, or nothing when it was.
     public func setBackground(_ choice: Background) async -> String? {
@@ -446,13 +476,17 @@ public final class Session: Listener {
             call?.news(news)
         case .phone(let phone):
             state.phone = phone
-        case .arranged(let way):
-            state.way = way
+        case .arranged(let order):
+            var next = state
+            next.order = order
+            next.way = order.way ?? OwnWay()
+            // The order says what these did.
+            next.writes.removeAll { $0.taken && arrangingCommands.contains($0.command.type) }
+            state = next
+            keep(order, as: keptOrderName)
         case .background(let background):
             state.background = background
-            if let data = try? JSONEncoder().encode(background) {
-                store.keep(keptBackgroundName, String(decoding: data, as: UTF8.self))
-            }
+            keep(background, as: keptBackgroundName)
         case .welcome(_, _, let server):
             state.serverVersion = server.version
         case .reply:

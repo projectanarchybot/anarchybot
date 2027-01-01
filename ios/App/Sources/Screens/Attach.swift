@@ -12,6 +12,8 @@ struct Attached: Sendable {
 
     var name: String
     var file: URL
+    /// As the session takes a file.
+    var named: (name: String, file: URL) { (name, file) }
 
     init(copying source: URL, as name: String? = nil) throws {
         let own = Self.folder.appending(path: newId(), directoryHint: .isDirectory)
@@ -38,8 +40,8 @@ extension Attached: Transferable {
 
 struct AttachMenu: View {
     @Environment(\.words) var words
-    let graph: Graph
-    let conversationId: String
+    /// What was chosen: sent to a conversation, or held until there is one.
+    let attach: ([Attached]) -> Void
     let done: () -> Void
     @State var photos: [PhotosPickerItem] = []
     @State var choosing = false
@@ -66,12 +68,12 @@ struct AttachMenu: View {
                 for one in chosen {
                     if let file = try? await one.loadTransferable(type: Attached.self) { files.append(file) }
                 }
-                attach(files)
+                chose(files)
             }
         }
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             let urls = (try? result.get()) ?? []
-            attach(
+            chose(
                 urls.compactMap { url in
                     let opened = url.startAccessingSecurityScopedResource()
                     defer { if opened { url.stopAccessingSecurityScopedResource() } }
@@ -81,7 +83,7 @@ struct AttachMenu: View {
         .fullScreenCover(isPresented: $filming) {
             Camera { photo in
                 filming = false
-                if let photo { attach([photo]) }
+                if let photo { chose([photo]) }
             }
             .ignoresSafeArea()
         }
@@ -97,10 +99,8 @@ struct AttachMenu: View {
         }
     }
 
-    private func attach(_ files: [Attached]) {
-        let named = files.map { (name: $0.name, file: $0.file) }
-        let conversationId = conversationId
-        if !named.isEmpty { graph.tell { $0.attach(conversationId, named) } }
+    private func chose(_ files: [Attached]) {
+        if !files.isEmpty { attach(files) }
         done()
     }
 }
