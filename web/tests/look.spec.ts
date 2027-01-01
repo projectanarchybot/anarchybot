@@ -843,11 +843,12 @@ function bookingScreens(): Screen[] {
 function elsewhereScreens(): Screen[] {
   const at = (state: string) => `/?scene=still${state}#/configuracoes`
   const card = (page: Page) => page.getByRole('region', { name: 'Cópia fora daqui' })
-  const shown = (text: string, open?: (page: Page) => Promise<void>) => async (page: Page) => {
+  // `over`: the window on top, where what is opened leaves more than one.
+  const shown = (text: string, open?: (page: Page) => Promise<void>, over?: string) => async (page: Page) => {
     await expect(card(page)).toContainText(text)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(page)
-    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+    if (open) await expect(page.getByRole('dialog', { name: over })).toBeVisible()
   }
   const turnOn = (page: Page) => card(page).getByRole('switch').click()
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
@@ -870,7 +871,7 @@ function elsewhereScreens(): Screen[] {
     { name: 'fora-chave', state: '', prepare: shown('Última cópia', newKey) },
     { name: 'fora-ver-chave', state: '', prepare: shown('Última cópia', showKey) },
     { name: 'fora-guarda', state: '&copies=kept', prepare: shown('Guarda a cópia de') },
-    { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer) },
+    { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer, 'Confirmar este servidor') },
   ]
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()
