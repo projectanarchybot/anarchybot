@@ -3,9 +3,9 @@
   import Field from './Field.svelte'
   import FilePick from './FilePick.svelte'
 
-  /** A field for one file: a button of ours, and beside it the name of what was chosen. */
-  type Props = { label: string; accept: string; file?: File; error?: string; onpicked: (file: File) => void }
-  let { label, accept, file, error, onpicked }: Props = $props()
+  /** A field for files: a button of ours, and beside it the name of the one chosen. Who takes several lists them under the field. */
+  type Props = { label: string; accept: string; multiple?: boolean; file?: File; error?: string; onpicked: (file: File) => void }
+  let { label, accept, multiple, file, error, onpicked }: Props = $props()
 
   const nameId = $props.id()
   let chooser: HTMLElement | undefined
@@ -22,6 +22,7 @@
         class="h-11 px-4.5"
         label={file ? t.flows.changeFile : t.flows.chooseFile}
         {accept}
+        {multiple}
         aria-labelledby="{field.id} {field.id}-label"
         aria-describedby={[file && nameId, field['aria-describedby']].filter(Boolean).join(' ') || undefined}
         {onpicked}

@@ -67,6 +67,32 @@ test('a new bot asks, one question at a time, and fills its page without being c
   await expect(page).toHaveURL(/agentes\/novo/)
 })
 
+test('the files to study are chosen by a button of ours, and one may be taken out', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '#/agentes/dora')
+  await inBotMenu(page, 'Estudar antes de começar')
+  const study = dialog(page, 'O que Dora deve ler')
+  await expect(study.locator('input[type=file]')).toBeHidden()
+
+  const long = `combinados-${'da-escola-'.repeat(8)}.txt`
+  const chooser = page.waitForEvent('filechooser')
+  await study.getByRole('button', { name: /^Escolher arquivo/ }).press('Enter')
+  const asked = await chooser
+  expect(asked.isMultiple()).toBe(true)
+  await asked.setFiles([
+    { name: long, mimeType: 'text/plain', buffer: Buffer.from('A escola fecha às 17h30.') },
+    { name: 'recado.md', mimeType: 'text/markdown', buffer: Buffer.from('Reunião na segunda.') },
+  ])
+  await expect(study.getByRole('listitem')).toHaveCount(2)
+  expect(await study.getByText(long).evaluate((shown) => shown.scrollWidth > shown.clientWidth)).toBe(true)
+  expect(await study.evaluate((window) => window.scrollWidth <= window.clientWidth)).toBe(true)
+
+  await study.getByRole('button', { name: 'Remover recado.md' }).click()
+  await expect(study.getByRole('listitem')).toHaveCount(1)
+  await study.getByRole('button', { name: 'Ler', exact: true }).click()
+  await expect(study.getByText('O que foi aprendido')).toBeVisible()
+})
+
 test('a trial keeps the round before to compare', async ({ page }) => {
   const trials = await tried(page)
   await expect(trials).toContainText('A última execução custou')
