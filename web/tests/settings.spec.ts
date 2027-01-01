@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tryOwnTool } from './ownTool'
-import { card, dialog } from './regions'
+import { card, dialog, disconnectTelegram } from './regions'
 
 
 async function openSettings(page: Page, path = '') {
@@ -246,15 +246,6 @@ test('on the phone, a list of groups and one screen for each', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })
 
-/** Disconnects the bot the demo comes with, and returns its dialog, left open. */
-async function disconnectTelegram(page: Page) {
-  await card(page, 'Onde avisar').getByRole('button', { name: /^Telegram/ }).click()
-  const form = dialog(page, 'Telegram')
-  await form.getByRole('button', { name: 'Desconectar' }).click()
-  await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
-  return form
-}
-
 test('notices are chosen for each way, and Telegram is connected by a code', async ({ page }) => {
   await openSettings(page)
   const notices = card(page, 'Avisos')
@@ -276,13 +267,14 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(form).toContainText('aparece no Telegram')
   await token.fill('123456:test-token')
   await page.keyboard.press('Enter')
-  await expect(form).toContainText('K7QM4XWP')
+  await expect(form).toContainText('A mensagem já vai escrita')
+  await expect(form).not.toContainText('K7QM4XWP')
   await expect(token).toHaveCount(0)
   // The same code, drawn for the camera of a phone.
   await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
   await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toHaveAttribute('href', 'https://t.me/seu_time_bot?start=K7QM4XWP')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
-  await expect(places).toContainText('Falta mandar o código')
+  await expect(places).toContainText('Falta abrir a conversa')
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()
 })
 
@@ -297,11 +289,12 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   await form.getByLabel('Chave de acesso').fill('test-key')
   await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
   await page.keyboard.press('Enter')
-  await expect(form).toContainText('H3NP8RTA')
+  await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5511900000000?text=H3NP8RTA')
+  await expect(form).not.toContainText('H3NP8RTA')
   await expect(form).toContainText('https://time.example.com/whatsapp')
   await expect(form).toContainText('bot_request')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
-  await expect(places).toContainText('Falta mandar o código')
+  await expect(places).toContainText('Falta abrir a conversa')
   // The card holds two ways: WhatsApp takes the second one only when Telegram leaves it.
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
   const telegram = await disconnectTelegram(page)

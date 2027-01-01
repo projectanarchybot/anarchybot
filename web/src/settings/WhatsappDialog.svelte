@@ -22,6 +22,9 @@
   let token = $state('')
   let secret = $state('')
 
+  /** WhatsApp takes the number as digits alone. */
+  const chatOf = (number: string, code: string) => `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(code)}`
+
   const change = (question: SettingsQuestion) => asking.run(() => app.change(question))
 
   async function submit() {
@@ -58,8 +61,8 @@
         way="whatsapp"
         tied={number.tied}
         code={number.code}
+        open={number.code ? { href: chatOf(number.number, number.code), label: t.notices.openWhatsapp } : undefined}
         chatting={t.notices.chatWithNumber(number.number)}
-        sending={t.notices.sendCodeToNumber(number.number)}
         change={(question) => void change(question)}
       />
       {#if number.setup}
