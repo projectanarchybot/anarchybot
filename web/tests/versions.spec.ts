@@ -81,7 +81,7 @@ test('a version that passed ill, or was stopped, is said on its row', async ({ p
 test('where the program is changed only from outside, neither the hour nor what changed is shown', async ({ page }) => {
   const program = await openSettings(page, 'contained')
 
-  await expect(program).toContainText('Quem cuida do servidor atualiza o programa')
+  await expect(program).toContainText('Quem administra o servidor atualiza o programa')
   await expect(program.getByRole('button', { name: CHANGE })).toHaveCount(0)
   await expect(program.getByRole('button', { name: 'O que mudou' })).toHaveCount(0)
 })
