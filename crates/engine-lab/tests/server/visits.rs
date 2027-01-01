@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 64] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 65] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -104,6 +104,7 @@ const ROUTES: [(&str, Option<(&str, &str)>); 64] = [
     ("oauth::GO", Some(("GET", "/oauth/go"))),
     ("RETURN_PATH", None),
     ("CLIENT_PATH", None),
+    (r#""/oauth/openrouter/{state}""#, None),
 ];
 
 /// Where a server keeps its data.

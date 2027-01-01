@@ -3,13 +3,15 @@
 //! changes.
 
 use std::{
+    collections::HashMap,
     env,
     sync::{Arc, PoisonError, RwLock},
     time::Duration,
 };
 
 use anarchy_engine::{EngineError, ModelOffer, claude};
-use anarchy_store::{AccountId, Engine, Profile};
+use anarchy_store::{AccountId, Engine, Profile, model_of};
+use anarchy_tools::CatalogueModel;
 use tokio::{sync::Notify, time::timeout};
 
 use crate::{
@@ -26,12 +28,41 @@ const LOOK: Duration = Duration::from_secs(30);
 const TOOLS: [Engine; 2] = [Engine::Claude, Engine::Codex];
 
 /// What can be chosen for an agent, besides the models of the services.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Models {
     /// Those of today, by the names bots keep.
     pub claude: Vec<String>,
     pub codex: Vec<String>,
     pub offers: Offers,
+    /// What the services known by themselves said of their models, by the id of the service.
+    services: HashMap<String, Arc<[CatalogueModel]>>,
+}
+
+impl Models {
+    /// What is said of the models of a service that a bot may be given: only of these, never the
+    /// whole list, which is long.
+    #[must_use]
+    pub fn service_offers(&self, id: &str, models: &[String]) -> Vec<ModelOffer> {
+        let listed = self.services.get(id);
+        listed.map_or_else(Vec::new, |listed| {
+            models
+                .iter()
+                .filter_map(|model| listed.iter().find(|one| one.id == *model))
+                .map(|one| offer_of(id, one))
+                .collect()
+        })
+    }
+}
+
+/// A model of a service as bots keep it, `@service:model`.
+fn offer_of(service: &str, model: &CatalogueModel) -> ModelOffer {
+    ModelOffer {
+        id: format!("@{service}:{}", model.id),
+        name: model.name.clone(),
+        older: false,
+        efforts: model.efforts.clone(),
+        default_effort: model.default_effort.clone(),
+    }
 }
 
 /// All the tools said of their models, the older ones among them.
@@ -46,12 +77,20 @@ impl Models {
     /// Nothing where the model is not known to take any.
     #[must_use]
     pub fn level_of(&self, engine: Engine, model: &str, kept: Option<&str>) -> Option<String> {
-        let list = match engine {
-            Engine::Claude => &self.offers.claude,
-            Engine::Codex => &self.offers.codex,
-            Engine::Acp => return None,
+        let offer = match model_of(model) {
+            (Some(service), name) => {
+                let listed = self.services.get(service.as_str())?;
+                offer_of(service.as_str(), listed.iter().find(|one| one.id == name)?)
+            }
+            (None, _) => {
+                let list = match engine {
+                    Engine::Claude => &self.offers.claude,
+                    Engine::Codex => &self.offers.codex,
+                    Engine::Acp => return None,
+                };
+                list.iter().find(|one| one.id == model)?.clone()
+            }
         };
-        let offer = list.iter().find(|one| one.id == model)?;
         if offer.efforts.is_empty() {
             return None;
         }
@@ -65,6 +104,8 @@ impl Models {
 pub(crate) struct Catalog {
     /// Of the account in use of each of [`TOOLS`].
     lists: RwLock<[Option<Listed>; 2]>,
+    /// Of the services of models known by themselves, by the id of the service.
+    services: RwLock<HashMap<String, Arc<[CatalogueModel]>>>,
     /// Told when a list is to be asked again.
     stale: Notify,
 }
@@ -90,6 +131,28 @@ impl Catalog {
         }
     }
 
+    pub(crate) fn service(&self, id: &str) -> Option<Arc<[CatalogueModel]>> {
+        let services = self.services.read().unwrap_or_else(PoisonError::into_inner);
+        services.get(id).cloned()
+    }
+
+    pub(crate) fn set_service(&self, id: &str, models: Arc<[CatalogueModel]>) {
+        let mut services = self
+            .services
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        services.insert(id.to_owned(), models);
+    }
+
+    /// What a service says of the model a bot keeps as `@service:model`.
+    pub(crate) fn of_service(&self, model: &str) -> Option<CatalogueModel> {
+        let (Some(service), model) = model_of(model) else {
+            return None;
+        };
+        let listed = self.service(service.as_str())?;
+        listed.iter().find(|one| one.id == model).cloned()
+    }
+
     pub(crate) fn offers(&self, engine: Engine) -> Arc<[ModelOffer]> {
         self.read(engine, |listed| {
             listed.map(|listed| Arc::clone(&listed.models))
@@ -98,6 +161,10 @@ impl Catalog {
     }
 
     pub(crate) fn offer(&self, engine: Engine, model: &str) -> Option<ModelOffer> {
+        if let (Some(service), _) = model_of(model) {
+            let found = self.of_service(model)?;
+            return Some(offer_of(service.as_str(), &found));
+        }
         self.offers(engine)
             .iter()
             .find(|one| one.id == model)
@@ -125,12 +192,10 @@ impl Catalog {
         kept: Option<&str>,
     ) -> Option<String> {
         let kept = kept?;
-        if model.starts_with('@') {
-            return None;
-        }
         match self.offer(engine, model) {
             Some(offer) => fitted(kept, &offer.efforts),
-            None => Some(kept.to_owned()),
+            // A service of the person says nothing of its models, which take none.
+            None => (!model.starts_with('@')).then(|| kept.to_owned()),
         }
     }
 
@@ -209,6 +274,7 @@ impl Core {
         for engine in TOOLS {
             self.inner.learn_models(engine).await;
         }
+        self.inner.learn_ais().await;
     }
 
     /// Keeps the lists of models as the tools and the accounts change. It does not end.
@@ -226,6 +292,13 @@ impl Core {
             let ids = offers.iter().filter(|one| !one.older);
             ids.map(|one| one.id.clone()).collect::<Vec<_>>()
         };
+        let services = crate::READY_AIS
+            .iter()
+            .filter_map(|service| {
+                let listed = catalog.service(service.id)?;
+                Some((service.id.to_owned(), listed))
+            })
+            .collect();
         let offers = Offers {
             claude: catalog.offers(Engine::Claude),
             codex: catalog.offers(Engine::Codex),
@@ -238,6 +311,7 @@ impl Core {
             claude,
             codex: today(&offers.codex),
             offers,
+            services,
         }
     }
 }

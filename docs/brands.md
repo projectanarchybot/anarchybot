@@ -9,6 +9,7 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 
 | File | Whose | Published at |
 | --- | --- | --- |
+| `antigravity` | Antigravity (Google) | antigravity.google |
 | `asaas` | Asaas | asaas.com |
 | `claude` | Claude (Anthropic) | [press kit](https://www.anthropic.com/press-kit) |
 | `cloudflare` | Cloudflare | cloudflare.com |
@@ -21,6 +22,7 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 | `goose` | Goose (Block) | [block/goose](https://github.com/block/goose) |
 | `hostinger` | Hostinger | hostinger.com |
 | `kimi` | Kimi (Moonshot AI) | kimi.com |
+| `minimax` | MiniMax | [MiniMax-AI](https://github.com/MiniMax-AI) |
 | `onedrive` | OneDrive (Microsoft) | App Store |
 | `openai` | OpenAI and Codex | openai.com |
 | `opencode` | OpenCode | opencode.ai |

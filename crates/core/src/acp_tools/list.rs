@@ -1,6 +1,8 @@
 //! The tools we know: what each one is, where its makers publish it and how it is started in the
 //! protocol. Only what was read on their own pages, whose addresses are beside each.
 
+use crate::account_entry::Way;
+
 /// Where the makers say which version is the latest.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Source {
@@ -8,6 +10,8 @@ pub(super) enum Source {
     GitHub(&'static str),
     /// The files of Kimi, with a list of sums for each version.
     Kimi,
+    /// The files of Antigravity, with a manifest for each system of the newest one.
+    Antigravity,
 }
 
 /// The file of one system and processor.
@@ -18,7 +22,7 @@ pub(super) struct Build {
     pub arch: &'static str,
     pub file: &'static str,
     pub bytes: u64,
-    pub sha256: &'static str,
+    pub sum: &'static str,
 }
 
 #[derive(Debug)]
@@ -37,10 +41,17 @@ pub(super) struct Listed {
     pub args: &'static [&'static str],
     /// How it behaves. `{folder}` is where it keeps its things.
     pub env: &'static [(&'static str, &'static str)],
-    /// The words that sign it in on a page of its maker, with no terminal. Empty: it only asks in a
+    /// How it signs in on a page of its maker, with no terminal. None: it only asks in a
     /// terminal or takes a key from outside, and is not offered.
-    pub sign_in: &'static [&'static str],
+    pub sign_in: Option<SignIn>,
     pub builds: &'static [Build],
+}
+
+/// The words that sign a tool in, and how what it prints is read.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SignIn {
+    pub words: &'static [&'static str],
+    pub way: Way,
 }
 
 impl Listed {
@@ -60,6 +71,8 @@ impl Source {
                 format!("https://github.com/{repository}/releases/download/v{version}/{file}")
             }
             Self::Kimi => format!("{KIMI}/binaries/{version}/{file}"),
+            // Its file carries the folder of the build, which the version alone does not say.
+            Self::Antigravity => format!("{ANTIGRAVITY_FILES}/{file}"),
         }
     }
 
@@ -68,9 +81,17 @@ impl Source {
         match self {
             Self::GitHub(_) => "github.com",
             Self::Kimi => "code.kimi.com",
+            Self::Antigravity => "antigravity.google",
         }
     }
 }
+
+/// The installer of its maker, <https://antigravity.google/cli/install.sh>, says where its files
+/// and the manifest of the newest one are.
+pub(super) const ANTIGRAVITY_FILES: &str =
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli";
+pub(super) const ANTIGRAVITY_MANIFESTS: &str =
+    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 
 /// <https://moonshotai.github.io/kimi-code/en/guides/getting-started>
 pub(super) const KIMI: &str = "https://code.kimi.com/kimi-code";
@@ -84,14 +105,14 @@ const fn build(
     arch: &'static str,
     file: &'static str,
     bytes: u64,
-    sha256: &'static str,
+    sum: &'static str,
 ) -> Build {
     Build {
         os,
         arch,
         file,
         bytes,
-        sha256,
+        sum,
     }
 }
 
@@ -113,7 +134,7 @@ pub(super) const LIST: &[Listed] = &[
             ("GOOSE_DISABLE_KEYRING", "1"),
             ("GOOSE_PATH_ROOT", "{folder}"),
         ],
-        sign_in: &[],
+        sign_in: None,
         builds: &[
             build(
                 "linux",
@@ -171,7 +192,23 @@ pub(super) const LIST: &[Listed] = &[
             ),
             ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
         ],
-        sign_in: &[],
+        // Its own service, Zen and Go, by a code on its page. `--standalone` keeps no service of
+        // its own running behind.
+        sign_in: Some(SignIn {
+            words: &[
+                "auth",
+                "login",
+                "opencode",
+                "--method",
+                "device",
+                "--standalone",
+            ],
+            way: Way {
+                hosts: &["opencode.ai"],
+                asks: "enter code",
+                takes_code: false,
+            },
+        }),
         builds: &[
             build(
                 "linux",
@@ -229,7 +266,7 @@ pub(super) const LIST: &[Listed] = &[
         script: Some("gemini.js"),
         args: &["--acp"],
         env: &[],
-        sign_in: &[],
+        sign_in: None,
         builds: &[build(
             "",
             "",
@@ -250,7 +287,7 @@ pub(super) const LIST: &[Listed] = &[
         script: Some("qwen-code/lib/cli.js"),
         args: &["--acp"],
         env: &[],
-        sign_in: &[],
+        sign_in: None,
         builds: &[
             build(
                 "linux",
@@ -305,7 +342,21 @@ pub(super) const LIST: &[Listed] = &[
             ("KIMI_CODE_HOME", "{folder}"),
             ("KIMI_CODE_NO_AUTO_UPDATE", "1"),
         ],
-        sign_in: &["login"],
+        sign_in: Some(SignIn {
+            words: &["login"],
+            way: Way {
+                hosts: &[
+                    "www.kimi.com",
+                    "kimi.com",
+                    "auth.kimi.com",
+                    "www.kimi.ai",
+                    "kimi.ai",
+                    "auth.kimi.ai",
+                ],
+                asks: "enter code",
+                takes_code: false,
+            },
+        }),
         builds: &[
             build(
                 "linux",
@@ -351,6 +402,74 @@ pub(super) const LIST: &[Listed] = &[
             ),
         ],
     },
+    // <https://antigravity.google/docs/ide/extensions/acp/>: `agy acp`, which asks before it acts.
+    // `agy login --no-browser` gives a link and takes the code of the page
+    // (<https://antigravity.google/docs/install/>); the variable is in
+    // <https://antigravity.google/docs/cli/troubleshooting/>.
+    Listed {
+        id: "antigravity",
+        name: "Antigravity",
+        // Google's own terms: nothing to name as a licence of free software.
+        licence: "",
+        source: Source::Antigravity,
+        version: "1.6.7",
+        program: Some(["antigravity", "agy.exe"]),
+        script: None,
+        args: &["acp"],
+        env: &[("AGY_CLI_DISABLE_AUTO_UPDATE", "true")],
+        sign_in: Some(SignIn {
+            words: &["login", "--no-browser"],
+            way: Way {
+                hosts: &["accounts.google.com"],
+                asks: "code",
+                takes_code: true,
+            },
+        }),
+        builds: &[
+            build(
+                "linux",
+                "x86_64",
+                "1.6.7-6098544143237120/linux-x64/cli_linux_x64.tar.gz",
+                134_345_772,
+                "2de21550d8eebf98b21e7c5bbb430dadece3dc66a1ae021cab3feeab2fe42b76fc5729f446f4d7158f645225034b78465dcbdbcda4b7cab20500744de58fba6b",
+            ),
+            build(
+                "linux",
+                "aarch64",
+                "1.6.7-6098544143237120/linux-arm/cli_linux_arm64.tar.gz",
+                123_202_706,
+                "07912ba513449f8804faf28dccf258482a104121f1c661f517f61dba1518533abcccef3451ef7b0463648a7260745ef2f088964a1c2de82d9727aacbab57eddd",
+            ),
+            build(
+                "windows",
+                "x86_64",
+                "1.6.7-6098544143237120/windows-x64/cli_windows_x64.exe",
+                336_719_392,
+                "59bcd55817b88e2a499e709ee45aafe8fcd79e29f5f81c160ccf292e1229e027e25923e715b7b53ac0453b1b8580a5e7ea7312ba5c6455a3018cd072d7e9f11a",
+            ),
+            build(
+                "windows",
+                "aarch64",
+                "1.6.7-6098544143237120/windows-arm/cli_windows_arm64.exe",
+                312_442_704,
+                "993ec08f5e94b532322a163f1ce8ea65c94d8329d0aa5265e27db668d4e8d92362328c21279f60bc1dfb30d913de496969889e76b9f78c83cb2d7c78164a5f9f",
+            ),
+            build(
+                "macos",
+                "x86_64",
+                "1.6.7-6098544143237120/darwin-x64/cli_mac_x64.tar.gz",
+                123_151_297,
+                "82f23d448283f92bc55569731d0359e24e7fae4124fda866a28785f86b832ab2c68206b0227d46fdab07190d3b20f7ce9855b994ee0f98f7deaa0d7665f49144",
+            ),
+            build(
+                "macos",
+                "aarch64",
+                "1.6.7-6098544143237120/darwin-arm/cli_mac_arm64.tar.gz",
+                114_588_436,
+                "09abca1355013b26cc7a711bd058c5a21318e4ba1a2f29dcef569bb3901e576088f3bcdcc30a0d680e43ce419aad9db336d89226582b897930c570ea68a75852",
+            ),
+        ],
+    },
 ];
 
 #[cfg(test)]
@@ -361,8 +480,8 @@ mod tests {
     fn every_file_has_a_size_and_a_sum() {
         for listed in LIST {
             for build in listed.builds {
-                assert_eq!(build.sha256.len(), 64, "{}", build.file);
-                assert!(build.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
+                assert!([64, 128].contains(&build.sum.len()), "{}", build.file);
+                assert!(build.sum.bytes().all(|byte| byte.is_ascii_hexdigit()));
                 assert!(build.bytes > 0, "{}", build.file);
             }
         }

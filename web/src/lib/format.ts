@@ -5,6 +5,7 @@ export const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 
 export const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
 const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
 const roundMoney = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+const fine = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 3 })
 export const oneDecimal = new Intl.NumberFormat(t.language, { maximumFractionDigits: 1 })
 export const whole = new Intl.NumberFormat(t.language, { maximumFractionDigits: 0 })
 const names = new Intl.ListFormat(t.language, { type: 'conjunction' })
@@ -33,6 +34,11 @@ export const daysBetween = (at: number, now: number): number => Math.round((star
 export const monthName = (at: number): string => month.format(at)
 
 export const list = (items: string[]): string => names.format(items)
+/** What is left in an account, in the money the service says it in. */
+export const moneyOf = (value: number, currency: string): string => new Intl.NumberFormat(t.language, { style: 'currency', currency }).format(value)
+/** A price of a million words, which may be a fraction of a cent. */
+export const price = (value: number): string => fine.format(value)
+
 export const plain = (value: number): string => whole.format(value)
 
 export function usd(value: number, estimated?: boolean): string {

@@ -136,7 +136,8 @@ impl Core {
                 _ => CoreError::Unanswered,
             }
         })?;
-        let usage = usage_of(engine, model, &via, &outcome);
+        let listed = inner.engines.catalog.of_service(model);
+        let usage = usage_of(engine, model, &via, &outcome, listed.as_ref());
         inner
             .store
             .count_outside_turns(now(), None, usage.cost_usd, usage.estimated)

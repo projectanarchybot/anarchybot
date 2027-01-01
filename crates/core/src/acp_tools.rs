@@ -26,6 +26,7 @@ pub(crate) use trial::words;
 use self::list::Listed;
 use crate::{
     Core, CoreError, Event, Inner,
+    account_entry::Way,
     engines::{Access, Started},
     log, now,
 };
@@ -141,8 +142,7 @@ fn own_started(words: &[String], unasked: bool) -> Started {
 
 /// The one of our list that a tool is, when it signs in on a page of its maker.
 fn by_page(tool: &AcpTool) -> Option<&'static Listed> {
-    list::find(tool.id.as_str())
-        .filter(|listed| tool.command.is_none() && !listed.sign_in.is_empty())
+    list::find(tool.id.as_str()).filter(|listed| tool.command.is_none() && listed.sign_in.is_some())
 }
 
 /// Where the program of one of our list is, and the script it runs, when it runs one.
@@ -217,7 +217,7 @@ impl Inner {
         let folder = self.acp.folder_of(listed.id, &tool.version);
         let script = parts(listed, &folder).1;
         let access = self.tool_access(tool)?;
-        let words = listed.sign_in.iter().map(|&word| word.to_owned());
+        let words = listed.sign_in?.words.iter().map(|&word| word.to_owned());
         let words = self
             .engines
             .tool_words(&access, script.into_iter().chain(words));
@@ -311,7 +311,7 @@ impl Core {
         let offers = list::LIST
             .iter()
             // One that only signs in at a terminal would be installed and then stuck.
-            .filter(|listed| !listed.sign_in.is_empty())
+            .filter(|listed| listed.sign_in.is_some())
             .filter(|listed| tools.iter().all(|tool| tool.id.as_str() != listed.id))
             .filter_map(|listed| {
                 Some(ToolOffer {
@@ -423,8 +423,18 @@ fn pinned(listed: &Listed) -> Option<AcpRelease> {
         version: listed.version.to_owned(),
         file: build.file.to_owned(),
         bytes: Some(build.bytes),
-        sha256: Some(build.sha256.to_owned()),
+        sum: Some(build.sum.to_owned()),
     })
+}
+
+/// How a tool signs in on a page, when it does.
+pub(crate) fn way_of(tool: &AcpTool) -> Option<Way> {
+    Some(by_page(tool)?.sign_in?.way)
+}
+
+#[cfg(test)]
+pub(crate) fn way_of_listed(id: &str) -> Option<Way> {
+    Some(list::find(id)?.sign_in?.way)
 }
 
 /// Where a tool is started when it is only asked how it stands.

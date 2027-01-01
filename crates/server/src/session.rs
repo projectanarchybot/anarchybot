@@ -10,8 +10,8 @@ use std::{
 
 use anarchy_core::{
     Accepted, AlarmAnswer, Along, ByKey, Changer, CoreError, ListPace, NewAssistant,
-    OpenConversation, Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, Registering, Request, Secret,
-    Span, Who,
+    OpenConversation, Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, ReadyAi, Registering,
+    Request, Secret, Span, Who, ready_ai,
 };
 use anarchy_store::{
     AgentId, Answer, ApprovalId, BinId, BrowserId, Choices, ConnectorId, ConversationId, Engine,
@@ -42,9 +42,10 @@ use crate::{
     shelf::{self, FilesCommand},
     talking, team_care, tools,
     wire::{
-        AutomationsShown, CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing,
-        EntryCommand, Findings, GeneralCommand, Listed, Notice, OfferingSet, Older, Payload,
-        Reason, Recap, Refusal, Shown, Stamped, Topic, TriedRead, Written, frame,
+        AiModel, AiMoney, AiReport, AutomationsShown, CallAddress, CameFrom, Change, ClientTyped,
+        Command, Conversation, Doing, EntryCommand, Findings, GeneralCommand, Listed, Notice,
+        OfferingSet, Older, Payload, Reason, Recap, Refusal, Shown, Stamped, Topic, TriedRead,
+        Written, frame, service_problem,
     },
     workspace,
     workspace::summaries,
@@ -392,6 +393,54 @@ impl Session {
             }
             Command::TestProvider { id, address, key } => {
                 return self.test_provider(request, id, address, key);
+            }
+            Command::LinkAi { id, key, models } => {
+                return self.ai_later(request, id, |app, service, _| async move {
+                    let linked = app.core.link_ai(service, key, models).await?;
+                    Ok(AiReport {
+                        problem: linked.err().map(service_problem),
+                        ..AiReport::default()
+                    })
+                });
+            }
+            Command::EnterAi { id } => {
+                let origin = self.at.origin.clone();
+                return self.ai_later(request, id, |app, _, id| async move {
+                    Ok(AiReport {
+                        url: app.core.enter_ai(&id, &origin)?,
+                        ..AiReport::default()
+                    })
+                });
+            }
+            Command::AiModels { id } => {
+                return self.ai_later(request, id, |app, service, _| async move {
+                    let listed = app.core.ai_models(service).await?;
+                    Ok(match listed {
+                        Ok(models) => AiReport {
+                            models: Some(models.iter().map(AiModel::from).collect()),
+                            ..AiReport::default()
+                        },
+                        Err(problem) => AiReport {
+                            problem: Some(service_problem(problem)),
+                            ..AiReport::default()
+                        },
+                    })
+                });
+            }
+            Command::AiBalance { id } => {
+                return self.ai_later(request, id, |app, service, _| async move {
+                    let balance = app.core.ai_balance(service).await?;
+                    Ok(match balance {
+                        Ok(balance) => AiReport {
+                            balance: balance.map(AiMoney::from),
+                            ..AiReport::default()
+                        },
+                        Err(problem) => AiReport {
+                            problem: Some(service_problem(problem)),
+                            ..AiReport::default()
+                        },
+                    })
+                });
             }
             Command::PutConnector {
                 id,
@@ -2340,6 +2389,10 @@ impl Session {
             | Command::PutProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::TestProvider { .. }
+            | Command::LinkAi { .. }
+            | Command::EnterAi { .. }
+            | Command::AiModels { .. }
+            | Command::AiBalance { .. }
             | Command::TestConnector { .. }
             | Command::TryTool { .. }
             | Command::SaveTool { .. }
@@ -2769,6 +2822,29 @@ impl Session {
                 Some(Payload::Tried(tried.into_iter().map(read).collect()))
             });
             sender.send(reply(request, tried));
+        });
+    }
+
+    /// What is asked of a service of models known by itself, which takes a while.
+    fn ai_later<F>(
+        &self,
+        request: u64,
+        id: ProviderId,
+        ask: impl FnOnce(Arc<App>, &'static ReadyAi, ProviderId) -> F,
+    ) where
+        F: Future<Output = Result<AiReport, CoreError>> + Send + 'static,
+    {
+        let Some(service) = ready_ai(id.as_str()) else {
+            let unknown = Err(CoreError::Invalid("no such service"));
+            return self.tab.send(reply(request, unknown));
+        };
+        let asked = ask(Arc::clone(&self.app), service, id);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            sender.send(reply(
+                request,
+                asked.await.map(|report| Some(Payload::Ai(report))),
+            ));
         });
     }
 

@@ -32,7 +32,7 @@ impl File {
         Wanted {
             address: self.address,
             bytes: Some(self.bytes),
-            sha256: Some(self.sha256),
+            sum: Some(self.sha256),
         }
     }
 }

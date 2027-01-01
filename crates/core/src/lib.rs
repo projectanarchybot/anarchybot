@@ -130,6 +130,7 @@ mod providers;
 mod queue;
 mod quotas;
 mod reading;
+mod ready_ais;
 mod ready_bots;
 mod ready_services;
 mod ready_teams;
@@ -238,7 +239,9 @@ pub use alarms::{Alarm, AlarmAnswer, AlarmAsk, AlarmAsked, AlarmProblem, PHONE_A
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_engine::ModelOffer;
 pub use anarchy_store::{Looking, MapNote, Pace};
-pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
+pub use anarchy_tools::{
+    Balance, ByKey, CatalogueModel, KeyedProblem, KeyedRead, LinkCard, ServiceProblem,
+};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
     State as VoiceState, Status as VoiceStatus,
@@ -310,6 +313,7 @@ pub use pictures::picture_type;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use reading::{MissedKind, MissedLine};
+pub use ready_ais::{READY_AIS, ReadyAi, ready_ai};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
@@ -455,6 +459,9 @@ pub struct Settings {
     pub tool_bridge: Option<PathBuf>,
     /// Where the files of the other tools are asked for. Another than the makers only to test with.
     pub tool_site: Option<String>,
+    /// Where the services of models known by themselves are asked for. Another than theirs only
+    /// to test with.
+    pub ai_site: Option<String>,
     /// How long a person has to sign an account in from the app.
     pub entry_time: Duration,
     pub call_times: CallTimes,
@@ -529,6 +536,7 @@ impl Settings {
             tool_runner: None,
             tool_bridge: None,
             tool_site: None,
+            ai_site: None,
             entry_time: account_entry::ENTRY_TIME,
             call_times: CallTimes::default(),
             public_only: false,
@@ -606,6 +614,9 @@ struct Inner {
     engines: Engines,
     accounts: Accounts,
     acp: AcpTools,
+    /// See [`Settings::ai_site`].
+    ai_site: Option<String>,
+    ai_entries: ready_ais::AiEntries,
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
     /// Where one comes from on a machine with none.
@@ -824,6 +835,8 @@ impl Core {
                 settings.included,
             ),
             acp: AcpTools::new(std::path::absolute(&settings.tools)?, settings.tool_site),
+            ai_site: settings.ai_site,
+            ai_entries: ready_ais::AiEntries::default(),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
             connectors: Connectors::new(
                 http,

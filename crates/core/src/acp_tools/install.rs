@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     Listed, aside,
-    list::{self, KIMI, Source},
+    list::{self, ANTIGRAVITY_FILES, ANTIGRAVITY_MANIFESTS, KIMI, Source},
     pinned,
 };
 use crate::{Core, CoreError, Event, Inner, engines::Access, in_day::program_of, log, now};
@@ -179,14 +179,16 @@ impl Inner {
         let root = self.acp.folder.join(listed.id);
         let downloads = root.join("download");
         let folder = self.acp.folder_of(listed.id, &release.version);
-        let file = downloads.join(&release.file);
+        // The folders a maker keeps it under are part of its address only.
+        let name = release.file.rsplit('/').next().unwrap_or_default();
+        let file = downloads.join(name);
         make_room(&self.acp.folder, &downloads, release.bytes)?;
         let http = Http::new().map_err(|_| InstallFailure::Network)?;
         let address = self.file_address(listed, release);
         let wanted = Wanted {
             address: &address,
             bytes: release.bytes,
-            sha256: release.sha256.as_deref(),
+            sum: release.sum.as_deref(),
         };
         download(&http, wanted, &file, done, cancel)
             .await
@@ -308,6 +310,11 @@ impl Inner {
                 }
                 let manifest = ask(format!("{site}/binaries/{version}/manifest.json")).await?;
                 kimi_release(&manifest, version, build.file)
+            }
+            Source::Antigravity => {
+                let site = self.acp.site.as_deref().unwrap_or(ANTIGRAVITY_MANIFESTS);
+                let manifest = ask(format!("{site}/{}.json", platform())).await?;
+                antigravity_release(&manifest)
             }
         };
         release.ok_or(DownloadError::Network)
@@ -476,14 +483,14 @@ fn github_release(said: &[u8], file: &str) -> Option<AcpRelease> {
         .assets
         .into_iter()
         .find(|asset| asset.name == file)?;
-    let sha256 = asset
+    let sum = asset
         .digest
         .and_then(|digest| digest.strip_prefix("sha256:").map(str::to_owned));
     is_version(&version).then(|| AcpRelease {
         version,
         file: file.to_owned(),
         bytes: Some(asset.size),
-        sha256,
+        sum,
     })
 }
 
@@ -506,7 +513,50 @@ fn kimi_release(said: &[u8], version: String, file: &str) -> Option<AcpRelease> 
         version,
         file: file.to_owned(),
         bytes: None,
-        sha256: platform.checksum,
+        sum: platform.checksum,
+    })
+}
+
+/// How the maker of Antigravity names where the server runs.
+fn platform() -> String {
+    let system = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    let processor = match std::env::consts::ARCH {
+        "x86_64" => "amd64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("{system}_{processor}")
+}
+
+/// A manifest gives the whole address of its file: only one under the folder of its maker is
+/// taken, and it is kept as the rest of that address.
+fn antigravity_release(said: &[u8]) -> Option<AcpRelease> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        version: String,
+        url: String,
+        sha512: String,
+    }
+    let manifest: Manifest = serde_json::from_slice(said).ok()?;
+    let file = manifest
+        .url
+        .strip_prefix(ANTIGRAVITY_FILES)?
+        .strip_prefix('/')?;
+    let plain = file.split('/').all(|part| {
+        !part.is_empty()
+            && part != ".."
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    });
+    (plain && is_version(&manifest.version) && manifest.sha512.len() == 128).then(|| AcpRelease {
+        version: manifest.version,
+        file: file.to_owned(),
+        bytes: None,
+        sum: Some(manifest.sha512),
     })
 }
 

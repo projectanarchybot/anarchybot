@@ -6,8 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{Core, Programs, Settings};
-use anarchy_store::{ProviderId, Store};
+use anarchy_core::{Core, EntryStep, Programs, Settings};
+use anarchy_store::{AccountId, ProviderId, Store};
 use anyhow::{Context, Result, bail, ensure};
 use tokio::time::{sleep, timeout};
 
@@ -75,5 +75,36 @@ async fn with_no_account(core: &Core, id: &str) -> Result<()> {
     report(&format!("{id}: install and open"), began.elapsed());
     let said = if open { "opened" } else { "refused" };
     println!("{id}: {} {said} with no account", added.tool.version);
+    if added.sign_in {
+        page_of_sign_in(core, id).await?;
+    }
+    Ok(())
+}
+
+/// The sign-in comes to the page of the maker, as the screen needs. Only the host is printed: the
+/// rest of the address is the proof of who asked.
+async fn page_of_sign_in(core: &Core, id: &str) -> Result<()> {
+    let account = id.parse::<AccountId>()?;
+    let mut entry = core.enter_account(account.clone()).await?;
+    let named = async {
+        while entry.step == EntryStep::Starting {
+            sleep(Duration::from_millis(200)).await;
+            entry = core.account_entry(&account).context("no sign-in is kept")?;
+        }
+        Ok::<_, anyhow::Error>(entry)
+    };
+    let entry = timeout(INSTALL, named).await??;
+    core.stop_entry(&account);
+    ensure!(
+        entry.step == EntryStep::Waiting,
+        "the sign-in came to {:?}",
+        entry.step
+    );
+    let address = entry.address.context("no page")?;
+    let host = address.split('/').nth(2).unwrap_or_default();
+    println!(
+        "{id}: the sign-in waits on {host}, takes a code: {}",
+        entry.takes_code
+    );
     Ok(())
 }

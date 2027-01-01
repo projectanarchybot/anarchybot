@@ -16,6 +16,7 @@ use anarchy_store::{
     StepStatus, StoreError, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnResult,
     Usage, Via, is_not_so, model_of,
 };
+use anarchy_tools::CatalogueModel;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio::{
     task::JoinSet,
@@ -658,7 +659,8 @@ impl Inner {
         // Stopped before the end is read, so that the parts never add up to more than the whole.
         let spent = draft.clock.stop();
         let at = now();
-        let mut end = conclude(ran, answer, text, at);
+        let listed = self.engines.catalog.of_service(&ran.agent.profile.model);
+        let mut end = conclude(ran, answer, text, at, listed.as_ref());
         end.briefing = briefing;
         end.spent = spent;
         if let Some(message) = silent {
@@ -1394,6 +1396,7 @@ pub(crate) fn conclude(
     answer: Result<Answer, EngineError>,
     text: String,
     at: i64,
+    listed: Option<&CatalogueModel>,
 ) -> TurnEnd {
     let Answer { outcome, session } = match answer {
         Ok(answer) => answer,
@@ -1432,6 +1435,7 @@ pub(crate) fn conclude(
         &turn.agent.profile.model,
         &turn.via,
         &outcome,
+        listed,
     );
     let result = match (outcome.status, &turn.via) {
         (TurnStatus::Completed, _) => TurnResult::Done,
@@ -1478,21 +1482,35 @@ fn used_by(steps: &HashMap<String, (Step, Instant, MessageId)>) -> Used {
 }
 
 /// What a turn took, with the cost worked out from the tokens when the engine does not say.
-/// What another service charges is not known here, and is never taken for nothing.
-pub(crate) fn usage_of(engine: Engine, model: &str, via: &Via, outcome: &TurnOutcome) -> Usage {
+/// What a service of the person charges is not known here, and is never taken for nothing;
+/// the services of models known by themselves say theirs, which is `listed`.
+pub(crate) fn usage_of(
+    engine: Engine,
+    model: &str,
+    via: &Via,
+    outcome: &TurnOutcome,
+    listed: Option<&CatalogueModel>,
+) -> Usage {
     let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
     // Another tool is priced only when it says the cost itself.
     let priced = matches!(via, Via::Account(_) | Via::Tool(_));
-    let estimated =
+    let of_service = listed
+        .filter(|_| matches!(via, Via::Provider(_)))
+        .and_then(|listed| prices::listed(listed, outcome.usage));
+    let of_account =
         outcome.cost_usd.is_none() && engine == Engine::Codex && matches!(via, Via::Account(_));
-    let cost_usd = outcome
-        .cost_usd
-        .or_else(|| estimated.then(|| prices::estimate(model_of(model).1, outcome.usage)));
+    let estimated = of_account || of_service.is_some();
+    let cost_usd = of_service.or_else(|| {
+        outcome
+            .cost_usd
+            .or_else(|| of_account.then(|| prices::estimate(model_of(model).1, outcome.usage)))
+            .filter(|_| priced)
+    });
     Usage {
         input: count(outcome.usage.input),
         cached_input: count(outcome.usage.cached_input),
         output: count(outcome.usage.output),
-        cost_usd: cost_usd.filter(|_| priced),
+        cost_usd,
         estimated,
     }
 }

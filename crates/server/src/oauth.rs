@@ -9,7 +9,7 @@ use anarchy_core::{
 use anarchy_store::{BrowserId, ConnectorId, Language};
 use axum::{
     Extension,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Redirect, Response},
 };
@@ -147,6 +147,31 @@ pub(crate) async fn returned(
         );
     }
     page(&headers, finished.is_ok())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Yes {
+    code: Option<String>,
+}
+
+/// Where OpenRouter sends the browser back after a yes. The session is not sent from another site:
+/// only whoever started the sign-in knows the word in the address, which is used once. Nothing of
+/// it is logged.
+pub(crate) async fn openrouter(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(state): Path<String>,
+    Query(Yes { code }): Query<Yes>,
+) -> Response {
+    let Some(code) = code else {
+        return page(&headers, false);
+    };
+    let finished = app.core.finish_ai_entry(&state, &code).await;
+    let done = matches!(finished, Ok(Ok(())));
+    if !done {
+        tracing::warn!("a sign-in did not finish");
+    }
+    page(&headers, done)
 }
 
 /// What the browser of a telephone ends on: the way back into the app, which began the sign-in

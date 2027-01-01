@@ -103,7 +103,7 @@ impl Program {
         let wanted = Wanted {
             address: &address,
             bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
+            sum: Some(&release.sha256),
         };
         let http = Http::new().map_err(|_| DownloadError::Network)?;
         let done = AtomicU64::new(0);

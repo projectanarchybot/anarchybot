@@ -17,6 +17,7 @@ pub(crate) fn told(entry: AccountEntry) -> Payload {
         engine: entry.engine,
         address: entry.address,
         code: entry.code,
+        takes_code: entry.takes_code,
         step,
         failure,
     }))

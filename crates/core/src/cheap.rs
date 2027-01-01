@@ -72,7 +72,8 @@ impl Inner {
                 log("could not ask a model", &error);
                 CoreError::Unanswered
             })?;
-        let usage = usage_of(engine, model, &via, &outcome);
+        let listed = self.engines.catalog.of_service(model);
+        let usage = usage_of(engine, model, &via, &outcome, listed.as_ref());
         self.store
             .count_outside_turns(now(), of, usage.cost_usd, usage.estimated)
             .await?;

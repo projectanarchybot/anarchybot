@@ -201,7 +201,7 @@ pub(crate) async fn fetched(kept: &Path, program: &str) -> Result<PathBuf, Vault
     let wanted = Wanted {
         address: build.address,
         bytes: Some(build.bytes),
-        sha256: Some(build.sha256),
+        sum: Some(build.sha256),
     };
     let http = Http::new().map_err(|_| VaultError::Unreachable)?;
     let (done, cancel) = (AtomicU64::new(0), CancellationToken::new());

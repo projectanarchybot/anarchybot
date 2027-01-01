@@ -18,6 +18,8 @@ export const HOSTS: Record<string, string> = {
   'githubcopilot.com': 'github',
   'hostinger.com': 'hostinger',
   'kimi.com': 'kimi',
+  'minimax.cn': 'minimax',
+  'minimax.io': 'minimax',
   'moonshot.ai': 'kimi',
   'openai.com': 'openai',
   'openrouter.ai': 'openrouter',

@@ -15,8 +15,9 @@ pub struct AcpRelease {
     /// Its file for where the server runs.
     pub file: String,
     pub bytes: Option<u64>,
-    /// The sum its makers publish, when they do.
-    pub sha256: Option<String>,
+    /// The sum its makers publish, when they do: a SHA-256 or a SHA-512.
+    #[serde(rename = "sha256")]
+    pub sum: Option<String>,
 }
 
 /// A tool spoken to by the Agent Client Protocol.

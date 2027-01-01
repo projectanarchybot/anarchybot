@@ -8,6 +8,7 @@
 //! The ones of Claude, by the names its tool gives them, are those of 2026-12-24.
 
 use anarchy_engine::TokenUsage;
+use anarchy_tools::CatalogueModel;
 
 struct Price {
     model: &'static str,
@@ -73,12 +74,22 @@ fn found(model: &str) -> Option<&'static Price> {
     PRICES.iter().find(|price| price.model == model)
 }
 
+/// What the tokens are worth at the price a service says of its model, when it says one.
+pub(crate) fn listed(model: &CatalogueModel, usage: TokenUsage) -> Option<f64> {
+    let (input, output) = (model.input?, model.output?);
+    // One that says nothing of what it keeps charges it as sent.
+    Some(dollars(usage, input, model.cached.unwrap_or(input), output))
+}
+
 fn worth(price: &Price, usage: TokenUsage) -> f64 {
+    dollars(usage, price.input, price.cached_input, price.output)
+}
+
+/// For prices of a million tokens.
+fn dollars(usage: TokenUsage, input: f64, cached: f64, output: f64) -> f64 {
     // Far below the numbers an f64 cannot hold exactly.
-    let dollars = |tokens: u64, per_million: f64| tokens as f64 * per_million / 1e6;
-    dollars(usage.input, price.input)
-        + dollars(usage.cached_input, price.cached_input)
-        + dollars(usage.output, price.output)
+    let part = |tokens: u64, per_million: f64| tokens as f64 * per_million / 1e6;
+    part(usage.input, input) + part(usage.cached_input, cached) + part(usage.output, output)
 }
 
 #[cfg(test)]
@@ -103,5 +114,31 @@ mod tests {
                 && price.output <= DEAREST.output
         });
         assert!(dearest);
+    }
+
+    /// A price for a million read as one for a token would stop a bot at its first answer.
+    #[test]
+    fn what_a_service_says_of_its_model_prices_the_turn() {
+        let model = anarchy_tools::CatalogueModel {
+            id: "a".to_owned(),
+            name: "A".to_owned(),
+            input: Some(2.0),
+            cached: None,
+            output: Some(8.0),
+            images: false,
+            efforts: Vec::new(),
+            default_effort: None,
+        };
+        let usage = TokenUsage {
+            input: 500_000,
+            cached_input: 500_000,
+            output: 250_000,
+        };
+        assert!(listed(&model, usage).is_some_and(|cost| (cost - 4.0).abs() < 1e-9));
+        let unsaid = anarchy_tools::CatalogueModel {
+            input: None,
+            ..model
+        };
+        assert_eq!(listed(&unsaid, usage), None);
     }
 }

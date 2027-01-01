@@ -10,7 +10,7 @@ export HOME=$work
 # What the server hands a tool: no screen, no terminal, no sign of a build machine.
 bare() { env -i HOME="$work" PATH="$work/.local/bin:/usr/bin:/bin" BROWSER=true "$@"; }
 struck() {
-    sed -E 's/([?&][A-Za-z_]+=)[^&[:space:]]+/\1…/g; s/[A-Z0-9]{4}-[A-Z0-9]{4,}/XXXX-XXXXX/g' | cat -v
+    sed -E 's/([?&][A-Za-z_]+=)[^&[:space:]]+/\1…/g; s/[A-Za-z0-9]{4}-[A-Za-z0-9]{4,}/XXXX-XXXXX/g' | cat -v
 }
 show() {
     echo "===== $*"
@@ -57,6 +57,35 @@ show "no network"
 bare HTTPS_PROXY=http://127.0.0.1:9 timeout 30 claude auth login </dev/null 2>&1 | struck
 echo "exit ${PIPESTATUS[0]}"
 bare HTTPS_PROXY=http://127.0.0.1:9 timeout 30 codex login --device-auth </dev/null 2>&1 | struck
+echo "exit ${PIPESTATUS[0]}"
+
+show "antigravity and opencode, from their makers"
+curl -fsSL https://antigravity.google/cli/install.sh | bash 2>&1 | tail -5
+mkdir -p "$work/opencode"
+curl -fsSL https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-linux-x64.tar.gz |
+    tar -xz -C "$work/opencode"
+find "$work/.local/bin" "$work/opencode" -maxdepth 1
+
+show "their help"
+bare agy --version 2>&1
+bare agy --help 2>&1 | head -40
+bare agy login --help 2>&1
+bare "$work/opencode/opencode" auth login --help 2>&1
+
+show "agy login, stdin piped, a wrong code after a while"
+{ sleep 10; printf 'wrong-code\n'; sleep 15; } | bare timeout 30 agy login --no-browser 2>&1 | struck
+echo "exit ${PIPESTATUS[1]}"
+
+show "agy login status, nobody in"
+bare timeout 12 agy login --status </dev/null 2>&1 | struck
+echo "exit ${PIPESTATUS[0]}"
+
+show "agy acp, the greeting"
+{ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}'; sleep 8; } |
+    bare timeout 15 agy acp 2>&1 | head -c 3000 | struck
+
+show "opencode auth login by code, stdin closed"
+bare timeout 20 "$work/opencode/opencode" auth login opencode --method device --standalone </dev/null 2>&1 | struck
 echo "exit ${PIPESTATUS[0]}"
 
 show "what their releases list"

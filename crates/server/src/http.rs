@@ -218,6 +218,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
         .route(CLIENT_PATH, get(oauth::client))
+        // Where OpenRouter sends the browser back: the word in the address is the proof.
+        .route("/oauth/openrouter/{state}", get(oauth::openrouter))
         .fallback(files::file)
         .layer(middleware::from_fn_with_state(Arc::clone(&app), guard))
         .with_state(app)

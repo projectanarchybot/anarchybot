@@ -11,7 +11,7 @@ use std::{
 
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, StatusCode, body::Incoming, header};
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha512};
 use tokio::{
     fs::{self, File},
     io::{AsyncReadExt, AsyncWriteExt},
@@ -33,8 +33,43 @@ pub struct Wanted<'a> {
     pub address: &'a str,
     /// Without it, a download that was cut starts again.
     pub bytes: Option<u64>,
-    /// In hexadecimal.
-    pub sha256: Option<&'a str>,
+    /// In hexadecimal, the SHA-256 or the SHA-512: which one its length says.
+    pub sum: Option<&'a str>,
+}
+
+/// The sum being made, of the kind of the one expected.
+enum Summing {
+    Short(Sha256),
+    Long(Sha512),
+}
+
+impl Summing {
+    fn of(expected: Option<&str>) -> Self {
+        if expected.is_some_and(|sum| sum.len() == 128) {
+            Self::Long(Sha512::new())
+        } else {
+            Self::Short(Sha256::new())
+        }
+    }
+
+    fn update(&mut self, data: &[u8]) {
+        match self {
+            Self::Short(sum) => sum.update(data),
+            Self::Long(sum) => sum.update(data),
+        }
+    }
+
+    fn hex(self) -> String {
+        let bytes = match self {
+            Self::Short(sum) => sum.finalize().to_vec(),
+            Self::Long(sum) => sum.finalize().to_vec(),
+        };
+        hex(&bytes)
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -75,17 +110,17 @@ pub async fn download(
     let mut part = into.as_os_str().to_owned();
     part.push(".part");
     let part = Path::new(&part);
-    let (mut sum, mut have) = summed(part).await?;
+    let (mut sum, mut have) = summed(part, wanted.sum).await?;
     let most = wanted.bytes.unwrap_or(MOST_UNTOLD);
     if wanted.bytes.is_none() || have > most {
-        (sum, have) = (Sha256::new(), 0);
+        (sum, have) = (Summing::of(wanted.sum), 0);
     }
     if wanted.bytes.is_none_or(|bytes| have < bytes) {
         let arrives = async {
             let (status, mut body) = open(http, wanted.address, have).await?;
             // A server that does not go on from a point sends the whole again.
             if status != StatusCode::PARTIAL_CONTENT {
-                (sum, have) = (Sha256::new(), 0);
+                (sum, have) = (Summing::of(wanted.sum), 0);
             }
             let mut file = File::options()
                 .create(true)
@@ -121,16 +156,11 @@ pub async fn download(
     if wanted.bytes.is_some_and(|bytes| have < bytes) {
         return Err(DownloadError::Network);
     }
-    if let Some(sha256) = wanted.sha256 {
-        let found: String = sum
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
-        if found != sha256 {
-            fs::remove_file(part).await?;
-            return Err(DownloadError::Checksum);
-        }
+    if let Some(expected) = wanted.sum
+        && sum.hex() != expected
+    {
+        fs::remove_file(part).await?;
+        return Err(DownloadError::Checksum);
     }
     fs::rename(part, into).await?;
     Ok(())
@@ -155,8 +185,8 @@ pub async fn read(http: &Http, address: &str, limit: usize) -> Result<Vec<u8>, D
 }
 
 /// The sum of what is already there, to be continued.
-async fn summed(part: &Path) -> io::Result<(Sha256, u64)> {
-    let mut sum = Sha256::new();
+async fn summed(part: &Path, expected: Option<&str>) -> io::Result<(Summing, u64)> {
+    let mut sum = Summing::of(expected);
     let mut have = 0;
     let mut file = match File::open(part).await {
         Ok(file) => file,
@@ -252,22 +282,19 @@ mod tests {
     }
 
     fn sum() -> String {
-        Sha256::digest(WHOLE)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        hex(&Sha256::digest(WHOLE))
     }
 
     /// What the download answered, and how many bytes it says are there.
     async fn get(
         address: &str,
-        sha256: &str,
+        expected: &str,
         into: &Path,
     ) -> Result<(Result<(), DownloadError>, u64)> {
         let wanted = Wanted {
             address,
             bytes: Some(WHOLE.len() as u64),
-            sha256: Some(sha256),
+            sum: Some(expected),
         };
         let done = AtomicU64::new(0);
         let cancel = CancellationToken::new();
@@ -302,6 +329,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_maker_that_gives_the_long_sum_is_checked_by_it() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let into = folder.path().join("file");
+        let (address, _asked) = serve().await?;
+        let (got, _) = get(&address, &"0".repeat(128), &into).await?;
+        assert!(matches!(got, Err(DownloadError::Checksum)));
+
+        let long = hex(&Sha512::digest(WHOLE));
+        fs::write(folder.path().join("file.part"), &WHOLE[..10]).await?;
+        let (address, _asked) = serve().await?;
+        let (got, _) = get(&address, &long, &into).await?;
+        got?;
+        assert_eq!(fs::read(&into).await?, WHOLE);
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn without_a_size_or_a_sum_it_is_taken_whole() -> Result<()> {
         let folder = tempfile::tempdir()?;
         let into = folder.path().join("file");
@@ -310,7 +354,7 @@ mod tests {
         let wanted = Wanted {
             address: &address,
             bytes: None,
-            sha256: None,
+            sum: None,
         };
         let done = AtomicU64::new(0);
         let cancel = CancellationToken::new();

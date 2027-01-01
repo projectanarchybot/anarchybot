@@ -10,6 +10,7 @@
   import Dialog from '../ui/Dialog.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
+  import OutLink from '../ui/OutLink.svelte'
   import Spinner from '../ui/Spinner.svelte'
 
   /** Signing an account or another tool in, on the page of its maker. */
@@ -31,8 +32,8 @@
   const failure = $derived(entry === null ? 'other' : entry?.failure)
   const spent = $derived(failure === 'code' || failure === 'expired')
   const going = $derived(entry?.step === 'waiting' || entry?.step === 'checking')
-  /** Claude takes a code from the person; the others give one to type on their page. */
-  const takesCode = $derived(engine === 'claude')
+  /** The page of some gives the person a code to bring back; the others give one to type there. */
+  const takesCode = $derived(entry?.takesCode === true)
   const site = $derived(entry?.address ? new URL(entry.address).hostname.split('.').slice(-2).join('.') : '')
 
   const enter = () => {
@@ -79,14 +80,7 @@
 {/snippet}
 
 {#snippet page()}
-  <a
-    class="surface ml-9 flex h-11 items-center gap-2 self-start rounded-full px-4 font-medium"
-    href={entry?.address}
-    target="_blank"
-    rel="noopener noreferrer"
-  >
-    {words.open(site)}<Icon name={more.arrowUpRight} size={16} />
-  </a>
+  <OutLink class="ml-9" href={entry?.address} label={words.open(site)} />
 {/snippet}
 
 <Dialog
@@ -112,7 +106,7 @@
       <Button class="h-11 w-full" onclick={enter}>{words.again}</Button>
     {:else if going && entry}
       {#if takesCode}
-        {@render step(1, words.claudeFirst, `${uid}-first`)}
+        {@render step(1, engine === 'claude' ? words.claudeFirst : words.googleFirst, `${uid}-first`)}
         {@render page()}
         {@render step(2, words.claudeSecond, `${uid}-second`)}
         <!-- The control is as wide as what holds it: the margin is of the holder. -->

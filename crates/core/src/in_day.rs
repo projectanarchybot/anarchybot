@@ -72,7 +72,7 @@ impl Release {
         let wanted = Wanted {
             address: &self.address,
             bytes: Some(self.bytes),
-            sha256: Some(&self.sha256),
+            sum: Some(&self.sha256),
         };
         download(&http, wanted, file, done, cancel)
             .await

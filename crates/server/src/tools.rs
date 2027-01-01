@@ -51,7 +51,7 @@ fn added(one: AddedTool) -> wire::ToolInfo {
         newer: tool.newer.map(|release| NewerInfo {
             version: release.version,
             bytes: release.bytes,
-            summed: release.sha256.is_some(),
+            summed: release.sum.is_some(),
         }),
         command: tool.command.map(|words| written(&words)),
         sign_in: one.sign_in,

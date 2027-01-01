@@ -1170,7 +1170,8 @@ impl TurnError {
                 | "rateLimitExceeded",
                 _,
             )
-            | (_, Some(429)) => FailureKind::QuotaExceeded,
+            // 402 is what a service answers an account with no balance.
+            | (_, Some(402 | 429)) => FailureKind::QuotaExceeded,
             ("serverOverloaded" | "internalServerError", _) | (_, Some(500..)) => {
                 FailureKind::Overloaded
             }
@@ -1216,6 +1217,8 @@ mod tests {
             FailureKind::QuotaExceeded
         );
         assert_eq!(kind(failing), FailureKind::Overloaded);
+        let no_balance = json!({"responseStreamDisconnected": {"httpStatusCode": 402}});
+        assert_eq!(kind(no_balance), FailureKind::QuotaExceeded);
         assert_eq!(
             kind(json!("contextWindowExceeded")),
             FailureKind::ContextFull
