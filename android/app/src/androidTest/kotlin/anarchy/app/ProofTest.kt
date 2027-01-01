@@ -40,7 +40,6 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-import kotlin.math.min
 
 /** Where the box of the imitated page is, and its side, in the pixels of the page. */
 private const val BOX_X = 40
@@ -77,11 +76,9 @@ private class Picture(
     /** Pixels of the phone's screen for each of the web's page. */
     val density: Float,
 ) {
-    /** How wide the bot's page is laid out, in its own pixels: its pictures have at most two for each. */
-    private val page get() = pixels / min(density, 2f)
-
-    /** What one pixel of the bot's page is, in those of the web. */
-    val by get() = width / page
+    /** What one pixel of the bot's page is, in those of the web: the page is laid out as wide as the
+     * room. Not told by the picture's own pixels, of which there may be one or two for each. */
+    val by get() = width / room
 
     override fun toString() = "held $held, at $left $top, $width wide in $room, $pixels pixels, web $web at $density"
 }
@@ -331,11 +328,9 @@ class ProofTest : Walking("proof") {
         // Still, so that the finger lands where the box is.
         var before = emptyList<Float>()
         until("the picture did not stand still") {
-            val now = requireNotNull(picture())
-            val place = listOf(now.left, now.top, now.width, now.height)
-            // Turned, the phone's view and the web's page take the new size one after the other.
-            val still = place == before && abs(webView().width - now.web * now.density) < now.density
-            before = place
+            val now = requireNotNull(picture()).let { listOf(it.left, it.top, it.width, it.height) }
+            val still = now == before
+            before = now
             if (!still) SystemClock.sleep(500)
             still
         }
