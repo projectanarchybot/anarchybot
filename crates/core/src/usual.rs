@@ -61,31 +61,39 @@ const GREETINGS: [&str; 30] = [
     "salve",
 ];
 
-/// The words of a text, small, without accents and without letters said twice in a row, so that
-/// "Oiii!" is "oi".
+/// The words of a text, small and without accents: what makes two requests the same one.
 fn words(text: &str) -> Vec<String> {
     text.split(|letter: char| !letter.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(|word| {
-            let mut letters: Vec<char> = word
-                .chars()
+            word.chars()
                 .flat_map(char::to_lowercase)
                 .map(plain)
-                .collect();
-            letters.dedup();
-            letters.into_iter().collect()
+                .collect()
         })
         .collect()
 }
 
+/// The words without letters said twice in a row, so that "Oiii!" is "oi". Only to know a
+/// greeting: in a request it would take 100 for 10.
+fn drawled(text: &str) -> Vec<String> {
+    let mut words = words(text);
+    for word in &mut words {
+        let mut letters: Vec<char> = word.chars().collect();
+        letters.dedup();
+        *word = letters.into_iter().collect();
+    }
+    words
+}
+
 /// Whether a message is a greeting and nothing else: the name of the bot may be in it.
 fn only_greets(text: &str, name: &str) -> bool {
-    let name = words(name);
-    let said: Vec<String> = words(text)
+    let name = drawled(name);
+    let said: Vec<String> = drawled(text)
         .into_iter()
         .filter(|word| !name.contains(word))
         .collect();
-    let greetings: Vec<Vec<String>> = GREETINGS.iter().map(|one| words(one)).collect();
+    let greetings: Vec<Vec<String>> = GREETINGS.iter().map(|one| drawled(one)).collect();
     let mut at = 0;
     while at < said.len() {
         // The longest that fits, so that "buenas tardes" is not "buenas" and a stray word.
@@ -284,6 +292,17 @@ mod tests {
         );
     }
 
+    /// One button for two amounts would send the wrong one with a touch.
+    #[test]
+    fn requests_that_differ_in_a_number_are_not_the_same_one() {
+        let history = [
+            said("manda 10 reais para a Ana", 1),
+            said("manda 100 reais para a Ana", 2),
+        ];
+
+        assert!(repeated(&history, "Lia", NOW, &TimeZone::UTC, &Mask::default()).is_empty());
+    }
+
     /// A button shows its words to whoever looks at the screen.
     #[test]
     fn nothing_that_may_be_a_secret_is_offered() {
@@ -291,6 +310,7 @@ mod tests {
         for secret in [
             "manda o girassol para o banco",
             "minha senha do banco é abc",
+            "my password for the bank is abc",
             "paga com o cartão 4111 1111 1111 1111",
         ] {
             let history = [said(secret, 1), said(secret, 2)];
