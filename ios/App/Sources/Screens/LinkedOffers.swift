@@ -65,7 +65,7 @@ struct LinkedOffers: View {
     private func start(_ offers: [LinkedOffer]) {
         let zone = TimeZone.current.identifier
         let chosen = on.sorted().filter(offers.indices.contains).map { offers[$0].command(ids[$0], bot, zone) }
-        graph.tell { session in chosen.forEach { session.write($0) } }
+        graph.tell { session in for command in chosen { session.write(command) } }
         done()
     }
 }
