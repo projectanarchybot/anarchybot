@@ -59,20 +59,15 @@ test('an account asked to be erased says the day and can be kept', async ({ page
   await expect(page.getByRole('button', { name: 'Apagar a conta' })).toBeVisible()
 })
 
-/**
- * A member has no group of the backup, so on a computer the whole page is there: the card of old
- * conversations asks first how the account stands, and the card of the account asks it again. A
- * phone shows the old conversations alone.
- */
-async function answerSound(page: Page, server: Server, audioDays?: number): Promise<void> {
+/** The card of old conversations asks for the list, then how long the recordings are kept. */
+async function answerSound(server: Server, audioDays?: number): Promise<void> {
   await server.reply('leaving', { leaving: { conversations: [] } })
   await server.reply('ownData', { ownData: { audioDays } })
-  if (page.viewportSize()!.width > 390) await server.reply('ownData', { ownData: { audioDays } })
 }
 
 test('old recordings are kept until the person turns it on', async ({ page }) => {
   const server = await openSettings(page, 'antigas')
-  await answerSound(page, server)
+  await answerSound(server)
   const on = page.getByRole('switch', { name: 'Apagar áudios antigos' })
   await expect(on).not.toBeChecked()
 
@@ -108,7 +103,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       await page.setViewportSize({ width, height })
       const server = await openSettings(page, 'antigas')
-      await answerSound(page, server, 90)
+      await answerSound(server, 90)
       await expect(page.locator('#opening')).toHaveCount(0)
       await page.getByRole('switch', { name: 'Apagar áudios antigos' }).scrollIntoViewIfNeeded()
       await page.screenshot({ path: `shots/f552-${width}-${theme}.png`, fullPage: true })

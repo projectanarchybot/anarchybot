@@ -68,7 +68,7 @@ test('a key is changed, and then does what the old one did', async ({ page }) =>
   await page.keyboard.press('n')
   await expect(keys.getByRole('status')).toHaveText('Essa tecla já é de Anotar.')
   await page.keyboard.press('Control+t')
-  await expect(keys.getByRole('status')).toContainText('O navegador fica com essa tecla')
+  await expect(keys.getByRole('status')).toContainText('O navegador usa essa tecla')
   await page.keyboard.press('Control+j')
   await expect(keys.getByRole('listitem').filter({ hasText: 'Buscar' }).locator('kbd')).toHaveText(['Ctrl', 'J'])
 

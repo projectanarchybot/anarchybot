@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 private let indent = 16.0
 /// The places outside the web offers to link, by the names of their makers.
-private let elsewherePlaces = ["Google Drive", "OneDrive"]
+private let elsewherePlaces = [(brand: "google-drive", name: "Google Drive"), (brand: "onedrive", name: "OneDrive")]
 
 /// How a kind of file is drawn.
 private func looked(_ sort: FileSort) -> (art: Art, tone: String) {
@@ -65,7 +65,7 @@ struct FilesScreen: View {
             Listing(graph: graph, spacing: 2, failed: failure) {
                 PillField(hint: pages.shelf_search, text: $typed, leading: Icons.search)
                 tree(folders, folder, total: all?.total ?? 0)
-                ForEach(elsewherePlaces, id: \.self) { outside($0) }
+                ForEach(elsewherePlaces, id: \.brand) { outside($0.name, brand: $0.brand) }
                 if all != nil && shown.isEmpty && (search.isEmpty || found != nil) {
                     Text(search.isEmpty ? pages.shelf_empty : pages.shelf_nothingFound)
                         .letters()
@@ -190,12 +190,12 @@ struct FilesScreen: View {
         .background { if on { Color.clear.boxed(radius: 16, shade: 0.06) } }
     }
 
-    private func outside(_ place: String) -> some View {
+    private func outside(_ place: String, brand: String) -> some View {
         Button {
             elsewhere = Place(id: place)
         } label: {
             HStack(spacing: 12) {
-                Icon(art: Icons.folder, ink: Tint.muted, size: 19)
+                BrandMark(brand: brand, size: 24) { Icon(art: Icons.folder, ink: Tint.muted, size: 19) }
                 Text(place).letters(Letters.s16, .medium).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 Note(pages.shelf_link)
             }

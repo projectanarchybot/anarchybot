@@ -19,7 +19,7 @@ struct LimitsScreen: View {
             Listing(graph: graph, failed: failed) {
                 if let accounts {
                     ForEach(accounts) { account in
-                        AccountCard(account: account) { use(account.id) }
+                        LimitedAccount(account: account) { use(account.id) }
                     }
                     Note(pages.limits_legend)
                 } else {
@@ -46,7 +46,7 @@ struct LimitsScreen: View {
     }
 }
 
-private struct AccountCard: View {
+private struct LimitedAccount: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     let account: AccountLimit

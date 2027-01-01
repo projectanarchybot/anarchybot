@@ -52,7 +52,7 @@ test('an example begins a new flow', async ({ page }) => {
 
   // An example chooses no bot: each step of one asks, and nothing is saved before.
   const save = page.getByRole('button', { name: 'Salvar' })
-  const steps = [[1, 'Comparar hotéis'], [2, 'Conferir o preço'], [4, 'Encontrar mais barato'], [5, 'Pôr na agenda']] as const
+  const steps = [[1, 'Comparar hotéis'], [2, 'Conferir o preço'], [4, 'Encontrar mais barato'], [5, 'Adicionar à agenda']] as const
   for (const [number, title] of steps) {
     await expect(save).toBeDisabled()
     await node(page, title).click()
