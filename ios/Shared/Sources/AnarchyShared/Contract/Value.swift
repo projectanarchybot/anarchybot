@@ -46,6 +46,10 @@ public enum Value: Codable, Sendable, Equatable {
         if case .text(let text) = self { text } else { nil }
     }
 
+    public var int: Int? {
+        if case .number(let number) = self { Int(number) } else { nil }
+    }
+
     public var isYes: Bool {
         if case .flag(true) = self { true } else { false }
     }

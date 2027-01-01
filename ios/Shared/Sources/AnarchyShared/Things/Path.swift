@@ -4,6 +4,12 @@
 /// The most steps a flow has, and ways out of a step.
 public let mostSteps = 12
 public let mostWays = 3
+/// The most steps the web begins at once out of one, which asks for no condition.
+private let mostAtOnce = 5
+
+private func chooses(_ ways: [PathWay]) -> Bool {
+    ways.count > 1 && ways.contains { $0.condition != nil }
+}
 
 /// Where a step leads when nothing is said: to the one after it.
 private func nextInLine(_ position: Int, _ count: Int) -> [PathWay] {
@@ -20,6 +26,37 @@ private func leading(_ step: PathStep, _ ways: [PathWay]?) -> PathStep {
     return next
 }
 
+/// The step with where it sends back to moved by `moved`, or sending nowhere where that says nothing.
+private func sending(_ step: PathStep, _ moved: (Int) -> Int?) -> PathStep {
+    var next = step
+    next.back = step.back.flatMap { back in moved(back.to).map { SendBack(to: $0, times: back.times) } }
+    return next
+}
+
+/// The steps a path goes through before it reaches `step`.
+private func before(_ steps: [PathStep], _ step: Int) -> Set<Int> {
+    var found: Set = [step]
+    for position in stride(from: step - 1, through: 0, by: -1)
+    where out(steps[position]).contains(where: { found.contains($0.to) }) {
+        found.insert(position)
+    }
+    found.remove(step)
+    return found
+}
+
+/// Without what a change left with no place: the time and the sending back of a step of the person, and a
+/// sending back to a step it no longer comes after.
+private func fitting(_ steps: [PathStep], _ position: Int) -> PathStep {
+    var step = steps[position]
+    guard step.agentId != nil else {
+        step.back = nil
+        step.deadline = nil
+        return step
+    }
+    let earlier = before(steps, position)
+    return sending(step) { earlier.contains($0) && steps[$0].agentId != nil ? $0 : nil }
+}
+
 /// With every way written out, as it is changed on screen.
 public func spelled(_ steps: [PathStep]) -> [PathStep] {
     steps.enumerated().map { at, step in leading(step, step.ways ?? nextInLine(at, steps.count)) }
@@ -27,7 +64,8 @@ public func spelled(_ steps: [PathStep]) -> [PathStep] {
 
 /// As it is sent: a plain line says nothing of its ways, and one way alone says no "if".
 public func written(_ steps: [PathStep]) -> [PathStep] {
-    steps.enumerated().map { at, step in
+    steps.indices.map { at in
+        let step = fitting(steps, at)
         let kept = out(step).count > 1 ? out(step) : out(step).map { PathWay(to: $0.to) }
         return leading(step, kept == nextInLine(at, steps.count) ? nil : kept)
     }
@@ -40,7 +78,9 @@ private func shifted(_ ways: [PathWay], from: Int, by: Int) -> [PathWay] {
 
 /// Makes room at `position`, with every way still leading where it did.
 private func opened(_ steps: [PathStep], at position: Int) -> [PathStep] {
-    steps.map { leading($0, shifted(out($0), from: position, by: 1)) }
+    steps.map { step in
+        sending(leading(step, shifted(out(step), from: position, by: 1))) { $0 >= position ? $0 + 1 : $0 }
+    }
 }
 
 /// Puts a step between `after` and wherever it led.
@@ -76,17 +116,18 @@ public func removeStep(_ steps: [PathStep], _ gone: Int) -> [PathStep] {
         }
         var seen: Set<Int> = []
         let once = led.filter { seen.insert($0.to).inserted }
-        return shifted(Array(once.prefix(mostWays)), from: gone + 1, by: -1)
+        let most = chooses(once) ? mostWays : mostAtOnce
+        return shifted(Array(once.prefix(most)), from: gone + 1, by: -1)
     }
-    return steps.enumerated().filter { $0.offset != gone }.map { leading($0.element, around(out($0.element))) }
+    return steps.enumerated().filter { $0.offset != gone }.map { _, step in
+        sending(leading(step, around(out(step)))) { $0 == gone ? nil : $0 > gone ? $0 - 1 : $0 }
+    }
 }
 
 /// Changes what two steps do, leaving the ways where they are.
 public func swapSteps(_ steps: [PathStep], _ a: Int, _ b: Int) -> [PathStep] {
-    var next = steps
-    next[a] = leading(steps[b], steps[a].ways)
-    next[b] = leading(steps[a], steps[b].ways)
-    return next
+    let swapped = { (to: Int) -> Int in to == a ? b : to == b ? a : to }
+    return steps.indices.map { at in sending(leading(steps[swapped(at)], steps[at].ways), swapped) }
 }
 
 /// Takes a way out, with the steps that only it led to.

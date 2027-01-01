@@ -6,7 +6,7 @@ import Foundation
 let commandsSent =
     [
         "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
-        "reportAnswer", "reportsOnward", "eraseAccount",
+        "reportAnswer", "reportsOnward", "eraseAccount", "keepRoutines",
     ] + pageCommandsSent + callCommandsSent + settingsCommandsSent + teamCommandsSent
     + backgroundCommandsSent + talkingCommandsSent + botCommandsSent
 

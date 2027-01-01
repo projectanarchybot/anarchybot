@@ -23,6 +23,7 @@ public let eventFields: [(event: String, fields: [String])] = [
     ("spent_over", ["over"]),
     ("meeting_ended", []),
     ("place", ["place", "moved"]),
+    ("notice_arrived", ["app", "words"]),
 ]
 
 /// Whether its not happening can be waited for.
@@ -66,18 +67,10 @@ public func stepValues(_ steps: [PathStep]) -> Value {
                         return .object(to)
                     })
             }
+            one["back"] = step.back.map { Value(of: $0) }
+            one["deadline"] = step.deadline
             return .object(one)
         })
-}
-
-private func conditionValue(_ condition: Condition) -> Value {
-    if condition.kind == "sentence" {
-        return .object(["kind": .text(condition.kind), "text": .text(condition.text)])
-    }
-    return .object([
-        "kind": .text(condition.kind), "field": .text(condition.field), "op": .text(condition.op),
-        "value": .text(condition.value),
-    ])
 }
 
 /// What of an automation the person decides, as it is sent: what is absent is not.
@@ -87,7 +80,7 @@ public func plan(of automation: Automation) -> Value {
         "steps": stepValues(automation.steps), "ask": .text(automation.ask), "on": .flag(automation.on),
     ]
     if !automation.filters.isEmpty { sent["with"] = .object(automation.filters.mapValues(Value.text)) }
-    if let condition = automation.onlyIf { sent["onlyIf"] = conditionValue(condition) }
+    if let condition = automation.onlyIf { sent["onlyIf"] = .object(condition.said) }
     if let missing = automation.missing {
         var by: [String: Value] = ["every": .text(missing.every), "day": .number(Int64(missing.day))]
         if let hour = missing.hour { by["hour"] = .number(Int64(hour)) }
@@ -154,6 +147,8 @@ public func eventSaid(_ pages: any PageWords, _ event: String) -> (lead: String,
     case "spent_over": (pages.automations_events_spent_over_lead, pages.automations_events_spent_over_word)
     case "meeting_ended": (pages.automations_events_meeting_ended_lead, pages.automations_events_meeting_ended_word)
     case "place": (pages.automations_events_place_lead, pages.automations_events_place_word)
+    case "notice_arrived":
+        (pages.automations_events_notice_arrived_lead, pages.automations_events_notice_arrived_word)
     default: ("", pages.automations_unknown(event))
     }
 }
@@ -180,6 +175,13 @@ public func missedSaid(_ pages: any PageWords, _ event: String) -> (lead: String
 /// The words of a field of an event: before it, its name and what stands for any.
 public func fieldSaid(_ pages: any PageWords, _ field: String) -> (lead: String, name: String, any: String) {
     switch field {
+    case "app":
+        (pages.automations_fields_app_lead, pages.automations_fields_app_name, pages.automations_fields_app_any)
+    case "words":
+        (
+            pages.automations_fields_words_lead, pages.automations_fields_words_name,
+            pages.automations_fields_words_any
+        )
     case "from":
         (pages.automations_fields_from_lead, pages.automations_fields_from_name, pages.automations_fields_from_any)
     case "subject":

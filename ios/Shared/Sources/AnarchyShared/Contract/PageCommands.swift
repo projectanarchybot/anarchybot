@@ -39,6 +39,11 @@ extension Command {
             ])
     }
 
+    /// The answer to whether the routines go on while the person is away.
+    public static func keepRoutines(_ keep: Bool) -> Command {
+        plain("keepRoutines", ["keep": .flag(keep)])
+    }
+
     /// `item` has what changes of it, and the version it was read at, 0 for a new one.
     public static func saveItem(_ item: [String: Value]) -> Command {
         plain("saveItem", ["item": .object(item)])
@@ -261,8 +266,8 @@ extension Command {
         plain("testAutomation", ["automation": automation, "conversationId": .text(conversationId)])
     }
 
-    public static func putFlow(_ id: String, name: String, steps: Value) -> Command {
-        plain("putFlow", ["id": .text(id), "name": .text(name), "steps": steps])
+    public static func putFlow(_ id: String, name: String, steps: Value, onFail: Value? = nil) -> Command {
+        plain("putFlow", ["id": .text(id), "name": .text(name), "steps": steps, "onFail": onFail])
     }
 
     public static func acceptFlow(_ id: String) -> Command {

@@ -28,19 +28,35 @@ struct Home: View {
         let requests = team.workspace?.requests ?? []
         let waits = { (bot: Agent) in team.stateOf(bot.id, now: time) == .waiting }
         let busy = bots.filter { [.waiting, .working, .thinking].contains(team.stateOf($0.id, now: time)) }
-        let quiet = busy.isEmpty && requests.isEmpty
+        let main = bots.first
+        // Any answer still on its way counts, taken or not.
+        let answered = team.writes.contains { $0.command.type == "keepRoutines" }
+        let away = main == nil || team.watches || answered ? nil : team.home?.away
+        // The main bot waits too while its question about the routines has no answer.
+        let asksAway = away != nil && main.map { !waits($0) } == true
+        let waiting = busy.filter(waits).count + (asksAway ? 1 : 0)
+        let working = busy.filter { !waits($0) && !(asksAway && $0.id == main?.id) }.count
+        let going = (team.workspace?.runs ?? []).filter { $0.state == "running" }
+        let today = Days.text(Date())
+        let due = team.things([Questions.today(today)]).dueToday(today)
+        let quiet = busy.isEmpty && requests.isEmpty && going.isEmpty && away == nil
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    header(team, main: bots.first, waiting: busy.filter(waits).count, busy: busy.count)
+                    header(team, main: main, waiting: waiting, busy: working)
                     Offline(graph: graph)
                     if team.workspace != nil && bots.isEmpty { noBots(team) }
                     // Whoever waits comes first.
                     let others = Array(bots.dropFirst())
                     if !others.isEmpty { row(of: others.filter(waits) + others.filter { !waits($0) }, team) }
                     if quiet && !bots.isEmpty && !team.watches { suggestions }
+                    if let main, let away {
+                        AwayCard(graph: graph, main: main, away: away, first: requests.isEmpty)
+                    }
                     RequestCards(graph: graph, way: way)
+                    ForEach(going) { RunCard(way: way, run: $0) }
                     ForEach(busy) { work($0, team) }
+                    if !due.isEmpty { DueToday(due: due) }
                     ready(team)
                     coming(team)
                     if quiet && !bots.isEmpty { canDo(bots) }
@@ -63,7 +79,12 @@ struct Home: View {
             Tabs(way: way, waiting: requests.count)
         }
         // Anything that happens may have changed what is ready and what comes.
-        .task(id: team.workspace) { graph.tell { $0.askHome() } }
+        .task(id: team.workspace) {
+            graph.tell {
+                $0.askHome()
+                $0.read(Questions.today(Days.text(Date())))
+            }
+        }
         .modifier(OverScene(graph: graph, backdrop: Backdrop(team.background, dark: scheme == .dark)))
     }
 
@@ -157,6 +178,10 @@ struct Home: View {
         let conversationId = team.busyIn(bot.id)
         let title = team.workspace?.conversations.first { $0.id == conversationId }?.title
         let step = doing == .waiting ? nil : team.atIt(words, bot.id)
+        let run = team.workspace?.runs.first {
+            $0.conversationId == conversationId && $0.steps.indices.contains($0.step)
+                && $0.steps[$0.step].agentId == bot.id
+        }
         return Button {
             if let conversationId { way.go(.chat(conversationId, [])) }
         } label: {
@@ -172,6 +197,8 @@ struct Home: View {
                             .accessibilityLabel("\(bot.name). \(step ?? words.botState[doing.rawValue] ?? "")")
                     }
                 }
+                // Only a flow says how much is left.
+                if let run { Segments(lit: run.lit, tone: doing == .waiting ? Tint.orange : Tint.green) }
             }
         }
         .buttonStyle(.plain)

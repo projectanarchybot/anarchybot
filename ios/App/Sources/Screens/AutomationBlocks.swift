@@ -20,8 +20,11 @@ private let eventLooks: [String: (art: Art, tone: String)] = [
     "call": (Icons.plug, "blue"), "telegram": (Icons.send, "blue"), "page_changed": (Icons.globe, "blue"),
     "price_under": (Icons.shoppingBasket, "yellow"), "spent_over": (Icons.wallet, "green"),
     "meeting_ended": (Icons.messages, "violet"), "place": (Icons.mapPin, "orange"),
+    "notice_arrived": (Icons.bell, "pink"),
 ]
-private let ownDrawing: Set = ["page_changed", "price_under", "spent_over", "meeting_ended", "place"]
+private let ownDrawing: Set = [
+    "page_changed", "price_under", "spent_over", "meeting_ended", "place", "notice_arrived",
+]
 
 /// The drawing of the block that says when: of the newer events, their own.
 private func drawingOf(_ event: String) -> (art: Art, tone: String) {

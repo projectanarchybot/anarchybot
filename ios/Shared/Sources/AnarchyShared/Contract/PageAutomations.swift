@@ -3,14 +3,45 @@
 /// `kind` is `sentence`, with `text`, or `compare`, with `field`, `op` and `value`.
 public struct Condition: Codable, Sendable, Equatable {
     public var kind: String
-    @Lenient public var text: String = ""
-    @Lenient public var field: String = ""
-    @Lenient public var op: String = ""
-    @Lenient public var value: String = ""
+    public var text: String
+    public var field: String
+    public var op: String
+    public var value: String
+    /// What a newer server says of it, for which this app has no name.
+    var unknown: [String: Value] = [:]
 
     public init(kind: String, text: String = "") {
         self.kind = kind
         self.text = text
+        field = ""
+        op = ""
+        value = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        var said = try [String: Value](from: decoder)
+        kind = said.removeValue(forKey: "kind")?.string ?? ""
+        text = said.removeValue(forKey: "text")?.string ?? ""
+        field = said.removeValue(forKey: "field")?.string ?? ""
+        op = said.removeValue(forKey: "op")?.string ?? ""
+        value = said.removeValue(forKey: "value")?.string ?? ""
+        unknown = said
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try Value.object(said).encode(to: encoder)
+    }
+
+    /// What its kind has, and what of a newer one came with it.
+    var said: [String: Value] {
+        var said = unknown
+        said["kind"] = .text(kind)
+        let compares = kind == "compare"
+        if kind == "sentence" || !text.isEmpty { said["text"] = .text(text) }
+        if compares || !field.isEmpty { said["field"] = .text(field) }
+        if compares || !op.isEmpty { said["op"] = .text(op) }
+        if compares || !value.isEmpty { said["value"] = .text(value) }
+        return said
     }
 }
 

@@ -2,18 +2,64 @@
 
 /// When a routine runs: `clock`, `every` or `call`. The hour is `HH:MM` and the days go from Monday, 1.
 public struct When: Codable, Sendable, Equatable {
-    @Lenient public var kind: String = ""
-    @Lenient public var days: [Int] = []
-    @Lenient public var at: String = ""
+    public var kind: String
+    public var days: [Int]
+    public var at: String
     /// More hours of the same days, sent back as they came.
-    @Lenient public var also: [String] = []
+    public var also: [String]
     public var monthDay: Int?
     /// With `monthDay`, once a year, in this month.
     public var month: Int?
-    @Lenient public var minutes: Int = 0
+    public var minutes: Int
     /// Of `every`, with `to`: it runs only between these.
     public var from: String?
     public var to: String?
+    /// What a newer server says of it, for which this app has no name.
+    var unknown: [String: Value] = [:]
+
+    public init(
+        kind: String, days: [Int] = [], at: String = "", monthDay: Int? = nil, minutes: Int = 0
+    ) {
+        self.kind = kind
+        self.days = days
+        self.at = at
+        also = []
+        self.monthDay = monthDay
+        self.minutes = minutes
+    }
+
+    public init(from decoder: any Decoder) throws {
+        var said = try [String: Value](from: decoder)
+        kind = said.removeValue(forKey: "kind")?.string ?? ""
+        days = said.removeValue(forKey: "days")?.items.compactMap(\.int) ?? []
+        at = said.removeValue(forKey: "at")?.string ?? ""
+        also = said.removeValue(forKey: "also")?.items.compactMap(\.string) ?? []
+        monthDay = said.removeValue(forKey: "monthDay")?.int
+        month = said.removeValue(forKey: "month")?.int
+        minutes = said.removeValue(forKey: "minutes")?.int ?? 0
+        from = said.removeValue(forKey: "from")?.string
+        to = said.removeValue(forKey: "to")?.string
+        unknown = said
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try Value.object(said).encode(to: encoder)
+    }
+
+    /// All there is to say of it, and nothing of what it has not.
+    var said: [String: Value] {
+        var said = unknown
+        said["kind"] = .text(kind)
+        if !days.isEmpty { said["days"] = .list(days.map { .number(Int64($0)) }) }
+        if !at.isEmpty { said["at"] = .text(at) }
+        if !also.isEmpty { said["also"] = .list(also.map(Value.text)) }
+        said["monthDay"] = monthDay.map { .number(Int64($0)) }
+        said["month"] = month.map { .number(Int64($0)) }
+        if minutes != 0 { said["minutes"] = .number(Int64(minutes)) }
+        said["from"] = from.map(Value.text)
+        said["to"] = to.map(Value.text)
+        return said
+    }
 }
 
 /// What is looked at by code before it runs.
@@ -96,6 +142,9 @@ public struct Routine: Codable, Sendable, Equatable, Identifiable {
     /// Why it turned itself off.
     public var off: String?
     public var state: WatchState?
+    /// Chosen on the web, and sent back as they came: the model of its runs and the minutes one may take.
+    public var model: Value?
+    public var maxMinutes: Int?
 }
 
 /// The routines or the automations; `public` says whether what is called reaches this server from outside.

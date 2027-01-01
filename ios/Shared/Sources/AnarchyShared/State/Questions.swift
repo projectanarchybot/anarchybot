@@ -39,6 +39,11 @@ public enum Questions {
         paged("cards:\(stage)") { .items(page: $0, stage: stage, doneSince: since) }
     }
 
+    /// What is left to do on `day`.
+    public static func today(_ day: String) -> Question<[Item]> {
+        paged("today") { .items(page: $0, from: day, to: day, done: false) }
+    }
+
     public static func days(_ from: String, _ to: String) -> Question<Agenda> {
         Question("agenda:\(from):\(to)", field: "agenda", shows: thingWrites) { _ in .agenda(from: from, to: to) }
     }

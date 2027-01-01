@@ -40,7 +40,7 @@ extension Words {
     }
 
     /// Without its cents when there are none, as `R$ 1.240`.
-    func money(_ amount: Amount) -> String {
+    public func money(_ amount: Amount) -> String {
         written(amount, cents: amount.cents % 100 == 0 ? 0 : 2)
     }
 

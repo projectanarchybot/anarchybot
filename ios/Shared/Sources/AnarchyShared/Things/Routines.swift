@@ -100,18 +100,21 @@ public let watched = [
 private func whenSent(_ at: When) -> Value {
     var sent: [String: Value] = ["kind": .text(at.kind)]
     let days = Value.list(at.days.map { .number(Int64($0)) })
-    if at.kind == "every" {
+    switch at.kind {
+    case "every":
         sent["minutes"] = .number(Int64(at.minutes))
         sent["from"] = at.from.map(Value.text)
         sent["to"] = at.to.map(Value.text)
         if !at.days.isEmpty { sent["days"] = days }
-    }
-    if at.kind == "clock" {
+    case "clock":
         sent["days"] = days
         sent["at"] = .text(at.at)
         if !at.also.isEmpty { sent["also"] = .list(at.also.map(Value.text)) }
         sent["monthDay"] = at.monthDay.map { .number(Int64($0)) }
         sent["month"] = at.month.map { .number(Int64($0)) }
+    case "call": break
+    // Of a newer server: as it came.
+    default: return .object(at.said)
     }
     return .object(sent)
 }
@@ -132,6 +135,8 @@ public func planOf(_ routine: Routine) -> Value {
     if routine.remember { sent["remember"] = true }
     sent["perDay"] = routine.perDay.map { .number(Int64($0)) }
     sent["overlap"] = routine.overlap.map(Value.text)
+    sent["model"] = routine.model
+    sent["maxMinutes"] = routine.maxMinutes.map { .number(Int64($0)) }
     // Only what there is of each, as the server reads it.
     sent["check"] = routine.check.map { Value(of: $0) }
     sent["watch"] = routine.watch.map { Value(of: $0) }

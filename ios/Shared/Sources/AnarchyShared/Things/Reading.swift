@@ -37,6 +37,11 @@ extension Item {
 public struct Amount: Sendable, Equatable {
     public var cents: Int64
     public var currency: String
+
+    public init(cents: Int64, currency: String) {
+        self.cents = cents
+        self.currency = currency
+    }
 }
 
 public struct Dose: Equatable, Sendable {

@@ -125,6 +125,42 @@ extension FlowsTests {
         picture("email-escrever")
     }
 
+    /// A quick note due today, which the first screen then tells, and the event of a notice of the phone:
+    /// it catches a note that is not kept, a day left off the home and an event with no words.
+    func testGTheNoteTheDayAndTheNoticeEvent() throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        try startIn(port, code)
+        opening("listas")
+        tap(element("note"))
+        write("pagar o aluguel hoje", in: "noteText")
+        picture("rotinas-sobras-anotar")
+        try everythingIsNamed(on: "anotar", underASheet: true)
+        tap(element("saveNote"))
+        back()
+        noticeAndDay("")
+        inOtherLooks { noticeAndDay($0) }
+        XCTAssertEqual(nameless, [])
+    }
+
+    private func noticeAndDay(_ look: String) {
+        let pages = pageWords(for: "pt")
+        tap(tab("inicio"))
+        seen(labelled("Pagar o aluguel"))
+        picture("rotinas-sobras-hoje\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "hoje"))
+        opening("automacoes")
+        tap(element("addAutomation"))
+        let event = NSPredicate(format: "label BEGINSWITH %@", "\(pages.automations_event):")
+        tap(app.buttons.matching(event).firstMatch)
+        tap(button(pages.automations_events_notice_arrived_word))
+        seen(text(pages.automations_fields_app_lead))
+        picture("automacoes-aviso-do-celular\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "automacoes-aviso"))
+        back()
+        back()
+    }
+
     private func everyPage(_ look: String) {
         // The page, what says that it is drawn and, of those with a form, a field of the form its button opens.
         let pages = [
