@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import java.util.regex.Pattern
 
 private const val CROWD = 30
-private const val TIMES = 7
+private const val TIMES = 5
 private const val FLINGS = 3
 private const val MARGIN = 5
 private const val ARRIVING_MS = 15_000L

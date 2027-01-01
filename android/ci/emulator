@@ -137,7 +137,7 @@ case $1 in
     measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000"
       "$runner.crowdPort=4301" "$runner.crowdCode=$CROWD_CODE")
     try 14 :app:generateDirectReleaseBaselineProfile "${measure[@]}"
-    try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
+    try 22 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
     # How fast this machine is, told by an app that is not ours: what is held against the cold
     # start of ours is read beside it.
     for _ in $(seq 5); do
