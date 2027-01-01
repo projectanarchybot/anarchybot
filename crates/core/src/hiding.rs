@@ -22,9 +22,6 @@ impl Hiding {
 
     /// What is to be told in place of `event`, in order.
     pub(crate) fn apply(&self, mask: &Mask, mut event: Event) -> Vec<Event> {
-        if mask.is_empty() && self.streams().is_empty() {
-            return vec![event];
-        }
         let mut before = None;
         match &mut event {
             Event::Message { message, .. } => mask.message(message),

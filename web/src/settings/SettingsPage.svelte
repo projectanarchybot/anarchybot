@@ -50,6 +50,7 @@
   import NoticesCard from './NoticesCard.svelte'
   import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
+  import LoginsCard from './LoginsCard.svelte'
   import NotesCard from '../ties/NotesCard.svelte'
   import TellCard from '../ties/TellCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
@@ -123,7 +124,10 @@
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
     {:else if name === 'senhas'}
       <PasswordsCard wanted={group === name} />
-      {#if workspace.browser}<ProfilesCard />{/if}
+      {#if workspace.browser}
+        <ProfilesCard />
+        <LoginsCard />
+      {/if}
     {:else if name === 'dados'}
       <DataCard wanted={group === name} />
       {#if app.owns}<NotesCard />{/if}

@@ -31,6 +31,9 @@ export class BrowserSession {
   there = $state(true)
   /** An address that is none. */
   wrong = $state(false)
+  /** The addresses offered while one is written, asked for the first time one is. */
+  visited = $state.raw<string[]>([])
+  #asked = false
   text = $state<string>()
   teaching = $state.raw<{ steps: TaughtStep[]; since: number }>()
   taught = $state.raw<{ agentId: string; learned: Taught[] }>()
@@ -44,6 +47,16 @@ export class BrowserSession {
 
   #line: BrowserLine | undefined
   #painted = Promise.resolve()
+
+  offerVisited() {
+    if (this.#asked) return
+    this.#asked = true
+    this.app.ask({ type: 'visitedAddresses' }).then(
+      (visited) => (this.visited = visited),
+      // Asked again the next time: without them the address is written as before.
+      () => (this.#asked = false),
+    )
+  }
 
   constructor(private readonly app: App) {
     $effect(() => {

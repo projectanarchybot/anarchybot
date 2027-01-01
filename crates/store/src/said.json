@@ -1,0 +1,6 @@
+{
+  "labels": ["senha", "contraseña", "password", "passwd", "pwd", "pin", "chave de api", "api key", "api_key", "api-key", "apikey", "secret", "token"],
+  "marks": [":", "=", "->"],
+  "verbs": ["é", "eh", "es", "is"],
+  "words": 4
+}

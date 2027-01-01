@@ -1,19 +1,27 @@
-//! The words people want hidden. What is kept stays as it was written: the words are taken out of
+//! What is not to be read back: the words people want hidden, the passwords and keys they keep and
+//! whatever is made as a key is. What is kept stays as it was written: all of it is taken out of
 //! what is read to be shown, sent or told to a bot.
 
 use std::{
     borrow::Cow,
     collections::{BTreeSet, HashSet},
+    iter,
     ops::Range,
     sync::{Arc, PoisonError, RwLock},
 };
 
 use rusqlite::{Connection, params};
 
-use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
+use crate::{
+    Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, kept_values::KeptValues,
+    said, shapes,
+};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
+/// What stands where a password or a key was: not the mark of a word, so that each is put back
+/// by its own rule.
+pub const SECRET_MARK: &str = "●●●●●●";
 /// Shorter words are too common to hide.
 pub const SHORTEST_HIDDEN: usize = 4;
 /// Longer ones are no word.
@@ -28,13 +36,21 @@ pub fn can_hide(word: &str) -> bool {
     (SHORTEST_HIDDEN..=LONGEST_HIDDEN).contains(&length) && word.chars().all(char::is_alphanumeric)
 }
 
-/// The words hidden, of everybody of the house: what one hides shows to nobody.
-#[derive(Debug, Default)]
+/// What is taken out, of everybody of the house: what one hides or keeps shows to nobody.
+#[derive(Default)]
 pub struct Mask {
+    /// The passwords and keys kept that are taken out wherever they are written.
+    kept: Arc<KeptValues>,
     /// In order, so that whether one begins so is found at once, at every piece of a stream.
     words: BTreeSet<String>,
     /// The characters of the longest, so that longer runs are passed over at once.
     longest: usize,
+}
+
+impl std::fmt::Debug for Mask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Mask(..)")
+    }
 }
 
 impl Mask {
@@ -43,20 +59,75 @@ impl Mask {
         let words: BTreeSet<String> = words.into_iter().map(|word| word.to_lowercase()).collect();
         let longest = words.iter().map(|word| word.chars().count()).max();
         Self {
+            kept: Arc::default(),
             longest: longest.unwrap_or_default(),
             words,
         }
     }
 
+    /// The same, taking out these kept values too: those of them that no list holds. The others
+    /// are covered only where they are said to be passwords, kept or not.
+    #[must_use]
+    pub fn keeping(mut self, kept: Vec<String>) -> Self {
+        self.kept = Arc::new(KeptValues::new(kept));
+        self
+    }
+
+    /// Whether nobody hides a word or keeps a value. What is made as a key is taken out anyway.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.words.is_empty()
+        self.words.is_empty() && self.kept.is_empty()
+    }
+
+    /// Whether a text holds a mark that may stand over what is taken out.
+    #[must_use]
+    pub fn marks(&self, text: &str) -> bool {
+        text.contains(SECRET_MARK) || !self.is_empty() && text.contains(HIDDEN_WORD)
+    }
+
+    /// Whether a hidden word is in the text.
+    #[must_use]
+    pub fn hides_word(&self, text: &str) -> bool {
+        !self.word_ranges(text).is_empty()
+    }
+
+    /// Where the passwords and keys stand in a text, apart from one another and in order. `said`
+    /// takes in those that are only said to be passwords.
+    fn secret_ranges(&self, text: &str, said: bool) -> Vec<Range<usize>> {
+        let mut found = shapes::find(text);
+        if said {
+            said::find(text, &mut found);
+        }
+        // One that is a hidden word is taken out as the word it is.
+        found.retain(|range| !self.words.contains(&text[range.clone()].to_lowercase()));
+        self.kept.find(text, &mut found);
+        found.sort_unstable_by_key(|range| range.start);
+        found.dedup_by(|next, first| {
+            let over = next.start < first.end;
+            if over {
+                first.end = first.end.max(next.end);
+            }
+            over
+        });
+        found
+    }
+
+    /// The passwords and keys in a text, as they are written there.
+    #[must_use]
+    pub fn secrets_in<'a>(&self, text: &'a str) -> Vec<&'a str> {
+        let found = self.secret_ranges(text, true);
+        found.into_iter().map(|range| &text[range]).collect()
+    }
+
+    /// The kept values written in this, of those taken out wherever they are.
+    pub fn kept_within<'a>(&'a self, text: &'a str) -> impl Iterator<Item = &'a str> {
+        self.kept.within(text)
     }
 
     /// Where each hidden word stands in a text, whole and in any case.
-    fn ranges(&self, text: &str) -> Vec<Range<usize>> {
+    fn word_ranges(&self, text: &str) -> Vec<Range<usize>> {
         let mut found = Vec::new();
-        if self.is_empty() {
+        if self.words.is_empty() {
             return found;
         }
         let mut lower = String::new();
@@ -84,10 +155,30 @@ impl Mask {
         found
     }
 
-    /// The text with each hidden word replaced.
+    /// The text with each password, key and hidden word replaced.
     #[must_use]
     pub fn apply<'a>(&self, text: &'a str) -> Cow<'a, str> {
-        let found = self.ranges(text);
+        self.covering(text, true)
+    }
+
+    fn covering<'a>(&self, text: &'a str, said: bool) -> Cow<'a, str> {
+        let secrets = self.secret_ranges(text, said);
+        if secrets.is_empty() {
+            return self.apply_words(text);
+        }
+        let mut hidden = String::with_capacity(text.len());
+        let mut kept = 0;
+        for range in secrets {
+            hidden.push_str(&self.apply_words(&text[kept..range.start]));
+            hidden.push_str(SECRET_MARK);
+            kept = range.end;
+        }
+        hidden.push_str(&self.apply_words(&text[kept..]));
+        Cow::Owned(hidden)
+    }
+
+    fn apply_words<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        let found = self.word_ranges(text);
         if found.is_empty() {
             return Cow::Borrowed(text);
         }
@@ -105,6 +196,14 @@ impl Mask {
     /// As [`Mask::apply`], in place.
     pub fn hide(&self, text: &mut String) {
         if let Cow::Owned(hidden) = self.apply(text) {
+            *text = hidden;
+        }
+    }
+
+    /// As [`Mask::hide`], of what a person reads in order to write it again. What is only said to
+    /// be a password stays: nothing there uncovers it, and they would never see their own again.
+    pub fn hide_written(&self, text: &mut String) {
+        if let Cow::Owned(hidden) = self.covering(text, false) {
             *text = hidden;
         }
     }
@@ -131,9 +230,6 @@ impl Mask {
 
     /// Takes the words out of what a bot said in a message, of its steps and of what is quoted.
     pub fn message(&self, message: &mut Message) {
-        if self.is_empty() {
-            return;
-        }
         if let Some(card) = &mut message.card {
             self.card(card);
         }
@@ -169,9 +265,6 @@ impl Mask {
 
     /// The same, of all that a turn is told of what other bots said.
     pub fn turn(&self, turn: &mut StartedTurn) {
-        if self.is_empty() {
-            return;
-        }
         self.lines(&mut turn.news);
         // The answer of a bot, which may carry a word of another person's.
         if let Some(told) = &mut turn.told_before {
@@ -215,26 +308,57 @@ impl Mask {
 const CONTEXT: usize = 8;
 const SIDE: usize = 4;
 
-/// A text as it is shown, cut at each mask, and what each mask stands for.
+const MASKS: [&str; 2] = [HIDDEN_WORD, SECRET_MARK];
+
+/// A text cut at each mask: what stands between them, and which mask each is.
+fn cut(text: &str) -> (Vec<&str>, Vec<&'static str>) {
+    let mut found: Vec<_> = MASKS
+        .iter()
+        .flat_map(|&mask| text.match_indices(mask).map(move |(at, _)| (at, mask)))
+        .collect();
+    found.sort_unstable_by_key(|&(at, _)| at);
+    let mut parts = Vec::with_capacity(found.len() + 1);
+    let mut past = 0;
+    for &(at, mask) in &found {
+        parts.push(&text[past..at]);
+        past = at + mask.len();
+    }
+    parts.push(&text[past..]);
+    (parts, found.into_iter().map(|(_, mask)| mask).collect())
+}
+
+/// A text as it is shown, and what each of its masks stands for.
 struct Shown<'a> {
     text: String,
-    under: Vec<&'a str>,
+    under: Vec<(&'static str, &'a str)>,
 }
 
 impl<'a> Shown<'a> {
-    fn of(mask: &Mask, original: &'a str) -> Self {
+    fn of(mask: &Mask, original: &'a str, said: bool) -> Self {
+        let mut masked = Vec::new();
+        let mut from = 0;
+        let end = original.len()..original.len();
+        for secret in mask.secret_ranges(original, said).into_iter().chain([end]) {
+            let words = mask.word_ranges(&original[from..secret.start]);
+            let words = words.into_iter();
+            masked.extend(words.map(|word| (word.start + from..word.end + from, HIDDEN_WORD)));
+            from = secret.end;
+            if !secret.is_empty() {
+                masked.push((secret, SECRET_MARK));
+            }
+        }
         let mut text = String::with_capacity(original.len());
         let mut under = Vec::new();
         let mut kept = 0;
-        let end = original.len()..original.len();
-        for range in mask.ranges(original).into_iter().chain([end]) {
+        let end = (original.len()..original.len(), "");
+        for (range, mark) in masked.into_iter().chain([end]) {
             let plain = &original[kept..range.start];
             // The very mask, written there by someone, stands for itself.
-            under.extend(plain.matches(HIDDEN_WORD));
+            under.extend(cut(plain).1.into_iter().map(|mark| (mark, mark)));
             text.push_str(plain);
             if !range.is_empty() {
-                text.push_str(HIDDEN_WORD);
-                under.push(&original[range.clone()]);
+                text.push_str(mark);
+                under.push((mark, &original[range.clone()]));
             }
             kept = range.end;
         }
@@ -256,42 +380,85 @@ fn alike(one: impl Iterator<Item = char>, other: impl Iterator<Item = char>) -> 
 }
 
 impl Mask {
-    /// A text written from one that was read with words hidden, with each word put back where its
-    /// mask stayed, so that saving never writes a mask over a word. `originals` are the texts it
-    /// may have been read from; with none, nothing is written over.
-    pub(crate) fn unmask(&self, originals: &[&str], text: String) -> Result<String, StoreError> {
-        if originals.is_empty() || !text.contains('•') {
+    /// A text written from one that was read with something taken out, with each word, password
+    /// and key put back where its mask stayed, so that saving never writes a mask over one.
+    /// `originals` are the texts it may have been read from; with none, nothing is written over.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`StoreError::Masked`] when which mask is which cannot be told.
+    pub fn unmask(&self, originals: &[&str], text: String) -> Result<String, StoreError> {
+        if originals.is_empty() || !text.contains(['•', '●']) {
             return Ok(text);
         }
-        let shown: Vec<_> = originals.iter().map(|one| Shown::of(self, one)).collect();
-        // As it was read, or as it is kept.
-        for (original, shown) in originals.iter().zip(&shown) {
-            if text == shown.text || text == *original {
-                return Ok((*original).to_owned());
+        let mut shown = Vec::with_capacity(originals.len());
+        for &original in originals {
+            let by_a_bot = Shown::of(self, original, true);
+            let by_a_writer = Shown::of(self, original, false);
+            // As it was read, or as it is kept.
+            if text == original || text == by_a_bot.text || text == by_a_writer.text {
+                return Ok(original.to_owned());
             }
+            // What is only said to be a password, there in the clear, tells who read it.
+            let mut under = by_a_bot.under.iter();
+            let clear = under.any(|one| !by_a_writer.under.contains(one) && text.contains(one.1));
+            shown.push(if clear { by_a_writer } else { by_a_bot });
         }
-        let parts: Vec<&str> = text.split(HIDDEN_WORD).collect();
-        // What is left of a mask taken away by half would be written over its word.
-        let broken = parts.iter().any(|part| part.contains("••"))
-            || parts
-                .windows(2)
-                .any(|pair| pair[0].ends_with('•') || pair[1].starts_with('•'));
-        if broken && shown.iter().any(|one| !one.under.is_empty()) {
+        let (parts, masks) = cut(&text);
+        let covered = |mask: &str| {
+            let mut under = shown.iter().flat_map(|one| &one.under);
+            under.any(|&(other, _)| other == mask)
+        };
+        // What is left of a mask taken away by half would be written over what it stood for.
+        let broken = MASKS.iter().any(|&mask| {
+            let Some(dot) = mask.chars().next() else {
+                return false;
+            };
+            let two = String::from_iter([dot, dot]);
+            covered(mask)
+                && (parts.iter().any(|part| part.contains(&two))
+                    || parts
+                        .windows(2)
+                        .any(|pair| pair[0].ends_with(dot) || pair[1].starts_with(dot)))
+        });
+        if broken {
             return Err(StoreError::Masked);
         }
-        let around: Vec<Vec<&str>> = shown
-            .iter()
-            .map(|one| one.text.split(HIDDEN_WORD).collect())
-            .collect();
+        let around: Vec<_> = shown.iter().map(|one| cut(&one.text)).collect();
+        // All that stands from the first mask to the last is as it was read: each takes back its
+        // own, in order, even those that nothing on their lines tells apart.
+        let untouched = |(theirs, their_masks): &(Vec<&str>, Vec<&str>)| {
+            let inner = |parts: &[&str]| parts.len().saturating_sub(1).max(1);
+            !masks.is_empty()
+                && *their_masks == masks
+                && theirs[1..inner(theirs)] == parts[1..inner(&parts)]
+                && line(theirs[0], "").0 == line(parts[0], "").0
+                && line("", theirs[theirs.len() - 1]).1 == line("", parts[parts.len() - 1]).1
+        };
+        if let Some(which) = around.iter().position(untouched) {
+            let under = shown[which].under.iter().map(|&(_, under)| under);
+            let pieces = under.chain(iter::once(""));
+            return Ok(parts
+                .iter()
+                .zip(pieces)
+                .flat_map(|(&a, b)| [a, b])
+                .collect());
+        }
         let mut restored = parts[0].to_owned();
         let mut used = HashSet::new();
         let mut twice = HashSet::new();
-        for pair in parts.windows(2) {
+        for (pair, &mask) in parts.windows(2).zip(&masks) {
             let after = pair[1];
+            // A mask written where there never was anything to take out is only that.
+            if mask == SECRET_MARK && !covered(mask) {
+                restored.push_str(mask);
+                restored.push_str(after);
+                continue;
+            }
             let (left, right) = line(pair[0], after);
             let mut most = 0;
             let mut best = Vec::new();
-            for (which, around) in around.iter().enumerate() {
+            for (which, (around, _)) in around.iter().enumerate() {
                 for (at, read) in around.windows(2).enumerate() {
                     let (read_left, read_right) = line(read[0], read[1]);
                     let score = alike(read_left.chars().rev(), left.chars().rev())
@@ -300,7 +467,7 @@ impl Mask {
                     let sure = score >= CONTEXT
                         || same_left && (same_right || left.len() >= SIDE)
                         || same_right && right.len() >= SIDE;
-                    if !sure || score < most {
+                    if shown[which].under[at].0 != mask || !sure || score < most {
                         continue;
                     }
                     if score > most {
@@ -313,10 +480,10 @@ impl Mask {
             let Some(&first) = best.first() else {
                 return Err(StoreError::Masked);
             };
-            let word = shown[first.0].under[first.1];
+            let under = shown[first.0].under[first.1].1;
             if best
                 .iter()
-                .any(|&(which, at)| shown[which].under[at] != word)
+                .any(|&(which, at)| shown[which].under[at].1 != under)
             {
                 return Err(StoreError::Masked);
             }
@@ -328,10 +495,10 @@ impl Mask {
                     twice.insert(first.0);
                 }
             }
-            restored.push_str(word);
+            restored.push_str(under);
             restored.push_str(after);
         }
-        // Two masks read as the same one while another is nowhere: one word would take its place.
+        // Two masks read as the same one while another is nowhere: one would take its place.
         if twice
             .iter()
             .any(|&which| (0..shown[which].under.len()).any(|at| !used.contains(&(which, at))))
@@ -342,8 +509,8 @@ impl Mask {
     }
 }
 
-/// A text that arrives in pieces: the end of a piece that may be half of a hidden word waits for
-/// the rest of it.
+/// A text that arrives in pieces: the end of a piece that may be half of what is taken out waits
+/// for the rest of it.
 #[derive(Debug, Default)]
 pub struct Stream {
     held: String,
@@ -354,10 +521,6 @@ pub struct Stream {
 impl Stream {
     /// What of the text so far can be shown.
     pub fn push(&mut self, mask: &Mask, piece: &str) -> String {
-        if mask.is_empty() && self.held.is_empty() {
-            self.inside = piece.ends_with(char::is_alphanumeric);
-            return piece.to_owned();
-        }
         let mut text = std::mem::take(&mut self.held);
         text.push_str(piece);
         // Where the word that may go on begins.
@@ -369,8 +532,16 @@ impl Stream {
             .map_or(text.len(), |(at, _)| at);
         // A tail that begins the text may be the rest of a word already shown.
         let more_of_one = tail == 0 && self.inside;
-        if tail < text.len() && !more_of_one && mask.may_begin(&text[tail..]) {
-            self.held = text.split_off(tail);
+        let word =
+            (tail < text.len() && !more_of_one && mask.may_begin(&text[tail..])).then_some(tail);
+        let held = [
+            word,
+            shapes::may_begin(&text, self.inside),
+            mask.kept.may_begin(&text),
+            said::may_begin(&text, self.inside),
+        ];
+        if let Some(at) = held.into_iter().flatten().min() {
+            self.held = text.split_off(at);
         }
         self.give(mask, text)
     }
@@ -415,13 +586,21 @@ impl Hidden {
         *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(mask);
     }
 
+    fn cover(&self, kept: Vec<String>) {
+        let mut mask = self.0.write().unwrap_or_else(PoisonError::into_inner);
+        let words = mask.words.iter().cloned();
+        *mask = Arc::new(Mask::new(words).keeping(kept));
+    }
+
     /// Reads every list again.
     pub(crate) fn read(&self, connection: &Connection) -> rusqlite::Result<()> {
         let mut query = connection.prepare_cached("SELECT word FROM hidden_words")?;
         let words = query
             .query_map([], |row| row.get(0))?
             .collect::<rusqlite::Result<Vec<String>>>()?;
-        self.set(Mask::new(words));
+        let mut mask = Mask::new(words);
+        mask.kept = Arc::clone(&self.now().kept);
+        self.set(mask);
         Ok(())
     }
 }
@@ -431,6 +610,11 @@ impl Store {
     #[must_use]
     pub fn mask(&self) -> Arc<Mask> {
         self.hidden.now()
+    }
+
+    /// Takes these kept values, opened, out of all that is shown from now on.
+    pub fn cover(&self, kept: Vec<String>) {
+        self.hidden.cover(kept);
     }
 
     /// The words a person hides, in the order they were added.
@@ -493,6 +677,147 @@ mod tests {
         Mask::new(["Banana", "maçã", "cofre"].map(str::to_owned))
     }
 
+    /// What is shown of a text that arrives in two pieces.
+    fn told_in_two(mask: &Mask, text: &str, cut: usize) -> String {
+        let mut stream = Stream::default();
+        let mut told = stream.push(mask, &text[..cut]);
+        told.push_str(&stream.push(mask, &text[cut..]));
+        told.push_str(&stream.end(mask));
+        told
+    }
+
+    /// Catches a key or a kept password shown, whole or cut in two pieces.
+    #[test]
+    fn keys_and_kept_passwords_are_hidden_however_they_arrive() {
+        let kept = "Zu9! kq-Rm4#xW";
+        let mask = Mask::default().keeping(vec![kept.to_owned()]);
+        let key = ["sk-ant-api03-", "Ab3dEf6hIj9kLm2nOp5qRs8t"].concat();
+        let text = format!("entra com {kept} e a chave {key}, a senha do wifi é casa1234 e só");
+        let shown = format!(
+            "entra com {SECRET_MARK} e a chave {SECRET_MARK}, a senha do wifi é {SECRET_MARK} e só"
+        );
+        assert_eq!(mask.apply(&text), shown);
+        let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
+        for cut in cuts {
+            assert_eq!(told_in_two(&mask, &text, cut), shown, "cut at {cut}");
+        }
+        assert_eq!(letter_by_letter(&mask, &text), shown);
+    }
+
+    /// Catches what is shown telling that somebody keeps a password that can be guessed.
+    #[test]
+    fn a_password_that_can_be_guessed_changes_nothing_of_what_is_shown() {
+        let keeping = Mask::default().keeping(vec!["futebol10".to_owned(), "12345678".to_owned()]);
+        let empty = Mask::default();
+        let text = "tente futebol10, 12345678 ou abc123; a senha: futebol10 e o time de futebol";
+        assert_eq!(keeping.apply(text), empty.apply(text));
+        let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
+        for cut in cuts {
+            assert_eq!(
+                told_in_two(&keeping, text, cut),
+                told_in_two(&empty, text, cut),
+                "cut at {cut}"
+            );
+        }
+        assert_eq!(
+            letter_by_letter(&keeping, text),
+            letter_by_letter(&empty, text)
+        );
+    }
+
+    /// What is shown of a text that arrives a letter at a time.
+    fn letter_by_letter(mask: &Mask, text: &str) -> String {
+        let mut stream = Stream::default();
+        let mut shown: String = text
+            .chars()
+            .map(|c| stream.push(mask, c.encode_utf8(&mut [0; 4])))
+            .collect();
+        shown.push_str(&stream.end(mask));
+        shown
+    }
+
+    /// Catches a mark saved over the key it stands for.
+    #[test]
+    fn a_text_saved_as_it_was_read_keeps_its_keys() -> Result<(), StoreError> {
+        let mask = Mask::default().keeping(vec!["Zu9!kq-Rm4#xW".to_owned()]);
+        let original = "senha Zu9!kq-Rm4#xW do mercado";
+        let read = mask.apply(original).into_owned();
+        assert_eq!(mask.unmask(&[original], read.clone())?, original);
+        let edited = format!("{read} novo");
+        assert_eq!(
+            mask.unmask(&[original], edited)?,
+            format!("{original} novo")
+        );
+        let twice = format!("{read} {SECRET_MARK}");
+        assert!(matches!(
+            mask.unmask(&[original], twice),
+            Err(StoreError::Masked)
+        ));
+        Ok(())
+    }
+
+    const SAID: &str = "Senha do banco: Girassol#22\nSenha do wifi: casa1234\nfim";
+
+    /// Catches passwords changing places, or a line that cannot be taken away.
+    #[test]
+    fn each_password_follows_its_line() -> Result<(), StoreError> {
+        let mask = Mask::default();
+        let swapped = format!("Senha do wifi: {SECRET_MARK}\nSenha do banco: {SECRET_MARK}\nfim");
+        assert_eq!(
+            mask.unmask(&[SAID], swapped)?,
+            "Senha do wifi: casa1234\nSenha do banco: Girassol#22\nfim"
+        );
+        let one_left = format!("Senha do wifi: {SECRET_MARK}\nfim");
+        assert_eq!(
+            mask.unmask(&[SAID], one_left)?,
+            "Senha do wifi: casa1234\nfim"
+        );
+        Ok(())
+    }
+
+    /// Catches keys alone on their lines refused when another line changes, or given to the wrong
+    /// name when the names over them change places.
+    #[test]
+    fn masks_alone_on_their_lines_keep_their_order_only() -> Result<(), StoreError> {
+        let mask = Mask::default();
+        let first = ["ghp_", "0123456789abcdefghijABCDEFGHIJ012345"].concat();
+        let other = ["ghp_", "ABCDEFGHIJ0123456789abcdefghij543210"].concat();
+        let original = format!("Banco:\n{first}\nWifi:\n{other}\nfim");
+        let read = mask.apply(&original).into_owned();
+        assert_eq!(
+            mask.unmask(&[&original], format!("{read} de tudo"))?,
+            format!("{original} de tudo")
+        );
+        let swapped = format!("Wifi:\n{SECRET_MARK}\nBanco:\n{SECRET_MARK}\nfim");
+        assert!(matches!(
+            mask.unmask(&[&original], swapped),
+            Err(StoreError::Masked)
+        ));
+        Ok(())
+    }
+
+    /// Catches a person losing sight of a password they wrote, and a text read either way saved
+    /// with a mask over what it stood for.
+    #[test]
+    fn what_one_writes_shows_what_only_they_said() -> Result<(), StoreError> {
+        let mask = mask();
+        let key = ["ghp_", "0123456789abcdefghijABCDEFGHIJ012345"].concat();
+        let original = format!("cofre\nsenha: casa1234\nchave {key}");
+        let mut read = original.clone();
+        mask.hide_written(&mut read);
+        assert_eq!(
+            read,
+            format!("{HIDDEN_WORD}\nsenha: casa1234\nchave {SECRET_MARK}")
+        );
+        assert_eq!(mask.unmask(&[&original], read)?, original);
+        let by_a_bot = mask.apply(&original).into_owned();
+        assert_eq!(mask.unmask(&[&original], by_a_bot)?, original);
+        // A mask written where there never was a secret is only that.
+        let typed = format!("nota {SECRET_MARK}");
+        assert_eq!(mask.unmask(&["nota"], typed.clone())?, typed);
+        Ok(())
+    }
+
     #[test]
     fn whole_words_of_four_letters_or_more_are_hidden_in_any_case() {
         assert!(can_hide("maçã") && can_hide("cofre2"));
@@ -518,18 +843,13 @@ mod tests {
             let whole = mask.apply(text);
             let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
             for cut in cuts {
-                let mut stream = Stream::default();
-                let mut shown = stream.push(&mask, &text[..cut]);
-                shown.push_str(&stream.push(&mask, &text[cut..]));
-                shown.push_str(&stream.end(&mask));
-                assert_eq!(shown, whole, "{text:?} cut at {cut}");
+                assert_eq!(
+                    told_in_two(&mask, text, cut),
+                    whole,
+                    "{text:?} cut at {cut}"
+                );
             }
-            let mut stream = Stream::default();
-            let mut shown: String = text
-                .chars()
-                .map(|c| stream.push(&mask, c.encode_utf8(&mut [0; 4])))
-                .collect();
-            shown.push_str(&stream.end(&mask));
+            let shown = letter_by_letter(&mask, text);
             assert_eq!(shown, whole, "{text:?} a letter at a time");
         }
     }

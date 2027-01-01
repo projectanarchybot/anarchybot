@@ -4,7 +4,9 @@
 use std::{collections::BTreeMap, fs, time::Duration};
 
 use anarchy_core::{DraftInput, NewMailAccount, Secret};
-use anarchy_store::{Answer, Area, ItemFilter, Level, MailDraft, MailServer, Sign, Tools, Trust};
+use anarchy_store::{
+    Answer, Area, ItemFilter, Level, MailAccountId, MailDraft, MailServer, Sign, Tools, Trust,
+};
 use anyhow::Context;
 use engine_lab::FakeMail;
 use mail_parser::MessageParser;
@@ -561,6 +563,24 @@ async fn held_for(hold: Duration) -> Result<(Team, FakeMail)> {
     Ok((team, server))
 }
 
+/// The team of [`held_for`], holding nothing, with its account.
+async fn with_its_account() -> Result<(Team, FakeMail, MailAccountId)> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    let accounts = team.core.mail_accounts(PersonId::owner()).await?;
+    let id = accounts.first().context("no account")?.id.clone();
+    Ok((team, server, id))
+}
+
+/// Sends a message to Maria, and gives it as it left, whole and only its text.
+async fn sent_to_maria(team: &Team, server: &FakeMail) -> Result<(String, String)> {
+    let made = draft(team, "maria@example.com", "Portão").await?;
+    send(team, made, None).await?;
+    let (_, sent) = server.sent().remove(0);
+    let read = MessageParser::new().parse(&sent).context("not a message")?;
+    let text = read.body_text(0).context("no text")?.into_owned();
+    Ok((sent, text))
+}
+
 async fn attach(team: &Team, draft: MailDraft, name: &str, bytes: &[u8]) -> Result<MailDraft> {
     let owner = PersonId::owner();
     let mut upload = team.core.upload_document(name, owner.clone()).await?;
@@ -705,10 +725,8 @@ async fn everybody_who_had_it_is_offered_without_the_person() -> Result<()> {
 
 #[tokio::test]
 async fn another_address_is_used_only_once_the_server_accepts_it() -> Result<()> {
-    let (team, server) = held_for(Duration::ZERO).await?;
+    let (team, server, id) = with_its_account().await?;
     let owner = PersonId::owner;
-    let accounts = team.core.mail_accounts(owner()).await?;
-    let id = accounts.first().context("no account")?.id.clone();
     let set = |other: &str| {
         let (id, other) = (id.clone(), other.to_owned());
         team.core
@@ -718,14 +736,34 @@ async fn another_address_is_used_only_once_the_server_accepts_it() -> Result<()>
     assert!(set("contato@example.com").await.is_err());
     server.allows("contato@example.com");
     set("contato@example.com").await?;
-    let made = draft(&team, "maria@example.com", "Portão").await?;
-    send(&team, made, None).await?;
 
-    let (_, sent) = server.sent().remove(0);
+    let (sent, text) = sent_to_maria(&team, &server).await?;
     assert!(sent.contains("From: <contato@example.com>"), "{sent}");
-    let read = MessageParser::new().parse(&sent).context("not a message")?;
-    let text = read.body_text(0).context("no text")?;
     assert!(text.ends_with("Ana, 5555"), "{text}");
+    Ok(())
+}
+
+/// Catches a mask saved over the key of a signature that is written again.
+#[tokio::test]
+async fn a_signature_written_again_keeps_the_key_under_its_mask() -> Result<()> {
+    let (team, server, id) = with_its_account().await?;
+    let owner = PersonId::owner;
+    let key = ["ghp_", "0123456789abcdefghijABCDEFGHIJ012345"].concat();
+    let set = |signature: String| {
+        let id = id.clone();
+        team.core
+            .set_mail_identity(owner(), id, signature, String::new(), false)
+    };
+
+    set(format!("Ana\nchave {key}")).await?;
+    let accounts = team.core.mail_accounts(owner()).await?;
+    let shown = accounts.first().context("no account")?.signature.clone();
+    assert!(!shown.contains(&key), "{shown}");
+    set(shown.replace("Ana", "Ana Souza")).await?;
+
+    let (_, text) = sent_to_maria(&team, &server).await?;
+    assert!(text.contains(&key), "{text}");
+    assert!(text.contains("Ana Souza"), "{text}");
     Ok(())
 }
 

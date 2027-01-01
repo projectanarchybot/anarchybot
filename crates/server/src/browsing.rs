@@ -389,7 +389,14 @@ async fn obey(
         }
         Command::Go { url } => match viewer.go(&url).await {
             Ok(false) => return Some(Message::Text(wire::frame(&Told::NotAddress))),
-            other => other.map(drop),
+            Ok(true) => {
+                let person = who.person.clone();
+                if let Err(error) = app.core.note_visit(person, conversation, &url).await {
+                    tracing::warn!(%error, "could not keep an address");
+                }
+                Ok(())
+            }
+            Err(error) => Err(error),
         },
         Command::Back => viewer.travel(-1).await,
         Command::Forward => viewer.travel(1).await,

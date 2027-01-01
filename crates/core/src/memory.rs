@@ -63,7 +63,7 @@ impl Core {
 
     /// The page as the screen shows it.
     fn shown(&self, mut page: MemoryPage) -> MemoryPage {
-        self.inner.store.mask().hide(&mut page.text);
+        self.inner.store.mask().hide_written(&mut page.text);
         page
     }
 
@@ -123,7 +123,7 @@ impl Core {
         let mut versions = self.inner.store.page_versions(project_id, id).await?;
         let mask = self.inner.store.mask();
         for version in &mut versions {
-            mask.hide(&mut version.text);
+            mask.hide_written(&mut version.text);
         }
         Ok(versions)
     }
