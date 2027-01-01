@@ -59,9 +59,10 @@ let callCommandsSent = [
     "callStart", "callAnswer", "callDecline", "callTake", "callBack", "callHangUp", "callPlayed", "callCardShown",
 ]
 
-/// The first byte of a binary frame: what the microphone takes, and what the bot says.
+/// The first byte of a binary frame: what the microphone takes, what the bot says and what the camera sees.
 let microphoneFrame: UInt8 = 1
 let speechFrame: UInt8 = 2
+let pictureFrame: UInt8 = 3
 
 extension Command {
     /// What says how to take a call here: in which language, and that this is a phone.

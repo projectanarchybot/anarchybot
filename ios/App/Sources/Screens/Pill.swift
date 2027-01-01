@@ -73,24 +73,7 @@ struct Pill: View {
         .onChange(of: title, initial: true) { AccessibilityNotification.Announcement(title).post() }
     }
 
-    private var title: String? {
-        let name = agent.name
-        switch activity.state {
-        case "working":
-            if let step = activity.step {
-                let doing = words.doing(step)
-                return words.pill_doing(name, doing.prefix(1).lowercased() + doing.dropFirst())
-            }
-            return activity.writing ? words.pill_writing(name) : words.pill_thinking(name)
-        case "queued": return words.pill_queued(name)
-        case "waiting": return words.pill_waiting(name)
-        case "stopped": return words.pill_stopped(name)
-        case "failed": return words.pill_failed(name)
-        case "paused": return words.pill_paused(name)
-        case "limit": return words.pill_limit(name)
-        default: return nil
-        }
-    }
+    private var title: String? { words.atWork(agent.name, activity) }
 
     @ViewBuilder
     private var actions: some View {
@@ -118,6 +101,27 @@ struct Pill: View {
         .buttonStyle(.plain)
         .accessibilityLabel(words.pill_stop(agent.name))
         .accessibilityIdentifier("stopPill")
+    }
+}
+
+extension Words {
+    /// What a bot is doing now, said in one line.
+    func atWork(_ name: String, _ activity: Activity) -> String? {
+        switch activity.state {
+        case "working":
+            if let step = activity.step {
+                let doing = self.doing(step)
+                return pill_doing(name, doing.prefix(1).lowercased() + doing.dropFirst())
+            }
+            return activity.writing ? pill_writing(name) : pill_thinking(name)
+        case "queued": return pill_queued(name)
+        case "waiting": return pill_waiting(name)
+        case "stopped": return pill_stopped(name)
+        case "failed": return pill_failed(name)
+        case "paused": return pill_paused(name)
+        case "limit": return pill_limit(name)
+        default: return nil
+        }
     }
 }
 

@@ -156,10 +156,20 @@ final class Link {
     }
 
     /// What the microphone takes in a call. It is of now: without a connection nothing keeps it.
+    /// What the microphone of a call took: dropped while there is no connection.
     func sound(_ samples: Data) {
+        binary(microphoneFrame, samples)
+    }
+
+    /// What the camera of a call sees: nothing ends the showing.
+    func picture(_ jpeg: Data) {
+        binary(pictureFrame, jpeg)
+    }
+
+    private func binary(_ kind: UInt8, _ rest: Data) {
         guard welcomed != nil else { return }
-        var frame = Data([microphoneFrame])
-        frame.append(samples)
+        var frame = Data([kind])
+        frame.append(rest)
         socket?.send(.data(frame)) { _ in }
     }
 

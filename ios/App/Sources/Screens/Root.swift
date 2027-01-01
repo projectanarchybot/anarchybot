@@ -22,6 +22,8 @@ enum Screen: Hashable {
     case folder(String)
     /// A conversation with this bot to note the receipt of a photo.
     case receipt(String)
+    /// Where the meeting of this group is marked.
+    case meeting(String)
 }
 
 enum Tab {
@@ -133,6 +135,7 @@ private struct Inside: View {
             CallStrip(graph: graph)
             screens
                 .modifier(CopyAsk(graph: graph))
+                .modifier(ArrivalAsk(graph: graph))
                 .modifier(ServerNews(graph: graph))
         }
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
@@ -230,6 +233,7 @@ private struct Inside: View {
                     case .found(let id, let messageId):
                         let agentIds = graph.team.workspace?.conversations.first { $0.id == id }?.agentIds
                         Chat(graph: graph, id: id, agentIds: agentIds ?? [], seek: messageId)
+                    case .meeting(let id): MeetingScreen(graph: graph, conversationId: id)
                     case .search: Search(graph: graph, way: way)
                     case .newTalk: NewTalk(graph: graph, way: way)
                     case .folder(let id): FolderScreen(graph: graph, way: way, folderId: id)

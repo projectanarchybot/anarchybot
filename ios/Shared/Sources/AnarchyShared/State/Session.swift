@@ -390,6 +390,11 @@ public final class Session: Listener {
         call?.sound(samples)
     }
 
+    /// What the camera sees. Without a connection it is dropped.
+    func picture(_ jpeg: Data) {
+        link.picture(jpeg)
+    }
+
     /// Says a command and waits for what the server answers to it.
     func ask(_ command: Command) async -> Reply {
         await withCheckedContinuation { done in

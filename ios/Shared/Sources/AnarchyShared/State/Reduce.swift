@@ -19,6 +19,8 @@ extension Conversation {
         case .activities(let activities): next.activities = activities
         case .attachments(let attachments): next.attachments = attachments
         case .serviceOffers(let offers, _): next.serviceOffers = offers
+        case .calls(let calls): next.calls = calls
+        case .meetings(let meetings): next.meetings = meetings
         case .other: break
         }
         return next

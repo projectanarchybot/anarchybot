@@ -246,7 +246,7 @@ extension FlowsTests {
         }
     }
 
-    private func turningTheVoiceOn(port: UInt16, code: String) throws {
+    func turningTheVoiceOn(port: UInt16, code: String) throws {
         let (other, _) = try another(port: port, code: code)
         try finished {
             let install = Command(type: "voiceInstall", fields: ["english": .flag(false)])
@@ -356,7 +356,7 @@ extension FlowsTests {
 
     /// Asks for the call, and lets the app use the microphone when it is the first time, which a slow machine
     /// may take long to ask.
-    private func call() {
+    func call() {
         tap(element("call"))
         let allow = system.buttons["Allow"]
         let until = Date() + patience
@@ -366,7 +366,7 @@ extension FlowsTests {
         seen(element("hangUp"))
     }
 
-    private func hangUp() {
+    func hangUp() {
         tap(element("hangUp"))
         gone(element("hangUp"))
     }

@@ -37,6 +37,9 @@ enum Notices {
     /// The identifier of the notice of a backup asked for, the tag the server pushes it with.
     private static let copyNotice = "copy-asked"
 
+    /// Who waits to be let in: the notice asks in the app.
+    private static let doorNotice = "door-"
+
     static func cancel(_ conversationId: String) {
         center.removeDeliveredNotifications(withIdentifiers: [conversationId])
     }
@@ -82,6 +85,13 @@ enum Notices {
             let pages = pageWords(for: words.language)
             show(copyNotice, pages.restore_askTitle, pages.restore_askText(copy.label), approval: nil, words)
         }
+        let came = Set(old.anywhere?.arrivals.map(\.id) ?? [])
+        let waiting = new.anywhere?.arrivals ?? []
+        for one in waiting where !came.contains(one.id) && now.owns {
+            let pages = pageWords(for: words.language)
+            show(doorNotice + one.id, pages.arrival_title, pages.deviceKind(one), approval: nil, words)
+        }
+        for id in came.subtracting(waiting.map(\.id)) { cancel(doorNotice + id) }
         let stillAsked = Set(new.requests.map(\.conversationId))
         for one in old.requests where !stillAsked.contains(one.conversationId) { cancel(one.conversationId) }
         let working = Set(
@@ -101,7 +111,8 @@ enum Notices {
         let graph = Graph.shared
         await graph.begin()
         guard action == refuse || action == allow, let approvalId else {
-            graph.asked = .some(conversationId == copyNotice ? "#/" : "#/conversa/\(conversationId)")
+            let home = conversationId == copyNotice || conversationId.hasPrefix(doorNotice)
+            graph.asked = .some(home ? "#/" : "#/conversa/\(conversationId)")
             return
         }
         guard let session = graph.session else { return }

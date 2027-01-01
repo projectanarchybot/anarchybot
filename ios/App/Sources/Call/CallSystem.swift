@@ -10,6 +10,8 @@ final class CallSystem: NSObject {
     private let controller = CXCallController()
     private var id: UUID?
     private weak var call: LiveCall?
+    /// While the camera is shown, the telephone is held away from the ear.
+    private var held = false
 
     override init() {
         let configuration = CXProviderConfiguration()
@@ -57,6 +59,17 @@ final class CallSystem: NSObject {
         request(CXSetMutedCallAction(call: id, muted: on)) {}
     }
 
+    /// Showing the camera, the voice goes to the loudspeaker where it would go to the ear.
+    func showing(_ on: Bool) {
+        held = on
+        let session = AVAudioSession.sharedInstance()
+        if !on {
+            try? session.overrideOutputAudioPort(.none)
+        } else if session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver }) {
+            try? session.overrideOutputAudioPort(.speaker)
+        }
+    }
+
     /// Ended from a screen of the app.
     func hungUp() {
         guard let id else { return }
@@ -81,6 +94,7 @@ final class CallSystem: NSObject {
 
     private func forget() {
         id = nil
+        if held { showing(false) }
         UIDevice.current.isProximityMonitoringEnabled = false
     }
 

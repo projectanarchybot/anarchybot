@@ -332,7 +332,9 @@ final class Graph {
             if failed { callProblem = (conversationId, words.call_failed) }
         }
         call = made
-        made.begin(name: team.agent(agentId).name)
+        // The meeting of a group goes by the name of its conversation.
+        let group = team.conversations[conversationId].flatMap { $0.agentIds.count > 1 ? $0.title : nil }
+        made.begin(name: group.flatMap { $0.isEmpty ? nil : $0 } ?? team.agent(agentId).name)
     }
 
     /// Does something with the session, in its own actor, in the order asked.
