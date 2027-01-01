@@ -4,7 +4,8 @@
   import { later } from '../lib/lazy'
   import { t } from '../lib/page-texts'
   import type { MailAccount, MailServer, NewMailAccount } from '../lib/protocol'
-  import { APPS, EMAIL } from '../lib/route'
+  import { APPS, EMAIL, LINK_ID, mailHref } from '../lib/route'
+  import EnterWith from './EnterWith.svelte'
   import Input from './Input.svelte'
   import LinkPage from './LinkPage.svelte'
   import PasswordHelp from './PasswordHelp.svelte'
@@ -29,13 +30,16 @@
 
   const server = (host: string, port: string): MailServer => ({ host: host.trim(), port: Number(port) })
 
+  function linkedNow(): void {
+    onlinked()
+    location.hash = EMAIL
+  }
+
   async function link() {
     const servers = other ? { imap: server(imapHost, imapPort), smtp: server(smtpHost, smtpPort) } : {}
     const account: NewMailAccount = { address: address.trim(), password, ...servers }
     const linked = await linking.run(() => app.ask({ type: 'addMailAccount', account }))
-    if (!linked) return
-    onlinked()
-    location.hash = EMAIL
+    if (linked) linkedNow()
   }
 </script>
 
@@ -53,6 +57,15 @@
   onedit={{ label: t.linking.identity, chosen: (id) => (editing = id) }}
   onretry={() => void linking.run(() => app.ask({ type: 'refreshMail' }))}
 >
+  <EnterWith
+    ways={[
+      { provider: 'google', service: 'google-gmail' },
+      { provider: 'microsoft', service: 'microsoft-mail' },
+    ]}
+    linked={accounts}
+    here={mailHref(LINK_ID)}
+    onentered={linkedNow}
+  />
   <Input label={t.linking.mail} bind:value={address} type="email" autocomplete="email" required />
   <Input label={t.linking.password} bind:value={password} type="password" autocomplete="off" required help={t.linking.passwordHelp} />
   {#if other}

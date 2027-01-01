@@ -2779,6 +2779,8 @@ export type Settings = {
   notices: Notices
   registrations: Registration[]
   google: GoogleApps
+  /** What a person enters with nothing registered in this server, and whether that is out. */
+  entry: { providers: ('google' | 'microsoft' | 'github' | 'slack')[]; down: boolean }
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
   /** Whether the cards of links are made. */

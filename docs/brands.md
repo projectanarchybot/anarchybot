@@ -31,3 +31,5 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 | `whatsapp` | WhatsApp (Meta) | App Store |
 
 Taken on 2026-12-24. "App Store" is the icon of the app the owner publishes there.
+
+`sign-in/microsoft.svg` is the symbol on the button that enters with Microsoft, downloaded as published among the [branding guidelines for applications](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps) on 2027-01-01.

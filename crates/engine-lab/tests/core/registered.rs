@@ -89,8 +89,29 @@ impl Entering {
     }
 }
 
+/// A Google and an e-mail pretended, of one account.
+pub(crate) async fn google_with_mail(issuer: &str) -> Result<(FakeSignIn, FakeMail)> {
+    let server = FakeSignIn::start().await?;
+    let mail = FakeMail::start().await?;
+    server.change(|ways| {
+        ways.sends_issuer = Some(issuer.to_owned());
+        ways.email = Some(FakeMail::USER.to_owned());
+        // Every use renews the token, so that an end is seen at once.
+        ways.lasts = 1;
+    });
+    Ok((server, mail))
+}
+
+/// A mail server pretended on this computer.
+pub(crate) fn this_computer(port: u16) -> MailServer {
+    MailServer {
+        host: "127.0.0.1".to_owned(),
+        port,
+    }
+}
+
 /// How many messages of the owner can be read.
-async fn inbox(team: &Team) -> Result<usize> {
+pub(crate) async fn inbox(team: &Team) -> Result<usize> {
     let list = team
         .core
         .mail_list(PersonId::owner(), None, false, false)
@@ -100,24 +121,13 @@ async fn inbox(team: &Team) -> Result<usize> {
 
 #[tokio::test]
 async fn gmail_is_entered_with_the_account_of_google_until_google_ends_it() -> Result<()> {
-    let server = FakeSignIn::start().await?;
-    let mail = FakeMail::start().await?;
-    server.change(|ways| {
-        ways.sends_issuer = Some(GOOGLE.to_owned());
-        ways.email = Some(FakeMail::USER.to_owned());
-        // Every use renews the token, so that an end is seen at once.
-        ways.lasts = 1;
-    });
-    let at = |port| MailServer {
-        host: "127.0.0.1".to_owned(),
-        port,
-    };
+    let (server, mail) = google_with_mail(GOOGLE).await?;
     let origin = server.origin().to_owned();
     let places = GooglePlaces {
         accounts: origin.clone(),
         tokens: origin.clone(),
-        imap: at(mail.imap_port),
-        smtp: at(mail.smtp_port),
+        imap: this_computer(mail.imap_port),
+        smtp: this_computer(mail.smtp_port),
         caldav: origin,
     };
     let mut entering = Entering::start(server, |settings| settings.google = places).await?;

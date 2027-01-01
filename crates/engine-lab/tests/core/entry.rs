@@ -6,11 +6,15 @@ use std::sync::Arc;
 use anarchy_core::{
     GooglePlaces, Holder, LinkOutcome, MicrosoftPlaces, Provider, Returned, Settings,
 };
-use anarchy_store::{BrowserId, ConnectorError, Engine, MailServer, PersonId, ServiceLevel};
+use anarchy_store::{BrowserId, ConnectorError, Engine, PersonId, ServiceLevel};
 use anyhow::{Context, Result, bail};
 use engine_lab::{FakeMail, FakeSignIn, PretendedEntry, SERVICE_RETURN, Team};
 
-use super::{converse_and_wait, fake, last_text, linking::changer, registered::register};
+use super::{
+    converse_and_wait, fake, last_text,
+    linking::changer,
+    registered::{google_with_mail, inbox, register, this_computer},
+};
 
 const ORIGIN: &str = "http://127.0.0.1:4317";
 
@@ -61,12 +65,8 @@ impl Through {
 
 /// Where the pretended provider and e-mail are.
 fn places(server: &FakeSignIn, mail: &FakeMail) -> impl FnOnce(&mut Settings) {
-    let at = |port| MailServer {
-        host: "127.0.0.1".to_owned(),
-        port,
-    };
     let origin = server.origin().to_owned();
-    let (imap, smtp) = (at(mail.imap_port), at(mail.smtp_port));
+    let (imap, smtp) = (this_computer(mail.imap_port), this_computer(mail.smtp_port));
     move |settings| {
         settings.google = GooglePlaces {
             accounts: origin.clone(),
@@ -83,12 +83,6 @@ fn places(server: &FakeSignIn, mail: &FakeMail) -> impl FnOnce(&mut Settings) {
     }
 }
 
-async fn inbox(team: &Team) -> Result<usize> {
-    let owner = PersonId::owner();
-    let list = team.core.mail_list(owner, None, false, false).await?;
-    Ok(list.messages.len())
-}
-
 const LETTER: &str = "From: bia@example.com\nTo: ana@example.com\nSubject: oi\n\
      Date: Mon, 21 Dec 2026 10:00:00 +0000\n\noi\n";
 
@@ -96,13 +90,7 @@ const LETTER: &str = "From: bia@example.com\nTo: ana@example.com\nSubject: oi\n\
 /// address than the one of our service.
 #[tokio::test]
 async fn gmail_is_entered_by_our_registration_and_renewed_by_our_service() -> Result<()> {
-    let server = FakeSignIn::start().await?;
-    let mail = FakeMail::start().await?;
-    server.change(|ways| {
-        ways.sends_issuer = Some("https://accounts.google.com".to_owned());
-        ways.email = Some(FakeMail::USER.to_owned());
-        ways.lasts = 1;
-    });
+    let (server, mail) = google_with_mail("https://accounts.google.com").await?;
     let adjust = places(&server, &mail);
     let through = Through::start(server, adjust).await?;
 

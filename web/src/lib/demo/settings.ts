@@ -85,6 +85,7 @@ export const demoSettings: Settings = {
   notices: demoNotices,
   registrations: [],
   google: { mail: [], calendar: [] },
+  entry: { providers: [], down: false },
   terminal: { on: true, needsCode: false },
   linkCards: true,
 }
@@ -108,6 +109,7 @@ export const emptySettings: Settings = {
   notices: { ...demoNotices, subscribed: false, bot: undefined },
   registrations: [],
   google: { mail: [], calendar: [] },
+  entry: { providers: [], down: false },
   terminal: demoSettings.terminal,
   linkCards: true,
 }
@@ -227,8 +229,11 @@ const UNWELCOME_SERVICE = 'figma'
 /** Links a service of the store, as far as the demo goes: what enters by the browser waits for the way back. */
 export function linkService(settings: Settings, key: string, house: boolean): { settings: Settings; next: LinkedNext } {
   const service = table.services.find((one) => one.key === key)
-  if (!service) throw new Refusal('missing')
+  if (!service && key !== 'microsoft-mail') throw new Refusal('missing')
   if (key === UNWELCOME_SERVICE) return { settings, next: { state: 'unwelcome' } }
+  // Entering by an account waits for the way back, as on a server. Microsoft's is of no service of the store.
+  if (!service || (settings.entry.providers.length > 0 && service.enters === 'app'))
+    return { settings, next: { state: 'visit', id: key, path: '/oauth/go?state=demo', host: 'accounts.google.com' } }
   const before = settings.connectors.find((one) => one.service === key && (one.mine === true) !== house)
   const id = before?.id ?? `${key}-${house ? 'house' : 'mine'}`
   // Gmail and Agenda are of an app: signing in to Google puts them there.

@@ -68,6 +68,14 @@ const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { na
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
+const waitingToEnter = async (page: Page) => {
+  await page.getByRole('button', { name: 'Entrar com Google' }).click()
+  await expect(page.getByText('Termine de entrar no Google, na outra aba.')).toBeVisible()
+}
+const theWholeOfGoogle = async (page: Page) => {
+  await page.getByRole('main').getByRole('button').filter({ has: page.getByText('Google', { exact: true }) }).first().click()
+  await expect(page.getByRole('heading', { name: 'O que ligar' })).toBeVisible()
+}
 const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar Cora' }).scrollIntoViewIfNeeded()
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
@@ -1367,6 +1375,11 @@ const screens: Screen[] = [
     { name: 'correio', path: '/?scene=life#/email', prepare: mailLoaded },
     { name: 'ligar-agenda', path: '/?scene=day#/agenda', prepare: appears('heading', 'Ligar a agenda') },
     { name: 'ligar-correio', path: '/?scene=day#/email', prepare: appears('heading', 'Ligar o e-mail') },
+    { name: 'entrar-correio', path: '/?scene=day&entry#/email', prepare: appears('button', 'Entrar com Microsoft') },
+    { name: 'entrar-agenda', path: '/?scene=day&entry#/agenda', prepare: appears('button', 'Entrar com Google') },
+    { name: 'entrar-fora-do-ar', path: '/?scene=day&entry=down#/email', prepare: appears('button', 'Entrar com Google') },
+    { name: 'entrar-esperando', path: '/?scene=day&entry#/email', prepare: waitingToEnter },
+    { name: 'entrar-loja', path: '/?scene=store&entry#/prontos/servicos', prepare: theWholeOfGoogle },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },

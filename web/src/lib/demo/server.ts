@@ -528,6 +528,9 @@ export class DemoServer implements Connection {
 
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
+    // `entry` in the address: accounts are entered by our registration; `down` says that is out.
+    const entry = address?.get('entry')
+    if (entry != null) this.#settings = { ...this.#settings, entry: { providers: ['google', 'microsoft', 'github', 'slack'], down: entry === 'down' } }
     // Any scene of a server a person named.
     const called = address?.get('called')
     if (called) this.#workspace = { ...this.#workspace, serverName: called, serverNamed: true }
