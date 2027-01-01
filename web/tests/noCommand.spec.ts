@@ -1,6 +1,7 @@
 /** Each moment where a screen asked for a command before, as it is now: a button, or nothing to do. */
 
 import { expect, test, type Page } from '@playwright/test'
+import { pick } from './listed'
 import { photographed } from './photos'
 import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
@@ -100,6 +101,15 @@ photographed('reading a calendar by its link, in the advanced mode', 'sc-agenda-
   await expect(page.getByLabel('Seu e-mail')).toBeVisible()
   await page.getByRole('button', { name: 'Somente leitura, por link' }).click()
   await page.getByLabel('Link da agenda').fill('https://agenda.exemplo.com/feed.ics')
+})
+
+photographed('the address an outside service calls a routine at', 'sc-rotina-chamada', async (page) => {
+  await page.goto('/?scene=still#/rotinas')
+  await pick(page, 'Erro novo no site')
+  await page.getByRole('button', { name: 'Criar novo endereço' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
+  await expect(page.getByRole('button', { name: 'Copiar a chave' })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/curl|Bearer/)
 })
 
 test('asking a bot for help opens a conversation with the request written', async ({ page }) => {

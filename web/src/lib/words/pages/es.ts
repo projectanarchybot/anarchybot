@@ -827,7 +827,6 @@ const es: PageWords = {
     shownOnce: 'Cópiala ahora: la clave no se vuelve a mostrar.',
     address: 'Dirección',
     secret: 'Clave',
-    example: 'Ejemplo',
     onlyHere: onlyReaches('la computadora del servidor'),
     onlyHereAt: onlyReaches,
     paused: 'En pausa',

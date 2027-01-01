@@ -827,7 +827,6 @@ const en: PageWords = {
     shownOnce: 'Copy it now: the secret is not shown again.',
     address: 'Address',
     secret: 'Secret',
-    example: 'Example',
     onlyHere: onlyReaches('the computer of the server'),
     onlyHereAt: onlyReaches,
     paused: 'Paused',

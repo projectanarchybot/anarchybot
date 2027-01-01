@@ -140,7 +140,7 @@ private fun FlowFields(
         val plan = draft.copy(name = draft.name.trim())
         editing.keep(plan)
         activity.graph.tell {
-            write(PageCommands.putFlow(plan.id, plan.name, stepsOf(written(plan.steps))))
+            write(PageCommands.putFlow(plan, stepsOf(written(plan.steps))))
             read(PageQuestions.flows)
         }
     }

@@ -6,10 +6,13 @@ import anarchy.shared.contract.Check
 import anarchy.shared.contract.Routine
 import anarchy.shared.contract.Watch
 import anarchy.shared.contract.When
+import anarchy.shared.contract.Wire
+import anarchy.shared.contract.putRest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -81,8 +84,16 @@ val WATCHED =
         "page_changed" to "page",
     )
 
-private fun whenOf(at: When): JsonObject =
-    buildJsonObject {
+/** Of a routine, what the server alone says. */
+private val ROUTINE_TOLD = setOf("projectId", "conversationId", "learned", "flowPaused", "skippedAt", "skippedBusy")
+
+private val KINDS = setOf("clock", "every", "call")
+
+private fun whenOf(at: When): JsonObject {
+    // Of a newer server: as it came.
+    if (at.kind !in KINDS) return Wire.encodeToJsonElement(When.serializer(), at).jsonObject
+    return buildJsonObject {
+        putRest(at.rest)
         put("kind", at.kind)
         if (at.kind == "every") {
             put("minutes", at.minutes)
@@ -97,10 +108,12 @@ private fun whenOf(at: When): JsonObject =
         at.monthDay?.let { put("monthDay", it) }
         at.month?.let { put("month", it) }
     }
+}
 
 /** What of a routine the person decides, as it is sent: what is absent is not. */
 fun planOf(routine: Routine): JsonObject =
     buildJsonObject {
+        putRest(routine.rest, ROUTINE_TOLD)
         put("id", routine.id)
         put("name", routine.name)
         put("agentId", routine.agentId)
@@ -118,6 +131,8 @@ fun planOf(routine: Routine): JsonObject =
         if (routine.remember) put("remember", true)
         routine.perDay?.let { put("perDay", it) }
         routine.overlap?.let { put("overlap", it) }
+        routine.model?.let { put("model", it) }
+        routine.maxMinutes?.let { put("maxMinutes", it) }
         routine.check?.let {
             putJsonObject("check") {
                 put("when", it.`when`)

@@ -145,7 +145,7 @@ private fun RoutineFields(
         }
         RoutineBody(activity, state, draft, change)
         if (draft.`when`.kind == "call") {
-            CallAddressPart(activity, editing.address, routine != null && !dirty, routines.public, state.advanced) { replacing = true }
+            CallAddressPart(activity, editing.address, routine != null && !dirty, routines.public) { replacing = true }
         }
         routine?.runs?.takeIf { it.isNotEmpty() }?.let { runs ->
             Say(pages.routinesPage_latest, size = LetterSizes.s13, color = LocalColors.current.muted)

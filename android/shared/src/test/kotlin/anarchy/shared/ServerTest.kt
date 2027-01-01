@@ -331,10 +331,10 @@ class ServerTest {
                 steps = listOf(PathStep(agentId = bot, task = "echo chegou")),
             )
         val steps = listOf(PathStep(agentId = bot, task = "echo um"), PathStep(task = "conferir"))
-        val flow = newId()
+        val flow = Flow(newId(), "Viagem")
         session.run {
             write(PageCommands.putAutomation(planOf(automation)))
-            write(PageCommands.putFlow(flow, "Viagem", stepsOf(steps)))
+            write(PageCommands.putFlow(flow, stepsOf(steps)))
             read(PageQuestions.automations)
             read(PageQuestions.flows)
         }

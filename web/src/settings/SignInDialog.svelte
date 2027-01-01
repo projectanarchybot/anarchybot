@@ -53,7 +53,7 @@
       <p class="text-muted">{t.connectors.notByItself}</p>
     {:else if 'redirect' in next}
       <p class="text-muted">{t.connectors.registerByHand}</p>
-      <Command command={next.redirect} />
+      <Command command={next.redirect} label={t.care.apps.copyAddress} />
       <Field label={t.connectors.clientId}>
         {#snippet children(field)}
           <input class="control h-12 max-mid:text-16" autocomplete="off" required spellcheck="false" {...field} bind:value={clientId} />
