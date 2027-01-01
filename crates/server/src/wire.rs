@@ -92,7 +92,12 @@ pub(crate) enum Command {
         /// The contract the app speaks.
         #[serde(default = "contract::unsaid")]
         contract: u32,
+        /// The tab takes a long list of conversations in parts.
+        #[serde(default)]
+        parts: bool,
     },
+    /// The next part of the list of conversations. Comes as a frame of its own.
+    ListMore,
     /// Sends away whoever is helping with the server.
     EndVisit,
     LivePages,
@@ -2093,7 +2098,13 @@ pub(crate) enum Notice<'a> {
         payload: Option<Payload>,
     },
     Workspace {
-        workspace: Workspace<'a>,
+        workspace: &'a Workspace<'a>,
+    },
+    /// A part of the list of conversations that the workspace did not bring.
+    Listed {
+        conversations: &'a [Summary],
+        /// How many are still to come.
+        rest: usize,
     },
     /// Another tab of this person looked at a conversation.
     Looked {
@@ -2986,6 +2997,12 @@ pub(crate) struct Workspace<'a> {
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,
     pub(crate) conversations: Vec<Summary>,
+    /// How many of them come later, to a tab that takes parts.
+    #[serde(skip_serializing_if = "is_none_left")]
+    pub(crate) rest: usize,
+    /// When the newest of those that come later may be from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cut: Option<i64>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) groups: &'a [Group],
@@ -3063,6 +3080,14 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the settings are to be asked for again.
     #[serde(rename = "connectorsRev", skip_serializing_if = "is_zero")]
     pub(crate) connectors_rev: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_none_left(rest: &usize) -> bool {
+    *rest == 0
 }
 
 /// What was spent this month.

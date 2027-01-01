@@ -109,7 +109,7 @@ it('follows the page in being secure or not', () => {
 })
 
 /** What every `start` says besides what the tab shows: its time zone and the contract it speaks. */
-const greeting = { zone: expect.any(String) as unknown, contract: CONTRACT, least: LEAST_CONTRACT }
+const greeting = { zone: expect.any(String) as unknown, contract: CONTRACT, least: LEAST_CONTRACT, parts: true }
 const greetedThenOpened = [
   { type: 'start', ...greeting, open: [] },
   { type: 'open', request: 1, conversationId: 'c1' },

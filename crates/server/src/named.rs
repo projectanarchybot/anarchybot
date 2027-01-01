@@ -618,6 +618,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RoutineFolders { .. }
         | Command::AutomationFolders { .. }
         | Command::Rules
+        | Command::ListMore
         | Command::KeptServers
         | Command::EndVisit
         | Command::KeepServer { .. }

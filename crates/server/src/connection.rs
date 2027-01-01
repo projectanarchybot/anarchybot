@@ -151,12 +151,16 @@ async fn read(
         project_id,
         zone,
         contract,
+        parts,
     }) = serde_json::from_str(&text)
     else {
         return Some(close_code::POLICY);
     };
     if contract < contract::LEAST {
         return Some(contract::TOO_OLD);
+    }
+    if parts {
+        session.takes_parts();
     }
     if !session.start(run, open, project_id, zone).await {
         return Some(close_code::ERROR);

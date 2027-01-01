@@ -58,6 +58,7 @@
     {"type": "setMode", "advanced": false},
     {"type": "start", "open": []},
     {"type": "open", "conversationId": "a"},
+    {"type": "listMore"},
     {"type": "older", "conversationId": "a", "before": "a"},
     {"type": "project", "projectId": "a"},
     {"type": "search", "text": "x"},

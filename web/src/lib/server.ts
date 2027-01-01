@@ -36,6 +36,7 @@ import {
   type Door,
   type LinkQuality,
 } from './protocol'
+import { Listing, type Told } from './listing'
 import { loadKept } from './loadKept'
 import type { Destination, Following } from './pieces'
 import { remembered } from './storage'
@@ -98,6 +99,7 @@ export class LiveServer implements Connection {
   /** Commands without a reply yet, in the order they were given. */
   #waiting = new Map<number, Waiting>()
   #requests = 0
+  #listing = new Listing()
   #uploads = 0
   /** How to give up each file going in pieces. */
   #stopping = new Map<number, AbortController>()
@@ -420,7 +422,8 @@ export class LiveServer implements Connection {
     this.#socket = socket
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
-      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, contract: CONTRACT, least: LEAST_CONTRACT, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, contract: CONTRACT, least: LEAST_CONTRACT, open: [...this.#shown].map(([id, seq]) => ({ id, seq })), parts: true })
+      this.#listing.again()
       this.#writeLook()
       if (this.#watched !== undefined) this.#writeWatched()
       for (const waiting of this.#waiting.values()) {
@@ -601,6 +604,9 @@ export class LiveServer implements Connection {
       this.#settle(frame)
     } else if (frame.type === 'call') {
       this.#call?.news(frame)
+    } else if (frame.type === 'listed') {
+      const told = this.#listing.listed(frame.conversations, frame.rest)
+      if (told) this.#show(told)
     } else if (frame.type !== 'alarm') {
       // The alarms are asked of the app of a phone alone, and no page is one.
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
@@ -612,12 +618,19 @@ export class LiveServer implements Connection {
           this.#restored = true
           void this.#restore()
         }
+        this.#show(this.#listing.workspace(frame.workspace))
+        return
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       // What this page does not know of is of no conversation it shows.
       else if ('conversationId' in frame && 'seq' in frame) this.#shown.set(frame.conversationId, frame.seq)
-      this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
+      this.#emit(frame)
     }
+  }
+
+  #show({ workspace, ask }: Told): void {
+    this.#emit({ type: 'workspace', workspace: this.#me ? { ...workspace, me: this.#me } : workspace })
+    if (ask) this.#write({ type: 'listMore', request: ++this.#requests })
   }
 
   #settle(reply: Extract<ServerFrame, { type: 'reply' }>): void {

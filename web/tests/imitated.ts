@@ -115,7 +115,7 @@ export async function showCart(server: Server, page: Page, at = Date.now()): Pro
 export async function openConversation(page: Page): Promise<Server> {
   const server = await Server.on(page)
   await page.goto('/#/conversas')
-  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), contract: CONTRACT, least: LEAST_CONTRACT, open: [] })
+  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), contract: CONTRACT, least: LEAST_CONTRACT, open: [], parts: true })
   await showCart(server, page)
   return server
 }

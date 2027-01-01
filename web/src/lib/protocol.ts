@@ -490,6 +490,10 @@ export type Workspace = {
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
   conversations: ConversationSummary[]
+  /** How many of them are still to come, asked for a part at a time. */
+  rest?: number
+  /** When the newest of those may be from. */
+  cut?: number
   /** Of every project. Absent while there is none. */
   groups?: Group[]
   /** The teams whose conversation is in the list. */
@@ -2962,6 +2966,8 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
+  /** A part of the list of conversations that the workspace did not bring. */
+  | { type: 'listed'; conversations: ConversationSummary[]; rest: number }
   /** `name` is what the server is called, when there is a name to say. */
   | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number; name?: string }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason; code?: string } & Partial<ReplyData>)
@@ -4301,7 +4307,9 @@ export const LEAST_CONTRACT = 1
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
   /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
-  | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[] }
+  | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[]; parts?: true }
+  /** The next part of the list of conversations, which comes as `listed`. */
+  | { type: 'listMore'; request: number }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   /** `here`: the tab is in sight and was just touched, or went out of sight. */

@@ -17,6 +17,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    listed::Listing,
     veil,
     wire::{Change, Doing, Live, Notice, Stamped, frame},
 };
@@ -100,7 +101,7 @@ struct State {
     tabs: HashMap<u64, Follower>,
     last_tab: u64,
     /// The latest workspace of each project some tab looks at, as each person sees it.
-    workspaces: HashMap<(ProjectId, PersonId), (Instant, Utf8Bytes)>,
+    workspaces: HashMap<(ProjectId, PersonId), (Instant, Listing)>,
     /// Browsers that may not come back in.
     ended: HashSet<BrowserId>,
     /// The roles given while running, so that a tab let in under an older one is not joined.
@@ -153,9 +154,49 @@ struct Follower {
     /// Receives no change while the state of a conversation is being read for it, so that what it
     /// gets is always in order.
     held: bool,
+    /// It takes a long list of conversations in parts.
+    takes_parts: bool,
+    /// The parts of its list it was not told yet.
+    owed: Option<Owed>,
+}
+
+struct Owed {
+    parts: Arc<[Utf8Bytes]>,
+    told: usize,
+    /// What was to come changed since: the whole goes once all was told.
+    changed: bool,
 }
 
 impl Follower {
+    /// What shows it a workspace for the first time: cut, if its list is long and it takes parts.
+    fn first_of(&mut self, listing: &Listing) -> Utf8Bytes {
+        match &listing.head {
+            Some(head) if self.takes_parts => {
+                self.owed = Some(Owed {
+                    parts: Arc::clone(&listing.rest),
+                    told: 0,
+                    changed: false,
+                });
+                head.clone()
+            }
+            _ => listing.whole.clone(),
+        }
+    }
+
+    /// What tells it of a change: while it is owed parts, no more than the head.
+    fn next_of(&mut self, listing: &Listing) -> Utf8Bytes {
+        match (&mut self.owed, &listing.head) {
+            (Some(owed), Some(head)) => {
+                owed.changed |= owed.parts != listing.rest;
+                head.clone()
+            }
+            _ => {
+                self.owed = None;
+                listing.whole.clone()
+            }
+        }
+    }
+
     fn may_hear(&self, for_guests: bool) -> bool {
         for_guests || !matches!(self.who.role, Role::Guest | Role::Visitor)
     }
@@ -526,6 +567,8 @@ impl Hub {
             gone: CancellationToken::new(),
             following: HashSet::new(),
             held: false,
+            takes_parts: false,
+            owed: None,
         };
         let inbox = Inbox {
             out: out_receiver,
@@ -642,10 +685,10 @@ impl Hub {
         project: &ProjectId,
         person: &PersonId,
         began: Instant,
-        workspace: Utf8Bytes,
+        listing: Listing,
     ) {
         self.lock()
-            .keep_workspace((project.clone(), person.clone()), began, workspace);
+            .keep_workspace((project.clone(), person.clone()), began, listing);
     }
 
     /// The workspace of a project as a person sees it, when the one kept was read from `since` on,
@@ -655,7 +698,7 @@ impl Hub {
         project: &ProjectId,
         person: &PersonId,
         since: Instant,
-    ) -> Option<(Instant, Utf8Bytes)> {
+    ) -> Option<(Instant, Listing)> {
         let state = self.lock();
         let kept = state.workspaces.get(&(project.clone(), person.clone()));
         kept.filter(|(began, _)| *began >= since).cloned()
@@ -711,14 +754,15 @@ impl State {
     }
 
     /// Keeps a workspace, and tells the tabs that look at it when it is not what they have.
-    fn keep_workspace(&mut self, key: (ProjectId, PersonId), began: Instant, workspace: Utf8Bytes) {
-        let had = self.workspaces.get(&key).map(|kept| &kept.1);
-        if had != Some(&workspace) {
-            self.send_where(&workspace, |tab| {
-                tab.project.as_ref() == Some(&key.0) && tab.who.person == key.1
+    fn keep_workspace(&mut self, key: (ProjectId, PersonId), began: Instant, listing: Listing) {
+        let had = self.workspaces.get(&key).map(|kept| &kept.1.whole);
+        if had != Some(&listing.whole) {
+            self.send_each(|tab| {
+                let looks = tab.project.as_ref() == Some(&key.0) && tab.who.person == key.1;
+                looks.then(|| tab.next_of(&listing))
             });
         }
-        self.workspaces.insert(key, (began, workspace));
+        self.workspaces.insert(key, (began, listing));
     }
 
     /// A workspace no tab looks at would go stale unnoticed.
@@ -784,15 +828,20 @@ impl State {
 
     /// Sends a frame to the tabs that want it, and cuts the ones too far behind.
     fn send_where(&mut self, frame: &Utf8Bytes, wants: impl Fn(&Follower) -> bool) {
+        self.send_each(|tab| wants(tab).then(|| frame.clone()));
+    }
+
+    /// Sends each tab its own frame, if it has one, and cuts the ones too far behind.
+    fn send_each(&mut self, mut frame_for: impl FnMut(&mut Follower) -> Option<Utf8Bytes>) {
         self.tabs.retain(|_, tab| {
-            if !wants(tab) {
+            let Some(frame) = frame_for(tab) else {
                 return true;
-            }
+            };
             if tab.is_behind() {
                 tab.gone.cancel();
                 return false;
             }
-            tab.push(frame.clone());
+            tab.push(frame);
             true
         });
     }
@@ -824,7 +873,7 @@ impl Tab {
     }
 
     /// Has the tab look at a project, starting from this workspace of it.
-    pub(crate) fn watch(&self, project: ProjectId, began: Instant, workspace: Utf8Bytes) {
+    pub(crate) fn watch(&self, project: ProjectId, began: Instant, listing: Listing) {
         let mut state = self.hub.lock();
         let Some(tab) = state.tabs.get_mut(&self.id) else {
             return;
@@ -832,12 +881,54 @@ impl Tab {
         // Out of those told below, to be told once, also when nothing changed.
         tab.project = None;
         let key = (project.clone(), tab.who.person.clone());
-        state.keep_workspace(key, began, workspace.clone());
+        state.keep_workspace(key, began, listing.clone());
         if let Some(tab) = state.tabs.get_mut(&self.id) {
             tab.project = Some(project);
-            tab.push(workspace);
+            // A list of another project is owed no more.
+            tab.owed = None;
+            let frame = tab.first_of(&listing);
+            tab.push(frame);
         }
         state.forget_unwatched();
+    }
+
+    pub(crate) fn takes_parts(&self) {
+        if let Some(tab) = self.hub.lock().tabs.get_mut(&self.id) {
+            tab.takes_parts = true;
+        }
+    }
+
+    /// Tells the tab the next part of its list, and the whole of it after the last one when it
+    /// changed meanwhile.
+    pub(crate) fn more(&self) {
+        let mut state = self.hub.lock();
+        let State {
+            tabs, workspaces, ..
+        } = &mut *state;
+        let Some(tab) = tabs.get_mut(&self.id) else {
+            return;
+        };
+        let Some(owed) = &mut tab.owed else {
+            return;
+        };
+        let part = owed.parts.get(owed.told).cloned();
+        owed.told += 1;
+        let (over, changed) = (owed.told >= owed.parts.len(), owed.changed);
+        if let Some(part) = part {
+            tab.push(part);
+        }
+        if !over {
+            return;
+        }
+        tab.owed = None;
+        let key = tab
+            .project
+            .clone()
+            .map(|project| (project, tab.who.person.clone()));
+        let kept = key.and_then(|key| workspaces.get(&key));
+        if let Some((_, listing)) = kept.filter(|_| changed) {
+            tab.push(listing.whole.clone());
+        }
     }
 
     /// Ends the connection after everything already on its way.

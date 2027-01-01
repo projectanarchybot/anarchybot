@@ -91,6 +91,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::MemoryVersions { .. }
         | Command::Older { .. }
         | Command::Open { .. }
+        | Command::ListMore
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
@@ -609,7 +610,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 526);
+        assert_eq!(kinds.len(), 527);
         Ok(())
     }
 

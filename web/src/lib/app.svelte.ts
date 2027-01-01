@@ -738,7 +738,10 @@ export class App {
   #receive(event: ServerEvent): void {
     if (event.type === 'workspace') {
       const first = !this.workspace
+      // One on screen whose place in a long list was still to come is seen once it does.
+      const unlisted = !first && !this.workspace!.conversations.some((one) => one.id === this.#watched)
       this.workspace = event.workspace
+      if (unlisted) untrack(() => this.#see(this.#watched))
       outside.loads = event.workspace.loadsOutside === true
       if (first) void loadKept().then((kept) => (this.newRequest ||= kept.takeUnstarted(this.person) ?? ''))
       return
