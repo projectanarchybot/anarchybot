@@ -136,7 +136,7 @@ const pt = {
     ask: 'Acionar outro bot',
     press: 'Enviar algo pelo navegador',
     fill: 'Escrever no navegador',
-    handover: 'Que você assuma o navegador',
+    handover: 'Sua ação no navegador',
     adjust: 'Mudar um ajuste',
     plan: 'Começar um trabalho longo',
     signIn: 'Entrar em um site',
