@@ -30,7 +30,7 @@ extension Words {
         return plain.hasSuffix(".") ? String(plain.dropLast()) : plain
     }
 
-    func listed(_ items: [String]) -> String {
+    public func listed(_ items: [String]) -> String {
         guard items.count > 1, let last = items.last else { return items.first ?? "" }
         let and = language.hasPrefix("pt") ? " e " : " and "
         return items.dropLast().joined(separator: ", ") + and + last

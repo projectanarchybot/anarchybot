@@ -20,7 +20,7 @@ public enum Frame: Sendable, Equatable {
     case call(CallNews)
     /// How the calls of whoever this is stand.
     case phone(Phone)
-    /// The way this person has the program, said as the app connects and when it changes.
+    /// The order of this person and the way they have the program: said as the app connects and when it changes.
     case arranged(Arrangement)
     /// The background of the menu of whoever this is: said as the app connects and when it changes.
     case background(Background)

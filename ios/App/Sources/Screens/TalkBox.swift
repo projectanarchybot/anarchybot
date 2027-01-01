@@ -64,10 +64,11 @@ struct TalkBox<Box: View>: View {
     @State private var understanding = false
     @State private var problem = ""
     @State private var denied = false
+    @State private var installing = false
 
     var body: some View {
         // Where the server cannot hear, and who only looks, has no microphone; nor has one during a call.
-        let offered = graph.team.workspace?.voice == "on" && !graph.team.watches && graph.call == nil
+        let offered = graph.team.workspace?.voice != nil && !graph.team.watches && graph.call == nil
         VStack(spacing: 8) {
             if denied { Failure(text: words.app_noMicrophone) }
             ZStack {
@@ -83,11 +84,16 @@ struct TalkBox<Box: View>: View {
         }
         .onChange(of: talking) { if talking == .send { finish() } }
         .onDisappear { close() }
+        .sheet(isPresented: $installing) { VoiceSheet(graph: graph) }
     }
 
     /// Listens, unless something has to be answered first.
     private func begin(_ how: Talking) {
         denied = false
+        guard graph.team.workspace?.voice == "on" else {
+            installing = true
+            return
+        }
         switch AVAudioApplication.shared.recordPermission {
         case .granted:
             // Nothing sounds over what is being said.

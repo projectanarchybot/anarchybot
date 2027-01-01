@@ -138,7 +138,10 @@ struct Settings: View {
         let spent =
             server.limitUsd.map { "\(used) \(pages.outOf(dollars($0, locale: graph.choices.language)))" }
             ?? pages.form_used(used)
-        return [connected.joined(separator: ", "), spent].filter { !$0.isEmpty }.joined(separator: ". ")
+        let accounts =
+            connected.isEmpty
+            ? pages.models_noneConnected : pages.models_areConnected(words.listed(connected), connected.count)
+        return [accounts, spent].joined(separator: ". ")
     }
 
     private var backupNote: String {

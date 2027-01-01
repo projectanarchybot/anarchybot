@@ -28,6 +28,7 @@ public struct Arrangement: Codable, Sendable, Equatable {
     @Lenient public var unread: [String] = []
     @Lenient public var muted: [Muted] = []
     @Lenient public var shelved: [Shelved] = []
+    @Lenient public var made: [String] = []
     public var way: OwnWay?
 }
 

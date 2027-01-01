@@ -29,6 +29,10 @@ extension Array: Absent where Element: Codable & Equatable {
     public static var absent: [Element] { [] }
 }
 
+extension Dictionary: Absent where Key: Codable, Value: Codable & Equatable {
+    public static var absent: [Key: Value] { [:] }
+}
+
 @propertyWrapper
 public struct Lenient<Value: Absent & Sendable>: Codable, Sendable, Equatable {
     public var wrappedValue: Value

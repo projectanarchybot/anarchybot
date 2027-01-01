@@ -116,12 +116,17 @@ public struct Live: Codable, Sendable, Equatable {
 
 public struct Project: Codable, Sendable, Equatable {
     public var id: String
+    @Lenient public var path: String = ""
 }
 
 public struct Workspace: Codable, Sendable, Equatable {
     public var me: Me?
     @Lenient public var people: [Person] = []
     public var project: Project?
+    /// Every project, whose folders a bot may be given to work in.
+    @Lenient public var projects: [Project] = []
+    /// Another one means something a bot made is to be asked for again.
+    @Lenient public var pagesRev: Int64 = 0
     @Lenient public var agents: [Agent] = []
     @Lenient public var modes: [Mode] = []
     @Lenient public var conversations: [ConversationSummary] = []

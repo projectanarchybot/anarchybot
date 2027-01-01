@@ -85,6 +85,9 @@ private struct BotFields: View {
     @State var failed = ""
     @State var caring = false
     @State var retiring = false
+    @State var copying = false
+    @State var sendingTeam = false
+    @State var tab = "profile"
 
     init(graph: Graph, way: Way, id: String, told: Value, opened: Value) {
         self.graph = graph
@@ -102,6 +105,10 @@ private struct BotFields: View {
     private var chosenTalk: String { talk ?? talkOf(persona?["length"]?.string ?? "") }
     private var talked: Bool { persona.map { chosenTalk != talkOf($0["length"]?.string ?? "") } == true }
     private var dirty: Bool { draft != kept || talked }
+    /// Who may go in the file of the team.
+    private var team: [Agent] { graph.team.bots.filter { !$0.retired && !$0.useOnly } }
+    /// Only of one that made something is there a second tab.
+    private var made: Bool { graph.team.answer(Questions.madeBy(id))?.isEmpty == false }
 
     var body: some View {
         SideForm(
@@ -110,10 +117,24 @@ private struct BotFields: View {
             failure: failed.isEmpty ? words.refused(graph.team.denied) : failed, takesPart: mayChange, save: save,
             removal: Removal(name: bot.name, text: pages.form_removeText, confirmed: remove)
         ) {
-            head
-            BotParts(graph: graph, way: way, id: id, draft: $draft, mayChange: mayChange)
-            if persona != nil { talking }
-            if saved && !dirty { Note(pages.form_saved) }
+            top
+            if made {
+                Segmented(
+                    name: pages.livePages_tabs_label,
+                    options: [
+                        (value: "profile", text: pages.livePages_tabs_profile),
+                        (value: "made", text: pages.livePages_tabs_made),
+                    ], chosen: tab
+                ) { tab = $0 }
+                .accessibilityIdentifier("botTabs")
+            }
+            if made && tab == "made" {
+                MadeList(graph: graph, way: way, id: id)
+            } else {
+                head
+                BotParts(graph: graph, way: way, id: id, draft: $draft, mayChange: mayChange)
+                if saved && !dirty { Note(pages.form_saved) }
+            }
         }
         .onChange(of: told) {
             // What was typed stays; what was not is what the server has now.
@@ -121,12 +142,17 @@ private struct BotFields: View {
             kept = told
         }
         .task(id: assistant) { if assistant { graph.tell { $0.read(Questions.persona) } } }
+        .task(id: graph.team.workspace?.pagesRev) { graph.tell { $0.read(Questions.madeBy(id)) } }
+        .sheet(isPresented: $copying) {
+            CopySheet(graph: graph, bot: bot) { way.go(.form("agentes", $0)) }
+        }
+        .sheet(isPresented: $sendingTeam) { TeamSheet(graph: graph, team: team) }
         .sheet(isPresented: $caring) { ChoiceSheet(title: bot.name, choices: care) }
         .sheet(isPresented: $retiring) { RetireSheet(graph: graph, bot: bot, retire: retire) }
     }
 
     @ViewBuilder
-    private var head: some View {
+    private var top: some View {
         if !graph.team.watches {
             HStack(spacing: 8) {
                 PillButton(text: pages.form_talkToIt, fill: .strong, height: 44) {
@@ -140,6 +166,10 @@ private struct BotFields: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var head: some View {
         HStack(spacing: 16) {
             BotFace(
                 shape: text("shape").wrappedValue, tone: tone(text("color").wrappedValue), size: 64,
@@ -153,6 +183,12 @@ private struct BotFields: View {
         }
         .accessibilityElement(children: .combine)
         Card {
+            BotFace(
+                shape: text("shape").wrappedValue, tone: tone(text("color").wrappedValue), size: 148,
+                state: .listening
+            )
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
             LookPicker(shape: text("shape"), color: text("color"))
         }
         .disabled(!mayChange)
@@ -166,6 +202,11 @@ private struct BotFields: View {
             .disabled(!mayChange)
             .accessibilityIdentifier("botDoes")
         Note(pages.form_doesHelp)
+        if persona != nil { talking }
+        if graph.team.workspace?.voice == "on" {
+            VoicePick(graph: graph, voice: draft["voice"]?.string ?? "eve") { text("voice").wrappedValue = $0 }
+                .disabled(!mayChange)
+        }
     }
 
     private var talking: some View {
@@ -194,18 +235,29 @@ private struct BotFields: View {
             })
     }
 
-    /// What is on the ⋯ of the page. The one the person talks to first is never retired.
+    /// What is on the ⋯ of the page. The one the person talks to first is never hidden nor retired.
     private var care: [Choice] {
+        var choices = [
+            Choice(name: pages.sharing_duplicate) { copying = true },
+            Choice(name: pages.sharing_download) { copying = true },
+        ]
+        if team.count > 1 { choices.append(Choice(name: pages.sharing_team) { sendingTeam = true }) }
         if bot.retired {
-            return [Choice(name: pages.teamCare_bringBack) { send(.unretire(id)) }]
+            return choices + [Choice(name: pages.teamCare_bringBack) { send(.unretire(id)) }]
         }
         let paused = bot.pausedUntil != nil
-        var choices = [
+        choices.append(
             Choice(name: paused ? pages.teamCare_resume : pages.teamCare_pauseTomorrow) {
                 send(.pause([id], until: paused ? nil : tomorrowMorning()))
-            }
-        ]
-        if !assistant { choices.append(Choice(name: pages.teamCare_retireMenu) { retiring = true }) }
+            })
+        if !assistant {
+            let hidden = graph.team.arranged.hidden.contains(id)
+            choices.append(
+                Choice(name: hidden ? pages.teamCare_showInList : pages.teamCare_hide) {
+                    graph.tell { $0.write(.hide([id], hidden: !hidden)) }
+                })
+            choices.append(Choice(name: pages.teamCare_retireMenu) { retiring = true })
+        }
         return choices
     }
 

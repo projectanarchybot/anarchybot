@@ -59,7 +59,7 @@ struct Chat: View {
         let working = activities.first { $0.state == "working" }
         let attachments = conversation?.attachments ?? []
         VStack(spacing: 0) {
-            Header(title: title(names), under: names) {
+            Header(title: title(names), under: names, opens: page(of: agents)) {
                 if !attachments.isEmpty {
                     let label = "\(words.conversationMenu_attachments), \(attachments.count)"
                     IconButton(art: Icons.paperclip, label: label) { listing.toggle() }
@@ -118,6 +118,11 @@ struct Chat: View {
                 graph.tell { $0.write(.moveConversation(id, folderId: folder)) }
             }
         }
+    }
+
+    /// The page of the bot, where the conversation is with one.
+    private func page(of agents: [Agent]) -> Screen? {
+        agents.count == 1 ? .form("agentes", agents[0].id) : nil
     }
 
     private func title(_ names: String) -> String {

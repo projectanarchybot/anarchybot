@@ -221,7 +221,7 @@ private struct Inside: View {
                     case .requests: Requests(graph: graph, way: way)
                     case .settings: Settings(graph: graph, way: way)
                     case .section(let section): SettingsPage(graph: graph, way: way, section: section)
-                    case .newBot: NewBot(graph: graph)
+                    case .newBot: NewBot(graph: graph, way: way)
                     case .page(let key): Page(graph: graph, way: way, key: key)
                     case .form(let app, let arg): FormPage(graph: graph, way: way, app: app, arg: arg)
                     case .chat(let id, let agentIds): Chat(graph: graph, id: id, agentIds: agentIds)

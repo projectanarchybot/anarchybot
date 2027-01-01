@@ -78,6 +78,18 @@ public struct NamedRole: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     @Lenient public var name: String = ""
     @Lenient public var role: String = ""
+    /// Whether it authorizes requests and spending.
+    @Lenient public var answers: Bool = false
+    /// The bots it may use; absent: all of them.
+    public var bots: [String]?
+
+    public init(id: String, name: String, role: String, answers: Bool, bots: [String]? = nil) {
+        self.id = id
+        self.name = name
+        self.role = role
+        self.answers = answers
+        self.bots = bots
+    }
 }
 
 /// `public` says whether a link works on other computers.

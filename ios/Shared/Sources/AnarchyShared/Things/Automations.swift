@@ -241,10 +241,9 @@ private func amountSaid(_ words: any Words, _ entry: RunEntry) -> String? {
     entry.amount.map { words.price(Amount(cents: $0.cents, currency: $0.currency)) }
 }
 
-/// What a run did, as the list of all that bots did says it.
-public func didSaid(_ words: any Words, _ pages: any PageWords, _ entry: RunEntry) -> String {
-    let title = amountSaid(words, entry) ?? entry.title
-    return switch entry.kind {
+/// What was done to a thing, as its kind says it.
+func kindSaid(_ pages: any PageWords, _ kind: String, _ title: String) -> String {
+    switch kind {
     case "noted": pages.deeds_kinds_noted(title)
     case "dropped": pages.deeds_kinds_dropped(title)
     case "changed": pages.deeds_kinds_changed(title)
@@ -256,6 +255,7 @@ public func didSaid(_ words: any Words, _ pages: any PageWords, _ entry: RunEntr
     case "left": pages.deeds_kinds_left(title)
     case "app": pages.deeds_kinds_app(title)
     case "site": pages.deeds_kinds_site(title)
+    case "paid": pages.deeds_kinds_paid(title)
     case "adjusted": pages.deeds_kinds_adjusted(pages.adjust_names[title] ?? title)
     case "learned": pages.deeds_kinds_learned(title)
     case "helpEntered": pages.deeds_kinds_helpEntered()
@@ -264,6 +264,12 @@ public func didSaid(_ words: any Words, _ pages: any PageWords, _ entry: RunEntr
     case "helpDefaultsUndone": pages.deeds_kinds_helpDefaultsUndone()
     default: title
     }
+}
+
+/// What a run did, as the list of all that bots did says it.
+public func didSaid(_ words: any Words, _ pages: any PageWords, _ entry: RunEntry) -> String {
+    let title = amountSaid(words, entry) ?? entry.title
+    return kindSaid(pages, entry.kind, title)
 }
 
 /// What taking one thing back does.

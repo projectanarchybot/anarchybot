@@ -8,7 +8,7 @@ private let mostQuotes = 10
 private let excerptMost = 80
 /// A message longer than this was more than a greeting.
 private let greeting = 30
-/// What an order that arrives from the server already says.
+/// What changes the order of the person.
 let arrangingCommands: Set = ["arrange", "mute", "shelve", "hide"]
 
 extension Arrangement {
@@ -49,6 +49,9 @@ extension Arrangement {
         case "unread":
             unread.removeAll { $0 == id }
             if pinned { unread.append(id) }
+        case "made":
+            made.removeAll { $0 == id }
+            if pinned { made.append(id) }
         default: break
         }
     }
