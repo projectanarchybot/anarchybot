@@ -7,7 +7,7 @@
 #
 #   sh install.sh [install] [--computer|--server|--docker] [--domain team.example.com] [--yes]
 #   sh install.sh update | status
-#   sh install.sh auto        what a server installed here is changed by when its button is pressed
+#   sh install.sh auto        what a server installed here is changed or removed by, from its buttons
 #   sh install.sh uninstall [--delete-data] [--yes]
 #
 # `--join <word>` puts the new server in the account of the app that wrote the line, with nothing
@@ -568,24 +568,25 @@ WantedBy=multi-user.target"
 }
 
 # The server may not write its program: it leaves an empty file in its folder, and this, run by
-# root, changes the program. Nothing the file or the folder says is read. A script of root's own,
-# since the program it changes is where it came from.
+# root, changes or removes the program. Nothing the file or the folder says is read. A script of
+# root's own, since the program it changes is where it came from.
 updater_units() {
     install -d -m 755 "$answers"
     cp "$home/current/linux/install.sh" "$home/update.sh.new"
     chmod 755 "$home/update.sh.new"
     mv "$home/update.sh.new" "$home/update.sh"
     unit anarchy-bot-update.path "[Unit]
-Description=Sees that anarchy-bot asks for a newer program
+Description=Sees that anarchy-bot asks for a newer program, or to be removed
 
 [Path]
 PathExists=$data/private/update/wanted
 PathExists=$data/private/update/wanted-test
+PathExists=$data/private/update/remove
 
 [Install]
 WantedBy=multi-user.target"
     unit anarchy-bot-update.service "[Unit]
-Description=Changes anarchy-bot for a newer one
+Description=Changes anarchy-bot for a newer one, or removes it
 # A request that cannot be removed does not have it run forever, and who presses the button again
 # and again is not stopped by it.
 StartLimitIntervalSec=60
@@ -951,7 +952,7 @@ asked_again() {
 # The request and the word to go on are in a folder of the server, and are removed as its user.
 forget_request() {
     as_server rm -rf "$data/private/update/wanted" "$data/private/update/wanted-test" \
-        "$data/private/update/go" || :
+        "$data/private/update/go" "$data/private/update/remove" || :
 }
 
 server_well() {
@@ -979,6 +980,13 @@ put_back() {
 auto() {
     kind=server
     trap forget_request EXIT
+    # Asked by who removed the server on the screen, which erased what it kept before asking. With
+    # a database still there it is a request left over, and nothing is removed.
+    if asked remove && ! as_server test -e "$data/private/anarchy.db"; then
+        delete=1 yes=1
+        uninstall
+        return
+    fi
     install -d -m 755 "$answers"
     [ -d "$home/current" ] || mv "$home/previous" "$home/current"
     if [ -f "$answers/unproven" ]; then

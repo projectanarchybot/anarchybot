@@ -1033,6 +1033,13 @@ namespace AnarchyBot {
     # says no bot is at work and the data is copied. Cut in the middle, it is run again and puts
     # right what was left.
     function AutoUpdate {
+        # Asked by who removed the server on the screen, which erased what it kept before asking.
+        # With a database still there it is a request left over, and nothing is removed.
+        if ((Asked 'remove') -and -not (Test-Path (Join-Path $data 'anarchy.db'))) {
+            $options['delete-data'] = $true
+            RemoveServer
+            return
+        }
         $answers = Join-Path $programs 'updates'
         $unproven = Join-Path $answers 'unproven'
         if (Test-Path $unproven) {
@@ -1112,7 +1119,6 @@ namespace AnarchyBot {
     }
 
     function RemoveServer {
-        Unregister-ScheduledTask "$name-update" -Confirm:$false -ErrorAction SilentlyContinue
         StopService_
         if (Get-Service $name -ErrorAction SilentlyContinue) { sc.exe delete $name | Out-Null }
         RemoveBots
@@ -1122,6 +1128,8 @@ namespace AnarchyBot {
         SetAside $programs
         Remove-Item $programs -Recurse -Force
         if ($options['delete-data']) { Remove-Item $state -Recurse -Force }
+        # Last: it may be the one running this.
+        Unregister-ScheduledTask "$name-update" -Confirm:$false -ErrorAction SilentlyContinue
     }
 
     # --- For the person at this computer -----------------------------------------------------------

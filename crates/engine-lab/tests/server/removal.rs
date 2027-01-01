@@ -130,6 +130,39 @@ async fn the_server_is_erased_once_its_copy_went_out_and_the_installer_is_run() 
     Ok(())
 }
 
+/// Catches a server installed for all saying that its program stays, or asking the system to take
+/// it away before what it kept is erased, or with words of its own.
+#[tokio::test]
+async fn a_server_the_system_changes_asks_it_to_take_the_program_once_erased() -> Result<()> {
+    let (running, mut tab, called) = started(Uninstall {
+        by_system: true,
+        wait: Some(Duration::from_millis(500)),
+        ..Uninstall::default()
+    })
+    .await?;
+    let data = running.folders.root.path().join("data");
+    let asked = running.server.restart_asked();
+    let request = data.join("update/remove");
+
+    tab.done(remove(&called, false)).await?;
+    tab.workspace_where(|workspace| workspace["removal"]["programGoes"] == true)
+        .await?;
+    timeout(PATIENCE, asked).await?;
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    assert!(!request.exists(), "asked before anything was erased");
+    let left = finish_removal(&data)?.context("nothing was asked")?;
+    left.take_program_away()?;
+
+    assert!(!data.join("anarchy.db").exists());
+    assert_eq!(fs::metadata(&request)?.len(), 0);
+    drop(folders);
+    Ok(())
+}
+
 #[tokio::test]
 async fn nothing_is_erased_when_the_copy_is_not_kept() -> Result<()> {
     let (running, mut tab, called) = started(Uninstall::default()).await?;

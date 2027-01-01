@@ -19,6 +19,8 @@ const WANTED: &str = "wanted";
 const WANTED_TEST: &str = "wanted-test";
 /// Left once no bot is at work: the program may be changed now.
 const GO: &str = "go";
+/// Left by a server removed on the screen, once what it kept is erased: the program goes too.
+const REMOVE: &str = "remove";
 /// What the system says, in its folder.
 const ANSWER: &str = "result";
 
@@ -85,13 +87,21 @@ pub(super) fn ask(folder: &Path, test: bool) -> io::Result<SystemTime> {
     Ok(asked)
 }
 
+/// Asks, by an empty file as for a newer program, that the program be taken away.
+pub(super) fn ask_removal(folder: &Path) -> io::Result<()> {
+    create_private_folder(folder)?;
+    fs::File::create(folder.join(REMOVE))?;
+    wake();
+    Ok(())
+}
+
 pub(super) fn go(folder: &Path) -> io::Result<()> {
     fs::File::create(folder.join(GO)).map(drop)
 }
 
 /// Removes what a time before left.
 fn remove(folder: &Path) -> io::Result<()> {
-    for name in [WANTED, WANTED_TEST, GO] {
+    for name in [WANTED, WANTED_TEST, GO, REMOVE] {
         match fs::remove_file(folder.join(name)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
@@ -155,6 +165,21 @@ mod tests {
 
         assert!(!folder.join(WANTED).exists() && !folder.join(GO).exists());
         assert_eq!(fs::metadata(folder.join(WANTED_TEST))?.len(), 0);
+        Ok(())
+    }
+
+    /// Catches a removal asked of the system saying something it could go by, and one left from a
+    /// time before being done at the next update.
+    #[test]
+    fn a_removal_is_an_empty_file_that_the_next_request_clears() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let folder = temp.path().join("update");
+
+        ask_removal(&folder)?;
+
+        assert_eq!(fs::metadata(folder.join(REMOVE))?.len(), 0);
+        ask(&folder, false)?;
+        assert!(!folder.join(REMOVE).exists());
         Ok(())
     }
 
