@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow } from '../lib/app.svelte'
   import { list } from '../lib/format'
   import { namesOf } from '../lib/page-agents'
   import type { Agent, Secret } from '../lib/protocol'
