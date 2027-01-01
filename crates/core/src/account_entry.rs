@@ -402,7 +402,14 @@ fn hosts(engine: Engine) -> &'static [&'static str] {
         ],
         Engine::Codex => &["auth.openai.com"],
         // Of the one other tool of our list that signs in on a page: Kimi Code.
-        Engine::Acp => &["www.kimi.com", "kimi.com", "auth.kimi.com", "www.kimi.ai", "kimi.ai", "auth.kimi.ai"],
+        Engine::Acp => &[
+            "www.kimi.com",
+            "kimi.com",
+            "auth.kimi.com",
+            "www.kimi.ai",
+            "kimi.ai",
+            "auth.kimi.ai",
+        ],
     }
 }
 

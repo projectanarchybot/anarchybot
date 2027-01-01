@@ -70,7 +70,7 @@ export class DemoTools {
 
   /** The made-up person entered on the page of its maker. */
   signedIn(id: string): void {
-    this.#added = this.#added.map((one) => (one.id === id ? { ...one, signIn: undefined, signedIn: true } : one))
+    this.#added = this.#added.map((one) => (one.id === id ? { ...one, signIn: undefined, signedIn: true as const } : one))
   }
 
   #start(id: string): void {

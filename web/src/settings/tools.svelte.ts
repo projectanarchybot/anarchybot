@@ -24,6 +24,9 @@ class Tools {
 
 export const tools = new Tools()
 
+/** Asks the server to look at the tools again, as after a page of a maker was used or given up. */
+export const lookAgain = (app: App): void => void tools.ask(app, { type: 'tools', look: true }).catch(() => {})
+
 /** How much of the download came, of a hundred. */
 export const percentOf = (one: Installation | undefined): number => (one?.total ? Math.floor((100 * one.done) / one.total) : 0)
 

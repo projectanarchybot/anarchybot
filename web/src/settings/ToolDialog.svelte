@@ -4,7 +4,7 @@
   import Dialog from '../ui/Dialog.svelte'
   import EnterDialog from './EnterDialog.svelte'
   import RemoveTool from './RemoveTool.svelte'
-  import { tools } from './tools.svelte'
+  import { lookAgain, tools } from './tools.svelte'
 
   /** One of the list that is installed: the way into it and the way out of it. */
   type Props = { id: string; onclose: () => void }
@@ -15,10 +15,9 @@
   const tool = $derived(tools.status?.added.find((one) => one.id === id))
   let entering = $state(false)
 
-  /** What it says of itself is asked again once the page was used or given up. */
   function entered() {
     entering = false
-    void tools.ask(app, { type: 'tools', look: true }).catch(() => {})
+    lookAgain(app)
   }
 </script>
 

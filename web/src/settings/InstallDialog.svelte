@@ -11,7 +11,7 @@
   import Modal from '../ui/Modal.svelte'
   import Segments from '../ui/Segments.svelte'
   import EnterDialog from './EnterDialog.svelte'
-  import { tools } from './tools.svelte'
+  import { lookAgain, tools } from './tools.svelte'
 
   /** The steps of installing one tool, and after them of signing it in. Claude Code and Codex are signed in to in Accounts. */
   type Props = { id: string; onclose: () => void }
@@ -51,10 +51,9 @@
     if (!installing && (program || added?.signedIn)) onclose()
   })
 
-  /** What it says of itself is asked again once the page was used or given up. */
   function entered() {
     entering = false
-    void tools.ask(app, { type: 'tools', look: true }).catch(() => {})
+    lookAgain(app)
   }
 
   const stop = () => void asking.run(() => tools.ask(app, { type: 'stopInstalling' })).then((ok) => ok && onclose())

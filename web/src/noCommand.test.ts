@@ -24,6 +24,10 @@ const ASKS: [what: string, found: RegExp][] = [
 
 /** What stays, and why. One marked with a package is taken out by it. */
 const STAYS: [file: string, holds: string, why: string][] = [
+  ['shop/registration.ts', 'pass-cli', 'being taken out: the program does it'],
+  ['words/pages/registrations-', 'pass-cli', 'the same'],
+  ['words/pages/registrations-', ' op', 'the same'],
+  ['words/pages/registrations-', ' bw ', 'the same'],
   ['words/pages/', 'anarchy-bot update', 'package 195: the card of the program'],
   ['words/pages/', '--certificate', 'package 195: an address of one’s own'],
   ['words/pages/', '--opção', 'the command of a tool of the person, which is what they choose (complete mode)'],
