@@ -2,13 +2,15 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { openConversation, Server, showCart, workspace } from './imitated'
 import { said } from './longScene'
-import { composer } from './steer'
+import { composer, painted } from './steer'
 
 // The targets of the product, measured in a real browser on the CI machine.
 // The one with Windows opens the same page in 230 to 550 ms, from one reload to the next, because of
 // its disk: there the first number only catches what became much slower.
 const OPEN_MS = process.platform === 'win32' ? 600 : 300
 const SWITCH_MS = 50
+/** A key in a very long conversation that is being answered. */
+const KEY_MS = 35
 /** What `paceOf` takes on the usual machine with Linux of CI. */
 const USUAL_PACE_MS = 18
 
@@ -78,9 +80,6 @@ async function traced(browser: Browser, page: Page) {
   return async () =>
     (JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[] }).traceEvents
 }
-
-/** Two frames: what arrived is on screen and in its place, as whoever scrolls sees it. */
-const painted = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 
 /** Writes the answer `r1` piece by piece, and ends it. */
 async function write(page: Page, server: Server, pieces: string[]) {
@@ -289,7 +288,7 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
   const typed = await typingOf(page)
   console.log(`5000 messages, a new one being written: ${holds.length} tasks over 50 ms (${show(holds)}); typing median ${median(typed).toFixed(1)} ms`)
   expect(holds.filter((hold) => hold > 100)).toEqual([])
-  expect(median(typed)).toBeLessThan(SWITCH_MS)
+  expect(median(typed)).toBeLessThan(KEY_MS)
 })
 
 /** What the shadows that turn behind sixty bots of the menu cost while the person types. */

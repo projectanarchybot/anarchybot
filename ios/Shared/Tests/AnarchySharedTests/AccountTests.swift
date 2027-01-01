@@ -101,10 +101,10 @@ private final class Walk {
     var entered: [Server] = []
     private(set) lazy var signing = SigningIn(
         account: Account(site: "http://site.test", device: "iPhone", send: { [site] in site.answer($0) }),
-        vault: safe, door: { [door] _ in door }, pauses: quick
-    ) { [unowned self] server in entered.append(server) }
+        vault: safe, door: { [door] _ in door }, pauses: quick,
+        enter: { [unowned self] server in entered.append(server) })
 
-    func reached(_ what: String, _ holds: (Step) -> Bool) async throws -> Step {
+    func reached(_ what: String, _ holds: (SigningStep) -> Bool) async throws -> SigningStep {
         let end = ContinuousClock.now + patience
         while ContinuousClock.now < end {
             if holds(signing.step) { return signing.step }
@@ -113,7 +113,7 @@ private final class Walk {
         throw Unmet(what: "\(what); at \(signing.step)")
     }
 
-    func waiting() async throws -> Step {
+    func waiting() async throws -> SigningStep {
         try await reached("the wait") { if case .waiting = $0 { true } else { false } }
     }
 
@@ -124,7 +124,7 @@ private final class Walk {
         return computers
     }
 
-    func form(with problem: Problem) async throws -> Step {
+    func form(with problem: Problem) async throws -> SigningStep {
         try await reached("the form with \(problem)") {
             if case .form(_, let found, _) = $0 { found == problem } else { false }
         }
@@ -208,7 +208,8 @@ private final class Walk {
     }
     let seen = Seen()
     let account = Account(
-        site: "https://site.test", device: "iPhone", found: { place in seen.lock.withLock { seen.found.append(place) } },
+        site: "https://site.test", device: "iPhone",
+        found: { place in seen.lock.withLock { seen.found.append(place) } },
         send: { request in
             let url = request.url?.absoluteString ?? ""
             let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""

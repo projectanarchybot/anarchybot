@@ -1,6 +1,6 @@
 /** What an answer is made of inside a line: words, and the marks around them. */
 export type Inline =
-  | { type: 'text' | 'escape' | 'codespan'; text: string }
+  | { type: 'text' | 'escape' | 'codespan' | 'formula'; text: string }
   | { type: 'strong' | 'em' | 'del'; tokens: Inline[] }
   | { type: 'link'; href: string; tokens: Inline[] }
   | { type: 'image'; href: string; text: string }
@@ -21,7 +21,7 @@ type Piece = Inline | Run
 /** Something read at a place, and how many letters it took. */
 type Taken = [Inline, number]
 
-const TAKES = /[\\`*_~[!<\n@]|https?:\/\/|www\./gi
+const TAKES = /[\\`*_~[!<\n@$]|https?:\/\/|www\./gi
 const ESCAPED = /[!-/:-@[-`{-~]/
 const LETTER = /[\p{L}\p{N}_]/u
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -58,6 +58,15 @@ export function readInline(text: string, known: Known, inLink = false): Inline[]
     from = at
   }
 
+  // Looked for once from each place on, so that many marks without a pair cost no more.
+  const closers = { '\\)': -2, $$: -2 }
+  function formula(closer: keyof typeof closers, at: number): Taken | undefined {
+    if (closers[closer] !== -1 && closers[closer] < at + 2) closers[closer] = text.indexOf(closer, at + 2)
+    const end = closers[closer]
+    const inside = end < 0 ? '' : text.slice(at + 2, end).trim()
+    return inside === '' || inside.includes('\n') ? undefined : [{ type: 'formula', text: inside }, end + 2 - at]
+  }
+
   const takes = new RegExp(TAKES)
   for (;;) {
     const found = matchAt(takes, text, at)
@@ -80,8 +89,10 @@ export function readInline(text: string, known: Known, inLink = false): Inline[]
       else at += run.count
     } else {
       const taken =
-        mark === '\\'
-          ? escaped(text, at)
+        mark === '$'
+          ? text[at + 1] === '$' ? formula('$$', at) : undefined
+          : mark === '\\'
+          ? (text[at + 1] === '(' ? formula('\\)', at) : undefined) ?? escaped(text, at)
           : mark === '\n'
             ? ([{ type: 'br' }, 1] satisfies Taken)
             : mark === '`'

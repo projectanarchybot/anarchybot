@@ -350,7 +350,7 @@ fn refused(connection: &Connection, handing: &Handing) -> Result<Option<NoHandof
     let conversation_id = connection
         .prepare_cached(sql)?
         .query_row([handing.from_turn.0], |row| row.get(0))?;
-    if limits::held(connection, &conversation_id, &handing.to, handing.at)?.is_some() {
+    if limits::held(connection, &conversation_id, &handing.to, handing.at, None)?.is_some() {
         return Ok(Some(NoHandoff::Kept));
     }
     let involved = handing.ceiling.chain.iter().chain([&handing.to]);
