@@ -128,7 +128,11 @@ struct Chats: View {
         .padding(.leading, 22)
         .padding(.trailing, 12)
         .frame(minHeight: 52)
-        .onGeometryChange(for: Double.self, of: { $0.size.height }) { named.height = $0 }
+        .onGeometryChange(for: Double.self) {
+            $0.size.height
+        } action: {
+            named.height = $0
+        }
     }
 
     private var backdrop: Backdrop? {

@@ -271,8 +271,9 @@ private func speaking(_ numbers: Numbers) async throws -> Session {
 @Test func whatWasSharedGoesOnceToABotAndToTheFiles() async throws {
     let session = try await joined(owner())
     let state = try await until(session, "with a bot") { _ in true }
+    // Another test of the same server may make hers meanwhile, and then this one is refused: any bot serves.
     if state.bots.isEmpty {
-        #expect(await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange") == nil)
+        _ = await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange")
     }
     let bot = try #require(try await until(session, "bot") { !$0.bots.isEmpty }.bots.first)
     let folder = FileManager.default.temporaryDirectory.appending(path: newId())
