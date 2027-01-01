@@ -1185,6 +1185,17 @@ async fn holding_again_right_away_sends_nothing_until_let_go() -> Result<()> {
     call.hang_up().await
 }
 
+/// Whether more than the header of a recording being made is written already.
+fn sound_is_on_disk(folder: &Path) -> Result<bool> {
+    for path in files_under(folder)? {
+        let incoming = path.parent().is_some_and(|one| one.ends_with(".incoming"));
+        if incoming && path.extension().is_none() && fs::metadata(&path)?.len() > 44 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Catches a recording that vanishes in silence with a server that falls in the middle of it.
 #[tokio::test]
 async fn a_server_that_falls_in_a_recording_keeps_it_at_its_next_start() -> Result<()> {
@@ -1192,10 +1203,16 @@ async fn a_server_that_falls_in_a_recording_keeps_it_at_its_next_start() -> Resu
     call.record().await?;
     call.speak();
     call.sound().await?;
-    // What is settled goes to the disk once a second.
-    sleep(Duration::from_millis(1500)).await;
     let database = call.team.database();
     let folder = database.parent().context("no folder")?;
+    // What is settled goes to the disk once a second, and later on a busy machine.
+    timeout(PATIENCE, async {
+        while !sound_is_on_disk(folder)? {
+            sleep(Duration::from_millis(50)).await;
+        }
+        anyhow::Ok(())
+    })
+    .await??;
     // What a server that falls leaves behind, taken before this one ends the call properly.
     let left = AttachmentId::random().to_string();
     let mut copies = Vec::new();
