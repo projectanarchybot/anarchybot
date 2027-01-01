@@ -12,7 +12,7 @@ test('a flow going on is drawn step by step, with its ifs', async ({ page }) => 
   await expect(node(page, 'Comparar hotéis')).toContainText('Pronto')
   await expect(node(page, 'Conferir o preço')).toContainText('Fazendo')
   await expect(node(page, 'Escolher o hotel')).toContainText('Se couber no valor')
-  await expect(node(page, 'Pôr na agenda')).toContainText('Na fila')
+  await expect(node(page, 'Adicionar à agenda')).toContainText('Na fila')
 })
 
 test('a way more is made after a step, and taken out again', async ({ page }) => {
@@ -39,7 +39,7 @@ test('a bot is put on the path, moved and taken out', async ({ page }) => {
   await page.getByRole('button', { name: 'Mover o passo 4' }).click()
   await page.getByRole('button', { name: 'Subir' }).click()
   await expect(task(page, 3)).toHaveValue('Avise o time')
-  await page.getByRole('button', { name: 'Tirar passo' }).click()
+  await page.getByRole('button', { name: 'Remover passo' }).click()
   await expect(node(page, 'Avise o time')).toHaveCount(0)
 })
 
@@ -48,11 +48,11 @@ test('an example begins a new flow', async ({ page }) => {
   await page.getByRole('button', { name: 'Exemplos' }).click()
   await page.getByRole('button', { name: 'Usar Viagem' }).click()
   await expect(name(page)).toHaveValue('Viagem')
-  await expect(node(page, 'Achar mais barato')).toContainText('Se passar do valor')
+  await expect(node(page, 'Encontrar mais barato')).toContainText('Se passar do valor')
 
   // An example chooses no bot: each step of one asks, and nothing is saved before.
   const save = page.getByRole('button', { name: 'Salvar' })
-  const steps = [[1, 'Comparar hotéis'], [2, 'Conferir o preço'], [4, 'Achar mais barato'], [5, 'Pôr na agenda']] as const
+  const steps = [[1, 'Comparar hotéis'], [2, 'Conferir o preço'], [4, 'Encontrar mais barato'], [5, 'Adicionar à agenda']] as const
   for (const [number, title] of steps) {
     await expect(save).toBeDisabled()
     await node(page, title).click()
@@ -61,17 +61,17 @@ test('an example begins a new flow', async ({ page }) => {
     await who.selectOption({ index: 1 })
   }
   await save.click()
-  await expect(page.getByRole('button', { name: 'Fazer agora' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Executar agora' })).toBeEnabled()
 })
 
 test('what a bot proposed is read, then accepted or refused', async ({ page }) => {
   await page.goto('/?scene=still#/fluxos/semana')
   await expect(page.getByText('Um bot propôs este fluxo')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Fazer agora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Executar agora' })).toHaveCount(0)
   await node(page, 'Ler o que chegou').click()
   await expect(task(page, 1)).toBeDisabled()
   await page.getByRole('button', { name: 'Aceitar' }).click()
-  await expect(page.getByRole('button', { name: 'Fazer agora' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Executar agora' })).toBeVisible()
   await expect(task(page, 1)).toBeEnabled()
 
   // What the demonstration was told is forgotten, so that it is proposed again.
@@ -111,11 +111,11 @@ test('steps at once are drawn in a box, with the way back and what each waits fo
   await expect(node(page, 'Juntar tudo')).toContainText('Espera os três')
   await expect(node(page, 'Preço do salão')).toContainText('Fazendo')
   await node(page, 'Conferir a conta').click()
-  await expect(page.getByRole('combobox', { name: 'Se não estiver bom, volta para' })).toHaveValue('4')
+  await expect(page.getByRole('combobox', { name: 'Se o resultado não for aceito, volta para' })).toHaveValue('4')
   await page.getByRole('button', { name: 'Uma vez a mais' }).click()
   await expect(page.getByRole('group', { name: 'No máximo' })).toContainText('4 vezes')
   await expect(page.getByRole('combobox', { name: 'Prazo' })).toHaveValue('120')
-  await expect(page.getByRole('radio', { name: 'Me avisa' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Avisar-me' })).toBeChecked()
 })
 
 test('the keyboard alone puts a step beside another', async ({ page }) => {
@@ -142,7 +142,7 @@ test('a version of before is brought back as a new one', async ({ page }) => {
 
 test('a flow is done for each item of a list', async ({ page }) => {
   await page.goto('/?scene=together#/fluxos/mes')
-  await page.getByRole('button', { name: 'Fazer agora' }).click()
+  await page.getByRole('button', { name: 'Executar agora' }).click()
   await page.getByRole('button', { name: 'Para cada item' }).click()
   const dialog = page.getByRole('dialog', { name: 'Fazer para cada item' })
   await expect(dialog).toContainText('Tabela de Dora, 24 linhas')
@@ -169,7 +169,7 @@ test('a step that failed is tried again, and a late one gets more time', async (
   const failed = page.getByRole('region', { name: 'Preço do salão' })
   await expect(failed).toContainText('Preço do salão não terminou')
   await expect(failed).toContainText('Rui já tentou de novo.')
-  await failed.getByRole('button', { name: 'Tentar de novo' }).click()
+  await failed.getByRole('button', { name: 'Tentar novamente' }).click()
   await expect(failed).toHaveCount(0)
 
   await page.goto('/?scene=trouble#/fluxos/comida')
@@ -182,7 +182,7 @@ test('a step that failed is tried again, and a late one gets more time', async (
 async function paused(page: Page) {
   await page.goto('/?scene=still#/fluxos/publicar')
   await page.getByRole('button', { name: 'Pausar', exact: true }).click()
-  await expect(page.getByText('Nada o começa sozinho. À mão, ele ainda roda.')).toBeVisible()
+  await expect(page.getByText('Nada o inicia sozinho. Manualmente, ele ainda é executado.')).toBeVisible()
 }
 
 test('a flow is paused and goes on', async ({ page }) => {

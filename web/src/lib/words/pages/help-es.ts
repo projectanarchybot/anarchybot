@@ -3,22 +3,22 @@ import type { HelpWords } from './help-pt'
 const es: HelpWords = {
   bot: {
     name: '¿Cómo creo un bot?',
-    text: 'Toca crear bot, ponle un nombre y di de qué se va a ocupar. Después solo pide.',
+    text: 'Toca crear bot, ponle un nombre y describe de qué se ocupará. Después, solo pide.',
     go: 'Crear un bot',
   },
   ask: {
-    name: '¿Cómo pido algo?',
+    name: '¿Cómo hago una solicitud?',
     text: 'Abre la conversación con un bot y escribe como a una persona. Lo que necesite tu permiso, lo pregunta antes.',
     go: 'Abrir la conversación',
   },
   photo: {
     name: '¿Cómo envío una foto o un archivo?',
-    text: 'En la conversación, toca el botón de adjuntar, elige el archivo y di qué hacer con él. Un recibo, por ejemplo, pasa a ser un gasto anotado.',
+    text: 'En la conversación, toca el botón de adjuntar, elige el archivo e indica qué hacer con él. Un recibo, por ejemplo, pasa a ser un gasto registrado.',
     go: 'Abrir la conversación',
   },
   routine: {
     name: '¿Cómo hago que algo se repita?',
-    text: 'Crea una rutina: di qué hacer y cuándo. Corre sola y te avisa cuando termina.',
+    text: 'Crea una rutina: indica qué hacer y cuándo. Se ejecuta sola y te avisa cuando termina.',
     go: 'Ver las rutinas',
   },
   call: {
@@ -28,7 +28,7 @@ const es: HelpWords = {
   },
   notices: {
     name: '¿Cómo recibo avisos en el teléfono?',
-    text: 'En avisos, actívalos para este aparato o une un chat de Telegram. Tú eliges qué llega.',
+    text: 'En avisos, actívalos para este aparato o conecta un chat de Telegram. Tú eliges qué llega.',
     go: 'Ver los avisos',
   },
   app: {
@@ -38,7 +38,7 @@ const es: HelpWords = {
   },
   spend: {
     name: '¿Cómo controlo el gasto?',
-    text: 'Pon un límite para el mes y para el día. Cuando se alcanza, los bots se detienen y te avisan.',
+    text: 'Define un límite para el mes y para el día. Al alcanzarlo, los bots se detienen y te avisan.',
     go: 'Ver el límite',
   },
   look: {
@@ -48,7 +48,7 @@ const es: HelpWords = {
   },
   passwords: {
     name: '¿Cómo entra un bot en un sitio con mi contraseña?',
-    text: 'Guarda la contraseña en los ajustes. Un bot solo la usa para llenar su propio sitio y nunca la muestra en ningún lado.',
+    text: 'Guarda la contraseña en los ajustes. Un bot solo la usa para completar su sitio y nunca la muestra en ningún lado.',
     go: 'Ver las contraseñas',
   },
   people: {
@@ -57,9 +57,9 @@ const es: HelpWords = {
     go: 'Ver las personas',
   },
   backup: {
-    name: '¿Cómo guardo una copia de lo que tengo?',
-    text: 'En copia de seguridad, haz una copia ahora o guarda una al día. También puedes volver en el tiempo.',
-    go: 'Ver las copias',
+    name: '¿Cómo hago un backup de lo que tengo?',
+    text: 'En backup, haz uno ahora o deja uno por día. También puedes restaurar en el tiempo.',
+    go: 'Ver los backups',
   },
 }
 

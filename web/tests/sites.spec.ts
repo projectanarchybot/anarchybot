@@ -239,7 +239,7 @@ test('a site is left one at a time or all at once', async ({ page }) => {
   await expect(logins).not.toContainText('mercado.exemplo.com')
   await logins.getByRole('button', { name: 'Sair de todos' }).click()
   await dialog(page, 'Sair de todos os sites?').getByRole('button', { name: 'Sair de todos' }).click()
-  await expect(logins).toContainText('Os bots não estão com login em nenhum site.')
+  await expect(logins).toContainText('Os bots não estão conectados a nenhum site.')
 })
 
 test('the address of the browser offers what was opened before', async ({ page }) => {

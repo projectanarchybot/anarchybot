@@ -21,7 +21,7 @@ test('a bot is downloaded with what the person lets go', async ({ page }) => {
   await page.goto('/?scene=still#/agentes/dora')
   await takingAlong(page)
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('checkbox', { name: /Nome, rosto e jeito de falar/ })).toBeDisabled()
+  await expect(dialog.getByRole('checkbox', { name: /Nome, rosto e tom de voz/ })).toBeDisabled()
   await dialog.getByRole('checkbox', { name: /Rotinas e automações/ }).uncheck()
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Baixar o arquivo' }).click()
@@ -36,7 +36,7 @@ test('the whole team is taken in one file, without those left out', async ({ pag
   const problems = problemsOf(page)
   await page.goto('/?scene=still#/agentes/dora')
   await page.getByRole('button', { name: 'Mais', exact: true }).click()
-  await page.getByRole('button', { name: 'Mandar o time' }).click()
+  await page.getByRole('button', { name: 'Enviar a equipe' }).click()
   const dialog = page.getByRole('dialog', { name: 'Quem vai no arquivo?' })
   const bots = dialog.getByRole('checkbox')
   // A count does not wait for the list, which comes after the window.

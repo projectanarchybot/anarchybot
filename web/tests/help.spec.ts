@@ -61,13 +61,13 @@ test('an answer is found as it is typed, and its button goes there', async ({ pa
 
 test('a problem is told in a file that is read before it is saved', async ({ page }) => {
   const help = await openHelp(page)
-  await help.getByRole('button', { name: /^Contar um problema/ }).click()
+  await help.getByRole('button', { name: /^Relatar um problema/ }).click()
   await help.getByRole('textbox', { name: 'O que aconteceu?' }).fill('A foto não abre')
-  await help.getByRole('button', { name: 'Ver o que vai' }).click()
+  await help.getByRole('button', { name: 'Ver o que será enviado' }).click()
   await expect(help).toContainText('A foto não abre')
   await expect(help).toContainText('Versão:')
   await help.getByRole('button', { name: 'Voltar' }).click()
-  await help.getByRole('switch', { name: /Juntar dados do programa/ }).uncheck()
+  await help.getByRole('switch', { name: /Incluir dados do programa/ }).uncheck()
   const saved = page.waitForEvent('download')
   await help.getByRole('button', { name: 'Baixar' }).click()
   const file = await saved

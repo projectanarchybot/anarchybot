@@ -18,8 +18,8 @@ async function open(page: Page) {
 
 test('a person puts, changes and takes out an appointment', async ({ page }) => {
   await open(page)
-  await press(page, 'Marcar algo')
-  await saving(page, 'Marcar algo', { Nome: 'Café com a Rita', 'Começa (vazio para o dia todo)': '11:00' })
+  await press(page, 'Agendar')
+  await saving(page, 'Agendar', { Nome: 'Café com a Rita', 'Começa (vazio para o dia todo)': '11:00' })
   await event(page, 'Café com a Rita').click()
 
   await press(page, 'Mudar')
@@ -27,7 +27,7 @@ test('a person puts, changes and takes out an appointment', async ({ page }) => 
   await event(page, 'Café com a Ana').click()
 
   await press(page, 'Tirar')
-  await page.getByRole('dialog').getByRole('button', { name: 'Tirar da agenda' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Remover da agenda' }).click()
   await expect(event(page, 'Café com a Ana')).toHaveCount(0)
 })
 
@@ -49,9 +49,9 @@ test('a calendar switched off only leaves this screen', async ({ page }) => {
 
 test('what a bot asks to put there is answered beside', async ({ page }) => {
   await open(page)
-  await expect(page.getByRole('heading', { name: 'Posso marcar?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Agendar?' })).toBeVisible()
   await press(page, 'Marcar')
-  await expect(page.getByRole('heading', { name: 'Posso marcar?' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Agendar?' })).toHaveCount(0)
 })
 
 test('the week goes forward and back', async ({ page }) => {
@@ -65,7 +65,7 @@ test('the week goes forward and back', async ({ page }) => {
 test('a calendar is linked from the app before anything is linked', async ({ page }) => {
   await atDrawingHour(page)
   await page.goto('/?scene=day#/agenda')
-  await expect(page.getByRole('heading', { name: 'Ligar a agenda' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Conectar a agenda' })).toBeVisible()
   await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
   await press(page, 'Ligar')
   await expect(event(page, 'Dentista')).toBeVisible()

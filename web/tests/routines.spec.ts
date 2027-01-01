@@ -28,7 +28,7 @@ test('a routine is made, changed, run and removed', async ({ page }) => {
   await save(page)
   await expect(inList(page, 'Olhar os avisos')).toContainText('A cada 4 horas')
 
-  await page.getByRole('button', { name: 'Fazer agora' }).click()
+  await page.getByRole('button', { name: 'Executar agora' }).click()
   await expect(inList(page, 'Olhar os avisos')).toContainText('Trabalhando')
 
   await page.getByRole('button', { name: 'Apagar', exact: true }).click()
@@ -121,7 +121,7 @@ test('on a phone a routine opens on a screen of its own', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Rotinas' })).toBeVisible()
 })
 
-const kept = (page: Page) => page.getByRole('region', { name: 'De olho' })
+const kept = (page: Page) => page.getByRole('region', { name: 'Monitoramento' })
 
 test('what is watched has its own card, is turned off there and a new one is made', async ({ page }) => {
   await page.goto('/?scene=watch#/rotinas')
@@ -130,7 +130,7 @@ test('what is watched has its own card, is turned off there and a new one is mad
   await page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' }).click()
   await expect(page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' })).not.toBeChecked()
 
-  await page.getByRole('button', { name: 'Vigiar algo' }).click()
+  await page.getByRole('button', { name: 'Monitorar algo' }).click()
   await name(page).fill('Geladeira')
   await task(page).fill('Me avise do preço.')
   await page.getByRole('textbox', { name: 'Endereço da página' }).fill('loja.example/geladeira')
@@ -145,8 +145,8 @@ test('news of a watch is told in the conversation, where the watching can be sto
   await expect(page.getByText('A passagem caiu para R$ 534')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver a página' })).toHaveAttribute('href', 'https://passagens.example/recife')
 
-  await page.getByRole('button', { name: 'Parar de olhar' }).click()
-  await expect(page.getByRole('button', { name: 'Parou de olhar' })).toBeVisible()
+  await page.getByRole('button', { name: 'Parar de monitorar' }).click()
+  await expect(page.getByRole('button', { name: 'Monitoramento encerrado' })).toBeVisible()
   await page.getByRole('link', { name: 'Rotinas' }).click()
   await expect(page.getByRole('switch', { name: 'Ligar Passagem para Recife' })).not.toBeChecked()
 })
@@ -160,16 +160,16 @@ test('a file a bot made is opened under its answer, with where it came from', as
 
 test('what a routine learned is told once and undone with one touch', async ({ page }) => {
   await page.goto('/?scene=learned#/conversa/passagem')
-  const notice = page.getByRole('region', { name: 'Faz sem gastar' })
-  await notice.getByRole('button', { name: 'Está bem' }).click()
+  const notice = page.getByRole('region', { name: 'Executa sem custo' })
+  await notice.getByRole('button', { name: 'Entendido' }).click()
   await expect(notice).toHaveCount(0)
 
   await page.getByRole('link', { name: 'Rotinas' }).click()
-  await expect(inList(page, 'Preço da passagem')).toContainText('Sem gastar')
+  await expect(inList(page, 'Preço da passagem')).toContainText('Sem custo')
   await pick(page, 'Preço da passagem')
   await page.getByRole('button', { name: 'Voltar a fazer com Rui' }).click()
-  await expect(page.getByRole('region', { name: 'Faz sem gastar' })).toHaveCount(0)
-  await expect(inList(page, 'Preço da passagem')).not.toContainText('Sem gastar')
+  await expect(page.getByRole('region', { name: 'Executa sem custo' })).toHaveCount(0)
+  await expect(inList(page, 'Preço da passagem')).not.toContainText('Sem custo')
 })
 
 /** A routine every so long, held to some hours and of one bot more, with what it was asked at the end of the form. */

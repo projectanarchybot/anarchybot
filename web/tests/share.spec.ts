@@ -12,10 +12,10 @@ test('what is shared waits for a choice, and then begins a conversation', async 
   await expect(page).toHaveURL(/#\/compartilhar/)
   expect(await waiting(page)).toBe(true)
   await dialog(page).getByRole('radio', { name: /Virar tarefa/ }).check()
-  await dialog(page).getByRole('textbox', { name: 'Quer dizer algo? (opcional)' }).fill('Vence sexta.')
+  await dialog(page).getByRole('textbox', { name: 'Observação (opcional)' }).fill('Vence sexta.')
   await dialog(page).getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(/#\/conversa\//)
-  await expect(page.getByText('Vire isto numa tarefa, com data se tiver.').first()).toBeVisible()
+  await expect(page.getByText('Transforme isto em uma tarefa, com data se tiver.').first()).toBeVisible()
   expect(await waiting(page)).toBe(false)
   expect(problems).toEqual([])
 })
@@ -23,7 +23,7 @@ test('what is shared waits for a choice, and then begins a conversation', async 
 test('it can go to a conversation that is already there', async ({ page }) => {
   await page.goto('/?scene=still')
   await shareBill(page)
-  await dialog(page).getByRole('radio', { name: /Pôr numa conversa/ }).check()
+  await dialog(page).getByRole('radio', { name: /Adicionar a uma conversa/ }).check()
   await dialog(page).getByRole('combobox', { name: 'Qual conversa' }).selectOption('agenda')
   await dialog(page).getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(/#\/conversa\/agenda/)
@@ -40,6 +40,6 @@ test('closing forgets what was shared', async ({ page }) => {
 
 test('the shortcut to talk opens with the microphone on', async ({ page }) => {
   await page.goto('/?scene=day&voice=on#/falar')
-  await expect(page.getByText('Toque no certo para pôr no campo, sem enviar.')).toBeVisible()
+  await expect(page.getByText('Toque na opção correta para colocar no campo, sem enviar.')).toBeVisible()
   await expect(page).toHaveURL(/#\/$/)
 })

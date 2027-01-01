@@ -18,7 +18,7 @@ test('a meeting is noted over a network that falls, with the page closed and ope
     await page.reload()
     await expect(card(page, 'Reunião em pausa')).toBeVisible()
     await page.getByRole('button', { name: 'Terminar e resumir' }).click()
-    await expect(card(page, 'Resumindo a reunião')).toContainText('Escutando o que falta')
+    await expect(card(page, 'Resumindo a reunião')).toContainText('Transcrevendo o restante')
     down = false
     const record = page.getByRole('region', { name: /^Reunião anotada/ })
     await expect(record).toContainText('Combinaram o passeio de sábado.', { timeout: 40_000 })

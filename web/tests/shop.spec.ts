@@ -29,8 +29,8 @@ test('the front has the week, what is linked, what is from Brazil, services and 
   await open(page, '', 'store')
   await expect(card(page, 'Destaque da semana').getByRole('heading', { level: 2 })).toBeVisible()
   const main = page.getByRole('main')
-  for (const name of ['Ligados', 'Do Brasil', 'Serviços', 'Bots']) await expect(main.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
-  await expect(tile(page, 'Mercado Pago')).toContainText('Ligado')
+  for (const name of ['Conectados', 'Do Brasil', 'Serviços', 'Bots']) await expect(main.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
+  await expect(tile(page, 'Mercado Pago')).toContainText('Conectado')
   await expect(tile(page, 'Todoist')).toContainText('Entrar')
   await accessible(page)
   expect(problems).toEqual([])
@@ -87,7 +87,7 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   await (await opened).close()
   await notion.getByRole('textbox', { name: /Cole o endereço/ }).fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
   await notion.getByRole('button', { name: 'Concluir' }).click()
-  await expect(notion).toContainText('Ligado, só sua')
+  await expect(notion).toContainText('Conectado, apenas sua')
 
   await notion.getByRole('combobox', { name: 'O que Nina pode fazer' }).selectOption({ label: 'Só lê' })
   await notion.getByRole('button', { name: 'Salvar' }).click()
@@ -95,26 +95,26 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   await tile(page, 'Notion').click()
   await expect(notion.getByRole('combobox', { name: 'O que Nina pode fazer' })).toHaveValue('reads')
   await dialogAccessible(page)
-  await notion.getByRole('button', { name: 'Desligar' }).click()
-  await expect(tile(page, 'Notion')).not.toContainText('Ligado')
+  await notion.getByRole('button', { name: 'Desconectar' }).click()
+  await expect(tile(page, 'Notion')).not.toContainText('Conectado')
   expect(problems).toEqual([])
 })
 
 test('a request opens a conversation with the words typed and not sent', async ({ page }) => {
   await open(page, '/servicos', 'store')
   await tile(page, 'Notion').click()
-  await dialog(page, 'Notion').getByRole('button', { name: 'Ache a receita que salvei no Notion' }).click()
-  await expect(dialog(page, 'Nova conversa').getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Ache a receita que salvei no Notion')
+  await dialog(page, 'Notion').getByRole('button', { name: 'Encontre a receita que salvei no Notion' }).click()
+  await expect(dialog(page, 'Nova conversa').getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Encontre a receita que salvei no Notion')
 })
 
 test('an entry that ended says so and is entered again', async ({ page }) => {
   await open(page, '/servicos', 'store')
   await tile(page, 'Todoist').click()
   const todoist = dialog(page, 'Todoist')
-  await expect(todoist).toContainText('Precisa entrar de novo')
+  await expect(todoist).toContainText('Precisa entrar novamente')
   await expect(todoist).toContainText('O Todoist encerrou a sua entrada.')
   await dialogAccessible(page)
-  await todoist.getByRole('button', { name: 'Entrar de novo' }).click()
+  await todoist.getByRole('button', { name: 'Entrar novamente' }).click()
   await expect(todoist).toContainText('Termine de entrar no Todoist')
 })
 
@@ -123,7 +123,7 @@ test('a service that only takes programs it knows says so and can be added by ha
   await tile(page, 'Figma').click()
   const figma = dialog(page, 'Figma')
   await figma.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
+  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já reconhece')
   await figma.getByRole('button', { name: 'Adicionar o seu' }).click()
   await expect(dialog(page, 'Adicionar o seu').getByRole('textbox', { name: 'Endereço' })).toHaveValue(/figma/)
 })
@@ -142,17 +142,17 @@ test('Google is registered once, and each part of it is linked by itself', async
   await google.getByLabel('Chave secreta do cliente').fill('segredo-de-exemplo')
   await google.getByRole('button', { name: 'Salvar' }).click()
   await expect(google).toContainText('Cadastro feito: exemplo.apps.googleusercontent.com')
-  await expect(google.getByRole('heading', { name: 'O que ligar' })).toBeVisible()
+  await expect(google.getByRole('heading', { name: 'O que conectar' })).toBeVisible()
 
   await google.getByRole('button', { name: /^Gmail/ }).click()
   const gmail = dialog(page, 'Gmail')
   const opened = page.waitForEvent('popup')
   await gmail.getByRole('button', { name: 'Ligar', exact: true }).click()
   await opened
-  await expect(gmail).toContainText('Ligado: marina@example.com')
+  await expect(gmail).toContainText('Conectado: marina@example.com')
   await dialogAccessible(page)
   await gmail.getByRole('button', { name: 'Voltar' }).click()
-  await expect(google.getByRole('button', { name: /^Gmail/ })).toContainText('Ligado')
+  await expect(google.getByRole('button', { name: /^Gmail/ })).toContainText('Conectado')
   expect(problems).toEqual([])
 })
 
@@ -231,7 +231,7 @@ async function addProgram(page: Page) {
   await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
   const adding = dialog(page, 'Adicionar o seu')
   await adding.getByRole('radio', { name: 'Programa' }).check()
-  return { adding, command: adding.getByRole('textbox', { name: 'Comando' }), yes: adding.getByRole('checkbox', { name: /Roda como você/ }) }
+  return { adding, command: adding.getByRole('textbox', { name: 'Comando' }), yes: adding.getByRole('checkbox', { name: /É executado como você/ }) }
 }
 
 photographed('a program of this computer, with its yes', 'shop-program', async (page) => {
@@ -244,7 +244,7 @@ photographed('a program of this computer, with its yes', 'shop-program', async (
 })
 
 for (const [name, shot, told] of [
-  ['Notion', 'shop-moved', 'O endereço mudou. Entre de novo para usar o novo.'],
+  ['Notion', 'shop-moved', 'O endereço mudou. Entre novamente para usar o novo.'],
   ['Canva', 'shop-down', 'Fora do ar na lista da loja'],
 ] as const)
   photographed(`${name} as a list of the releases says it`, shot, async (page) => {

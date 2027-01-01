@@ -284,8 +284,8 @@ impl Inner {
             .item(Some(person.clone()), one.id.clone())
             .await?;
         let answer = language.pick(
-            format!("Feito: risquei {}.", now.title),
-            format!("Hecho: taché {}.", now.title),
+            format!("Concluído: {} foi marcado.", now.title),
+            format!("Completado: {} quedó marcado.", now.title),
             format!("Done: {} is ticked off.", now.title),
         );
         Ok(Some(Done {
@@ -331,8 +331,8 @@ impl Inner {
             language.pick("hoje", "hoy", "today")
         };
         let answer = language.pick(
-            format!("Combinado: lembro você de “{title}” {said} às {at}."),
-            format!("Listo: te recuerdo “{title}” {said} a las {at}."),
+            format!("Confirmado: lembrete de “{title}” {said} às {at}."),
+            format!("Confirmado: recordatorio de “{title}” {said} a las {at}."),
             format!("Done: I will remind you of “{title}” {said} at {at}."),
         );
         Ok(Some(Done {

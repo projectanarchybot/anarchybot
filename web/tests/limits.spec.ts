@@ -27,7 +27,7 @@ test('the window opens from the month, tells each account and lets another one b
   await expect(account(page, 'Codex, Pessoal')).toContainText('Volta às 16:40')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Chegou no limite')
   await expect(account(page, 'Gemini')).toContainText(/US\$\s4,10\s*em dezembro/)
-  await expect(limitsWindow(page)).toContainText('Visto agora')
+  await expect(limitsWindow(page)).toContainText('Verificado agora')
 
   await inLine(page, 'Claude, Trabalho').click()
   const details = page.getByRole('dialog', { name: 'Trabalho' })
@@ -82,7 +82,7 @@ test('the month tells what kind of asking it went to', async ({ page }) => {
   await open(page, '/?scene=still#/uso')
   const rows = page.getByRole('main')
   await expect(rows).toContainText(/Suas conversas\s*O que você pediu\s*US\$\s11,30/)
-  await expect(rows).toContainText(/Rotinas e automações\s*O que rodou sozinho\s*US\$\s4,90/)
+  await expect(rows).toContainText(/Rotinas e automações\s*O que foi executado automaticamente\s*US\$\s4,90/)
   await expect(rows).toContainText(/Um bot pediu a outro\s*Ajuda entre eles\s*US\$\s2,20/)
 })
 

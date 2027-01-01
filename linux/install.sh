@@ -152,7 +152,7 @@ check_internet() {
     command -v curl >/dev/null || return 0
     head=$(curl -sSI --max-time 20 "$releases/latest" 2>&1) || stop "$(t \
         'no way to reach github.com. Check the internet of this machine and run this again' \
-        'não deu para chegar ao github.com. Confira a internet desta máquina e rode de novo')"
+        'não foi possível acessar o github.com. Verifique a internet desta máquina e execute novamente')"
     there=$(printf '%s\n' "$head" | sed -n 's/^[Dd]ate: //p' | tr -d '\r')
     there=$(date -u -d "$there" +%s 2>/dev/null) || return 0
     off=$(($(date -u +%s) - there))
@@ -313,7 +313,7 @@ fetch() {
         ! checks_signatures || signature=SHA256SUMS.sig
         for each in "$file" SHA256SUMS $signature; do
             download "$packed/$each" "$url/$each" ||
-                stop "$(t "could not get $url/$each" "não deu para baixar $url/$each")"
+                stop "$(t "could not get $url/$each" "não foi possível baixar $url/$each")"
         done
     fi
     ! checks_signatures || signed "$packed" || stop "$(t \
@@ -608,7 +608,7 @@ install_server() {
     name=${domain:-$had}
     [ -n "$name" ] || name=$(public_address)
     [ -n "$name" ] || stop "$(t 'could not tell the address of this server: give --domain' \
-        'não deu para saber o endereço deste servidor: dê --domain')"
+        'não foi possível descobrir o endereço deste servidor: informe --domain')"
     name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
     [ -n "$certificate$(setting CERTIFICATE)" ] || [ "$name" = "$had" ] || check_name
     check_ports
@@ -644,8 +644,8 @@ install_server() {
     systemctl restart anarchy-bot.service
     healthy "$home/current/anarchy-bot" "$port" || {
         server_logs
-        stop "$(t 'the server did not get well: see anarchy-bot logs' \
-            'o servidor não ficou de pé: veja anarchy-bot logs')"
+        stop "$(t 'the server did not start correctly: see anarchy-bot logs' \
+            'o servidor não iniciou corretamente: veja anarchy-bot logs')"
     }
     step 'HTTPS on' 'HTTPS ligado'
     step 'It comes back by itself after a restart' 'Volta sozinho se reiniciar'
@@ -686,7 +686,7 @@ docker_unkeep() { docker tag anarchy-bot:previous anarchy-bot; }
 # The image of the program in a folder, under a tag.
 build() {
     docker build --quiet --build-context "program=$1" --tag "$2" "$1" >/dev/null ||
-        stop "$(t "could not make the image of $1" "não deu para montar a imagem de $1")"
+        stop "$(t "could not make the image of $1" "não foi possível montar a imagem de $1")"
 }
 docker_prepare() { build "$home/new" anarchy-bot:next; }
 docker_apply() {
@@ -733,7 +733,7 @@ install_docker() {
     name=${domain:-$had}
     [ -n "$name" ] || name=$(public_address)
     [ -n "$name" ] || stop "$(t 'could not tell the address of this server: give --domain' \
-        'não deu para saber o endereço deste servidor: dê --domain')"
+        'não foi possível descobrir o endereço deste servidor: informe --domain')"
     name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
     if [ "$name" != "$had" ] || [ ! -f "$home/current/sum" ]; then
         check_name
@@ -762,8 +762,8 @@ install_docker() {
     put SIGN_IN_WITH "sudo docker compose -p anarchy exec --user node team"
     keep_off
     docker_apply
-    docker_start || stop "$(t 'it did not get well: see docker compose -p anarchy logs' \
-        'não ficou de pé: veja docker compose -p anarchy logs')"
+    docker_start || stop "$(t 'it did not start correctly: see docker compose -p anarchy logs' \
+        'não iniciou corretamente: veja docker compose -p anarchy logs')"
     docker_link
     # Says where to sign in to reach it from anywhere, on a program that has accounts.
     compose exec -T --user anarchy team anarchy-bot setup --data /data/private ||
@@ -840,10 +840,10 @@ go_back() {
     old=$("${kind}_schema") || old=
     [ "$new" = "$old" ] || "${kind}_restore" "$backup"
     "${kind}_apply"
-    "${kind}_start" || stop "$(t 'the one before did not get well either: see anarchy-bot logs' \
-        'a versão anterior também não ficou de pé: veja anarchy-bot logs')"
-    stop "$(t 'the new one did not get well: the one before is back' \
-        'a nova não ficou de pé: a anterior voltou')"
+    "${kind}_start" || stop "$(t 'the previous version did not start either: see anarchy-bot logs' \
+        'a versão anterior também não iniciou: veja anarchy-bot logs')"
+    stop "$(t 'the new version did not start: the previous one was restored' \
+        'a nova versão não iniciou: a anterior foi restaurada')"
 }
 
 update() {
@@ -880,10 +880,10 @@ status() {
             say "https://$name, $(cut -c1-12 "$home/current/sum")"
             compose ps
             if compose exec -T team anarchy-bot health; then
-                done_well "$(t 'The server is well.' 'O servidor está bem.')"
+                done_well "$(t 'The server is working.' 'O servidor está funcionando.')"
             else
-                warn "$(t 'The server is not well: see docker compose -p anarchy logs team' \
-                    'O servidor não está bem: veja docker compose -p anarchy logs team')"
+                warn "$(t 'The server is not working: see docker compose -p anarchy logs team' \
+                    'O servidor não está funcionando: veja docker compose -p anarchy logs team')"
             fi
             if command -v curl >/dev/null &&
                 curl -fsS --max-time 10 --output /dev/null --connect-to "$name:443:127.0.0.1:443" \
@@ -973,7 +973,7 @@ parse() {
                 esac
                 shift
                 ;;
-            *) stop "$(t "it does not know $1" "não conheço $1")" ;;
+            *) stop "$(t "it does not know $1" "$1 não é reconhecido")" ;;
         esac
         shift
     done
@@ -983,12 +983,12 @@ parse() {
 explain() {
     case $1 in
         computer)
-            say "$(t 'This computer has a screen. I will install it for you, with an icon in the menu.' \
-                'Este computador tem tela. Vou instalar só para você, com ícone no menu.')"
+            say "$(t 'This computer has a screen. The program will be installed for this user, with an icon in the menu.' \
+                'Este computador tem tela. O programa será instalado somente para este usuário, com ícone no menu.')"
             ;;
         *)
-            say "$(t 'This machine is a server. I will leave it always on, with HTTPS.' \
-                'Este servidor não tem tela. Vou deixar sempre ligado e com HTTPS.')"
+            say "$(t 'This machine is a server. It will stay on, with HTTPS.' \
+                'Este servidor não tem tela. Ele ficará sempre ativo e com HTTPS.')"
             ;;
     esac
     say "$(t 'This will:' 'Isto vai:')"

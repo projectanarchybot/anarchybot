@@ -3,7 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 /** Writes a tool of the person on the settings and tries it, and returns the dialog, not saved yet. */
 export async function tryOwnTool(page: Page, name: string, command: string): Promise<Locator> {
   const tools = page.getByRole('region', { name: 'Outras ferramentas' })
-  await tools.getByRole('button', { name: 'Pôr outra ferramenta' }).click()
+  await tools.getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
   await page.getByRole('button', { name: /Uma ferramenta sua/ }).click()
   const own = page.getByRole('dialog', { name: 'Uma ferramenta sua' })
   await own.getByRole('textbox', { name: 'Nome' }).fill(name)

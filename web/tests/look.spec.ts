@@ -91,7 +91,7 @@ function careScreens(): Screen[] {
     { name: 'config-tudo-certo', group: '', prepare: shown('Tudo certo?', '11 coisas em ordem') },
     { name: 'config-outros-apps', group: 'acesso', prepare: shown('Outros apps', 'Servidor de casa') },
     { name: 'config-ligacao', group: 'acesso', prepare: shown('Ligação com o servidor', '38 ms') },
-    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Voltar no tempo')) },
+    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Restaurar no tempo')) },
     { name: 'config-conserto', group: '', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
     { name: 'config-app-pediu', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
     { name: 'config-app-novo', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
@@ -111,7 +111,7 @@ function careScreens(): Screen[] {
 /** The card of the addresses in each state, and what it opens. */
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
-  const card = (page: Page) => page.getByRole('region', { name: 'Usar de qualquer lugar' })
+  const card = (page: Page) => page.getByRole('region', { name: 'Acesso de qualquer lugar' })
   const says = (text: string) => (page: Page) => expect(card(page)).toContainText(text)
   const loaded = says('localhost:4317')
   const press = (name: string) => async (page: Page) => {
@@ -122,7 +122,7 @@ function anywhereScreens(): Screen[] {
   const kept = (page: Page) => expect(page.getByRole('region', { name: 'Seus servidores' })).toContainText('loja.exemplo.com')
   const team = async (page: Page) => {
     await page.getByRole('button', { name: 'Mais', exact: true }).click()
-    await page.getByRole('button', { name: 'Mandar o time' }).click()
+    await page.getByRole('button', { name: 'Enviar a equipe' }).click()
     await appears('dialog', 'Quem vai no arquivo?')(page)
   }
   const sent = '/?scene=still#/agentes/dora'
@@ -199,10 +199,10 @@ const keepingExample = async (page: Page) => {
 
 const attachments = async (page: Page) => page.getByRole('button', { name: 'Juntar arquivo' }).scrollIntoViewIfNeeded()
 
-const examplesShown = async (page: Page) => page.getByText('Guarde pela resposta de um bot, em “Mais”.').scrollIntoViewIfNeeded()
+const examplesShown = async (page: Page) => page.getByText('Salve a partir da resposta de um bot, em “Mais”.').scrollIntoViewIfNeeded()
 
 const proving = async (page: Page) => {
-  await press(page, 'Provar antes')
+  await press(page, 'Testar antes')
   await expect(page.getByText('Exemplo 1 de 2')).toBeVisible()
 }
 
@@ -223,8 +223,8 @@ const keepingFolders = async (page: Page) => {
 }
 
 const runningFlow = async (page: Page) => {
-  await press(page, 'Fazer agora')
-  const asking = page.getByRole('dialog', { name: 'Fazer agora' })
+  await press(page, 'Executar agora')
+  const asking = page.getByRole('dialog', { name: 'Executar agora' })
   await asking.getByRole('textbox', { name: 'O que você quer pedir' }).fill('Publicar a correção do Pix')
   await asking.getByRole('button', { name: 'Começar' }).click()
   await expect(asking).toHaveCount(0)
@@ -259,7 +259,7 @@ const lastDay = async (page: Page) => {
 
 /** On a phone the steps are closed until touched. */
 const timeShown = async (page: Page) => {
-  await page.getByRole('button', { name: 'Pensou por' }).click()
+  await page.getByRole('button', { name: 'Processado em' }).click()
   await expect(page.getByText(/^Levou /)).toBeVisible()
 }
 
@@ -267,13 +267,13 @@ const linkingMail = async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'E-mail conectado' })).toBeVisible()
 }
 
 const linkingCalendar = async (page: Page) => {
   await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Agenda conectada' })).toBeVisible()
 }
 
 /** On a phone the rules are below the fold of the form. */
@@ -308,7 +308,7 @@ const readyPut = async (page: Page) => {
   await expect(page.getByText('Você já tem')).toBeVisible()
 }
 
-const picking = opening('Pôr outra ferramenta')
+const picking = opening('Adicionar outra ferramenta')
 const consenting = async (page: Page) => {
   await picking(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).first().click()
@@ -324,7 +324,7 @@ const tried = async (page: Page) => {
 }
 /** The card of what is watched, brought into view under the routines. */
 const watchesShown = async (page: Page) => {
-  await page.getByRole('region', { name: 'De olho' }).scrollIntoViewIfNeeded()
+  await page.getByRole('region', { name: 'Monitoramento' }).scrollIntoViewIfNeeded()
   await expect(page.getByText('Página da escola. Nada mudou')).toBeVisible()
 }
 const newsShown = async (page: Page) => {
@@ -340,7 +340,7 @@ const comparisonOpened = async (page: Page) => {
   await expect(page.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
 }
 const watching = async (page: Page) => {
-  await press(page, 'Vigiar algo')
+  await press(page, 'Monitorar algo')
   await expect(page.getByRole('textbox', { name: 'Endereço da página' })).toBeVisible()
 }
 
@@ -348,7 +348,7 @@ const watching = async (page: Page) => {
 const aboutLoaded = async (page: Page) => {
   // A phone has the sentence a second time, at the head of the sheet of what can be done with it.
   await expect(page.getByText('Mora em Recife', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Posso lembrar disto?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Posso registrar isto?' })).toBeVisible()
 }
 const rowMenu = (text: string) => async (page: Page) => {
   await aboutLoaded(page)
@@ -456,9 +456,9 @@ const handoffsListed = appears('heading', 'Trabalho repassado hoje')
 const chartLoaded = async (page: Page) => expect(page.getByRole('switch', { name: /Repassa trabalho/ })).toBeChecked()
 
 const proposing = async (page: Page) => {
-  await opening('Montar um time')(page)
-  await page.getByRole('textbox', { name: 'O que o time precisa fazer' }).fill('Cuidar do pagamento')
-  await press(page, 'Propor time')
+  await opening('Montar uma equipe')(page)
+  await page.getByRole('textbox', { name: 'O que a equipe precisa fazer' }).fill('Cuidar do pagamento')
+  await press(page, 'Propor equipe')
   await expect(page.getByRole('button', { name: 'Criar 2 bots' })).toBeVisible()
 }
 
@@ -529,7 +529,7 @@ const pressed =
   }
 
 const teaching = async (page: Page) => {
-  await press(page, 'Ensinar mostrando')
+  await press(page, 'Ensinar demonstrando')
   await expect(page.getByRole('region', { name: 'Mostre para Nina' })).toBeVisible()
 }
 
@@ -623,7 +623,7 @@ const editingForm = async (page: Page) => {
 }
 
 const askingForEach = async (page: Page) => {
-  await press(page, 'Fazer agora')
+  await press(page, 'Executar agora')
   await press(page, 'Para cada item')
   await expect(page.getByRole('dialog', { name: 'Fazer para cada item' })).toContainText('Tabela de Dora')
 }
@@ -642,7 +642,7 @@ const showing = (heading: string) => (page: Page) => page.getByRole('heading', {
 
 const writtenRoutine = async (page: Page) => {
   const sentence = page.getByRole('textbox', { name: 'O que você quer' })
-  await sentence.fill('toda sexta me conte quanto gastei')
+  await sentence.fill('toda sexta me informe quanto gastei')
   await sentence.press('Enter')
   await expect(page.getByText('Toda sexta, às 18:00')).toBeVisible()
 }
@@ -701,7 +701,7 @@ function requestScreens(): Screen[] {
       name: 'f444-motivo',
       path: '/?scene=still#/conversa/pix',
       prepare: async (page: Page) => {
-        await press(page, 'Dizer por que não')
+        await press(page, 'Informar o motivo da recusa')
         await page.getByRole('radio', { name: 'Está errado' }).check()
         await page.getByRole('textbox', { name: 'motivo' }).fill('O nome da professora é Clara')
       },
@@ -716,7 +716,7 @@ function requestScreens(): Screen[] {
 function payingScreens(): Screen[] {
   const path = '/?scene=paid#/agentes/rui'
   const row = async (page: Page) => {
-    await expect(trustCard(page).getByText('Desligado. Pagar é sempre com você')).toBeVisible()
+    await expect(trustCard(page).getByText('Desativado. Pagar é sempre com você')).toBeVisible()
     await trustCard(page).getByText('Pagar sozinho', { exact: true }).scrollIntoViewIfNeeded()
   }
   const on = async (page: Page) => {
@@ -780,7 +780,7 @@ function bookingScreens(): Screen[] {
 /** The copy kept elsewhere, the windows it opens and the other new pieces, on a computer and a phone. */
 function elsewhereScreens(): Screen[] {
   const at = (state: string) => `/?scene=still${state}#/configuracoes`
-  const card = (page: Page) => page.getByRole('region', { name: 'Cópia fora daqui' })
+  const card = (page: Page) => page.getByRole('region', { name: 'Backup externo' })
   const shown = (text: string, open?: (page: Page) => Promise<void>) => async (page: Page) => {
     await expect(card(page)).toContainText(text)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
@@ -791,18 +791,18 @@ function elsewhereScreens(): Screen[] {
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
   const newKey = async (page: Page) => {
     await chooseBucket(page)
-    await press(page, 'Trocar a chave das cópias')
+    await press(page, 'Trocar a chave dos backups')
     await expect(page.getByRole('checkbox', { name: 'Guardei a chave' })).toBeInViewport()
   }
-  const receive = (page: Page) => press(page, 'Receber a cópia de outro servidor')
+  const receive = (page: Page) => press(page, 'Receber o backup de outro servidor')
   const views = [
-    { name: 'fora', state: '', prepare: shown('Última cópia') },
-    { name: 'fora-desligada', state: '&copies=off', prepare: shown('Guardar também em outro lugar') },
-    { name: 'fora-falha', state: '&copies=failed', prepare: shown('A última cópia não chegou lá') },
-    { name: 'fora-servidor', state: '&copies=off', prepare: shown('Guardar também', turnOn) },
-    { name: 'fora-s3', state: '', prepare: shown('Última cópia', chooseBucket) },
-    { name: 'fora-chave', state: '', prepare: shown('Última cópia', newKey) },
-    { name: 'fora-receber', state: '', prepare: shown('Última cópia', receive) },
+    { name: 'fora', state: '', prepare: shown('Último backup') },
+    { name: 'fora-desligada', state: '&copies=off', prepare: shown('Salvar também em outro local') },
+    { name: 'fora-falha', state: '&copies=failed', prepare: shown('O último backup não foi enviado') },
+    { name: 'fora-servidor', state: '&copies=off', prepare: shown('Salvar também', turnOn) },
+    { name: 'fora-s3', state: '', prepare: shown('Último backup', chooseBucket) },
+    { name: 'fora-chave', state: '', prepare: shown('Último backup', newKey) },
+    { name: 'fora-receber', state: '', prepare: shown('Último backup', receive) },
   ]
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()
@@ -929,7 +929,7 @@ function voiceScreens(): Screen[] {
       path: off,
       prepare: async (page) => {
         await opening('Falar')(page)
-        await press(page, 'Baixar e ligar')
+        await press(page, 'Baixar e ativar')
         await expect(page.getByRole('progressbar')).toBeVisible()
       },
     },
@@ -944,7 +944,7 @@ function voiceScreens(): Screen[] {
     {
       name: 'voice-cleaned',
       path: `/?scene=still&voice=on&heard=${encodeURIComponent('É... quero quero um vaso.')}#/conversa/agenda`,
-      prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Pôr no campo')),
+      prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Colocar no campo')),
     },
     { name: 'share', path: '/?scene=still', prepare: shareBill },
   ]
@@ -988,7 +988,7 @@ function callScreens(): Screen[] {
       prepare: async (page) => {
         await answered(page)
         await press(page, 'Microfone')
-        await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible()
+        await expect(page.locator('footer').getByText('Seu microfone está desativado')).toBeVisible()
       },
     },
     {
@@ -1092,7 +1092,7 @@ function contactScreens(): Screen[] {
   }
   const muting = async (page: Page) => {
     await openMore(page, contacts(page).getByRole('list', { name: 'Casa' }), 'Dora')
-    await itemOf(page, 'Calar').click()
+    await itemOf(page, 'Silenciar').click()
     await appears('dialog', 'Calar Dora')(page)
   }
   const calling = async (page: Page) => {
@@ -1203,14 +1203,14 @@ function programScreens(): Screen[] {
 /** The row that keeps the computer awake, in each state of its drawing, and its window. */
 function awakeScreens(): Screen[] {
   const row = async (page: Page) => {
-    const kept = page.getByRole('switch', { name: 'Não deixar o computador dormir' })
+    const kept = page.getByRole('switch', { name: 'Impedir a suspensão do computador' })
     await kept.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     return kept
   }
   const shown = async (page: Page) => void (await row(page))
   const asked = async (page: Page) => {
     await (await row(page)).click()
-    await appears('dialog', 'Não deixar o computador dormir?')(page)
+    await appears('dialog', 'Impedir a suspensão do computador?')(page)
   }
   return SIZES.flatMap(({ prefix, size }) => [
     ...['off', 'held', 'battery', 'refused'].map((state): Screen => ({ name: `${prefix}acordado-${state}`, path: `/?scene=still&awake=${state}#/configuracoes`, size, prepare: shown })),
@@ -1226,8 +1226,8 @@ function mapScreens(): Screen[] {
   }
   const whatGoes = async (page: Page) => {
     await rows(page)
-    await page.getByRole('button', { name: /^Ver o que vai/ }).click()
-    await appears('dialog', 'O que este servidor avisa')(page)
+    await page.getByRole('button', { name: /^Ver o que é enviado/ }).click()
+    await appears('dialog', 'O que este servidor informa')(page)
   }
   const settings = '/?scene=still#/configuracoes'
   return [
@@ -1262,11 +1262,11 @@ const learnedScreens = (): Screen[] => {
   const shown = (name: string) => (page: Page) => page.getByRole('region', { name }).scrollIntoViewIfNeeded()
   const setup = (page: Page) => page.clock.setFixedTime(new Date('2026-12-24T13:30:00-03:00'))
   return [
-    { name: 'aprendida-lista', path: '/?scene=learned#/rotinas', prepare: appears('link', /Preço da passagem.*Sem gastar/) },
-    { name: 'aprendida-rotina', path: '/?scene=learned#/rotinas/passagem', prepare: shown('Faz sem gastar') },
-    { name: 'aprendendo-rotina', path: '/?scene=learned#/rotinas/hotel', prepare: shown('Aprendendo a fazer sem gastar') },
+    { name: 'aprendida-lista', path: '/?scene=learned#/rotinas', prepare: appears('link', /Preço da passagem.*Sem custo/) },
+    { name: 'aprendida-rotina', path: '/?scene=learned#/rotinas/passagem', prepare: shown('Executa sem custo') },
+    { name: 'aprendendo-rotina', path: '/?scene=learned#/rotinas/hotel', prepare: shown('Aprendendo a fazer sem custo') },
     { name: 'aprendida-mudou', path: '/?scene=learned#/rotinas/feira', prepare: shown('O site mudou') },
-    { name: 'aprendida-aviso', path: '/?scene=learned#/conversa/passagem', prepare: shown('Faz sem gastar') },
+    { name: 'aprendida-aviso', path: '/?scene=learned#/conversa/passagem', prepare: shown('Executa sem custo') },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup },
@@ -1290,7 +1290,7 @@ function firstDaysScreens(): Screen[] {
   }
   const problem = async (page: Page) => {
     await help(page)
-    await page.getByRole('button', { name: /^Contar um problema/ }).click()
+    await page.getByRole('button', { name: /^Relatar um problema/ }).click()
   }
   const settings = '/?scene=still#/configuracoes'
   // What waits for the person comes first in the column: the card is brought whole into the picture.
@@ -1365,8 +1365,8 @@ const screens: Screen[] = [
     },
     { name: 'agenda', path: '/?scene=life#/agenda', prepare: agendaLoaded },
     { name: 'correio', path: '/?scene=life#/email', prepare: mailLoaded },
-    { name: 'ligar-agenda', path: '/?scene=day#/agenda', prepare: appears('heading', 'Ligar a agenda') },
-    { name: 'ligar-correio', path: '/?scene=day#/email', prepare: appears('heading', 'Ligar o e-mail') },
+    { name: 'ligar-agenda', path: '/?scene=day#/agenda', prepare: appears('heading', 'Conectar a agenda') },
+    { name: 'ligar-correio', path: '/?scene=day#/email', prepare: appears('heading', 'Conectar o e-mail') },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
@@ -1429,7 +1429,7 @@ const screens: Screen[] = [
       setup: atDrawingHour,
       prepare: async (page: Page) => {
         await press(page, 'Opções de Passagens')
-        await press(page, 'Mandar por um link')
+        await press(page, 'Enviar por link')
         await expect(page.getByRole('dialog')).toContainText('Aberto 2 vezes')
       },
     },
@@ -1475,7 +1475,7 @@ const screens: Screen[] = [
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },
   { name: 'tablet-correio', path: '/?scene=life#/email', size: tablet, setup: atDrawingHour, prepare: mailLoaded },
   { name: 'celular-carta', path: '/?scene=life#/email/escola', size: phone, setup: atDrawingHour, prepare: appears('heading', 'Confirmação do passeio') },
-  { name: 'agenda-marcar', path: '/?scene=life#/agenda', setup: atDrawingHour, prepare: opening('Marcar algo') },
+  { name: 'agenda-marcar', path: '/?scene=life#/agenda', setup: atDrawingHour, prepare: opening('Agendar') },
   { name: 'correio-escrever', path: '/?scene=life#/email', setup: atDrawingHour, prepare: opening('Escrever') },
   ...[
     { name: '', size: undefined },
@@ -1542,7 +1542,7 @@ const screens: Screen[] = [
   { name: 'pessoas-convite', path: people, prepare: inviting },
   // Who shares the house, as drawn: what is divided, the roles, the link for several and who uses a bot.
   ...[
-    { name: 'pessoas-casa', path: house, prepare: showing('O que vocês dividem') },
+    { name: 'pessoas-casa', path: house, prepare: showing('O que vocês compartilham') },
     { name: 'pessoas-papeis', path: house, prepare: showing('Papéis') },
     { name: 'pessoas-varias', path: house, prepare: severalLink },
     { name: 'pessoas-papel', path: house, prepare: roleOpened },
@@ -1577,7 +1577,7 @@ const screens: Screen[] = [
   { name: 'organograma', path: '/?scene=still#/agentes/organograma', prepare: chartLoaded },
   { name: 'tablet-organograma', path: '/?scene=still#/agentes/organograma', size: tablet, prepare: chartLoaded },
   { name: 'celular-organograma', path: '/?scene=still#/agentes/organograma', size: phone, prepare: handoffsListed },
-  { name: 'montar', path: '/?scene=still#/agentes/organograma', prepare: opening('Montar um time') },
+  { name: 'montar', path: '/?scene=still#/agentes/organograma', prepare: opening('Montar uma equipe') },
   { name: 'montar-proposta', path: '/?scene=still#/agentes/organograma', prepare: proposing },
   { name: 'celular-montar', path: '/?scene=still#/agentes', size: phone, prepare: proposing },
   { name: 'repassado', path: '/?scene=team#/conversas' },
@@ -1783,8 +1783,8 @@ const screens: Screen[] = [
     { name: 'celular-config-entrar', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores', prepare: signingIn })),
   ...[
-    { name: 'consulta-escolher', size: undefined, prepare: looking('O bot só olha') },
-    { name: 'celular-consulta-escolher', size: phone, prepare: looking('O bot só olha') },
+    { name: 'consulta-escolher', size: undefined, prepare: looking('O bot apenas consulta') },
+    { name: 'celular-consulta-escolher', size: phone, prepare: looking('O bot apenas consulta') },
     { name: 'consulta-chave', size: undefined, prepare: looking('O que o bot pode ver', /^Hostinger/) },
     { name: 'consulta-recusada', size: undefined, prepare: looking('recusou esta chave', /^Hostinger/, 'chave-errada') },
     { name: 'consulta-parte', size: undefined, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
@@ -1808,7 +1808,7 @@ const screens: Screen[] = [
   ...[
     { name: 'config-reiniciar', prepare: opening('Reiniciar') },
     { name: 'config-ritmo', prepare: opening('Mudar quantos ao mesmo tempo') },
-    { name: 'config-padrao', prepare: opening('Ver: Mexer em arquivos') },
+    { name: 'config-padrao', prepare: opening('Ver: Alterar arquivos') },
   ].flatMap(({ name, prepare }): Screen[] => [
     { name, path: '/?scene=still#/configuracoes', prepare },
     { name: `celular-${name}`, path: '/?scene=still#/configuracoes', size: phone, prepare },
@@ -1842,7 +1842,7 @@ const screens: Screen[] = [
       { name: 'tablet-sobre', path: '', size: tablet, prepare: aboutLoaded },
       { name: 'celular-sobre', path: '', size: phone, prepare: aboutLoaded },
       { name: 'celular-sobre-menu', path: '', size: phone, prepare: rowMenu('Prefere hotel perto da praia') },
-      { name: 'sobre-arrumar', path: '', prepare: pressed(/^Mais$/, 'Arrumar a memória') },
+      { name: 'sobre-arrumar', path: '', prepare: pressed(/^Mais$/, 'Organizar a memória') },
       { name: 'sobre-corrigir', path: '', prepare: correcting },
       { name: 'celular-sobre-corrigir', path: '', size: phone, prepare: correcting },
       { name: 'sobre-trazer', path: '', prepare: pasting },
@@ -1907,7 +1907,7 @@ const quoting = async (page: Page) => {
 }
 const stopping = async (page: Page) => {
   await write('Só o hotel, sem passagem')(page)
-  await expect(page.getByRole('button', { name: 'Parar e mandar este' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Parar e enviar este' })).toBeVisible()
 }
 
 screens.push(
@@ -1985,7 +1985,7 @@ const inPlus = (name: string | RegExp) => async (page: Page) => {
 }
 const askedApart = async (page: Page) => {
   const aside = await askApart(page, 'Ela atende por convênio?')
-  await expect(aside.getByRole('button', { name: 'Pôr na conversa' })).toBeVisible()
+  await expect(aside.getByRole('button', { name: 'Incluir na conversa' })).toBeVisible()
 }
 const botDetails = async (page: Page) => {
   const phoneSized = page.viewportSize()!.width < 820
@@ -2006,7 +2006,7 @@ screens.push(
     { name: 'conversa-espaco', path: 'conversa/dentista', prepare: inPlus(/^Espaço da conversa/) },
     { name: 'conversa-a-parte', path: 'conversa/dentista', prepare: askedApart },
     { name: 'conversa-fixadas', path: 'fixadas/dentista', prepare: appears('heading', 'Fixadas') },
-    { name: 'conversa-acontecido', path: 'conversa/contas', prepare: (page: Page) => expect(page.getByText('Pensou por')).toBeVisible() },
+    { name: 'conversa-acontecido', path: 'conversa/contas', prepare: (page: Page) => expect(page.getByText('Processado em')).toBeVisible() },
     { name: 'assuntos', path: 'assuntos/nina', prepare: (page: Page) => expect(page.getByRole('heading', { name: 'Assuntos', level: 1 })).toBeVisible() },
     { name: 'bot-detalhes', path: 'conversa/dentista', prepare: botDetails },
     { name: 'tabelas', path: 'tabelas/nina', prepare: (page: Page) => expect(page.getByRole('link', { name: /Gastos da casa/ })).toBeVisible() },
@@ -2027,7 +2027,7 @@ const whyAsked = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Não avise de Contas da semana' })).toBeVisible()
 }
 const noticeTried = async (page: Page) => {
-  await press(page, 'Mandar um aviso de teste')
+  await press(page, 'Enviar um aviso de teste')
   const arrived = page.getByText('Chegou: este navegador.')
   await arrived.scrollIntoViewIfNeeded()
   await expect(arrived).toBeVisible()
@@ -2160,7 +2160,7 @@ const automationOpen = (name: string, ...presses: (string | RegExp)[]) => async 
 screens.push(
   ...[
     { name: 'automacao-acontecimentos', prepare: automationOpen('Chega e-mail da escola', 'O que acontece: e-mail') },
-    { name: 'automacao-juntar', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Juntar vários em um') },
+    { name: 'automacao-juntar', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Agrupar vários em um') },
     { name: 'automacao-nao-acontecer', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Se não acontecer') },
     { name: 'automacao-passado', prepare: automationOpen('Chega e-mail da escola', 'Ver com o que já passou') },
     { name: 'automacao-vezes', prepare: automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/) },
@@ -2178,8 +2178,8 @@ const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja
 const panelShown = appears('heading', 'Faculdade')
 const linkingSystem = async (page: Page) => {
   await press(page, 'Mais opções')
-  await press(page, 'Ligar um sistema')
-  await expect(page.getByRole('dialog', { name: 'Ligar um sistema' })).toBeVisible()
+  await press(page, 'Conectar um sistema')
+  await expect(page.getByRole('dialog', { name: 'Conectar um sistema' })).toBeVisible()
 }
 screens.push(
   ...everySize.flatMap(({ name, size }): Screen[] => [

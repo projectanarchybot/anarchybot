@@ -186,8 +186,8 @@ export function wavFile(rate: number, sound: Int16Array): Buffer {
 export async function turnVoiceOn(page: Page, button: string): Promise<void> {
   await page.getByRole('button', { name: button }).click()
   const dialog = page.getByRole('dialog', { name: 'Voz' })
-  await dialog.getByRole('button', { name: 'Baixar e ligar' }).click()
-  await expect(dialog.getByText('A voz está ligada.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Baixar e ativar' }).click()
+  await expect(dialog.getByText('A voz está ativada.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Voltar' }).click()
 }
 

@@ -46,7 +46,7 @@ test('what waits is moved, changed and taken out, by the buttons and by dragging
   await expect(lines(page)).toContainText(['Marcar o dentista', 'Mandar a lista para a Bia', 'Ver o preço da van'])
 
   await press(page, 'Mudar: Marcar o dentista')
-  const dialog = page.getByRole('dialog', { name: 'Mudar o pedido' })
+  const dialog = page.getByRole('dialog', { name: 'Mudar a solicitação' })
   await dialog.getByRole('textbox', { name: 'Pedido' }).fill('Marcar o dentista de sexta')
   await dialog.getByRole('button', { name: 'Salvar' }).click()
   await expect(lines(page).first()).toContainText('Marcar o dentista de sexta')
@@ -91,7 +91,7 @@ test('the hour is chosen by the keyboard, and what is kept is changed until it g
   const dialog = page.getByRole('dialog', { name: 'Agendar' })
   await dialog.getByLabel('Hora').fill('09:00')
   await dialog.getByRole('button', { name: 'Agendar' }).click()
-  await expect(dialog.getByRole('alert')).toHaveText('Escolha um momento que ainda vai chegar.')
+  await expect(dialog.getByRole('alert')).toHaveText('Escolha um horário futuro.')
   await dialog.getByLabel('Hora').fill('17:00')
   await dialog.getByRole('button', { name: 'Agendar' }).click()
   await expect(page.getByText('Hoje, 17:00')).toBeVisible()
@@ -109,8 +109,8 @@ test('a proposal is taken by one press, or answered in words', async ({ page }) 
   await open(page, 'viagem')
   await press(page, 'Outra ideia')
   await expect(composer(page)).toBeFocused()
-  await press(page, 'Pode fazer')
-  await expect(page.locator('article', { hasText: 'Pode fazer' })).toHaveCount(1)
+  await press(page, 'Prosseguir')
+  await expect(page.locator('article', { hasText: 'Prosseguir' })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Outra ideia' })).toHaveCount(0)
   await faultless(page, problems)
 })
@@ -141,7 +141,7 @@ test('a text ready to be sent is copied, changed and taken to the mail', async (
   await page.reload()
   await expect(card).toContainText('Sexta, às 9:00?')
   await faultless(page, problems)
-  await card.getByRole('button', { name: 'Mandar por e-mail' }).click()
+  await card.getByRole('button', { name: 'Enviar por e-mail' }).click()
   await expect(page).toHaveURL(/#\/email\//)
 })
 
@@ -155,8 +155,8 @@ test('a pause of more than an hour says the hour again', async ({ page }) => {
 test('an answer goes on to a group, saying whose it is and where from', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page, 'revisao')
-  await chooseIn(page, messageOf(page, 'r2'), 'Mandar para um grupo')
-  const dialog = page.getByRole('dialog', { name: 'Mandar para um grupo' })
+  await chooseIn(page, messageOf(page, 'r2'), 'Enviar para um grupo')
+  const dialog = page.getByRole('dialog', { name: 'Enviar para um grupo' })
   await dialog.getByRole('searchbox', { name: 'Buscar grupo' }).fill('cas')
   await expect(dialog.getByRole('checkbox')).toHaveCount(1)
   await dialog.getByRole('checkbox', { name: /Casa/ }).check()
@@ -170,7 +170,7 @@ test('an answer goes on to a group, saying whose it is and where from', async ({
 test('a message is kept among the favourites and taken out again', async ({ page }) => {
   await open(page, 'viagem')
   await chooseIn(page, messageOf(page, 'v2'), 'Favoritar')
-  await chooseIn(page, messageOf(page, 'v2'), 'Tirar das favoritas')
+  await chooseIn(page, messageOf(page, 'v2'), 'Remover das favoritas')
   await messageOf(page, 'v2').hover()
   await messageOf(page, 'v2').getByRole('button', { name: 'Opções da mensagem' }).click()
   await expect(page.getByRole('button', { name: 'Favoritar', exact: true })).toBeVisible()
@@ -224,18 +224,18 @@ const PICTURES: { name: string; conversation: string; prepare: (page: Page) => P
       await chooseIn(page, messageOf(page, 'v2'), 'Favoritar')
       await messageOf(page, 'v2').hover()
       await messageOf(page, 'v2').getByRole('button', { name: 'Opções da mensagem' }).click()
-      await expect(page.getByRole('button', { name: 'Tirar das favoritas' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Remover das favoritas' })).toBeVisible()
     },
   },
   { name: 'f368', conversation: 'encomenda', prepare: (page) => expect(page.getByText('Hoje, 14:32')).toBeVisible() },
-  { name: 'f371', conversation: 'viagem', prepare: (page) => expect(page.getByRole('button', { name: 'Pode fazer' })).toBeVisible() },
+  { name: 'f371', conversation: 'viagem', prepare: (page) => expect(page.getByRole('button', { name: 'Prosseguir' })).toBeVisible() },
   { name: 'f426', conversation: 'pedidos', prepare: (page) => later(page, 'lembra a Bia de levar o exame') },
   { name: 'f426-agendada', conversation: 'pedidos', prepare: (page) => expect(page.getByText('Amanhã, 8:00')).toBeVisible() },
   {
     name: 'f430',
     conversation: 'revisao',
     prepare: async (page) => {
-      await chooseIn(page, messageOf(page, 'r2'), 'Mandar para um grupo')
+      await chooseIn(page, messageOf(page, 'r2'), 'Enviar para um grupo')
       await page.getByRole('checkbox', { name: /Viagem/ }).check()
     },
   },
@@ -247,7 +247,7 @@ const PICTURES: { name: string; conversation: string; prepare: (page: Page) => P
       await page.getByRole('checkbox', { name: 'Separar as contas de janeiro' }).check()
     },
   },
-  { name: 'f437', conversation: 'revisao', prepare: (page) => expect(page.getByRole('button', { name: 'Mandar por e-mail' })).toBeVisible() },
+  { name: 'f437', conversation: 'revisao', prepare: (page) => expect(page.getByRole('button', { name: 'Enviar por e-mail' })).toBeVisible() },
 ]
 
 for (const [theme, scheme] of [['claro', 'light'], ['escuro', 'dark']] as const) {
@@ -277,7 +277,7 @@ for (const [theme, scheme] of [['claro', 'light'], ['escuro', 'dark']] as const)
         await page.setViewportSize(size)
         await page.goto('/#/conversa/c1')
       }
-      await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       await expect(page.locator('#opening')).toHaveCount(0)
       await page.screenshot({ path: `shots/${unsent}.png` })

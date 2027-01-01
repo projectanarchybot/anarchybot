@@ -17,7 +17,7 @@ const link = (page: Page) => offer(page).getByRole('button', { name: 'Ligar Todo
 
 photographed('the card of a service is under the answer', 'offer-service', async (page) => {
   await open(page)
-  await expect(offer(page)).toContainText('Depois de ligar, a conversa continua de onde parou.')
+  await expect(offer(page)).toContainText('Após conectar, a conversa continua de onde parou.')
 })
 
 test('not now takes the card away, from the keyboard', async ({ page }) => {

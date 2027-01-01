@@ -2,32 +2,32 @@
 const pt = {
   bot: {
     name: 'Como crio um bot?',
-    text: 'Toque em criar bot, dê um nome e conte o que ele vai cuidar. Depois é só pedir.',
+    text: 'Toque em criar bot, dê um nome e descreva do que ele vai cuidar. Depois, é só pedir.',
     go: 'Criar um bot',
   },
   ask: {
-    name: 'Como peço uma coisa?',
-    text: 'Abra a conversa com um bot e escreva como para uma pessoa. O que precisar da sua permissão ele pergunta antes.',
+    name: 'Como faço um pedido?',
+    text: 'Abra a conversa com um bot e escreva como para uma pessoa. O que precisar da sua permissão, ele pergunta antes.',
     go: 'Abrir a conversa',
   },
   photo: {
     name: 'Como mando uma foto ou um arquivo?',
-    text: 'Na conversa, toque no botão de anexar, escolha o arquivo e diga o que fazer com ele. Um recibo, por exemplo, vira gasto anotado.',
+    text: 'Na conversa, toque no botão de anexar, escolha o arquivo e informe o que fazer com ele. Um recibo, por exemplo, vira gasto registrado.',
     go: 'Abrir a conversa',
   },
   routine: {
     name: 'Como faço algo se repetir?',
-    text: 'Crie uma rotina: diga o que fazer e quando. Ela roda sozinha e avisa você quando termina.',
+    text: 'Crie uma rotina: informe o que fazer e quando. Ela é executada sozinha e avisa você quando termina.',
     go: 'Ver as rotinas',
   },
   call: {
     name: 'Como falo em vez de escrever?',
-    text: 'Ligue a voz nas configurações. Depois, na conversa, toque no telefone para ligar, ou no microfone para mandar um áudio.',
+    text: 'Ative a voz nas configurações. Depois, na conversa, toque no telefone para ligar, ou no microfone para enviar um áudio.',
     go: 'Ver a voz',
   },
   notices: {
     name: 'Como recebo avisos no celular?',
-    text: 'Em avisos, ligue os avisos neste aparelho ou ligue uma conversa do Telegram. Você escolhe o que chega.',
+    text: 'Em avisos, ative os avisos neste aparelho ou conecte uma conversa do Telegram. Você escolhe o que chega.',
     go: 'Ver os avisos',
   },
   app: {
@@ -37,7 +37,7 @@ const pt = {
   },
   spend: {
     name: 'Como controlo o gasto?',
-    text: 'Ponha um limite por mês e por dia. Ao chegar nele, os bots param e avisam você.',
+    text: 'Defina um limite por mês e por dia. Ao atingi-lo, os bots param e avisam você.',
     go: 'Ver o limite',
   },
   look: {
@@ -47,7 +47,7 @@ const pt = {
   },
   passwords: {
     name: 'Como o bot entra num site com a minha senha?',
-    text: 'Guarde a senha nas configurações. O bot só a usa para preencher o site dela e não a mostra em nenhum lugar.',
+    text: 'Salve a senha nas configurações. O bot só a usa para preencher o site correspondente e não a exibe em nenhum lugar.',
     go: 'Ver as senhas',
   },
   people: {
@@ -56,9 +56,9 @@ const pt = {
     go: 'Ver as pessoas',
   },
   backup: {
-    name: 'Como guardo uma cópia do que tenho?',
-    text: 'Em cópia de segurança, faça uma cópia agora ou deixe uma por dia. Também dá para voltar no tempo.',
-    go: 'Ver as cópias',
+    name: 'Como faço um backup do que tenho?',
+    text: 'Em backup, faça um agora ou deixe um por dia. Também é possível restaurar no tempo.',
+    go: 'Ver os backups',
   },
 }
 

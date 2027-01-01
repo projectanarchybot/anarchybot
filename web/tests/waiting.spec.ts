@@ -70,7 +70,7 @@ test('a run with nothing to tell is said on the card and leads nowhere', async (
 
 test('what the bots will come back to is read, followed and cancelled', async ({ page }) => {
   await open(page, '/?scene=rules#/rotinas')
-  const left = page.getByRole('region', { name: 'Os bots vão voltar nisto' })
+  const left = page.getByRole('region', { name: 'Pendências agendadas' })
   await expect(left.getByRole('listitem')).toContainText(['Hoje, 18:00', 'Até 15 de janeiro', 'Até domingo'])
   await press(page, 'Cancelar Ver se o boleto chegou')
   await expect(left.getByRole('listitem')).toHaveCount(2)
@@ -103,7 +103,7 @@ async function linkMail(page: Page) {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await press(page, 'Ligar')
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'E-mail conectado' })).toBeVisible()
 }
 
 test('ready routines are offered once the e-mail is linked, and what is on is made', async ({ page }) => {
@@ -115,7 +115,7 @@ test('ready routines are offered once the e-mail is linked, and what is on is ma
   await expect(page.getByRole('button', { name: 'Começar', exact: true })).toBeDisabled()
   await page.getByRole('combobox', { name: 'Quem faz' }).selectOption({ index: 1 })
   await press(page, 'Começar')
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'E-mail conectado' })).toHaveCount(0)
 
   await page.getByRole('link', { name: 'Rotinas' }).click()
   // The day of the demonstration already has one of this name.
@@ -127,7 +127,7 @@ test('ready routines are offered once the e-mail is linked, and what is on is ma
   // Offered once: going back to the app shows only the app.
   await page.evaluate(() => (location.hash = '#/email'))
   await expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'E-mail conectado' })).toHaveCount(0)
 })
 
 test('on a phone the offer of a calendar is a screen of its own, and may be declined', async ({ page }) => {
@@ -135,7 +135,7 @@ test('on a phone the offer of a calendar is a screen of its own, and may be decl
   await open(page, '/?scene=day#/agenda')
   await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
   await press(page, 'Ligar')
-  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Agenda conectada' })).toBeVisible()
   await press(page, 'Agora não')
   await expect(page.getByRole('group', { name: 'Dias' })).toBeVisible()
 })

@@ -13,14 +13,14 @@ test('a yes for this request lets the same pass until it ends', async ({ page, s
   await withNina(page, server)
   await begin(page, 'use bash make ; bash make')
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
-  await card.getByRole('button', { name: 'Só neste pedido' }).click()
+  await card.getByRole('button', { name: 'Somente nesta solicitação' }).click()
   // Each use says its own words, apart from the ones before the next.
   await expect(said(page, 'yes')).toHaveCount(2)
   await settled(page, 2)
 
   await say(page, 'use bash make')
   // Asked again, under the first card, which only tells what was answered.
-  await expect(card.last().getByRole('button', { name: 'Só neste pedido' })).toBeEnabled()
+  await expect(card.last().getByRole('button', { name: 'Somente nesta solicitação' })).toBeEnabled()
 })
 
 test('a level chosen in the page of the bot holds, and a rule is kept', async ({ page, server }) => {
@@ -55,7 +55,7 @@ test('a sentence becomes a routine, seen before it is kept', async ({ page, serv
   await withNina(page, server)
   await go(page, '#/rotinas/nova')
   const sentence = page.getByRole('textbox', { name: 'O que você quer' })
-  await sentence.fill('toda sexta me conte quanto gastei')
+  await sentence.fill('toda sexta me informe quanto gastei')
   await sentence.press('Enter')
   await expect(page.getByText('Toda sexta, às 18:00')).toBeVisible()
   await press(page, 'Usar')

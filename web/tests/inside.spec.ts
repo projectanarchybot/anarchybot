@@ -80,7 +80,7 @@ test('how hard a bot works is picked on a ruler, and another model says when it 
   const models = await openModels(page)
   await models.getByRole('radio', { name: 'Máximo' }).check()
   await expect(page.getByRole('button', { name: 'Modelo Sonnet, máximo' })).toBeVisible()
-  await expect(models.getByText('Demora e gasta bem mais.')).toBeVisible()
+  await expect(models.getByText('Leva mais tempo e consome bem mais.')).toBeVisible()
 
   await models.getByRole('button', { name: 'Outros modelos 2' }).click()
   await models.getByRole('radio', { name: /^Opus 4.6/ }).check()
@@ -143,7 +143,7 @@ test('a skill goes with one message only, and the room of the conversation is to
   await room.evaluate((dialog) => Promise.all(dialog.getAnimations().map(({ finished }) => finished)))
   await clean(page)
   await room.getByRole('button', { name: 'Resumir agora' }).click()
-  await expect(room.getByRole('status')).toHaveText('O resumo sai assim que der.')
+  await expect(room.getByRole('status')).toHaveText('O resumo será feito assim que possível.')
   expect(problems).toEqual([])
 })
 
@@ -173,10 +173,10 @@ test('a question apart stays out of the conversation until it is put there', asy
   const before = await page.locator('article').count()
   // Two at once, each with its own answer.
   const aside = await askApart(page, 'Ela atende por convênio?', 'A consulta é cobrada?')
-  await expect(aside.getByRole('button', { name: 'Pôr na conversa' })).toHaveCount(2)
+  await expect(aside.getByRole('button', { name: 'Incluir na conversa' })).toHaveCount(2)
   await expect(page.locator('article')).toHaveCount(before)
   await clean(page)
-  await aside.getByRole('button', { name: 'Pôr na conversa' }).first().click()
+  await aside.getByRole('button', { name: 'Incluir na conversa' }).first().click()
   await expect(aside.getByRole('button', { name: 'Está na conversa' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('article')).toHaveCount(before + 2)
@@ -259,7 +259,7 @@ test('a question apart cut by the network is sent again and answered once', asyn
   const again = await server.reply('askApart', { aside: { agentId: 'nina', text: 'Amanhã também.' } })
   expect(again.id).toBe(asked.id)
   await expect(aside.getByText('Amanhã também.')).toBeVisible()
-  await expect(aside.getByRole('button', { name: 'Pôr na conversa' })).toHaveCount(1)
+  await expect(aside.getByRole('button', { name: 'Incluir na conversa' })).toHaveCount(1)
 })
 
 test('a conversation that keeps nothing has no name to open and nothing to pin', async ({ page }) => {

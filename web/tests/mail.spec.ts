@@ -32,7 +32,7 @@ test('a bot writes the reply again, shorter', async ({ page }) => {
 test('what had no answer is chased with a draft', async ({ page }) => {
   await open(page)
   await press(page, 'Cobrar')
-  await expect(written(page)).toHaveValue('Olá! Conseguiu ver a minha mensagem?')
+  await expect(written(page)).toHaveValue('Olá. Conseguiu ver a minha mensagem?')
   await expect(page.getByText('Para oficina@exemplo.com')).toBeVisible()
 })
 
@@ -84,7 +84,7 @@ test('e-mail is linked from the app, and a wrong password is said', async ({ pag
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('errada')
   await press(page, 'Ligar')
-  await expect(page.getByRole('alert')).toContainText('Não deu para ligar')
+  await expect(page.getByRole('alert')).toContainText('Não foi possível conectar')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await press(page, 'Ligar')
   await expect(row(page, 'Correios')).toBeVisible()
@@ -175,10 +175,10 @@ test('the signature and the other address of an account are kept', async ({ page
 test('new mail is told by a dot until it is looked at', async ({ page }) => {
   await atDrawingHour(page)
   await page.goto('/?scene=life&mail=new#/')
-  await expect(page.getByText('E-mail novo')).toHaveCount(1)
+  await expect(page.getByText('Novo e-mail')).toHaveCount(1)
   await page.goto('/?scene=life&mail=new#/email')
   await expect(page.getByText('Ivo escreveu do seu jeito')).toBeVisible()
-  await expect(page.getByText('E-mail novo')).toHaveCount(0)
+  await expect(page.getByText('Novo e-mail')).toHaveCount(0)
 })
 
 for (const [theme, colorScheme] of [['claro', 'light'], ['escuro', 'dark']] as const) {
@@ -191,7 +191,7 @@ for (const [theme, colorScheme] of [['claro', 'light'], ['escuro', 'dark']] as c
       await answering(page)
       await atDrawingHour(page)
       await page.goto('/?scene=life&mail=new#/')
-      await expect(page.getByText('E-mail novo')).toHaveCount(1)
+      await expect(page.getByText('Novo e-mail')).toHaveCount(1)
       await expect(page.locator('#opening')).toHaveCount(0)
       await shot('f462')
       await page.goto('/?scene=life#/email')

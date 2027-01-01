@@ -228,7 +228,7 @@ async fn what_was_noted_is_listed_and_taken_back_unless_it_changed_since() -> Re
 async fn a_sentence_fills_a_form_and_turns_nothing_on() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let owner = PersonId::owner();
-    let sentence = "toda sexta me conte quanto gastei";
+    let sentence = "toda sexta me informe quanto gastei";
 
     let routine = team
         .core

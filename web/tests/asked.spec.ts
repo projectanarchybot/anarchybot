@@ -32,7 +32,7 @@ async function asked(page: Page, approval: Approval): Promise<Server> {
 
 test('a serious yes takes the button held: a tap does nothing, and Enter takes two', async ({ page }) => {
   const server = await home(page, command('a1', { weight: 'hold' }))
-  const card = page.getByRole('article', { name: 'Rodar um comando' })
+  const card = page.getByRole('article', { name: 'Executar um comando' })
   const hold = card.getByRole('button', { name: 'Segure para autorizar' })
   await hold.click()
   await expect(hold).toBeVisible()
@@ -70,11 +70,11 @@ test('a serious request answered outside the program shows its code', async ({ p
 test('a no may say why, and the bot gets it', async ({ page }) => {
   const server = await asked(page, command('a1'))
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
-  await card.getByRole('button', { name: 'Dizer por que não' }).click()
+  await card.getByRole('button', { name: 'Informar o motivo da recusa' }).click()
   await expect(card.getByRole('heading', { name: 'O que faltou?' })).toBeFocused()
   await card.getByRole('radio', { name: 'Está errado' }).check()
   await card.getByRole('textbox', { name: 'motivo' }).fill('O nome é Clara')
-  await card.getByRole('button', { name: 'Recusar e contar' }).click()
+  await card.getByRole('button', { name: 'Recusar e informar' }).click()
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'refuse', why: 'Está errado. O nome é Clara' })
 })
 
@@ -90,7 +90,7 @@ test('several are answered at once, never the serious one', async ({ page }) => 
   const server = await home(page, command('a1'), command('a2'), command('a3', { weight: 'hold' }))
   const group = page.getByRole('region', { name: '3 pedidos esperam você' })
   await expect(group.getByRole('checkbox')).toHaveCount(2)
-  await expect(group).toContainText('Responda sozinho')
+  await expect(group).toContainText('Responda você mesmo')
   await group.getByRole('button', { name: 'Autorizar os 2' }).click()
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'once', together: true })
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a2', answer: 'once', together: true })
@@ -114,7 +114,7 @@ test('what stands without asking is seen and taken back, one or all', async ({ p
   await standing.getByRole('button', { name: 'Retirar: Arquivar promoções' }).click()
   await expect(standing.getByRole('listitem')).toHaveCount(2)
   await standing.getByRole('button', { name: 'Retirar todos' }).click()
-  await expect(standing).toContainText('Nada ainda: tudo pede o seu sim.')
+  await expect(standing).toContainText('Nada ainda: tudo exige a sua aprovação.')
 
   const wait = page.getByRole('combobox', { name: 'Se eu não responder' })
   await wait.selectOption({ label: 'O pedido vence em 7 dias' })

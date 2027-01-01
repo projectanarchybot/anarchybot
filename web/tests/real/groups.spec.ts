@@ -20,8 +20,8 @@ async function photos(page: Page, name: string, shown?: () => Promise<void>): Pr
 
 async function groupDialog(page: Page) {
   await press(page, 'Mais opções')
-  await press(page, 'Jeito do grupo')
-  return page.getByRole('dialog', { name: 'Do jeito deste grupo' })
+  await press(page, 'Tom do grupo')
+  return page.getByRole('dialog', { name: 'No tom deste grupo' })
 }
 
 test('a group keeps to its ways, and tells one person what is theirs alone', async ({ page, server, browser }) => {
@@ -39,8 +39,8 @@ test('a group keeps to its ways, and tells one person what is theirs alone', asy
   await expect(ways).toHaveCount(0)
 
   await press(page, 'Nina neste grupo')
-  await press(page, 'Parar neste grupo')
-  await expect(page.getByText('Parado neste grupo')).toBeVisible()
+  await press(page, 'Pausar neste grupo')
+  await expect(page.getByText('Pausado neste grupo')).toBeVisible()
 
   const { bia, context } = await bringIn(page, browser)
   await go(page, new URL(group).hash)

@@ -61,7 +61,7 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
 
     await press(page, 'Microfone')
     await expect(page.getByRole('button', { name: 'Mudo' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible(TO_BE_HEARD)
+    await expect(page.locator('footer').getByText('Seu microfone está desativado')).toBeVisible(TO_BE_HEARD)
     await press(page, 'Ligar')
     await expect(page.getByRole('button', { name: 'Microfone' })).toBeVisible()
 
@@ -120,7 +120,7 @@ test('a routine marked for it rings when it ends, and the call says so', async (
     await writeRoutine(page, 'Avisos', 'echo Nada de novo.')
     await page.getByRole('switch', { name: /^Me ligar quando terminar/ }).check()
     await press(page, 'Salvar')
-    await press(page, 'Fazer agora')
+    await press(page, 'Executar agora')
     await expect(page.getByRole('dialog', { name: 'Nina está ligando' })).toBeVisible()
     await press(page, 'Atender')
     await expect(page.getByRole('button', { name: 'Desligar' })).toBeVisible()

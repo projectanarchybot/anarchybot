@@ -39,8 +39,8 @@ test('another account is signed in from here, put in use and removed', async ({ 
   await openSettings(page)
   const accounts = card(page, 'Contas')
   await expect(accounts.getByRole('switch', { name: 'Trocar de conta sozinho' })).not.toBeChecked()
-  await accounts.getByRole('switch', { name: 'Esperar o limite voltar' }).check()
-  await expect(accounts.getByRole('switch', { name: 'Esperar o limite voltar' })).toBeChecked()
+  await accounts.getByRole('switch', { name: 'Aguardar o limite voltar' }).check()
+  await expect(accounts.getByRole('switch', { name: 'Aguardar o limite voltar' })).toBeChecked()
 
   await accounts.getByRole('button', { name: 'Adicionar conta' }).click()
   await dialog(page, 'Adicionar conta').getByRole('textbox', { name: 'Nome' }).fill('Pessoal')
@@ -96,7 +96,7 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
   await page.getByRole('main').getByRole('link', { name: /^Conectores/ }).click()
   const connectors = card(page, 'Adicionados por você')
   await expect(connectors).toContainText('14 ferramentas')
-  await expect(connectors).toContainText('Entrar de novo')
+  await expect(connectors).toContainText('Entrar novamente')
   await connectors.getByRole('switch', { name: 'Ligar GitHub' }).uncheck()
   await expect(connectors.getByRole('switch', { name: 'Ligar GitHub' })).not.toBeChecked()
 
@@ -187,7 +187,7 @@ test('a backup can be made now, and how to restore it is explained', async ({ pa
   await openSettings(page)
   const backup = card(page, 'Backup')
   await expect(backup).toContainText('14 dias seguidos com cópia')
-  await backup.getByRole('button', { name: 'Fazer agora' }).click()
+  await backup.getByRole('button', { name: 'Executar agora' }).click()
   await backup.getByRole('button', { name: 'Restaurar' }).click()
   await expect(backup).toContainText('anarchy-bot restore')
   await expect(backup).toContainText('~/.local/share/anarchy/backups')
@@ -281,7 +281,7 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
   await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toHaveAttribute('href', 'https://t.me/seu_time_bot?start=K7QM4XWP')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
-  await expect(places).toContainText('Falta mandar o código')
+  await expect(places).toContainText('Falta enviar o código')
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()
 })
 
@@ -300,7 +300,7 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   await expect(form).toContainText('https://time.example.com/whatsapp')
   await expect(form).toContainText('bot_request')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
-  await expect(places).toContainText('Falta mandar o código')
+  await expect(places).toContainText('Falta enviar o código')
   // The card holds two ways: WhatsApp takes the second one only when Telegram leaves it.
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
   const telegram = await disconnectTelegram(page)
@@ -323,8 +323,8 @@ test('what goes to another place is told before it is downloaded', async ({ page
 })
 
 async function addTool(page: Page) {
-  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Pôr outra ferramenta' }).click()
-  return dialog(page, 'Pôr outra ferramenta')
+  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
+  return dialog(page, 'Adicionar outra ferramenta')
 }
 
 test('a tool of the list is installed only after a yes, and says how to sign in', async ({ page }) => {

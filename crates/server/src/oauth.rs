@@ -170,11 +170,11 @@ fn page(headers: &HeaderMap, done: bool) -> Response {
     } else {
         language.pick(
             (
-                "A entrada não terminou",
-                "Feche esta aba e tente de novo nas configurações.",
+                "O acesso não foi concluído",
+                "Feche esta aba e tente novamente nas configurações.",
             ),
             (
-                "No se terminó de entrar",
+                "No se completó el acceso",
                 "Cierra esta pestaña e inténtalo otra vez en los ajustes.",
             ),
             (

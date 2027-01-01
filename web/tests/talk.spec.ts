@@ -39,7 +39,7 @@ test('two pieces are quoted, one is taken out, and the other goes with what is s
   await chooseIn(page, said, 'Responder a esta')
   await chooseIn(page, said, 'Citar um trecho')
   await page.getByRole('dialog', { name: 'Escolha o trecho' }).getByRole('button', { name: 'O Hotel da Aurora é o mais barato.' }).click()
-  const drop = page.getByRole('button', { name: 'Tirar o trecho' })
+  const drop = page.getByRole('button', { name: 'Remover o trecho' })
   await expect(drop).toHaveCount(2)
   await drop.first().click()
   await expect(drop).toHaveCount(1)
@@ -87,7 +87,7 @@ test('a link has its card, and the switch turns cards off', async ({ page }) => 
 test('one press stops the bot and sends what was written', async ({ page }) => {
   await open(page, 'precos')
   await composer(page).fill('Só o hotel, sem passagem')
-  await page.getByRole('button', { name: 'Parar e mandar este' }).click()
+  await page.getByRole('button', { name: 'Parar e enviar este' }).click()
   await expect(composer(page)).toHaveValue('')
   await expect(page.locator('article').filter({ hasText: 'Só o hotel, sem passagem' })).toBeVisible()
 })

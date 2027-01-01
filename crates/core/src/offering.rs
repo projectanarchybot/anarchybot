@@ -75,12 +75,12 @@ const fn words_of_clash(language: Language) -> ClashWords {
             time: "%d/%m %H:%M",
             clash: |one, other| {
                 format!(
-                    "{one} e {other} se chocam. Quer que eu sugira outro horário para um deles?"
+                    "{one} e {other} se sobrepõem. Deseja que eu sugira outro horário para um deles?"
                 )
             },
             road: |one, other, minutes| {
                 format!(
-                    "Entre {one} e {other} não dá os {minutes} min de caminho. Quer que eu \
+                    "Entre {one} e {other} não há os {minutes} min de deslocamento. Deseja que eu \
                      sugira outro horário para um deles?"
                 )
             },

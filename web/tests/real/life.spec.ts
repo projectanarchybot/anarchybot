@@ -33,8 +33,8 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await press(page, 'Ligar')
     await expect(page.getByRole('button', { name: /Reunião/ })).toBeVisible()
 
-    await press(page, 'Marcar algo')
-    const form = page.getByRole('dialog', { name: 'Marcar algo' })
+    await press(page, 'Agendar')
+    const form = page.getByRole('dialog', { name: 'Agendar' })
     await form.getByLabel('Nome', { exact: true }).fill('Café')
     await form.getByLabel('Começa (vazio para o dia todo)').fill('08:00')
     await form.getByRole('button', { name: 'Salvar' }).click()
@@ -64,7 +64,7 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     // What leaves is asked every time, so its request offers no "always". Only a bot given the calendar writes in it.
     await createAgent(page, 'Nina', { calendar: true })
     await begin(page, `tool calendar_put {"title":"Jantar","start":"${new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)}T20:00"}`)
-    await expect(page.getByRole('button', { name: 'Só neste pedido' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Somente nesta solicitação' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sempre nesta conversa' })).toHaveCount(0)
   } finally {
     program.kill('SIGKILL')

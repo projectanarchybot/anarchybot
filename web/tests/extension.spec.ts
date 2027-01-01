@@ -24,7 +24,7 @@ test('with a service of accounts, enters by the server in the tab, and nothing i
 test('says so when the way in is refused', async ({ page }) => {
   await imitatedPanel(page, { linked: false, site: 'https://exemplo.com/', url: 'https://casa-marina.exemplo.com/', code: '111111' })
   await page.getByRole('button', { name: 'Entrar com a minha conta' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Não deu para entrar. Tente de novo.')
+  await expect(page.getByRole('alert')).toHaveText('Não foi possível entrar. Tente novamente.')
   await expect(page.getByRole('button', { name: 'Entrar com a minha conta' })).toBeEnabled()
 })
 
@@ -76,8 +76,8 @@ test('does what the server asks of the tab, and says when the bot is done', asyn
 })
 
 for (const [what, url, says] of [
-  ['a bank', 'https://www.itau.com.br/conta', 'Nenhum bot entra nesta página.'],
-  ['a tab not given', null, 'Para dar esta aba, clique no ícone do anarchy.'],
+  ['a bank', 'https://www.itau.com.br/conta', 'Nenhum bot acessa esta página.'],
+  ['a tab not given', null, 'Para indicar esta aba, clique no ícone do anarchy.'],
 ] as const) {
   test(`gives nothing of ${what}`, async ({ page }) => {
     await imitatedPanel(page, { url })

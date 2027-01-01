@@ -20,7 +20,7 @@ test('the person allows in the conversation and the turn goes on', async ({ page
   await expect(said(page, 'yes')).toBeVisible()
   await expect(card).toHaveCount(0)
   // In the complete mode, with the steps of the answer, the time it took.
-  await page.getByRole('button', { name: 'Pensou por' }).click()
+  await page.getByRole('button', { name: 'Processado em' }).click()
   await expect(page.getByText(/^Levou .+: /)).toBeVisible()
 })
 
@@ -28,8 +28,8 @@ test('the person refuses from the first screen', async ({ page, server }) => {
   await asking(page, server)
   const conversation = page.url()
   await page.evaluate(() => (location.hash = '#/'))
-  await page.getByRole('article', { name: 'Rodar um comando' }).getByRole('button', { name: 'Não autorizar' }).click()
-  await expect(page.getByRole('article', { name: 'Rodar um comando' })).toHaveCount(0)
+  await page.getByRole('article', { name: 'Executar um comando' }).getByRole('button', { name: 'Não autorizar' }).click()
+  await expect(page.getByRole('article', { name: 'Executar um comando' })).toHaveCount(0)
   await page.goto(conversation)
   await expect(said(page, 'no')).toBeVisible()
 })

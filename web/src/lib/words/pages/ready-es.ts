@@ -15,7 +15,7 @@ const words: ReadyWords = {
     calendar: 'Lee la agenda',
     files: 'Lee tus archivos',
     web: 'Busca en internet',
-    waits: 'Espera tu sí',
+    waits: 'Espera tu aprobación',
     neverPays: 'Nunca paga',
     listsOnly: 'Solo escribe en tus listas',
     asTheBot: 'Hace solo lo que el bot ya puede',
@@ -44,7 +44,7 @@ const words: ReadyWords = {
   billArrives: {
     title: 'Llega una cuenta',
     detail: 'La lee, la anota y avisa antes de que venza',
-    task: 'Si el correo es una cuenta, anota el importe, el día de vencimiento y quién cobra en las cuentas, con un aviso antes de que venza. Si no lo es, no hagas nada.',
+    task: 'Si el correo es una cuenta, registra el importe, el día de vencimiento y quién cobra en las cuentas, con un aviso antes de que venza. Si no lo es, no hagas nada.',
   },
   college: {
     title: 'Trabajo de la universidad',

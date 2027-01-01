@@ -8,7 +8,7 @@ test('what a bot does without asking is chosen in its page and stays', async ({ 
   await expect(area(page, 'Agenda').getByRole('radio', { name: 'Faz' })).toBeChecked()
   await expect(area(page, 'E-mail').getByRole('radio', { name: 'Prepara' })).toBeChecked()
   await expect(area(page, 'Arquivos').getByRole('radio', { name: 'Faz' })).toBeChecked()
-  await expect(page.getByText('Desligado. Pagar é sempre com você')).toBeVisible()
+  await expect(page.getByText('Desativado. Pagar é sempre com você')).toBeVisible()
 
   await area(page, 'E-mail').getByRole('radio', { name: 'Faz' }).check()
   await page.getByRole('radio', { name: 'Pergunta sempre' }).check()
@@ -37,7 +37,7 @@ test('a rule is written in one’s own words and removed', async ({ page }) => {
 test('what the bots did is taken back where it can be, and forgotten where it was learned', async ({ page }) => {
   await page.goto('/?scene=still#/configuracoes')
   const card = page.getByRole('region', { name: 'O que fizeram' })
-  await expect(deed(page, 'Enviou a resposta à escola')).toContainText('10:42, com seu sim')
+  await expect(deed(page, 'Enviou a resposta à escola')).toContainText('10:42, com sua aprovação')
   await expect(deed(page, 'Enviou a resposta à escola')).toContainText('Não volta')
 
   await deed(page, 'Anotou R$ 32,50 na padaria').getByRole('button', { name: 'Desfazer' }).click()
@@ -46,7 +46,7 @@ test('what the bots did is taken back where it can be, and forgotten where it wa
   await expect(deed(page, 'Aprendeu que você quer respostas curtas')).toHaveCount(0)
 
   await card.getByRole('button', { name: 'Filtrar' }).click()
-  await page.getByRole('button', { name: 'Dá para desfazer' }).click()
+  await page.getByRole('button', { name: 'É possível desfazer' }).click()
   await expect(deed(page, 'Enviou a resposta à escola')).toHaveCount(0)
   await expect(deed(page, 'Arquivou 9 newsletters')).toBeVisible()
 })
@@ -54,28 +54,28 @@ test('what the bots did is taken back where it can be, and forgotten where it wa
 test('a sentence fills a new routine, which is seen before it is kept', async ({ page }) => {
   await page.goto('/?scene=still#/rotinas/nova')
   const sentence = page.getByRole('textbox', { name: 'O que você quer' })
-  await sentence.fill('toda sexta me conte quanto gastei')
+  await sentence.fill('toda sexta me informe quanto gastei')
   await sentence.press('Enter')
   await expect(page.getByText('Toda sexta, às 18:00')).toBeVisible()
   // Enter wrote it, and saved nothing.
   await expect(page).toHaveURL(/rotinas\/nova/)
   await page.getByRole('button', { name: 'Usar', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Nome da rotina' })).toHaveValue('Conta quanto você gastou na semana')
-  await expect(page.getByRole('textbox', { name: 'O que fazer' })).toHaveValue('toda sexta me conte quanto gastei')
+  await expect(page.getByRole('textbox', { name: 'O que fazer' })).toHaveValue('toda sexta me informe quanto gastei')
 })
 
 test('a sentence fills a new automation, still off', async ({ page }) => {
   await page.goto('/?scene=still#/automacoes/nova')
   const sentence = page.getByRole('textbox', { name: 'O que você quer' })
-  await sentence.fill('quando chegar um arquivo, guarde a nota')
+  await sentence.fill('quando chegar um arquivo, salve a nota')
   await sentence.press('Enter')
   await page.getByRole('button', { name: 'Usar', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Nome da automação' })).toHaveValue('Guardar a nota')
-  await expect(page.getByRole('switch', { name: 'Ligada' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Ativada' })).not.toBeChecked()
 })
 
 test('a request is allowed only while it lasts', async ({ page }) => {
   await page.goto('/?scene=still#/conversa/pix')
-  await page.getByRole('button', { name: 'Só neste pedido' }).click()
+  await page.getByRole('button', { name: 'Somente nesta solicitação' }).click()
   await expect(page.getByRole('button', { name: 'Autorizado' })).toBeVisible()
 })

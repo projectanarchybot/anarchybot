@@ -16,7 +16,7 @@ test('the voice is turned on, something is said and the answer is listened to', 
 
     await page.getByRole('button', { name: 'Falar' }).click()
     await recorded(page)
-    await page.getByRole('button', { name: 'Pôr no campo' }).click()
+    await page.getByRole('button', { name: 'Colocar no campo' }).click()
     await expect(composer(page)).toHaveValue('Lembra de pagar a conta de luz sexta.')
     await composer(page).fill('')
 

@@ -41,7 +41,7 @@ test('with tools stays chosen and as it was, and only looking waits for a choice
   await expect(form.getByRole('textbox', { name: 'Endereço' })).toBeVisible()
 
   await form.getByRole('radio', { name: 'Só consultar' }).check()
-  await expect(form).toContainText('O bot só olha. Não muda, não paga e não vê a chave.')
+  await expect(form).toContainText('O bot apenas consulta. Não altera, não paga e não vê a chave.')
   await expect(form.getByRole('button', { name: /^(Hostinger|Cloudflare|DigitalOcean|Asaas|Outro serviço)/ })).toHaveCount(5)
   await expect(form.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
 
@@ -126,7 +126,7 @@ test('a service that does not answer loses nothing and is tried again', async ({
   await save(form)
   await expect(form.getByRole('alert')).toHaveText('A Hostinger não respondeu. Confira o endereço ou tente mais tarde.')
   await expect(form.getByLabel('Chave', { exact: true })).toHaveValue('chave-fora')
-  await form.getByRole('button', { name: 'Tentar de novo' }).click()
+  await form.getByRole('button', { name: 'Tentar novamente' }).click()
   await expect(form.getByRole('alert')).toBeVisible()
   await expect(connectors(page)).not.toContainText('Só consulta')
 })
@@ -184,10 +184,10 @@ test('another service is described by the person', async ({ page }) => {
 
   await form.getByRole('textbox', { name: 'Endereço' }).fill('https://api.exemplo.com')
   await expect(form).toContainText('/v1/faturas')
-  await form.getByRole('button', { name: 'Acrescentar' }).click()
+  await form.getByRole('button', { name: 'Adicionar' }).click()
   await form.getByRole('textbox', { name: 'O que é' }).fill('Plano')
   await form.getByRole('textbox', { name: 'Caminho' }).fill('/v1/plano')
-  await form.getByRole('button', { name: 'Acrescentar' }).click()
+  await form.getByRole('button', { name: 'Adicionar' }).click()
 
   await form.getByRole('button', { name: 'Mais em Plano' }).click()
   await page.getByRole('button', { name: 'Tirar' }).click()

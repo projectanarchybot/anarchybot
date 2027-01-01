@@ -13,7 +13,7 @@ test('a meeting in writing ends in a record, and a confirmed task is on the boar
   await page.getByRole('link', { name: 'Começar uma reunião' }).click()
   await expect(page.getByText(/montou com o que ficou aberto/)).toBeVisible()
   // The fake tool does what the topic says, as a bot would note what was agreed.
-  await press(page, 'Pôr um assunto')
+  await press(page, 'Adicionar um assunto')
   const dialog = page.getByRole('dialog', { name: 'Assunto' })
   await dialog.getByRole('textbox', { name: 'Sobre o quê' }).fill('tool meeting_note {"kind":"task","text":"Pedir café"}')
   await dialog.getByRole('combobox', { name: 'De quem' }).selectOption({ label: 'Nina' })

@@ -69,7 +69,7 @@ test('the bot is stopped by sending, and a conversation is marked as not read', 
   await expect(answers(page).last()).toContainText('...')
 
   await composer(page).fill('echo só o hotel')
-  await page.getByRole('button', { name: 'Parar e mandar este' }).click()
+  await page.getByRole('button', { name: 'Parar e enviar este' }).click()
   await settled(page, 4)
   await expect(answers(page).last()).toContainText('só o hotel')
 

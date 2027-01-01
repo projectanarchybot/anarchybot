@@ -136,7 +136,7 @@ test('a favourite, what is kept for later and the line of what waits are kept by
   await page.reload()
   await expect(lines).toContainText(['echo um'])
   await expect(later).toBeVisible()
-  await chooseIn(page, answer, 'Tirar das favoritas')
+  await chooseIn(page, answer, 'Remover das favoritas')
   await later.click()
   await expect(later).toHaveCount(0)
   expect(problems).toEqual([])

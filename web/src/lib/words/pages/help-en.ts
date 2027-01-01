@@ -3,17 +3,17 @@ import type { HelpWords } from './help-pt'
 const en: HelpWords = {
   bot: {
     name: 'How do I create a bot?',
-    text: 'Tap create bot, give it a name and say what it will take care of. Then just ask.',
+    text: 'Tap create bot, give it a name and describe what it will take care of. Then just ask.',
     go: 'Create a bot',
   },
   ask: {
-    name: 'How do I ask for something?',
+    name: 'How do I make a request?',
     text: 'Open the conversation with a bot and write as you would to a person. Whatever needs your permission, it asks first.',
     go: 'Open the conversation',
   },
   photo: {
     name: 'How do I send a photo or a file?',
-    text: 'In the conversation, tap the attach button, choose the file and say what to do with it. A receipt, for instance, becomes a noted expense.',
+    text: 'In the conversation, tap the attach button, choose the file and say what to do with it. A receipt, for instance, becomes a recorded expense.',
     go: 'Open the conversation',
   },
   routine: {
@@ -28,7 +28,7 @@ const en: HelpWords = {
   },
   notices: {
     name: 'How do I get notices on my phone?',
-    text: 'Under notices, turn them on for this device or tie a Telegram chat. You choose what arrives.',
+    text: 'Under notices, turn them on for this device or connect a Telegram chat. You choose what arrives.',
     go: 'See the notices',
   },
   app: {
@@ -48,7 +48,7 @@ const en: HelpWords = {
   },
   passwords: {
     name: 'How does a bot sign in to a site with my password?',
-    text: 'Keep the password in the settings. A bot only uses it to fill in its own site and never shows it anywhere.',
+    text: 'Save the password in the settings. A bot only uses it to fill in its own site and never shows it anywhere.',
     go: 'See the passwords',
   },
   people: {
@@ -57,9 +57,9 @@ const en: HelpWords = {
     go: 'See the people',
   },
   backup: {
-    name: 'How do I keep a copy of what I have?',
-    text: 'Under backup, make a copy now or keep one a day. You can also go back in time.',
-    go: 'See the copies',
+    name: 'How do I back up what I have?',
+    text: 'Under backup, make one now or keep one a day. You can also restore in time.',
+    go: 'See the backups',
   },
 }
 

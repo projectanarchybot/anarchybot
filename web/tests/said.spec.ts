@@ -176,7 +176,7 @@ test('old conversations leave only when turned on, and one can be kept', async (
   expect(await server.reply('leaveOld', { leaving: { ...leaving, months: 6 } })).toMatchObject({ months: 6 })
 
   await press(page, 'Ver')
-  await press(page, 'Ficar com ela: Carrinho vazio')
+  await press(page, 'Manter: Carrinho vazio')
   expect(await server.reply('keepOld', { leaving: { months: 6, conversations: [leaving.conversations[1]!] } })).toMatchObject({ conversationId: 'c1' })
   await expect(dialog(page, 'Conversas que vão sair')).not.toContainText('Carrinho vazio')
 })
@@ -185,7 +185,7 @@ test('who is not the owner has only their old conversations where the backup is'
   const server = await openBackup(page, { ...workspace, me: { id: 'bia', role: 'member' } })
   await server.reply('leaving', { leaving: { conversations: [] } })
   await expect(page.getByRole('switch', { name: 'Apagar conversas paradas' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Voltar no tempo' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Restaurar no tempo' })).toHaveCount(0)
 })
 
 // Pictures of the four parts, to be looked at beside the drawing.

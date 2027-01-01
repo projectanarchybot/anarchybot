@@ -88,7 +88,7 @@ test('what a look over them found is settled one by one, and joining shows the t
   await expect(title(page, 'Nenhum bot usa')).toBeVisible()
 
   await press(page, 'Juntar')
-  await expect(title(page, 'As duas em uma')).toBeVisible()
+  await expect(title(page, 'Unir as duas')).toBeVisible()
   await press(page, 'Voltar')
   await press(page, 'Juntar')
   await press(page, 'Guardar')
@@ -105,7 +105,7 @@ const quote = '/?scene=quote#/skills/orcamento'
 test('a change is tried on the examples before it is used', async ({ page }) => {
   await page.goto(quote)
   await expect(page.getByText('A prova refaz 2 exemplos. Custa cerca de US$ 0,04 e nada é enviado.')).toBeVisible()
-  await press(page, 'Provar antes')
+  await press(page, 'Testar antes')
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Exemplo 1 de 2')).toBeVisible()
   await expect(dialog.getByRole('region', { name: 'Com a mudança' })).toContainText('Preço válido até 31 de dezembro.')

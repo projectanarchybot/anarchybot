@@ -8,7 +8,7 @@ async function openPeople(page: Page) {
 
 test('what is divided with the house is turned on and off', async ({ page }) => {
   await openPeople(page)
-  const sharing = card(page, 'O que vocês dividem')
+  const sharing = card(page, 'O que vocês compartilham')
   const spending = sharing.getByRole('switch', { name: /^Seus gastos/ })
   await expect(sharing.getByRole('switch', { name: /^Lista de compras/ })).toBeChecked()
   await expect(spending).not.toBeChecked()
@@ -35,7 +35,7 @@ test('a link for several is made and turned off', async ({ page }) => {
   await invite.getByRole('button', { name: 'Criar link' }).click()
   await expect(invite.locator('code')).toContainText('#invite=')
   await expect(page.getByText(/0 de 3 entraram/)).toBeVisible()
-  await invite.getByRole('button', { name: 'Desligar o link' }).click()
+  await invite.getByRole('button', { name: 'Desativar o link' }).click()
   await expect(page.getByText(/0 de 3 entraram/)).toHaveCount(0)
   await expect(invite.getByRole('button', { name: 'Criar link' })).toBeVisible()
 })

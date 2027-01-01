@@ -15,7 +15,7 @@ const words: ReadyWords = {
     calendar: 'Reads the calendar',
     files: 'Reads your files',
     web: 'Searches the internet',
-    waits: 'Waits for your yes',
+    waits: 'Waits for your approval',
     neverPays: 'Never pays',
     listsOnly: 'Only writes in your lists',
     asTheBot: 'Does only what the bot already may',
@@ -27,9 +27,9 @@ const words: ReadyWords = {
   noBots: 'Add a bot first. One of yours does this.',
   canDo: (name, may) => `What ${name} may do: ${may}.`,
   nothingNew: 'Nothing new is permitted: whoever does it uses only what it already may.',
-  needs: (app) => `Needs the ${app} app, which is not linked yet.`,
+  needs: (app) => `Needs the ${app} app, which is not connected yet.`,
   oneAutomation: '1 automation',
-  arrivesOff: 'Arrives off',
+  arrivesOff: 'Arrives disabled',
   cards: {
     home: { title: 'Home and shopping', detail: 'Lists, groceries and what is running out' },
     money: { title: 'Bills of the month', detail: 'Remembers what is due and compares' },
@@ -44,7 +44,7 @@ const words: ReadyWords = {
   billArrives: {
     title: 'A bill arrives',
     detail: 'Reads, notes it and warns before it is due',
-    task: 'If the e-mail is a bill, note the amount, the due day and who charges in the bills, with a warning before it is due. If it is not, do nothing.',
+    task: 'If the e-mail is a bill, record the amount, the due day and who charges in the bills, with a warning before it is due. If it is not, do nothing.',
   },
   college: {
     title: 'College paper',

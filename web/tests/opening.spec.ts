@@ -200,7 +200,7 @@ for (const [name, size, side] of [
     await page.route('**/session', (route) => route.abort())
     await page.routeWebSocket('/live', (socket) => void socket.close())
     await page.goto('/')
-    await expect(heading(page, 'Não consegui falar com o programa')).toBeVisible()
+    await expect(heading(page, 'Não foi possível falar com o programa')).toBeVisible()
     await expect(opening(page)).toHaveCount(0)
     const logo = await middle(page.getByRole('main').locator('svg').first())
     expect(logo.width).toBeCloseTo(side, 0)

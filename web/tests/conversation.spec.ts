@@ -223,7 +223,7 @@ test('speaks English to who does', async ({ browser }) => {
 test('typing @ lists who can be called, and the arrows and Enter bring someone in', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await composer(page).pressSequentially('Avisa o cliente, @')
-  const options = page.getByRole('listbox', { name: 'Chamar bot' }).getByRole('option')
+  const options = page.getByRole('listbox', { name: 'Acionar bot' }).getByRole('option')
   await expect(options).toHaveText([/Nina.*Espera você/s, /Ivo.*Trabalhando/s, /Tobias.*Entra na conversa/s, /Dora.*Entra na conversa/s, /@todos/])
   await page.keyboard.press('ArrowUp')
   await expect(options.nth(4)).toHaveAttribute('aria-selected', 'true')
@@ -241,7 +241,7 @@ test('typing @ lists who can be called, and the arrows and Enter bring someone i
 test('the list narrows, says when nobody has that name, and Escape puts it away', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   const options = page.getByRole('option')
-  await page.getByRole('button', { name: 'Chamar bot' }).click()
+  await page.getByRole('button', { name: 'Acionar bot' }).click()
   await expect(options).toHaveCount(5)
   await composer(page).pressSequentially('do')
   await expect(options).toHaveText([/Dora/])

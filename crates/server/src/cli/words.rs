@@ -61,7 +61,7 @@ pub(super) const EN: Words = Words {
 
 pub(super) const PT: Words = Words {
     on: "Ligado",
-    on_for: "Ligado há",
+    on_for: "Ativo há",
     off: "Desligado. Para ligar: anarchy-bot start",
     version: "versão",
     units: [["dia", "dias"], ["hora", "horas"], ["minuto", "minutos"]],

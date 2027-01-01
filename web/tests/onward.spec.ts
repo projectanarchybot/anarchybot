@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { Server, showCart } from './imitated'
 import { dialog, press } from './named'
 
-const TICK = 'Mandar também a resposta do bot para quem faz o anarchy'
+const TICK = 'Enviar também a resposta do bot para quem faz o anarchy'
 const HERE = 'Quem cuida deste servidor recebe a resposta, o motivo e o seu nome.'
 
 /** Opens the window that reports the answer on screen, told whether it also goes to who makes anarchy. */

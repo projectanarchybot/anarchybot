@@ -83,7 +83,7 @@ test('a form opened by a link begins a flow, with no script on', async ({ browse
     await fill(form)
     await form.getByLabel('Uma foto de exemplo, se quiser').setInputFiles({ name: 'bolo.png', mimeType: 'image/png', buffer: PNG })
     await form.getByRole('button', { name: 'Enviar' }).click()
-    await expect(form.getByRole('status')).toHaveText('Pronto, chegou.')
+    await expect(form.getByRole('status')).toHaveText('Enviado com sucesso.')
     await visitor.close()
 
     await go(page, '#/conversas')

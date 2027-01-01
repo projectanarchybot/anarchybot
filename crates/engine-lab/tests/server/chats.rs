@@ -114,7 +114,7 @@ async fn a_file_is_taken_under_a_name_of_ours_and_what_is_made_comes_back() -> R
     let lost = fake.called("sendMessage", 6).await?;
     assert_eq!(
         lost["text"],
-        "Não consegui enviar por aqui o arquivo nota.txt"
+        "Não foi possível enviar por aqui o arquivo nota.txt"
     );
     team.running.server.shutdown().await;
     Ok(())
@@ -129,7 +129,7 @@ async fn a_recording_is_heard_and_answered_by_voice_too() -> Result<()> {
     fake.keep_file("v1", &wav_file(16_000, &[0; 3_200]));
     fake.keep_file("v2", b"OggS\0\x02");
     let recording = |id: &str| sent(PERSON, "voice", json!({"file_id": id}));
-    let unheard = "Ainda não consigo ouvir este áudio por aqui. Escreva, por favor.";
+    let unheard = "Ainda não é possível ouvir este áudio por aqui. Escreva a mensagem.";
 
     // With the voice off nothing is heard, and nothing goes to a bot.
     assert_eq!(told(&fake, recording("v1"), 2).await?, unheard);
@@ -508,7 +508,7 @@ async fn files_of_a_number_come_only_from_the_hosts_of_the_service() -> Result<(
     team.running.hears(message("document", elsewhere)?).await?;
     assert_eq!(
         answer(&fake, 3).await?.1,
-        "Não consegui receber este arquivo."
+        "Não foi possível receber este arquivo."
     );
     assert_eq!(fake.calls("download"), [json!("m1")]);
 

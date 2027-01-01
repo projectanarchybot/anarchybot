@@ -15,7 +15,7 @@ test('what was dictated loses its hesitations, and is put back as said by one to
   await page.goto(`/?scene=still&voice=on&heard=${encodeURIComponent(SAID)}#/conversa/agenda`)
   await mic(page).click()
   await recorded(page)
-  await press(page, 'Pôr no campo')
+  await press(page, 'Colocar no campo')
   await expect(composer(page)).toHaveValue(CLEAN)
   await press(page, 'Usar como foi dito')
   await expect(composer(page)).toHaveValue(SAID)
@@ -45,7 +45,7 @@ test('a message heard first can still be thrown away', async ({ page }) => {
   await mic(page).click()
   await recorded(page)
   await press(page, 'Ouvir antes')
-  await press(page, 'Jogar fora')
+  await press(page, 'Descartar')
   await expect(composer(page)).toHaveValue('')
   await expect(page.getByRole('button', { name: 'Tocar o áudio' })).toHaveCount(0)
 })
@@ -80,7 +80,7 @@ test('a chosen microphone that is gone gives way to that of the system, and it i
   await page.goto(VOICE)
   await mic(page).click()
   await recorded(page)
-  await expect(page.getByText('O microfone escolhido não está ligado. Estou usando o do sistema.')).toBeVisible()
+  await expect(page.getByText('O microfone escolhido não está conectado. Em uso: o do sistema.')).toBeVisible()
 })
 
 test('by the keys, a dictation begins and ends', async ({ page }) => {

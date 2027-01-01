@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
 
-const card = (page: Page, name = 'Usar de qualquer lugar') => page.getByRole('region', { name })
+const card = (page: Page, name = 'Acesso de qualquer lugar') => page.getByRole('region', { name })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 const press = (page: Page, name: string) => card(page).getByRole('button', { name, exact: true }).click()
 
@@ -15,7 +15,7 @@ test('a certificate that is not replaced is said in the card, with what to do', 
   await expect(card(page)).toContainText('O que já estava aberto continua funcionando.')
   await expect(card(page)).toContainText('O cadeado vence em 6 dias')
   await press(page, 'Ver')
-  await expect(dialog(page, 'O cadeado do site')).toContainText('porta 443')
+  await expect(dialog(page, 'Certificado do site')).toContainText('porta 443')
 })
 
 /** The card of a program with a service of accounts, which shows no address. */
@@ -95,7 +95,7 @@ test('a computer open to others takes the code of its window before joining', as
   const code = asked.getByRole('textbox', { name: 'Código da janela do programa' })
   await code.fill('000000')
   await page.keyboard.press('Enter')
-  await expect(asked.getByRole('alert')).toHaveText('Esse código não confere.')
+  await expect(asked.getByRole('alert')).toHaveText('Código incorreto.')
   await code.fill('482917')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
@@ -104,7 +104,7 @@ test('a computer open to others takes the code of its window before joining', as
 test('without internet, joining says so and is given up without a dead button', async ({ page }) => {
   await openAccount(page, 'unreached')
   await press(page, 'Entrar')
-  await expect(card(page)).toContainText('Sem internet. Tentando de novo')
+  await expect(card(page)).toContainText('Sem internet. Tentando novamente')
   await press(page, 'Agora não')
   await expect(card(page).getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
 })
@@ -119,16 +119,16 @@ test('a new server asks for the account first, and goes on once in it', async ({
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/join#/)
 
   await page.goto('/?scene=first&places=account#/joined/de-fora')
-  await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta da IA' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Conecte um provedor de IA' })).toBeVisible()
   expect(problems).toEqual([])
 })
 
 test('a new server with no internet goes on without the account when asked', async ({ page }) => {
   await page.goto('/?scene=first&places=unreached#/')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await expect(page.getByRole('alert')).toHaveText('Sem internet. Tentando de novo')
+  await expect(page.getByRole('alert')).toHaveText('Sem internet. Tentando novamente')
   await page.getByRole('button', { name: 'Agora não' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta da IA' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Conecte um provedor de IA' })).toBeVisible()
 })
 
 test('who got in is told on any page, until answered', async ({ page }) => {
@@ -164,7 +164,7 @@ test('the extension asking in the tab is answered with a code good once', async 
 
 test('a line that is down is said on the row of the server', async ({ page }) => {
   await openAccount(page, 'offline')
-  await expect(card(page)).toContainText('Sem internet. Tentando de novo')
+  await expect(card(page)).toContainText('Sem internet. Tentando novamente')
   await expect(card(page)).toContainText('Parado')
   await expect(card(page)).toContainText('Neste computador continua funcionando.')
   await expect(card(page).getByRole('button', { name: 'Sair da conta' })).toHaveCount(0)
@@ -181,7 +181,7 @@ test('who may pretend to be the computer is said with what to do, and records un
   await expect(card(page).getByRole('alert')).toHaveCount(0)
 
   await openAccount(page, 'unchecked')
-  await expect(card(page)).toContainText('não dá para conferir os cadeados')
+  await expect(card(page)).toContainText('não é possível conferir os certificados')
   await expect(card(page).getByRole('alert')).toHaveCount(0)
   await expect(card(page)).toContainText('Ligado')
   expect(problems).toEqual([])

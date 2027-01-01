@@ -190,7 +190,7 @@ async fn what_is_sent_begins_a_run_and_is_never_an_order() -> Result<()> {
     formed.takes(&answers, "203.0.113.1").await?;
     let received = formed.open(&format!("{}?ok", formed.path)).await?;
     assert!(
-        received.body.contains("Pronto, chegou."),
+        received.body.contains("Enviado com sucesso."),
         "{}",
         received.body
     );
@@ -265,7 +265,7 @@ async fn what_is_wrong_is_refused_and_opens_nothing() -> Result<()> {
             &[(0, b"Bia"), (1, long.as_bytes())],
             "O texto é longo demais.",
         ),
-        (&[(0, b"Bia"), (2, b"vinte")], "Escreva só um número."),
+        (&[(0, b"Bia"), (2, b"vinte")], "Informe apenas um número."),
         (&[(0, b"Bia"), (3, b"31/02/2027")], "Escreva o dia assim"),
         (&[(0, b"Bia"), (4, b"Morango")], "Escolha uma das opções."),
         (
@@ -315,7 +315,11 @@ async fn a_day_takes_so_many_and_the_same_sent_twice_counts_once() -> Result<()>
     let full = formed.post(&stamp, &[(0, b"Davi")], "203.0.113.4").await?;
 
     assert_eq!(full.status, 503);
-    assert!(full.body.contains("tudo o que podia hoje"), "{}", full.body);
+    assert!(
+        full.body.contains("atingiu o limite de hoje"),
+        "{}",
+        full.body
+    );
     assert_eq!(arrived(&formed.running).await?, 2);
     formed.running.server.shutdown().await;
     Ok(())

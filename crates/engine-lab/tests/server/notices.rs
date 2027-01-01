@@ -16,7 +16,7 @@ const BIA: i64 = 30;
 const UNREAD: &str = "Nina: Ainda por ler";
 pub(super) const STRANGER: i64 = 20;
 /// What is said for the two answers that waited.
-const TWO_HELD: &str = "anarchy: 2 avisos esperaram o fim do silêncio";
+const TWO_HELD: &str = "anarchy: 2 avisos aguardaram o fim do silêncio";
 /// Time enough for what would be done to have been done.
 const SETTLED: Duration = Duration::from_millis(500);
 

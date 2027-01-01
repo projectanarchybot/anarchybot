@@ -39,10 +39,10 @@ struct Lines {
 fn aside_line(language: Language, name: Option<&str>, failed: bool) -> String {
     match (language, name, failed) {
         (Language::Pt, None, false) => {
-            "Terminei o que ficou ao lado. O resultado está na conversa.".to_owned()
+            "A tarefa paralela foi concluída. O resultado está na conversa.".to_owned()
         }
         (Language::Pt, None, true) => {
-            "Não consegui terminar o que ficou ao lado. Veja na conversa.".to_owned()
+            "Não foi possível concluir a tarefa paralela. Veja na conversa.".to_owned()
         }
         (Language::Pt, Some(name), false) => {
             format!("{name} terminou. O resultado está na conversa.")
@@ -54,7 +54,7 @@ fn aside_line(language: Language, name: Option<&str>, failed: bool) -> String {
             "Terminé lo que quedó aparte. El resultado está en la conversación.".to_owned()
         }
         (Language::Es, None, true) => {
-            "No pude terminar lo que quedó aparte. Míralo en la conversación.".to_owned()
+            "No se pudo completar la tarea paralela. Revisa la conversación.".to_owned()
         }
         (Language::Es, Some(name), false) => {
             format!("{name} terminó. El resultado está en la conversación.")
@@ -63,10 +63,10 @@ fn aside_line(language: Language, name: Option<&str>, failed: bool) -> String {
             format!("{name} no pudo terminar. Míralo en la conversación.")
         }
         (Language::En, None, false) => {
-            "I finished what I set aside. The result is in the conversation.".to_owned()
+            "The side task is complete. The result is in the conversation.".to_owned()
         }
         (Language::En, None, true) => {
-            "I could not finish what I set aside. Have a look at the conversation.".to_owned()
+            "The side task could not be completed. See the conversation.".to_owned()
         }
         (Language::En, Some(name), false) => {
             format!("{name} is done. The result is in the conversation.")
@@ -80,19 +80,19 @@ fn aside_line(language: Language, name: Option<&str>, failed: bool) -> String {
 fn lines(language: Language) -> Lines {
     match language {
         Language::Pt => Lines {
-            anybody_there: "Você ainda está aí?",
+            anybody_there: "Você ainda está na ligação?",
             ending_soon: "Vamos encerrar esta ligação em cinco minutos.",
-            needs_a_touch: "Para isso eu preciso do seu toque na tela.",
+            needs_a_touch: "Para isso é necessário o seu toque na tela.",
             may_it: "Posso fazer? Diga sim ou toque na tela.",
-            dropped: "Certo, deixei pra lá.",
-            stopped: "Certo, parei.",
+            dropped: "Certo, cancelado.",
+            stopped: "Certo, interrompido.",
         },
         Language::Es => Lines {
             anybody_there: "¿Sigues ahí?",
             ending_soon: "Vamos a terminar esta llamada en cinco minutos.",
             needs_a_touch: "Para eso necesito que toques la pantalla.",
             may_it: "¿Puedo hacerlo? Di que sí o toca la pantalla.",
-            dropped: "De acuerdo, lo dejo.",
+            dropped: "De acuerdo, cancelado.",
             stopped: "De acuerdo, paré.",
         },
         Language::En => Lines {

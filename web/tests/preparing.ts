@@ -18,7 +18,7 @@ export async function connectAccount(page: Page): Promise<void> {
   await expect(connected).toBeVisible()
 }
 
-export const ACCOUNT = 'Entre na sua conta da IA'
+export const ACCOUNT = 'Conecte um provedor de IA'
 export const FIRST_BOT = 'Crie o seu primeiro bot'
 
 /** Answers the first question, when it is asked, and stops at the first bot. */

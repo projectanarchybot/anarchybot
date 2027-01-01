@@ -565,7 +565,8 @@ async fn what_takes_long_goes_on_beside_the_talk_and_is_told_at_a_silence() -> R
     let early = timeout(Duration::from_secs(1), call.until(says("Terminei"))).await;
     assert!(early.is_err(), "told over the person: {early:?}");
     call.quiet();
-    call.hear_out(says("Terminei o que ficou ao lado.")).await?;
+    call.hear_out(says("A tarefa paralela foi concluída."))
+        .await?;
     call.written("What you left to be done beside your talk is done")
         .await?;
     Ok(())
@@ -580,7 +581,8 @@ async fn speaking_over_leaves_what_goes_on_beside() -> Result<()> {
     call.will_say("echo sim")?;
     call.speak();
     call.written("rested").await?;
-    call.hear_out(says("Terminei o que ficou ao lado.")).await?;
+    call.hear_out(says("A tarefa paralela foi concluída."))
+        .await?;
     Ok(())
 }
 
@@ -589,7 +591,7 @@ async fn what_fails_beside_the_talk_is_told_as_failed() -> Result<()> {
     let mut call = called(CallTimes::default()).await?;
     call.will_say(&leave("only-not Nina"))?;
     call.speak();
-    call.hear_out(says("Não consegui terminar o que ficou ao lado."))
+    call.hear_out(says("Não foi possível concluir a tarefa paralela."))
         .await?;
     Ok(())
 }
@@ -950,7 +952,7 @@ async fn never_mind_stops_what_a_bot_began_as_the_button_does() -> Result<()> {
     until_answering(&mut events, &call.nina).await?;
     call.will_say("Deixa pra lá.")?;
     call.speak();
-    call.hear_out(says("Certo, parei.")).await?;
+    call.hear_out(says("Certo, interrompido.")).await?;
     let told = messages(&call.team, &call.conversation).await?;
     assert!(
         !told.iter().any(|one| one.text == "Deixa pra lá."),
@@ -971,7 +973,7 @@ async fn never_mind_takes_back_what_still_waits_and_leaves_what_is_at_work() -> 
     call.written("echo depois").await?;
     call.will_say("Deixa pra lá.")?;
     call.speak();
-    call.hear_out(says("Certo, deixei pra lá.")).await?;
+    call.hear_out(says("Certo, cancelado.")).await?;
     call.written("rested").await?;
     let told = messages(&call.team, &call.conversation).await?;
     assert!(

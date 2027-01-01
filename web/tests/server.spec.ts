@@ -56,18 +56,18 @@ test('each kind of failure says what happened and what can be done', async ({ pa
   const server = await openConversation(page)
   const failures: [FailureKind, string, string][] = [
     ['signedOut', 'O login do Claude venceu', 'Conectar'],
-    ['quotaExceeded', 'O limite de uso acabou', 'Tentar de novo'],
-    ['overloaded', 'O modelo está sobrecarregado', 'Tentar de novo'],
-    ['contextFull', 'A conversa ficou grande demais', 'Tentar de novo'],
-    ['serverStopped', 'O servidor parou no meio', 'Tentar de novo'],
-    ['other', 'exit status 1', 'Tentar de novo'],
+    ['quotaExceeded', 'O limite de uso foi atingido', 'Tentar novamente'],
+    ['overloaded', 'O modelo está sobrecarregado', 'Tentar novamente'],
+    ['contextFull', 'A conversa excedeu o tamanho permitido', 'Tentar novamente'],
+    ['serverStopped', 'O servidor foi interrompido', 'Tentar novamente'],
+    ['other', 'exit status 1', 'Tentar novamente'],
   ]
   for (const [kind, text, action] of failures) {
     server.activities({ agentId: 'nina', state: 'failed', kind, message: 'exit status 1' })
     await expect(page.getByText(text, { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: action })).toBeVisible()
   }
-  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
   expect(await server.reply('resume')).toMatchObject({ conversationId: 'c1', agentId: 'nina' })
 })
 
@@ -120,12 +120,12 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
   await server.reply('settings', { settings: { engines: [], accounts: [], providers: [], choices: { autoSwitch: false, autoWait: false }, connectors, secrets: [], backup, sessions: [], terminal: { on: true, needsCode: false }, linkCards: true, notices: emptySettings.notices, registrations: [], google: { mail: [], calendar: [] } } })
   await expect(page.getByRole('switch', { name: /GitHub/ })).toBeChecked()
   await expect(page.getByRole('textbox', { name: 'Instruções' })).toHaveValue('Leia antes.')
-  await page.getByRole('switch', { name: /Rodar comandos/ }).check()
+  await page.getByRole('switch', { name: /Executar comandos/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
   const sent = await server.reply('updateAgent', { error: 'the name is in use', reason: 'taken' })
   // What the screen does not show goes back untouched.
   expect(sent).toMatchObject({ agentId: 'nina', profile: { ...profile, tools: { ...profile.tools, commands: true } } })
-  await expect(page.getByRole('alert')).toHaveText('Não deu para salvar. Este nome já está em uso.')
+  await expect(page.getByRole('alert')).toHaveText('Não foi possível salvar. Este nome já está em uso.')
   await page.getByRole('button', { name: 'Salvar' }).click()
   await server.reply('updateAgent')
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
@@ -141,7 +141,7 @@ test('the page of a bot asks nothing about engines until everything is shown', a
   })
   await expect(page.getByRole('textbox', { name: 'O que faz' })).toHaveValue('Leia antes.')
   await expect(page.getByRole('switch', { name: /Abrir páginas/ })).toBeVisible()
-  await expect(page.getByRole('switch', { name: /Rodar comandos/ })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: /Executar comandos/ })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Modelo' })).toHaveCount(0)
 })
 
@@ -185,8 +185,8 @@ test('a sending the network drops says so and goes again', async ({ page }) => {
   await openConversation(page)
 
   await give(page, 'drop', 'nota.txt')
-  await expect(page.getByRole('alert')).toHaveText('A rede caiu no meio do envio.')
-  await press(page, 'Tentar de novo')
+  await expect(page.getByRole('alert')).toHaveText('A conexão caiu durante o envio.')
+  await press(page, 'Tentar novamente')
   await expect(page.getByRole('alert')).toHaveCount(0)
   expect(tries).toBe(2)
 })
@@ -258,7 +258,7 @@ test('a request for permission and its step are written by the screen, and the a
   await expect(card).toContainText('git push origin main')
   await card.getByRole('button', { name: 'Recusar' }).click()
   expect(await server.reply('answer', { error: 'broken', reason: 'server' })).toMatchObject({ approvalId: 'a1', answer: 'refuse' })
-  await expect(card.getByRole('alert')).toHaveText('O servidor não conseguiu fazer isso.')
+  await expect(card.getByRole('alert')).toHaveText('O servidor não conseguiu concluir isso.')
   await card.getByRole('button', { name: 'Autorizar' }).click()
   await server.reply('answer')
   server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval: { ...approval, answer: 'once' } })
@@ -290,7 +290,7 @@ test('two requests in one conversation are answered together, and what was cut i
   await joined.getByRole('button', { name: 'Sim para os 2' }).click()
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'once' })
   expect(await server.reply('answer', { error: 'broken', reason: 'server' })).toMatchObject({ approvalId: 'a2', answer: 'once' })
-  await expect(joined.getByRole('alert')).toHaveText('O servidor não conseguiu fazer isso.')
+  await expect(joined.getByRole('alert')).toHaveText('O servidor não conseguiu concluir isso.')
 
   // The one left goes back to its message, with the focus on it and not on its yes.
   waiting(second)

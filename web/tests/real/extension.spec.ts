@@ -101,7 +101,7 @@ async function linkedPanel(server: RealServer, { context, id, trigger }: Fixture
   await trigger(home)
   await press(panel, 'Entrar com a minha conta')
   // A device is written and a second Chrome is at work: a machine of Windows took over 5 s of it.
-  await expect(panel.getByText('Nunca entra em banco')).toBeVisible({ timeout: 20_000 })
+  await expect(panel.getByText('Nunca acessa banco')).toBeVisible({ timeout: 20_000 })
   // Left open, its drawing takes the time of the whole test on a machine with no graphics card.
   await home.close()
   return panel
@@ -179,9 +179,9 @@ test('the tab that goes to another site, or is closed, is no longer the bot’s'
 test('a server that goes and comes back, and a device ended in "Acesso"', async ({ page, server, browser2, sites }) => {
   const { panel } = await giveTab(page, server, browser2, sites.shop)
   await server.stop('SIGKILL')
-  await expect(panel.getByText('Não consegui falar com o anarchy')).toBeVisible()
+  await expect(panel.getByText('Não foi possível falar com o anarchy')).toBeVisible()
   await server.run()
-  await expect(panel.getByText('Não consegui falar com o anarchy')).toHaveCount(0, { timeout: 20_000 })
+  await expect(panel.getByText('Não foi possível falar com o anarchy')).toHaveCount(0, { timeout: 20_000 })
   await page.goto(server.link)
   await go(page, '#/configuracoes')
   const row = page.getByRole('listitem').filter({ hasText: 'Extensão do' })

@@ -72,9 +72,9 @@ test('a link is off until asked for, shown once and turned off', async ({ page }
   await share.getByRole('button', { name: 'Fechar' }).click()
 
   await press(page, 'Compartilhar')
-  await expect(share.getByRole('button', { name: 'Fazer outro link' })).toBeVisible()
+  await expect(share.getByRole('button', { name: 'Gerar outro link' })).toBeVisible()
   await on.uncheck()
-  await expect(share.getByRole('button', { name: 'Fazer outro link' })).toHaveCount(0)
+  await expect(share.getByRole('button', { name: 'Gerar outro link' })).toHaveCount(0)
 })
 
 test('a page is removed only after a yes', async ({ page }) => {

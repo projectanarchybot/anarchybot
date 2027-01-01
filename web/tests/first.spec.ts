@@ -69,7 +69,7 @@ test('what the computer lacks is said on the first question, with the way to loo
   await expect(heading(page, ACCOUNT)).toBeVisible()
   await expect(main(page)).toContainText('Sem conexão agora')
   await expect(main(page)).not.toContainText('Já conferi tudo')
-  await press(page, 'Conferir de novo')
+  await press(page, 'Verificar novamente')
   await expect(main(page)).toContainText('Sem conexão agora')
 
   await page.goto('/?scene=first&computer=nobrowser')
@@ -138,7 +138,7 @@ test('a computer reached from another is called by the name of the server', asyn
 
 test('an API key connects the account too', async ({ page }) => {
   await page.goto('/?scene=first')
-  await press(page, 'Pôr chave')
+  await press(page, 'Informar chave')
   const form = page.getByRole('dialog', { name: 'Chave de API' })
   await form.getByLabel('Chave do Claude Code').fill('sk-test-abcd')
   await page.keyboard.press('Enter')

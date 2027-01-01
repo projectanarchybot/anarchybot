@@ -47,8 +47,8 @@ test('the terminal can be turned off in the settings', async ({ page }) => {
 
   await page.evaluate(() => (location.hash = '#/conversa/pix'))
   await openPanel(page, 'Terminal')
-  await expect(panel(page)).toContainText('O terminal está desligado')
-  await expect(panel(page).getByRole('link', { name: 'Ligar nas configurações' })).toBeVisible()
+  await expect(panel(page)).toContainText('O terminal está desativado')
+  await expect(panel(page).getByRole('link', { name: 'Ativar nas configurações' })).toBeVisible()
 })
 
 test('on a phone the terminal is a screen of its own', async ({ page }) => {

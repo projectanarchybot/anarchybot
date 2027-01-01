@@ -35,7 +35,7 @@ test('the right button offers only the moves that change something', async ({ pa
   const { bots } = await chats(page)
   // The main bot is not moved from the top: its menu has only what does not move it.
   await openMore(page, bots, 'Lia')
-  await expect(itemOf(page, 'Calar')).toBeVisible()
+  await expect(itemOf(page, 'Silenciar')).toBeVisible()
   for (const move of [PIN, 'Subir', 'Descer']) await expect(itemOf(page, move)).toHaveCount(0)
   await page.keyboard.press('Escape')
 

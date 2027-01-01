@@ -7,7 +7,7 @@ export const receipt = (page: Page) => page.getByRole('region', { name: 'Paguei 
 /** Opens the dialog of paying alone from Rui's page and fills it as the drawing has it. */
 export async function fillPaying(page: Page) {
   // Until the server says how it stands, the button does nothing.
-  await expect(trustCard(page).getByText('Desligado. Pagar é sempre com você')).toBeVisible()
+  await expect(trustCard(page).getByText('Desativado. Pagar é sempre com você')).toBeVisible()
   await trustCard(page).getByRole('button', { name: 'Mudar', exact: true }).click()
   const dialog = payDialog(page)
   await dialog.getByRole('switch', { name: 'Pagar sem perguntar' }).check()

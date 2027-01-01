@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const offer = (page: Page) => page.getByRole('article', { name: 'Sexta você entrega o relatório' })
-const stopped = (page: Page) => page.getByRole('article', { name: 'Parei de ver seu e-mail' })
+const stopped = (page: Page) => page.getByRole('article', { name: 'O acesso ao seu e-mail foi encerrado' })
 
 test('one thing is offered, and its button begins an ordinary request', async ({ page }) => {
   await page.goto('/?scene=offers')
@@ -19,7 +19,7 @@ test('what is declined leaves, and a stopped app is linked again where it was', 
   await offer(page).getByRole('button', { name: 'Não, obrigado' }).click()
   await expect(offer(page)).toHaveCount(0)
   await expect(stopped(page)).toContainText('às 7:10. Nada se perdeu.')
-  await stopped(page).getByRole('button', { name: 'Ligar de novo' }).click()
+  await stopped(page).getByRole('button', { name: 'Ativar novamente' }).click()
   await expect(page).toHaveURL(/#\/email$/)
 })
 
@@ -29,7 +29,7 @@ test('the numbers of the week are read, and changed by asking', async ({ page })
   await expect(week).toContainText('2 de 3')
   await expect(week).toContainText('R$ 180 de R$ 250')
   await week.getByRole('button', { name: 'Mudar' }).click()
-  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('Quero mudar o que faz uma boa semana: ')
+  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('Quero alterar o que define uma boa semana: ')
 })
 
 test('how often the main bot comes, and the quiet hours, are chosen in the notices', async ({ page }) => {
@@ -39,7 +39,7 @@ test('how often the main bot comes, and the quiet hours, are chosen in the notic
   await expect(on).not.toBeChecked()
   await on.check()
   await expect(card).toContainText('Até 3 vezes por dia.')
-  await card.getByRole('radio', { name: 'Quieto' }).check()
+  await card.getByRole('radio', { name: 'Baixa' }).check()
   await expect(card).toContainText('Até 1 vez por dia.')
 
   const notices = page.getByRole('region', { name: 'Avisos' })

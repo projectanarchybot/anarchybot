@@ -61,7 +61,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
                 if ($at + 1 -ge $Words.Count) { throw (T "$word needs a value" "$word precisa de um valor") }
                 $options[$word] = $Words[++$at]
             }
-            default { throw (T "it does not know $word" "n&atilde;o conhe&ccedil;o $word") }
+            default { throw (T "it does not know $word" "$word n&atilde;o &eacute; reconhecido") }
         }
     }
 
@@ -101,7 +101,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         try { $head = Invoke-WebRequest -UseBasicParsing -Method Head -Uri $releases -TimeoutSec 20 }
         catch {
             throw (T 'no way to reach github.com. Check the internet of this machine and run this again' `
-                    'n&atilde;o deu para chegar ao github.com. Confira a internet desta m&aacute;quina e rode de novo')
+                    'n&atilde;o foi poss&iacute;vel acessar o github.com. Verifique a internet desta m&aacute;quina e execute novamente')
         }
         $there = [DateTimeOffset]::Parse([string]$head.Headers['Date'], [Globalization.CultureInfo]::InvariantCulture)
         if ([Math]::Abs(([DateTimeOffset]::UtcNow - $there).TotalSeconds) -gt 300) {
@@ -134,7 +134,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             if ($trace -match '(?m)^ip=(.+)$') { return $Matches[1].Trim() }
         } catch { }
         throw (T 'could not tell the address of this server: give --domain' `
-                'n&atilde;o deu para saber o endere&ccedil;o deste servidor: d&ecirc; --domain')
+                'n&atilde;o foi poss&iacute;vel descobrir o endere&ccedil;o deste servidor: informe --domain')
     }
 
     # --- Getting the program -------------------------------------------------------------------
@@ -182,7 +182,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             else { "$releases/latest/download" }
             foreach ($each in $wanted) {
                 try { Invoke-WebRequest -UseBasicParsing -Uri "$url/$each" -OutFile (Join-Path $folder $each) }
-                catch { throw (T "could not get $url/$each" "n&atilde;o deu para baixar $url/$each") }
+                catch { throw (T "could not get $url/$each" "n&atilde;o foi poss&iacute;vel baixar $url/$each") }
             }
         }
         if ($openssl) { CheckSignature $folder $openssl }
@@ -297,10 +297,10 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             ProgramSays $folder (@('restore', $backup.FullName) + $kept) | Out-Host
         }
         if (-not (& $start)) {
-            throw (T 'the one before did not get well either: see anarchy-bot logs' `
+            throw (T 'the previous version did not start either: see anarchy-bot logs' `
                     'a vers&atilde;o anterior tamb&eacute;m n&atilde;o ficou de p&eacute;: veja anarchy-bot logs')
         }
-        throw (T 'the new one did not get well: the one before is back' `
+        throw (T 'the new version did not start: the previous one was restored' `
                 'a nova n&atilde;o ficou de p&eacute;: a anterior voltou')
     }
 
@@ -438,7 +438,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         $fresh = -not (Test-Path (Join-Path $data 'anarchy.db'))
         if (-not (StartService_)) {
-            throw (T 'the server did not get well: see anarchy-bot logs' `
+            throw (T 'the server did not start correctly: see anarchy-bot logs' `
                     'o servidor n&atilde;o ficou de p&eacute;: veja anarchy-bot logs')
         }
         Step 'HTTPS on' 'HTTPS ligado'
@@ -529,7 +529,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             Say (T 'I will install it for you, with an icon in the Start menu.' `
                     'Vou instalar s&oacute; para voc&ecirc;, com &iacute;cone no menu Iniciar.')
         } else {
-            Say (T 'This machine is a server. I will leave it always on, with HTTPS.' `
+            Say (T 'This machine is a server. It will stay on, with HTTPS.' `
                     'Aqui &eacute; um servidor. Vou deixar sempre ligado e com HTTPS.')
         }
         Say (T 'This will:' 'Isto vai:')

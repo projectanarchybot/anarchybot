@@ -15,7 +15,7 @@ test('a message not sent survives a reload and goes again with its own id', asyn
   await server.welcome()
   await showCart(server, page)
   await expect(notSent(page)).toHaveText('Não foi enviado. Isso não existe mais.')
-  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
   const again = await server.reply('send')
   expect(again.message.id).toBe(first.message.id)
   await expect(notSent(page)).toHaveCount(0)

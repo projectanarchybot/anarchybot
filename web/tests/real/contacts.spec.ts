@@ -26,8 +26,8 @@ test('a bot is kept in a folder and muted, which the other device sees at once',
   await inOrder(botList(other), ['Lia', 'Tobias'])
 
   await openMore(page, casa(page), 'Nina')
-  await itemOf(page, 'Calar').click()
-  await page.getByRole('dialog', { name: 'Calar Nina' }).getByRole('button', { name: 'Calar' }).click()
+  await itemOf(page, 'Silenciar').click()
+  await page.getByRole('dialog', { name: 'Silenciar Nina' }).getByRole('button', { name: 'Silenciar' }).click()
   // The menu says what was so as it opened: it is opened again until the change has come.
   await expect(async () => {
     await other.keyboard.press('Escape')

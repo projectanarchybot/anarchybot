@@ -17,8 +17,8 @@ const HOME = 'http://casa.exemplo.test'
 const SHOP = 'http://loja.exemplo.test'
 const OTHER = 'http://outro.exemplo.test'
 const ANSWER = 'Sim, das 9:00 às 13:00.'
-const RESTING = 'Não posso responder agora. Tente de novo mais tarde.'
-const FAILED = 'Não deu para responder agora. Tente de novo.'
+const RESTING = 'Não é possível responder agora. Tente novamente mais tarde.'
+const FAILED = 'Não foi possível responder agora. Tente novamente.'
 
 const shopPage = (code: string) => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loja Exemplo</title>
@@ -176,7 +176,7 @@ test('a person is called, and what they answer is told once', async ({ page: app
     await expect(talk.getByText(ANSWER)).toBeVisible()
     await listen(frame)
     await frame.getByRole('button', { name: 'Falar com uma pessoa' }).click()
-    await expect(talk.getByRole('status')).toHaveText('Chamamos uma pessoa. A resposta aparece aqui.')
+    await expect(talk.getByRole('status')).toHaveText('Uma pessoa foi acionada. A resposta aparece aqui.')
 
     // The person, in the program: away and back, so that the list is asked now.
     await go(app, '#/conversas')

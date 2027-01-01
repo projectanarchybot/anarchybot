@@ -40,7 +40,7 @@ test('a routine keeps its three rules after a reload, and what a bot left is can
   await page.getByRole('combobox', { name: 'Até quando' }).selectOption({ label: 'Até um dia' })
   await page.getByLabel('Último dia').fill('2099-02-14')
   await page.getByRole('button', { name: 'Salvar' }).click()
-  await expect(page.getByRole('button', { name: 'Fazer agora' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Executar agora' })).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('switch', { name: /Só falar quando houver novidade/ })).toBeChecked()
@@ -52,7 +52,7 @@ test('a routine keeps its three rules after a reload, and what a bot left is can
   await begin(page, `tool come_back ${JSON.stringify({ at: later, note: 'Ver se o boleto chegou' })}`)
   await expect(page.locator('article').last()).toContainText('ok:')
   await page.evaluate(() => (location.hash = '#/rotinas'))
-  const left = page.getByRole('region', { name: 'Os bots vão voltar nisto' })
+  const left = page.getByRole('region', { name: 'Pendências agendadas' })
   await expect(left.getByRole('listitem')).toContainText('Ver se o boleto chegou')
   await page.getByRole('button', { name: 'Cancelar Ver se o boleto chegou' }).click()
   await expect(left).toHaveCount(0)

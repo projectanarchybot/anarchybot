@@ -88,7 +88,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await foot(page).first().click()
     await expect(dialog(page)).toContainText('respondem os seus bots')
-    await expect(dialog(page)).toContainText('Descansando')
+    await expect(dialog(page)).toContainText('Em espera')
     await page.screenshot({ path: `shots/limits-line-1440-${theme}.png` })
   })
 
@@ -96,7 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await open(page, drawing, '/#/limites')
-    await expect(page.getByRole('main')).toContainText('Descansando')
+    await expect(page.getByRole('main')).toContainText('Em espera')
     expect(await sideways(page)).toBe(false)
     // What is left of a window stays on one line with its name.
     const week = page.getByRole('main').getByText(/^Sem\./).first()
@@ -117,7 +117,7 @@ for (const count of [1, 2, 10, 25]) {
     const restingCount = accounts.filter((one) => one.state === 'limited').length
     await expect(dialog(page).getByRole('button', { name: /Opções de/ })).toHaveCount(Math.max(0, count - 2 - restingCount))
     await expect(dialog(page).getByRole('heading', { name: /^Depois/ })).toHaveCount(count > 2 ? 1 : 0)
-    await expect(dialog(page).getByRole('heading', { name: /^Descansando/ })).toHaveCount(restingCount > 0 ? 1 : 0)
+    await expect(dialog(page).getByRole('heading', { name: /^Em espera/ })).toHaveCount(restingCount > 0 ? 1 : 0)
     expect(await sideways(page)).toBe(false)
   })
 }
@@ -127,7 +127,7 @@ test('long names are cut short, and nothing goes sideways', async ({ page }) => 
   const accounts = [account('a', { name, inUse: true }), account('b', { name }), { ...resting('c'), name }]
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, () => accounts, '/#/limites')
-  await expect(page.getByRole('main')).toContainText('Descansando')
+  await expect(page.getByRole('main')).toContainText('Em espera')
   expect(await sideways(page)).toBe(false)
   await page.screenshot({ path: 'shots/limits-line-long-names.png' })
 })
@@ -141,7 +141,7 @@ test('all resting, none signed in, unknown limits and only a key are each said',
   await expect(main.getByRole('button', { name: /^Usar .* agora$/ })).toHaveCount(0)
   await expect(dialog(page).getByRole('button', { name: /Opções de/ })).toHaveCount(0)
 
-  const again = () => dialog(page).getByRole('button', { name: 'Ver de novo' }).click()
+  const again = () => dialog(page).getByRole('button', { name: 'Verificar novamente' }).click()
   accounts = [account('Pessoal', { inUse: true, state: 'signedOut', windows: [] }), account('Loja', { state: 'signedOut', windows: [] })]
   await again()
   await expect(main).toContainText('Sem login')
@@ -149,7 +149,7 @@ test('all resting, none signed in, unknown limits and only a key are each said',
 
   accounts = [account('Pessoal', { inUse: true, state: 'unknown', windows: [] }), account('Loja', { state: 'unknown', windows: [] })]
   await again()
-  await expect(main).toContainText('Não se sabe quanto resta.')
+  await expect(main).toContainText('Quanto resta não está disponível.')
   await expect(dialog(page).getByRole('button', { name: /\d\s*Claude, Loja/ })).toContainText('—')
 
   accounts = [account('Pessoal', { inUse: true, keyEnd: '4f2a', spentUsd: 1.2, windows: [] })]

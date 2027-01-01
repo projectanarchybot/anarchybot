@@ -89,7 +89,7 @@ test('a file that is no picture says so, and Escape goes back from the photo fir
   await page.goto('/?scene=still#/configuracoes')
   await you(page).getByRole('button', { name: 'Dizer' }).click()
   await written(page).locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') })
-  await expect(written(page).getByRole('alert')).toContainText('Não consegui abrir esta foto.')
+  await expect(written(page).getByRole('alert')).toContainText('Não foi possível abrir esta foto.')
 
   await givePhoto(page, 'white')
   await expect(dialog(page, 'Ajustar foto')).toBeVisible()

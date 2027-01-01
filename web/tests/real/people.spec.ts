@@ -40,10 +40,10 @@ test('a link for several lets in, and who is not to use a bot no longer finds it
 
   const { context: other, page: caio } = await joined(browser, link, 'Caio')
   await expect(page.getByText(/1 de 2 entraram/)).toBeVisible()
-  await invite.getByRole('button', { name: 'Desligar o link' }).click()
+  await invite.getByRole('button', { name: 'Desativar o link' }).click()
   await expect(page.getByText(/1 de 2 entraram/)).toHaveCount(0)
 
-  const sharing = page.getByRole('region', { name: 'O que vocês dividem' })
+  const sharing = page.getByRole('region', { name: 'O que vocês compartilham' })
   await sharing.getByRole('switch', { name: /^Seus gastos/ }).check()
   await expect(sharing.getByRole('switch', { name: /^Seus gastos/ })).toBeChecked()
 
@@ -54,7 +54,7 @@ test('a link for several lets in, and who is not to use a bot no longer finds it
   await uses.getByRole('radio', { name: 'Só eu' }).check()
   await expect(uses.getByRole('radio', { name: 'Só eu' })).toBeChecked()
   await caio.reload()
-  await expect(caio.getByText('Não deu para abrir este bot.')).toBeVisible()
+  await expect(caio.getByText('Não foi possível abrir este bot.')).toBeVisible()
   await other.close()
 })
 
@@ -78,7 +78,7 @@ test('a role with a name holds who has it to its bots at once', async ({ page, s
 
   await caio.goto(nina)
   await caio.reload()
-  await expect(caio.getByText('Não deu para abrir este bot.')).toBeVisible()
+  await expect(caio.getByText('Não foi possível abrir este bot.')).toBeVisible()
   await caio.goto(ivo)
   await expect(caio.getByRole('textbox', { name: 'Nome' })).toHaveValue('Ivo')
 

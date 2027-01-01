@@ -97,7 +97,7 @@ async fn what_it_is_told_follows_what_the_person_chose() -> Result<()> {
 
     let manners = [
         (Manner::Direct, "Be direct"),
-        (Manner::Close, "Be warm and familiar"),
+        (Manner::Close, "Be professional, objective and warm"),
         (Manner::Formal, "Be courteous and formal"),
     ];
     for (manner, said) in manners {

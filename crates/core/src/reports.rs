@@ -301,7 +301,7 @@ fn site(url: &str, title: &str) -> Option<Site> {
 fn words(language: Language) -> [&'static str; 6] {
     match language {
         Language::Pt => [
-            "Não consegui confirmar",
+            "Não foi possível confirmar",
             "Fontes",
             "as fontes discordam",
             "Site",
@@ -309,7 +309,7 @@ fn words(language: Language) -> [&'static str; 6] {
             "Parado antes do fim: o que foi achado até então",
         ],
         Language::Es => [
-            "No pude confirmar",
+            "No se pudo confirmar",
             "Fuentes",
             "las fuentes no coinciden",
             "Sitio",
@@ -317,7 +317,7 @@ fn words(language: Language) -> [&'static str; 6] {
             "Detenido antes del final: lo que se encontró hasta entonces",
         ],
         Language::En => [
-            "I could not confirm",
+            "Not confirmed",
             "Sources",
             "the sources disagree",
             "Site",

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
 import { filled, listening, notingCard as card, takeNotes, TALK, VOICE } from './talking'
 
-const REMINDER = 'Avise quem está na reunião que você está anotando.'
+const REMINDER = 'Informe aos participantes que a reunião está sendo anotada.'
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const mic = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Falar' })
@@ -132,7 +132,7 @@ test('a meeting left on asks after a long silence, and pauses when nobody answer
   await page.clock.fastForward('10:00')
   await expect(card(page)).toContainText('A reunião continua?')
   await page.clock.fastForward('05:00')
-  await expect(card(page, 'Reunião em pausa')).toContainText('muito tempo em silêncio')
+  await expect(card(page, 'Reunião em pausa')).toContainText('silêncio prolongado')
 })
 
 test('two hours are counted, and it stops at the limit of hours', async ({ page }) => {
@@ -145,7 +145,7 @@ test('two hours are counted, and it stops at the limit of hours', async ({ page 
   await expect(card(page)).toContainText(/2:00:\d\d/)
   await page.clock.fastForward('02:00:00')
   const paused = card(page, 'Reunião em pausa')
-  await expect(paused).toContainText('limite de 4 horas')
+  await expect(paused).toContainText('Limite de 4 horas')
   await expect(paused.getByRole('button', { name: 'Continuar' })).toBeDisabled()
 })
 

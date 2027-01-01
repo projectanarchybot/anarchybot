@@ -86,7 +86,7 @@ test('a bot answers at a site once it is turned on, and its visitor is answered 
 test('the other system is set up, its key is shown once and a call is sent again', async ({ page }) => {
   const problems = problemsOf(page)
   const found = await telling(page)
-  await found.getByRole('button', { name: 'Mandar de novo' }).last().click()
+  await found.getByRole('button', { name: 'Enviar de novo' }).last().click()
   await expect(found).toContainText('A caminho')
   await found.getByRole('button', { name: 'Configurar' }).click()
   const opened = dialog(page, 'Avisar outro app')
@@ -114,7 +114,7 @@ test('a pasted link fills only the name and the path, and one with a key is refu
 test('a connector that did not connect says why', async ({ page }) => {
   await page.goto('/?scene=ties#/configuracoes/conectores')
   await card(page, 'Adicionados por você').getByRole('button', { name: /^Agenda/ }).click()
-  await expect(page.getByRole('dialog')).toContainText('Ele pede que você entre de novo')
+  await expect(page.getByRole('dialog')).toContainText('Ele exige novo login')
 })
 
 test('an app that does not answer as it is added is told why', async ({ page }) => {
@@ -122,7 +122,7 @@ test('an app that does not answer as it is added is told why', async ({ page }) 
   const opened = await pasted(page, 'http://localhost:9')
   await opened.getByLabel('Nome', { exact: true }).fill('Agenda da loja')
   await opened.getByRole('button', { name: 'Salvar' }).click()
-  await expect(opened).toContainText('Nada responde lá')
+  await expect(opened).toContainText('Não há resposta')
 })
 
 test('an AI of this computer is offered until put aside', async ({ page }) => {

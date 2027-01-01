@@ -15,7 +15,7 @@ async function open(page: Page) {
 
 test('a sentence is confirmed, kept at hand, corrected, forgotten and brought back', async ({ page }) => {
   await open(page)
-  await press(page, 'É isso')
+  await press(page, 'Correto')
   await expect(said(page, 'Suposto')).toHaveCount(0)
 
   await menu(page, 'Mora em Recife')
@@ -46,15 +46,15 @@ test('a sentence is confirmed, kept at hand, corrected, forgotten and brought ba
 test('the memory is tidied as often as chosen', async ({ page }) => {
   await open(page)
   await press(page, 'Mais')
-  await press(page, 'Arrumar a memória')
-  const dialog = page.getByRole('dialog', { name: 'Arrumar a memória' })
+  await press(page, 'Organizar a memória')
+  const dialog = page.getByRole('dialog', { name: 'Organizar a memória' })
   await expect(dialog.getByRole('radio', { name: 'Toda semana' })).toBeChecked()
   await dialog.getByRole('radio', { name: 'Todo mês' }).check()
   await press(page, 'Salvar')
   await expect(dialog).toHaveCount(0)
 
   await press(page, 'Mais')
-  await press(page, 'Arrumar a memória')
+  await press(page, 'Organizar a memória')
   await expect(dialog.getByRole('radio', { name: 'Todo mês' })).toBeChecked()
 })
 
@@ -71,7 +71,7 @@ test('what is known is searched, and what faded comes back', async ({ page }) =>
   await search.click()
 
   await part(page, 'Esquecidas')
-  await press(page, 'Trazer de volta: Queria aprender violão')
+  await press(page, 'Restaurar: Queria aprender violão')
   await expect(said(page, 'Queria aprender violão')).toHaveCount(0)
   await part(page, 'O que sabem')
   await expect(said(page, 'Queria aprender violão')).toBeVisible()
@@ -80,7 +80,7 @@ test('what is known is searched, and what faded comes back', async ({ page }) =>
 test('what waits beside is answered once', async ({ page }) => {
   await page.goto('/?scene=day#/sobre')
   await press(page, 'Pode')
-  await expect(page.getByRole('heading', { name: 'Posso lembrar disto?' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Posso registrar isto?' })).toHaveCount(0)
   await expect(said(page, 'Você troca o café por chá depois das 16:00.')).toBeVisible()
   await page.getByRole('button', { name: /Reunião só de manhã/ }).click()
   await expect(page.getByRole('heading', { name: 'Qual das duas vale?' })).toHaveCount(0)
@@ -124,7 +124,7 @@ test('a conversation that keeps nothing is in no list and goes when ended', asyn
   await open(page)
   await press(page, 'Começar uma')
   await expect(page.getByRole('heading', { name: 'Sem memória' })).toBeVisible()
-  await expect(page.getByText('A empresa da IA ainda pode guardar uma cópia por um tempo, pelas regras dela.')).toBeVisible()
+  await expect(page.getByText('O provedor de IA ainda pode manter uma cópia por um tempo, conforme as regras dele.')).toBeVisible()
   await say(page, 'Que presente posso dar?')
   await expect(page.locator('article')).toHaveCount(2)
   await expect(composer(page)).toBeVisible()

@@ -44,7 +44,7 @@ test('what the person shows in the browser is repeated by the bot', async ({ pag
   await withShop(page, server, BUTTON, 'esperando', async () => {
     await press(page, 'Mais opções')
     await press(page, 'Navegador')
-    await press(page, 'Ensinar mostrando')
+    await press(page, 'Ensinar demonstrando')
     const card = page.getByRole('region', { name: 'Mostre para Nina' })
     await expect(card).toBeVisible()
     await page.locator('canvas').click({ position: { x: 100, y: 50 } })

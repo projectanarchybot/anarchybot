@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 /** The settings of what happens when an account runs low, changed as a person does, for the demo and the real server. */
-export const tightCard = (page: Page) => page.getByRole('region', { name: 'Quando uma conta aperta' })
+export const tightCard = (page: Page) => page.getByRole('region', { name: 'Quando uma conta atinge o limite' })
 
 export const limitCard = (page: Page) => page.getByRole('region', { name: 'Limite de todos' })
 

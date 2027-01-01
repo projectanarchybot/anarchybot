@@ -25,7 +25,7 @@ test('the phone of a group opens the meeting, where the agenda and who takes par
   await expect(page.getByRole('switch', { name: /^Nina, agenda Prepara a sua parte/ })).toBeChecked()
   await expect(page.getByRole('switch', { name: /^Lia, conduz e anota/ })).toBeDisabled()
 
-  await press(page, 'Pôr um assunto')
+  await press(page, 'Adicionar um assunto')
   const dialog = page.getByRole('dialog', { name: 'Assunto' })
   await dialog.getByRole('textbox', { name: 'Sobre o quê' }).fill('Feriado')
   await dialog.getByRole('combobox', { name: 'De quem' }).selectOption({ label: 'Rui' })
@@ -38,7 +38,7 @@ test('the phone of a group opens the meeting, where the agenda and who takes par
   await expect(page.getByRole('button', { name: 'Mover Estoque' })).toBeFocused()
 
   await topics(page).last().getByRole('button', { name: /Feriado/ }).last().click()
-  await press(page, 'Tirar da pauta')
+  await press(page, 'Remover da pauta')
   await expect(topics(page)).toHaveCount(5)
 
   await expect(page.getByRole('combobox', { name: 'Dia' })).toHaveValue('1')
@@ -92,7 +92,7 @@ test('where calls can be made it is held by voice: who speaks in the middle, the
   await expect(page.getByText('Dora, estoque e compras')).toBeVisible()
   await expect(page.getByText('Sugiro comprar para duas semanas')).toBeVisible()
   const round = page.getByRole('list', { name: 'Quem participa' })
-  await expect(round.getByRole('listitem').filter({ hasText: 'Tobias' })).toContainText('Quer falar')
+  await expect(round.getByRole('listitem').filter({ hasText: 'Tobias' })).toContainText('Pede a palavra')
   await expect(round.getByRole('listitem').filter({ hasText: 'Lia' })).toContainText('Anota')
   await expect(page.getByRole('region', { name: 'Pauta' })).toContainText('Dora, agora')
 

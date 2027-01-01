@@ -155,7 +155,7 @@ photographed('what a routine does while the one before goes on', 'f513', async (
   await open(page)
   await routine(page)
   await page.getByText('Mais opções').click()
-  await page.getByRole('radio', { name: /Fazer junto/ }).scrollIntoViewIfNeeded()
+  await page.getByRole('radio', { name: /Executar em paralelo/ }).scrollIntoViewIfNeeded()
 })
 
 photographed('who called a routine', 'f515', async (page) => {

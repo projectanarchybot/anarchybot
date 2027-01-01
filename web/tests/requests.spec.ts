@@ -17,7 +17,7 @@ test('answering with the keyboard moves the focus to the next request, and the l
   await page.goto('/?scene=still')
   await push(page).getByRole('button', { name: 'Autorizar', exact: true }).press('Enter')
   await waiting(page, 'Um espera você')
-  const left = card(page, 'Rodar um comando')
+  const left = card(page, 'Executar um comando')
   await expect(left.getByRole('button', { name: 'Não autorizar' })).toBeFocused()
   await left.getByRole('button', { name: 'Não autorizar' }).press('Enter')
   await expect(page.getByRole('article')).toHaveCount(0)
@@ -37,7 +37,7 @@ test('a request can be allowed for the whole conversation, and its conversation 
 
 test('what is asked every time offers no "always"', async ({ page }) => {
   await page.goto('/?scene=still&each')
-  await expect(push(page).getByRole('button', { name: 'Só neste pedido' })).toBeVisible()
+  await expect(push(page).getByRole('button', { name: 'Somente nesta solicitação' })).toBeVisible()
   await expect(push(page).getByRole('button', { name: 'Sempre nesta conversa' })).toHaveCount(0)
 })
 

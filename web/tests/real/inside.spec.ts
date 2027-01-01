@@ -34,9 +34,9 @@ test('the model is changed from the conversation, a message is pinned and a ques
   await expect(answers(page)).toHaveCount(2)
 
   const aside = await askApart(page, 'e o convênio?')
-  await expect(aside.getByRole('button', { name: 'Pôr na conversa' })).toBeVisible()
+  await expect(aside.getByRole('button', { name: 'Incluir na conversa' })).toBeVisible()
   await expect(answers(page)).toHaveCount(2)
-  await aside.getByRole('button', { name: 'Pôr na conversa' }).click()
+  await aside.getByRole('button', { name: 'Incluir na conversa' }).click()
   await page.keyboard.press('Escape')
   await expect(answers(page)).toHaveCount(4)
   expect(problems).toEqual([])

@@ -150,7 +150,7 @@ fn assistant(profile: &Profile, persona: &Persona) -> String {
     };
     let manner = match persona.manner {
         Manner::Direct => "Be direct: say what matters first, without ceremony.",
-        Manner::Close => "Be warm and familiar, as a friend who helps would be.",
+        Manner::Close => "Be professional, objective and warm.",
         Manner::Formal => "Be courteous and formal.",
     };
     let length = match persona.length {

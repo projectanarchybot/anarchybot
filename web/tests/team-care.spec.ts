@@ -40,9 +40,9 @@ test('a hidden bot is out of the list until it is shown, and one is hidden from 
   await expect(page.getByText('2 bots escondidos')).toHaveCount(0)
 
   await openMore(page, botList(page), 'Rui')
-  await itemOf(page, 'Esconder da lista').click()
+  await itemOf(page, 'Ocultar da lista').click()
   await expect(botList(page)).not.toContainText('Rui')
-  await expect(page.getByText('1 bot escondido')).toBeVisible()
+  await expect(page.getByText('1 bot oculto')).toBeVisible()
   expect(problems).toEqual([])
 })
 
@@ -57,7 +57,7 @@ test('retiring asks who keeps the routines, and there is a way back', async ({ p
   await dialog.getByRole('button', { name: 'Aposentar', exact: true }).click()
 
   await expect(page.getByText('1 bot aposentado')).toBeVisible()
-  await page.getByRole('button', { name: 'Trazer de volta: Dora' }).click()
+  await page.getByRole('button', { name: 'Restaurar: Dora' }).click()
   await expect(botList(page)).toContainText('Dora')
   await expect(page.getByText('1 bot aposentado')).toHaveCount(0)
   expect(problems).toEqual([])
@@ -67,14 +67,14 @@ test('a mission shows its plan, is held and goes on', async ({ page }) => {
   const problems = problemsOf(page)
   await home(page)
   const mission = page.getByRole('region', { name: 'Missão: Mudar de casa' })
-  await expect(mission.getByRole('status')).toHaveText('Espera uma decisão sua')
+  await expect(mission.getByRole('status')).toHaveText('Aguarda uma decisão sua')
   await expect(mission.getByRole('listitem')).toHaveCount(5)
   await expect(mission.locator('[aria-current="step"]')).toContainText('Sua vez')
 
   await mission.getByRole('button', { name: 'Pausar' }).click()
   await expect(mission.getByRole('status')).toHaveText('Em pausa')
   await mission.getByRole('button', { name: 'Continuar' }).click()
-  await expect(mission.getByRole('status')).toHaveText('Espera uma decisão sua')
+  await expect(mission.getByRole('status')).toHaveText('Aguarda uma decisão sua')
   expect(problems).toEqual([])
 })
 
@@ -83,8 +83,8 @@ test('why is answered with the record and what can be done', async ({ page }) =>
   await home(page, '#/conversa/promocoes')
   await expect(page.getByText('Arquiva o que é propaganda')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Abrir: Promoções' })).toBeVisible()
-  await page.getByRole('button', { name: 'Não faça mais' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Desligado' })).toBeVisible()
+  await page.getByRole('button', { name: 'Não repetir' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Desativado' })).toBeVisible()
   expect(problems).toEqual([])
 })
 

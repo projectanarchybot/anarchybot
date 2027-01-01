@@ -27,7 +27,7 @@ test('a change that waits is shown before and after, and done on a yes', async (
   const problems = await conversation(page)
   const card = page.getByRole('region', { name: 'Ligar Resumo da manhã' })
   await expect(card).toContainText('Pausada')
-  await expect(card).toContainText('Ligada')
+  await expect(card).toContainText('Ativada')
   await expect(card.getByRole('button', { name: 'Autorizar sempre' })).toHaveCount(0)
 
   await card.getByRole('button', { name: 'Ligar' }).click()
@@ -61,17 +61,17 @@ test('the place of what only the person does is opened, and an example is said b
 const more = async (page: Page): Promise<string[]> => {
   const problems = problemsOf(page)
   await page.goto('/?scene=still#/conversa/mudar')
-  await expect(page.getByRole('region', { name: 'Desligar o Codex' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Desativar o Codex' })).toBeVisible()
   return problems
 }
 
 test('before turning one off, the card says which bots use it and where each goes', async ({ page }) => {
   const problems = await more(page)
-  const card = page.getByRole('region', { name: 'Desligar o Codex' })
+  const card = page.getByRole('region', { name: 'Desativar o Codex' })
   await expect(card.getByRole('term')).toHaveText(['Codex', 'Tobias', 'Rui'])
-  await expect(card.getByRole('definition').first()).toContainText('Desligado')
+  await expect(card.getByRole('definition').first()).toContainText('Desativado')
 
-  await card.getByRole('button', { name: 'Desligar' }).click()
+  await card.getByRole('button', { name: 'Desativar' }).click()
 
   await expect(card).toHaveCount(0)
   await expect(page.getByText('Codex: desligado')).toBeVisible()

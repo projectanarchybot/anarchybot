@@ -5,8 +5,8 @@ import { begin, createAgent, test, enter, startNew, composer, meetAssistant, set
 
 /** Runs the flow on screen with what is asked of it. */
 async function runNow(page: Page, request: string) {
-  await page.getByRole('button', { name: 'Fazer agora' }).click()
-  const asking = page.getByRole('dialog', { name: 'Fazer agora' })
+  await page.getByRole('button', { name: 'Executar agora' }).click()
+  const asking = page.getByRole('dialog', { name: 'Executar agora' })
   await asking.getByRole('textbox', { name: 'O que você quer pedir' }).fill(request)
   await asking.getByRole('button', { name: 'Começar' }).click()
 }
@@ -53,7 +53,7 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   const card = page.getByRole('region', { name: 'Publicar' })
   await expect(card.locator('[aria-current="step"]')).toContainText('Aprovar')
   await expect(card).toContainText('Espera você')
-  await page.getByRole('textbox', { name: 'Acrescentar algo (opcional)' }).fill('sem pressa')
+  await page.getByRole('textbox', { name: 'Adicionar algo (opcional)' }).fill('sem pressa')
   await page.getByRole('button', { name: 'Seguir' }).click()
 
   // A line break of the answer has no space in the text of the page.

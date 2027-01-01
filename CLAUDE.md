@@ -32,6 +32,16 @@ Decisão do usuário em 25/12/2026. Vale para todas as telas, apps, instalação
 5. **Nenhum comando, nunca (usuário, 31/12/2026):** instalar, atualizar, consertar, entrar, restaurar e remover é por botão na tela, ou sozinho. Nenhuma tela, aviso, resposta de bot ou ajuda mostra comando para copiar, manda abrir terminal, editar arquivo nem olhar código na janela do programa. A única exceção é a primeira linha que põe o programa numa VPS sem tela.
 6. **Falta o botão? Construir o botão.** Não se entrega texto explicando como fazer à mão no lugar dele. O teste que procura comandos nas telas não é afrouxado.
 
+## Linguagem
+
+Decisão do usuário em 01/01/2027. Vale para todo texto e toda fala, nas três línguas.
+
+1. Profissional, clara, direta e cordial, com "você". Sem gíria, piada, diminutivo, exclamação nem bordão.
+2. Um bot não é pessoa nem bicho: não pensa, não dorme, não acorda. Ele processa, executa, está ativo ou em pausa.
+3. Um nome para cada coisa: Provedor de IA, Conectar, Solicitação de aprovação, Consumo, Backup, Equipe, Configurações.
+4. Erro diz o que aconteceu e o que fazer, sem pedido de desculpa e sem culpar a pessoa.
+5. `web/src/lib/words/language.test.ts` barra as palavras proibidas e não é afrouxado.
+
 ## Código limpo, sem repetição
 
 1. **Procurar antes de criar.** Antes de escrever função, componente, tipo, cor ou texto, buscar no projeto se já existe algo que sirva.

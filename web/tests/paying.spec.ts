@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { fillPaying, payDialog, receipt, trustCard } from './paying'
 
-const OFF = 'Desligado. Pagar é sempre com você'
+const OFF = 'Desativado. Pagar é sempre com você'
 const ON = 'Até R$ 300 por compra e R$ 500 por dia'
 const BOT = '/?scene=paid#/agentes/rui'
 
@@ -48,7 +48,7 @@ test('a purchase among what the bots did can be looked at and stops the next one
   const bought = page.getByRole('listitem', { name: 'Pagou R$ 184,90 · mercado.exemplo.com' })
   await bought.getByRole('button').click()
   await page.getByRole('button', { name: 'Parar de pagar sozinho' }).click()
-  await expect(bought).toContainText('pagar sozinho desligado')
+  await expect(bought).toContainText('pagar sozinho desativado')
   await bought.getByRole('button').click()
   await expect(page.getByRole('button', { name: 'Parar de pagar sozinho' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Ver a compra' }).click()
