@@ -76,12 +76,12 @@ pub(crate) fn reads(tool: &str, action: &Action) -> bool {
 fn looking_words(language: Language, said: &str) -> (&'static str, String) {
     let (name, ask) = language.pick(
         (
-            "Olhar de novo",
-            "Olhe de novo e confira se isto foi feito. Você disse:",
+            "Verificar novamente",
+            "Verifique novamente se isto foi feito. Você disse:",
         ),
         (
-            "Mirar otra vez",
-            "Mira otra vez y comprueba si esto se hizo. Dijiste:",
+            "Verificar de nuevo",
+            "Comprueba de nuevo si esto se hizo. Dijiste:",
         ),
         (
             "Look again",

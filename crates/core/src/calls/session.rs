@@ -94,7 +94,7 @@ fn lines(language: Language) -> Lines {
             dropped: "Certo, cancelado.",
             stopped: "Certo, interrompido.",
             recording: "Gravando esta ligação.",
-            recorded: "Parei de gravar.",
+            recorded: "Gravação encerrada.",
             recording_of: "Ligação com",
         },
         Language::Es => Lines {
@@ -105,7 +105,7 @@ fn lines(language: Language) -> Lines {
             dropped: "De acuerdo, cancelado.",
             stopped: "De acuerdo, paré.",
             recording: "Estoy grabando esta llamada.",
-            recorded: "Dejé de grabar.",
+            recorded: "Grabación detenida.",
             recording_of: "Llamada con",
         },
         Language::En => Lines {
@@ -116,7 +116,7 @@ fn lines(language: Language) -> Lines {
             dropped: "Okay, I let it go.",
             stopped: "Okay, I stopped.",
             recording: "Recording this call.",
-            recorded: "I stopped recording.",
+            recorded: "Recording stopped.",
             recording_of: "Call with",
         },
     }

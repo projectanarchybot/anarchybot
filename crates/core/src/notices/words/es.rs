@@ -58,8 +58,8 @@ pub(super) const ES: Words = Words {
     ],
     tool_kept: "La versión nueva no pasó la prueba. Sigue la anterior.",
     copies_agreed: [
-        "Ahora guarda las copias de este servidor.",
-        "Sus copias ahora se guardan en este servidor.",
+        "Ahora guarda las copias de seguridad de este servidor.",
+        "Sus copias de seguridad ahora se guardan en este servidor.",
     ],
     answer_reported: "Se denunció una respuesta de un bot. Mírala en Ajustes.",
     told_apart: "Te respondió solo a ti",

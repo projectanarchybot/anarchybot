@@ -349,8 +349,8 @@ const PT: Words = Words {
     ],
     tool_kept: "A nova versão falhou no teste. A anterior continua.",
     copies_agreed: [
-        "Passa a guardar as cópias deste servidor.",
-        "As cópias dele passam a ficar neste servidor.",
+        "Passa a guardar os backups deste servidor.",
+        "Os backups dele passam a ficar neste servidor.",
     ],
     answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
     told_apart: "Respondeu só para você",
@@ -396,7 +396,7 @@ const PT: Words = Words {
         "A rotina falhou três vezes e foi desativada. O motivo está na conversa.",
     ],
     call: CallWords {
-        needed: "Precisa de você para entrar em um site. Abra o navegador e entre.",
+        needed: "Requer sua ação para entrar em um site. Abra o navegador e entre.",
         enter: "Entrar em",
         refused: "o site recusou a senha guardada. Entre pelo navegador e salve a senha certa em \
             Configurações.",
@@ -580,8 +580,8 @@ const EN: Words = Words {
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
     copies_agreed: [
-        "Now keeps the copies of this server.",
-        "Its copies are now kept on this server.",
+        "Now keeps the backups of this server.",
+        "Its backups are now kept on this server.",
     ],
     answer_reported: "An answer of a bot was reported. See it in Settings.",
     told_apart: "Answered only to you",

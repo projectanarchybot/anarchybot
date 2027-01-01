@@ -76,7 +76,7 @@ test('what the computer lacks is said on the first question, with the way to loo
   // The program brings one by itself: nothing asks the person to install it.
   await expect(main(page)).toContainText('Sem internet para baixar o navegador')
   await expect(main(page)).not.toContainText('Instale o Chrome')
-  await main(page).getByRole('button', { name: 'Tentar de novo' }).click()
+  await main(page).getByRole('button', { name: 'Tentar novamente' }).click()
   await expect(main(page)).toContainText('Baixando o navegador: 45%')
 })
 
@@ -91,7 +91,7 @@ test('with neither program of an account, the question says what is missing and 
 // From an empty computer to the first answer with nothing typed but what the person chooses.
 test('one touch installs the program that is missing, signs in, and the first bot answers', async ({ page }) => {
   await page.goto('/?scene=first')
-  await expect(main(page)).toContainText('Baixa o programa oficial da OpenAI, confere e guarda nas pastas do anarchy. Dá para parar.')
+  await expect(main(page)).toContainText('Baixa o programa oficial da OpenAI, verifica e guarda nas pastas do anarchy. É possível parar.')
   await expect(main(page)).not.toContainText('npm install')
   await press(page, 'Entrar no ChatGPT')
   await expect(page.getByRole('progressbar', { name: 'Instalando o Codex' })).toBeVisible()

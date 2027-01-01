@@ -206,7 +206,7 @@ test('a wait that is over is said, and the keyboard is on what begins another', 
   const discord = await linkingDiscord(page)
   await discord.getByRole('button', { name: '81', exact: true }).press('Enter')
   await expect(discord.getByRole('alert')).toContainText('O vínculo foi cancelado')
-  const again = discord.getByRole('button', { name: 'Tentar de novo' })
+  const again = discord.getByRole('button', { name: 'Tentar novamente' })
   await expect(again).toBeFocused()
   await again.press('Enter')
   await expect(discord.getByRole('status').filter({ hasText: 'Toque no número' })).toBeFocused()

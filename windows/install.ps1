@@ -144,7 +144,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         $free = [int]($drive.AvailableFreeSpace / 1MB)
         if ($free -lt $megabytes) {
             throw (T "the disk is full: $($drive.Name) has $free MB free and this takes $megabytes MB. Free some space and run this again" `
-                    "o disco est&aacute; cheio: $($drive.Name) tem $free MB livres e isto precisa de $megabytes MB. Libere espa&ccedil;o e rode de novo")
+                    "o disco est&aacute; cheio: $($drive.Name) tem $free MB livres e isto precisa de $megabytes MB. Libere espa&ccedil;o e execute novamente")
         }
     }
 
@@ -268,7 +268,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
                 Step "$($tool.name) installed" "$($tool.name) instalado"
             } else {
                 Say (T "$($tool.name) did not get installed: run anarchy-bot setup again later." `
-                        "$($tool.name) n&atilde;o foi instalado: rode anarchy-bot setup de novo mais tarde.") Yellow
+                        "$($tool.name) n&atilde;o foi instalado: execute anarchy-bot setup novamente mais tarde.") Yellow
             }
         }
     }
@@ -389,7 +389,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             $owner -notin 'S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
             Stage 'folder'
             throw (T "$state was made by someone else: remove it and run this again" `
-                    "$state foi criada por outra pessoa: apague e rode de novo")
+                    "$state foi criada por outra pessoa: apague e execute novamente")
         }
     }
 
@@ -887,7 +887,7 @@ namespace AnarchyBot {
         if (-not (Get-Service $name -ErrorAction SilentlyContinue) -and (Holder 443)) {
             Stage 'port'
             throw (T "port 443, where HTTPS answers, is taken by $(Holder 443). Stop it and run this again" `
-                    "a porta 443, onde o HTTPS responde, est&aacute; com $(Holder 443). Pare esse programa e rode de novo")
+                    "a porta 443, onde o HTTPS responde, est&aacute; com $(Holder 443). Pare esse programa e execute novamente")
         }
         CheckState
         CheckRoom 1500 $state
@@ -1233,7 +1233,7 @@ namespace AnarchyBot {
     }
     if ($kind -eq 'server' -and $options.command -ne 'status' -and -not (IsAdministrator)) {
         throw (T 'a server needs a PowerShell opened as administrator: open one and run this again' `
-                'um servidor precisa de um PowerShell aberto como administrador: abra um e rode de novo')
+                'um servidor precisa de um PowerShell aberto como administrador: abra um e execute novamente')
     }
 
     switch ($options.command) {

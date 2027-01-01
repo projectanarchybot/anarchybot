@@ -9,7 +9,7 @@ use super::{
 };
 
 /// How the notice of a sign-in that needs the person begins, in their chat.
-const NEEDED: &str = "Precisa de você para entrar em um site";
+const NEEDED: &str = "Requer sua ação para entrar em um site";
 
 /// Whether the saved password, as the last answer shows it, has a key and reads the e-mail.
 fn second_step(frames: &[Value]) -> Result<(Value, Value)> {

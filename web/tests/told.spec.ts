@@ -28,7 +28,7 @@ test('who waits is read in the notes of the bot and taken off the list', async (
   await page.goto('/?scene=told#/memoria/notas/nina')
   const list = page.getByRole('region', { name: 'Quem está esperando' })
   await expect(list.getByRole('listitem')).toHaveCount(2)
-  await list.getByRole('listitem').filter({ hasText: 'Marina' }).getByRole('button', { name: 'Tirar da lista' }).click()
+  await list.getByRole('listitem').filter({ hasText: 'Marina' }).getByRole('button', { name: 'Remover da lista' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()
   await expect(list.getByRole('listitem')).toHaveCount(1)
 })

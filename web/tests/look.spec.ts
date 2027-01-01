@@ -84,11 +84,11 @@ const entering = (name: string) => async (page: Page) => {
 }
 const waitingToEnter = async (page: Page) => {
   await page.getByRole('button', { name: 'Entrar com Google' }).click()
-  await expect(page.getByText('Termine de entrar no Google, na outra aba.')).toBeVisible()
+  await expect(page.getByText('Conclua o acesso ao Google na outra aba.')).toBeVisible()
 }
 const theWholeOfGoogle = async (page: Page) => {
   await page.getByRole('main').getByRole('button').filter({ has: page.getByText('Google', { exact: true }) }).first().click()
-  await expect(page.getByRole('heading', { name: 'O que ligar' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'O que conectar' })).toBeVisible()
 }
 const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar Cora' }).scrollIntoViewIfNeeded()
 
@@ -366,7 +366,7 @@ const timeShown = async (page: Page) => {
 const linking = (heading: string) => async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click()
   await expect(page.getByRole('heading', { name: heading })).toBeVisible()
 }
 
@@ -1817,8 +1817,8 @@ const screens: Screen[] = [
   // Who comes back after long, and what is offered once something is linked.
   ...[
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
-    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linking('E-mail ligado') },
-    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linking('Agenda ligada') },
+    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linking('E-mail conectado') },
+    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linking('Agenda conectada') },
   ].flatMap(atEverySize),
   // What is watched and compared, to be compared with the drawings.
   ...[

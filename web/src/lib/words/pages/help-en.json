@@ -26,7 +26,7 @@
   },
   "notices": {
     "name": "How do I get notices on my phone?",
-    "text": "Under notices, turn them on for this device or tie a Telegram chat. You choose what arrives.",
+    "text": "Under notices, turn them on for this device or link a Telegram chat. You choose what arrives.",
     "go": "See the notices"
   },
   "app": {
@@ -55,8 +55,8 @@
     "go": "See the people"
   },
   "backup": {
-    "name": "How do I keep a copy of what I have?",
-    "text": "Under backup, make a copy now or keep one a day. You can also go back in time.",
-    "go": "See the copies"
+    "name": "How do I make a backup?",
+    "text": "Under backup, make a backup now or schedule one a day. You can also restore an earlier day.",
+    "go": "See the backups"
   }
 }

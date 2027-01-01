@@ -24,7 +24,7 @@ test('one touch does what the bot prepared, and "not now" leaves it', async ({ p
   const problems = problemsOf(page)
   await cards(page)
   const update = card(page, 'Atualizar para a 1.4.1')
-  await expect(update).toContainText('Se der problema, volta sozinho')
+  await expect(update).toContainText('Em caso de falha, é revertido')
   await update.getByRole('button', { name: 'Atualizar' }).click()
   await expect(update.getByRole('status')).toHaveText('Concluído')
   await expect(update.getByRole('button')).toHaveCount(0)

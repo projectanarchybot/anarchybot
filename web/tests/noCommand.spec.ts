@@ -21,7 +21,7 @@ photographed('the program installing on the first screen', 'sc-primeira-instalan
 photographed('an installation that failed on the first screen', 'sc-primeira-falhou', async (page) => {
   await first('nodownload')(page)
   await signIn(page)
-  await expect(page.getByRole('button', { name: 'Tentar de novo: Claude' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Tentar novamente: Claude' })).toBeEnabled()
 })
 
 photographed('the first screen once signed in', 'sc-primeira-ligado', async (page) => {
@@ -37,8 +37,8 @@ photographed('the card of the accounts', 'sc-cartao-conta', async (page) => {
 
 photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/ferramentas')
-  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Pôr outra ferramenta' }).click()
-  await dialog(page, 'Pôr outra ferramenta').getByRole('button', { name: 'Instalar' }).first().click()
+  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
+  await dialog(page, 'Adicionar outra ferramenta').getByRole('button', { name: 'Instalar' }).first().click()
   await dialog(page, 'Instalar o Kimi Code?').getByRole('button', { name: 'Instalar' }).click()
   await dialog(page, 'Instalando o Kimi Code').getByRole('button', { name: 'Entrar' }).click()
   await expect(dialog(page, 'Entrar no Kimi Code')).toContainText('WXYZ-9K2Q')
@@ -52,8 +52,8 @@ photographed('restoring a copy', 'sc-restaurar', async (page) => {
 
 photographed('confirming by the account who it is', 'sc-sou-eu', async (page) => {
   await page.goto('/?scene=still&places=linked#/configuracoes')
-  await card(page, 'O programa').getByRole('switch', { name: 'Não deixar o computador dormir' }).click()
-  await expect(dialog(page, 'Não deixar o computador dormir?')).toBeVisible()
+  await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
+  await expect(dialog(page, 'Impedir a suspensão do computador?')).toBeVisible()
 })
 
 for (const [name, opened] of [
@@ -80,7 +80,7 @@ photographed('linking the e-mail with the address and the password alone', 'sc-c
 
 photographed('an e-mail the program finds nothing of', 'sc-conta-email-nao-achou', async (page) => {
   await linkEmail(page, 'marina@nada.exemplo.com')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Não foi possível localizar o servidor deste e-mail')
   await expect(page.getByLabel(/Servidor|Porta/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Pedir ajuda a um bot' })).toBeVisible()
@@ -103,7 +103,7 @@ photographed('reading a calendar by its link, in the advanced mode', 'sc-agenda-
 
 test('asking a bot for help opens a conversation with the request written', async ({ page }) => {
   await linkEmail(page, 'marina@nada.exemplo.com')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click()
   await page.getByRole('button', { name: 'Pedir ajuda a um bot' }).click()
   await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/Não foi possível conectar meu e-mail/)
 })

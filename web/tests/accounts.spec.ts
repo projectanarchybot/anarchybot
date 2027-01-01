@@ -34,7 +34,7 @@ test('a code that no longer works is said, and the page is opened again', async 
   await entering.getByRole('textbox').fill('velho')
   await page.keyboard.press('Enter')
   await expect(entering).toContainText('Este código não serve mais')
-  await entering.getByRole('button', { name: 'Abrir de novo' }).click()
+  await entering.getByRole('button', { name: 'Reabrir' }).click()
   await expect(entering.getByRole('textbox')).toHaveValue('')
   await entering.getByRole('button', { name: 'Fechar' }).click()
   await expect(entering).toHaveCount(0)

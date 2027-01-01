@@ -88,7 +88,7 @@ test('without a mailbox the code by e-mail cannot be turned on, and the line say
   await page.goto('/?scene=still#/configuracoes/senhas')
   await card(page, 'Senhas dos sites').getByRole('button', { name: 'Guardar uma senha' }).click()
   const byMail = dialog(page, 'Guardar uma senha').getByRole('switch', { name: /^Pegar o código no e-mail/ })
-  await expect(byMail).toHaveAccessibleName(/Ligue antes uma conta no app E-mail/)
+  await expect(byMail).toHaveAccessibleName(/Conecte antes uma conta no app E-mail/)
   await expect(byMail).toBeDisabled()
 })
 

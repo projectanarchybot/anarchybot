@@ -136,7 +136,7 @@ test('what is watched has its own card, is turned off there and a new one is mad
   await page.getByRole('textbox', { name: 'Endereço da página' }).fill('loja.example/geladeira')
   await page.getByRole('spinbutton', { name: 'Avisar só abaixo de (opcional)' }).fill('2500')
   await save(page)
-  await expect(kept(page).getByRole('listitem').filter({ hasText: 'Geladeira' })).toContainText('Ainda não olhou. Avisa abaixo de R$ 2.500')
+  await expect(kept(page).getByRole('listitem').filter({ hasText: 'Geladeira' })).toContainText('Ainda não verificada. Avisa abaixo de R$ 2.500')
   await expect(inList(page, 'Geladeira')).toHaveCount(1)
 })
 

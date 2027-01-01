@@ -20,7 +20,7 @@ test('a sentence is confirmed, kept at hand, corrected, forgotten and brought ba
 
   await menu(page, 'Mora em Recife')
   await press(page, 'Lembrar sempre')
-  await expect(page.getByRole('button', { name: 'Lembrar sempre, ligado: Mora em Recife' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Lembrar sempre, ativo: Mora em Recife' })).toHaveAttribute('aria-pressed', 'true')
 
   await menu(page, 'Mora em Recife')
   await press(page, 'Corrigir')
