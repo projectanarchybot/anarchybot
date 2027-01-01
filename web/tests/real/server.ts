@@ -280,7 +280,8 @@ export async function joined(browser: Browser, link: string, name: string): Prom
   await page.goto(link)
   await page.getByRole('textbox', { name: 'Nome' }).fill(name)
   await page.getByRole('button', { name: 'Entrar' }).click()
-  await expect(page).not.toHaveURL(/invite/)
+  // The address leaves the link as soon as the page opens: only the menu says that the server let them in.
+  await expect(page.getByRole('navigation', { name: 'Seções' })).toBeVisible()
   return { context, page }
 }
 
