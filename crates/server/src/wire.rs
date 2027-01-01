@@ -4062,9 +4062,9 @@ pub(crate) struct ToolInfo {
     /// Of a tool of the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) command: Option<String>,
-    /// What the person types to sign it in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) sign_in: Option<String>,
+    /// It is not signed in, and may be from the screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) sign_in: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) licence: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]

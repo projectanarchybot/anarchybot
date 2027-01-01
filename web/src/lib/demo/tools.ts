@@ -7,7 +7,7 @@ const MB = 1_000_000
 
 const added: ToolInfo[] = [
   { id: 'gemini', name: 'Gemini CLI', version: '0.31', signedIn: true, licence: 'Apache 2.0', from: 'github.com' },
-  { id: 'opencode', name: 'OpenCode', version: '1.0', signIn: 'opencode auth login', licence: 'MIT', from: 'github.com' },
+  { id: 'opencode', name: 'OpenCode', version: '1.0', signIn: true, licence: 'MIT', from: 'github.com' },
   {
     id: 'qwen',
     name: 'Qwen Code',
@@ -20,8 +20,7 @@ const added: ToolInfo[] = [
 ]
 
 const offers: ToolOffer[] = [
-  { id: 'goose', name: 'Goose', licence: 'Apache 2.0', from: 'github.com', bytes: 62 * MB },
-  { id: 'kimi', name: 'Kimi CLI', licence: 'Apache 2.0', from: 'github.com', bytes: 48 * MB },
+  { id: 'kimi', name: 'Kimi Code', licence: 'MIT', from: 'code.kimi.com', bytes: 196 * MB },
   { id: 'cline', name: 'Cline', licence: 'Apache 2.0', from: 'registry.npmjs.org', bytes: 12 * MB, lacksNode: true },
 ]
 
@@ -69,6 +68,11 @@ export class DemoTools {
     return { added: this.#added, offers: this.#offers, installing: this.#installing, ownAllowed, programs: this.#programs }
   }
 
+  /** The made-up person entered on the page of its maker. */
+  signedIn(id: string): void {
+    this.#added = this.#added.map((one) => (one.id === id ? { ...one, signIn: undefined, signedIn: true } : one))
+  }
+
   #start(id: string): void {
     const offer = this.#offers.find((one) => one.id === id)
     const tool = this.#added.find((one) => one.id === id)
@@ -102,6 +106,6 @@ export class DemoTools {
     if (!offer) return
     this.#offers = without(this.#offers, offer.id)
     const { id, name, licence, from } = offer
-    this.#added = [...this.#added, { id, name, version: '1.0', signIn: `${id} login`, licence, from }]
+    this.#added = [...this.#added, { id, name, version: '1.0', signIn: true, licence, from }]
   }
 }

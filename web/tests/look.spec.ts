@@ -312,7 +312,7 @@ const picking = opening('Pôr outra ferramenta')
 const consenting = async (page: Page) => {
   await picking(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).first().click()
-  await expect(page.getByRole('dialog', { name: 'Instalar o Goose?' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Instalar o Kimi Code?' })).toBeVisible()
 }
 const installing = async (page: Page) => {
   await consenting(page)

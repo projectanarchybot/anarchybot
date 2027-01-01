@@ -2160,10 +2160,11 @@ export type EngineInfo = {
 /** How signing an account in goes. */
 export type AccountEntry = {
   id: string
-  engine: CliEngine
+  /** `acp` for another tool, whose id is the tool's. */
+  engine: Engine
   /** The page of the maker where the person signs in. */
   address?: string
-  /** What the person types on that page, of Codex. */
+  /** What the person types on that page, of Codex and of another tool. */
   code?: string
   step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
   failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
@@ -3393,8 +3394,8 @@ export type ToolInfo = {
   newer?: { version: string; bytes?: number; summed: boolean }
   /** Of a tool of the person. */
   command?: string
-  /** What the person types to sign it in. */
-  signIn?: string
+  /** It is not signed in, and may be from the screen, on the page of its maker. */
+  signIn?: true
   licence?: string
   from?: string
 }

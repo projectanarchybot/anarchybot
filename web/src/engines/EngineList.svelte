@@ -6,7 +6,7 @@
   import { computerSaid } from '../lib/computer'
   import type { AccountInfo, CliEngine, EngineInfo, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { makerNames, toolNames } from '../lib/texts'
+  import { engineNames, makerNames, toolNames } from '../lib/texts'
   import EnterDialog from '../settings/EnterDialog.svelte'
   import InstallBar from '../settings/InstallBar.svelte'
   import { enterAfterInstalling, enterOnceInstalled, followInstall, progressOf, tools } from '../settings/tools.svelte'
@@ -120,4 +120,11 @@
   </PlaceRow>
 </ul>
 {#if choosingKey}<KeyDialog {engines} onclose={() => (choosingKey = false)} />{/if}
-{#if enteringAccount}<EnterDialog account={enteringAccount} onclose={() => (entering = undefined)} />{/if}
+{#if enteringAccount}
+  <EnterDialog
+    id={enteringAccount.id}
+    engine={enteringAccount.engine}
+    name={engineNames[enteringAccount.engine]}
+    onclose={() => (entering = undefined)}
+  />
+{/if}

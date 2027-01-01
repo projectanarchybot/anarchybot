@@ -328,7 +328,7 @@ async function addTool(page: Page) {
   return dialog(page, 'Pôr outra ferramenta')
 }
 
-test('a tool of the list is installed only after a yes, and says how to sign in', async ({ page }) => {
+test('a tool of the list is installed only after a yes, and is signed in to on its page', async ({ page }) => {
   await openSettings(page)
   const tools = card(page, 'Outras ferramentas')
   await expect(tools).toContainText('Versão nova: 0.12')
@@ -336,14 +336,19 @@ test('a tool of the list is installed only after a yes, and says how to sign in'
   const picker = await addTool(page)
   await expect(picker).toContainText('Falta o Node')
   await picker.getByRole('button', { name: 'Instalar' }).first().click()
-  const consent = dialog(page, 'Instalar o Goose?')
-  await expect(consent).toContainText('De github.com')
+  const consent = dialog(page, 'Instalar o Kimi Code?')
+  await expect(consent).toContainText('De code.kimi.com')
   await consent.getByRole('button', { name: 'Instalar' }).click()
 
-  const installing = dialog(page, 'Instalando o Goose')
-  await expect(installing).toContainText('goose login')
-  await installing.getByRole('button', { name: 'Fechar' }).click()
-  await expect(tools).toContainText('Goose')
+  const installing = dialog(page, 'Instalando o Kimi Code')
+  await installing.getByRole('button', { name: 'Entrar' }).click()
+  const entering = dialog(page, 'Entrar no Kimi Code')
+  await expect(entering).toContainText('WXYZ-9K2Q')
+  await expect(entering.getByRole('link', { name: 'Abrir kimi.com' })).toBeVisible()
+  // The made-up person enters on the page, and both windows close by themselves.
+  await expect(entering).toHaveCount(0)
+  await expect(installing).toHaveCount(0)
+  await expect(tools).toContainText('Kimi Code')
 })
 
 test('a tool of the person is tried, saved and removed', async ({ page }) => {

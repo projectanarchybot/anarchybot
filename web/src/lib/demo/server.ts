@@ -1299,7 +1299,10 @@ export class DemoServer implements Connection {
       case 'accountCode':
       case 'accountStop': {
         const entry = this.#entries.answer(question, this.#settings)
-        if (entry?.step === 'done') this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        if (entry?.step === 'done') {
+          if (entry.engine === 'acp') this.#tools.signedIn(entry.id)
+          else this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        }
         return entry
       }
       case 'tools':
