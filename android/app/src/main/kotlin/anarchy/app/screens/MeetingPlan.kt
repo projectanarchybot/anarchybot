@@ -126,18 +126,16 @@ fun MeetingScreen(
     }
 
     // What is on screen: what the person changed, until the server says how it stands.
-    var edit by remember(planned) { mutableStateOf(planned?.let(::editOf)) }
+    val told = remember(planned) { planned?.let(::editOf) }
+    val sent = rememberSent(told)
 
     fun change(next: MeetingEdit) {
         val id = planned?.id ?: return
-        edit = next
         failed = ""
+        val answered = sent.going(next, { failed = it }) {}
         graph.tell {
             ask(MeetingCommands.save(id, next)) { reply ->
-                if (reply.error != null) {
-                    failed = w.refusal[reply.reason] ?: reply.reason
-                    edit = editOf(planned)
-                }
+                answered(reply.error?.let { w.refusal[reply.reason] ?: reply.reason })
             }
         }
     }
@@ -186,7 +184,7 @@ fun MeetingScreen(
             }
         }
         Failure(failed)
-        val shown = edit
+        val shown = sent.value(told)
         if (planned == null || shown == null) return@Column
         var opened by rememberSaveable(planned.id) { mutableStateOf<Int?>(null) }
         Column(

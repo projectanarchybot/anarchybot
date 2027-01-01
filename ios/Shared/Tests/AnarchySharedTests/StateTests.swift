@@ -96,3 +96,18 @@ private func team(_ agentIds: [String]) -> TeamState {
     again.release(waiting)
     #expect(store.waiting() == [])
 }
+
+@TeamActor
+@Test func marksOfTwoThingsAllWaitAndOneRefusedLeavesTheOther() {
+    let store = Memory()
+    let server = Server(origin: "http://127.0.0.1:1", cookie: "")
+    let session = Session(door: Door(device: "test"), server: server, store: store, zone: "UTC")
+
+    session.write(.finishItem("a", done: true))
+    session.write(.finishItem("b", done: true))
+    #expect(store.waiting().count == 2)
+
+    session.refused(session.state.writes[0].command, reason: "missing")
+
+    #expect(session.state.writes.map { $0.command.fields["id"]?.string } == ["b"])
+}

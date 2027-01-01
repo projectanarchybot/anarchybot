@@ -5,6 +5,7 @@ import anarchy.shared.contract.Wire
 import anarchy.shared.glance.Choice
 import anarchy.shared.glance.Fetched
 import anarchy.shared.glance.Pending
+import anarchy.shared.glance.pressed
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,14 +57,8 @@ class Shelf(
 
     val pending: List<Pending> get() = read(PENDING, ListSerializer(Pending.serializer())).orEmpty()
 
-    /** Pressed twice, it is there once. */
     @Synchronized
-    fun press(one: Pending) {
-        val before = pending
-        if (before.none { it.server == one.server && it.person == one.person && it.act.key == one.act.key }) {
-            write(PENDING, ListSerializer(Pending.serializer()), before + one)
-        }
-    }
+    fun press(one: Pending) = write(PENDING, ListSerializer(Pending.serializer()), pending.pressed(one))
 
     @Synchronized
     fun settle(done: List<Pending>) = write(PENDING, ListSerializer(Pending.serializer()), pending - done.toSet())
