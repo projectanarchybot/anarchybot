@@ -89,6 +89,7 @@
     {"type": "favourite", "conversationId": "a", "messageId": "m", "on": true},
     {"type": "sources", "conversationId": "a", "messageId": "a"},
     {"type": "usage", "month": "2026-12", "offset": 0},
+    {"type": "myYear", "offset": 0},
     {"type": "watching", "conversationId": null},
     {"type": "handoffs", "since": 0},
     {"type": "topics", "conversationId": "a"},

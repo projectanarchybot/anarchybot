@@ -110,7 +110,7 @@
   {:else if !terminals.on}
     <div class="flex flex-col items-start gap-2 px-5 py-4">
       <p>{t.terminal.off}</p>
-      <a class="font-medium text-blue-ink underline" href={settingsHref('acesso')}>{t.terminal.turnOn}</a>
+      <a class="font-medium text-blue-ink underline" href={settingsHref('servidor')}>{t.terminal.turnOn}</a>
     </div>
   {:else if current}
     <p class="sr-only">{t.terminal.leave}</p>

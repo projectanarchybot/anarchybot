@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Filters, Found, Month, MonthUsage, ProjectId, Sight, Within};
+use anarchy_store::{
+    Filters, Found, Month, MonthUsage, MyYear, PersonId, ProjectId, Sight, Within,
+};
 
-use crate::{Core, CoreError, Inner, log};
+use crate::{Core, CoreError, Inner, log, now};
 
 /// Longest search, in bytes. Whatever is longer was not typed to find something.
 const LONGEST_SEARCH: usize = 200;
@@ -45,6 +47,18 @@ impl Core {
             return Err(CoreError::Invalid("there is no such month"));
         }
         Ok(self.inner.store.usage(month, sight).await?)
+    }
+
+    /// The year of one person alone, for a clock `offset` minutes ahead of UTC.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such clock, or the database cannot be read.
+    pub async fn my_year(&self, person: PersonId, offset: i32) -> Result<MyYear, CoreError> {
+        if offset.unsigned_abs() > FURTHEST_OFFSET {
+            return Err(CoreError::Invalid("there is no such clock"));
+        }
+        Ok(self.inner.store.my_year(person, now(), offset).await?)
     }
 }
 

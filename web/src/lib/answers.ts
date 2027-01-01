@@ -70,6 +70,7 @@ export const ANSWERED_IN = {
   reportsOnward: 'reportsOnward',
   search: 'found',
   usage: 'usage',
+  myYear: 'myYear',
   folders: 'folders',
   addProject: 'projectId',
   profile: 'profile',

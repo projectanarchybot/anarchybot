@@ -6,7 +6,7 @@ import { composer } from './steer'
 
 async function open(page: Page, state = '') {
   await atCareHour(page)
-  await page.goto(`/?scene=still${state}#/configuracoes`)
+  await page.goto(`/?scene=still${state}#/configuracoes/servidor`)
   await expect(card(page, 'Backup externo')).toBeVisible()
 }
 
@@ -82,7 +82,7 @@ test('a server that was reinstalled is used only once its owner confirms it', as
 })
 
 test('when the spare one comes in is chosen with it', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/servidor')
   await page.getByRole('button', { name: 'Mudar a reserva' }).click()
   const spare = dialog(page, 'Reserva')
   await spare.getByRole('radio', { name: '10%' }).check()

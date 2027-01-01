@@ -28,7 +28,7 @@ test('a level chosen in the page of the bot holds, and a rule is kept', async ({
   const files = page.getByRole('radiogroup', { name: 'Arquivos' })
   await files.getByRole('radio', { name: 'Só olha' }).check()
 
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/permissoes')
   const rules = page.getByRole('region', { name: 'Regras para os bots' })
   await rules.getByRole('textbox').fill('Pergunte antes de mexer nas fotos')
   await rules.getByRole('textbox').press('Enter')
@@ -44,7 +44,7 @@ test('what a bot noted is in the history, and is taken back', async ({ page, ser
   await begin(page, 'tool things_put {"items":[{"kind":"task","title":"comprar pão"}]}')
   await settled(page, 2)
 
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/permissoes')
   const noted = page.getByRole('listitem', { name: 'Anotou comprar pão' })
   await noted.getByRole('button', { name: 'Desfazer' }).click()
   // Taken back, the thing is gone, and there is nothing more to take back of it.

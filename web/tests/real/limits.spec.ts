@@ -12,7 +12,7 @@ const ROOM = JSON.stringify({
 
 /** Adds a second account of Claude, signed in and with room. */
 async function addAccount(page: Page, server: RealServer) {
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/provedores'))
   await page.getByRole('region', { name: 'Contas' }).getByRole('button', { name: 'Adicionar conta' }).click()
   const adding = page.getByRole('dialog', { name: 'Adicionar conta' })
   await adding.getByRole('textbox', { name: 'Nome' }).fill('Trabalho')
@@ -55,7 +55,7 @@ test('an account at its limit is seen, another is chosen, and what is kept is ch
   await expect(second).toContainText('Em uso')
   await page.getByRole('dialog', { name: 'Limites das contas' }).getByRole('button', { name: 'Fechar' }).click()
 
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/provedores'))
   await keepThirty(page)
   await openLimit(page)
   await saveForDay(page, '5')

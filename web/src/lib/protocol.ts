@@ -668,6 +668,19 @@ export type AgentUsage = {
   limitUsd?: number
 }
 
+/** What a person asked of their own bots in the year it is where they are. */
+export type MyYear = {
+  year: number
+  /** The requests of each day, from the first of January. */
+  days: number[]
+  /** Days in a row with a request, up to today or, while today has none, up to yesterday. */
+  streak: number
+  /** Whether there ever was a request: what tells a new account from a year just begun. */
+  ever: boolean
+  /** The bots asked in the year, the most asked first. */
+  bots: { agentId: string; requests: number; spentUsd: number }[]
+}
+
 /** A month where the person is. */
 export type MonthUsage = {
   spentUsd: number
@@ -3612,6 +3625,8 @@ export type Question =
   | { type: 'search'; text: string; projectId?: string; filters?: SearchFilters }
   /** `offset` is how far the clock here is ahead of UTC, in minutes. */
   | { type: 'usage'; month: string; offset: number }
+  /** The year of who asks, and of nobody else. */
+  | { type: 'myYear'; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
   | { type: 'voice' | 'voiceCancel' | 'voiceRemove' | 'voiceOwn' }
@@ -4814,6 +4829,7 @@ type ReplyData = {
   readyServices: ReadyService[]
   found: Found[]
   usage: MonthUsage
+  myYear: MyYear
   accountLimits: AccountLimit[]
   browserProfiles: BrowserProfile[]
   signedSites: SignedSite[]

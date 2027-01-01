@@ -155,7 +155,7 @@ test('the server is called what the person writes, as plain text of up to 40 cha
   await connectAccount(page)
   await press(page, 'Continuar')
   await press(page, 'Fazer depois')
-  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/servidor'))
   const card = page.getByRole('region', { name: 'Este servidor' })
   await expect(card).toContainText('Casa')
   await card.getByRole('button', { name: 'Mudar nome do servidor' }).click()

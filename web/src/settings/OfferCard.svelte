@@ -7,6 +7,7 @@
   import Alert from '../ui/Alert.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Switch from '../ui/Switch.svelte'
+  import { TIMES } from './groups'
   import SettingsCard from './SettingsCard.svelte'
 
   /** Whether the main bot offers help by itself, and how often. */
@@ -14,8 +15,6 @@
   const asking = new Asking()
   let offering = $state.raw<Offering>()
 
-  /** How many a day each choice lets through, as the server counts them. */
-  const TIMES: Record<Often, number> = { calm: 1, normal: 3, active: 6 }
   const reaches = (Object.keys(TIMES) as Often[]).map((value) => ({ value, label: t.offering[value] }))
 
   const ask = (set?: Offering) => void asking.run(async () => (offering = await app.ask({ type: 'offering', set })))

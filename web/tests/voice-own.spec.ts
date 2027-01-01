@@ -3,7 +3,7 @@ import { faultless, problemsOf } from './problems'
 import { composer } from './steer'
 import { recorded, TALK, VOICE } from './talking'
 
-const SETTINGS = '/?scene=still&voice=on#/configuracoes'
+const SETTINGS = '/?scene=still&voice=on#/configuracoes/aparencia'
 /** As a person says it, with what the rules take out. */
 const SAID = 'É... quero quero um vaso até duzentos reais.'
 const CLEAN = 'Quero um vaso até duzentos reais.'

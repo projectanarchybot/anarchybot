@@ -1374,6 +1374,10 @@ impl Session {
                 usage.agents.retain(|one| !unused.contains(&one.agent_id));
                 return Ok(Some(Payload::Usage(usage)));
             }
+            Command::MyYear { offset } => {
+                let year = core.my_year(self.who.person.clone(), offset).await?;
+                return Ok(Some(Payload::MyYear(year)));
+            }
             Command::Typing {
                 conversation_id,
                 text,

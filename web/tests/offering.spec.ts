@@ -33,7 +33,7 @@ test('the numbers of the week are read, and changed by asking', async ({ page })
 })
 
 test('how often the main bot comes, and the quiet hours, are chosen in the notices', async ({ page }) => {
-  await page.goto('/?scene=day#/configuracoes')
+  await page.goto('/?scene=day#/configuracoes/sugestoes')
   const card = page.getByRole('region', { name: 'Oferecer ajuda' })
   const on = card.getByRole('switch', { name: 'Oferecer ajuda' })
   await expect(on).not.toBeChecked()
@@ -42,6 +42,7 @@ test('how often the main bot comes, and the quiet hours, are chosen in the notic
   await card.getByRole('radio', { name: 'Baixa' }).check()
   await expect(card).toContainText('Até 1 vez por dia.')
 
+  await page.evaluate(() => (location.hash = '#/configuracoes/avisos'))
   const notices = page.getByRole('region', { name: 'Avisos' })
   const quiet = notices.getByRole('switch', { name: 'Não perturbe' })
   await quiet.check()

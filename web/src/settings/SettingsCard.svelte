@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
-  import { SETTINGS_GROUPS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
   import { marked } from './finding.svelte'
@@ -19,16 +18,14 @@
   let { group, action, children, wanted = false, title }: Props = $props()
 
   const id = $props.id()
-  // The cards that share a screen of a phone keep their names there.
-  const alone = $derived(narrow.current && SETTINGS_GROUPS.some((name) => name === group))
   const look: Look = $derived(groupLooks[group])
 </script>
 
-<!-- On a phone, a group alone on its screen is already named by it, and the list has no room for icons here. -->
+<!-- A phone has no room for the icon. -->
 <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby={id} tabindex="-1" {@attach shows(wanted)} {@attach marked(group)}>
-  <div class={['flex items-center gap-3', alone && 'justify-end']}>
+  <div class="flex items-center gap-3">
     {#if !narrow.current}<IconTile {...look} />{/if}
-    <h2 class={['min-w-0 flex-1 text-16 font-semibold', alone && 'sr-only']} {id}>{title ?? t.settingsPage.groups[group]}</h2>
+    <h2 class="min-w-0 flex-1 text-16 font-semibold" {id}>{title ?? t.settingsPage.groups[group]}</h2>
     {@render action?.()}
   </div>
   {@render children()}

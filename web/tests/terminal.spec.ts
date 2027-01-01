@@ -39,7 +39,7 @@ test('a terminal shows colours under the policy of the page, takes keys and lets
 })
 
 test('the terminal can be turned off in the settings', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/servidor')
   const setting = page.getByRole('switch', { name: /Terminal no navegador/ })
   await expect(setting).toBeChecked()
   await setting.click()

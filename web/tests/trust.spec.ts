@@ -23,7 +23,7 @@ test('what a bot does without asking is chosen in its page and stays', async ({ 
 })
 
 test('a rule is written in one’s own words and removed', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/permissoes')
   const rules = page.getByRole('region', { name: 'Regras para os bots' })
   const field = rules.getByRole('textbox')
   await field.fill('Pergunte antes de mexer nas fotos')
@@ -35,7 +35,7 @@ test('a rule is written in one’s own words and removed', async ({ page }) => {
 })
 
 test('what the bots did is taken back where it can be, and forgotten where it was learned', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/permissoes')
   const card = page.getByRole('region', { name: 'O que fizeram' })
   await expect(deed(page, 'Enviou a resposta à escola')).toContainText('10:42, com sua aprovação')
   await expect(deed(page, 'Enviou a resposta à escola')).toContainText('Não volta')

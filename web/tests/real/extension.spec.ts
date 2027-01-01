@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, expect, type BrowserContext, type Page } from '@playwright/test'
 import { SERVICE_SITE } from '../../service'
+import { appBar } from '../arranged'
 import { begin, createAgent, enter, go, press, RealServer, said, test as base, turnVoiceOn, wavFile } from './server'
 
 /** Where `npm run extension` leaves it. */
@@ -90,7 +91,7 @@ async function linkedPanel(server: RealServer, { context, id, trigger }: Fixture
   await home.goto(server.link)
   // A server with no bot yet shows its preparing at the root.
   await go(home, '#/configuracoes')
-  await expect(home.getByRole('link', { name: 'Bots' })).toBeVisible()
+  await expect(appBar(home).getByRole('link', { name: 'Bots' })).toBeVisible()
   const panel = await context.newPage()
   // What goes wrong in the panel is said with the test: its context leaves no trace.
   panel.on('pageerror', (error) => console.log(`panel: ${error}`))
@@ -183,7 +184,7 @@ test('a server that goes and comes back, and a device ended in "Acesso"', async 
   await server.run()
   await expect(panel.getByText('Não foi possível falar com o anarchy')).toHaveCount(0, { timeout: 20_000 })
   await page.goto(server.link)
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/dispositivos')
   const row = page.getByRole('listitem').filter({ hasText: 'Extensão do' })
   await row.getByRole('button', { name: 'Encerrar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Encerrar' }).click()

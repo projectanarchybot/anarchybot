@@ -38,7 +38,7 @@ use anarchy_store::{
     JoinRequest, KeptPhoneNotice, KeptServer, KindCount, Language, Leaving, Linked, ListChange,
     ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
     MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview,
-    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind,
+    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, MyYear,
     NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, OwnMonth,
     OwnWayChange, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
     PersonName, PersonUse, Persona, PersonalData, PhoneNotice, Picked, PlaceId, Profile, ProfileId,
@@ -538,6 +538,10 @@ pub(crate) enum Command {
     Usage {
         month: String,
         /// How far the clock of the tab is ahead of UTC, in minutes.
+        offset: i32,
+    },
+    /// The year of who asks, by day and by bot: nobody else's.
+    MyYear {
         offset: i32,
     },
     Settings,
@@ -2552,6 +2556,7 @@ pub(crate) enum Payload {
     Proved(Vec<Proved>),
     Found(Vec<Found>),
     Usage(MonthUsage),
+    MyYear(MyYear),
     Routines(Listed<Routine>),
     RoutineCalendar(Box<RoutineAgenda>),
     RoutineCalls(Vec<RoutineCall>),

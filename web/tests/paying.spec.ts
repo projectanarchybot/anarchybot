@@ -44,7 +44,7 @@ test('the switch of the row turns it off at once, and an amount left out keeps t
 })
 
 test('a purchase among what the bots did can be looked at and stops the next ones', async ({ page }) => {
-  await page.goto('/?scene=paid#/configuracoes')
+  await page.goto('/?scene=paid#/configuracoes/permissoes')
   const bought = page.getByRole('listitem', { name: 'Pagou R$ 184,90 · mercado.exemplo.com' })
   await bought.getByRole('button').click()
   await page.getByRole('button', { name: 'Parar de pagar sozinho' }).click()

@@ -51,7 +51,7 @@ photographed('restoring a copy', 'sc-restaurar', async (page) => {
 })
 
 photographed('confirming by the account who it is', 'sc-sou-eu', async (page) => {
-  await page.goto('/?scene=still&places=linked#/configuracoes')
+  await page.goto('/?scene=still&places=linked#/configuracoes/servidor')
   await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
   await expect(dialog(page, 'Impedir a suspensão do computador?')).toBeVisible()
 })

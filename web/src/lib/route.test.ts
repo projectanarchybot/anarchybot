@@ -22,6 +22,8 @@ describe('addresses', () => {
     [SETTINGS, { page: 'settings' }],
     [settingsHref('cofre'), { page: 'settings', group: 'cofre' }],
     [`${SETTINGS}/nada`, { page: 'settings' }],
+    [settingsHref('perfil'), { page: 'settings', section: 'perfil' }],
+    [settingsHref('avisos'), { page: 'settings', group: 'avisos' }],
   ])('%s is read back', (hash, route) => expect(readRoute(hash)).toEqual(route))
 })
 

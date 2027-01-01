@@ -758,6 +758,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::GetBrowser
         | Command::UpdateTool { .. }
         | Command::Usage { .. }
+        | Command::MyYear { .. }
         | Command::UseAccount { .. }
         | Command::MoveAccount { .. }
         | Command::Voice

@@ -13,7 +13,7 @@ const CHECKED = { timeout: 20_000 }
 test('the disk, the checks and the tools are told by the real server', async ({ page, server }) => {
   const problems = problemsOf(page)
   await enter(page, server)
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/servidor')
   await expect(card(page, 'Espaço')).toContainText('Só é removido o que pode ser recriado.')
   await expect(card(page, 'Tudo certo?')).toContainText('em ordem', CHECKED)
   await expect(card(page, 'Ferramentas em dia')).toContainText('Claude Code 9.9')
@@ -25,7 +25,7 @@ test('the disk, the checks and the tools are told by the real server', async ({ 
 test('the real server is put right from its card, in a time that is told', async ({ page, server }) => {
   const problems = problemsOf(page)
   await enter(page, server)
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/servidor')
   // Its name is the one of the computer, so the card is found by what only it has.
   const casa = page.getByRole('region').filter({ has: page.getByRole('button', { name: 'O que aconteceu' }) })
   const started = Date.now()
@@ -38,7 +38,7 @@ test('the real server is put right from its card, in a time that is told', async
 test('another program asks a bot with its key, and loses the access', async ({ page, server }) => {
   await enter(page, server)
   await createAgent(page, 'Nina')
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/servidor')
   const apps = card(page, 'Outros apps')
   await apps.getByRole('button', { name: 'Dar acesso a um app' }).click()
   const giving = dialog(page, 'Dar acesso a um app')
@@ -82,7 +82,7 @@ test('the real server goes back to before a conversation was deleted, and starts
   await begin(page, 'echo Depois')
   await expect(page.locator('article').last()).toContainText('Depois')
 
-  await go(page, '#/configuracoes')
+  await go(page, '#/configuracoes/servidor')
   await card(page, 'Backup').getByRole('button', { name: 'Restaurar no tempo' }).click()
   const back = dialog(page, 'Restaurar até quando?')
   await back.getByRole('button', { name: 'Usar' }).click()

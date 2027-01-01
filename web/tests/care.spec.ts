@@ -6,7 +6,7 @@ import { card, dialog } from './regions'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
-async function open(page: Page, path = '') {
+async function open(page: Page, path = '/servidor') {
   await atCareHour(page)
   await page.goto(`/?scene=still#/configuracoes${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -131,7 +131,7 @@ test('another program gets a key, is told what it asked and loses the access', a
 })
 
 test('the way to the server comes up with its delay and falls', async ({ page }) => {
-  await open(page)
+  await open(page, '/dispositivos')
   const link = card(page, 'Ligação com o servidor')
   await expect(link).toContainText('Boa')
   await expect(link).toContainText('38 ms')
@@ -155,7 +155,7 @@ test('a linked app says how much it was used, and takes a limit for the month', 
 /** The card with everything of the server, under the name the person gave it. */
 async function server(page: Page) {
   await atCareHour(page)
-  await page.goto('/?scene=still&called=Casa#/configuracoes')
+  await page.goto('/?scene=still&called=Casa#/configuracoes/servidor')
   return card(page, 'Casa')
 }
 
@@ -218,7 +218,7 @@ test('the server is removed only with its name typed, can be given up, and is no
   await going.getByRole('button', { name: 'Cancelar remoção' }).click()
   await expect(going).toHaveCount(0)
 
-  await page.goto('/?scene=viewer#/configuracoes')
+  await page.goto('/?scene=viewer#/configuracoes/servidor')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remover o servidor' })).toHaveCount(0)
   expect(problems).toEqual([])

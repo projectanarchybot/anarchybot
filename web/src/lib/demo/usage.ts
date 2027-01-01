@@ -1,5 +1,5 @@
 /** What the made-up team spent: this month as drawn, the ones before with a deleted agent. */
-import type { MonthUsage, SourceUsage } from '../protocol'
+import type { MonthUsage, MyYear, SourceUsage } from '../protocol'
 
 /** How tall each day was in the drawing, repeated for as long as needed. */
 const PACE = [2.2, 4.9, 6.5, 1.6, 0, 6, 4.3, 4.3, 7.6, 7, 1.1, 0.5, 7.6, 7.6, 6.5, 4.9, 8.1, 2.2, 0, 6, 4.9, 6]
@@ -20,6 +20,21 @@ const worked = (agentId: string, turns: number, minutes: number, spentUsd: numbe
 })
 
 const from = (source: SourceUsage['source'], turns: number, spentUsd: number) => ({ source, turns, spentUsd })
+
+/** A year with something almost every week, of the bots of the demo, up to the day it is. */
+export function yearOf(now: Date): MyYear {
+  const year = now.getFullYear()
+  const length = new Date(year, 1, 29).getMonth() === 1 ? 366 : 365
+  const today = Math.floor((Date.UTC(year, now.getMonth(), now.getDate()) - Date.UTC(year, 0, 1)) / 86_400_000)
+  const asked = (agentId: string, requests: number, spentUsd: number) => ({ agentId, requests, spentUsd })
+  return {
+    year,
+    days: Array.from({ length }, (_, day) => (day > today ? 0 : day === today ? 3 : (day * 5) % 11)),
+    streak: 12,
+    ever: true,
+    bots: [asked('nina', 61, 8.9), asked('tobias', 37, 5.4), asked('ivo', 29, 4.3)],
+  }
+}
 
 export function usageOf(month: string, now: Date): MonthUsage {
   const [year = 0, number = 1] = month.split('-').map(Number)

@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openSettings as open } from './openSettings'
 import { tryOwnTool } from './ownTool'
 import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 
-async function openSettings(page: Page, path = '', more = '') {
-  await page.goto(`/?scene=still${more}#/configuracoes${path}`)
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-}
+const openSettings = (page: Page, part: string, more = '') => open(page, part, `scene=still${more}`)
 
 test('accounts show their way in, and a key can be set and removed', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const accounts = card(page, 'Contas')
   await expect(accounts).toContainText('Entrou com a conta')
   await expect(accounts).toContainText('Chave de API com final 4f2a')
@@ -36,7 +34,7 @@ test('accounts show their way in, and a key can be set and removed', async ({ pa
 })
 
 test('another account is signed in from here, put in use and removed', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const accounts = card(page, 'Contas')
   await expect(accounts.getByRole('switch', { name: 'Trocar de conta sozinho' })).not.toBeChecked()
   await accounts.getByRole('switch', { name: 'Aguardar o limite voltar' }).check()
@@ -55,7 +53,7 @@ test('another account is signed in from here, put in use and removed', async ({ 
 })
 
 test('a service of models is tried, saved and removed', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const services = card(page, 'Outros modelos')
   await services.getByRole('button', { name: 'Novo serviço' }).click()
   const form = dialog(page, 'Novo serviço')
@@ -76,7 +74,7 @@ test('a service of models is tried, saved and removed', async ({ page }) => {
 })
 
 test('the limit of everyone can be changed and taken away', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const limit = card(page, 'Limite de todos')
   await limit.getByRole('button', { name: 'Mudar limite' }).click()
   const field = page.getByRole('spinbutton', { name: 'Limite do mês, em US$' })
@@ -91,7 +89,7 @@ test('the limit of everyone can be changed and taken away', async ({ page }) => 
 })
 
 test('connectors are added, switched, told when wrong and removed', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   // They are kept in the store, where the settings lead.
   await page.getByRole('main').getByRole('link', { name: /^Conectores/ }).click()
   const connectors = card(page, 'Adicionados por você')
@@ -122,7 +120,7 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
 })
 
 test('a connector is signed in to in another tab, which comes back by itself, and left', async ({ page }) => {
-  await openSettings(page, '/conectores', '&back=now')
+  await openSettings(page, 'conectores', '&back=now')
   const connectors = card(page, 'Adicionados por você')
   await connectors.getByRole('button', { name: 'Entrar: Agenda' }).click()
   const form = dialog(page, 'Entrar em Agenda')
@@ -140,7 +138,7 @@ test('a connector is signed in to in another tab, which comes back by itself, an
 })
 
 test('a server that registers nobody asks for the id of an app', async ({ page }) => {
-  await openSettings(page, '/conectores')
+  await openSettings(page, 'conectores')
   const connectors = card(page, 'Adicionados por você')
   await page.getByRole('button', { name: 'Adicionar o seu' }).click()
   const added = dialog(page, 'Adicionar o seu')
@@ -157,7 +155,7 @@ test('a server that registers nobody asks for the id of an app', async ({ page }
 })
 
 test('a key in the vault is kept, given to agents and deleted, and never shown', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'dados')
   const vault = card(page, 'Cofre')
   await vault.getByRole('button', { name: 'Guardar chave' }).click()
   const form = dialog(page, 'Guardar chave')
@@ -177,7 +175,7 @@ test('a key in the vault is kept, given to agents and deleted, and never shown',
 })
 
 test('a backup can be made now, and restoring one opens the copies', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'servidor')
   const backup = card(page, 'Backup')
   await expect(backup).toContainText('14 dias seguidos com backup')
   await backup.getByRole('button', { name: 'Executar agora' }).click()
@@ -188,7 +186,7 @@ test('a backup can be made now, and restoring one opens the copies', async ({ pa
 })
 
 test('another browser and the old link can be ended, both after asking, and no number is shown', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'dispositivos')
   const access = page.getByRole('region', { name: 'Acesso', exact: true })
   await expect(access).toContainText('Você')
   await access.getByRole('button', { name: 'Encerrar' }).click()
@@ -202,7 +200,7 @@ test('another browser and the old link can be ended, both after asking, and no n
 
 test('theme and language are kept by the browser, the theme already at the first paint', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
-  await openSettings(page)
+  await openSettings(page, 'aparencia')
   await page.getByRole('radio', { name: 'Escuro' }).check()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   // Set before the app runs: the script of the page alone is enough.
@@ -214,6 +212,7 @@ test('theme and language are kept by the browser, the theme already at the first
   await page.reload()
 
   await page.getByRole('combobox', { name: 'Idioma' }).selectOption('en')
+  await page.evaluate(() => (location.hash = '#/configuracoes'))
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   await page.getByRole('radio', { name: 'System' }).check()
   await expect(page.locator('html')).not.toHaveAttribute('data-theme')
@@ -230,18 +229,21 @@ test('the notices of a conversation lead to the right place', async ({ page }) =
 
 test('on the phone, a list of groups and one screen for each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await openSettings(page)
-  await expect(page.getByRole('link', { name: /Contas.*Claude Code e Codex conectados/s })).toBeVisible()
+  await openSettings(page, '')
+  await expect(page.getByRole('link', { name: /Provedores de IA.*Claude Code e Codex conectados/s })).toBeVisible()
+  await page.getByRole('link', { name: /^Aparência e conversa/ }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Tema' })).not.toHaveClass(/sr-only/)
-  await page.getByRole('link', { name: /Cofre.*2 chaves guardadas/s }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Cofre' })).toBeVisible()
+  await page.getByRole('link', { name: 'Voltar' }).click()
+  await page.getByRole('link', { name: /^Seus dados.*2 chaves guardadas/s }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Seus dados' })).toBeVisible()
+  await expect(card(page, 'Cofre')).toBeVisible()
   await expect(page.getByRole('button', { name: /Chave do Pix de teste/ })).toBeVisible()
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })
 
 test('notices are chosen for each way, and Telegram is connected by a code', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'avisos')
   const notices = card(page, 'Avisos')
   const answers = notices.getByRole('switch', { name: 'Resposta pronta' })
   await answers.uncheck()
@@ -273,7 +275,7 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
 })
 
 test('the owner links a number of WhatsApp, which then has notices of its own', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'avisos')
   const notices = card(page, 'Avisos')
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
   const places = card(page, 'Onde avisar')
@@ -294,7 +296,7 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
 })
 
 test('what goes to another place is told before it is downloaded', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'servidor')
   await card(page, 'Backup').getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()
   const move = dialog(page, 'Mudar de lugar')
   await expect(move).toContainText('1.240 arquivos, até 86,4 MB antes de comprimir')
@@ -313,7 +315,7 @@ async function addTool(page: Page) {
 }
 
 test('a tool of the list is installed only after a yes, and is signed in to on its page', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const tools = card(page, 'Outras ferramentas')
   await expect(tools).toContainText('Versão nova: 0.12')
 
@@ -336,7 +338,7 @@ test('a tool of the list is installed only after a yes, and is signed in to on i
 })
 
 test('a tool of the person is tried, saved and removed', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const tools = card(page, 'Outras ferramentas')
 
   const own = await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
@@ -350,7 +352,7 @@ test('a tool of the person is tried, saved and removed', async ({ page }) => {
 })
 
 test('what a new bot answers with is chosen with the accounts', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, 'provedores')
   const choice = card(page, 'Contas').getByRole('combobox', { name: 'Um bot novo usa' })
 
   await choice.selectOption({ label: 'Codex, GPT-5.6 mini' })

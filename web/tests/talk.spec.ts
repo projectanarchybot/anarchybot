@@ -77,7 +77,7 @@ test('a link has its card, and the switch turns cards off', async ({ page }) => 
   const card = page.getByRole('link', { name: /Quartos a duas quadras da praia de Boa Viagem/ })
   await expect(card).toHaveAttribute('href', 'https://pousada.exemplo.com')
 
-  await page.evaluate(() => (location.hash = '#/configuracoes/acesso'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/aparencia'))
   await page.getByRole('switch', { name: /Cartões de links/ }).uncheck()
   await page.evaluate(() => (location.hash = '#/conversa/viagem'))
   await expect(messageOf(page, 'v4')).toBeVisible()

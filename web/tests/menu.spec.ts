@@ -25,10 +25,11 @@ test('the open menu has the apps, the channels, the bots and the ways of the per
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   for (const [name, address] of [['Convidar pessoas', 'pessoas'], ['Avisos', 'avisos']] as const) {
-    await page.getByRole('link', { name, exact: true }).click()
+    // The foot of the menu: a section of the settings names the same places in its column.
+    await page.locator('footer').getByRole('link', { name, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`#/configuracoes/${address}$`))
   }
-  await page.getByRole('link', { name: 'Configurações', exact: true }).click()
+  await page.locator('footer').getByRole('link', { name: 'Configurações', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })
 

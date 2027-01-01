@@ -1,10 +1,11 @@
 <script lang="ts">
-  import type { ComponentProps } from 'svelte'
+  import type { ComponentProps, Snippet } from 'svelte'
   import Count from './Count.svelte'
   import Icon from './Icon.svelte'
   import IconTile from './IconTile.svelte'
   import type { IconSource } from './icons'
   import { more } from './moreIcons'
+  import Tag from './Tag.svelte'
 
   type Props = {
     /** Absent where it opens a window of the page instead. */
@@ -17,18 +18,23 @@
     note?: string
     /** Things in it that need the person. */
     count?: number
+    /** What is new in it, in a word. */
+    tag?: string
+    /** Drawn in place of the icon: a face, where the row is of a person. */
+    lead?: Snippet
   }
-  let { href, onclick, icon, tone, title, note, count = 0 }: Props = $props()
+  let { href, onclick, icon, tone, title, note, count = 0, tag, lead }: Props = $props()
 
   const LOOK = 'flex h-17 w-full items-center gap-3 rounded-3xl px-3.5 text-left'
 </script>
 
 {#snippet words()}
-  <IconTile {icon} {tone} size={38} />
+  {#if lead}{@render lead()}{:else}<IconTile {icon} {tone} size={38} />{/if}
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="text-15 font-medium">{title}</span>
     {#if note}<span class="truncate text-13 text-muted">{note}</span>{/if}
   </span>
+  {#if tag}<Tag tone="orange">{tag}</Tag>{/if}
   {#if count > 0}<Count value={count} />{:else}<Icon name={more.chevronRight} class="text-muted" />{/if}
 {/snippet}
 

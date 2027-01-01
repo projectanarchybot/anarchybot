@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import type { Attachment } from 'svelte/attachments'
   import { narrow } from './lib/app.svelte'
   import { appOf, type AppKey } from './lib/apps'
   import { t } from './lib/page-texts'
@@ -21,9 +22,11 @@
     close?: boolean
     /** The wider margins of a page of cards. */
     roomy?: boolean
+    /** Where the title takes the focus when the screen changes to it. */
+    arrive?: Attachment<HTMLElement>
     children: Snippet
   }
-  let { title, app, note, back, aside, close = false, roomy = false, children }: Props = $props()
+  let { title, app, note, back, aside, close = false, roomy = false, arrive, children }: Props = $props()
 
   const name = $derived(title ?? (app ? t.apps[app] : ''))
   const said = $derived(note ?? (app ? t.appNotes[app] : undefined))
@@ -37,7 +40,7 @@
       <!-- A section reached from another, with the way back, has the smaller title on a phone. -->
       {#if app}<span class="mr-2 flex max-mid:hidden"><AppIcon app={appOf(app)} /></span>{/if}
       <div class="min-w-0 flex-1">
-        <h1 class={['text-28 font-semibold', back && 'max-mid:text-22']}>{name}</h1>
+        <h1 class={['text-28 font-semibold outline-none', back && 'max-mid:text-22']} tabindex={arrive ? -1 : undefined} {@attach arrive}>{name}</h1>
         {#if said && !narrow.current}<p class={app ? 'text-15 text-muted' : 'text-muted'}>{said}</p>{/if}
       </div>
       {@render aside?.()}

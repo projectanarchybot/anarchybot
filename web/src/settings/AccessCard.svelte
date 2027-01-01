@@ -3,20 +3,18 @@
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { seenAt } from '../lib/page-format'
-  import type { Session, Settings } from '../lib/protocol'
+  import type { Session } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
-  import SwitchLine from '../ui/SwitchLine.svelte'
   import Tag from '../ui/Tag.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
-  import TerminalSwitch from './TerminalSwitch.svelte'
 
-  type Props = { sessions: Session[]; terminal: Settings['terminal']; linkCards: boolean; wanted: boolean }
-  let { sessions, terminal, linkCards, wanted }: Props = $props()
+  type Props = { sessions: Session[]; wanted: boolean }
+  let { sessions, wanted }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -57,14 +55,6 @@
     {/each}
   </ul>
   {#if app.owns}
-    <SwitchLine
-      name={t.conversing.cards}
-      help={t.conversing.cardsNote}
-      largerHelp
-      get={() => linkCards}
-      set={(on) => void asking.inTurn(on, () => app.change({ type: 'setLinkCards', on }))}
-    />
-    {#if app.advanced}<TerminalSwitch {terminal} />{/if}
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.endLink}</Button>
     <div role="status">
       {#if ended}<p class="text-13 text-muted">{t.access.linkEnded}</p>{/if}

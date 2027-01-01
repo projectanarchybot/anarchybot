@@ -1,6 +1,6 @@
 //! What a month of the person who looks at it took: by day and by agent.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Rows, params, types::FromSql};
 use serde::Serialize;
 
 use crate::{AgentId, Sight, Store, StoreError, spending};
@@ -89,12 +89,8 @@ impl Store {
             let length: u32 = connection.query_row(sql_days, [&first], |row| row.get(0))?;
             let mut days = vec![0.0; length as usize];
             let mut statement = connection.prepare_cached(&sql)?;
-            let mut rows = statement.query(params![first, offset, sight])?;
-            while let Some(row) = rows.next()? {
-                if let Some(day) = days.get_mut(row.get::<_, u32>(0)? as usize) {
-                    *day = row.get(1)?;
-                }
-            }
+            let rows = statement.query(params![first, offset, sight])?;
+            fill_days(rows, &mut days)?;
             let sql = format!(
                 "SELECT total(cached_input_tokens)
                     / nullif(total(input_tokens) + total(cached_input_tokens), 0)
@@ -120,6 +116,16 @@ impl Store {
         })
         .await
     }
+}
+
+/// Puts the figure of each row, whose first column is a day counted from zero, in that day.
+pub(crate) fn fill_days<T: FromSql>(mut rows: Rows, days: &mut [T]) -> rusqlite::Result<()> {
+    while let Some(row) = rows.next()? {
+        if let Some(day) = days.get_mut(row.get::<_, u32>(0)? as usize) {
+            *day = row.get(1)?;
+        }
+    }
+    Ok(())
 }
 
 /// The first day of the month, how far ahead of UTC the clock is, and who is shown.

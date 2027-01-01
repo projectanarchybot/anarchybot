@@ -7,7 +7,7 @@ const SETTINGS = '#/configuracoes'
 // Catches a screen that still asks the person for BotFather and a key, or that leaves the bot in
 // Telegram without saying how to delete it.
 test('Telegram is linked by one touch, with nothing to copy', async ({ page }) => {
-  await page.goto(`/?scene=ties${SETTINGS}`)
+  await page.goto(`/?scene=ties${SETTINGS}/aparencia`)
   // The simple mode, where nobody is shown a key.
   await page.getByRole('switch', { name: 'Modo avançado' }).uncheck()
   await page.goto(`/?scene=ties${SETTINGS}/avisos`)

@@ -2,77 +2,105 @@
 import type { App } from '../lib/app.svelte'
 import { plain } from '../lib/mention'
 import { t } from '../lib/page-texts'
-import { SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
+import { SETTINGS, settingsHref, type SettingsGroup, type SettingsSection } from '../lib/route'
 import type { Findable } from './finding.svelte'
 import { ADVANCED_GROUPS, hasGroup } from './groups'
 import { extensionStore } from './extensionStore'
 
 type Card = {
-  /** The screen a phone shows it on, when it is not the list of the settings. */
-  screen?: SettingsGroup
+  /** The section it is in. Without one it is on the way in of the settings itself. */
+  section?: SettingsSection | ((app: App) => SettingsSection)
   has?: (app: App) => boolean
 }
 
-const group = (name: SettingsGroup, screen = name): Card => ({
-  screen,
+const group = (name: SettingsGroup, section: Card['section']): Card => ({
+  section,
   has: (app) => hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name)),
 })
-const owner = (screen?: SettingsGroup): Card => ({ screen, has: (app) => app.owns })
+const owner = (section: Card['section']): Card => ({ section, has: (app) => app.owns })
+
+/** What is the server's for who owns it, and the person's own for who does not. */
+const ownersOr =
+  (section: SettingsSection) =>
+  ({ owns }: App): SettingsSection =>
+    owns ? 'servidor' : section
+
+const browsing = (app: App) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas')
 
 export const CARDS: Record<Findable, Card> = {
-  voce: {},
-  ausente: { has: (app) => app.participates },
-  modo: {},
-  modelos: group('modelos'),
-  servicos: group('servicos'),
-  ferramentas: group('ferramentas'),
-  limite: group('limite'),
-  aperto: group('limite'),
-  avisos: { screen: 'avisos', has: (app) => app.owns },
-  oferecer: { screen: 'avisos', has: (app) => app.participates && app.assistantId !== undefined },
-  onde: { screen: 'avisos' },
-  instalar: { screen: 'avisos' },
-  conectores: group('conectores'),
-  cofre: group('cofre'),
-  senhas: group('senhas'),
-  navegador: { screen: 'senhas', has: (app) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas') },
-  logins: { screen: 'senhas', has: (app) => app.workspace?.browser !== undefined && hasGroup(app, 'senhas') },
-  dados: group('dados'),
-  notas: { screen: 'dados', has: (app) => app.owns },
-  sistema: { screen: 'avisos', has: (app) => app.participates },
-  confianca: group('confianca'),
-  backup: group('backup'),
-  antigas: { screen: 'backup', has: (app) => app.owns || app.participates },
-  fora: owner('backup'),
-  espaco: owner('backup'),
-  pessoas: { screen: 'pessoas', has: (app) => app.participates },
-  acesso: group('acesso'),
-  extensao: { screen: 'acesso', has: (app) => extensionStore(app) !== undefined },
-  ligacao: { screen: 'acesso' },
-  outrosApps: owner('acesso'),
-  registro: { screen: 'acesso' },
-  conta: { screen: 'acesso', has: (app) => !app.owns },
-  lugar: owner('lugar'),
-  servidores: { screen: 'lugar' },
-  certo: owner(),
-  tudo: owner(),
-  sozinho: owner(),
-  denuncias: { has: (app) => app.manages },
-  tema: {},
-  fundo: {},
-  idioma: {},
-  voz: { has: (app) => app.voice !== undefined },
-  nome: { has: (app) => app.manages },
-  programa: owner(),
-  rodando: owner(),
-  ritmo: owner(),
-  horario: owner(),
-  padrao: { has: (app) => app.owns && app.advanced },
-  regras: {},
-  feitos: {},
+  voce: { section: 'perfil' },
+  ausente: { section: 'perfil', has: (app) => app.participates },
+  conta: { section: 'perfil', has: (app) => !app.owns },
+  tema: { section: 'aparencia' },
+  fundo: { section: 'aparencia' },
+  idioma: { section: 'aparencia' },
+  voz: { section: 'aparencia', has: (app) => app.voice !== undefined },
+  jeito: { section: 'aparencia' },
+  modo: { section: 'aparencia' },
+  avisos: { section: 'avisos', has: (app) => app.owns },
+  onde: { section: 'avisos' },
+  sistema: { section: 'avisos', has: (app) => app.participates },
+  oferecer: { section: 'sugestoes', has: (app) => app.participates && app.assistantId !== undefined },
+  regras: { section: 'permissoes' },
+  confianca: group('confianca', 'permissoes'),
+  feitos: { section: 'permissoes' },
+  dados: group('dados', 'dados'),
+  senhas: group('senhas', 'dados'),
+  navegador: { section: 'dados', has: browsing },
+  logins: { section: 'dados', has: browsing },
+  notas: { section: 'dados', has: (app) => app.owns },
+  cofre: group('cofre', 'dados'),
+  acesso: group('acesso', 'dispositivos'),
+  registro: { section: 'dispositivos' },
+  extensao: { section: 'dispositivos', has: (app) => extensionStore(app) !== undefined },
+  instalar: { section: 'dispositivos' },
+  ligacao: { section: 'dispositivos' },
+  modelos: group('modelos', 'provedores'),
+  limite: group('limite', 'provedores'),
+  aperto: group('limite', 'provedores'),
+  servicos: group('servicos', 'provedores'),
+  ferramentas: group('ferramentas', 'provedores'),
+  conectores: group('conectores', 'provedores'),
+  padrao: { section: 'provedores', has: (app) => app.owns && app.advanced },
+  ritmo: owner('bots'),
+  rodando: owner('bots'),
+  pessoas: { section: 'pessoas', has: (app) => app.participates },
+  nome: { section: 'servidor', has: (app) => app.manages },
+  programa: owner('servidor'),
+  tudo: owner('servidor'),
+  certo: owner('servidor'),
+  sozinho: owner('servidor'),
+  backup: group('backup', ownersOr('dados')),
+  antigas: { section: ownersOr('dados'), has: (app) => app.owns || app.participates },
+  fora: owner('servidor'),
+  espaco: owner('servidor'),
+  horario: owner('servidor'),
+  lugar: owner(ownersOr('dispositivos')),
+  servidores: { section: ownersOr('dispositivos') },
+  outrosApps: owner('servidor'),
+  denuncias: { section: 'servidor', has: (app) => app.manages },
+  terminal: { section: 'servidor', has: (app) => app.owns && app.advanced },
   ajuda: {},
-  jeito: {},
 }
+
+/** The sections, in the order they are listed: the person's own, then the server's. */
+export const PERSONAL: readonly SettingsSection[] = ['perfil', 'aparencia', 'avisos', 'sugestoes', 'permissoes', 'dados', 'dispositivos']
+export const OF_SERVER: readonly SettingsSection[] = ['provedores', 'bots', 'pessoas', 'servidor']
+
+export function sectionOf(name: Findable, app: App): SettingsSection | undefined {
+  const { section } = CARDS[name]
+  return typeof section === 'function' ? section(app) : section
+}
+
+/** Whether this person has any card in the section. */
+export const hasSection = (app: App, section: SettingsSection): boolean =>
+  (Object.keys(CARDS) as Findable[]).some((name) => sectionOf(name, app) === section && (CARDS[name].has?.(app) ?? true))
+
+/** The person's own sections and then the server's, each with those this person has a card in. */
+export const sectionLists = (app: App): { own: SettingsSection[]; server: SettingsSection[] } => ({
+  own: PERSONAL.filter((one) => hasSection(app, one)),
+  server: OF_SERVER.filter((one) => hasSection(app, one)),
+})
 
 export function titleOf(name: Findable): string {
   const own = { voce: t.youCard.title, ausente: t.outOfOffice.title, modo: t.mode.title, regras: t.rules.title, feitos: t.deeds.title, ajuda: t.helpDesk.title, jeito: t.way.title }
@@ -111,12 +139,10 @@ export function findCards(app: App, typed: string): Findable[] {
   })
 }
 
-/** Where a card is: beside the others on a wide screen, and on the screen of its group on a phone. */
-export function addressOf(name: Findable, app: App, narrow: boolean): string {
-  // These two are pages of their own, and a row leads to them.
-  if (name === 'pessoas' || name === 'conectores') return settingsHref(name)
-  let screen = CARDS[name].screen
-  // Who does not own the server has the servers with the devices, and the old conversations in the list.
-  if (!app.owns) screen = name === 'servidores' ? 'acesso' : name === 'antigas' ? undefined : screen
-  return narrow && screen ? settingsHref(screen) : SETTINGS
+/** Where a card is: in its section. */
+export function addressOf(name: Findable, app: App): string {
+  // A page of its own, in the store, and a row leads to it.
+  if (name === 'conectores') return settingsHref(name)
+  const section = sectionOf(name, app)
+  return section ? settingsHref(section) : SETTINGS
 }
