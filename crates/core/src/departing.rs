@@ -2,16 +2,11 @@
 //! those are over. The sound of old recordings and the old lines of the record of who entered go
 //! by the same clock.
 
-use std::pin::Pin;
-
 use anarchy_store::{BrowserId, Departure, PersonId, Stayed};
 
 use crate::{Core, CoreError, Event, Inner, log, notices::Happened, now};
 
 const MOST_AUDIO_DAYS: u32 = 3650;
-
-/// The browsers an erased account had, once it is erased.
-type Erasing<'a> = Pin<Box<dyn Future<Output = Result<Vec<BrowserId>, CoreError>> + Send + 'a>>;
 
 impl Core {
     /// Has the account of `person` erased some days from now, unless they come back. What runs by
@@ -91,12 +86,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when there is no such person besides the owner.
-    pub fn erase_now(&self, person: PersonId) -> Erasing<'_> {
-        // Apart on the heap: it is long, and what may call it would carry all of it on the stack.
-        Box::pin(self.carry_out_erasing(person))
-    }
-
-    async fn carry_out_erasing(&self, person: PersonId) -> Result<Vec<BrowserId>, CoreError> {
+    pub async fn erase_now(&self, person: PersonId) -> Result<Vec<BrowserId>, CoreError> {
         let inner = &self.inner;
         // While their sign-ins are still here to be taken back at each service.
         inner.drop_accounts_of(&person).await?;
@@ -125,7 +115,8 @@ impl Core {
     pub async fn erase_the_due(&self) -> Result<Vec<BrowserId>, CoreError> {
         let mut ended = Vec::new();
         for person in self.inner.store.due_to_leave(now()).await? {
-            ended.extend(self.erase_now(person).await?);
+            // On the heap, for the clock that calls this is made on the stack of the start.
+            ended.extend(Box::pin(self.erase_now(person)).await?);
         }
         Ok(ended)
     }
