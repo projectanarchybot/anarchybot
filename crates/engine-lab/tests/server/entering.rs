@@ -121,23 +121,18 @@ async fn guessing_the_code_makes_everyone_wait() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_new_code_ends_the_old_one() -> Result<()> {
+async fn ending_the_link_shuts_out_whoever_kept_it() -> Result<()> {
     let running = Running::start().await?;
     let mut tab = running.tab().await?;
     let old = running.server.code();
 
-    let frames = tab.done(json!({"type": "newCode"})).await?;
+    tab.done(json!({"type": "endLink"})).await?;
 
-    let new = frames.last().context("no reply")?["code"]
-        .as_str()
-        .context("no code")?
-        .to_owned();
-    assert_eq!(new, running.server.code());
-    if new != old {
+    assert_eq!(running.get(&running.enter, &[]).await?.status, 401);
+    if running.server.code() != old {
         assert_eq!(running.type_code(&old, &[]).await?.status, 401);
     }
-    assert_eq!(running.type_code(&new, &[]).await?.status, 204);
-    assert_eq!(running.get(&running.enter, &[]).await?.status, 401);
+    assert_eq!(running.status(&running.cookie).await?, 204);
     running.server.shutdown().await;
     Ok(())
 }

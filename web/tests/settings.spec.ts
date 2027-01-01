@@ -187,16 +187,17 @@ test('a backup can be made now, and restoring one opens the copies', async ({ pa
   await expect(backup).not.toContainText('anarchy-bot')
 })
 
-test('another browser can be ended and the code changed, both after asking', async ({ page }) => {
+test('another browser and the old link can be ended, both after asking, and no number is shown', async ({ page }) => {
   await openSettings(page)
   const access = card(page, 'Acesso')
   await expect(access).toContainText('Você')
   await access.getByRole('button', { name: 'Encerrar' }).click()
   await dialog(page, 'Encerrar Celular?').getByRole('button', { name: 'Encerrar' }).click()
   await expect(access).not.toContainText('Celular')
-  await access.getByRole('button', { name: 'Trocar o código' }).click()
-  await dialog(page, 'Trocar o código?').getByRole('button', { name: 'Trocar o código' }).click()
-  await expect(access).toContainText('482913')
+  await access.getByRole('button', { name: 'Invalidar o link de acesso' }).click()
+  await dialog(page, 'Invalidar o link de acesso?').getByRole('button', { name: 'Invalidar o link de acesso' }).click()
+  await expect(access.getByRole('status')).toHaveText('O link antigo não dá mais acesso.')
+  await expect(access).not.toContainText(/\d{6}/)
 })
 
 test('theme and language are kept by the browser, the theme already at the first paint', async ({ page }) => {

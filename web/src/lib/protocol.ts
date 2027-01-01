@@ -2183,7 +2183,7 @@ export type Link =
   | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'notCopied' | 'unknown'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'notCopied' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -3362,8 +3362,8 @@ export type Question =
   | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
-  /** A new code to enter with. */
-  | { type: 'newCode' }
+  /** The link printed when the server started stops entering. */
+  | { type: 'endLink' }
   /** What the file with everything would hold. */
   | { type: 'exportPlan' }
   /** An address that downloads that file once. From outside the computer it takes the code. */
@@ -4308,7 +4308,6 @@ type ReplyData = {
   service: ServiceReport
   tried: TriedRead[]
   readyServices: ReadyService[]
-  code: string
   found: Found[]
   usage: MonthUsage
   accountLimits: AccountLimit[]

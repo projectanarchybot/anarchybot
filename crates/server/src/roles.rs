@@ -441,7 +441,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectWhatsapp
         | Command::Folders { .. }
         | Command::InstallTool { .. }
-        | Command::NewCode
+        | Command::EndLink
         | Command::OpenTerminal { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }

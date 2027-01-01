@@ -491,20 +491,3 @@ async fn away_from_this_machine_it_takes_the_code() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
-
-#[tokio::test]
-async fn a_code_the_browser_was_shown_turns_nothing_on() -> Result<()> {
-    let running = Running::public().await?;
-    let mut tab = running.tab().await?;
-    let frames = tab.done(json!({"type": "newCode"})).await?;
-    let code = frames.last().context("no reply")?["code"].clone();
-    let code = code.as_str().context("no code")?;
-
-    let refused = tab
-        .refusal(json!({"type": "setTerminal", "on": true, "code": code}))
-        .await?;
-
-    assert_eq!(refused.1, "codeShown");
-    running.server.shutdown().await;
-    Ok(())
-}

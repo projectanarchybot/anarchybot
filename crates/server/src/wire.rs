@@ -777,7 +777,8 @@ pub(crate) enum Command {
     EndSession {
         id: BrowserId,
     },
-    NewCode,
+    /// The link printed at the start stops entering.
+    EndLink,
     /// Downloads the browser of the bots now, and brings first what the system lacks for it.
     GetBrowser,
     /// Where the server is reached from.
@@ -2242,7 +2243,6 @@ pub(crate) enum Reason {
     Server,
     WrongCode,
     TooManyTries,
-    CodeShown,
     TerminalOff,
     ManyTerminals,
     PreviewOff,
@@ -2297,7 +2297,6 @@ pub(crate) enum Payload {
     Tools(Tools),
     ToolTrial(ToolTrial),
     CallId(CallId),
-    Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
     Leaving(Leaving),

@@ -530,7 +530,7 @@
     {"type": "backUp"},
     {"type": "exportPlan"},
     {"type": "export"},
-    {"type": "newCode"},
+    {"type": "endLink"},
     {"type": "getBrowser"},
     {"type": "places"},
     {"type": "pair"},

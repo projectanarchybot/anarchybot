@@ -62,8 +62,8 @@ internal fun MainActivity.change(
             if (error != null) {
                 refused(words.refusal[reply.reason] ?: error)
             } else {
-                // The new link and the new code come in a field of their own.
-                done((reply.body["link"] ?: reply.body["code"])?.jsonPrimitive?.contentOrNull.orEmpty())
+                // A new link comes in a field of its own.
+                done(reply.body["link"]?.jsonPrimitive?.contentOrNull.orEmpty())
             }
         }
     }
@@ -173,10 +173,9 @@ private fun DevicesCard(
     val colors = LocalColors.current
     var ending by remember { mutableStateOf<Device?>(null) }
     var replacing by rememberSaveable { mutableStateOf(false) }
-    // Shown once, and gone with the screen.
-    var code by remember { mutableStateOf("") }
+    // Said once it is done, and gone with the screen.
+    var ended by remember { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
-    if (code.isNotEmpty()) Secret(activity)
     Card {
         Title(pages.settingsPage_groups["acesso"].orEmpty(), size = LetterSizes.s16)
         Failure(failure)
@@ -199,11 +198,8 @@ private fun DevicesCard(
             }
         }
         if (state.owns) {
-            if (code.isNotEmpty()) {
-                Say(pages.access_newCode, size = LetterSizes.s13, color = colors.muted)
-                Title(code, size = LetterSizes.s28)
-            }
-            Button(pages.access_changeCode, { replacing = true }, Modifier.fillMaxWidth())
+            Button(pages.access_endLink, { replacing = true }, Modifier.fillMaxWidth())
+            if (ended) Say(pages.access_linkEnded, size = LetterSizes.s13, color = colors.muted)
         }
     }
     ending?.let { device ->
@@ -215,9 +211,9 @@ private fun DevicesCard(
         }, { ending = null })
     }
     if (replacing) {
-        Confirm(Icons.trash, pages.access_changeCodeTitle, pages.access_changeCodeText, pages.access_changeCode, {
+        Confirm(Icons.trash, pages.access_endLinkTitle, pages.access_endLinkText, pages.access_endLink, {
             replacing = false
-            activity.change(SettingsCommands.newCode(), { failure = it }) { code = it }
+            activity.change(SettingsCommands.endLink(), { failure = it }) { ended = true }
         }, { replacing = false })
     }
 }
