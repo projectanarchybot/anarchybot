@@ -8,6 +8,8 @@ mod adjusting;
 mod agenda;
 #[path = "core/alarms.rs"]
 mod alarms;
+#[path = "core/all_paused.rs"]
+mod all_paused;
 #[path = "core/apart_answers.rs"]
 mod apart_answers;
 #[path = "core/assistant.rs"]
@@ -42,6 +44,8 @@ mod conversations;
 mod conversing;
 #[path = "core/cost.rs"]
 mod cost;
+#[path = "core/covered.rs"]
+mod covered;
 #[path = "core/entering.rs"]
 mod entering;
 #[path = "core/events.rs"]

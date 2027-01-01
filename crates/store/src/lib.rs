@@ -27,6 +27,7 @@ mod board;
 mod bot_browser;
 mod bot_tables;
 mod briefing;
+mod browser_logins;
 mod browsers;
 mod calendar;
 mod calls;
@@ -70,6 +71,7 @@ mod help;
 mod hidden_words;
 mod items;
 mod kept_servers;
+mod kept_values;
 mod leaving;
 mod limits;
 mod line;
@@ -117,6 +119,7 @@ mod room;
 mod routine_agenda;
 mod routine_calls;
 mod routines;
+mod said;
 mod scheduled;
 mod schema;
 mod search;
@@ -125,6 +128,7 @@ mod seen_folders;
 mod sending_on;
 mod server_state;
 mod service_offers;
+mod shapes;
 mod shares;
 mod sharing;
 mod shelf;
@@ -202,6 +206,7 @@ pub use board::Start;
 pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
 pub use briefing::{Briefing, Kept as KeptBriefing};
+pub use browser_logins::BrowserLogin;
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
@@ -247,8 +252,8 @@ pub use group_pages::{GroupPage, GroupTurn};
 pub use groups::Group;
 pub use help::{FirstSteps, OwnMonth};
 pub use hidden_words::{
-    HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SHORTEST_HIDDEN, Stream as HiddenStream,
-    can_hide,
+    HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SECRET_MARK, SHORTEST_HIDDEN,
+    Stream as HiddenStream, can_hide,
 };
 pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,
@@ -326,7 +331,7 @@ pub use shelf_links::{KeptLink, LinkOpened, LinkedFile, NewLink};
 pub use shelf_sharing::{FileSharing, HousePerson, Mark, Shared, Thing};
 pub use site_desks::{Desk, SiteLine, Speaker, Visiting};
 pub use sites::{
-    CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
+    CardKept, LastUse, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
 };
 pub use skill_examples::{MOST_EXAMPLES, NewExample, SkillExample};
 pub use skill_files::{MOST_SKILL_BYTES, MOST_SKILL_FILES, SkillFile};

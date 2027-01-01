@@ -391,8 +391,8 @@ impl Core {
         Ok(accounts
             .into_iter()
             .map(|mut account| {
-                mask.hide(&mut account.signature);
-                mask.hide(&mut account.other_address);
+                mask.hide_written(&mut account.signature);
+                mask.hide_written(&mut account.other_address);
                 MailAccountSummary {
                     id: account.id,
                     name: account.name,
@@ -426,8 +426,8 @@ impl Core {
     }
 
     /// Keeps the signature of an account and the other address it sends from, which the server
-    /// of the account has to accept first. A signature sent back as it was shown, with its
-    /// hidden words, stays as it was.
+    /// of the account has to accept first. What was taken out of the signature as it was shown
+    /// is put back where its mask stayed.
     ///
     /// # Errors
     ///
@@ -444,14 +444,17 @@ impl Core {
         let account = inner.mail_account(person.clone(), &id).await?;
         let mask = inner.store.mask();
         let kept = |typed: String, stored: &str| {
-            let shown = mask.apply(stored) == typed.as_str();
-            if shown { stored.to_owned() } else { typed }
+            if mask.marks(&typed) {
+                mask.unmask(&[stored], typed)
+            } else {
+                Ok(typed)
+            }
         };
-        let signature = kept(signature.trim().replace("\r\n", "\n"), &account.signature);
+        let signature = kept(signature.trim().replace("\r\n", "\n"), &account.signature)?;
         if signature.chars().count() > LONGEST_SIGNATURE {
             return Err(CoreError::Invalid("the text is too long"));
         }
-        let mut other = kept(other.trim().to_owned(), &account.other_address);
+        let mut other = kept(other.trim().to_owned(), &account.other_address)?;
         if !other.is_empty() {
             other = plain_address(&other)?;
         }

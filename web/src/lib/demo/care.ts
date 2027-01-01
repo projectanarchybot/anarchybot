@@ -1,5 +1,5 @@
 /** How the made-up server is looked after, with what the drawing shows. */
-import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Copies, Space, ToolsInDay } from '../protocol'
+import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Copies, Fixing, Mark, Space, ToolsInDay } from '../protocol'
 import { at, DAY, yesterday } from './data'
 
 const GB = 1_000_000_000
@@ -17,6 +17,23 @@ const asks: AppAsk[] = [
   { number: 3, at: at(14, 20), text: 'Resumir as notas da reunião', bot: 'ivo', refused: false, tookMs: 40_000 },
   { number: 2, at: at(11, 5), text: 'Apagar a pasta “Antigos”', bot: 'ivo', refused: true },
   { number: 1, at: at(9, 42), text: 'Conferir um texto', bot: 'ivo', refused: false, tookMs: 60_000 },
+]
+
+const fixed: Fixing = {
+  running: false,
+  tookMs: 9_000,
+  found: [
+    { part: 'internet', state: 'fine' },
+    { part: 'claude', state: 'fixed' },
+    { part: 'codex', state: 'needs', why: 'signedOut' },
+  ],
+}
+
+/** The newest first. */
+const marks: Mark[] = [
+  { at: at(3, 12), what: 'version', from: at(3, 12) - 20_000, version: '1.4.0', newer: true },
+  { at: at(3, 10), what: 'copied', bytes: 412_000_000 },
+  { at: yesterday(18) + 47 * 60_000, what: 'out', from: yesterday(18) + 20 * 60_000, why: 'power' },
 ]
 
 /** How the card of the copy kept elsewhere starts, when the address asks. */
@@ -82,6 +99,11 @@ export class DemoCare {
         return this.#space
       case 'space':
         return this.#space
+      case 'happened':
+        return { marks }
+      case 'fix':
+      case 'fixing':
+        return fixed
       case 'goBack':
         this.#went = { at: question.at, failed: false }
         return this.#moments()

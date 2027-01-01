@@ -15,9 +15,15 @@
   import TextField from './TextField.svelte'
   import WhoUses from './WhoUses.svelte'
 
-  /** Without a password, keeps a new one. */
-  type Props = { one?: SitePassword; onclose: () => void }
-  let { one, onclose }: Props = $props()
+  type Props = {
+    /** Without a password, keeps a new one. */
+    one?: SitePassword
+    /** A password already written somewhere else, to be kept. */
+    written?: string
+    onkept?: () => void
+    onclose: () => void
+  }
+  let { one, written, onkept, onclose }: Props = $props()
 
   /** What stands for a key that is kept, which the server never sends back. */
   const KEPT = '•'.repeat(16)
@@ -27,12 +33,13 @@
   let site = $state(untrack(() => (one ? shortSite(one.site) : '')))
   let user = $state(untrack(() => one?.user ?? ''))
   /** Lives only while the dialog is open. */
-  let password = $state('')
+  let password = $state(untrack(() => written ?? ''))
   let agentIds = $state.raw(untrack(() => one?.agentIds ?? []))
   /** Left as it came, the key stays; written over, it is changed; emptied, it is taken away. */
   const keptKey = untrack(() => (one?.hasKey ? KEPT : ''))
   let codeKey = $state(keptKey)
   let byMail = $state(untrack(() => one?.byMail ?? false))
+  let askEach = $state(untrack(() => one?.askEach ?? false))
   /** Whether the person has a mailbox here, once known. */
   let mailbox = $state<boolean>()
   app.ask({ type: 'mailAccounts' }).then((accounts) => (mailbox = accounts.length > 0), () => {})
@@ -41,8 +48,10 @@
     // A click can leave the cursor among the dots: what is typed there is the key, without them.
     const typed = codeKey.replaceAll('•', '')
     const key = codeKey === keptKey || (codeKey && !typed) ? undefined : typed
-    const question = { type: 'putSitePassword', id: one?.id ?? newId(), site: site.trim(), user, password: password || undefined, agentIds, codeKey: key, byMail } as const
-    if (await asking.run(() => kept.change(app, question))) onclose()
+    const question = { type: 'putSitePassword', id: one?.id ?? newId(), site: site.trim(), user, password: password || undefined, agentIds, codeKey: key, byMail, askEach } as const
+    if (!(await asking.run(() => kept.change(app, question)))) return
+    onkept?.()
+    onclose()
   }
 </script>
 
@@ -65,6 +74,7 @@
       get={() => byMail}
       set={(on) => (byMail = on)}
     />
+    <SwitchLine name={t.sites.askEach} help={t.sites.askEachHelp} largerHelp get={() => askEach} set={(on) => (askEach = on)} />
     <WhoUses bind:agentIds />
   </div>
 </Dialog>

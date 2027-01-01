@@ -79,7 +79,11 @@ pub(super) struct Installing {
 
 impl Installing {
     pub(super) fn of(&self, id: &ProviderId) -> bool {
-        self.failed.is_none() && self.id == id.as_str()
+        self.running() && self.id == id.as_str()
+    }
+
+    pub(super) fn running(&self) -> bool {
+        self.failed.is_none()
     }
 }
 

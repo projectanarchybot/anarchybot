@@ -2,3 +2,5 @@
 # losing one does not give the other: the main one and the spare, each the middle line of what
 # `openssl pkey -pubout` writes (docs/publishing.md). While there is none, the program asks nobody
 # for a list and goes on with the one it came with.
+MCowBQYDK2VwAyEAnpKW9sn0/DvXHs22QhEwoL84qQfF4h9Fyc2GZJqT4BQ=
+MCowBQYDK2VwAyEA/BDw+KNiJZhAnsbk8thljeTlRwNzkEqrcPZk4lzs5bw=

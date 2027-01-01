@@ -64,7 +64,7 @@ impl Inner {
                 "this is written in the form of the request",
             )),
             // A certificate takes one yes for one entry, of the person whose it is.
-            StepKind::Details | StepKind::Certificate => {
+            StepKind::Details | StepKind::Password | StepKind::Certificate => {
                 let person = by.cloned().unwrap_or_else(PersonId::owner);
                 let is_theirs = self.store.turn_asker(turn).await? == Some(person);
                 if answer != Answer::Once || !is_theirs {
@@ -130,6 +130,7 @@ impl Inner {
             user,
             agent_ids: Vec::new(),
             second: Default::default(),
+            used: None,
         });
         if !entry.agent_ids.contains(&form.asked.agent_id) {
             entry.agent_ids.push(form.asked.agent_id.clone());
@@ -140,7 +141,8 @@ impl Inner {
             .seal(&password_id(&entry.id), password)?;
         let second = SecondChange::default();
         let store = &self.store;
-        Ok(store
+        let id = entry.id.clone();
+        store
             .put_site_password(
                 form.person.clone(),
                 entry,
@@ -148,7 +150,15 @@ impl Inner {
                 second,
                 crate::now(),
             )
-            .await?)
+            .await?;
+        // The bot that asked had it written just now.
+        let agent = form.asked.agent_id.clone();
+        let conversation = Some(form.asked.conversation_id.clone());
+        store
+            .site_password_used(id, agent, conversation, crate::now())
+            .await?;
+        self.cover_kept().await;
+        Ok(())
     }
 }
 

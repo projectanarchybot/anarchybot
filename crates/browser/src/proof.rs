@@ -3,17 +3,29 @@
 
 use std::{future::pending, sync::Arc, time::Duration};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::time::sleep;
 
-use crate::{page::Page, pool::Browsers};
+use crate::{act::Area, page::Page, pool::Browsers};
 
 /// How often the page is looked at while the person has it and leaves it alone.
 const EVERY: Duration = Duration::from_secs(1);
+/// How many of the first looks, once the person takes it, bring the proof into view: the page is
+/// still being laid out in the size of their screen.
+const BRINGS: u8 = 2;
 /// How many looks in a row must say it is over: a page between two states says nothing.
 const SURE: u32 = 2;
 const LOOK: &str = include_str!("proof.js");
+
+/// Where the box of a proof stands on the page, in the pixels of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ProofBox {
+    #[serde(flatten)]
+    pub area: Area,
+    /// In a frame of the service that asks for it, whose own box is smaller than the frame.
+    pub framed: bool,
+}
 
 /// What a page shows of a proof at one moment.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -23,6 +35,7 @@ pub(crate) struct Look {
     done: bool,
     /// Whether something of a proof is on it.
     pub(crate) asked: bool,
+    at: Option<ProofBox>,
     /// The places where a widget leaves what was proven, and those of them that hold it.
     answers: u32,
     answered: u32,
@@ -68,8 +81,9 @@ impl<'a> Looking<'a> {
         }
     }
 
-    /// `None` when it cannot be told, such as while another tab is shown.
-    pub(crate) async fn look(&mut self) -> Option<Look> {
+    /// `None` when it cannot be told, such as while another tab is shown. With `bring`, a proof out
+    /// of what shows of the page is scrolled to.
+    pub(crate) async fn look(&mut self, bring: bool) -> Option<Look> {
         let session = self.page.session().ok()?;
         if *self.tab.get_or_insert_with(|| session.clone()) != session {
             return None;
@@ -80,7 +94,9 @@ impl<'a> Looking<'a> {
                 Some(world) => world.clone(),
                 None => self.page.world("anarchy").await.ok()?,
             };
-            let asked = json!({"expression": LOOK, "contextId": world, "returnByValue": true});
+            let expression = format!("({LOOK})({bring})");
+            let asked =
+                json!({"expression": expression, "contextId": world, "returnByValue": true});
             match self.page.call("Runtime.evaluate", asked).await {
                 Ok(mut answered) => {
                     self.world = Some(world);
@@ -104,24 +120,36 @@ impl Browsers {
         };
         let _asked = window.ask_proof(Arc::clone(&shown.page));
         let mut looking = Looking::new(&shown.page);
-        let mut proof = looking.look().await.map(Proof::new);
+        let mut proof = looking.look(false).await.map(Proof::new);
         let mut held = window.held.subscribe();
         loop {
             // Nothing is read while the person does not have it.
             if held.wait_for(|held| *held).await.is_err() {
                 return pending().await;
             }
+            // Said at once, so that who has it is taken to the box.
+            let mut brings = BRINGS;
+            if let Some(now) = looking.look(true).await {
+                brings -= 1;
+                window.found_proof(now.at);
+            }
             let mut sure = 0;
             while window.is_held() {
                 sleep(EVERY).await;
-                if !window.is_quiet() || shown.page.is_loading() || !shown.page.is_open() {
+                if shown.page.is_loading() || !shown.page.is_open() {
                     sure = 0;
                     continue;
                 }
-                let Some(now) = looking.look().await else {
+                let Some(now) = looking.look(brings > 0).await else {
                     sure = 0;
                     continue;
                 };
+                brings = brings.saturating_sub(1);
+                window.found_proof(now.at);
+                if !window.is_quiet() {
+                    sure = 0;
+                    continue;
+                }
                 match &mut proof {
                     Some(proof) => sure = if proof.over(&now) { sure + 1 } else { 0 },
                     None => proof = Some(Proof::new(now)),
@@ -144,6 +172,7 @@ mod tests {
             url: url.to_owned(),
             done: true,
             asked,
+            at: None,
             answers,
             answered,
         }

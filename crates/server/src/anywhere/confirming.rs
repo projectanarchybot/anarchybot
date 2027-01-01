@@ -29,6 +29,7 @@ pub(crate) enum Sensitive {
     SetAwake,
     Export,
     SetAccountSure,
+    RemoveServer,
 }
 
 struct Question {

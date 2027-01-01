@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp } from '../lib/app.svelte'
   import { list } from '../lib/format'
   import { longDate } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Certificate } from '../lib/protocol'
-  import RowMenu from '../ui/RowMenu.svelte'
   import CertificateDialog from './CertificateDialog.svelte'
   import type { Forgetting } from './forgetting'
   import { shortSite } from './kept.svelte'
+  import KeptMenu from './KeptMenu.svelte'
   import KeptRow from './KeptRow.svelte'
 
   type Props = { certificates: Certificate[]; onforget: (one: Forgetting) => void }
@@ -38,13 +38,10 @@
     <li>
       <KeptRow icon="shield" tone="green" title={one.name} detail={detail(one)}>
         {#snippet end()}
-          <RowMenu
-            label={t.sites.more(one.name)}
-            size={narrow.current ? 44 : 36}
-            items={[
-              { name: t.sites.edit, chosen: () => (editing = one) },
-              { name: t.sites.forget, danger: true, chosen: () => onforget({ title: t.sites.certificate.forgetTitle(one.name), text: t.sites.certificate.forgetText, question: { type: 'removeCertificate', id: one.id } }) },
-            ]}
+          <KeptMenu
+            name={one.name}
+            onedit={() => (editing = one)}
+            onforget={() => onforget({ title: t.sites.certificate.forgetTitle(one.name), text: t.sites.certificate.forgetText, question: { type: 'removeCertificate', id: one.id } })}
           />
         {/snippet}
       </KeptRow>

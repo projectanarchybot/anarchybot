@@ -250,6 +250,14 @@ impl Store {
         &self,
         now: i64,
     ) -> Result<Vec<CertificateEnding>, StoreError> {
+        // Asked every minute: a server that keeps none never writes for it.
+        let any = self.read(|connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM certificates)";
+            Ok(connection.query_row(sql, [], |row| row.get::<_, bool>(0))?)
+        });
+        if !any.await? {
+            return Ok(Vec::new());
+        }
         let change = move |connection: &Connection| {
             let sql = "UPDATE certificates
                 SET warned = CASE WHEN until - ?1 <= 7 * ?2 THEN 7 ELSE 30 END

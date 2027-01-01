@@ -209,6 +209,47 @@ test('on a phone each is a group of its own, and who only watches has neither', 
   await expect(page.getByRole('link', { name: /^Senhas dos sites|^Seus dados/ })).toHaveCount(0)
 })
 
+test('what looks like a password waits, and goes only as the person says', async ({ page }) => {
+  await page.goto('/?scene=sites#/conversa/petshop')
+  const field = page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
+  const warning = page.getByRole('alertdialog', { name: 'Isto parece uma senha' })
+  await field.fill('a senha do mercado é Girassol#2026')
+  await field.press('Enter')
+  await expect(field).toHaveValue('a senha do mercado é ••••••••')
+  // Left on the way that sends nothing.
+  await expect(warning.getByRole('button', { name: 'Cancelar' })).toBeFocused()
+  await warning.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(field).toHaveValue('a senha do mercado é Girassol#2026')
+
+  await field.press('Enter')
+  await warning.getByRole('button', { name: 'Guardar em Senhas' }).click()
+  const form = dialog(page, 'Guardar uma senha')
+  await expect(form.getByLabel('Senha', { exact: true })).toHaveValue('Girassol#2026')
+  await form.getByRole('textbox', { name: 'Site' }).fill('mercado.exemplo.com')
+  await keep(form)
+  await expect(warning).toHaveCount(0)
+  await expect(field).toHaveValue('')
+  await expect(page.getByText('a senha do mercado é [guardada em Senhas]')).toBeVisible()
+  await expect(page.getByText('Girassol#2026')).toHaveCount(0)
+})
+
+test('a site is left one at a time or all at once', async ({ page }) => {
+  await openSettings(page, 'senhas')
+  const logins = card(page, 'Sites com login')
+  await logins.getByRole('button', { name: 'Sair de mercado.exemplo.com' }).click()
+  await expect(logins).not.toContainText('mercado.exemplo.com')
+  await logins.getByRole('button', { name: 'Sair de todos' }).click()
+  await dialog(page, 'Sair de todos os sites?').getByRole('button', { name: 'Sair de todos' }).click()
+  await expect(logins).toContainText('Os bots não estão com login em nenhum site.')
+})
+
+test('the address of the browser offers what was opened before', async ({ page }) => {
+  await page.goto('/?scene=sites#/navegador/luz')
+  await page.getByRole('textbox', { name: 'Endereço' }).click()
+  await expect(page.getByRole('combobox', { name: 'Endereço' })).toBeFocused()
+  await expect(page.locator('datalist option')).toHaveCount(3)
+})
+
 /** The demonstration opens no file: any bytes stand for one, and `errada` for a wrong password. */
 const CERTIFICATE = { name: 'marina.pfx', mimeType: 'application/x-pkcs12', buffer: Buffer.alloc(2000) }
 

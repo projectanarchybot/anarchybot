@@ -1,0 +1,22 @@
+[
+  { "before": "a chave é ", "key": ["sk-ant-api03-", "Ab3dEf6hIj9kLm2nOp5qRs8t"], "after": " e pronto" },
+  { "before": "", "key": ["sk-proj-", "Zx81Qw92Er73Ty64Ui55Op46"], "after": "." },
+  { "before": "OPENAI_API_KEY=", "key": ["sk-", "9f8e7d6c5b4a39281706f5e4d3c2b1a0"], "after": "" },
+  { "before": "pay with ", "key": ["sk_li", "ve_", "4eC39HqLyjWZpT3l"], "after": " please" },
+  { "before": "token: ", "key": ["gh", "p_", "0123456789abcdefghijABCDEFGHIJ012345"], "after": "" },
+  { "before": "(", "key": ["github_", "pat_", "11ABCDEFG0123456789_abcdefghij"], "after": ")" },
+  { "before": "id ", "key": ["AK", "IA", "IOSFODNN7EXAMPLE"], "after": "" },
+  { "before": "", "key": ["AI", "za", "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"], "after": "" },
+  { "before": "slack ", "key": ["xo", "xb-", "123456789012-abcdefghij"], "after": "" },
+  { "before": "Authorization: Bearer ", "key": ["ey", "JhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbmEifQ.c2lnbmF0dXJlLTEyMw"], "after": "." },
+  { "before": "bot ", "key": ["123456789", ":AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw1"], "after": "" },
+  { "before": "veja:\n", "key": ["-----BEGIN RSA PRIVATE ", "KEY-----\nMIIEowIBAAKCAQEA0\n-----END RSA PRIVATE KEY-----"], "after": "\nfim" },
+  { "before": "postgres://ana:", "key": ["s3nh4", "-forte"], "after": "@banco.exemplo.com/loja" },
+  { "before": "the sk- prefix and ghp_ are how keys begin", "key": [], "after": "" },
+  { "before": "sk-learn-is-a-library-for-python-people", "key": [], "after": "" },
+  { "before": "AKIAMOUNTAINBIKESANDMORE e AIzaemoji", "key": [], "after": "" },
+  { "before": "o pedido 123456789: chegou, eyJ não é nada", "key": [], "after": "" },
+  { "before": "https://loja.exemplo.com:8080/a@b e ssh://ana@host e mailto:bia@exemplo.com", "key": [], "after": "" },
+  { "before": "-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----", "key": [], "after": "" },
+  { "before": "risk-assessment2024-final-version-of-it-all", "key": [], "after": "" }
+]
