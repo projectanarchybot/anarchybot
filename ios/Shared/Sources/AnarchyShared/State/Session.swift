@@ -222,6 +222,11 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
+    /// Says a command whose answer is waited for by who asks, however long it takes.
+    func tell(_ command: Command, reply: @escaping (Reply) -> Void) {
+        link.tell(command, reply: reply)
+    }
+
     /// Says a command of a call. Refused, it is not a thing the person wrote that was lost.
     func say(_ command: Command, reply: @escaping (Reply) -> Void = { _ in }) {
         link.tell(command, reply: reply)

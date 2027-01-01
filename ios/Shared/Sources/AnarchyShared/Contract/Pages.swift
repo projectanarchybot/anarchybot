@@ -26,9 +26,14 @@ public struct Item: Codable, Sendable, Equatable, Identifiable {
     /// Only when it has an hour.
     public var dueAt: Int64?
     public var doneAt: Int64?
+    @Lenient public var createdAt: Int64 = 0
+    /// Nothing when it is of the whole house.
+    public var owner: String?
     @Lenient public var version: Int = 0
     public var conversationId: String?
     public var stage: String?
+    /// Where it sits in its column.
+    public var position: String?
     /// How it comes back, when it does.
     public var `repeat`: Value?
     public var agentId: String?
