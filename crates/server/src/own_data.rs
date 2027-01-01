@@ -1,7 +1,7 @@
 //! What is a person's own of the server: the record of who entered, the file they take with them,
 //! the account they ask to be erased, and the clock that erases it when its days are over.
 
-use std::{pin::Pin, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Who};
 use anarchy_store::{BrowserId, EntryKind, NewEntry, PersonId, Role};
@@ -26,9 +26,6 @@ pub(crate) const MY_DATA: &str = "/my-data";
 /// How often the accounts whose days are over are looked for.
 const LOOKED_EVERY: Duration = Duration::from_secs(60 * 60);
 
-/// The answering of one of these commands.
-type Answering<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
-
 /// What the screen of a person is told of their own account.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,13 +37,7 @@ pub(crate) struct OwnState {
 }
 
 impl Session {
-    /// On the heap, made here: the one function every command goes through would otherwise hold
-    /// all of this on the stack, which the tests of the server do not have to spare.
-    pub(crate) fn own_data(&mut self, request: u64, command: Command) -> Answering<'_> {
-        Box::pin(self.answer_own_data(request, command))
-    }
-
-    async fn answer_own_data(&mut self, request: u64, command: Command) {
+    pub(crate) async fn own_data(&mut self, request: u64, command: Command) {
         let done = match command {
             Command::EraseAccount => return self.erase_account(request).await,
             Command::Stay => return self.stay(request).await,
