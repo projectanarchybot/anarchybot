@@ -60,7 +60,8 @@ test('a service that only goes back to the computer of the server says so, with 
   await expect(notion).toContainText('precisa ser conectado no computador do servidor')
   await expect(notion.getByRole('textbox')).toHaveCount(0)
   await notion.getByRole('button', { name: 'Enviar aviso' }).click()
-  await expect(notion.getByRole('status')).toHaveText('Aviso enviado.')
+  // The head of the service has a status of its own.
+  await expect(notion.getByRole('status').filter({ hasText: 'Aviso enviado.' })).toBeVisible()
 })
 
 test('a system of a team is linked with nothing typed', async ({ page }) => {

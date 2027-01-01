@@ -36,7 +36,7 @@ photographed('the card of the accounts', 'sc-cartao-conta', async (page) => {
 })
 
 photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', async (page) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/ferramentas')
   await card(page, 'Outras ferramentas').getByRole('button', { name: 'Pôr outra ferramenta' }).click()
   await dialog(page, 'Pôr outra ferramenta').getByRole('button', { name: 'Instalar' }).first().click()
   await dialog(page, 'Instalar o Kimi Code?').getByRole('button', { name: 'Instalar' }).click()
@@ -105,11 +105,11 @@ test('asking a bot for help opens a conversation with the request written', asyn
   await linkEmail(page, 'marina@nada.exemplo.com')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
   await page.getByRole('button', { name: 'Pedir ajuda a um bot' }).click()
-  await expect(page.getByRole('textbox')).toHaveValue(/Não foi possível conectar meu e-mail/)
+  await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/Não foi possível conectar meu e-mail/)
 })
 
 photographed('tying the chat of Telegram', 'sc-telegram', async (page) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/avisos')
   const form = await disconnectTelegram(page)
   await form.getByLabel('Token do bot').fill('123456:test-token')
   await page.keyboard.press('Enter')
@@ -117,7 +117,7 @@ photographed('tying the chat of Telegram', 'sc-telegram', async (page) => {
 })
 
 photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=still#/configuracoes/avisos')
   const form = await tieWhatsapp(page)
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toBeVisible()
 })
