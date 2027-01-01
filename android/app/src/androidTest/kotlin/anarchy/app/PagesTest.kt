@@ -7,6 +7,7 @@ import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.link.Server
 import anarchy.shared.state.newId
+import anarchy.shared.things.SettingsSection
 import anarchy.shared.things.dollars
 import anarchy.testing.until
 import androidx.compose.ui.semantics.SemanticsActions
@@ -357,11 +358,18 @@ class PagesTest : Walking("pages") {
 
     private fun seeingToTheServer(screen: ActivityScenario<MainActivity>) {
         tap(hasContentDescription(words.settings))
+        await(tag("settingsEntry"))
+        picture("ajustes")
+        everythingIsNamed()
+        largeAndBack("ajustes")
+        openSection("servidor")
         node(hasText(pages.report_done)).performScrollTo()
         picture("denuncias")
         everythingIsNamed()
         reach(hasText(pages.report_done))
         awaitGone(hasText(pages.report_done))
+        goBack()
+        openSection("provedores")
         node(tag("changeLimit")).performScrollTo()
         press(tag("changeLimit"))
         node(tag("monthLimit")).performTextInput("20")
@@ -375,6 +383,8 @@ class PagesTest : Walking("pages") {
         picture("configuracoes")
         everythingIsNamed()
         largeAndBack("configuracoes")
+        goBack()
+        picturingEverySection()
 
         node(tag("people")).performScrollTo()
         press(tag("people"))
@@ -393,6 +403,18 @@ class PagesTest : Walking("pages") {
         dividingWithAnother()
         goBack()
         await(hasText(words.appsPage_work))
+    }
+
+    /** From the way into the settings and back to it. */
+    private fun picturingEverySection() {
+        val sections = SettingsSection.entries.filter { it != SettingsSection.PESSOAS }
+        for (section in sections) {
+            openSection(section.key)
+            await(tag("settings-${section.key}"))
+            picture("ajustes-${section.key}")
+            everythingIsNamed()
+            goBack()
+        }
     }
 
     /** With two in the house, what is divided and what each role may do are on the page. */
@@ -561,8 +583,11 @@ class PagesTest : Walking("pages") {
         enterAs(invited("Carla", "viewer"))
         until("not in as one who only looks") { state?.watches == true }
         tap(hasContentDescription(words.settings))
-        node(tag("leave")).performScrollTo()
+        await(tag("section-dispositivos"))
         assertTrue(compose.onAllNodes(tag("people")).fetchSemanticsNodes().isEmpty())
+        openSection("dispositivos")
+        node(tag("leave")).performScrollTo()
+        goBack()
         goBack()
         // The app of the bots is of the advanced mode: its page is reached from the conversation.
         tap(hasText(words.apps["conversas"]!!))
@@ -580,6 +605,7 @@ class PagesTest : Walking("pages") {
 
     private fun leaving() {
         tap(hasContentDescription(words.settings))
+        openSection("dispositivos")
         node(tag("leave")).performScrollTo()
         press(tag("leave"))
         node(tag("leaveNow")).performScrollTo()
@@ -592,6 +618,7 @@ class PagesTest : Walking("pages") {
         enterAs(guest)
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        openSection("perfil")
         node(tag("eraseAccount")).performScrollTo()
         picture("apagar-conta")
         everythingIsNamed()

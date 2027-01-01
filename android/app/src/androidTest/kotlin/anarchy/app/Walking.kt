@@ -102,6 +102,9 @@ abstract class Walking(
         node(matcher and isEnabled()).performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    /** From the way into the settings to one of its sections. */
+    protected fun openSection(section: String) = reach(tag("section-$section"))
+
     /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
     protected fun goBack() = tap(hasContentDescription(words.back))
 

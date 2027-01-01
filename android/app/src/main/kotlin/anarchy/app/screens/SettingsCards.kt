@@ -1,5 +1,5 @@
-// The cards of the settings that are of the server: the limit of everybody, the devices that are in
-// and the way to the people (web/src/settings).
+// The cards of the settings that change the server: the limit of everybody, the devices that are in
+// and the voice (web/src/settings).
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
@@ -32,12 +32,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,33 +74,7 @@ internal fun MainActivity.change(
 }
 
 @Composable
-internal fun ServerCards(
-    activity: MainActivity,
-    state: TeamState,
-    way: Way,
-) {
-    val pages = pageWords()
-    // Coming in again makes a new session, which is asked too; what was open in the card stays.
-    LaunchedEffect(activity.graph.session) { activity.graph.tell { read(PageQuestions.settings) } }
-    val care = rememberSaveableStateHolder()
-    val settings = state.readAs("settings", ServerSettings.serializer())
-    if (settings != null) {
-        if (state.owns) {
-            care.SaveableStateProvider(state.workspace?.serverName.orEmpty()) { ServerCareCard(activity, state, settings) }
-        }
-        if (state.owns) AccountsCard(activity, settings)
-        if (state.owns) LimitCard(activity, state, settings)
-        DevicesCard(activity, state, settings.sessions)
-    }
-    if (state.owns && state.workspace?.voice == "on") VoiceCard(activity)
-    // Who only looks divides nothing and takes care of nobody.
-    if (state.participates) {
-        Button(pages.settingsPage_groups["pessoas"].orEmpty(), { way.go(Place.Page("pessoas")) }, Modifier.fillMaxWidth().testTag("people"))
-    }
-}
-
-@Composable
-private fun LimitCard(
+internal fun LimitCard(
     activity: MainActivity,
     state: TeamState,
     settings: ServerSettings,
@@ -168,7 +140,7 @@ private fun LimitSheet(
 }
 
 @Composable
-private fun DevicesCard(
+internal fun DevicesCard(
     activity: MainActivity,
     state: TeamState,
     devices: List<Device>,
@@ -225,13 +197,11 @@ private fun DevicesCard(
 
 /** Takes the voice off the server; it is put there where the person first speaks. */
 @Composable
-private fun VoiceCard(activity: MainActivity) {
+internal fun VoiceLine(activity: MainActivity) {
     val w = LocalWords.current
     var failure by rememberSaveable { mutableStateOf("") }
-    Card {
-        Title(pageWords().settingsPage_groups["voz"].orEmpty(), size = LetterSizes.s16)
-        Say(w.voice_on, color = LocalColors.current.muted)
-        Failure(failure)
-        Button(w.voice_remove, { activity.change(SettingsCommands.removeVoice(), { failure = it }) }, Modifier.fillMaxWidth())
-    }
+    Say(pageWords().settingsPage_groups["voz"].orEmpty(), weight = FontWeight.Medium)
+    Say(w.voice_on, size = LetterSizes.s13, color = LocalColors.current.muted)
+    Failure(failure)
+    Button(w.voice_remove, { activity.change(SettingsCommands.removeVoice(), { failure = it }) }, Modifier.fillMaxWidth())
 }

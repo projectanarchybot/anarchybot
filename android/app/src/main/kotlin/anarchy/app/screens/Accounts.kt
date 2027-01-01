@@ -64,7 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.nullable
 
 /** The names of the programs, as web/src/lib/texts.ts writes them. */
-private val TOOL_NAMES = mapOf("claude" to "Claude Code", "codex" to "Codex")
+internal val TOOL_NAMES = mapOf("claude" to "Claude Code", "codex" to "Codex")
 
 /** How often the server is asked how an installation goes, and how a sign-in goes. */
 private const val INSTALL_EVERY_MS = 700L

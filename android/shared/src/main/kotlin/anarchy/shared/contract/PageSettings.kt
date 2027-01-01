@@ -124,6 +124,8 @@ data class Program(
     val installed: Boolean = false,
     val version: String? = null,
     val broken: Boolean = false,
+    /** How it is signed in, absent while it is not. */
+    val account: String? = null,
 )
 
 /** How signing an account in goes. `step`: `starting`, `waiting`, `checking`, `done` or `failed`. */
@@ -174,7 +176,9 @@ data class ServerSettings(
     val store: StoreList? = null,
     val registrations: List<Registration> = emptyList(),
     val google: GoogleApps = GoogleApps(),
-    val notices: ChatBots = ChatBots(),
+    val notices: Notices = Notices(),
+    /** Whether the links the bots send show their titles. */
+    val linkCards: Boolean = false,
     /** `here`, `away`, `docker` or `server`: where whoever asks stands for adding a program of its computer. */
     val programs: String? = null,
     val backup: LastCopy? = null,

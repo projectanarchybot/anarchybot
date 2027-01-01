@@ -61,6 +61,7 @@ class HeardTest : Walking("heard") {
     private fun allowed() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        openSection("permissoes")
         node(hasText(words.app_heardOn)).performScrollTo()
         assertTrue("it came on by itself", !graph.heard.on && graph.heard.picked.isEmpty())
         picture("avisos-desligado")

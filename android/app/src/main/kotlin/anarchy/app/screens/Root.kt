@@ -17,6 +17,9 @@ import anarchy.shared.look.AnarchyTheme
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.state.TeamState
+import anarchy.shared.things.SettingsSection
+import anarchy.shared.things.sectionAsked
+import anarchy.shared.things.settingsReader
 import android.graphics.Color
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
@@ -68,8 +71,11 @@ sealed interface Place {
     @Serializable
     data object Requests : Place
 
+    /** The way into the settings, or the `section` of them that is open. */
     @Serializable
-    data object Settings : Place
+    data class Settings(
+        val section: String = "",
+    ) : Place
 
     @Serializable
     data object NewBot : Place
@@ -154,7 +160,11 @@ class Way(
 
     fun go(place: Place) {
         if (here == place) return
-        if (beside && place is Place.Chat && here is Place.Chat) replace(place) else stack.add(place)
+        val over = here
+        val swaps =
+            (place is Place.Chat && over is Place.Chat) ||
+                (place is Place.Settings && over is Place.Settings && over.section.isNotEmpty())
+        if (beside && swaps) replace(place) else stack.add(place)
     }
 
     fun beside() = Way(stack, beside = true)
@@ -236,19 +246,30 @@ private suspend fun Graph.firstScreen() {
     session?.state?.first { it.workspace != null || it.link != LinkState.Connecting }
 }
 
-/** The screen an address leads to, over the first one. */
-private fun placeOf(address: String): Place? {
+/** The screens an address leads to, over the first one: a section of the settings is over their way in. */
+private fun placesOf(
+    address: String,
+    state: TeamState,
+): List<Place> {
     val parts = address.removePrefix("#/").split('/')
-    return when (parts.first()) {
-        "conversa", "navegador" -> Place.Chat(parts[1])
-        "ligacao" -> Place.Call(parts[1])
-        "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
-        "pedidos" -> Place.Requests
-        "novo-bot" -> Place.NewBot
-        "rotinas" -> Place.Page("rotinas")
-        "configuracoes" -> Place.Settings
-        else -> null
+    if (parts.first() == "configuracoes") {
+        val section = parts.getOrNull(1)?.let { sectionAsked(it, state.settingsReader()) }
+        return listOf(Place.Settings()) + listOfNotNull(section?.let(::settingsPlace))
     }
+    val place =
+        when (parts.first()) {
+            "conversa", "navegador" -> Place.Chat(parts[1])
+            "ligacao" -> Place.Call(parts[1])
+            "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
+            "pedidos" -> Place.Requests
+            "novo-bot" -> Place.NewBot
+            "rotinas" -> Place.Page("rotinas")
+            "quadro" -> Place.Board
+            "uso" -> Place.Page("uso")
+            "prontos" -> Place.Page("prontos")
+            else -> null
+        }
+    return listOfNotNull(place)
 }
 
 @Composable
@@ -260,7 +281,10 @@ fun Inside(
     val asked = activity.asked
     // Whether what is asked came with the start, when there is nowhere the person was.
     val starting = remember { booleanArrayOf(activity.asked != null) }
-    LaunchedEffect(asked) {
+    // Who may see a section is only known once the server told who is in.
+    val waits = asked?.startsWith("#/configuracoes/") == true && state.workspace == null
+    LaunchedEffect(asked, waits) {
+        if (waits) return@LaunchedEffect
         val cold = starting[0]
         starting[0] = false
         if (asked == null) return@LaunchedEffect
@@ -273,7 +297,7 @@ fun Inside(
             way.tab(Place.Home)
             // The box of the first screen listens.
             if (asked.endsWith("/falar")) activity.talking = true
-            placeOf(asked)?.let(way::go)
+            placesOf(asked, state).forEach(way::go)
             // On a webview too old for the web, the browser of the phone opens it, over its conversation.
             val server = activity.graph.session?.server
             if (browser && server != null) open(activity, "${server.origin}/$asked")
@@ -342,13 +366,19 @@ fun Inside(
             val here = way.here
             if (wide && (here == Place.Chats || here is Place.Chat)) {
                 TwoColumns(activity, { contacts(state, list) }) { if (here is Place.Chat) talk(state, here) }
+            } else if (wide && here is Place.Settings) {
+                // As on a wide screen of the web: the sections stay beside the one that is open.
+                val shown = here.section.ifEmpty { SettingsSection.PERFIL.key }
+                TwoColumns(activity, { SettingsScreen(activity, state, list, "") }) {
+                    SettingsScreen(activity, state, way, shown, tabs = false)
+                }
             } else {
                 when (val place = here) {
                     Place.Home -> HomeScreen(activity, state, way)
                     Place.Chats -> contacts(state, way)
                     Place.Apps -> AppsScreen(activity, state, way)
                     Place.Requests -> RequestsScreen(activity, state, way)
-                    Place.Settings -> SettingsScreen(activity, way)
+                    is Place.Settings -> SettingsScreen(activity, state, way, place.section)
                     Place.NewBot -> NewBotScreen(activity, state, way)
                     Place.Search -> SearchScreen(activity, state, way)
                     is Place.Folder -> FolderScreen(activity, state, way, place.id)

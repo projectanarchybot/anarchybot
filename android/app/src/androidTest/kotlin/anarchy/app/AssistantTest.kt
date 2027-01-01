@@ -76,6 +76,7 @@ class AssistantTest : Walking("assist") {
     private fun beingChosen() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        openSection("dispositivos")
         node(tag("assistant")).performScrollTo()
         await(hasText(words.app_assistantOff))
         picture("configuracoes-assistente")
@@ -93,6 +94,7 @@ class AssistantTest : Walking("assist") {
         // What writes down speech for the other apps stays as it was.
         assertEquals(recognizer, shell("settings get secure voice_recognition_service"))
         // Back to the apps, where the settings were opened from.
+        goBack()
         goBack()
         tap(hasText(words.apps["inicio"]!!))
         await(tag("ask"))

@@ -23,7 +23,8 @@ import kotlinx.coroutines.launch
  */
 private val PLACE =
     Regex(
-        "#/(novo-bot|falar|pedidos|rotinas|configuracoes(/[A-Za-z]{1,20})?|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
+        "#/(novo-bot|falar|pedidos|rotinas|quadro|uso|prontos|configuracoes(/[A-Za-z]{1,20})?" +
+            "|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
             "|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista|falar|semana))?)?)?",
     )
 

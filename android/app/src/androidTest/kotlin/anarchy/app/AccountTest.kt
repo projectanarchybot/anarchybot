@@ -149,6 +149,7 @@ class AccountTest : Walking("account") {
     private fun leavingTheAccount() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        openSection("servidor")
         await(hasText(EMAIL, substring = true))
         picture("conta-configuracoes")
         instrumentation.runOnMainSync { graph.leave() }

@@ -10,7 +10,7 @@ import java.io.File
 
 class ContractTest {
     /** `wire.rs`, and the file whose commands it takes in as its own. */
-    private val wire = source("wire") + source("team_care") + source("shelf")
+    private val wire = source("wire") + source("team_care") + source("shelf") + source("inside")
     private val talking = source("talking")
 
     private fun source(name: String) = File(System.getProperty("repository"), "crates/server/src/$name.rs").readText()
@@ -36,7 +36,7 @@ class ContractTest {
             listOf("CallCommand", "MeetingCommand", "GeneralCommand").flatMap { enum ->
                 Regex("rename = \"(\\w+)\"").findAll(body(enum)).map { it.groupValues[1] }
             }
-        val enums = listOf("Command", "CareCommand", "GeneralCommand", "TeamCareCommand", "FilesCommand", "AccountCommand")
+        val enums = listOf("Command", "CareCommand", "GeneralCommand", "TeamCareCommand", "FilesCommand", "AccountCommand", "InsideCommand")
         val known = enums.flatMap { variants(it) } + written
         assertEquals(emptyList<String>(), COMMANDS_SENT - known)
     }

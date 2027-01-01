@@ -68,17 +68,6 @@ data class GoogleApps(
     val calendar: List<GoogleAccount> = emptyList(),
 )
 
-@Serializable
-data class ChatBotState(
-    val error: String? = null,
-)
-
-/** The part of the notices that says whether the bot of a chat answers. */
-@Serializable
-data class ChatBots(
-    val discordBot: ChatBotState? = null,
-)
-
 /** Which bot uses a linked service, and how far it goes: `reads`, `asks` or `does`. Without a level, not at all. */
 @Serializable
 data class BotLevel(
