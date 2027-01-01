@@ -272,6 +272,7 @@ class PagesTest : Walking("pages") {
         picture("rotinas")
         everythingIsNamed()
         largeAndBack("rotinas")
+        callingFromOutside()
         goBack()
 
         openApp("automacoes")
@@ -310,6 +311,24 @@ class PagesTest : Walking("pages") {
         picture("fluxos")
         everythingIsNamed()
         goBack()
+    }
+
+    /** The address and the secret of one called from outside, and no command to type, even with everything shown. */
+    private fun callingFromOutside() {
+        advanced(true)
+        tap(hasText("Resumo"))
+        reach(hasText(pages.routinesPage_kinds_call))
+        tap(hasText(words.form_save))
+        await(hasText(pages.routinesPage_shownOnce))
+        // No picture: a screen with a secret refuses to be captured.
+        awaitGone(hasText("curl", substring = true))
+        goBack()
+        advanced(false)
+    }
+
+    private fun advanced(on: Boolean) {
+        elsewhere { tell(Command("setMode", buildJsonObject { put("advanced", on) })) }
+        until("the advanced mode did not change") { state?.advanced == on }
     }
 
     /** What it would have done with the past, gathering what comes, and waiting for what does not. */
@@ -523,7 +542,6 @@ class PagesTest : Walking("pages") {
 
     /** The model, the limit and the skills are offered only to who turned the advanced mode on. */
     private fun picturingWhatTheAdvancedModeAdds() {
-        val mode = { on: Boolean -> Command("setMode", buildJsonObject { put("advanced", on) }) }
         // The card of the skills shows only where the team has one.
         val skill =
             buildJsonObject {
@@ -536,13 +554,13 @@ class PagesTest : Walking("pages") {
                 put("version", 0)
                 putJsonArray("agentIds") {}
             }
-        elsewhere { tell(mode(true), Command("putSkill", buildJsonObject { put("skill", skill) })) }
+        advanced(true)
+        elsewhere { tell(Command("putSkill", buildJsonObject { put("skill", skill) })) }
         for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to "Planejar viagem")) {
             node(hasText(title)).performScrollTo()
             picture(name)
         }
-        elsewhere { tell(mode(false)) }
-        until("the advanced mode stayed on") { state?.advanced == false }
+        advanced(false)
     }
 
     /** Two areas touched one right after the other are both kept, and are there on coming back. */

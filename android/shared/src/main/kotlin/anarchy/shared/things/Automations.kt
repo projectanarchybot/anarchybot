@@ -6,6 +6,7 @@ import anarchy.shared.contract.Automation
 import anarchy.shared.contract.Condition
 import anarchy.shared.contract.PathStep
 import anarchy.shared.contract.Way
+import anarchy.shared.contract.putRest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -78,6 +79,13 @@ fun stepsOf(steps: List<PathStep>): JsonArray =
                 put("task", step.task)
                 put("wait", step.wait)
                 step.ways?.let { ways -> put("ways", waysOf(ways)) }
+                step.back?.let { back ->
+                    putJsonObject("back") {
+                        put("to", back.to)
+                        put("times", back.times)
+                    }
+                }
+                step.deadline?.let { put("deadline", it) }
             }
         }
     }
@@ -96,19 +104,23 @@ private fun waysOf(ways: List<Way>): JsonArray =
 
 private fun conditionOf(condition: Condition): JsonObject =
     buildJsonObject {
+        putRest(condition.rest)
         put("kind", condition.kind)
-        if (condition.kind == "sentence") {
-            put("text", condition.text)
-        } else {
-            put("field", condition.field)
-            put("op", condition.op)
-            put("value", condition.value)
-        }
+        // What its kind has is said even when empty; of a newer one, only what came with something.
+        val compares = condition.kind == "compare"
+        if (condition.kind == "sentence" || condition.text.isNotEmpty()) put("text", condition.text)
+        if (compares || condition.field.isNotEmpty()) put("field", condition.field)
+        if (compares || condition.op.isNotEmpty()) put("op", condition.op)
+        if (compares || condition.value.isNotEmpty()) put("value", condition.value)
     }
+
+/** Of an automation, what the server alone says. */
+private val AUTOMATION_TOLD = setOf("projectId", "conversationId")
 
 /** What of an automation the person decides, as it is sent: what is absent is not. */
 fun planOf(automation: Automation): JsonObject =
     buildJsonObject {
+        putRest(automation.rest, AUTOMATION_TOLD)
         put("id", automation.id)
         put("name", automation.name)
         put("event", automation.event)

@@ -92,7 +92,10 @@ test('a new address is shown once, after the person agrees', async ({ page }) =>
   await page.getByRole('button', { name: 'Criar novo endereço' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
   await expect(page.getByText('Copie agora')).toBeVisible()
-  await expect(page.getByText(/curl -X POST .*\/call\/site/)).toBeVisible()
+  await expect(page.getByText(/\/call\/site/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copiar o endereço' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Copiar a chave' })).toHaveCount(1)
+  await expect(page.getByRole('main')).not.toContainText('curl')
 
   await pick(page, 'Resumo do mês')
   await pick(page, 'Erro novo no site')

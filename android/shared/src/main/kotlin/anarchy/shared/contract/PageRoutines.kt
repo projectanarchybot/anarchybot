@@ -1,10 +1,15 @@
 // The routines and what the bots left for later, as their page reads them (crates/server: routines).
 package anarchy.shared.contract
 
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /** `kind` is `clock`, `every` or `call`; `at` is `HH:MM`, and the days go from Monday, 1. */
-@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = KeptWhen::class)
 data class When(
     val kind: String,
     val days: List<Int> = emptyList(),
@@ -18,7 +23,11 @@ data class When(
     /** Of `every`, with `to`: it runs only between these, on the `days` a window begins on. */
     val from: String? = null,
     val to: String? = null,
+    val rest: JsonObject = JsonObject(emptyMap()),
 )
+
+@OptIn(ExperimentalSerializationApi::class)
+object KeptWhen : KeepingRest<When>(When.generatedSerializer())
 
 @Serializable
 data class Check(
@@ -60,7 +69,9 @@ data class Run(
 )
 
 /** What the person decides of it goes back as it came; the rest the server alone knows. */
-@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = KeptRoutine::class)
 data class Routine(
     val id: String,
     val name: String = "",
@@ -89,7 +100,14 @@ data class Routine(
     val state: WatchState? = null,
     /** The latest first. */
     val runs: List<Run> = emptyList(),
+    /** Chosen on the web and sent back as they came: the model of its runs and the minutes one may take. */
+    val model: JsonObject? = null,
+    val maxMinutes: Int? = null,
+    val rest: JsonObject = JsonObject(emptyMap()),
 )
+
+@OptIn(ExperimentalSerializationApi::class)
+object KeptRoutine : KeepingRest<Routine>(Routine.generatedSerializer())
 
 /** The routines or the automations; `public` says whether what is called reaches this server from outside. */
 @Serializable

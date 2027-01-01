@@ -412,7 +412,6 @@ internal fun CallAddressPart(
     address: JsonObject?,
     callable: Boolean,
     reachable: Boolean,
-    advanced: Boolean,
     replace: () -> Unit,
 ) {
     val pages = pageWords()
@@ -423,11 +422,9 @@ internal fun CallAddressPart(
         val secret = address["secret"]?.jsonPrimitive?.content.orEmpty()
         Card {
             Say(pages.routinesPage_shownOnce, size = LetterSizes.s13, color = colors.inkOf("orange"), weight = FontWeight.Medium)
-            listOfNotNull(
+            listOf(
                 pages.routinesPage_address to url,
                 pages.routinesPage_secret to secret,
-                // A command is of whoever has everything shown.
-                (pages.routinesPage_example to "curl -X POST $url -H 'Authorization: Bearer $secret' -d 'hello'").takeIf { advanced },
             ).forEach { (label, text) ->
                 Say(label, size = LetterSizes.s13, color = colors.muted)
                 CodeBlock(text)

@@ -12,7 +12,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const LOOKED_AT = ['web/src', 'extension', 'native', 'android/app/src/main', 'android/shared/src/main', 'android/watch/src/main', 'ios/App', 'ios/Shared']
 
 const ASKS: [what: string, found: RegExp][] = [
-  ['a shell command', /\b(npm|npx|curl|wget|sudo|apt|apt-get|winget|brew)\s+[a-z-]{2,}|\bdocker\s+(run|pull|compose|exec)\b|\bpass-cli\b|\b(claude|codex|opencode|goose|kimi)\s+(auth|login|configure)\s*$/],
+  ['a shell command', /\b(npm|npx|curl|wget|sudo|apt|apt-get|winget|brew)\s+[a-zA-Z-]{2,}|\bdocker\s+(run|pull|compose|exec)\b|\bpass-cli\b|\b(claude|codex|opencode|goose|kimi)\s+(auth|login|configure)\s*$/],
   ['a command of the program', /\banarchy-bot\s+(code|update|restore|serve|share|install|uninstall|remove|backup|account|reset|invite|start|stop|status|open|domain)\b/],
   ['a flag', /(^|[\s“"])--[a-z][a-z-]+(?![a-z-]*[:=(])/],
   ['a command to run', /\b(rode|run|ejecuta|use|usa) (este |this |the |o |el )?(comando|command)\b|\b(com o|with the|con el) (comando|command)\b/i],
@@ -37,7 +37,7 @@ const STAYS: [file: string, holds: string, why: string][] = [
 
 /** Boxes with a button to copy: none of them holds a command for a terminal. */
 const COPIES: Record<string, string> = {
-  'web/src/routines/CallSecret.svelte': 'the address and secret an outside service calls with (advanced)',
+  'web/src/routines/CallSecret.svelte': 'the address and secret an outside service calls with',
   'web/src/people/PeoplePage.svelte': 'a link of invitation to send',
   'web/src/people/SeveralInvite.svelte': 'a link of invitation to send',
   'web/src/conversation/GuestDialog.svelte': 'a link for a guest',

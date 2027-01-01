@@ -829,7 +829,6 @@ const pt = {
     shownOnce: 'Copie agora: o segredo não aparece novamente.',
     address: 'Endereço',
     secret: 'Segredo',
-    example: 'Exemplo',
     onlyHere: onlyReaches('o computador do servidor'),
     onlyHereAt: onlyReaches,
     paused: 'Pausada',

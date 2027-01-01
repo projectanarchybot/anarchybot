@@ -4,11 +4,17 @@ package anarchy.shared.things
 
 import anarchy.shared.contract.FlowRun
 import anarchy.shared.contract.PathStep
+import anarchy.shared.contract.SendBack
 import anarchy.shared.contract.Way
 
 /** The most steps a flow has, and ways out of a step. */
 const val MOST_STEPS = 12
 const val MOST_WAYS = 3
+
+/** The most steps the web begins at once out of one, which asks for no condition. */
+private const val MOST_AT_ONCE = 5
+
+private fun chooses(ways: List<Way>): Boolean = ways.size > 1 && ways.any { it.condition != null }
 
 /** Where a step leads when nothing is said: to the one after it. */
 private fun nextInLine(
@@ -18,13 +24,44 @@ private fun nextInLine(
 
 private val PathStep.out: List<Way> get() = ways.orEmpty()
 
+/** The step with where it sends back to moved by `moved`, or sending nowhere where that says nothing. */
+private fun sending(
+    step: PathStep,
+    moved: (Int) -> Int?,
+): PathStep = step.copy(back = step.back?.let { back -> moved(back.to)?.let { SendBack(it, back.times) } })
+
+/** The steps a path goes through before it reaches `step`. */
+private fun before(
+    steps: List<PathStep>,
+    step: Int,
+): Set<Int> {
+    val found = mutableSetOf(step)
+    for (position in step - 1 downTo 0) {
+        if (steps[position].out.any { it.to in found }) found += position
+    }
+    return found - step
+}
+
+/** Without what a change left with no place: the time and the sending back of a step of the person, and a
+ * sending back to a step it no longer comes after. */
+private fun fitting(
+    steps: List<PathStep>,
+    position: Int,
+): PathStep {
+    val step = steps[position]
+    if (step.agentId == null) return step.copy(back = null, deadline = null)
+    val earlier = before(steps, position)
+    return sending(step) { to -> to.takeIf { it in earlier && steps[it].agentId != null } }
+}
+
 /** With every way written out, as it is changed on screen. */
 fun spelled(steps: List<PathStep>): List<PathStep> =
     steps.mapIndexed { at, step -> step.copy(ways = step.ways ?: nextInLine(at, steps.size)) }
 
 /** As it is sent: a plain line says nothing of its ways, and one way alone says no "if". */
 fun written(steps: List<PathStep>): List<PathStep> =
-    steps.mapIndexed { at, step ->
+    steps.indices.map { at ->
+        val step = fitting(steps, at)
         val kept = if (step.out.size > 1) step.out else step.out.map { Way(it.to) }
         step.copy(ways = kept.takeIf { it != nextInLine(at, steps.size) })
     }
@@ -40,7 +77,10 @@ private fun shifted(
 private fun opened(
     steps: List<PathStep>,
     position: Int,
-): MutableList<PathStep> = steps.map { it.copy(ways = shifted(it.out, position, 1)) }.toMutableList()
+): MutableList<PathStep> =
+    steps
+        .map { step -> sending(step.copy(ways = shifted(step.out, position, 1))) { if (it >= position) it + 1 else it } }
+        .toMutableList()
 
 /** Puts a step between `after` and wherever it led. */
 fun addStep(
@@ -89,9 +129,18 @@ fun removeStep(
                     else -> emptyList()
                 }
             }
-        return shifted(led.distinctBy { it.to }.take(MOST_WAYS), gone + 1, -1)
+        val once = led.distinctBy { it.to }
+        return shifted(once.take(if (chooses(once)) MOST_WAYS else MOST_AT_ONCE), gone + 1, -1)
     }
-    return steps.filterIndexed { at, _ -> at != gone }.map { it.copy(ways = around(it.out)) }
+    return steps.filterIndexed { at, _ -> at != gone }.map { step ->
+        sending(step.copy(ways = around(step.out))) {
+            when {
+                it == gone -> null
+                it > gone -> it - 1
+                else -> it
+            }
+        }
+    }
 }
 
 /** Changes what two steps do, leaving the ways where they are. */
@@ -99,14 +148,15 @@ fun swapSteps(
     steps: List<PathStep>,
     a: Int,
     b: Int,
-): List<PathStep> =
-    steps.mapIndexed { at, step ->
-        when (at) {
-            a -> steps[b].copy(ways = step.ways)
-            b -> steps[a].copy(ways = step.ways)
-            else -> step
+): List<PathStep> {
+    fun swapped(to: Int) =
+        when (to) {
+            a -> b
+            b -> a
+            else -> to
         }
-    }
+    return steps.indices.map { at -> sending(steps[swapped(at)].copy(ways = steps[at].ways), ::swapped) }
+}
 
 /** Takes a way out, with the steps that only it led to. */
 fun removeWay(

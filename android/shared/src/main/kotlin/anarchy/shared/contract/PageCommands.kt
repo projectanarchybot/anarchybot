@@ -26,6 +26,9 @@ internal val PAGE_COMMANDS =
             .plus(listOf("trust", "setTrust", "appTools", "botPeople", "setBotPeople", "deeds", "undoDeed", "madeBy"))
             .plus(listOf("readBots", "acceptBots", "shares", "setShare", "automationPast", "automationRuns", "undoRun"))
 
+/** Of a flow, what the server alone says. */
+private val FLOW_TOLD = setOf("projectId", "paused")
+
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */
     fun startMenu(keys: List<String>) = plain("startMenu") { put("keys", texts(keys)) }
@@ -215,13 +218,14 @@ object PageCommands {
     fun flows() = plain("flows")
 
     fun putFlow(
-        id: String,
-        name: String,
+        flow: Flow,
         steps: JsonArray,
     ) = plain("putFlow") {
-        put("id", id)
-        put("name", name)
+        putRest(flow.rest, FLOW_TOLD)
+        put("id", flow.id)
+        put("name", flow.name)
         put("steps", steps)
+        flow.onFail?.let { put("onFail", it) }
     }
 
     fun acceptFlow(id: String) = plain("acceptFlow") { put("id", id) }
