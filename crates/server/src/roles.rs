@@ -209,6 +209,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetHiddenWord { .. }
         | Command::ImportSitePasswords { .. }
         | Command::RemoveSitePassword { .. }
+        | Command::PutCertificate { .. }
+        | Command::RemoveCertificate { .. }
         | Command::RemoveCard
         | Command::AnswerProposal { .. }
         | Command::AnswerFinding { .. }
@@ -658,7 +660,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 588);
+        assert_eq!(kinds.len(), 590);
         Ok(())
     }
 

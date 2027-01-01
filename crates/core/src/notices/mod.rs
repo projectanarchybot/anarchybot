@@ -170,6 +170,12 @@ pub(crate) enum Happened {
     },
     /// Conversations of a person leave in seven days.
     Leaving { person: PersonId, count: u32 },
+    /// A certificate a person keeps has 30 or 7 days left, at most.
+    CertificateEnding {
+        person: PersonId,
+        name: String,
+        days: u32,
+    },
     /// A turn cost this much, in dollars.
     Spent(f64),
     /// The disk of the server is nearly full.
@@ -284,6 +290,8 @@ enum Kind {
     Away,
     /// How many conversations leave soon.
     Leaving(u32),
+    /// How many days, at most, a certificate kept has left.
+    CertificateEnding(u32),
     NearLimit,
     LimitReached,
     DiskFilling,
@@ -363,7 +371,7 @@ impl Kind {
             | Self::ToolKept
             | Self::AnswerReported
             | Self::UpdateWaiting => kinds.limit,
-            Self::Reminder | Self::Leaving(_) => kinds.reminders,
+            Self::Reminder | Self::Leaving(_) | Self::CertificateEnding(_) => kinds.reminders,
             // Each of them was wanted when it was held, a call by who marked it, and no
             // choice hides that someone may pretend to be this computer, nor who got in.
             Self::Held(_)
@@ -526,6 +534,10 @@ impl Notice {
             }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
+            (None, Kind::CertificateEnding(_)) => (
+                "certificate".to_owned(),
+                "#/configuracoes/senhas".to_owned(),
+            ),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::Trial) => ("trial".to_owned(), "#/".to_owned()),
             (None, Kind::AnotherMayPretend) => {
@@ -885,6 +897,11 @@ impl Inner {
             Happened::Leaving { person, count } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::Leaving(count), PROGRAM)
+            },
+            Happened::CertificateEnding { person, name, days } => Notice {
+                person: Some(person),
+                about: name,
+                ..Notice::of(Kind::CertificateEnding(days), PROGRAM)
             },
             Happened::Away { conversation_id } => Notice {
                 conversation_id,
@@ -1669,6 +1686,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
             let said = words.leaving[usize::from(count != 1)];
             return format!("{count} {said}");
         }
+        Kind::CertificateEnding(days) => words.certificate_ending[usize::from(days <= 7)],
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::AsksToJoin => words.asks_to_join,

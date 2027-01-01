@@ -767,6 +767,10 @@ impl Toolbox {
             return;
         }
         if let Some((desk, request)) = self.site_use(&call.tool, &call.input) {
+            // Why the bot wants to enter is said on the card of the yes.
+            if let Ok(SiteRequest::Certificate { why, .. }) = &request {
+                call.reason.clone_from(why);
+            }
             // One that cannot be done at all asks nothing, and says why when it is run.
             call.action = match request {
                 Ok(request) => desk.judge(&request).await.ok(),

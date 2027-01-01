@@ -82,6 +82,7 @@ impl Browsing {
             find: self.find,
             closed: self.closed_hosts,
             ports,
+            trusted: Vec::new(),
             idle: self.idle,
             // The one place the memory of the machine is read for this.
             room: Room::of(anarchy_platform::machine::memory_left),
@@ -632,10 +633,21 @@ impl Inner {
         let made = person == Some(&kept.owner);
         let shared =
             (!kept.id.is_first()).then(|| profile_name(&folder_of(&kept.id), made, person));
+        // Only a browser that may be lent one is started so that it can be.
+        let certificate = match person {
+            Some(person) => {
+                let asked = self
+                    .store
+                    .certificate_secret(person.clone(), agent.clone(), None);
+                asked.await?.is_some()
+            }
+            None => false,
+        };
         let profile = Profile {
             shared,
             only: kept.private.then(|| kept.owner.to_string()),
             proxy,
+            certificate,
         };
         Ok((name, profile))
     }

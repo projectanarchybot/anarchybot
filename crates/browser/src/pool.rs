@@ -8,13 +8,14 @@ use std::{
     path::PathBuf,
     pin::Pin,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
 
 use anarchy_platform::{Driven, files};
+use rustls::{RootCertStore, pki_types::CertificateDer};
 use serde_json::json;
 use tokio::time::Instant;
 
@@ -22,6 +23,7 @@ use crate::{
     BrowserError,
     adverts::Whole,
     cdp::Cdp,
+    certificate::Front,
     given::Tab,
     hush::Hush,
     process::{self, Chromium},
@@ -105,6 +107,8 @@ pub struct Setup {
     pub closed: Vec<String>,
     /// The ports listened on by the apps of a project.
     pub ports: LocalPorts,
+    /// Believed of the sites a certificate is for, beside those of the web.
+    pub trusted: Vec<CertificateDer<'static>>,
     pub idle: Duration,
     pub room: Room,
 }
@@ -181,6 +185,7 @@ pub struct Browsers {
     whole: Arc<Whole>,
     /// The tabs the people gave from their own browsers.
     given: Mutex<Vec<Arc<Tab>>>,
+    front: OnceLock<Option<Arc<Front>>>,
 }
 
 impl std::fmt::Debug for Browsers {
@@ -202,6 +207,7 @@ impl Browsers {
             hushed: Mutex::default(),
             whole: Arc::default(),
             given: Mutex::default(),
+            front: OnceLock::new(),
         })
     }
 
@@ -292,8 +298,12 @@ impl Browsers {
         }
         let mut running = self.running.lock().await;
         if let Some(found) = running.get(&key) {
-            // One whose way out changed starts over.
-            if !found.cdp.is_gone() && found.way == profile.proxy && found.only == profile.only {
+            // One whose way out changed starts over, as one that now may use a certificate.
+            if !found.cdp.is_gone()
+                && found.way == profile.proxy
+                && found.only == profile.only
+                && found.rule.front().is_some() == profile.certificate
+            {
                 return Ok(Arc::clone(found));
             }
             if let Some(gone) = running.remove(&key) {
@@ -329,19 +339,32 @@ impl Browsers {
         // Ids are ours, and hold nothing that leaves the folder.
         let folder = self.setup.profiles.join(key);
         private_folder(&folder).await?;
-        let rule = Arc::new(Rule::new(
+        let mut rule = Rule::new(
             self.setup.closed.clone(),
             Arc::clone(&self.setup.ports),
             Arc::clone(&self.whole),
             profile.proxy.clone(),
-        ));
+        );
+        let front = profile.certificate.then(|| self.front()).flatten();
+        let pin = front.as_ref().map(|front| front.pin.clone());
+        if let Some(front) = front {
+            rule = rule.fronted(front);
+        }
+        let rule = Arc::new(rule);
         let wall = Wall::start(Arc::clone(&rule)).await?;
         let Driven {
             tree,
             input,
             output,
             errors,
-        } = process::launch(&program, first, &folder, wall.address, self.setup.sandbox)?;
+        } = process::launch(
+            &program,
+            first,
+            &folder,
+            wall.address,
+            self.setup.sandbox,
+            pin.as_deref(),
+        )?;
         let mut chromium = Chromium::new(tree, errors);
         let cdp = Cdp::start(input, output);
         let ready = async {
@@ -375,6 +398,18 @@ impl Browsers {
             chromium: tokio::sync::Mutex::new(chromium),
             _wall: wall,
         })
+    }
+
+    /// The one face of the wall, made the first time a browser may use a certificate.
+    fn front(&self) -> Option<Arc<Front>> {
+        let made = self.front.get_or_init(|| {
+            let mut roots = RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            roots.add_parsable_certificates(self.setup.trusted.iter().cloned());
+            Front::new(roots).map(Arc::new)
+        });
+        made.clone()
     }
 
     /// Closes a browser and leaves nothing of it behind.

@@ -18,7 +18,7 @@ export const sends = ({ kind, target }: Doing): boolean => kind === 'press' || t
  * Answered with a yes or a no that may be said of several at once, or for good. The others are done
  * by the person, take a word along or something written, or ask each time.
  */
-const BY_ITSELF: Doing['kind'][] = ['handover', 'step', 'signIn', 'pay', 'details', 'location', 'confirm', 'password']
+const BY_ITSELF: Doing['kind'][] = ['handover', 'step', 'signIn', 'pay', 'details', 'location', 'confirm', 'password', 'certificate']
 export const yesOrNo = ({ kind }: Doing): boolean => !BY_ITSELF.includes(kind)
 /** Whether a yes may be given to it with others: the server says which may not. */
 export const together = (approval: Approval): boolean => yesOrNo(approval) && approval.weight === undefined

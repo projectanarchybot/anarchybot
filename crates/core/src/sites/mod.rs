@@ -2,6 +2,7 @@
 //! Sealed values are opened only by the server, on the way to a page.
 
 mod authenticator;
+pub(crate) mod certificates;
 pub(crate) mod entering;
 mod forms;
 mod mailed;
@@ -9,9 +10,10 @@ pub(crate) mod tools;
 
 use anarchy_browser::{money_of, site_of_address};
 use anarchy_store::{
-    AgentId, CARD_CURRENCIES, CardKept, Ceilings, PersonId, PersonalData, Sealed, SecondChange,
-    SitePassword, SitePasswordId, SiteSecret, StoreError, can_hide,
+    AgentId, CARD_CURRENCIES, CardKept, Ceilings, Certificate, PersonId, PersonalData, Sealed,
+    SecondChange, SitePassword, SitePasswordId, SiteSecret, StoreError, can_hide,
 };
+pub use certificates::{CertificateProblem, PutCertificate};
 pub(crate) use forms::short_site;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -41,6 +43,10 @@ pub struct Kept {
     pub details: PersonalData,
     /// The words this person hides.
     pub hidden: Vec<String>,
+    pub certificates: Vec<Certificate>,
+    /// Why the file just sent was not kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate_problem: Option<CertificateProblem>,
 }
 
 /// A password of a site as a person saves it.
@@ -140,6 +146,8 @@ impl Core {
             sites: store.site_passwords(person.clone()).await?,
             card: store.card(person.clone()).await?.map(|(card, _)| card),
             hidden: store.hidden_words(person.clone()).await?,
+            certificates: store.certificates(person.clone()).await?,
+            certificate_problem: None,
             details: store.personal_data(person).await?,
         })
     }

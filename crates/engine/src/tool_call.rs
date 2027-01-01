@@ -93,7 +93,7 @@ pub enum Action {
         /// Scheme, host and port.
         site: String,
         ask: SiteAsk,
-        /// Of a payment, as the page writes it.
+        /// Of a payment, as the page writes it; of a certificate, whose it is.
         amount: Option<String>,
         /// Of a payment whose sum leaves no doubt. Apart, so that every other use stays small.
         bill: Option<Box<Bill>>,
@@ -110,6 +110,8 @@ pub enum SiteDeed {
     Pay,
     /// The name, phone, e-mail and address.
     Details,
+    /// The digital certificate, for one entry at a site.
+    Certificate,
 }
 
 /// What it takes of the person before it is written.

@@ -22,6 +22,8 @@ mod calendar;
 mod calls;
 #[path = "core/care.rs"]
 mod care;
+#[path = "core/certificates.rs"]
+mod certificates;
 #[path = "core/chat_bots.rs"]
 mod chat_bots;
 #[path = "core/cheaper.rs"]
@@ -168,8 +170,11 @@ use anarchy_store::{
     Role, StoreError,
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::{FOR_EVER, LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
-use tokio::sync::broadcast::Receiver;
+use axum::Router;
+use engine_lab::{
+    FOR_EVER, LOST_SESSIONS, RECORD_STARTS, Serving, Team, events_until, forward_from, request,
+};
+use tokio::{process::Child, sync::broadcast::Receiver};
 
 const ENGINES: [Engine; 2] = [Engine::Claude, Engine::Codex];
 
@@ -199,6 +204,15 @@ async fn browsing_team(adjust: impl FnOnce(&mut Settings)) -> Result<(Team, Agen
         })
         .await?;
     Ok((team, nina))
+}
+
+/// A site of ours that a browser of the team reaches, as an app of its project is reached.
+async fn served(team: &Team, router: Router) -> Result<(Serving, Child, String)> {
+    let serving = Serving::start(router).await?;
+    let port = serving.origin.rsplit_once(':').context("no port")?.1;
+    let (front, url) = forward_from(&team.folder(), port).await?;
+    let address = url.trim_end_matches('/').replace("127.0.0.1", "localhost");
+    Ok((serving, front, address))
 }
 
 async fn team_of_two(turns_at_once: usize) -> Result<(Team, AgentId, AgentId)> {

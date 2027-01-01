@@ -8,6 +8,8 @@ mod automations;
 mod bin;
 #[path = "store/browser_profiles.rs"]
 mod browser_profiles;
+#[path = "store/certificates.rs"]
+mod certificates;
 #[path = "store/contacts.rs"]
 mod contacts;
 #[path = "store/conversation_more.rs"]

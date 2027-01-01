@@ -654,6 +654,7 @@ fn did(kind: StepKind) -> &'static str {
         StepKind::Details => "filled in the details on",
         StepKind::Password => "used the password of",
         StepKind::Confirm => "pressed the last button",
+        StepKind::Certificate => "entered with the certificate on",
     }
 }
 

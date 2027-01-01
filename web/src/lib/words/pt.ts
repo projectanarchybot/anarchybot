@@ -124,6 +124,7 @@ const pt = {
     location: ['Perguntando onde você está:', 'Perguntou onde você está:', 'Perguntar onde você está:'],
     confirm: ['Apertando o último botão:', 'Apertou o último botão:', 'Apertar o último botão:'],
     password: ['Usando a senha de', 'Usou a senha de', 'Usar a senha de'],
+    certificate: ['Entrando com o certificado em', 'Entrou com o certificado em', 'Entrar com o certificado em'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
     step: 'Começar o passo',
@@ -145,6 +146,7 @@ const pt = {
     location: 'Saber onde você está',
     confirm: 'Apertar o último botão',
     password: 'Usar uma senha sua',
+    certificate: 'Entrar com o certificado digital',
   } as Record<StepKind, string>,
   panelNames: { terminal: 'Terminal', preview: 'Prévia do app', browser: 'Navegador' },
   changes: 'Mudanças',

@@ -71,6 +71,9 @@ tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+# The files of certificates, the old kinds with three DES and RC2 included.
+p12-keystore = "0.4"
+x509-parser = "0.18"
 # The same rustls as everything else, for the servers of e-mail.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 # The line a chat service keeps open to say what happens, already under axum.

@@ -18,22 +18,26 @@ use hyper::{
     Method, Request, Response, StatusCode, Uri,
     body::{Bytes, Incoming},
     header::{self, HeaderValue},
+    http::uri::Authority,
     server::conn::http1,
     service::service_fn,
     upgrade,
 };
 use hyper_util::rt::TokioIo;
+use rustls::pki_types::ServerName;
 use tokio::{
-    io::copy_bidirectional,
+    io::{AsyncRead, AsyncWrite, copy_bidirectional},
     net::{TcpListener, TcpStream, lookup_host},
-    sync::Mutex,
+    sync::{Mutex, broadcast},
     time::timeout,
 };
+use tokio_rustls::{TlsAcceptor, TlsConnector};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
     address::{Place, place},
     adverts::{Whole, unwanted},
+    certificate::{Front, Loan, MARK},
     profile::{Proxy, Reached},
 };
 
@@ -46,6 +50,8 @@ const PORTS_FOR: Duration = Duration::from_secs(1);
 /// A port not among them is looked for again once they are this old, for an app just started.
 const PORTS_SETTLED: Duration = Duration::from_millis(200);
 pub(crate) const REFUSAL: &str = "anarchy does not let a page reach this address.";
+/// Cuts a tunnel may leave unheard before it takes any for its own.
+const CUTS: usize = 8;
 
 /// Tells the ports listened on by the apps of the project of a folder.
 pub type LocalPorts =
@@ -64,6 +70,13 @@ pub(crate) struct Rule {
     way: Option<Proxy>,
     /// The tabs now at a site where everything is fetched. While there is one, all is.
     through: std::sync::Mutex<BTreeSet<String>>,
+    /// Only a browser that may use a certificate has one.
+    front: Option<Arc<Front>>,
+    /// The certificates yeses lent, one to a tab, while they are.
+    loans: std::sync::Mutex<Vec<Arc<Loan>>>,
+    /// Says which site's tunnels are cut, so that what the browser had open to it begins again
+    /// through the wall's own face.
+    cut: broadcast::Sender<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -89,7 +102,54 @@ impl Rule {
             whole,
             through: std::sync::Mutex::default(),
             way,
+            front: None,
+            loans: std::sync::Mutex::default(),
+            cut: broadcast::Sender::new(CUTS),
         }
+    }
+
+    /// With the face by which a certificate is used.
+    pub(crate) fn fronted(mut self, front: Arc<Front>) -> Self {
+        self.front = Some(front);
+        self
+    }
+
+    pub(crate) fn front(&self) -> Option<&Arc<Front>> {
+        self.front.as_ref()
+    }
+
+    pub(crate) fn lend(&self, loan: Arc<Loan>) {
+        let authority = loan.authority.clone();
+        let mut loans = self.loans();
+        loans.retain(|one| one.tab != loan.tab && !one.is_over());
+        loans.push(loan);
+        drop(loans);
+        // Failing means that nothing is open.
+        let _ = self.cut.send(authority);
+    }
+
+    pub(crate) fn end_loan(&self, ended: &Arc<Loan>) {
+        self.loans().retain(|one| !Arc::ptr_eq(one, ended));
+    }
+
+    fn loans(&self) -> std::sync::MutexGuard<'_, Vec<Arc<Loan>>> {
+        // Nothing done under this lock can panic halfway.
+        self.loans.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a certificate is lent for this site, to any tab.
+    fn lends(&self, authority: &str) -> bool {
+        self.loans()
+            .iter()
+            .any(|loan| loan.authority == authority && !loan.is_over())
+    }
+
+    /// The loan a request for this site is marked with.
+    fn marked(&self, authority: &str, said: &HeaderValue) -> Option<Arc<Loan>> {
+        self.loans()
+            .iter()
+            .find(|loan| loan.authority == authority && loan.is_marked(said))
+            .cloned()
     }
 
     fn through(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
@@ -248,23 +308,128 @@ async fn pass(
     let port = authority
         .port_u16()
         .unwrap_or(if is_tunnel { 443 } else { 80 });
+    let name = authority.host().trim_end_matches('.').to_ascii_lowercase();
+    let site = format!("{name}:{port}");
+    if is_tunnel
+        && let Some(front) = rule.front().cloned()
+        && rule.lends(&site)
+    {
+        if let Err(why) = rule.check(authority.host(), port).await {
+            return Ok(refused(why));
+        }
+        let tunnel = upgrade::on(&mut request);
+        tokio::spawn(async move {
+            let until = stop.clone();
+            until
+                .run_until_cancelled(answer_as_the_site(
+                    rule, front, authority, port, stop, tunnel,
+                ))
+                .await;
+        });
+        return Ok(Response::new(Either::Right(Full::default())));
+    }
     let mut server = match rule.reach(authority.host(), port).await {
         Ok(server) => server,
         Err(why) => return Ok(refused(why)),
     };
     if is_tunnel {
         let tunnel = upgrade::on(&mut request);
+        let cut = rule.front().map(|_| rule.cut.subscribe());
         tokio::spawn(async move {
             stop.run_until_cancelled(async {
                 if let Ok(browser) = tunnel.await {
+                    let mut browser = TokioIo::new(browser);
                     // Failing means one of the two ends closed.
-                    let _ = copy_bidirectional(&mut TokioIo::new(browser), &mut server).await;
+                    tokio::select! {
+                        _ = copy_bidirectional(&mut browser, &mut server) => {}
+                        () = cut_for(cut, site) => {}
+                    }
                 }
             })
             .await;
         });
         return Ok(Response::new(Either::Right(Full::default())));
     }
+    Ok(forward(server, request, &authority, stop).await)
+}
+
+/// Ends once the tunnels of `site` are cut, never for a browser that lends nothing.
+async fn cut_for(cut: Option<broadcast::Receiver<String>>, site: String) {
+    let Some(mut cut) = cut else {
+        return std::future::pending().await;
+    };
+    // One that lost a cut cannot know it was not its own.
+    while cut.recv().await.is_ok_and(|cut| cut != site) {}
+}
+
+/// Speaks with the browser as the site a certificate is lent for, and with the site itself: with
+/// the certificate for what carries the mark of the loan, and without it for the rest.
+async fn answer_as_the_site(
+    rule: Arc<Rule>,
+    front: Arc<Front>,
+    authority: Authority,
+    port: u16,
+    stop: CancellationToken,
+    tunnel: upgrade::OnUpgrade,
+) {
+    let Ok(browser) = tunnel.await else {
+        return;
+    };
+    let acceptor = TlsAcceptor::from(Arc::clone(&front.server));
+    let Ok(browser) = acceptor.accept(TokioIo::new(browser)).await else {
+        return;
+    };
+    let site = format!(
+        "{}:{port}",
+        authority.host().trim_end_matches('.').to_ascii_lowercase()
+    );
+    let service = service_fn(|mut request: Request<Incoming>| {
+        let (rule, front, authority, stop) = (
+            Arc::clone(&rule),
+            Arc::clone(&front),
+            authority.clone(),
+            stop.clone(),
+        );
+        // Never to the site, whatever it says.
+        let said = request.headers_mut().remove(MARK);
+        let loan = said.and_then(|said| rule.marked(&site, &said));
+        let client = loan.map_or_else(|| Arc::clone(&front.plain), |loan| Arc::clone(&loan.client));
+        async move {
+            let host = authority
+                .host()
+                .trim_start_matches('[')
+                .trim_end_matches(']');
+            let Ok(name) = ServerName::try_from(host.to_owned()) else {
+                return Ok::<_, Infallible>(refused(Unreached::Unreachable));
+            };
+            let server = match rule.reach(authority.host(), port).await {
+                Ok(server) => server,
+                Err(why) => return Ok(refused(why)),
+            };
+            let secure = TlsConnector::from(client).connect(name, server);
+            Ok(match timeout(CONNECT_WITHIN, secure).await {
+                Ok(Ok(server)) => forward(server, request, &authority, stop).await,
+                _ => refused(Unreached::Unreachable),
+            })
+        }
+    });
+    // Failing means the browser closed it.
+    let _ = http1::Builder::new()
+        .serve_connection(TokioIo::new(browser), service)
+        .with_upgrades()
+        .await;
+}
+
+/// Asks a server what the browser asked, and answers with what it says.
+async fn forward<S>(
+    server: S,
+    mut request: Request<Incoming>,
+    authority: &Authority,
+    stop: CancellationToken,
+) -> Answer
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let from_browser = request
         .headers()
         .contains_key(header::UPGRADE)
@@ -280,7 +445,7 @@ async fn pass(
     let until = stop.clone().cancelled_owned();
     let answered = timeout(ANSWER_WITHIN, send_over(server, asked, until)).await;
     let Ok(Some(mut answer)) = answered else {
-        return Ok(refused(Unreached::Unreachable));
+        return refused(Unreached::Unreachable);
     };
     if answer.status() == StatusCode::SWITCHING_PROTOCOLS
         && let Some(from_browser) = from_browser
@@ -293,7 +458,7 @@ async fn pass(
     }
     let (mut parts, body) = answer.into_parts();
     drop_hop_by_hop(&mut parts.headers);
-    Ok(Response::from_parts(parts, Either::Left(body)))
+    Response::from_parts(parts, Either::Left(body))
 }
 
 #[cfg(test)]

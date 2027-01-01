@@ -163,6 +163,7 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
             SiteDeed::NewPassword => StepKind::Fill,
             SiteDeed::Pay => StepKind::Pay,
             SiteDeed::Details => StepKind::Details,
+            SiteDeed::Certificate => StepKind::Certificate,
         },
     }
 }
@@ -221,6 +222,15 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
         Action::Browser { at, .. } => {
             Some(format!("{at}\n{}", clean(&format!("{:#}", call.input))))
         }
+        // Whose certificate goes is said with where it goes: one without the other decides nothing.
+        Action::Site {
+            deed: SiteDeed::Certificate,
+            site,
+            amount,
+            ..
+        } => amount
+            .as_ref()
+            .map(|whose| format!("{}\n{whose}", sites::short_site(site))),
         // The amount of a purchase, as the page asks for it.
         Action::Site { amount, .. } => amount.clone(),
         // What would be sent to the connector.

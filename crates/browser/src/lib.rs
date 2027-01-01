@@ -6,6 +6,7 @@ mod address;
 mod adverts;
 mod bill;
 mod cdp;
+mod certificate;
 mod cookies;
 mod dom;
 mod fill;
@@ -36,6 +37,10 @@ mod window;
 
 pub use act::{Area, Done, Intent, without_secrets};
 pub use anarchy_platform::program::browser as find;
+pub use certificate::{
+    FileError, Holder, Identity, LARGEST_FILE as LARGEST_CERTIFICATE, Opened,
+    open as open_certificate,
+};
 pub use fill::{Details, Fill, Filled, Survey, Unfilled, Want, site_of_address};
 pub use forbidden::{forbidden, unlearnable};
 pub use given::{Ask, Ending, Gift, Tab, Wanted};

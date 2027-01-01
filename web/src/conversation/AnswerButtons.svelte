@@ -49,7 +49,7 @@
    * Nothing to allow for good: there is no identical request to come, each use that spends is asked,
    * or a lasting yes would let the next one go without the held button.
    */
-  const once = $derived(!yesOrNo(approval) || approval.kind === 'adjust' || approval.kind === 'plan' || approval.cost !== undefined || held)
+  const once = $derived(!yesOrNo(approval) || approval.kind === 'adjust' || approval.kind === 'plan' || approval.kind === 'certificate' || approval.cost !== undefined || held)
   const allowing = $derived(pair?.allow ?? home?.allow ?? (step ? t.goOn : t.authorize))
   const refusing = $derived(pair?.refuse ?? home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')

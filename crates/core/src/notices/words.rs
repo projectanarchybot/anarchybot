@@ -59,6 +59,8 @@ pub(super) struct Words {
     pub(super) too_often: &'static str,
     /// After the number: of one conversation, and of more.
     pub(super) leaving: [&'static str; 2],
+    /// With 30 days left at most, and with 7.
+    pub(super) certificate_ending: [&'static str; 2],
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
     pub(super) disk_filling: &'static str,
@@ -313,6 +315,10 @@ const PT: Words = Words {
         "conversa parada sai em 7 dias",
         "conversas paradas saem em 7 dias",
     ],
+    certificate_ending: [
+        "Um certificado digital vence em menos de 30 dias.",
+        "Um certificado digital vence em menos de 7 dias.",
+    ],
     near_limit: "A equipe já consumiu 80% do limite do mês",
     limit_reached: "O limite do mês foi atingido. Nenhuma nova resposta é iniciada.",
     disk_filling: "O disco está quase cheio. Veja o que pode ser liberado em Configurações.",
@@ -535,6 +541,10 @@ const EN: Words = Words {
     leaving: [
         "old conversation leaves in 7 days",
         "old conversations leave in 7 days",
+    ],
+    certificate_ending: [
+        "A digital certificate expires in less than 30 days.",
+        "A digital certificate expires in less than 7 days.",
     ],
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",

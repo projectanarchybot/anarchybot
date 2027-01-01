@@ -36,6 +36,7 @@ mod cards;
 mod care;
 mod carers;
 mod ceilings;
+mod certificates;
 mod changes;
 mod chats;
 mod checks;
@@ -225,6 +226,7 @@ pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
 pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use ceilings::{CARD_CURRENCIES, Ceilings, PastCeiling};
+pub use certificates::{Certificate, CertificateEnding, CertificateSecret, CertificateUse};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
@@ -379,20 +381,20 @@ pub use types::{
     Approval, ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId,
     AttachmentKind, Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId,
     BatchState, Before, BinId, BinKind, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
-    CallOutcome, Card, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
-    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
-    Exact, ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId,
-    FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId,
-    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing, LivePageId,
-    MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
-    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason,
-    RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
-    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
-    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, VoiceWait, WaitId, WaitingId, Weight, Why,
+    CallOutcome, Card, Cause, Ceiling, CertificateId, Changed, Chosen, Color, ConnectorError,
+    ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine,
+    Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind, FileId, FindingId,
+    FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted,
+    InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing,
+    LivePageId, MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart,
+    MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page,
+    PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project,
+    ProjectId, ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal,
+    ReportReason, RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId,
+    SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
+    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
+    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Versions, Voice, VoiceWait, WaitId, WaitingId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

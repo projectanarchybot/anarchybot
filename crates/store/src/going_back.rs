@@ -205,6 +205,12 @@ UPDATE main.site_passwords SET site = n.site, user = n.user, nonce = n.nonce, va
     FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
 DELETE FROM main.site_password_agents WHERE (password_id, agent_id) NOT IN
     (SELECT password_id, agent_id FROM today.site_password_agents);
+DELETE FROM main.certificates WHERE id NOT IN (SELECT id FROM today.certificates);
+UPDATE main.certificates SET name = n.name, holder = n.holder, number = n.number,
+    until = n.until, nonce = n.nonce, value = n.value, warned = n.warned,
+    changed_at = n.changed_at FROM today.certificates n WHERE n.id = main.certificates.id;
+DELETE FROM main.certificate_agents WHERE (certificate_id, agent_id) NOT IN
+    (SELECT certificate_id, agent_id FROM today.certificate_agents);
 DELETE FROM main.cards WHERE owner NOT IN (SELECT owner FROM today.cards);
 UPDATE main.cards SET holder = n.holder, expiry = n.expiry, tail = n.tail, nonce = n.nonce,
     value = n.value, currency = n.currency, each_limit = n.each_limit, day_limit = n.day_limit

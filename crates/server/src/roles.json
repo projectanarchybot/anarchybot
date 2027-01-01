@@ -333,6 +333,8 @@
     {"type": "removeBrowserProfile", "id": "a"},
     {"type": "putSitePassword", "id": "a", "site": "a.example", "user": "a", "agentIds": []},
     {"type": "removeSitePassword", "id": "a"},
+    {"type": "putCertificate", "id": "a", "agentIds": []},
+    {"type": "removeCertificate", "id": "a"},
     {"type": "importSitePasswords", "entries": []},
     {"type": "putCard", "number": "4111111111111111", "holder": "a", "expiry": "08/29"},
     {"type": "removeCard"},

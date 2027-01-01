@@ -92,6 +92,7 @@ text_ids!(
     PlaceId,
     SecretId,
     SitePasswordId,
+    CertificateId,
     ConnectorId,
     AttachmentId,
     ApprovalId,
@@ -626,6 +627,8 @@ text_enums! {
         Confirm = "confirm",
         /// A password the person wants to be asked about at each use.
         Password = "password",
+        /// An entry at a site with the digital certificate of the person.
+        Certificate = "certificate",
     }
     StepStatus {
         Running = "running",
