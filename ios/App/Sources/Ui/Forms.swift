@@ -82,7 +82,7 @@ struct Knob: View {
     let turn: (Bool) -> Void
 
     var body: some View {
-        Toggle(label, isOn: Binding(get: { on }, set: turn))
+        Toggle(label, isOn: Binding(get: { on }, set: { turn($0) }))
             .labelsHidden()
             .tint(Tint.blue)
             .frame(minWidth: 48, minHeight: 48)
@@ -116,6 +116,12 @@ struct Faced<Said: View>: View {
     }
 }
 
+/// What makes the thing run at once.
+struct Launch {
+    let label: String
+    let action: () -> Void
+}
+
 /// What takes a thing away, asked about first.
 struct Removal {
     let name: String
@@ -139,7 +145,7 @@ struct SideForm<Content: View>: View {
     /// Who only looks changes nothing.
     let takesPart: Bool
     let save: () -> Void
-    var run: (label: String, action: () -> Void)?
+    var run: Launch?
     var removal: Removal?
     @ViewBuilder let content: Content
     @State var leaving = false

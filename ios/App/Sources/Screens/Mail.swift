@@ -40,7 +40,7 @@ extension View {
 }
 
 /// The lists that may be left, asked about before it is done.
-private struct Leaving: Identifiable {
+struct Leaving: Identifiable {
     let heads: [MailHead]
 
     var id: String { heads.map(\.id).joined(separator: " ") }

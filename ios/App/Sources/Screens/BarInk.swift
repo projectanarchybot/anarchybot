@@ -12,8 +12,8 @@ private final class Inked: UIViewController {
 }
 
 @MainActor
-private final class Bar {
-    static let shared = Bar()
+private final class ClockBar {
+    static let shared = ClockBar()
 
     private var window: UIWindow?
     private var owner: UUID?
@@ -50,9 +50,9 @@ private struct BarInked: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear { Bar.shared.show(style, for: asking) }
-            .onChange(of: style) { Bar.shared.show(style, for: asking) }
-            .onDisappear { Bar.shared.leave(asking) }
+            .onAppear { ClockBar.shared.show(style, for: asking) }
+            .onChange(of: style) { ClockBar.shared.show(style, for: asking) }
+            .onDisappear { ClockBar.shared.leave(asking) }
     }
 }
 

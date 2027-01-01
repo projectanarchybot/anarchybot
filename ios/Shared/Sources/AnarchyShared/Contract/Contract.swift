@@ -59,6 +59,11 @@ public struct Models: Codable, Sendable, Equatable {
     @Lenient public var codex: [String] = []
     @Lenient public var providers: [ModelsOf] = []
     @Lenient public var tools: [ModelsOf] = []
+
+    public init(claude: [String] = [], codex: [String] = []) {
+        self.claude = claude
+        self.codex = codex
+    }
 }
 
 public struct ConversationSummary: Codable, Sendable, Equatable, Identifiable {
