@@ -117,7 +117,7 @@ public enum Questions {
     }
 
     public static var flows: Question<[SavedFlow]> {
-        Question("flows", field: "flows") { _ in .flows() }
+        Question("flows", field: "flows", shows: ["putFlow", "acceptFlow", "removeFlow"]) { _ in .flows() }
     }
 
     /// The cards that begin one after the other, the next first.

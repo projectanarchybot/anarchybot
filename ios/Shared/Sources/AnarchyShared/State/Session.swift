@@ -273,6 +273,12 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
+    /// Runs a flow with what is asked, in the conversation given. Why not, when it did not.
+    public func run(flow id: String, in conversationId: String, asking text: String) async -> String? {
+        let reply = await ask(.runFlow(id, conversationId: conversationId, messageId: newId(), text: text))
+        return reply.error == nil ? nil : reply.reason
+    }
+
     private func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
         let reply = await ask(command)
         return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)

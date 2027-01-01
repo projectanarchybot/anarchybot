@@ -74,3 +74,16 @@ private func calendar() throws -> Calendar {
     made.filters = [:]
     #expect(plan(of: made)["with"] == nil)
 }
+
+// It catches a way that leads to the wrong step after one is taken out, or a plain line sent as a path.
+@Test func takingAStepOutKeepsTheWaysLeadingWhereTheyDid() {
+    let line = spelled([PathStep(agentId: "a"), PathStep(agentId: "b"), PathStep(agentId: "c")])
+
+    #expect(written(line).allSatisfy { $0.ways == nil })
+    #expect(removeStep(line, 1).first?.ways == [PathWay(to: 1)])
+
+    let forked = addWay(line, from: 0, PathStep(agentId: "d"))
+    #expect(forked.map(\.agentId) == ["a", "b", "d", "c"])
+    #expect(forked[0].ways?.map(\.to) == [1, 2])
+    #expect(removeWay(forked, from: 0, 1).map(\.agentId) == ["a", "b", "c"])
+}

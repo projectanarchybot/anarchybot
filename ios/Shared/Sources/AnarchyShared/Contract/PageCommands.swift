@@ -7,7 +7,7 @@ let pageCommandsSent = [
     "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
     "facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "restoreFact", "pinFact",
     "correctFact", "automations", "setAutomation", "putAutomation", "removeAutomation", "automationPast",
-    "automationRuns", "undoRun", "testAutomation", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField",
+    "automationRuns", "undoRun", "testAutomation", "putFlow", "acceptFlow", "removeFlow", "runFlow", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -250,5 +250,24 @@ extension Command {
 
     static func testAutomation(_ automation: Value, conversationId: String) -> Command {
         plain("testAutomation", ["automation": automation, "conversationId": .text(conversationId)])
+    }
+
+    public static func putFlow(_ id: String, name: String, steps: Value) -> Command {
+        plain("putFlow", ["id": .text(id), "name": .text(name), "steps": steps])
+    }
+
+    public static func acceptFlow(_ id: String) -> Command {
+        plain("acceptFlow", ["id": .text(id)])
+    }
+
+    public static func removeFlow(_ id: String) -> Command {
+        plain("removeFlow", ["id": .text(id)])
+    }
+
+    /// Runs it with what is asked, in a conversation made for it.
+    static func runFlow(_ id: String, conversationId: String, messageId: String, text: String) -> Command {
+        plain(
+            "runFlow",
+            ["id": .text(id), "conversationId": .text(conversationId), "message": messageOf(messageId, text)])
     }
 }

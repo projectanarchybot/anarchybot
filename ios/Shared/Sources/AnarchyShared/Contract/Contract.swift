@@ -105,6 +105,8 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var memoryRev: Int64 = 0
     /// Another one means an automation changed or ran.
     @Lenient public var automationsRev: Int64 = 0
+    /// Another one means a flow changed.
+    @Lenient public var flowsRev: Int64 = 0
     @Lenient public var calendarRev: Int64 = 0
     /// What a call needs is there.
     @Lenient public var calls: Bool = false
@@ -199,6 +201,9 @@ public struct RunStep: Codable, Sendable, Equatable {
     @Lenient public var task: String = ""
     public var title: String?
     @Lenient public var state: String = ""
+    /// The person is asked before it begins.
+    @Lenient public var wait: Bool = false
+    @Lenient public var ways: [PathWay] = []
 }
 
 public struct FlowRun: Codable, Sendable, Equatable, Identifiable {
@@ -208,6 +213,9 @@ public struct FlowRun: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var state: String = ""
     @Lenient public var step: Int = 0
     @Lenient public var steps: [RunStep] = []
+    @Lenient public var flowId: String = ""
+    /// A step of it waits for the person.
+    @Lenient public var waiting: Bool = false
 }
 
 /// A summary the server can speak, at `/listen/{id}`.

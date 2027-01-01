@@ -43,7 +43,7 @@ func json(_ object: [String: Value]) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
-private func written(_ id: String, _ text: String) -> Value {
+func messageOf(_ id: String, _ text: String) -> Value {
     .object(["id": .text(id), "text": .text(text)])
 }
 
@@ -63,15 +63,15 @@ enum Commands {
     static func create(_ conversationId: String, agentIds: [String], messageId: String, text: String) -> Command {
         about(
             "create", conversationId,
-            ["agentIds": .list(agentIds.map(Value.text)), "message": written(messageId, text)])
+            ["agentIds": .list(agentIds.map(Value.text)), "message": messageOf(messageId, text)])
     }
 
     static func send(_ conversationId: String, messageId: String, text: String) -> Command {
-        about("send", conversationId, ["message": written(messageId, text)])
+        about("send", conversationId, ["message": messageOf(messageId, text)])
     }
 
     static func steer(_ conversationId: String, agentId: String, messageId: String, text: String) -> Command {
-        about("steer", conversationId, ["agentId": .text(agentId), "message": written(messageId, text)])
+        about("steer", conversationId, ["agentId": .text(agentId), "message": messageOf(messageId, text)])
     }
 
     static func stop(_ conversationId: String, agentId: String) -> Command {

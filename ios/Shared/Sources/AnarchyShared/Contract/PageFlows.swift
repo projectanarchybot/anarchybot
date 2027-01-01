@@ -40,4 +40,10 @@ public struct SavedFlow: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var steps: [PathStep] = []
     /// A bot proposed it: it does not run until the person accepts it.
     @Lenient public var proposed: Bool = false
+
+    public init(id: String, name: String = "", steps: [PathStep] = []) {
+        self.id = id
+        self.name = name
+        self.steps = steps
+    }
 }
