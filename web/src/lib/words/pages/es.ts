@@ -1590,9 +1590,6 @@ const es: PageWords = {
     inARow: (n) => (n === 1 ? '1 día seguido con copia' : `${n} días seguidos con copia`),
     now: 'Hacer una copia ahora',
     restore: 'Restaurar',
-    how: (where: string) => `Cierra anarchy y ejecuta este comando ${where}:`,
-    file: 'archivo',
-    keptIn: (folder) => `Las copias están en ${folder}`,
   },
   copies: {
     door: 'Volver a una copia',

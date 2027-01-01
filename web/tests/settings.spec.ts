@@ -183,14 +183,15 @@ test('a key in the vault is kept, given to agents and deleted, and never shown',
   await expect(vault).not.toContainText('Token de teste')
 })
 
-test('a backup can be made now, and how to restore it is explained', async ({ page }) => {
+test('a backup can be made now, and restoring one opens the copies', async ({ page }) => {
   await openSettings(page)
   const backup = card(page, 'Backup')
   await expect(backup).toContainText('14 dias seguidos com cópia')
   await backup.getByRole('button', { name: 'Fazer agora' }).click()
   await backup.getByRole('button', { name: 'Restaurar' }).click()
-  await expect(backup).toContainText('anarchy-bot restore')
-  await expect(backup).toContainText('~/.local/share/anarchy/backups')
+  const copies = dialog(page, 'Voltar a uma cópia')
+  await expect(copies.getByRole('radio', { name: /Um arquivo meu/ })).toBeVisible()
+  await expect(backup).not.toContainText('anarchy-bot')
 })
 
 test('another browser can be ended and the code changed, both after asking', async ({ page }) => {

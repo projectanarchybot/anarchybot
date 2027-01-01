@@ -1590,9 +1590,6 @@ const en: PageWords = {
     inARow: (n) => (n === 1 ? '1 day in a row with a copy' : `${n} days in a row with a copy`),
     now: 'Back up now',
     restore: 'Restore',
-    how: (where: string) => `Close anarchy and run this command ${where}:`,
-    file: 'file',
-    keptIn: (folder) => `The copies are in ${folder}`,
   },
   copies: {
     door: 'Go back to a copy',

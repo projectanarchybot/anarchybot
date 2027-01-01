@@ -1602,9 +1602,6 @@ const pt = {
     inARow: (n: number) => (n === 1 ? '1 dia seguido com cópia' : `${n} dias seguidos com cópia`),
     now: 'Fazer agora',
     restore: 'Restaurar',
-    how: (where: string) => `Feche o anarchy e rode este comando ${where}:`,
-    file: 'arquivo',
-    keptIn: (folder: string) => `As cópias ficam em ${folder}`,
   },
   copies: {
     door: 'Voltar a uma cópia',
