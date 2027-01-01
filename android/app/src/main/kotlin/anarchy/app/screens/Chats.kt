@@ -307,8 +307,8 @@ private fun Modifier.menuBehind(
     band: ImageBitmap?,
     insets: WindowInsets,
     first: IntArray,
-): Modifier {
-    return drawBehind {
+): Modifier =
+    drawBehind {
         val above = insets.getTop(this).toFloat()
         val below = insets.getBottom(this).toFloat()
         val left = insets.getLeft(this, layoutDirection).toFloat()
@@ -338,7 +338,6 @@ private fun Modifier.menuBehind(
             if (free > 1f) faded(band, Rect(Offset(-left, foot - free), Size(whole.width, free)))
         }
     }
-}
 
 /** The foot of the picture in `place`, coming out of the colour of the menu. */
 private fun DrawScope.faded(

@@ -184,7 +184,11 @@ private val pictures = LruCache<ScenePicture, ImageBitmap>(PICTURES_KEPT)
 /** `top`, `head`, `band` or `tile`, in its wide drawing where the place is wide. */
 @Composable
 fun sceneFrame(name: String): String {
-    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val width =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
     return if (width >= WIDE) "wide" + name.replaceFirstChar(Char::uppercase) else name
 }
 
@@ -262,7 +266,11 @@ fun OverScene(
     val shown = ground.shows && ground.choice.way == "home"
     val theme = LocalColors.current
     val density = LocalDensity.current
-    val width = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val width =
+        with(density) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
     val insets = WindowInsets.safeDrawing
     val insetTop = with(density) { insets.getTop(this).toDp() }
     val scene =

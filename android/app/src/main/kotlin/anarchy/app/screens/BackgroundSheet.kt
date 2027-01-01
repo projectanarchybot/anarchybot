@@ -198,8 +198,7 @@ private fun BackgroundSheet(
             val photo = made
             if (session == null || (photo != null && !session.keepBackground(photo.bytes, photo.color))) return@launch failed()
 
-            fun choose() =
-                session.askOnce(BackgroundCommands.set(choice)) { reply -> if (reply.error == null) close() else failed() }
+            fun choose() = session.askOnce(BackgroundCommands.set(choice)) { reply -> if (reply.error == null) close() else failed() }
             if (removed && photo == null) {
                 session.askOnce(BackgroundCommands.removePhoto()) { reply -> if (reply.error == null) choose() else failed() }
             } else {
@@ -211,7 +210,11 @@ private fun BackgroundSheet(
     val dark = colors === DarkPalette
     val night = isNight(choice.hour, dark, LocalDateTime.now().hour)
     val large = LocalDensity.current.fontScale > LARGE_LETTERS
-    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val width =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
     Sheet(words.background_title, close, titled = false) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Title(words.background_title, Modifier.weight(1f), LetterSizes.s20)
@@ -298,13 +301,26 @@ private fun Tile(
         modifier.selectable(on, role = Role.RadioButton, onClick = pick),
         Arrangement.spacedBy(8.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(TILE_HEIGHT).clip(shape).background(ground.menu)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .height(TILE_HEIGHT)
+                .clip(shape)
+                .background(ground.menu),
+        ) {
             scenePicture(ground, "tile", maxWidth, TILE_HEIGHT, colors, flowers)?.let {
                 Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
             }
             Box(Modifier.fillMaxSize().border(if (on) 3.dp else 1.dp, if (on) colors.blue else colors.line, shape))
             if (on) {
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(colors.blue, CircleShape), Alignment.Center) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(24.dp)
+                        .background(colors.blue, CircleShape),
+                    Alignment.Center,
+                ) {
                     Icon(Icons.check, Color.White, size = 14.dp)
                 }
             }
