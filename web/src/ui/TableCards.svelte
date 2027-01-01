@@ -1,26 +1,20 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { copy } from '../lib/clipboard'
   import type { Cell } from '../lib/markdown-blocks'
   import type { Inline } from '../lib/markdown-inline'
-  import { tableText } from '../lib/markdown-text'
   import { t } from '../lib/page-texts'
   import Button from './Button.svelte'
   import Icon from './Icon.svelte'
   import IconButton from './IconButton.svelte'
   import Modal from './Modal.svelte'
   import { more } from './moreIcons'
+  import TableActions from './TableActions.svelte'
 
   type Props = { header: Cell[]; rows: Cell[][]; inline: Snippet<[Inline[], boolean]> }
   let { header, rows, inline }: Props = $props()
 
   const titleId = $props.id()
   let whole = $state(false)
-  let copied = $state(false)
-
-  async function copyTable() {
-    copied = await copy(tableText(header, rows))
-  }
 </script>
 
 <div class="flex flex-col gap-3">
@@ -37,11 +31,8 @@
       </dl>
     </section>
   {/each}
-  <div class="flex gap-2">
-    <Button class="flex h-11 items-center gap-2 px-4" onclick={copyTable}>
-      <Icon name={more.copy} size={16} />
-      <span role="status">{copied ? t.conversing.copied : t.conversing.copy}</span>
-    </Button>
+  <div class="flex flex-wrap gap-2">
+    <TableActions {header} {rows} />
     <Button class="flex h-11 items-center gap-2 px-4" onclick={() => (whole = true)}>
       <Icon name={more.maximize} size={16} />
       {t.conversing.whole}

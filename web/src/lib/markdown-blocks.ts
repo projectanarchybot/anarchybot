@@ -9,7 +9,9 @@ export type Block = { raw: string } & (
   /** `text` is a line of a list with nothing between its items, which is no paragraph. */
   | { type: 'paragraph' | 'text'; tokens: Inline[] }
   | { type: 'heading'; depth: number; tokens: Inline[] }
-  | { type: 'code'; text: string }
+  /** `open` while the closing mark has not arrived. */
+  | { type: 'code'; text: string; lang?: string; open?: true }
+  | { type: 'formula'; text: string; open?: true }
   | { type: 'list'; start: number | undefined; items: Item[] }
   | { type: 'blockquote'; tokens: Block[] }
   | { type: 'table'; header: Cell[]; rows: Cell[][] }
@@ -26,6 +28,8 @@ const COLUMNS = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$/
 const TASK = /^\[([ xX])\][ \t]+(?=\S)/
 /** Deeper than anybody writes. What is nested further is read as words. */
 const DEEPEST = 16
+/** A formula set apart: between `$$` or between `\[` and `\]`. */
+const FORMULA = /^ {0,3}(\$\$|\\\[)/
 
 /** Reads a whole text. With `wiki`, `[[Title]]` is a page. */
 export function parse(written: string, wiki = false): Block[] {
@@ -55,6 +59,7 @@ function widened(line: string): string {
 /** Whether a line under a paragraph begins something else. */
 function interrupts(line: string): boolean {
   if (HEADING.test(line) || QUOTE.test(line) || FENCE.test(line) || RULE.test(line)) return true
+  if (line.trim() === '$$' || line.trim() === '\\[') return true
   const marker = MARKER.exec(line)
   // An empty one, or a number in the middle of a sentence, begins no list.
   return marker !== null && marker[3] !== '' && (marker[2] === undefined || marker[2] === '1')
@@ -90,6 +95,7 @@ function readBlocks(text: string, known: Known, depth: number, loose: boolean): 
     const fence = FENCE.exec(first)
     const heading = HEADING.exec(first)
     const marker = depth < DEEPEST ? MARKER.exec(first) : null
+    const formula = first.startsWith('    ') ? undefined : readFormula(lines, at)
     let end = at + 1
     if (isBlank(first)) {
       while (end < lines.length && isBlank(line(end))) end++
@@ -99,6 +105,9 @@ function readBlocks(text: string, known: Known, depth: number, loose: boolean): 
       while (isBlank(line(end - 1))) end--
       const code = lines.slice(at, end).map((one) => one.slice(4))
       blocks.push({ type: 'code', raw: raw(end), text: code.join('\n') })
+    } else if (formula) {
+      end = formula.end
+      blocks.push({ type: 'formula', raw: raw(end), text: formula.text, ...(formula.open && { open: true }) })
     } else if (fence) {
       const mark = fence[1] ?? fence[2] ?? ''
       const closes = (one: string) => {
@@ -108,8 +117,10 @@ function readBlocks(text: string, known: Known, depth: number, loose: boolean): 
       while (end < lines.length && !closes(line(end))) end++
       const indent = first.indexOf(mark)
       const code = written.slice(at + 1, end).map((one) => one.slice(Math.min(indent, one.length - one.trimStart().length)))
+      const open = end >= lines.length
       end = Math.min(end + 1, lines.length)
-      blocks.push({ type: 'code', raw: raw(end), text: code.join('\n') })
+      const lang = first.slice(indent + mark.length).trim().split(/\s+/)[0]?.toLowerCase()
+      blocks.push({ type: 'code', raw: raw(end), text: code.join('\n'), ...(lang && { lang }), ...(open && { open: true }) })
     } else if (heading) {
       blocks.push({ type: 'heading', raw: raw(end), depth: heading[1]!.length, tokens: inline(withoutClosing(heading[2] ?? '')) })
     } else if (RULE.test(first)) {
@@ -158,6 +169,25 @@ function readBlocks(text: string, known: Known, depth: number, loose: boolean): 
     at = end
   }
   return blocks
+}
+
+/** From its opening line to the line that ends with the closing mark. A mark alone on its line is one still arriving. */
+function readFormula(lines: string[], from: number): { text: string; end: number; open: boolean } | undefined {
+  const first = lines[from] ?? ''
+  const mark = FORMULA.exec(first)?.[1]
+  if (!mark) return undefined
+  const closer = mark === '$$' ? '$$' : '\\]'
+  const start = first.trimStart().slice(mark.length)
+  let at = from
+  let line = start
+  while (!line.endsWith(closer)) {
+    if (++at >= lines.length) break
+    line = lines[at] ?? ''
+  }
+  const open = at >= lines.length
+  if (open && start !== '') return undefined
+  const inside = open ? lines.slice(from + 1) : from === at ? [start.slice(0, -closer.length)] : [start, ...lines.slice(from + 1, at), line.slice(0, -closer.length)]
+  return { text: inside.join('\n').trim(), end: Math.min(at + 1, lines.length), open }
 }
 
 const isWords = (line: string): boolean => !isBlank(line) && !FENCE.test(line) && !HEADING.test(line) && !RULE.test(line)

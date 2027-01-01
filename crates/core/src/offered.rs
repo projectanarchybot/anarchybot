@@ -1,8 +1,9 @@
 //! What the "+" of the field lets one message ask for: a skill or an app that the bots it goes to
-//! have already.
+//! have already, or another conversation the person sees.
 
 use anarchy_store::{
-    Agent, AgentId, Color, Connector, PersonId, Picked, Sight, SkillIcon, SkillId, UseKind,
+    Agent, AgentId, Color, Connector, ConversationId, May, Named, PersonId, Picked, Sight,
+    SkillIcon, SkillId, UseKind,
 };
 use serde::Serialize;
 
@@ -94,7 +95,8 @@ impl Inner {
         Ok(Offered { skills, apps })
     }
 
-    /// What a message asks for, named by the server; nothing that no bot in it has.
+    /// What a message asks for, named by the server; nothing that no bot in it has, and no
+    /// conversation the person does not see.
     pub(crate) async fn picked(
         &self,
         person: Sight,
@@ -109,10 +111,10 @@ impl Inner {
         if wanted.len() > MOST_PICKED {
             return Err(UNKNOWN);
         }
-        let offered = self.offered(person, agents, present).await?;
-        wanted
-            .into_iter()
-            .map(|one| match one.kind {
+        let offered = self.offered(person.clone(), agents, present).await?;
+        let mut picked = Vec::with_capacity(wanted.len());
+        for one in wanted {
+            let found = match one.kind {
                 UseKind::Skill => offered
                     .skills
                     .iter()
@@ -123,9 +125,42 @@ impl Inner {
                         name: skill.name.clone(),
                     }),
                 UseKind::App => offered.apps.iter().find(|app| app.id == one.id).cloned(),
-            })
-            .map(|found| found.ok_or(UNKNOWN))
-            .collect()
+                UseKind::Conversation => self.as_context(person.clone(), one.id).await?,
+            };
+            picked.push(found.ok_or(UNKNOWN)?);
+        }
+        Ok(picked)
+    }
+
+    async fn as_context(&self, person: Sight, id: String) -> Result<Option<Picked>, CoreError> {
+        let Ok(there) = id.parse::<ConversationId>() else {
+            return Ok(None);
+        };
+        if !self.sees(person, there.clone()).await? {
+            return Ok(None);
+        }
+        let title = self.store.context_title(there).await?;
+        Ok(title.map(|name| Picked {
+            kind: UseKind::Conversation,
+            id,
+            name,
+        }))
+    }
+
+    /// Whether this person sees the conversation, a guest included. Nobody in particular does not.
+    pub(crate) async fn sees(
+        &self,
+        person: Sight,
+        conversation_id: ConversationId,
+    ) -> Result<bool, CoreError> {
+        let Some(person) = person else {
+            return Ok(false);
+        };
+        let may = self
+            .store
+            .may(person, vec![Named::Conversation(conversation_id)])
+            .await?;
+        Ok(!may.contains(&May::Nothing))
     }
 }
 
