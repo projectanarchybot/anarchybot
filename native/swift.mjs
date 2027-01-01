@@ -93,7 +93,7 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, icons, bodies, eyes, logo, apps, domain }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
@@ -122,6 +122,16 @@ ${Object.entries(bodies)
 public let botEyes: [String: Eyes] = [
 ${Object.entries(eyes).map(eye).join('\n')}
 ]
+
+/** What the opening of the app is made of, as web/src/opening/motion.ts has it. */
+public enum OpeningValues {
+  public static let side = ${opening.side.narrow}.0
+${['duration', 'fade', 'patience', 'beat', 'next', 'growth', 'kept', 'turned', 'thinning', 'thinnest', 'beyond']
+  .map((name) => `  public static let ${name}: Double = ${opening[name]}`)
+  .join('\n')}
+  public static let curve: [Double] = [${opening.curve.join(', ')}]
+  public static let aims: [Double] = [${opening.aims.join(', ')}]
+}
 
 public let markDots: [MarkDot] = [
 ${logo.map(dot).join('\n')}

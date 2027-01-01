@@ -36,6 +36,8 @@ final class Way {
 
 struct Root: View {
     let graph: Graph
+    /// The opening plays once, when the app starts.
+    @State private var opened = false
 
     var body: some View {
         ZStack {
@@ -49,6 +51,9 @@ struct Root: View {
             }
         }
         .foregroundStyle(Tint.ink)
+        .overlay {
+            if !opened { Opening(ready: graph.ready) { opened = true } }
+        }
         .veiled()
         .environment(\.words, graph.words)
         .environment(\.pages, graph.pages)

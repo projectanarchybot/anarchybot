@@ -154,9 +154,6 @@ private struct Look: View {
     }
 }
 
-private let markGrid = 88.0
-private let markEdge = 4.0
-
 /// Five that work together, and nobody at the top.
 struct Mark: View {
     var size = 52.0
