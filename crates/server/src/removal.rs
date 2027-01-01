@@ -21,7 +21,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, DATABASE, elsewhere, pulse};
+use crate::{App, DATABASE, elsewhere, moving, pulse};
 
 /// Says, inside the data, that they are to be erased. It is the last of them to go.
 const MARKER: &str = "removal.json";
@@ -39,7 +39,7 @@ const LOG: &str = "anarchy-bot-removal.log";
 const UNNAMED: &str = "anarchy";
 
 /// Everything a server makes in its data. Nothing else of that folder is ever erased.
-const KEPT: [&str; 46] = [
+const KEPT: [&str; 47] = [
     "accounts",
     "alive",
     "alive.unfinished",
@@ -52,6 +52,8 @@ const KEPT: [&str; 46] = [
     "assembly",
     "assistant",
     "backups",
+    // The turn at the copies, on Windows.
+    "backups.turn",
     "brought-copy",
     "brought-copy.unfinished",
     "browser",
@@ -408,12 +410,32 @@ pub fn finish_removal(data: &Path) -> Result<Option<Left>> {
     for name in KEPT {
         gone(&data.join(name))?;
     }
+    for entry in fs::read_dir(data)? {
+        let entry = entry?;
+        if named_by_the_server(&entry.file_name().to_string_lossy()) {
+            gone(&entry.path())?;
+        }
+    }
     fs::remove_file(marker)?;
     let _ = fs::remove_dir(data);
     Ok(Some(Left {
         data: data.to_owned(),
         installer: asked.installer,
     }))
+}
+
+/// A name the server makes with a time or by chance in it: the database kept aside or being
+/// built beside the one in use, and the copy made to move to another computer.
+fn named_by_the_server(name: &str) -> bool {
+    let beside_the_database = name
+        .strip_prefix(DATABASE)
+        .is_some_and(|rest| rest.starts_with('.'));
+    let to_move = name.strip_prefix(moving::SCRATCH).is_some_and(|rest| {
+        rest.split_once('.').is_some_and(|(id, _)| {
+            id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+    });
+    beside_the_database || to_move
 }
 
 /// Takes away a file or a folder when it is there. A link goes, and not what it leads to.
@@ -458,6 +480,17 @@ mod tests {
         put(&data.join("backups/anarchy-1.db"))?;
         put(&data.join("vault.key"))?;
         put(&data.join("mine.txt"))?;
+        // What is named after the time or by chance, and what Windows puts beside a folder.
+        let made = [
+            "backups.turn",
+            "anarchy.db.before-restore-5",
+            "anarchy.db.before-restore-5.files/c1/a.png",
+            "moving-0123456789abcdef0123456789abcdef.db",
+        ];
+        for name in made {
+            put(&data.join(name))?;
+        }
+        put(&data.join("moving-day.txt"))?;
         put(&files.join("c1/a.png"))?;
         put(&files.join(".bin/c2/b.png"))?;
         put(&files.join("photos/c.png"))?;
@@ -467,7 +500,10 @@ mod tests {
 
         ensure!(!data.join("backups").exists() && !data.join("vault.key").exists());
         ensure!(!files.join("c1").exists() && !files.join(".bin").exists());
-        ensure!(data.join("mine.txt").is_file());
+        for name in made {
+            ensure!(!data.join(name).exists(), "{name} was left");
+        }
+        ensure!(data.join("mine.txt").is_file() && data.join("moving-day.txt").is_file());
         ensure!(files.join("photos/c.png").is_file());
         // Done once: nothing is asked any more.
         ensure!(finish_removal(&data)?.is_none());
