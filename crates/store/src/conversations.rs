@@ -761,6 +761,17 @@ pub(crate) fn sender(message: &NewMessage) -> PersonId {
     message.by.clone().unwrap_or_else(PersonId::owner)
 }
 
+/// Keeps a message no bot is put in line to answer. `false` when it had already arrived.
+pub(crate) fn receive_unasked(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    message: &NewMessage,
+) -> Result<bool, StoreError> {
+    let asker = author(message).to_owned();
+    let sent = receive(connection, conversation_id, message, &[], &asker)?;
+    Ok(sent != Sent::Repeated)
+}
+
 pub(crate) fn receive(
     connection: &Connection,
     conversation_id: &ConversationId,

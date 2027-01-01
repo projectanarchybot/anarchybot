@@ -2,11 +2,11 @@
 //! the person ticks, or a text ready to be sent. Nothing is ever guessed from what it writes.
 
 use anarchy_engine::{OfferedTool, ToolReply};
-use anarchy_store::{Card, ReadyText};
+use anarchy_store::{Card, ConversationId, MessageId, ReadyText, StoreError};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{Event, log, toolbox::OneTurn};
+use crate::{Event, Inner, log, toolbox::OneTurn};
 
 pub(crate) const CARD: &str = "answer_card";
 
@@ -91,14 +91,29 @@ impl OneTurn {
         let Some(turn) = self.turn else {
             return ToolReply::failed("Nothing is shown here.");
         };
-        match self.inner.store.put_message_card(turn, &card).await {
+        let put = self.inner.store.put_message_card(turn, &card).await;
+        self.inner.carded(
+            put,
+            "Shown under your answer. End it and wait, without repeating it.",
+        )
+    }
+}
+
+impl Inner {
+    /// Tells the screens of a card put under an answer, and the bot what came of it.
+    pub(crate) fn carded(
+        &self,
+        put: Result<Option<(ConversationId, MessageId, Card)>, StoreError>,
+        done: &str,
+    ) -> ToolReply {
+        match put {
             Ok(Some((conversation_id, message_id, card))) => {
-                self.inner.tell(Event::Carded {
+                self.tell(Event::Carded {
                     conversation_id,
                     message_id,
                     card: Box::new(card),
                 });
-                ToolReply::done("Shown under your answer. End it and wait, without repeating it.")
+                ToolReply::done(done)
             }
             Ok(None) => ToolReply::failed("Nothing is shown here."),
             Err(error) => {

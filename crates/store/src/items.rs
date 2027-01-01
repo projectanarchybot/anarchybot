@@ -1041,3 +1041,14 @@ pub(crate) fn json<T: serde::de::DeserializeOwned>(
     })
     .transpose()
 }
+
+/// The only row of a statement that reads two columns, where there is one.
+pub(crate) fn pair<A: rusqlite::types::FromSql, B: rusqlite::types::FromSql>(
+    connection: &Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> rusqlite::Result<Option<(A, B)>> {
+    let mut statement = connection.prepare_cached(sql)?;
+    let row = statement.query_row(params, |row| Ok((row.get(0)?, row.get(1)?)));
+    row.optional()
+}

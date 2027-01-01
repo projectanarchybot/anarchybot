@@ -62,9 +62,7 @@ impl Store {
         rules: VoteRules,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            let asker = conversations::author(&message).to_owned();
-            let sent = conversations::receive(connection, &conversation_id, &message, &[], &asker)?;
-            if sent == conversations::Sent::Repeated {
+            if !conversations::receive_unasked(connection, &conversation_id, &message)? {
                 return Ok(false);
             }
             let sql = "SELECT seq FROM messages WHERE id = ?1";

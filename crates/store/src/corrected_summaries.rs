@@ -1,10 +1,10 @@
 //! The summary of a long conversation as a person reads and corrects it. What they write is kept
 //! apart from what bots summarize, which never writes over it, and stands ahead of it.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::{ConversationId, PersonId, Store, StoreError, hidden_words::Mask};
+use crate::{ConversationId, PersonId, Store, StoreError, hidden_words::Mask, items};
 
 /// The longest a person may leave a summary.
 pub const LONGEST_SUMMARY: usize = 8_000;
@@ -37,20 +37,12 @@ pub(crate) fn kept(
         WHERE conversation_id = ?1 AND asker = ?2 AND (?3 IS NULL OR agent_id = ?3)
             AND summary IS NOT NULL
         ORDER BY summary_upto DESC LIMIT 1";
-    let noted: Option<(String, i64)> = connection
-        .prepare_cached(sql)?
-        .query_row(params![conversation_id, person, agent], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .optional()?;
+    let noted: Option<(String, i64)> =
+        items::pair(connection, sql, params![conversation_id, person, agent])?;
     let sql = "SELECT text, upto FROM corrected_summaries
         WHERE conversation_id = ?1 AND person = ?2";
-    let written: Option<(String, i64)> = connection
-        .prepare_cached(sql)?
-        .query_row(params![conversation_id, person], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .optional()?;
+    let written: Option<(String, i64)> =
+        items::pair(connection, sql, params![conversation_id, person])?;
     Ok(match (written, noted) {
         (None, None) => None,
         (None, Some((noted, upto))) => Some(Kept {

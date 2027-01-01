@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Card, ConversationId, MessageId, PersonId, Store, StoreError, items};
+use crate::{Card, ConversationId, MessageId, PersonId, Store, StoreError, cards::card_row};
 
 impl Store {
     /// Keeps the picture, base64 of a JPEG, under an answer. `None` where the answer is gone.
@@ -20,12 +20,8 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE messages SET card = json_set(ifnull(card, '{}'), '$.page', ?2)
                 WHERE id = ?1 RETURNING seq, conversation_id, card";
-            let found: Option<(i64, ConversationId, Card)> = connection
-                .query_row(sql, params![message_id, person], |row| {
-                    let card = items::json::<Card>(row, 2)?.unwrap_or_default();
-                    Ok((row.get(0)?, row.get(1)?, card))
-                })
-                .optional()?;
+            let found =
+                card_row::<i64, ConversationId>(connection, sql, params![message_id, person])?;
             let Some((seq, conversation_id, card)) = found else {
                 return Ok(None);
             };

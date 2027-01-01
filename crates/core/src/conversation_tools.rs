@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    CoreError, Event, Inner, log, now,
+    CoreError, Event, Inner, now,
     toolbox::own_reply,
     votes::{accepted, in_hours},
 };
@@ -147,26 +147,13 @@ impl InConversation {
         let Some(turn) = self.turn else {
             return ToolReply::failed("Nothing is shown here.");
         };
-        match self
+        let put = self
             .inner
             .store
             .put_vote(turn, VoteId::random(), rules)
-            .await
-        {
-            Ok(Some((conversation_id, message_id, card))) => {
-                self.inner.tell(Event::Carded {
-                    conversation_id,
-                    message_id,
-                    card: Box::new(card),
-                });
-                ToolReply::done("The vote is under your answer. End it without repeating it.")
-            }
-            Ok(None) => ToolReply::failed("Nothing is shown here."),
-            Err(error) => {
-                log("could not open a vote", &error);
-                ToolReply::failed("It could not be opened.")
-            }
-        }
+            .await;
+        let done = "The vote is under your answer. End it without repeating it.";
+        self.inner.carded(put, done)
     }
 
     async fn notes(&self, asked: AskedNotes) -> ToolReply {

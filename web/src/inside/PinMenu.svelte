@@ -5,7 +5,7 @@
   import EraseDialog, { mayErase, wrote } from '../conversation/EraseDialog.svelte'
   import { linkItems } from '../conversation/linkItems'
   import { photoItems } from '../conversation/photoItems'
-  import { lazy } from '../lib/lazy'
+  import Marking from '../conversation/Marking.svelte'
   import { t } from '../lib/page-texts'
   import { more } from '../ui/moreIcons'
   import { openOnArrival } from '../ui/openOnArrival'
@@ -18,7 +18,6 @@
   let { conversation, messageId, held }: { conversation: ConversationView; messageId: string; held: boolean } = $props()
 
   // Only when asked to comment on a photo.
-  const markDialog = lazy(() => import('../conversation/MarkDialog.svelte'))
 
   const app = useApp()
   let menu = $state<ReturnType<typeof RowMenu>>()
@@ -76,5 +75,5 @@
   <EraseDialog {conversation} {messageId} onclose={() => (erasing = false)} />
 {/if}
 {#if marking}
-  {#await markDialog() then { default: MarkDialog }}<MarkDialog {conversation} photo={marking} onclose={() => (marking = undefined)} />{/await}
+  <Marking {conversation} photo={marking} onclose={() => (marking = undefined)} />
 {/if}

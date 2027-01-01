@@ -6,6 +6,7 @@
   import { blocksText } from '../lib/markdown-text'
   import { SIGNS, type Sign } from '../lib/protocol'
   import { lazy } from '../lib/lazy'
+  import Marking from './Marking.svelte'
   import type { Agent, Attachment } from '../lib/protocol'
   import { conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -29,7 +30,6 @@
   const learnDialog = lazy(() => import('./LearnDialog.svelte'))
   const exampleDialog = lazy(() => import('./ExampleDialog.svelte'))
   const reportDialog = lazy(() => import('./ReportDialog.svelte'))
-  const markDialog = lazy(() => import('./MarkDialog.svelte'))
 
   const app = useApp()
   let menu = $state<ReturnType<typeof RowMenu>>()
@@ -168,7 +168,7 @@
 {/if}
 {#if picking}<QuotePicker pieces={picking} onpick={say} onclose={() => (picking = undefined)} />{/if}
 {#if marking}
-  {#await markDialog() then { default: MarkDialog }}<MarkDialog {conversation} photo={marking} onclose={() => (marking = undefined)} />{/await}
+  <Marking {conversation} photo={marking} onclose={() => (marking = undefined)} />
 {/if}
 {#if learning}
   {#await learnDialog() then { default: LearnDialog }}
