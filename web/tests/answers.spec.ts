@@ -30,7 +30,7 @@ const STATES: { shot: string; conversation: string; ready: (page: Page) => Promi
     shot: 'perguntar-uma-vez',
     conversation: 'grupo',
     ready: async (page) => {
-      await page.getByRole('textbox', { name: /Pergunte/ }).fill('@Dora tem ração?')
+      await page.getByRole('textbox', { name: /Peça/ }).fill('@Dora tem ração?')
       await expect(page.getByRole('button', { name: 'Perguntar uma vez' })).toBeVisible()
       await expect(page.getByText('Não está neste grupo')).toBeVisible()
     },
