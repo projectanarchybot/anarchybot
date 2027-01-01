@@ -1,7 +1,7 @@
 //! The window of the program: the Chromium of the computer as an application window, with a
 //! profile of its own, driven through a pipe. Links to other sites open in the usual browser.
 
-use std::{collections::HashSet, ffi::OsString, path::Path, sync::Arc, time::Duration};
+use std::{collections::HashSet, ffi::OsString, fs, path::Path, sync::Arc, time::Duration};
 
 use anarchy_browser::{Cdp, Event};
 use anarchy_platform::{chromium, process::Tree, program};
@@ -137,8 +137,10 @@ impl Window {
 }
 
 fn arguments(data: &Path, address: &str) -> Vec<OsString> {
+    let folder = data.join(PROFILE);
+    let kept = fs::read_to_string(folder.join("Default/Preferences")).unwrap_or_default();
     let mut profile = OsString::from("--user-data-dir=");
-    profile.push(data.join(PROFILE));
+    profile.push(folder);
     let mut args = vec![
         "--remote-debugging-pipe".into(),
         profile,
@@ -152,7 +154,35 @@ fn arguments(data: &Path, address: &str) -> Vec<OsString> {
         // Names the window after the entry of the menu of applications, on X11 and on Wayland.
         args.push("--class=anarchy-bot".into());
     }
+    args.extend(place(&kept, address).into_iter().map(OsString::from));
     args
+}
+
+/// Where and how large the window was when it was closed. Chromium writes it under the name of the
+/// machine and the path, and does not find it again when there is a dot in them, as there is in
+/// every address of ours. It brings what would be out of the screen back to it by itself.
+fn place(preferences: &str, address: &str) -> Vec<String> {
+    let preferences: Value = serde_json::from_str(preferences).unwrap_or_default();
+    let whole = address.split(['?', '#']).next().unwrap_or_default();
+    let after = whole.split_once("://").map_or("", |(_, after)| after);
+    let path = after.find('/').map_or("/", |at| &after[at..]);
+    let name = format!("{}_{path}", host(address));
+    let kept = &preferences["browser"]["app_window_placement"];
+    let place = name.split('.').fold(kept, |at, part| &at[part]);
+    if place["maximized"] == true {
+        return vec!["--start-maximized".to_owned()];
+    }
+    let side = |name: &str| place[name].as_i64();
+    let (Some(left), Some(top)) = (side("left"), side("top")) else {
+        return Vec::new();
+    };
+    let (Some(right), Some(bottom)) = (side("right"), side("bottom")) else {
+        return Vec::new();
+    };
+    vec![
+        format!("--window-size={},{}", right - left, bottom - top),
+        format!("--window-position={left},{top}"),
+    ]
 }
 
 /// Sends the links to other sites out, and ends the browser with its last window.
@@ -314,6 +344,25 @@ mod tests {
         says(&mut pages, "two", "http://127.0.0.1:1/other");
         ensure!(gone(&mut pages, "one") == Then::Nothing);
         ensure!(gone(&mut pages, "two") == Then::Close);
+        Ok(())
+    }
+
+    /// Catches a window that forgets the size the person gave it.
+    #[test]
+    fn the_window_opens_where_it_was_closed() -> Result<()> {
+        let address = "http://127.0.0.1:4317/enter?once=1#/janela";
+        let kept = |maximized: bool| {
+            let place =
+                json!({"left": 10, "top": 24, "right": 830, "bottom": 664, "maximized": maximized});
+            let places = json!({"127": {"0": {"0": {"1_/enter": place}}}});
+            json!({"browser": {"app_window_placement": places}}).to_string()
+        };
+        let there = ["--window-size=820,640", "--window-position=10,24"];
+        ensure!(place(&kept(false), address) == there);
+        ensure!(place(&kept(true), address) == ["--start-maximized"]);
+        // The first time, and a page of another path.
+        ensure!(place("", address).is_empty());
+        ensure!(place(&kept(false), "http://127.0.0.1:4317/").is_empty());
         Ok(())
     }
 
