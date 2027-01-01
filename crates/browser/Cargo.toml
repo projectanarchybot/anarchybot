@@ -35,7 +35,8 @@ sysinfo = { workspace = true, features = ["system"] }
 [dev-dependencies]
 anarchy-voice.workspace = true
 anyhow.workspace = true
-axum.workspace = true
+# Asked for here too, so that the tests of this crate alone build.
+axum = { workspace = true, features = ["query"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
 
