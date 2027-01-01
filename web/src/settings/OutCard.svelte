@@ -24,6 +24,12 @@
   const out = $derived(mine !== undefined && mine.until > roughNow())
   let choosing = $state(false)
 
+  /** Who may answer changes with who comes in, and with what each one chose, of which nothing is told here. */
+  async function choose() {
+    await away.again()
+    choosing = true
+  }
+
   const line = $derived.by(() => {
     if (!mine || !out) return t.outOfOffice.delegateHelp
     const who = mine.delegate === undefined ? t.outOfOffice.nobodyAnswers : mine.accepted ? t.outOfOffice.answers(app.otherPerson(mine.delegate) ?? t.you) : t.outOfOffice.waitingYes(app.otherPerson(mine.delegate) ?? t.you)
@@ -42,7 +48,7 @@
   {#if out}
     <Button class="h-11 px-4" aria-busy={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'comeBack' }))}>{t.outOfOffice.back}</Button>
   {:else}
-    <Button class="h-11 px-4" inert={!away.now} onclick={() => (choosing = true)}>{t.outOfOffice.start}</Button>
+    <Button class="h-11 px-4" inert={!away.now} onclick={() => void choose()}>{t.outOfOffice.start}</Button>
   {/if}
 </section>
 

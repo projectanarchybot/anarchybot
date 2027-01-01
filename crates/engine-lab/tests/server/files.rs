@@ -320,6 +320,64 @@ async fn agents_read_the_files_that_are_new_to_them() -> Result<()> {
 }
 
 #[tokio::test]
+async fn the_files_of_a_message_are_saved_at_once_and_only_by_who_reaches_them() -> Result<()> {
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
+    let conversation = new_id();
+    running
+        .attached(&conversation, "nota.txt", b"first note")
+        .await?;
+    let second = running
+        .attached(&conversation, "Nota.txt", b"second note")
+        .await?;
+    let first = create(&conversation, &nina, "files");
+    let message = first["message"]["id"].as_str().context("no id")?.to_owned();
+    let mut view = View::default();
+    heard(&mut tab, &conversation, &mut view, first).await?;
+
+    let path = format!("/files-of/{conversation}/{message}");
+    let cookie = [("Cookie", running.cookie.as_str())];
+    let saved = running.get(&path, &cookie).await?;
+    assert_eq!(saved.status, 200);
+    for expected in [
+        "content-type: application/zip",
+        "content-disposition: attachment",
+        "x-content-type-options: nosniff",
+    ] {
+        assert!(saved.head.contains(expected), "{}", saved.head);
+    }
+    // Stored as they are, so both the names and the words are read in it.
+    for expected in ["nota.txt", "first note", "Nota (2).txt", "second note"] {
+        assert!(saved.body.contains(expected), "{expected}");
+    }
+
+    assert_eq!(running.get(&path, &[]).await?.status, 401);
+    let elsewhere = format!("/files-of/{}/{message}", new_id());
+    for nothing in [elsewhere, format!("/files-of/{conversation}/{}", new_id())] {
+        assert_eq!(
+            running.get(&nothing, &cookie).await?.status,
+            404,
+            "{nothing}"
+        );
+    }
+    // One removed waits in the bin, and is not of what is saved any more.
+    let remove = json!({"type": "removeAttachment", "conversationId": conversation,
+        "id": second["id"]});
+    tab.ask(remove).await?;
+    // Told once it is done.
+    tab.until(|frame| frame["type"] == "attachments" && frame["attachments"][1].is_null())
+        .await?;
+    let saved = running.get(&path, &cookie).await?;
+    assert!(saved.body.contains("first note"), "{}", saved.body);
+    assert!(!saved.body.contains("second note"), "{}", saved.body);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn changes_reach_the_screen_and_open_whole() -> Result<()> {
     let folders = Folders::new()?;
     let project = folders.root.path().join("project");

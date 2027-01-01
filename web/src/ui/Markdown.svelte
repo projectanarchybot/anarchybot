@@ -1,8 +1,14 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   // Only for a table on a narrow screen.
   const tableCards = later(() => import('./TableCards.svelte'))
+  // Only where an answer has a table, a drawing or a formula.
+  const tableActions = lazy(() => import('./TableActions.svelte'))
+  const diagram = lazy(() => import('./Diagram.svelte'))
+  const formula = lazy(() => import('./Formula.svelte'))
+  /** The languages of a block that is drawn. */
+  const DRAWN = new Set(['mermaid', 'diagram'])
 </script>
 
 <script lang="ts">
@@ -58,6 +64,8 @@
       <del>{@render inline(token.tokens, last)}</del>
     {:else if token.type === 'codespan'}
       <code>{token.text}</code>
+    {:else if token.type === 'formula'}
+      {#await formula()}<code>{token.text}</code>{:then { default: Formula }}<Formula text={token.text} />{/await}
     {:else if token.type === 'wiki' && wiki}
       {@render wiki(token.title)}
     {:else if token.type === 'br'}
@@ -86,6 +94,11 @@
 
 {#snippet caretMark()}<span class="caret" aria-hidden="true"></span>{/snippet}
 
+{#snippet pre(text: string)}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
+  <pre tabindex="0"><code>{text}</code></pre>
+{/snippet}
+
 {#snippet block(token: Block, withCaret: boolean)}
   {#if token.type === 'paragraph'}
     <p>{@render inline(token.tokens, withCaret)}{#if withCaret}{@render caretMark()}{/if}</p>
@@ -96,9 +109,14 @@
     <svelte:element this={`h${Math.min(6, token.depth + 2)}`}>
       {@render inline(token.tokens, withCaret)}{#if withCaret}{@render caretMark()}{/if}
     </svelte:element>
+  {:else if token.type === 'code' && token.lang && DRAWN.has(token.lang) && !token.open}
+    {#await diagram()}{@render pre(token.text)}{:then { default: Diagram }}<Diagram text={token.text} />{/await}
   {:else if token.type === 'code'}
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
-    <pre tabindex="0"><code>{token.text}</code></pre>
+    {@render pre(token.text)}
+  {:else if token.type === 'formula' && !token.open}
+    {#await formula()}{@render pre(token.text)}{:then { default: Formula }}<Formula text={token.text} block />{/await}
+  {:else if token.type === 'formula'}
+    {@render pre(token.text)}
   {:else if token.type === 'list'}
     <svelte:element this={token.start === undefined ? 'ul' : 'ol'} start={token.start === 1 ? undefined : token.start}>
       {#each token.items as item, index (index)}
@@ -138,6 +156,12 @@
         </tbody>
       </table>
     </div>
+    <!-- Not while it is still being written. -->
+    {#if cards && caret === undefined}
+      <div class="flex flex-wrap gap-2">
+        {#await tableActions() then { default: TableActions }}<TableActions header={token.header} rows={token.rows} />{/await}
+      </div>
+    {/if}
   {:else if token.type === 'hr'}
     <hr />
   {/if}

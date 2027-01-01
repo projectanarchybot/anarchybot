@@ -81,11 +81,11 @@ test('slides are gone through, presented by the keys with their notes, and saved
   const problems = problemsOf(page)
   await open(page, '#/arquivos/recife')
   await expect(page.getByRole('group', { name: 'Slides' }).getByRole('button')).toHaveCount(4)
-  await expect(page.getByText('1 de 4')).toBeVisible()
+  await expect(page.getByText('1 de 4', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Slide 1: Recife em 4 dias' }).focus()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: 'Slide 2: Dia 1' })).toBeFocused()
-  await expect(page.getByText('2 de 4')).toBeVisible()
+  await expect(page.getByText('2 de 4', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Baixar em PDF' })).toHaveAttribute('href', '/files/recife/pdf')
   await expect(page.getByRole('textbox', { name: 'Peça uma mudança neste slide' })).toBeVisible()
   await faultless(page, problems)
@@ -110,7 +110,7 @@ test('slides are gone through, presented by the keys with their notes, and saved
   await page.keyboard.press('Escape')
   await gone
   await expect(show).toHaveCount(0)
-  await expect(page.getByText('2 de 4')).toBeVisible()
+  await expect(page.getByText('2 de 4', { exact: true })).toBeVisible()
   expect(problems).toEqual([])
 })
 

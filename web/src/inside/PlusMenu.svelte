@@ -38,7 +38,7 @@
   let opener = $state<HTMLElement>()
   let room = $state.raw<Room | null>(null)
   let camera = $state(false)
-  let choosing = $state(false)
+  let choosing = $state<'use' | 'conversation'>()
   let looking = $state(false)
   let cropping = $state(false)
   // Where the screen can be shared, which a phone does not do.
@@ -89,7 +89,7 @@
 
 <Popover {id} style="--width: 300px" sheet bind:element={menu} onbeforetoggle={opening}>
   <ul class="flex flex-col gap-0.5">
-    <MenuItem name={t.inside.use} icon="sparkle" after={more.chevronRight} onclick={() => choose(() => (choosing = true))} />
+    <MenuItem name={t.inside.use} icon="sparkle" after={more.chevronRight} onclick={() => choose(() => (choosing = 'use'))} />
     {#if pick}
       <MenuItem name={t.inside.photos} icon="image" onclick={() => choose(() => pick('image/*,video/*'))} />
       {#if camera}
@@ -97,6 +97,7 @@
       {/if}
       <MenuItem name={t.inside.files} icon="folder" onclick={() => choose(() => pick())} />
     {/if}
+    <MenuItem name={t.inside.other} icon="messageCircle" after={more.chevronRight} onclick={() => choose(() => (choosing = 'conversation'))} />
     {#if add && screens}
       <MenuItem name={t.inside.piece} icon={more.monitor} onclick={() => choose(() => (cropping = true))} />
     {/if}
@@ -116,7 +117,7 @@
 </Popover>
 
 {#if choosing}
-  {#await usePicker() then { default: UsePicker }}<UsePicker {conversation} onclose={() => (choosing = false)} />{/await}
+  {#await usePicker() then { default: UsePicker }}<UsePicker {conversation} others={choosing === 'conversation'} onclose={() => (choosing = undefined)} />{/await}
 {/if}
 {#if looking && room}
   {#await roomSheet() then { default: RoomSheet }}<RoomSheet {conversation} {room} onclose={() => (looking = false)} />{/await}

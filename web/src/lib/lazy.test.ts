@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 // The words are the whole of the program: what is judged here is only what comes before what.
-vi.mock('./page-texts', () => ({ speakPages: () => Promise.resolve() }))
+const words = vi.hoisted(() => ({ came: Promise.resolve() }))
+vi.mock('./page-texts', () => ({ speakPages: () => words.came }))
 
 /** A part whose arrival the test decides. */
 function held() {
@@ -34,7 +35,10 @@ beforeEach(async () => {
   parts = await import('./lazy')
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  words.came = Promise.resolve()
+  vi.unstubAllGlobals()
+})
 
 test('what opens later comes only after what the first screen asked for, and all at once', async () => {
   const [first, second, asked] = [held(), held(), held()]
@@ -65,4 +69,12 @@ test('what the screen asks for while the browser is busy still goes ahead', asyn
   await goesAheadOf(first, asked)
   asked.come()
   await vi.waitFor(() => expect(first.load).toHaveBeenCalledOnce())
+})
+
+test('what says only the first words is asked for without waiting for the others', async () => {
+  words.came = new Promise(() => {})
+  const [talk, page] = [held(), held()]
+  void parts.lazy(page.load)()
+  void parts.first(talk.load)()
+  await goesAheadOf(page, talk)
 })
