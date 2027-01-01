@@ -210,9 +210,7 @@ struct AppOldScreen: View {
                         .disabled(!found)
                         .accessibilityIdentifier("updateApp")
                 } else {
-                    // The store said nothing: without network, or a copy that did not come from it.
-                    Text(words.app_watch_sameWay).letters(Letters.s13).foregroundStyle(Tint.muted)
-                        .multilineTextAlignment(.center)
+                    // The store said nothing: without network, or the app is not in it yet.
                     PillButton(text: words.app_version_again, wide: true, action: again)
                 }
             }

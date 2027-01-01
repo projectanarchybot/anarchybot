@@ -103,7 +103,7 @@ const en: PageWords = {
     alsoAnswer: "Also send the bot's answer to who makes anarchy",
     why: 'Why?',
     reasons: { offensive: 'Offensive or improper', dangerous: 'Dangerous', wrong: 'Wrong', other: 'Another reason' },
-    more: 'Say more, if you like',
+    more: 'Details (optional)',
     send: 'Report',
     sent: 'Report sent.',
     from: (bot: string, by: string) => `${bot}, reported by ${by}`,

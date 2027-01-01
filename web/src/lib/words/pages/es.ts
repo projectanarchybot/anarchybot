@@ -103,7 +103,7 @@ const es: PageWords = {
     alsoAnswer: 'Enviar también la respuesta del bot a quien hace anarchy',
     why: '¿Por qué?',
     reasons: { offensive: 'Ofensiva o indebida', dangerous: 'Peligrosa', wrong: 'Equivocada', other: 'Otro motivo' },
-    more: 'Cuenta más, si quieres',
+    more: 'Detalles (opcional)',
     send: 'Denunciar',
     sent: 'Denuncia enviada.',
     from: (bot: string, by: string) => `${bot}, denunciada por ${by}`,
@@ -115,7 +115,7 @@ const es: PageWords = {
   account: {
     erase: 'Borrar la cuenta',
     sure: '¿Borrar tu cuenta?',
-    erased: 'Sales de este servidor en todos los dispositivos. Se borran tus dispositivos, avisos, agendas, correos y servicios conectados, contraseñas, tarjeta, automatizaciones y fotos. Tus rutinas se apagan.',
+    erased: 'Sales de este servidor en todos los dispositivos. Se borran tus dispositivos, avisos, agendas, correos y servicios conectados, contraseñas, tarjeta, automatizaciones y fotos. Tus rutinas se desactivan.',
     kept: 'Se queda en el servidor, con quien lo cuida: lo que dijiste en las conversaciones, con tu nombre, y lo que guardaste allí.',
     privacy: 'Política de privacidad',
     privacyPage: 'https://github.com/projectanarchybot/anarchybot/blob/main/docs/play/privacy.md',
