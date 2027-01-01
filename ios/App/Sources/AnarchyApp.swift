@@ -30,6 +30,7 @@ struct AnarchyApp: App {
     var body: some Scene {
         WindowGroup {
             Root(graph: Graph.shared)
+                .onOpenURL { Graph.shared.go($0) }
                 .onChange(of: phase, initial: true) {
                     switch phase {
                     case .active: Graph.shared.appeared()

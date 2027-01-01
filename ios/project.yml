@@ -20,8 +20,9 @@ targets:
     platform: iOS
     sources:
       - App/Sources
+      - Together
       - path: App/Generated
-        excludes: [Info.plist, Reasons.xcconfig]
+        excludes: [Info.plist, Reasons.xcconfig, Widgets.plist]
       # The letters of the web, the same files the Android app takes, with their licence.
       - ../android/shared/src/main/res/font/geist.ttf
       - ../android/shared/src/main/res/font/geist_mono.ttf
@@ -29,6 +30,12 @@ targets:
         buildPhase: resources
     dependencies:
       - package: AnarchyShared
+      - target: AnarchyWidgets
+    entitlements:
+      path: App/Generated/Anarchy.entitlements
+      properties:
+        com.apple.security.application-groups: [group.anarchy.app]
+        keychain-access-groups: [group.anarchy.app]
     configFiles:
       Debug: App/Generated/Reasons.xcconfig
       Release: App/Generated/Reasons.xcconfig
@@ -38,6 +45,9 @@ targets:
         CFBundleDisplayName: anarchy
         CFBundleShortVersionString: "0.1"
         CFBundleLocalizations: [en, pt]
+        CFBundleURLTypes:
+          - CFBundleURLName: anarchy.app
+            CFBundleURLSchemes: [anarchy]
         UILaunchScreen:
           UIColorName: window
         UIAppFonts: [geist.ttf, geist_mono.ttf]
@@ -58,6 +68,40 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: anarchy.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  AnarchyWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets/Sources
+      - Together
+      # Drawn with what the app is drawn with.
+      - App/Sources/Look
+      - path: App/Generated
+        excludes: [Info.plist, Reasons.xcconfig, Widgets.plist, "*.entitlements", Assets.xcassets/AppIcon.appiconset]
+      - ../android/shared/src/main/res/font/geist.ttf
+      - ../android/shared/src/main/res/font/geist_mono.ttf
+    dependencies:
+      - package: AnarchyShared
+    entitlements:
+      path: App/Generated/AnarchyWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.anarchy.app]
+        keychain-access-groups: [group.anarchy.app]
+    info:
+      path: App/Generated/Widgets.plist
+      properties:
+        CFBundleDisplayName: anarchy
+        CFBundleShortVersionString: "0.1"
+        CFBundleLocalizations: [en, pt]
+        UIAppFonts: [geist.ttf, geist_mono.ttf]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anarchy.app.widgets
+        APPLICATION_EXTENSION_API_ONLY: YES
   AnarchyTests:
     type: bundle.unit-test
     platform: iOS

@@ -18,6 +18,20 @@ public enum Days {
         text(Date(timeIntervalSince1970: Double(milliseconds) / 1000), calendar)
     }
 
+    /// The hour of a moment, `HH:MM`.
+    public static func time(at milliseconds: Int64, _ calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+        let parts = Days.calendar(calendar).dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// Monday is 1 and Sunday 7.
+    public static func weekday(_ day: String, _ calendar: Calendar = .current) -> Int {
+        guard let start = date(day, calendar) else { return 1 }
+        // Sunday is 1 in the numbers of the system.
+        return (Days.calendar(calendar).component(.weekday, from: start) + 5) % 7 + 1
+    }
+
     /// Where the day begins.
     public static func date(_ day: String, _ calendar: Calendar = .current) -> Date? {
         let parts = day.split(separator: "-").compactMap { Int($0) }
@@ -43,8 +57,7 @@ public enum Days {
 
     /// The Monday of the week of `now`, so many weeks ahead.
     public static func monday(weeks: Int = 0, now: Date = Date(), _ calendar: Calendar = .current) -> String {
-        // Sunday is 1 in the numbers of the system.
-        let past = (Days.calendar(calendar).component(.weekday, from: now) + 5) % 7
-        return adding(weeks * 7 - past, to: text(now, calendar), calendar)
+        let today = text(now, calendar)
+        return adding(weeks * 7 - (weekday(today, calendar) - 1), to: today, calendar)
     }
 }

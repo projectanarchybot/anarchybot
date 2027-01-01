@@ -121,6 +121,7 @@ const pt = {
   openIt: 'Abrir',
   stopIt: 'Parar',
   waitingCount: (n: number) => (n === 1 ? '1 espera você' : `${n} esperam você`),
+  andMoreRequests: (n: number) => (n === 1 ? 'E mais 1 pedido' : `E mais ${n} pedidos`),
   nothingWaits: 'Nada espera você',
   forToday: 'Para hoje',
   ofTotal: (done: number, total: number) => `${done} de ${total}`,
