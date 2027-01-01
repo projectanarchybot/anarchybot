@@ -17,6 +17,7 @@ import anarchy.app.ui.whenOf
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Models
 import anarchy.shared.contract.SkillsOverview
+import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
@@ -260,20 +261,22 @@ internal fun Skills(
     Card {
         Title(pages.skills_title, size = LetterSizes.s15)
         skills.forEach { skill ->
-            val art =
-                when (skill.icon) {
-                    "flask" -> Icons.flask
-                    "rocket" -> Icons.rocket
-                    "palette" -> Icons.palette
-                    "book" -> Icons.bookOpen
-                    "terminal" -> Icons.squareTerminal
-                    "globe" -> Icons.globe
-                    "shield" -> Icons.shield
-                    else -> Icons.sparkle
-                }
-            Switch(skill.name, skill.id in chosen, skill.about, lead = { Tile(art, skill.color) }) { on ->
+            Switch(skill.name, skill.id in chosen, skill.about, lead = { Tile(skillArt(skill.icon), skill.color) }) { on ->
                 change(if (on) chosen + skill.id else chosen - skill.id)
             }
         }
     }
 }
+
+/** The drawing of a skill, by the name the server keeps it by. */
+internal fun skillArt(icon: String): Art =
+    when (icon) {
+        "flask" -> Icons.flask
+        "rocket" -> Icons.rocket
+        "palette" -> Icons.palette
+        "book" -> Icons.bookOpen
+        "terminal" -> Icons.squareTerminal
+        "globe" -> Icons.globe
+        "shield" -> Icons.shield
+        else -> Icons.sparkle
+    }

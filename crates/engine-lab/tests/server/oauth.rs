@@ -29,13 +29,15 @@ struct Way {
 
 impl Running {
     /// From the click of the person to the address the authorization server sends them back to.
-    async fn go_and_allow(&self, tab: &mut Tab, id: &str) -> Result<Way> {
+    /// `asked` goes at the end of the way out, as the app of a telephone adds to it.
+    async fn go_and_allow(&self, tab: &mut Tab, id: &str, asked: &str) -> Result<Way> {
         let command = json!({"type": "signIn", "id": id});
         let mut frames = tab.done(command).await?;
         let reply = frames.pop().context("no reply")?;
         let next = &reply["signIn"];
         ensure!(next["host"] == "127.0.0.1", "{reply}");
-        let path = next["path"].as_str().context("no path")?;
+        let path = format!("{}{asked}", next["path"].as_str().context("no path")?);
+        let path = path.as_str();
 
         // Only for who entered.
         let alone = exchange(&self.host, "GET", path, &[], b"").await?;
@@ -70,6 +72,10 @@ struct Allowed {
 
 impl Allowed {
     async fn start() -> Result<Self> {
+        Self::asking("").await
+    }
+
+    async fn asking(asked: &str) -> Result<Self> {
         let server = FakeSignIn::start().await?;
         let running = Running::start().await?;
         let mut tab = running.tab().await?;
@@ -80,7 +86,7 @@ impl Allowed {
         });
         let settings = tab.settings(put).await?;
         ensure!(settings["connectors"][0]["error"] == "signIn", "{settings}");
-        let way = running.go_and_allow(&mut tab, &id).await?;
+        let way = running.go_and_allow(&mut tab, &id, asked).await?;
         Ok(Self {
             _server: server,
             running,
@@ -152,6 +158,45 @@ async fn the_address_a_browser_stopped_at_finishes_the_sign_in() -> Result<()> {
     let settings = tab.settings(json!({"type": "signOut", "id": id})).await?;
     assert_eq!(settings["connectors"][0]["error"], "signIn");
     assert_eq!(settings["connectors"][0]["signedIn"], Value::Null);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// The browser of a telephone has no session: it hands the way back to the app, which began the
+/// sign-in and finishes it.
+#[tokio::test]
+async fn a_sign_in_begun_by_the_app_is_handed_back_to_it() -> Result<()> {
+    let Allowed {
+        _server,
+        running,
+        mut tab,
+        way,
+        ..
+    } = Allowed::asking("&app=1").await?;
+    let (_, path) = split(&way.back)?;
+    let query = path.split_once('?').context("no query")?.1;
+
+    let handed = exchange(
+        &running.host,
+        "GET",
+        path,
+        &[("Accept-Language", "pt-BR")],
+        b"",
+    )
+    .await?;
+    assert_eq!(handed.status, 200);
+    let link = format!("anarchybot://signin/return?{}", query.replace('&', "&amp;"));
+    assert!(handed.body.contains(&link), "{}", handed.body);
+    assert!(handed.head.contains("default-src 'none'"));
+    assert!(handed.head.contains("cache-control: no-store"));
+    assert!(!handed.body.contains("<script"));
+
+    // The page took nothing: the app, which holds the session, is the one who finishes.
+    let finished = json!({"type": "finishSignIn", "address": way.back});
+    let settings = tab.settings(finished).await?;
+    assert_eq!(settings["connectors"][0]["signedIn"], true);
+    let again = exchange(&running.host, "GET", path, &[], b"").await?;
+    assert_eq!(again.status, 400);
     running.server.shutdown().await;
     Ok(())
 }

@@ -84,6 +84,7 @@ mod wire;
 mod workspace;
 
 use std::{
+    env,
     future::Future,
     net::{IpAddr, SocketAddr},
     path::{self, Path, PathBuf},
@@ -468,6 +469,12 @@ impl Server {
             .context("the included AI cannot be used")?;
         settings.search_tools = config.search_tools;
         settings.public_only = access.is_public();
+        // Only a build for tests takes every service of the store for one of this machine.
+        if cfg!(debug_assertions)
+            && let Ok(address) = env::var("ANARCHY_TEST_SERVICES")
+        {
+            settings.store_address = Some(address);
+        }
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
         }

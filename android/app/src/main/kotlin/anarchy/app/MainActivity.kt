@@ -39,6 +39,9 @@ open class MainActivity : ComponentActivity() {
     /** Whether the shortcut to talk was pressed and nothing listens yet. */
     var talking by mutableStateOf(false)
 
+    /** What the page of the server handed back at the end of a sign-in, until it is finished. Never logged. */
+    var signedIn by mutableStateOf<String?>(null)
+
     /** What another app shared, until the person does something with it. */
     var shared by mutableStateOf<Shared?>(null)
 
@@ -69,7 +72,9 @@ open class MainActivity : ComponentActivity() {
 
     /** Any app can start this screen, so only a place of the app itself is followed. */
     private fun take(intent: Intent) {
-        if (!intent.shares()) {
+        if (intent.data?.host == "signin") {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) signedIn = intent.dataString
+        } else if (!intent.shares()) {
             // "Open on the phone" of the watch comes as an address: anarchybot://open/conversa/…
             val place = intent.getStringExtra(EXTRA_PLACE) ?: intent.data?.let { "#${it.path}" }
             asked = place?.takeIf(PLACE::matches)
@@ -86,6 +91,12 @@ open class MainActivity : ComponentActivity() {
         graph.updating.resumed(this)
         // The system may have ended it, or the device started again.
         if (graph.choices.keepOpen && graph.session != null) Alive.start(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the browser with nothing: it was closed before the sign-in ended.
+        if (signedIn == null) graph.linking.back()
     }
 
     override fun onStop() {

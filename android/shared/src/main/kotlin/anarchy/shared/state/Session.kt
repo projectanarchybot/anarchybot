@@ -232,8 +232,14 @@ class Session(
             }
         }
 
-    /** A sound of the server, at `path`. */
-    fun sound(path: String): Call = door.fetch(server, path)
+    /**
+     * Where the person signs in to a service, asked as the one who is in: the browser that goes there
+     * has no session, and nothing of this stays on the device.
+     */
+    suspend fun signInPage(path: String): String? = withContext(Dispatchers.IO) { door.signInPage(server, path) }
+
+    /** A sound or a picture of the server, at `path`. */
+    fun fetch(path: String): Call = door.fetch(server, path)
 
     suspend fun appOffer(): String? = withContext(Dispatchers.IO) { door.appOffer(server) }
 
@@ -446,6 +452,8 @@ class Session(
                 keepSoon()
             }
             is Frame.Change -> {
+                // What is offered to one person is nothing to the others.
+                if (frame.event is Event.Offered && frame.event.personId != state.value.me) return
                 val before = state.value.conversations[frame.conversationId]
                 val after =
                     if (frame.event is Event.Whole) frame.event.conversation else before?.after(frame.event)

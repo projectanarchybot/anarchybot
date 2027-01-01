@@ -49,7 +49,7 @@ fun speak(
 ) {
     val session = activity.graph.session ?: return
     val spoken = if (language.startsWith("pt")) "pt" else "en"
-    activity.graph.player.toggle(key, SPOKEN_RATE, 0) { session.sound("$path?language=$spoken") }
+    activity.graph.player.toggle(key, SPOKEN_RATE, 0) { session.fetch("$path?language=$spoken") }
 }
 
 /** Starts what a bot wrote sounding, or pauses it. */
@@ -135,7 +135,7 @@ fun Recorded(
             if (playing) w.voice_pause else w.voice_play,
             {
                 val session = activity.graph.session ?: return@IconButton
-                player.toggle(recording.id, HEARD_RATE, WAV_HEADER) { session.sound("/files/${recording.id}") }
+                player.toggle(recording.id, HEARD_RATE, WAV_HEADER) { session.fetch("/files/${recording.id}") }
             },
             size = 44.dp,
             drawn = 16.dp,

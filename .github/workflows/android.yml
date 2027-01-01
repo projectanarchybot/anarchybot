@@ -14,6 +14,9 @@ on:
       - 'web/src/app.css'
       - 'web/src/ui/**'
       - 'web/src/opening/**'
+      - 'web/src/shop/**'
+      - 'web/src/skills/looks.ts'
+      - 'crates/core/src/services.json'
       - 'web/public/icon.svg'
       - 'crates/server/src/wire.rs'
       - 'crates/server/src/anywhere/mod.rs'
@@ -49,6 +52,10 @@ jobs:
       # The words, colours and drawings are read from the sources of the web with its TypeScript.
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: web
+      # The store shows the marks of the services as the server of the walks and of the measures has
+      # them, and the walk of the proof shows the browser of a bot.
+      - run: npm run build
+        working-directory: web
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -72,15 +79,23 @@ jobs:
 
       - name: Server with the imitated engine
         run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
-      # What the app shows for the browser of a bot, for the walk of the proof.
-      - name: The screen of the web
-        run: npm run build
-        working-directory: web
       - name: Start a server for each of the tries
         run: |
+          # The calendar and the e-mail the walks link, which say where they are once they listen.
+          nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            service=$(sed -n 's/^service //p' "$RUNNER_TEMP/fakes")
+            [ -n "$service" ] && break
+            sleep 0.2
+          done
+          [ -n "$service" ]
+          echo "SERVICE_PORT=$(sed 's|.*:\([0-9]*\)/.*|\1|' <<< "$service")" >> "$GITHUB_ENV"
+          for what in calendar imap smtp; do
+            echo "${what^^}=$(sed -n "s/^$what //p" "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
+          done
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161 STOREPT:4201 STOREEN:4211 ACCOUNT:4221; do
+          for try in ANARCHY:4101 FLOWS:4111 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161 STOREPT:4201 STOREEN:4211 ACCOUNT:4221; do
             # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
@@ -96,17 +111,9 @@ jobs:
           mkdir -p "$proof/data/assistant"
           cp android/ci/proof/index.html "$proof/data/assistant/"
           (cd "$proof/data/assistant" && nohup python3 -m http.server 4241 --bind 127.0.0.1 > /dev/null 2>&1 < /dev/null &)
-          # The calendar and the e-mail the walks link, which say where they are once they listen.
-          nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
-          for _ in $(seq 50); do
-            smtp=$(sed -n 's/^smtp //p' "$RUNNER_TEMP/fakes")
-            [ -n "$smtp" ] && break
-            sleep 0.2
-          done
-          [ -n "$smtp" ]
-          for what in calendar imap smtp; do
-            echo "${what^^}=$(sed -n "s/^$what //p" "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
-          done
+          # With the screen of the web, for the marks of the store; in the second every service is the pretended one.
+          echo "MEASURE_CODE=$(ANARCHY_WEB=$PWD/web/dist android/ci/serve 4121)" >> "$GITHUB_ENV"
+          echo "SHOP_CODE=$(ANARCHY_WEB=$PWD/web/dist ANARCHY_TEST_SERVICES=$service android/ci/serve 4291)" >> "$GITHUB_ENV"
 
       # The recipe of the server that whoever reviews for the store is given (docs/play/reviewer.md).
       - name: The server of the reviewer starts

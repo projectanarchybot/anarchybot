@@ -35,6 +35,7 @@
   import ServiceDialog from './ServiceDialog.svelte'
   import ServiceHead from './ServiceHead.svelte'
   import ServiceMark from './ServiceMark.svelte'
+  import { FRONT } from './table'
   import { linkOf, matches, ownOf, servicesOf, standingIn, SUBJECTS, type Service, type Standing, type Subject } from './services'
   import { s } from './words'
 
@@ -45,8 +46,6 @@
   const shelf = new Shelf(app, () => workspace)
   let failure = $state<string>()
 
-  /** The services shown on the front of the store, beside those of Brazil. */
-  const FRONT = ['notion', 'canva', 'todoist', 'dropbox', 'trello', 'figma']
   const portuguese = t.language.startsWith('pt')
 
   let query = $state('')

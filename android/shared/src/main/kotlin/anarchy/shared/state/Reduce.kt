@@ -24,6 +24,7 @@ fun Conversation.after(event: Event): Conversation? =
         is Event.Attachments -> copy(attachments = event.attachments)
         is Event.Calls -> copy(calls = event.calls)
         is Event.Meetings -> copy(meetings = event.meetings)
+        is Event.Offered -> copy(serviceOffers = event.offers)
         Event.Other -> this
     }
 

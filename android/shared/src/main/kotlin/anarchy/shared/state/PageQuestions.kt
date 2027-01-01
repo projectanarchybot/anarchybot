@@ -7,6 +7,7 @@ import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.ReportCommands
 import anarchy.shared.contract.SettingsCommands
+import anarchy.shared.contract.StoreCommands
 
 object PageQuestions {
     val lists = Question("itemLists", "itemLists", PageCommands.itemLists())
@@ -68,6 +69,8 @@ object PageQuestions {
     val people = Question("people", "people", SettingsCommands.people())
 
     fun profile(agentId: String) = Question("profile:$agentId", "profile", BotCommands.profile(agentId))
+
+    val readyBots = Question("readyBots", "readyBots", StoreCommands.readyBots())
 
     val persona = Question("persona", "persona", BotCommands.persona())
     val skills = Question("skills", "skills", BotCommands.skills())

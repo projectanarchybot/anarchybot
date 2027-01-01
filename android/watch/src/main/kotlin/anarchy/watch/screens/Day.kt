@@ -134,7 +134,7 @@ fun Here.listen(kind: String) {
                     ?.find { it.kind == kind }
                     ?.pieces
                     ?.firstOrNull() ?: return@listening
-            graph.player.toggle(piece.id, SPEECH_RATE, WAV_HEADER) { sound("/listen/${piece.id}?language=$language") }
+            graph.player.toggle(piece.id, SPEECH_RATE, WAV_HEADER) { fetch("/listen/${piece.id}?language=$language") }
         }
     }
 }

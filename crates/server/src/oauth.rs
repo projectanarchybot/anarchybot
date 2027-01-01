@@ -24,6 +24,8 @@ use crate::{
 pub(crate) const GO: &str = "/oauth/go";
 /// How much of a state names its cookie, so that two sign-ins do not take the place of each other.
 const NAMED_BY: usize = 16;
+/// Where the app of a telephone is called back (android/app/src/main/AndroidManifest.xml).
+const APP_RETURN: &str = "anarchybot://signin/return";
 /// As long as a sign-in is waited for.
 const COOKIE_SECONDS: u32 = 600;
 /// A page of its own words, with nothing from anywhere else.
@@ -85,6 +87,8 @@ fn cookie_name(state: &str) -> String {
 #[derive(Deserialize)]
 pub(crate) struct Going {
     state: String,
+    /// Said by the app of a telephone, which asks for the address and opens it in a browser.
+    app: Option<String>,
 }
 
 /// Sends the browser that began a sign-in to the authorization server, with a value to bring back.
@@ -94,11 +98,14 @@ pub(crate) async fn go(
     Extension(Who { browser, .. }): Extension<Who>,
     Extension(at): Extension<Place>,
     headers: HeaderMap,
-    Query(Going { state }): Query<Going>,
+    Query(Going { state, app: by_app }): Query<Going>,
 ) -> Response {
     let Some((url, nonce)) = app.core.sign_in_page(&state, &browser) else {
         return page(&headers, false);
     };
+    if by_app.is_some() {
+        app.core.leave_by_app(&state, &browser);
+    }
     let secure = if at.origin.starts_with("https:") {
         "; Secure"
     } else {
@@ -123,7 +130,10 @@ pub(crate) async fn returned(
     let name = cookie_name(returned.state());
     let nonce = access::cookies(&headers, &name).next();
     let Some(nonce) = nonce else {
-        return page(&headers, false);
+        return match uri.query() {
+            Some(query) if app.core.left_by_app(returned.state()) => hand_back(&headers, query),
+            _ => page(&headers, false),
+        };
     };
     let finished = app
         .core
@@ -138,6 +148,26 @@ pub(crate) async fn returned(
     page(&headers, finished.is_ok())
 }
 
+/// What the browser of a telephone ends on: the way back into the app, which began the sign-in
+/// and holds the session that finishes it. What it carries is of no use to anybody else.
+fn hand_back(headers: &HeaderMap, query: &str) -> Response {
+    // Only what an address is written with, so that nothing of it is read as markup.
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"%._~-+=&:/".contains(&byte);
+    if !query.bytes().all(plain) {
+        return page(headers, false);
+    }
+    let link = format!("{APP_RETURN}?{}", query.replace('&', "&amp;"));
+    let language = language_of(headers);
+    let (title, action) = language.pick(
+        ("Falta um toque", "Voltar ao aplicativo"),
+        ("Falta un toque", "Volver a la aplicación"),
+        ("One touch left", "Back to the app"),
+    );
+    let head = format!("<meta http-equiv=\"refresh\" content=\"0;url={link}\">");
+    let main = format!("<h1>{title}</h1><p><a href=\"{link}\">{action}</a></p>");
+    written(language, StatusCode::OK, title, &head, &main)
+}
+
 /// The metadata of this program as a client, where a server that takes one can read it.
 pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
     let web = app.access.web_address();
@@ -150,17 +180,7 @@ pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
 
 /// What the tab of the sign-in ends on.
 fn page(headers: &HeaderMap, done: bool) -> Response {
-    let asked = headers
-        .get(header::ACCEPT_LANGUAGE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    let language = if asked.starts_with("pt") {
-        Language::Pt
-    } else if asked.starts_with("es") {
-        Language::Es
-    } else {
-        Language::En
-    };
+    let language = language_of(headers);
     let (title, text) = if done {
         language.pick(
             ("Conectado", "Pode fechar esta aba."),
@@ -183,19 +203,46 @@ fn page(headers: &HeaderMap, done: bool) -> Response {
             ),
         )
     };
-    let language = language.pick("pt-BR", "es", "en");
-    let body = format!(
-        "<!doctype html><html lang=\"{language}\"><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title>\
-         <style>:root{{color-scheme:light dark}}body{{font:16px system-ui;display:grid;\
-         place-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}}</style>\
-         <main><h1>{title}</h1><p>{text}</p></main></html>"
-    );
     let status = if done {
         StatusCode::OK
     } else {
         StatusCode::BAD_REQUEST
     };
+    let main = format!("<h1>{title}</h1><p>{text}</p>");
+    written(language, status, title, "", &main)
+}
+
+fn language_of(headers: &HeaderMap) -> Language {
+    let asked = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    if asked.starts_with("pt") {
+        Language::Pt
+    } else if asked.starts_with("es") {
+        Language::Es
+    } else {
+        Language::En
+    }
+}
+
+fn written(
+    language: Language,
+    status: StatusCode,
+    title: &str,
+    head: &str,
+    main: &str,
+) -> Response {
+    let language = language.pick("pt-BR", "es", "en");
+    let body = format!(
+        "<!doctype html><html lang=\"{language}\"><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width\">{head}<title>{title}</title>\
+         <style>:root{{color-scheme:light dark}}body{{font:16px system-ui;display:grid;\
+         place-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}}\
+         a{{display:inline-block;padding:14px 22px;border:1px solid;border-radius:999px;\
+         color:inherit;text-decoration:none}}</style>\
+         <main>{main}</main></html>"
+    );
     let headers = [
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (header::CONTENT_SECURITY_POLICY, PAGE_POLICY),

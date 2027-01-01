@@ -313,16 +313,25 @@ val BrandAliases = ${table(aliases)}
 val BrandHosts = ${table(hosts)}
 `
 
+const looks = (held) => `${HEADER}class SkillLook(val icon: Art, val tone: String, val mark: String)
+
+/** How each skill of our own is drawn in the store, by its key. */
+val SkillLooks = mapOf(
+${held.map(({ key, icon, tone, mark }) => `    ${text(key)} to SkillLook(Icons.${id(icon)}, ${text(tone)}, ${text(mark)}),`).join('\n')}
+)
+`
+
 const service = (domain) =>
   `${HEADER}object Service {\n    const val DOMAIN = ${text(domain)}\n}\n`
 
-export function writeAndroid(out, said, pages, tokens) {
+export function writeAndroid(out, said, pages, tokens, store) {
   const write = (path, content) => {
     mkdirSync(dirname(join(out, path)), { recursive: true })
     writeFileSync(join(out, path), content)
   }
   write('kotlin/anarchy/shared/generated/Words.kt', words('Words', said))
-  write('kotlin/anarchy/shared/generated/PageWords.kt', words('PageWords', pages))
+  const all = (language) => ({ ...pages[language], ...store.words[language] })
+  write('kotlin/anarchy/shared/generated/PageWords.kt', words('PageWords', { pt: all('pt'), en: all('en') }))
   write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
   write('kotlin/anarchy/shared/generated/Contract.kt', contract(tokens.contract))
@@ -334,4 +343,8 @@ export function writeAndroid(out, said, pages, tokens) {
     copyFileSync(new URL(`../web/src/brands/${name}.webp`, import.meta.url), join(out, `res/drawable-nodpi/${picture(name)}.webp`))
   }
   for (const [path, content] of Object.entries(resources(tokens, said))) write(`res/${path}`, content)
+  // Packed by the build, and opened only with the store.
+  write('res/raw/store_table.json', JSON.stringify(store.table))
+  for (const [language, held] of Object.entries(store.said)) write(`res/raw/store_${language}.json`, JSON.stringify(held))
+  write('kotlin/anarchy/shared/generated/Store.kt', looks(store.looks))
 }

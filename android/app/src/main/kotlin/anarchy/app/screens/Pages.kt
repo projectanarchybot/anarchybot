@@ -53,6 +53,7 @@ fun PageScreen(
             if (place.arg.isEmpty()) AutomationsScreen(activity, state, way) else AutomationScreen(activity, state, way, place.arg)
         "fluxos" -> if (place.arg.isEmpty()) FlowsScreen(activity, state, way) else FlowScreen(activity, state, way, place.arg)
         "uso" -> UsageScreen(activity, state, way)
+        "prontos" -> ShopScreen(activity, state, way, place.arg)
         "limites" -> LimitsScreen(activity, state, way)
         "pessoas" -> PeopleScreen(activity, state, way)
         "agentes" -> if (place.arg.isEmpty()) BotsScreen(activity, state, way) else BotScreen(activity, state, way, place.arg)

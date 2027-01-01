@@ -266,15 +266,21 @@ fun ChatScreen(
                 when (row) {
                     is Told.Said -> {
                         val message = row.message
-                        MessageRow(
-                            activity,
-                            state,
-                            id.orEmpty(),
-                            message,
-                            queued = message.id in state.queued,
-                            recording = recordings[message.id],
-                            spoken = message.id in answeringAloud,
-                        )
+                        // One column: in a list laid from the end, two pieces of one item would come out turned over.
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MessageRow(
+                                activity,
+                                state,
+                                id.orEmpty(),
+                                message,
+                                queued = message.id in state.queued,
+                                recording = recordings[message.id],
+                                spoken = message.id in answeringAloud,
+                            )
+                            conversation?.serviceOffers?.filter { it.messageId == message.id }?.forEach {
+                                ServiceOfferCard(activity, state, id.orEmpty(), it)
+                            }
+                        }
                     }
 
                     is Told.Stood -> {

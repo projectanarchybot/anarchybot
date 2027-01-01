@@ -1,5 +1,5 @@
-//! A calendar and an e-mail account that only pretend, for the tests of the screen against the
-//! real server: says where they are, one per line, and serves until it is ended.
+//! A calendar, an e-mail account and a service of the store that only pretend, for the tests of the
+//! screens against the real server: says where they are, one per line, and serves until it is ended.
 
 use std::{
     io::{Write, stdout},
@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::Result;
-use engine_lab::{FakeCalendar, FakeMail};
+use engine_lab::{FakeCalendar, FakeMail, FakeSignIn};
 use jiff::{ZonedDateTime, civil::Date, tz::TimeZone};
 
 #[tokio::main]
@@ -15,6 +15,7 @@ async fn main() -> Result<()> {
     let calendar = FakeCalendar::start().await?;
     let mut day = today();
     put_meeting(&calendar, day);
+    let service = FakeSignIn::start().await?;
     let mail = FakeMail::start().await?;
     mail.arrives(&format!(
         "From: Rita <rita@example.com>\nTo: {}\nSubject: Domingo\n\
@@ -26,6 +27,7 @@ async fn main() -> Result<()> {
     writeln!(out, "calendar {}", calendar.account_address())?;
     writeln!(out, "imap {}", mail.imap_port)?;
     writeln!(out, "smtp {}", mail.smtp_port)?;
+    writeln!(out, "service {}", service.address())?;
     out.flush()?;
     drop(out);
     // The tests that use it may begin on one day and end on the next.

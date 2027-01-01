@@ -221,6 +221,18 @@ class Door(
             null
         }
 
+    /** Where `/oauth/go` sends whoever is in, or nothing when it did not. */
+    fun signInPage(
+        server: Server,
+        path: String,
+    ): String? =
+        try {
+            // Told that the app is who goes, the server hands the way back to it.
+            fetch(server, "$path&app=1").execute().use { reply -> reply.header("Location").takeIf { reply.isRedirect } }
+        } catch (_: IOException) {
+            null
+        }
+
     /** The app of the server's version, to be read as it arrives. */
     fun appFile(server: Server): Call =
         client

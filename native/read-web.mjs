@@ -61,10 +61,14 @@ const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
-  'otherTools.failed', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
+  'otherTools.failed', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
-const TURNED = new Set(['things.kinds'])
+const TURNED = new Map([
+  ['things.kinds', ['name', 'add', 'change', 'title']],
+  ['ready.cards', ['title', 'detail']],
+  ['laterBots.bots', ['name', 'job', 'instructions']],
+])
 
 /**
  * What only the pages opened from the apps say, read when one of them opens so that the first screen
@@ -80,6 +84,11 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo',
   'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
   'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.windowCode', 'places.noWindow']
+/** What only the store of the Android app says so far: the words of the other systems stay as they were. */
+const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
+  'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',
+  'laterBots.bots', 'connectors.add', 'connectors.errors',
+  'connectors.address', 'connectors.tools']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
@@ -87,7 +96,9 @@ async function readWords(language) {
   const first = (await load(`src/lib/words/${language}.ts`)).default
   const pages = (await load(`src/lib/words/pages/${language}.ts`)).default
   const app = (await load(`src/lib/words/app/${language}.ts`)).default
-  return { ...first, ...pages, app }
+  // What the web loads only when the store opens.
+  const [shop, ready] = await Promise.all(['shop', 'ready'].map(async (name) => (await load(`src/lib/words/pages/${name}-${language}.ts`)).default))
+  return { ...first, ...pages, app, shop, ready }
 }
 
 const at = (words, path) => path.split('.').reduce((held, key) => held?.[key], words)
@@ -99,7 +110,7 @@ function flatten(words, said) {
     if (NOT_ON_APPS.has(path)) return
     if (TURNED.has(path)) {
       const kinds = Object.entries(value)
-      for (const word of ['name', 'add', 'change', 'title']) {
+      for (const word of TURNED.get(path)) {
         add(`${path}_${word}`, Object.fromEntries(kinds.map(([kind, one]) => [kind, one[word]])), true)
       }
       return
@@ -295,6 +306,31 @@ async function readBrands() {
   return { names: names.map((file) => file.slice(0, -'.webp'.length)).sort(), aliases: ALSO, hosts: HOSTS }
 }
 
+/**
+ * The store: the services of the program, what is said of each and of each skill of our own. They are
+ * long, so the apps keep them as files they open with the store, not as code.
+ */
+async function readStore() {
+  const { SERVICES, SUBJECTS, FRONT } = await load('src/shop/table.ts')
+  const { LOOKS } = await load('src/skills/looks.ts')
+  const { more } = await load('src/ui/moreIcons.ts')
+  const named = (icon) => (typeof icon === 'string' ? icon : Object.keys(more).find((name) => more[name] === icon))
+  const said = await Promise.all(
+    ['pt', 'en'].map(async (language) => [
+      language,
+      {
+        services: (await load(`src/lib/words/pages/services-${language}.ts`)).default,
+        skills: JSON.parse(read(`src/lib/words/pages/store-skills-${language}.json`)),
+      },
+    ]),
+  )
+  return {
+    table: { services: SERVICES, subjects: SUBJECTS, front: FRONT },
+    said: Object.fromEntries(said),
+    looks: Object.entries(LOOKS).map(([key, [icon, tone, mark]]) => ({ key, icon: named(icon), tone, mark })),
+  }
+}
+
 /** The contract the apps speak with the server, the same the screen of the web speaks. */
 function readContract() {
   const source = read('src/lib/protocol.ts')
@@ -329,6 +365,6 @@ export async function readWeb() {
     apps: apps.map(({ key, icon, color, group, starts, advanced }) => ({ key, icon, color, group, starts: starts === true, advanced: advanced === true })),
     ...(await readKinds(pt.things.categories)),
   }
-  return { words, pages, tokens }
+  return { words, pages, tokens, store: { ...(await readStore()), words: both(pt, en, OF_THE_STORE) } }
 }
 
