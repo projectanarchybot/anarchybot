@@ -2670,8 +2670,7 @@ impl Session {
         });
     }
 
-    /// A service may take a while to answer, and the tab goes on meanwhile.
-    /// What is asked of OpenRouter or DeepSeek, which takes a while.
+    /// What is asked of a service of models known by itself, which takes a while.
     fn ai_later<F>(
         &self,
         request: u64,
@@ -2694,6 +2693,7 @@ impl Session {
         });
     }
 
+    /// A service may take a while to answer, and the tab goes on meanwhile.
     fn test_provider(
         &self,
         request: u64,

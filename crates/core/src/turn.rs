@@ -1411,7 +1411,7 @@ fn used_by(steps: &HashMap<String, (Step, Instant, MessageId)>) -> Used {
 
 /// What a turn took, with the cost worked out from the tokens when the engine does not say.
 /// What a service of the person charges is not known here, and is never taken for nothing;
-/// OpenRouter and DeepSeek say theirs, which is `listed`.
+/// the services of models known by themselves say theirs, which is `listed`.
 pub(crate) fn usage_of(
     engine: Engine,
     model: &str,

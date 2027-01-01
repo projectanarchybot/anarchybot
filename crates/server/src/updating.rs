@@ -553,7 +553,7 @@ impl App {
         let wanted = Wanted {
             address: &release.address,
             bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
+            sum: Some(&release.sha256),
         };
         let done = AtomicU64::new(0);
         let arrives = download(&http, wanted, file, &done, &self.stop);

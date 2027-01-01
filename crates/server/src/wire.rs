@@ -581,8 +581,8 @@ pub(crate) enum Command {
     RemoveProvider {
         id: ProviderId,
     },
-    /// Links OpenRouter or DeepSeek with a key, or chooses which of its models stand among those
-    /// of a bot.
+    /// Links a service of models known by itself with a key, or chooses which of its models
+    /// stand among those of a bot.
     LinkAi {
         id: ProviderId,
         key: Option<Secret>,
@@ -2465,7 +2465,7 @@ pub(crate) struct ServiceReport {
     pub(crate) problem: Option<&'static str>,
 }
 
-/// What was asked of OpenRouter or DeepSeek gave.
+/// What was asked of a service of models known by itself gave.
 #[derive(Debug, Default, Serialize)]
 pub(crate) struct AiReport {
     /// The page of the yes, which carries the proof of who asked.

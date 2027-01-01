@@ -34,7 +34,7 @@ pub struct Models {
     pub claude: Vec<String>,
     pub codex: Vec<String>,
     pub offers: Offers,
-    /// What OpenRouter and DeepSeek said of their models, by the id of the service.
+    /// What the services known by themselves said of their models, by the id of the service.
     services: HashMap<String, Arc<[CatalogueModel]>>,
 }
 
@@ -104,7 +104,7 @@ impl Models {
 pub(crate) struct Catalog {
     /// Of the account in use of each of [`TOOLS`].
     lists: RwLock<[Option<Listed>; 2]>,
-    /// Of OpenRouter and DeepSeek, by the id of the service.
+    /// Of the services of models known by themselves, by the id of the service.
     services: RwLock<HashMap<String, Arc<[CatalogueModel]>>>,
     /// Told when a list is to be asked again.
     stale: Notify,

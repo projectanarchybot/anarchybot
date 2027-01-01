@@ -424,7 +424,8 @@ pub struct Settings {
     pub tool_bridge: Option<PathBuf>,
     /// Where the files of the other tools are asked for. Another than the makers only to test with.
     pub tool_site: Option<String>,
-    /// Where OpenRouter and DeepSeek are asked for. Another than theirs only to test with.
+    /// Where the services of models known by themselves are asked for. Another than theirs only
+    /// to test with.
     pub ai_site: Option<String>,
     /// How long a person has to sign an account in from the app.
     pub entry_time: Duration,
