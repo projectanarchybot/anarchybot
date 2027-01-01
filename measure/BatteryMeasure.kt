@@ -4,6 +4,7 @@ package anarchy.app
 import anarchy.testing.shell
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Test
@@ -27,6 +28,8 @@ class BatteryMeasure : Walking() {
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             enter()
+            // The screen is there and read before it is left.
+            await(hasText(words.noBot_title))
             keepOpen(true)
             leaveTheScreen()
             shell("input keyevent KEYCODE_SLEEP")
