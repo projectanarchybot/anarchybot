@@ -2,6 +2,8 @@
 
 use anarchy_server::{export, restore};
 use engine_lab::files_under;
+use flate2::read::GzDecoder;
+use tar::Archive;
 
 use super::{
     care::{care, started_again},
@@ -246,16 +248,13 @@ async fn a_recording_is_of_who_made_it_alone() -> Result<()> {
     let cookie = running.joined(&mut owner, "Bia", "member").await?;
     let (mut bia, me) = running.greeted(&cookie).await?;
     let nina = owner.new_agent("Nina").await?;
-    let lia = owner.new_agent("Lia").await?;
-    let group = new_id();
-    // Begun by the owner, so that both read it.
-    let begun = json!({"type": "create", "conversationId": group, "agentIds": [nina, lia],
-        "message": written("echo oi")});
-    owner.done(begun).await?;
-    let open = json!({"type": "open", "conversationId": group});
+    let conversation = new_id();
+    // Begun by the owner, so that both read it. One bot, since a group is called only in a meeting.
+    owner.done(create(&conversation, &nina, "echo oi")).await?;
+    let open = json!({"type": "open", "conversationId": conversation});
     owner.done(open.clone()).await?;
 
-    let started = bia.reply_to(call(&group), "callId").await?;
+    let started = bia.reply_to(call(&conversation), "callId").await?;
     let id = started.as_str().context("no call")?.to_owned();
     let file = record_something(&mut bia, &id, true).await?;
     bia.done(hang_up(&id)).await?;
@@ -319,8 +318,15 @@ async fn a_recording_comes_back_from_a_copy_and_moves_with_the_server() -> Resul
     let root = folders.root.path();
     let (data, into) = (root.join("data"), root.join("move.tar.gz"));
     export(&data, None, None, &into, |_| {})?;
+    // What is restored is the database in the package, with the files beside it.
+    let unpacked = root.join("unpacked");
+    Archive::new(GzDecoder::new(fs::File::open(&into)?)).unpack(&unpacked)?;
+    let database = files_under(&unpacked)?
+        .into_iter()
+        .find(|path| path.extension().is_some_and(|one| one == "db"))
+        .context("no database in the package")?;
     let there = root.join("there");
-    restore(&there, None, &into)?;
+    restore(&there, None, &database)?;
     assert_eq!(sounds_in(&there)?, 1);
     Ok(())
 }
