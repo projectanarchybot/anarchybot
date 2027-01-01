@@ -102,7 +102,8 @@ private struct LimitedAccount: View {
     private var state: some View {
         if account.state == "limited" {
             Tag(
-                account.until.map { words.pill_backAt(words.comingIn($0, locale: words.locale)) } ?? pages.limits_atLimit,
+                account.until.map { words.pill_backAt(words.comingIn($0, locale: words.locale)) }
+                    ?? pages.limits_atLimit,
                 ink: Tint.redInk)
         } else if account.inUse {
             Tag(pages.accounts_inUse, ink: Tint.greenInk)
