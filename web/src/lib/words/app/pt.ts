@@ -192,6 +192,8 @@ const pt = {
     title: 'Entre na sua conta',
     note: 'A mesma do seu computador.',
     email: 'E-mail',
+    /** Who hears the screen is told what the address alone does not say. */
+    named: (email: string) => `Conta: ${email}`,
     password: 'Senha',
     signIn: 'Entrar',
     create: 'Criar conta',

@@ -193,6 +193,8 @@ const en: AppWords = {
     title: 'Sign in to your account',
     note: 'The same one as on your computer.',
     email: 'E-mail',
+    /** Who hears the screen is told what the address alone does not say. */
+    named: (email: string) => `Account: ${email}`,
     password: 'Password',
     signIn: 'Sign in',
     create: 'Create an account',

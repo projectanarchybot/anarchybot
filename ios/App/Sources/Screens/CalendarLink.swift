@@ -55,6 +55,7 @@ struct CalendarLink: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(one.name).letters(Letters.s15, .semibold).lineLimit(1)
                         Text(one.host).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1)
+                            .accessibilityLabel("\(words.app_server): \(one.host)")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     PillButton(text: words.linking_unlink, height: 44) { unlinking = one }

@@ -37,6 +37,7 @@ struct Settings: View {
             Text(graph.session?.server.label ?? "").letters()
             if let email = Keeper.Safe().signed()?.email {
                 Text(email).letters(Letters.s13).foregroundStyle(Tint.muted)
+                    .accessibilityLabel(words.app_account_named(email))
             }
         }
     }
