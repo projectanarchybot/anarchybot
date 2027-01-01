@@ -507,7 +507,9 @@ export class DemoServer implements Connection {
     this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
     // What the computer of a new server already has, asked in the address.
     const has = address?.get('has')
-    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' ? toollessSettings : emptySettings
+    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' || has === 'nodownload' ? toollessSettings : emptySettings
+    // Nothing arrives, as on a computer whose line is down.
+    this.#tools.offline = has === 'nodownload'
     this.#routines = []
     this.#automations = []
     this.#flows = []

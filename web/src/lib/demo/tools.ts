@@ -35,6 +35,8 @@ export class DemoTools {
   #offers = offers
   #installing?: Installation
   #programs: ToolsStatus['programs']
+  /** No download arrives. */
+  offline = false
   readonly #installed: (engine: CliEngine) => void
 
   /** With `news`, a newer Claude Code is out. `installed` hears when a program of a maker is in. */
@@ -85,6 +87,10 @@ export class DemoTools {
   #goOn(): void {
     const one = this.#installing
     if (!one) return
+    if (this.offline) {
+      this.#installing = { ...one, failed: 'network' }
+      return
+    }
     const total = one.total ?? 0
     const done = one.done + total / 2
     if (done < 2 * total) {
