@@ -29,6 +29,8 @@ Decisão do usuário em 25/12/2026. Vale para todas as telas, apps, instalação
 2. **O resto é automático:** achar o servidor, ligar de fora, certificado, porta, rede de casa e consertar quando cai.
 3. **Se uma função parece precisar de um desses campos,** o programa descobre ou escolhe sozinho. O que não der para descobrir fica só no terminal, para quem hospeda.
 4. O que já existe e ainda pede isso é para ser tirado.
+5. **Nenhum comando, nunca (usuário, 31/12/2026):** instalar, atualizar, consertar, entrar, restaurar e remover é por botão na tela, ou sozinho. Nenhuma tela, aviso, resposta de bot ou ajuda mostra comando para copiar, manda abrir terminal, editar arquivo nem olhar código na janela do programa. A única exceção é a primeira linha que põe o programa numa VPS sem tela.
+6. **Falta o botão? Construir o botão.** Não se entrega texto explicando como fazer à mão no lugar dele. O teste que procura comandos nas telas não é afrouxado.
 
 ## Código limpo, sem repetição
 
