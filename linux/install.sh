@@ -702,8 +702,9 @@ docker_keep() {
 docker_unkeep() { docker tag anarchy-bot:previous anarchy-bot; }
 # The image of the program in a folder, under a tag.
 build() {
-    docker build --quiet --build-context "program=$1" --tag "$2" \
-        ${no_browser:---build-arg "BROWSER=chromium fonts-liberation"} "$1" >/dev/null ||
+    browser='chromium fonts-liberation'
+    [ -z "$no_browser" ] || browser=
+    docker build --quiet --build-context "program=$1" --tag "$2" --build-arg "BROWSER=$browser" "$1" >/dev/null ||
         stop "$(t "could not make the image of $1" "não deu para montar a imagem de $1")"
 }
 docker_prepare() { build "$home/new" anarchy-bot:next; }
