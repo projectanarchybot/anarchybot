@@ -103,7 +103,7 @@ fun MoneyScreen(
     val toPay = remember(state.read[bills.name], state.writes) { state.things(bills.name).filter { it.doneAt == null } }
     val subscribed =
         remember(state.read[subscriptions.name], state.writes) { state.things(subscriptions.name).filter { it.doneAt == null } }
-    var writing by remember { mutableStateOf<Writing?>(null) }
+    var writing by rememberSaveable(stateSaver = wired(Writing.serializer())) { mutableStateOf<Writing?>(null) }
     var everyBill by rememberSaveable { mutableStateOf(false) }
     var everySubscription by rememberSaveable { mutableStateOf(false) }
     var copied by remember { mutableStateOf<String?>(null) }

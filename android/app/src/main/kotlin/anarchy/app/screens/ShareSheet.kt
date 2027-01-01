@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,7 +73,7 @@ fun ShareSheet(
     var chosen by rememberSaveable { mutableStateOf(if (shared.bot == null) DECIDE else PUT) }
     var into by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     // Who reads it and decides: the assistant, or else the first bot there is.
     val helper = state.bots.firstOrNull()
     val conversations = state.workspace?.conversations.orEmpty()

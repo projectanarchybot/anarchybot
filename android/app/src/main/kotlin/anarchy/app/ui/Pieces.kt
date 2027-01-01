@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -272,10 +273,12 @@ fun Input(
     filter: InputTransformation? = null,
     /** What is written is not shown, as a password. */
     hidden: Boolean = false,
+    /** Never written down with the screen: a password, a code, a key. */
+    secret: Boolean = hidden,
     decorator: TextFieldDecorator,
 ) {
     val colors = LocalColors.current
-    val field = rememberTextFieldState(value)
+    val field = if (secret) remember { TextFieldState(value) } else rememberTextFieldState(value)
     // What the field last said, so that only what the screen sets by itself is written back into it.
     val said = remember { arrayOf(value) }
     val change by rememberUpdatedState(onChange)
@@ -339,11 +342,12 @@ fun Field(
     boxed: Boolean = false,
     /** What TalkBack calls it, when the hint is not its name. */
     label: String = hint,
+    secret: Boolean = hidden,
 ) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(if (boxed) 14.dp else 24.dp)
     val named = modifier.fillMaxWidth().semantics { contentDescription = label }
-    Input(value, onChange, named, lines, keyboard, onDone, hidden = hidden) { field ->
+    Input(value, onChange, named, lines, keyboard, onDone, hidden = hidden, secret = secret) { field ->
         Row(
             Modifier
                 .background(if (boxed) colors.field else colors.panel, shape)

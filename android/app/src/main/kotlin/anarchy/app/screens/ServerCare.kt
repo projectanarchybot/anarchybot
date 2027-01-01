@@ -233,8 +233,8 @@ private fun RepairSheet(
     val pages = pageWords()
     val fixing = remember { Answer<Fixing>() }
     var failure by rememberSaveable { mutableStateOf("") }
-    var entering by remember { mutableStateOf<Account?>(null) }
-    var restoring by remember { mutableStateOf(false) }
+    var entering by rememberSaveable(stateSaver = wired(Account.serializer())) { mutableStateOf<Account?>(null) }
+    var restoring by rememberSaveable { mutableStateOf(false) }
 
     fun ask(command: Command) = fixing.ask(activity, w, command, "care", Fixing.serializer())
 

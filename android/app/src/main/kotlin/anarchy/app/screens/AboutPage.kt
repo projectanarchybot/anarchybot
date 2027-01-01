@@ -108,8 +108,8 @@ fun AboutScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var words by rememberSaveable { mutableStateOf("") }
     var importing by rememberSaveable { mutableStateOf(false) }
-    var correcting by remember { mutableStateOf<Fact?>(null) }
-    var menu by remember { mutableStateOf<Fact?>(null) }
+    var correcting by rememberSaveable(stateSaver = wired(Fact.serializer())) { mutableStateOf<Fact?>(null) }
+    var menu by rememberSaveable(stateSaver = wired(Fact.serializer())) { mutableStateOf<Fact?>(null) }
     var gone by remember { mutableStateOf<String?>(null) }
     val known = PageQuestions.facts(false)
     val archive = PageQuestions.facts(true)

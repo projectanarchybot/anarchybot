@@ -213,10 +213,10 @@ private fun Week(
             it.approval.target == "calendar_put" && it.approval.answer == null
         }
 
-    var chosen by remember { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     // Empty for something new.
     var writing by rememberSaveable { mutableStateOf<String?>(null) }
-    var removing by remember { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
 
     val add =
         @Composable {

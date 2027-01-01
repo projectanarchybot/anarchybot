@@ -124,7 +124,7 @@ fun HealthScreen(
     val felt = noted.filter { it.value == null }.sortedByDescending { it.day.orEmpty() }.take(FELT_SHOWN)
     val answered = listOf(medicines, appointments, health).all { state.read[it.name] != null }
     val nothing = answered && taken.isEmpty() && next == null && noted.isEmpty()
-    var writing by remember { mutableStateOf<Writing?>(null) }
+    var writing by rememberSaveable(stateSaver = wired(Writing.serializer())) { mutableStateOf<Writing?>(null) }
     var readings by rememberSaveable { mutableStateOf(false) }
 
     fun add(

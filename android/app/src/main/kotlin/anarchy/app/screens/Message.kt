@@ -46,7 +46,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,7 +108,7 @@ fun MessageRow(
     val agent = state.agent(agentId)
     // A bot is listened to once it is done writing.
     val listens = state.workspace?.voice == "on" && !message.open && message.text.isNotEmpty()
-    var menu by remember { mutableStateOf(false) }
+    var menu by rememberSaveable { mutableStateOf(false) }
     var reporting by rememberSaveable(message.id) { mutableStateOf(false) }
     val pages = pageWords()
     val choices =

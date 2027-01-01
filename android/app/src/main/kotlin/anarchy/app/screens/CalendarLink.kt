@@ -34,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,19 +58,19 @@ fun CalendarLink(
     val w = LocalWords.current
     val colors = LocalColors.current
     val look = AppLooks.getValue("agenda")
-    var byLink by remember { mutableStateOf(false) }
+    var byLink by rememberSaveable { mutableStateOf(false) }
     // A calendar only read, by the link it gives: of the advanced mode alone.
     val linkOnly = state.advanced && byLink
     // A password is typed here: none of this is kept on the device, not even to turn the screen.
     var address by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var how by remember { mutableStateOf(false) }
+    var how by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf("") }
     // The program looked and found no server of this account.
     var lost by remember { mutableStateOf(false) }
-    var unlinking by remember { mutableStateOf<Calendar?>(null) }
+    var unlinking by rememberSaveable(stateSaver = wired(Calendar.serializer())) { mutableStateOf<Calendar?>(null) }
     DisposableEffect(Unit) {
         activity.secret(true)
         onDispose { activity.secret(false) }
@@ -144,6 +145,8 @@ fun CalendarLink(
                         w.linking_address,
                         Modifier.testTag("calendarAddress"),
                         keyboard = KeyboardType.Uri,
+                        // Whoever has the private address of a calendar reads it.
+                        secret = true,
                     )
                     Label(w.linking_addressHelp)
                 } else {

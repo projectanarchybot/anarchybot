@@ -52,7 +52,7 @@ class FlowsTest : Walking() {
             stopping()
             answering()
             fallingAndComingBack()
-            turning()
+            turning(it)
             largeLetters()
             answeringFromANotice()
             arrangingTheBoard()
@@ -143,11 +143,14 @@ class FlowsTest : Walking() {
         assertTrue(compose.onAllNodes(hasText("echo depois")).fetchSemanticsNodes().size == 1)
     }
 
-    private fun turning() {
+    /** Neither turning the phone nor the screen made again takes the person from what they write. */
+    private fun turning(screen: ActivityScenario<MainActivity>) {
         node(tag("ask")).performTextInput("rascunho")
         device.setOrientationLeft()
         await(hasText("rascunho"))
         device.setOrientationNatural()
+        await(hasText("rascunho"))
+        screen.recreate()
         await(hasText("rascunho"))
     }
 

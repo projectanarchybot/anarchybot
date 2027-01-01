@@ -289,7 +289,11 @@ internal fun EnterSheet(
         activity.graph.tell { askOnce(SettingsCommands.accountStop(account.id)) {} }
         onClose()
     }
-    LaunchedEffect(Unit) { enter() }
+    var begun by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (begun) ask(SettingsCommands.accountEntry(account.id)) else enter()
+        begun = true
+    }
 
     val entry = answer.value
     val step = entry?.step
@@ -344,7 +348,15 @@ internal fun EnterSheet(
                     fun send() {
                         if (code.isNotBlank()) ask(SettingsCommands.accountCode(account.id, code.trim()))
                     }
-                    Field(code, { code = it }, pages.entry_code, Modifier.testTag("accountCode"), onDone = ::send, boxed = true)
+                    Field(
+                        code,
+                        { code = it },
+                        pages.entry_code,
+                        Modifier.testTag("accountCode"),
+                        onDone = ::send,
+                        boxed = true,
+                        secret = true,
+                    )
                     Submit(pages.entry_enter, ::send, enabled = code.isNotBlank() && step == "waiting")
                 } else {
                     val theirs = entry.code.orEmpty()

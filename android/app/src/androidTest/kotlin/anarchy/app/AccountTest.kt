@@ -5,6 +5,8 @@ package anarchy.app
 
 import anarchy.testing.Wall
 import anarchy.testing.until
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextInput
@@ -98,18 +100,24 @@ class AccountTest : Walking("account") {
             await(hasText(words.noBot_title))
             assertNull(graph.session!!.server.computer)
             instrumentation.runOnMainSync { graph.leave() }
-            signingIn()
+            signingIn(it)
             choosingAndWaitingForTheEmail()
             leavingTheAccount()
             beingRefused()
         }
     }
 
-    private fun signingIn() {
+    private fun signingIn(screen: ActivityScenario<MainActivity>) {
         await(hasText(words.app_account_title))
         picture("conta-entrar")
         everythingIsNamed()
         node(tag("email")).performTextInput(EMAIL)
+        node(tag("password")).performTextInput("outra")
+        // The screen made again keeps who it is, and never the password.
+        screen.recreate()
+        await(tag("email") and hasText(EMAIL))
+        val password = node(tag("password")).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)
+        assertEquals("", password?.text.orEmpty())
         node(tag("password")).performTextInput("outra")
         press(tag("enter"))
         await(hasText(words.app_account_wrong))

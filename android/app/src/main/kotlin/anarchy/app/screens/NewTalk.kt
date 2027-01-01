@@ -69,7 +69,7 @@ fun NewTalkScreen(
     var text by rememberSaveable { mutableStateOf(place.draft) }
     var picked by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var folderId by rememberSaveable { mutableStateOf("") }
-    var sheet by remember { mutableStateOf("") }
+    var sheet by rememberSaveable { mutableStateOf("") }
     var files by remember { mutableStateOf(emptyList<Pair<String, RequestBody>>()) }
     // As the web: who was in the latest conversation, or else the first bot of the person.
     val latest =

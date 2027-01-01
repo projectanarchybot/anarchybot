@@ -63,7 +63,7 @@ class CallFlowsTest : Walking() {
             val nina = makeBot("Nina", "Ajuda no dia a dia", "arch", "orange")
             val bia = makeBot("Bia", "Cuida das contas", "leaf", "violet")
             group = talk(listOf(nina, bia), "echo bom dia")
-            meetingInWriting()
+            meetingInWriting(it)
             voiceOn()
             alone = talk(listOf(nina), "echo oi")
             aCall()
@@ -102,12 +102,17 @@ class CallFlowsTest : Walking() {
         microphoneClosed()
     }
 
-    private fun planned(vararg topics: String) {
+    /** `written` runs with the name of a topic typed and the topic still to be kept. */
+    private fun planned(
+        vararg topics: String,
+        written: (String) -> Unit = {},
+    ) {
         tap(hasContentDescription(words.meetings_start))
         await(tag("topic"))
         for (topic in topics) {
             node(tag("addTopic")).performScrollTo().performClick()
             node(tag("topicName")).performTextInput(topic)
+            written(topic)
             node(hasText(words.meetings_whose, substring = true)).performScrollTo()
             tap(hasText(words.meetings_whose, substring = true))
             tap(hasText("Nina"))
@@ -116,9 +121,12 @@ class CallFlowsTest : Walking() {
         }
     }
 
-    private fun meetingInWriting() {
+    private fun meetingInWriting(screen: ActivityScenario<MainActivity>) {
         // The imitated engine does what the topic says, as a bot would note what was agreed.
-        planned("""tool meeting_note {"kind":"task","text":"Pedir café"}""")
+        planned("""tool meeting_note {"kind":"task","text":"Pedir café"}""") { topic ->
+            screen.recreate()
+            await(tag("topicName") and hasText(topic))
+        }
         await(hasText("Pedir café", substring = true))
         picture("reuniao-marcar")
         everythingIsNamed()

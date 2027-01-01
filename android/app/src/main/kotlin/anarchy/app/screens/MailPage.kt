@@ -122,7 +122,7 @@ fun MailScreen(
     var newsletters by rememberSaveable { mutableStateOf(false) }
     var composing by rememberSaveable { mutableStateOf(false) }
     var linking by rememberSaveable { mutableStateOf(false) }
-    var leaving by remember { mutableStateOf<List<MailHead>?>(null) }
+    var leaving by rememberSaveable(stateSaver = wired(ListSerializer(MailHead.serializer()))) { mutableStateOf<List<MailHead>?>(null) }
     var sorted by rememberSaveable { mutableStateOf(false) }
     var offering by rememberSaveable { mutableStateOf(false) }
     if (offering) {
@@ -322,7 +322,7 @@ private fun MailLink(
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<String?>(null) }
-    var unlinking by remember { mutableStateOf<MailAccount?>(null) }
+    var unlinking by rememberSaveable(stateSaver = wired(MailAccount.serializer())) { mutableStateOf<MailAccount?>(null) }
 
     fun put(
         command: Command,

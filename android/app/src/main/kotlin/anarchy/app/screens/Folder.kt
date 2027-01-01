@@ -38,7 +38,8 @@ fun FolderScreen(
 ) {
     val folder = state.workspace?.folders?.find { it.id == folderId }
     // Removed here or elsewhere: there is nothing to show.
-    LaunchedEffect(folder == null) { if (folder == null) way.back() }
+    val gone = state.workspace != null && folder == null
+    LaunchedEffect(gone) { if (gone) way.back() }
     if (folder == null) return
     val w = LocalWords.current
     val inside =
