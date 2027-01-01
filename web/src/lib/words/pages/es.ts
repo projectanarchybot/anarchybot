@@ -2064,7 +2064,7 @@ const es: PageWords = {
     readyPackaged: (version: string) => `La versión ${version} está lista. Actualizar abre el instalador del sistema`,
     look: 'Buscar',
     update: 'Actualizar',
-    outside: 'Quien administra el servidor actualiza el programa',
+    byAdmin: 'Quien administra el servidor actualiza el programa',
     updates: {
       row: 'Hora y tipo de versión',
       change: 'Cambiar la hora y el tipo de versión',

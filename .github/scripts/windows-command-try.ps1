@@ -143,9 +143,37 @@ Write-Host $said
 Check ($said -match 'the one before is back') 'went back from one that does not start'
 Check (In) 'still in after going back'
 
+# The button of the page: the server, which may not write its program, asks the task of the system,
+# which looks in the releases named beside the program.
+$third = ServerRelease 'third' { param($files) Add-Content "$files\anarchy-bot.exe" 'third' }
+$served = "$work\served"
+$null = New-Item -ItemType Directory "$served\latest\download", "$served\download\v999.0.0"
+Copy-Item $third "$served\download\v999.0.0\anarchy-bot-windows-x64.zip"
+$sum = (Get-FileHash $third -Algorithm SHA256).Hash.ToLowerInvariant()
+$told = '{"channel":"stable","version":"999.0.0","serial":0,"share":100,"stopped":[],' +
+    '"changes":{"pt":"Teste","en":"Try"},"packages":[{"name":"anarchy-bot-windows-x64.zip",' +
+    "`"size`":$((Get-Item $third).Length),`"sha256`":`"$sum`"}]}"
+[IO.File]::WriteAllText("$served\latest\download\stable.json", $told)
+& $bash release/sign.sh sign (Slashed "$work\key") (Slashed "$served\latest\download\stable.json") | Out-Host
+Check ($LASTEXITCODE -eq 0) 'signed what the release says'
+$web = Start-Process python -ArgumentList '-m', 'http.server', '8200', '--bind', '127.0.0.1', '--directory', "`"$served`"" -PassThru -WindowStyle Hidden
+[IO.File]::WriteAllText("$programs\test-releases", "http://127.0.0.1:8200`n$key`n")
+Restart-Service anarchy-bot
+Check (In) 'reads where to look'
+Https @('--request', 'POST', '--fail', '--header', "cookie: $cookie", '--header', "origin: https://$name", "https://$name/program/update")
+Check ($LASTEXITCODE -eq 0) 'the button was pressed'
+$result = "$programs\updates\result"
+for ($i = 0; $i -lt 240 -and "$(Get-Content $result -ErrorAction SilentlyContinue)" -ne 'done'; $i++) { Start-Sleep -Seconds 1 }
+Get-ScheduledTaskInfo anarchy-bot-update | Out-Host
+Check ("$(Get-Content $result -ErrorAction SilentlyContinue)" -eq 'done') "updated by the button: $(Get-Content $result -ErrorAction SilentlyContinue)"
+Check ((Get-FileHash $command).Hash -eq (Get-FileHash "$work\third-files\anarchy-bot.exe").Hash) 'by the program that was published'
+Check (In) 'still in after the button'
+Stop-Process -Id $web.Id
+
 & $command uninstall --yes | Out-Host
 Check (-not (Get-Service anarchy-bot -ErrorAction SilentlyContinue)) 'the service is gone'
 Check (-not (Test-Path $programs)) 'the program is gone'
+Check (-not (Get-ScheduledTask anarchy-bot-update -ErrorAction SilentlyContinue)) 'the task is gone'
 Check (-not (Get-NetFirewallRule -DisplayName anarchy-bot -ErrorAction SilentlyContinue)) 'the firewall is closed again'
 Check (Test-Path "$state\data\anarchy.db") 'the data stays'
 

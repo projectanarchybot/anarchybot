@@ -2078,7 +2078,7 @@ const pt = {
     readyPackaged: (version: string) => `A versão ${version} está pronta. Atualizar abre o instalador do sistema`,
     look: 'Procurar',
     update: 'Atualizar',
-    outside: 'Quem administra o servidor atualiza o programa',
+    byAdmin: 'Quem administra o servidor atualiza o programa',
     updates: {
       row: 'Horário e tipo de versão',
       change: 'Mudar horário e tipo de versão',

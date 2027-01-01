@@ -332,9 +332,9 @@ fetch() {
 }
 # `unpack <package> <folder>`: into `<folder>/new`, with its sum beside.
 unpack() {
-    tar --no-same-owner -xzf "$1" -C "$2/new"
-    sha256sum "$1" | cut -d' ' -f1 >"$2/new/sum"
-    chmod 755 "$2" "$2/new"
+    tar --no-same-owner -xzf "$1" -C "$2/new" &&
+        sha256sum "$1" | cut -d' ' -f1 >"$2/new/sum" &&
+        chmod 755 "$2" "$2/new"
 }
 first_fetch() {
     [ ! -f "$1/current/sum" ] || return 0
@@ -938,6 +938,11 @@ server_well() {
 }
 # The one of before, whose server puts the data back itself when it cannot read it.
 put_back() {
+    # Cut before the one of before was moved: the one there is has nothing to give way to.
+    [ -d "$home/previous" ] || {
+        answer failed start
+        return 1
+    }
     systemctl stop anarchy-bot.service 2>/dev/null || :
     rm -rf "$home/current"
     mv "$home/previous" "$home/current"
@@ -994,13 +999,13 @@ auto() {
         ! asked_again || answer ready
         sleep 1
     done
-    : >"$answers/unproven"
     rm -rf "$home/previous"
+    : >"$answers/unproven"
     mv "$home/current" "$home/previous"
     mv "$home/new" "$home/current"
     if sh "$home/current/linux/install.sh" apply && server_well; then
         rm -f "$answers/unproven"
-        answer done
+        answer 'done'
     else
         put_back
     fi
