@@ -151,18 +151,7 @@ pub fn list() -> io::Result<Vec<Listed>> {
         .creation_flags(CREATE_NO_WINDOW)
         .output()?;
     let lines = String::from_utf8_lossy(&told.stdout);
-    Ok(lines.lines().filter_map(listed).collect())
-}
-
-fn listed(line: &str) -> Option<Listed> {
-    let mut fields = line.splitn(4, '\t');
-    Some(Listed {
-        pid: fields.next()?.parse().ok()?,
-        parent: fields.next()?.parse().ok()?,
-        group: None,
-        seconds: fields.next()?.parse().ok()?,
-        command: fields.next()?.trim().to_owned(),
-    })
+    Ok(lines.lines().filter_map(Listed::parse).collect())
 }
 
 /// Ends these processes at once.

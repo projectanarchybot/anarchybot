@@ -99,7 +99,12 @@ impl Engines {
     async fn delete_claude(&self, own: Option<PathBuf>, session: Uuid) -> io::Result<()> {
         self.claude.end(session);
         let session = session.to_string();
-        if let Some(runner) = self.runner.as_deref().filter(|_| self.is_held()) {
+        // Windows has no shell to hand this to: there the server may remove what the bots keep.
+        if let Some(runner) = self
+            .runner
+            .as_deref()
+            .filter(|_| self.is_held() && cfg!(unix))
+        {
             let deleted = Command::new(runner)
                 .args(["sh", "-c", SCRIPT, "sh", &session])
                 .arg(own.unwrap_or_default())

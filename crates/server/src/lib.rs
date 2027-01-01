@@ -3,6 +3,7 @@
 mod access;
 mod account_entry;
 mod anywhere;
+mod apart;
 mod apps;
 mod attachments;
 mod awake;
@@ -89,7 +90,7 @@ use std::{
 };
 
 use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
-use anarchy_platform::{files::create_private_folder, program};
+use anarchy_platform::{files::create_private_folder, program, relayed};
 use anarchy_store::Store;
 use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
@@ -110,6 +111,7 @@ use crate::elsewhere::carried::{self, Shut};
 
 pub use anarchy_core::Programs;
 pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
+pub use apart::run_apart;
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
@@ -453,6 +455,15 @@ impl Server {
             settings.assistant = assistant;
         }
         if let Some(path) = config.accounts {
+            // Where the bots have an account of their own on Windows, what they keep is beside
+            // the accounts the person added, and the server looks at their processes through them.
+            if config.tool_runner.as_deref().is_some_and(relayed)
+                && let Some(home) = path.parent()
+            {
+                settings.codex_home = home.join(".codex");
+                settings.claude_home = Some(home.join(".claude"));
+                anarchy_engine::look_through(config.find.clone());
+            }
             settings.accounts = AccountFolders { path, owned: false };
         }
         settings.sign_in_with = config.sign_in_with;

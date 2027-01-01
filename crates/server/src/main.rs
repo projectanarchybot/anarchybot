@@ -20,8 +20,8 @@ use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
     PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates,
     UsageMapSetting, back_up, check, end_visits, export, fetch_update, guard, guard_if_watching,
-    hand_over, hand_to_kept, link, restore_elsewhere, restore_taken_out, try_out, usage_map_choice,
-    use_numbers, visit_link,
+    hand_over, hand_to_kept, link, restore_elsewhere, restore_taken_out, run_apart, try_out,
+    usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -69,6 +69,10 @@ const NEWER: u8 = 3;
 const PORT: u16 = 4317;
 
 fn main() -> ExitCode {
+    // A copy of this program that stands for one of the bots' does only that.
+    if let Some(done) = run_apart() {
+        return done;
+    }
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     match cli::log_file(&args) {
         Some(log) => tracing_subscriber::fmt()

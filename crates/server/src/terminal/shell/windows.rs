@@ -12,13 +12,21 @@ use std::{
     thread,
 };
 
-use anarchy_platform::env::inherited;
+use anarchy_platform::{env::inherited, relayed};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
-use tokio::{sync::mpsc, task::spawn_blocking, time::sleep};
+use tokio::{
+    sync::{mpsc, watch},
+    task::spawn_blocking,
+    time::sleep,
+};
 use tokio_util::sync::CancellationToken;
 use win32job::{ExtendedLimitInfo, Job};
 
 use super::{GRACE, PIECE, Size};
+use crate::apart::{
+    Settings, relay,
+    wire::{self, Kind, Request, Role},
+};
 
 /// What the console asks first, to draw where the cursor already is, and the answer of a window
 /// just opened. Nothing is shown until it is answered, and there may be no browser yet.
@@ -44,16 +52,27 @@ pub(super) struct Output {
 
 pub(super) struct Input {
     typed: mpsc::Sender<Vec<u8>>,
-    console: Console,
+    window: Window,
+}
+
+/// What is resized: the console here, or the one of the account of the bots.
+enum Window {
+    Console(Console),
+    Apart(watch::Sender<Size>),
 }
 
 pub(super) struct Process {
     console: Console,
     job: Option<Job>,
     ended: CancellationToken,
+    /// Closes the connection with a shell of the account of the bots.
+    apart: Option<CancellationToken>,
 }
 
 pub(in super::super) fn spawn(program: &Path, folder: &Path, size: Size) -> io::Result<Shell> {
+    if relayed(program) {
+        return of_the_bots(program, folder, size);
+    }
     let pair = native_pty_system()
         .openpty(window(size))
         .map_err(io::Error::other)?;
@@ -118,12 +137,97 @@ pub(in super::super) fn spawn(program: &Path, folder: &Path, size: Size) -> io::
         },
         write: Input {
             typed,
-            console: Arc::clone(&console),
+            window: Window::Console(Arc::clone(&console)),
         },
         child: Process {
             console,
             job: Some(job),
             ended,
+            apart: None,
+        },
+    })
+}
+
+/// A shell of the account of the bots, which its service keeps: what is typed and shown goes
+/// through the connection with it.
+fn of_the_bots(program: &Path, folder: &Path, size: Size) -> io::Result<Shell> {
+    let settings = Settings::beside(program)?;
+    let request = Request {
+        role: Role::Shell,
+        args: Vec::new(),
+        env: Vec::new(),
+        cwd: folder.to_owned(),
+        caller: std::process::id(),
+        size: (size.cols, size.rows),
+    };
+    let (typed, mut to_type) = mpsc::channel::<Vec<u8>>(1);
+    let (shown, pieces) = mpsc::channel(WAITING);
+    let (resize, mut sizes) = watch::channel(size);
+    let (ended, close) = (CancellationToken::new(), CancellationToken::new());
+    let (gone, closed) = (ended.clone(), close.clone());
+    tokio::spawn(async move {
+        let through = async {
+            let stream = relay::call(&settings).await?;
+            let (mut from, mut to) = stream.into_split();
+            wire::ask(&mut to, &request).await?;
+            let typing = async {
+                loop {
+                    tokio::select! {
+                        next = to_type.recv() => match next {
+                            Some(next) => wire::send(&mut to, Kind::Input, &next).await?,
+                            None => break,
+                        },
+                        Ok(()) = sizes.changed() => {
+                            let Size { cols, rows } = *sizes.borrow_and_update();
+                            let [a, b] = cols.to_le_bytes();
+                            let [c, d] = rows.to_le_bytes();
+                            wire::send(&mut to, Kind::Size, &[a, b, c, d]).await?;
+                        }
+                    }
+                }
+                io::Result::Ok(())
+            };
+            let hearing = async {
+                loop {
+                    match wire::receive(&mut from).await? {
+                        (Kind::Output, piece) => {
+                            // Failing means nobody takes it any more.
+                            let _ = shown.send(piece).await;
+                        }
+                        (Kind::Ended, _) => return io::Result::Ok(()),
+                        _ => {}
+                    }
+                }
+            };
+            tokio::select! {
+                done = typing => done,
+                done = hearing => done,
+            }
+        };
+        tokio::select! {
+            () = closed.cancelled() => {}
+            done = through => {
+                if let Err(error) = done {
+                    tracing::warn!(%error, "a terminal of the account of the bots ended");
+                }
+            }
+        }
+        gone.cancel();
+    });
+    Ok(Shell {
+        read: Output {
+            pieces,
+            left: Vec::new(),
+        },
+        write: Input {
+            typed,
+            window: Window::Apart(resize),
+        },
+        child: Process {
+            console: Console::default(),
+            job: None,
+            ended,
+            apart: Some(close),
         },
     })
 }
@@ -197,9 +301,15 @@ impl Input {
     }
 
     pub(super) fn resize(&mut self, size: Size) -> io::Result<()> {
-        match &*open(&self.console) {
-            Some(console) => console.resize(window(size)).map_err(io::Error::other),
-            None => Ok(()),
+        match &self.window {
+            Window::Console(console) => match &*open(console) {
+                Some(console) => console.resize(window(size)).map_err(io::Error::other),
+                None => Ok(()),
+            },
+            Window::Apart(resize) => {
+                resize.send_replace(size);
+                Ok(())
+            }
         }
     }
 }
@@ -213,6 +323,9 @@ impl Process {
     /// Ends the shell and all it started: closing the console asks them to leave, and closing the
     /// job ends those that stayed.
     pub(super) async fn end(&mut self) {
+        if let Some(apart) = &self.apart {
+            apart.cancel();
+        }
         let console = open(&self.console).take();
         // Closing may wait for the programs to leave.
         let closed = spawn_blocking(move || drop(console));

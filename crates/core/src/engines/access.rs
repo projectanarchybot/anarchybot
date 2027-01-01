@@ -330,7 +330,7 @@ impl Engines {
     pub(crate) async fn remove_tool_folder(&self, id: &str) -> io::Result<()> {
         let folder = self.folder_of(id);
         match &self.runner {
-            Some(runner) if !self.accounts.owned => {
+            Some(runner) if !self.accounts.owned && cfg!(unix) => {
                 let removed = Command::new(runner)
                     .args(["rm", "-rf"])
                     .arg(folder)
@@ -342,6 +342,8 @@ impl Engines {
                     .then_some(())
                     .ok_or_else(|| io::Error::other("could not remove what a tool kept"))
             }
+            // Windows has no `rm` to hand this to, and there the server may do it.
+            _ if self.is_held() && cfg!(windows) => remove_all(&folder),
             _ => self.remove_folder(&folder),
         }
     }
@@ -351,9 +353,23 @@ impl Engines {
         if !self.accounts.owned {
             return Ok(());
         }
-        match fs::remove_dir_all(folder) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        remove_all(folder)
+    }
+
+    /// Where something is tried with no request: a temporary folder the tools may write, which on
+    /// a server of Windows is among their accounts, since that of the server is closed to them.
+    pub(crate) fn trial_folder(&self, name: &str) -> PathBuf {
+        if self.is_held() && cfg!(windows) {
+            self.accounts.path.join(name)
+        } else {
+            std::env::temp_dir().join(name)
         }
+    }
+}
+
+fn remove_all(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }

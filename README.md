@@ -46,7 +46,7 @@ Com o Docker já instalado, o `M` oferece usá-lo, e `--docker` pede direto. Uma
 
 ### Num servidor Windows
 
-Windows Server 2022 e 2025 (e Windows 10 e 11), x64. O servidor é um serviço do Windows com uma conta só dele, sem privilégios: liga sem ninguém entrar na máquina e volta se cair. A pasta dos dados (`%ProgramData%\anarchy-bot`) é fechada às outras contas. **No Windows os bots rodam na mesma conta do servidor:** conseguem ler o que ele guarda, inclusive a chave das senhas salvas. Onde isso não pode, use um servidor Linux.
+Windows Server 2022 e 2025 (e Windows 10 e 11), x64. O servidor é um serviço do Windows com uma conta só dele, sem privilégios: liga sem ninguém entrar na máquina e volta se cair. A pasta dos dados (`%ProgramData%\anarchy-bot`) é fechada às outras contas. Os bots rodam em outra conta, `anarchy-bots`, criada pela instalação: ela não tem privilégio, ninguém entra na máquina com ela e ninguém vê a senha. Essa conta lê e escreve os projetos e a pasta dela; não lê os dados, a chave das senhas salvas nem os backups, e não alcança as redes próximas da máquina nem as portas dela abaixo de 49152 (as de cima, que o Windows distribui sozinho, continuam abertas, e é nelas que um bot alcança o que ele mesmo liga). Quem já tinha instalado passa para esse jeito na atualização, sem entrar de novo no Claude nem no ChatGPT.
 
 ## Usar
 
