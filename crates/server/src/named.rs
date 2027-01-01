@@ -115,6 +115,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id, ..
         }
         | Command::Topics { conversation_id }
+        | Command::Usual { conversation_id }
         | Command::KeepHere {
             conversation_id, ..
         }
@@ -623,6 +624,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RoutineFolders { .. }
         | Command::AutomationFolders { .. }
         | Command::Rules
+        | Command::ListMore
         | Command::KeptServers
         | Command::EndVisit
         | Command::KeepServer { .. }

@@ -2,6 +2,7 @@
 package anarchy.shared.link
 
 import anarchy.shared.contract.Wire
+import anarchy.shared.voice.light
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -54,6 +55,9 @@ sealed interface Standing {
 
 private const val PING_SECONDS = 30L
 private const val CODE_REJECTED = 401
+
+/** The statuses of what was done. */
+private val DONE = 200..299
 private const val IN = 204
 private const val TOO_MANY = 429
 
@@ -262,22 +266,19 @@ class Door(
         conversationId: String?,
         messageId: String?,
     ): String? {
-        val url =
-            request(server, "/hear")
-                .build()
-                .url
-                .newBuilder()
-                .addQueryParameter("name", "gravacao.wav")
-        conversationId?.let { url.addQueryParameter("conversation", it) }
-        messageId?.let { url.addQueryParameter("message", it) }
-        return try {
-            client
-                .newCall(request(server, "/hear").url(url.build()).post(recording.toRequestBody()).build())
-                .execute()
-                .use { reply -> reply.takeIf { it.isSuccessful }?.body?.string() }
-        } catch (_: IOException) {
-            null
+        val named =
+            buildMap {
+                put("name", "gravacao.wav")
+                conversationId?.let { put("conversation", it) }
+                messageId?.let { put("message", it) }
+            }
+        val opus = light(recording)
+        var answer = opus?.let { post(server, "/hear", named, it.toRequestBody()) }
+        // A server from before takes only the WAV. One that was not reached is not tried again.
+        if (opus == null || (answer != null && answer.first !in DONE)) {
+            answer = post(server, "/hear", named, recording.toRequestBody())
         }
+        return answer?.takeIf { it.first in DONE }?.second
     }
 
     /** What is read as it arrives, as a sound: the caller runs it, and may give it up. */

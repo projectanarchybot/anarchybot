@@ -260,6 +260,7 @@ impl Core {
     ) -> Result<(String, Option<Attachment>), CoreError> {
         let _awaited = self.inner.person_awaits();
         let client = self.inner.voice_client()?;
+        upload.unpack().await?;
         let file = upload.path().await?;
         let names = self.names(&upload.by).await?;
         let mut heard = client.hear(vec![file], names, from).await?;

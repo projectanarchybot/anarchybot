@@ -56,6 +56,8 @@ mod inside;
 mod items;
 #[path = "server/jump.rs"]
 mod jump;
+#[path = "server/listing.rs"]
+mod listing;
 #[path = "server/memory.rs"]
 mod memory;
 #[path = "server/mending.rs"]

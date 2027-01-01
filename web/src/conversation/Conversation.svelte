@@ -218,6 +218,19 @@
     const last = conversation.messages.at(-1)
     return conversation.draft === '' && !answering && (app.participates || app.guest) && last?.agentId !== undefined && !last.open ? last.next : undefined
   })
+  /** A message this short, once answered, may have been only a greeting: the server says. */
+  const greeted = $derived.by(() => {
+    const [said, answer] = conversation.messages.slice(-2)
+    if (!said || !answer || !app.participates || answering || answer.open) return undefined
+    return said.agentId === undefined && answer.agentId !== undefined && said.plainText.length <= 40 ? said.id : undefined
+  })
+
+  /** As if the person had written it. */
+  function sendUsual(text: string) {
+    send(text)
+    field?.focus()
+  }
+
   const trips = $derived(conversation.beside.trips ?? [])
   /** In a group kept to some people, the others read and do not write. */
   const unheard = $derived(conversation.group?.writers !== undefined && !conversation.group.writers.includes(app.person))
@@ -441,8 +454,17 @@
       {#if conversation.missed && app.participates}
         {#await loadConversing() then { MissedCard }}<MissedCard {conversation} missed={conversation.missed!} />{/await}
       {/if}
-      {#if suggested}
-        {#await loadConversing() then { Suggestion }}<Suggestion text={suggested} onuse={startWith} />{/await}
+      {#snippet suggestion()}
+        {#if suggested}
+          {#await loadConversing() then { Suggestion }}<Suggestion text={suggested} onuse={startWith} />{/await}
+        {/if}
+      {/snippet}
+      {#if greeted && conversation.draft === ''}
+        {#key greeted}
+          {#await loadConversing() then { Usual }}<Usual conversationId={conversation.id} onuse={sendUsual} children={suggestion} />{/await}
+        {/key}
+      {:else}
+        {@render suggestion()}
       {/if}
       {#if conversation.quoting.length > 0}
         {#await loadConversing() then { Quotes }}<Quotes {conversation} />{/await}

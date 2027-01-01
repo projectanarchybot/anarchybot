@@ -98,6 +98,11 @@ impl Session {
         self.tab.close(code);
     }
 
+    /// Said once, before the tab is shown anything.
+    pub(crate) fn takes_parts(&self) {
+        self.tab.takes_parts();
+    }
+
     /// Shows the tab its project and catches it up with what it shows. `false` when that could not
     /// be done.
     pub(crate) async fn start(
@@ -916,6 +921,11 @@ impl Session {
                 }
                 core.send_typed(conversation_id, self.said(message)).await?;
             }
+            Command::Usual { conversation_id } => {
+                let person = self.who.person.clone();
+                let usual = core.usual(conversation_id, person).await?;
+                return Ok(Some(Payload::Usual(usual)));
+            }
             Command::Topics { conversation_id } => {
                 let topics = core.topics(conversation_id).await?;
                 let topics = topics.into_iter().map(Topic::from).collect();
@@ -1136,6 +1146,8 @@ impl Session {
                     _ => core.answer_by(approval_id, answer, by).await?,
                 }
             }
+            // Answered like the rest, after the part it asked for.
+            Command::ListMore => self.tab.more(),
             Command::Watching {
                 conversation_id,
                 here,

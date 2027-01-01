@@ -17,6 +17,7 @@ val COMMANDS_SENT =
         "watching",
         "open",
         "older",
+        "usual",
         "create",
         "send",
         "steer",
@@ -136,6 +137,9 @@ object Commands {
     )
 
     fun open(conversationId: String) = of("open", conversationId)
+
+    /** What the person always asks the bot they only greeted. */
+    fun usual(conversationId: String) = of("usual", conversationId)
 
     fun older(
         conversationId: String,

@@ -91,6 +91,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::MemoryVersions { .. }
         | Command::Older { .. }
         | Command::Open { .. }
+        | Command::ListMore
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
@@ -316,6 +317,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::Usual { .. }
         | Command::Queue { .. }
         | Command::Schedule { .. }
         | Command::Reschedule { .. }
@@ -615,7 +617,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 544);
+        assert_eq!(kinds.len(), 546);
         Ok(())
     }
 

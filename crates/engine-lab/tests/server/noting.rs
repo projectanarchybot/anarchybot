@@ -132,3 +132,35 @@ async fn sound_left_by_a_server_that_fell_is_erased_when_it_starts() -> Result<(
     running.server.shutdown().await;
     Ok(())
 }
+
+/// What the apps send to spare the way. A server that keeps it as it came has players that sound
+/// noise, and one that cannot read it loses what was said.
+#[tokio::test]
+async fn a_recording_sent_as_opus_is_heard_and_kept_as_the_wav_it_holds() -> Result<()> {
+    let (running, mut tab) = voiced().await?;
+    let nina = tab.new_agent("Nina").await?;
+    let (conversation, id) = noting_in(&mut tab, &nina).await?;
+    let opus = include_bytes!("../../../voice/testdata/tone.ogg");
+    let cookie = running.cookie.clone();
+    let origin = format!("http://{}", running.host);
+    let headers = [("Origin", origin.as_str()), ("Cookie", cookie.as_str())];
+
+    assert_eq!(running.noted(&cookie, &id, 0, opus).await?, 204);
+    let path = format!("/hear?conversation={conversation}&name=gravacao.wav");
+    let answer = running.request("POST", &path, &headers, opus).await?;
+    assert_eq!(answer.status, 200);
+    let heard: Value = serde_json::from_str(&answer.body)?;
+    // A second of sound at 32 KB, not the few KB that came.
+    assert!(heard["attachment"]["bytes"].as_u64().context("no size")? > 30_000);
+    let kept = heard["attachment"]["id"].as_str().context("no id")?;
+    let file = running.get(&format!("/files/{kept}"), &headers).await?;
+    assert!(file.body.starts_with("RIFF"));
+
+    // One cut in the middle is refused, not kept in part as if it were whole.
+    let cut = opus.get(..200).context("a piece")?;
+    let refused = running.request("POST", &path, &headers, cut).await?;
+    assert_eq!(refused.status, 422);
+    assert_eq!(running.noted(&cookie, &id, 1, cut).await?, 422);
+    running.server.shutdown().await;
+    Ok(())
+}

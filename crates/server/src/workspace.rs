@@ -10,16 +10,16 @@ use std::{
 
 use anarchy_core::{CoreError, Models, Offers, Who, now};
 use anarchy_store::{
-    Agent, AgentId, ConversationSummary, Face, Group, MailHeld, Mode, PersonId, ProjectId,
-    ProjectUse, Role, Spending, StoreError, Team,
+    Agent, AgentId, Arrangement, ConversationSummary, Face, Group, MailHeld, Mode, PersonId,
+    ProjectId, ProjectUse, Role, Spending, StoreError, Team,
 };
-use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     App,
     hub::Tab,
+    listed::{self, Listing},
     pulse,
     wire::{
         Choices, LeavingMail, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels,
@@ -210,7 +210,7 @@ async fn read(
     common: &Common,
     shown: &ProjectUse,
     who: &Who,
-) -> Result<Utf8Bytes, CoreError> {
+) -> Result<Listing, CoreError> {
     // Whoever visits is in no group, and so has nothing at all.
     if matches!(who.role, Role::Guest | Role::Visitor) {
         return to_guest(app, common, shown, who).await;
@@ -381,6 +381,8 @@ async fn read(
             new_bot: common.new_bot.as_ref(),
         },
         conversations,
+        rest: 0,
+        cut: None,
         groups: &groups,
         teams: &teams,
         folders: &folders,
@@ -413,7 +415,12 @@ async fn read(
             limit_usd: spending.limit_usd,
         },
     };
-    Ok(frame(&Notice::Workspace { workspace }))
+    let mut unread = Vec::new();
+    let marked = |order: &Arrangement| unread.clone_from(&order.unread);
+    if workspace.conversations.len() > listed::FIRST {
+        app.core.arrangement(who.person.clone(), marked).await?;
+    }
+    Ok(listed::listing(workspace, &unread))
 }
 
 fn visit(app: &App) -> Option<Visit> {
@@ -427,7 +434,7 @@ async fn to_guest(
     common: &Common,
     shown: &ProjectUse,
     who: &Who,
-) -> Result<Utf8Bytes, CoreError> {
+) -> Result<Listing, CoreError> {
     // A group that was removed leaves them with nothing to see.
     let theirs = match app.core.guest_of(who.person.clone()).await? {
         Some(id) => app
@@ -531,6 +538,8 @@ async fn to_guest(
             new_bot: None,
         },
         conversations,
+        rest: 0,
+        cut: None,
         groups: &[],
         teams: &[],
         folders: &[],
@@ -562,7 +571,10 @@ async fn to_guest(
             limit_usd: None,
         },
     };
-    Ok(frame(&Notice::Workspace { workspace }))
+    Ok(frame(&Notice::Workspace {
+        workspace: &workspace,
+    })
+    .into())
 }
 
 /// Shows a tab the project it wants, or the most recently used one when there is no such project.

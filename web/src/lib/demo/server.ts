@@ -712,6 +712,9 @@ export class DemoServer implements Connection {
         return this.#bringBack(question)
       case 'linkCard':
         return this.#settings.linkCards ? (demoCards[question.url] ?? null) : null
+      // Nobody of the demo has habits yet.
+      case 'usual':
+        return []
       // Nothing is kept here of subjects, and none is offered apart.
       case 'topics':
         return { topics: [] }

@@ -50,6 +50,8 @@ mod team;
 mod transcript;
 #[path = "store/trust.rs"]
 mod trust;
+#[path = "store/usual.rs"]
+mod usual;
 #[path = "store/waiting.rs"]
 mod waiting;
 

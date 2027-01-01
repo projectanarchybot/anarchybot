@@ -36,6 +36,7 @@ import {
   type Door,
   type LinkQuality,
 } from './protocol'
+import { Listing, type Told } from './listing'
 import { loadKept } from './loadKept'
 import type { Destination, Following } from './pieces'
 import { remembered } from './storage'
@@ -98,6 +99,7 @@ export class LiveServer implements Connection {
   /** Commands without a reply yet, in the order they were given. */
   #waiting = new Map<number, Waiting>()
   #requests = 0
+  #listing = new Listing()
   #uploads = 0
   /** How to give up each file going in pieces. */
   #stopping = new Map<number, AbortController>()
@@ -263,7 +265,7 @@ export class LiveServer implements Connection {
   }
 
   async notePiece(id: string, number: number, sound: Blob): Promise<number> {
-    return (await fetch(`/noting/${id}/${number}`, { method: 'POST', body: sound })).status
+    return (await fetch(`/noting/${id}/${number}`, { method: 'POST', body: await light(sound) })).status
   }
 
   async keepPhoto(photo: Blob, color: string): Promise<void> {
@@ -286,7 +288,7 @@ export class LiveServer implements Connection {
   async hear(recording: File, keep?: Keep): Promise<string> {
     const release = keep && this.#hold(keep.conversationId)
     try {
-      return (await this.#posted<{ text: string }>(hearAddress(recording.name, keep), recording)).text
+      return (await this.#posted<{ text: string }>(hearAddress(recording.name, keep), await lightened(recording))).text
     } finally {
       release?.()
     }
@@ -420,7 +422,8 @@ export class LiveServer implements Connection {
     this.#socket = socket
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
-      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, contract: CONTRACT, least: LEAST_CONTRACT, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, contract: CONTRACT, least: LEAST_CONTRACT, open: [...this.#shown].map(([id, seq]) => ({ id, seq })), parts: true })
+      this.#listing.again()
       this.#writeLook()
       if (this.#watched !== undefined) this.#writeWatched()
       for (const waiting of this.#waiting.values()) {
@@ -490,7 +493,7 @@ export class LiveServer implements Connection {
         const { wavPieces, PIECE_SECONDS } = await import('../voice/sound')
         const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
         for (const [at, sound] of (sounds ?? []).entries()) {
-          this.#post(conversationId, sound, hearAddress(sound.name, { conversationId, from: at * PIECE_SECONDS }), file)
+          this.#post(conversationId, await lightened(sound), hearAddress(sound.name, { conversationId, from: at * PIECE_SECONDS }), file)
         }
         unread ||= sounds === undefined
       }
@@ -509,7 +512,7 @@ export class LiveServer implements Connection {
     try {
       const { wavPieces } = await import('../voice/sound')
       for (const piece of await wavPieces(file, file.name.replace(/\.[^.]*$/, ''))) {
-        this.#post(conversationId, piece, hearAddress(piece.name, { conversationId }), file)
+        this.#post(conversationId, await lightened(piece), hearAddress(piece.name, { conversationId }), file)
       }
     } catch {
       // A sound this browser cannot read goes as any other file.
@@ -601,6 +604,9 @@ export class LiveServer implements Connection {
       this.#settle(frame)
     } else if (frame.type === 'call') {
       this.#call?.news(frame)
+    } else if (frame.type === 'listed') {
+      const told = this.#listing.listed(frame.conversations, frame.rest)
+      if (told) this.#show(told)
     } else if (frame.type !== 'alarm') {
       // The alarms are asked of the app of a phone alone, and no page is one.
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
@@ -612,12 +618,19 @@ export class LiveServer implements Connection {
           this.#restored = true
           void this.#restore()
         }
+        this.#show(this.#listing.workspace(frame.workspace))
+        return
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       // What this page does not know of is of no conversation it shows.
       else if ('conversationId' in frame && 'seq' in frame) this.#shown.set(frame.conversationId, frame.seq)
-      this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
+      this.#emit(frame)
     }
+  }
+
+  #show({ workspace, ask }: Told): void {
+    this.#emit({ type: 'workspace', workspace: this.#me ? { ...workspace, me: this.#me } : workspace })
+    if (ask) this.#write({ type: 'listMore', request: ++this.#requests })
   }
 
   #settle(reply: Extract<ServerFrame, { type: 'reply' }>): void {
@@ -663,6 +676,15 @@ export class LiveServer implements Connection {
 
 /** What of a message of the person goes to the server. */
 const written = ({ id, text, quotes, uses }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }), ...(uses?.length && { uses }) })
+
+/** Loaded with the first recording: nothing of it is in the first screen. */
+const light = async (sound: Blob) => (await import('../voice/light')).light(sound)
+
+/** The same, for a file that keeps its name: the server tells what it is by what is in it. */
+const lightened = async (file: File) => {
+  const sound = await light(file)
+  return sound === file ? file : new File([sound], file.name, { type: sound.type })
+}
 
 const hearAddress = (name: string, keep?: Keep): string =>
   `/hear?${new URLSearchParams({

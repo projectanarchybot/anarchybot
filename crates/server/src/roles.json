@@ -62,6 +62,7 @@
     {"type": "setMode", "advanced": false},
     {"type": "start", "open": []},
     {"type": "open", "conversationId": "a"},
+    {"type": "listMore"},
     {"type": "older", "conversationId": "a", "before": "a"},
     {"type": "project", "projectId": "a"},
     {"type": "search", "text": "x"},
@@ -128,6 +129,7 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "usual", "conversationId": "a"},
     {"type": "siteDesk", "agentId": "a"},
     {"type": "siteVisitors", "agentId": "a"},
     {"type": "siteVisit", "agentId": "a", "visit": "a"},
