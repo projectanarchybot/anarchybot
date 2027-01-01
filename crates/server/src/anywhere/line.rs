@@ -380,6 +380,7 @@ impl Talk<'_> {
                 ticket_key,
                 time,
                 account,
+                servers,
             }) => {
                 let said = Linked {
                     name,
@@ -389,10 +390,17 @@ impl Talk<'_> {
                     account,
                     leaving: false,
                 };
+                let invited = anywhere.invited();
+                anywhere.state().lists = servers;
+                // The version goes with where this computer is, to a service that lists them.
+                self.reach = None;
                 if !anywhere.welcomed(said, time)? {
                     // What there is to ask waits for the answer to this.
                     self.line.say(&Message::Leave {});
                     return Ok(true);
+                }
+                if invited && let Some((label, site)) = anywhere.greeting() {
+                    self.tell(&Setup::Joined { label, site });
                 }
             }
             Event::Said(Message::Certifying { value }) => {
@@ -400,7 +408,19 @@ impl Talk<'_> {
                 return Ok(true);
             }
             Event::Said(Message::Unlinked { time }) => anywhere.unlinked(time)?,
+            Event::Said(
+                said @ (Message::ServersAre { .. }
+                | Message::Introduced { .. }
+                | Message::Invited { .. }),
+            ) => {
+                // Nobody waits any more for one that comes late.
+                let _ = anywhere.answers.send(said);
+                return Ok(true);
+            }
             Event::Said(Message::Refused { reason }) => {
+                if anywhere.invited() {
+                    self.tell(&Setup::Refused);
+                }
                 anywhere.refused(reason);
                 changed(self.app);
                 bail!("the bridge refused: {reason:?}");
@@ -436,6 +456,10 @@ impl Talk<'_> {
             }
             Owes::Join(_) => {}
             Owes::Nothing => {
+                let asks = std::mem::take(&mut self.app.anywhere.state().outbox);
+                for ask in asks {
+                    self.line.say(&ask);
+                }
                 self.certify(served);
                 self.look(served);
             }
@@ -449,8 +473,11 @@ impl Talk<'_> {
         let Some((url, code)) = self.app.anywhere.sent() else {
             return;
         };
-        let said = self.app.anywhere.tell_terminal(&Setup::Join { url, code });
-        if let Err(error) = said {
+        self.tell(&Setup::Join { url, code });
+    }
+
+    fn tell(&self, said: &Setup) {
+        if let Err(error) = self.app.anywhere.tell_terminal(said) {
             tracing::warn!(error = %format!("{error:#}"), "the terminal was not answered");
         }
     }
@@ -496,6 +523,11 @@ impl Talk<'_> {
             house,
             house_port: served.direct.filter(|_| house.is_some()),
             internet: internet.and_then(|_| house::internet_address()),
+            program: self
+                .app
+                .anywhere
+                .lists_peers()
+                .then(|| env!("CARGO_PKG_VERSION").to_owned()),
         };
         if self.reach.as_ref() != Some(&reach) {
             self.line.say(&reach);

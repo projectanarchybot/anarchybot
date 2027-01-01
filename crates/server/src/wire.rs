@@ -60,6 +60,7 @@ use crate::{
     flow_forms::ShownForm,
     help::HelpCommand,
     places::{Pairing, Places},
+    relocating::{Machines, MachinesCommand},
     setup::{Computer, Upkeep},
     shelf::{FilesCommand, LinkState},
     team_care::TeamCareCommand,
@@ -1737,6 +1738,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     Ties(TiesCommand),
     #[serde(untagged)]
+    Machines(MachinesCommand),
+    #[serde(untagged)]
     Group(GroupCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
@@ -2431,6 +2434,8 @@ pub(crate) enum Payload {
     Inside(Inside),
     #[serde(untagged)]
     Ties(Ties),
+    #[serde(untagged)]
+    Machines(Machines),
     #[serde(untagged)]
     Grouped(Grouped),
 }

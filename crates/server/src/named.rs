@@ -190,6 +190,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Help(_) => Vec::new(),
         Command::Inside(command) => of_inside(command),
         Command::Ties(command) => of_ties(command),
+        // Computers are named by the account, and nothing here has an id.
+        Command::Machines(_) => Vec::new(),
         Command::Group(command) => of_group(command),
         Command::Watching {
             conversation_id, ..

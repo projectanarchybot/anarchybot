@@ -86,6 +86,28 @@ export type Rule = { id: string; text: string }
 /** Another server the person goes to from this one: a name and where it is. */
 export type KeptServer = { id: string; name: string; address: string }
 
+/** A computer of the account, which is not this one. `seenAt` is when it was last heard of. */
+export type AccountServer = { name: string; label: string; address: string; online: boolean; seenAt: number; version?: string }
+
+export type MoveProblem = 'unreachable' | 'older' | 'room' | 'busy' | 'notEmpty' | 'broke'
+
+/** The move of this computer to another, with how much of the file is there. */
+export type ServerMove = {
+  name: string
+  label: string
+  phase: 'sending' | 'starting' | 'moved' | 'failed'
+  problem?: MoveProblem
+  bytes: number
+  sent: number
+}
+
+/** `listed` is false where the service of the account does not say which computers it has. */
+export type AccountServers = { listed: boolean; servers: AccountServer[]; moving?: ServerMove }
+
+export type MoveTarget = { empty: boolean; free: number; bytes: number; problem?: MoveProblem }
+
+export type ServerInvite = { line: string; minutes: number }
+
 /** One thing a bot did, and what can still be done about it. */
 export type Deed = {
   id: string
@@ -3837,6 +3859,16 @@ export type ItemQuestion =
   | { type: 'rules' }
   | { type: 'addRule'; text: string }
   | { type: 'removeRule'; id: string }
+  /** The other computers of the account, and how the move of this one stands. */
+  | { type: 'accountServers' }
+  /** How the computer of this name stands, before moving to it. */
+  | { type: 'moveTarget'; server: string }
+  /** Moves everything there. `replace` writes over what it already has. */
+  | { type: 'moveTo'; server: string; replace: boolean }
+  /** Gives up a move, or goes back from one: this computer works again. */
+  | { type: 'moveBack' }
+  /** The line that installs the program on a new server, already of this account. */
+  | { type: 'serverInvite' }
   /** The other servers the person keeps. */
   | { type: 'keptServers' }
   /** Keeps one, or changes the one of this id. */
@@ -4377,6 +4409,9 @@ type ReplyData = {
   appTools: AppTool[]
   rules: Rule[]
   keptServers: KeptServer[]
+  servers: AccountServers
+  target: MoveTarget
+  invite: ServerInvite
   deeds: Deed[]
   filledForm: FilledForm
   /** Null when the person has none. */

@@ -143,9 +143,39 @@ After `welcome`, and whenever it changes:
 { "type": "reach", "house": "192.168.0.10", "housePort": 4318, "internet": "2001:db8::7" }
 ```
 
+`program`, sent only to a service whose `welcome` says `servers`, is the version of the program there.
+
 `house` is the address of the home in its own network, `internet` a public IPv6 address of it; each is left out when there is none. `housePort` is where the home answers there with the certificate of its name, and is left out when it does not. A service may use them to point the name of the home straight at it. It should only publish `internet` after reaching the home there from outside. `house` is told only to the apps of the account, which try it first and go on only if the certificate there is that of the name: at home the bytes do not leave it, and an address of another network reaches nobody.
 
-### The certificate
+### The servers of an account
+
+A service that says `"servers": true` in `welcome` answers what follows. A home sends none of it to one that does not, since a message a bridge does not know ends the line.
+
+```json
+{ "type": "servers" }
+{ "type": "serversAre", "list": [{ "name": "b2.<domain>", "label": "Loja", "port": 443, "online": true, "seenAt": 1760000000, "program": "1.4.0" }] }
+```
+
+The list is of the other homes of the same account: never the one that asks, never one of another account.
+
+```json
+{ "type": "introduce", "to": "b2.<domain>" }
+{ "type": "introduced", "to": "b2.<domain>", "pass": "<pass>" }
+```
+
+The pass lets the home that asked come to that one. It is written as a ticket, with `{ "home": "<key of the target>", "from": "<key of who asked>", "id", "until" }`, signed over `anarchy-line pass\n` with the key of the tickets, and lives no more than 60 seconds. `pass` is left out when the name is not of this account. A pass opens no screen and is never a ticket.
+
+The home that brings a pass also signs it with its own key over `anarchy-line bearer\n`, and the target checks both: who saw a pass cannot use it. It connects through the bridge, as a visitor of the name, and checks the certificate of the name: what passes between the two is closed to the service. A home takes a pass only while it takes getting in by e-mail (`sure`): one whose person does not want the service to let anybody in takes no pass either.
+
+```json
+{ "type": "invite" }
+{ "type": "invited", "word": "<word>", "seconds": 600 }
+{ "type": "join", "invite": "<word>" }
+```
+
+A word puts one new computer in the account of the home that asked for it. It is good once and for no more than 10 minutes, and `join` with it is answered with `welcome`, or `refused` with `expired`.
+
+## The certificate
 
 The home asks an authority for the certificate of its own name, with a key that never leaves it, by the `dns-01` validation: it needs no port, so it is the same wherever the bridge is. It says first which account it has there:
 

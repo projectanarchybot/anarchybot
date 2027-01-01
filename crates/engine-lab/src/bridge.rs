@@ -2,7 +2,7 @@
 //! `docs/line.md`, and a test says what the person would say on the site.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io::Cursor,
     net::{Ipv4Addr, SocketAddr},
     sync::{
@@ -13,9 +13,9 @@ use std::{
 };
 
 use anarchy_line::{
-    ALPN, Confirmation, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Purpose,
-    Refusal, SiteAsk, Ticket, VERSION, challenge, is_challenge_value, is_this_computer, mark,
-    verify, verify_certify,
+    ALPN, Confirmation, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Peer,
+    Purpose, Refusal, ServerPass, SiteAsk, Ticket, VERSION, challenge, is_challenge_value,
+    is_this_computer, mark, verify, verify_certify,
 };
 use anarchy_tools::provider;
 use anyhow::{Context, Result, bail, ensure};
@@ -61,6 +61,8 @@ struct Home {
     code: Option<String>,
     /// It said which account it has at the authority, without which no name is certified.
     issuer: bool,
+    /// The version of the program, as it last said.
+    program: Option<String>,
 }
 
 /// What the site gave a browser whose person signed in.
@@ -78,6 +80,8 @@ struct Shared {
     homes: Mutex<HashMap<String, Home>>,
     /// Good once.
     grants: Mutex<HashMap<String, Grant>>,
+    /// The words that put a new computer in the account, each good once.
+    words: Mutex<HashSet<String>>,
     records: Records,
     /// Where the bridge says it takes the visitors of the names.
     visitors_at: AtomicU16,
@@ -141,7 +145,44 @@ impl Shared {
             ticket_key: forged.clone().unwrap_or_else(|| self.tickets.public()),
             time: self.time(),
             account: Some(ACCOUNT.to_owned()),
+            servers: true,
         }
+    }
+
+    /// The other computers of the account, which every home that joined is of.
+    fn peers(&self, key: &str) -> Vec<Peer> {
+        let now = self.time();
+        let port = self.visitors_at.load(Ordering::Relaxed);
+        let homes = self.homes();
+        let others = homes.iter().filter(|(other, _)| *other != key);
+        others
+            .filter_map(|(_, home)| {
+                Some(Peer {
+                    name: home.name.clone()?,
+                    label: home.label.clone(),
+                    port,
+                    online: home.line.is_some(),
+                    seen_at: now,
+                    program: home.program.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// A pass for the home of `key` to come to the one of this name.
+    fn introduce(&self, key: &str, to: &str) -> Option<String> {
+        let home = self.key_of(|home| home.name.as_deref() == Some(to))?;
+        let pass = ServerPass {
+            home,
+            from: key.to_owned(),
+            id: self.number().to_string(),
+            until: self.time() + TICKET,
+        };
+        Some(pass.sign(&self.tickets))
+    }
+
+    fn words(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.words.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn tell(&self, key: &str) -> Result<()> {
@@ -187,6 +228,7 @@ impl Bridge {
             tickets: Identity::make()?.0,
             homes: Mutex::default(),
             grants: Mutex::default(),
+            words: Mutex::default(),
             records: Records::default(),
             visitors_at: AtomicU16::new(PORTS[0]),
             said: Mutex::default(),
@@ -627,20 +669,44 @@ async fn hear(
             .unwrap_or_else(PoisonError::into_inner)
             .push((key.clone(), message.clone()));
         match message {
-            Message::Join(Join::Code { code }) => {
-                shared.homes().entry(key.clone()).or_default().code = Some(code);
-            }
-            Message::Join(Join::Grant { grant, secret }) => {
-                if let Some(label) = redeemed(shared, &key, &grant, &secret) {
-                    shared.join(&key, &label);
-                    line.say(&shared.answer(&key));
-                } else {
+            Message::Join(join) => {
+                let label = match join {
+                    Join::Code { code } => {
+                        shared.homes().entry(key.clone()).or_default().code = Some(code);
+                        continue;
+                    }
+                    Join::Grant { grant, secret } => redeemed(shared, &key, &grant, &secret),
+                    Join::Invite { invite } => {
+                        shared.words().remove(&invite).then(|| "VPS".to_owned())
+                    }
+                };
+                let Some(label) = label else {
                     line.say(&Message::Refused {
                         reason: Refusal::Expired,
                     });
                     line.close();
                     break;
+                };
+                shared.join(&key, &label);
+                line.say(&shared.answer(&key));
+            }
+            Message::Reach { program, .. } => {
+                if let Some(home) = shared.homes().get_mut(&key) {
+                    home.program = program;
                 }
+            }
+            Message::Servers {} => {
+                let list = shared.peers(&key);
+                line.say(&Message::ServersAre { list });
+            }
+            Message::Introduce { to } => {
+                let pass = shared.introduce(&key, &to);
+                line.say(&Message::Introduced { to, pass });
+            }
+            Message::Invite {} => {
+                let word = format!("word-{}", shared.number());
+                shared.words().insert(word.clone());
+                line.say(&Message::Invited { word, seconds: 600 });
             }
             Message::Leave {} => {
                 if let Some(home) = shared.homes().get_mut(&key) {

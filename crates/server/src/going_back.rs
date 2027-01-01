@@ -36,6 +36,11 @@ pub(crate) struct Went {
 }
 
 impl Went {
+    /// Whether everything stayed as it was.
+    pub(crate) fn failed(self) -> bool {
+        self.failed
+    }
+
     /// What is noted of it.
     pub(crate) fn mark(self) -> What {
         match self.failed {

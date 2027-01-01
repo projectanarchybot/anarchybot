@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 59] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 62] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -94,6 +94,10 @@ const ROUTES: [(&str, Option<(&str, &str)>); 59] = [
     (r#""/figures""#, None),
     ("COPIES", None),
     (r#""/copies/{stamp}/{object}""#, None),
+    // Proved by a pass of the account, and then by what that gave.
+    ("relocating::HELLO", None),
+    ("relocating::PARTS", None),
+    ("relocating::DONE", None),
     ("oauth::GO", Some(("GET", "/oauth/go"))),
     ("RETURN_PATH", None),
     ("CLIENT_PATH", None),

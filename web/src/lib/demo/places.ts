@@ -4,12 +4,13 @@ import { Refusal, type Arrival, type Places, type PlacesQuestion, type ReplyTo, 
 /**
  * `failing`: an address of its own with something wrong. The others are of a program with a
  * service of accounts: `account` before joining it, `away` the same seen from another device,
- * `unreached` the same without internet, `linked` in one, `remote` the same seen from another
+ * `unreached` the same without internet, `linked` in one,
+ * `several` in one whose service says which other servers it has, `remote` the same seen from another
  * device, `offline` with the line down, `arrival` with someone at the door, `entered` with someone
  * who just got in, `pretender` with a certificate of the name it did not ask for, and `unchecked`
  * with the public records unread for days.
  */
-export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked'] as const
+export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked'] as const
 export type PlacesStart = (typeof PLACES_STARTS)[number]
 
 /** The code of the window of the made-up program. */
@@ -28,6 +29,7 @@ const starts: Record<PlacesStart, Partial<Places>> = {
   away: { account, needsCode: true },
   unreached: { account: { preparing: false } },
   linked: { account: linked },
+  several: { account: linked },
   remote: { account: linked, needsCode: true },
   offline: { account: { ...linked, trouble: 'offline' } },
   arrival: { account: linked },

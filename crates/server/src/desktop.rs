@@ -268,7 +268,7 @@ fn put_server(given: &[OsString]) -> Result<ExitCode> {
 async fn account(given: &[OsString]) -> Result<()> {
     let mut asked = asked(given)?;
     start(&mut asked)?;
-    cli::sign_in_page(&asked.data).await?;
+    cli::sign_in_page(&asked.data, None).await?;
     Ok(())
 }
 

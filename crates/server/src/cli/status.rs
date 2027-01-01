@@ -85,9 +85,10 @@ fn long(words: &Words, time: Duration) -> String {
 
 /// Asks the server running on `data` how it joins an account, and says where to sign in. `false`,
 /// with nothing said, for a server started without accounts.
-pub(crate) async fn sign_in_page(data: &Path) -> Result<bool> {
+pub(crate) async fn sign_in_page(data: &Path, invite: Option<&str>) -> Result<bool> {
     let words = words::here();
-    match set_up(data, &crate::account_service(), ANSWER_WITHIN).await? {
+    let service = crate::account_service();
+    match set_up(data, &service, invite, ANSWER_WITHIN).await? {
         Some(Setup::Join { url, code }) => println!(
             "{}\n  {url}\n{} {code}.",
             words.sign_in_at, words.shows_code
@@ -95,6 +96,7 @@ pub(crate) async fn sign_in_page(data: &Path) -> Result<bool> {
         Some(Setup::Joined { label, site }) => {
             println!("{} {label}: {site}", words.in_an_account);
         }
+        Some(Setup::Refused) => println!("{}", words.word_refused),
         None => return Ok(false),
     }
     Ok(true)
@@ -104,7 +106,9 @@ pub(crate) async fn sign_in_page(data: &Path) -> Result<bool> {
 /// in, for the installers to end with. That is the page where one signs in to the account, or,
 /// without accounts or while their service is not reached, a link of the server itself.
 pub(crate) async fn welcome(rest: &[OsString]) -> Result<()> {
-    let [data, address] = crate::options(["--data", "--address"], rest.iter().cloned())?;
+    let [data, address, invite] =
+        crate::options(["--data", "--address", "--invite"], rest.iter().cloned())?;
+    let invite = invite.and_then(|word| word.into_string().ok());
     let (data, address) = match (data, address.and_then(|address| address.into_string().ok())) {
         (Some(data), Some(address)) => (PathBuf::from(data), address),
         _ => {
@@ -113,7 +117,7 @@ pub(crate) async fn welcome(rest: &[OsString]) -> Result<()> {
         }
     };
     let words = words::here();
-    match sign_in_page(&data).await {
+    match sign_in_page(&data, invite.as_deref()).await {
         Ok(true) => return Ok(()),
         Ok(false) => {}
         // Said, and not a failure: the server is installed and the link gets in.

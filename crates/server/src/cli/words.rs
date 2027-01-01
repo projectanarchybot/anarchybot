@@ -31,6 +31,7 @@ pub(super) struct Words {
     pub(super) shows_code: &'static str,
     pub(super) in_an_account: &'static str,
     pub(super) not_joined: &'static str,
+    pub(super) word_refused: &'static str,
     pub(super) updated_by_system: &'static str,
     pub(super) removed_by_system: &'static str,
 }
@@ -67,6 +68,7 @@ pub(super) const EN: Words = Words {
     shows_code: "and check that the page shows the code",
     in_an_account: "This computer is in an account already, as",
     not_joined: "It was not joined to an account: run anarchy-bot setup again",
+    word_refused: "The line was already used or is too old: ask the app for a new one",
     updated_by_system: "A package of the system installed it: open the newer package to update",
     removed_by_system: "A package of the system installed it. To remove it, keeping the data:",
 };
@@ -103,6 +105,7 @@ pub(super) const PT: Words = Words {
     shows_code: "e confira se a página mostra o código",
     in_an_account: "Este computador já está numa conta, como",
     not_joined: "Não entrou numa conta: rode anarchy-bot setup de novo",
+    word_refused: "A linha já foi usada ou venceu: peça outra no app",
     updated_by_system: "Foi instalado por um pacote do sistema: abra o pacote novo para atualizar",
     removed_by_system: "Foi instalado por um pacote do sistema. Para remover, guardando os dados:",
 };

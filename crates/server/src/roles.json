@@ -430,6 +430,11 @@
     {"type": "people"}
   ],
   "owner": [
+    {"type": "accountServers"},
+    {"type": "moveTarget", "server": "a"},
+    {"type": "moveTo", "server": "a", "replace": false},
+    {"type": "moveBack"},
+    {"type": "serverInvite"},
     {"type": "localAi"},
     {"type": "dismissLocalAi", "address": "a"},
     {"type": "whyNotConnected", "id": "a", "address": "a"},

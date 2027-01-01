@@ -4,7 +4,7 @@
   import ProofNote from '../anywhere/ProofNote.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import { list, plain } from '../lib/format'
+  import { plain } from '../lib/format'
   import { fileSize } from '../lib/page-format'
   import type { MovePlan } from '../lib/protocol'
   import { t } from '../lib/page-texts'
@@ -12,6 +12,7 @@
   import Alert from '../ui/Alert.svelte'
   import CodeField from '../ui/CodeField.svelte'
   import Dialog from '../ui/Dialog.svelte'
+  import TypedAgain from './TypedAgain.svelte'
 
   type Props = { onclose: () => void }
   let { onclose }: Props = $props()
@@ -33,21 +34,6 @@
     plan.unreadable > 0 && t.move.unreadable(plan.unreadable),
     t.move.accounts,
   ].filter((note) => note !== false))
-
-  type Group = [what: string, names: string[]]
-  const groups = (again: MovePlan['typedAgain']): Group[] => [
-    [t.move.secrets, again.secrets],
-    [t.move.passwords, again.passwords.map((site) => new URL(site).host)],
-    [t.move.card, again.card ? [again.card] : []],
-    [t.move.services, again.services],
-    [t.move.connectors, again.connectors],
-    [t.move.routines, again.routines],
-    [t.move.items, again.items],
-    [t.move.bot, again.bot ? [again.bot] : []],
-    [t.move.number, again.number ? [again.number] : []],
-    [t.elsewhere.title, again.elsewhere ? [again.elsewhere] : []],
-  ]
-  const typedAgain = $derived(plan === undefined ? [] : groups(plan.typedAgain).filter(([, names]) => names.length > 0))
 
   async function download() {
     if (byAccount) return void asking.run(() => proof.go({ type: 'export' }))
@@ -74,14 +60,7 @@
       <ul class="flex flex-col gap-1 text-muted">
         {#each notes as note (note)}<li>{note}</li>{/each}
       </ul>
-      {#if typedAgain.length > 0}
-        <div class="flex flex-col gap-1">
-          <h3 class="font-semibold">{t.move.typeAgain}</h3>
-          {#each typedAgain as [what, names] (what)}
-            <p class="[overflow-wrap:anywhere]">{what}: {list(names)}</p>
-          {/each}
-        </div>
-      {/if}
+      <TypedAgain again={plan.typedAgain} />
       <p>{t.move.careful}</p>
       {#if byAccount}
         <ProofNote {proof} />
