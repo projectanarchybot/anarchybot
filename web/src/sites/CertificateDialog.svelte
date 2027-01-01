@@ -9,7 +9,7 @@
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
-  import FilePick from '../ui/FilePick.svelte'
+  import FileField from '../ui/FileField.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import { kept } from './kept.svelte'
   import WhoUses from './WhoUses.svelte'
@@ -21,7 +21,6 @@
   /** As the server takes it, so that a file far beyond is not even sent. */
   const LARGEST = 64 * 1024
 
-  const nameId = $props.id()
   const app = useApp()
   const asking = new Asking()
   let file = $state.raw<File>()
@@ -30,7 +29,7 @@
   let agentIds = $state.raw(untrack(() => one?.agentIds ?? []))
   /** `noFile` is found here: nothing is sent without one. */
   let problem = $state<DigitalCertificateProblem | 'noFile'>()
-  let chooser: HTMLElement | undefined
+  let chooser = $state<FileField>()
 
   /** Said under the field it is about. */
   const ofPassword = $derived(problem === 'wrongPassword' ? t.sites.certificate.problems[problem] : undefined)
@@ -61,27 +60,17 @@
   <div class="flex flex-col gap-3.5">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#if !one}
-      <Field label={t.sites.certificate.file} error={ofFile}>
-        {#snippet children(field)}
-          <div class="flex items-center gap-3">
-            <!-- Named by what it says and then by the field, and described by the file chosen. -->
-            <FilePick
-              id={field.id}
-              class="h-11 px-4.5"
-              label={file ? t.sites.certificate.changeFile : t.flows.chooseFile}
-              accept=".pfx,.p12,application/x-pkcs12"
-              aria-labelledby="{field.id} {field.id}-label"
-              aria-describedby={[file && nameId, field['aria-describedby']].filter(Boolean).join(' ') || undefined}
-              onpicked={(picked) => {
-                file = picked
-                problem = undefined
-              }}
-              {@attach (button: HTMLElement) => void (chooser = button)}
-            />
-            {#if file}<span class="min-w-0 truncate text-muted" id={nameId}>{file.name}</span>{/if}
-          </div>
-        {/snippet}
-      </Field>
+      <FileField
+        label={t.sites.certificate.file}
+        accept=".pfx,.p12,application/x-pkcs12"
+        {file}
+        error={ofFile}
+        onpicked={(picked) => {
+          file = picked
+          problem = undefined
+        }}
+        bind:this={chooser}
+      />
       <Field label={t.sites.certificate.password} error={ofPassword}>
         {#snippet children(field)}
           <SecretInput {field} bind:value={password} />

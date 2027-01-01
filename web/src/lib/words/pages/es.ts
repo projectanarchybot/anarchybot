@@ -600,6 +600,7 @@ const es: PageWords = {
     listOf: (count) => `Lista, ${count} por hacer`,
     fileOf: (rows) => (rows === 1 ? 'Archivo, 1 fila' : `Archivo, ${rows} filas`),
     chooseFile: 'Elegir un archivo',
+    changeFile: 'Cambiar archivo',
     badFile: 'Este archivo no tiene columnas con nombre y filas debajo.',
     tooMany: (most) => `Como máximo ${most} filas.`,
     atATime: 'Cuántos a la vez',
@@ -1085,7 +1086,6 @@ const es: PageWords = {
       title: 'Certificado digital',
       change: 'Quién usa el certificado',
       file: 'Archivo del certificado (.pfx o .p12)',
-      changeFile: 'Cambiar archivo',
       noFile: 'Elige el archivo del certificado.',
       password: 'Contraseña del archivo',
       unused: 'sin bot autorizado',
@@ -1783,6 +1783,7 @@ const es: PageWords = {
     fileNote: 'Uno que descargaste anteriormente',
     next: 'Continuar',
     pick: 'Archivo del backup',
+    noFile: 'Elige el archivo del backup.',
     password: 'Contraseña',
     sure: (when: string) => `¿Restaurar hasta ${when}?`,
     leaves: (messages: number, files: number, today: boolean) =>

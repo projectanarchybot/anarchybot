@@ -69,7 +69,7 @@ test('a new bot asks, one question at a time, and fills its page without being c
 
 test('a trial keeps the round before to compare', async ({ page }) => {
   const trials = await tried(page)
-  await expect(trials).toContainText('A última rodada custou')
+  await expect(trials).toContainText('A última execução custou')
   await trials.getByRole('button', { name: 'Executar', exact: true }).click()
   await expect(trials.getByText('Antes respondia')).toBeVisible()
 })

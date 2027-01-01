@@ -129,6 +129,9 @@ test('a restore that stops halfway says so, and can be tried again', async ({ pa
   const copies = dialog(page, 'Restaurar um backup')
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()
+  // Without a file nothing is sent, and what is missing is said of the button that chooses it.
+  await copies.getByRole('button', { name: 'Continuar' }).click()
+  await expect(copies.getByRole('alert')).toHaveText('Escolha o arquivo do backup.')
   await copies.locator('input[type="file"]').setInputFiles({ name: 'casa.anbcopy', mimeType: 'application/octet-stream', buffer: Buffer.from('x') })
   await copies.getByRole('button', { name: 'Continuar' }).click()
   await expect(copies.getByRole('alert')).toBeVisible()

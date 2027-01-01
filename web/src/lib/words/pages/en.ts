@@ -600,6 +600,7 @@ const en: PageWords = {
     listOf: (count) => `List, ${count} to do`,
     fileOf: (rows) => (rows === 1 ? 'File, 1 row' : `File, ${rows} rows`),
     chooseFile: 'Choose a file',
+    changeFile: 'Change file',
     badFile: 'This file has no named columns with rows under them.',
     tooMany: (most) => `At most ${most} rows.`,
     atATime: 'How many at a time',
@@ -1085,7 +1086,6 @@ const en: PageWords = {
       title: 'Digital certificate',
       change: 'Who uses the certificate',
       file: 'Certificate file (.pfx or .p12)',
-      changeFile: 'Change file',
       noFile: 'Choose the certificate file.',
       password: 'Password of the file',
       unused: 'no bot allowed',
@@ -1783,6 +1783,7 @@ const en: PageWords = {
     fileNote: 'One you downloaded earlier',
     next: 'Continue',
     pick: 'Backup file',
+    noFile: 'Choose the backup file.',
     password: 'Password',
     sure: (when: string) => `Restore to ${when}?`,
     leaves: (messages: number, files: number, today: boolean) =>

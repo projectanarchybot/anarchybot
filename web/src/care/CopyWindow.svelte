@@ -11,6 +11,7 @@
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
+  import FileField from '../ui/FileField.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import BotRow from './BotRow.svelte'
@@ -42,6 +43,8 @@
   let password = $state('')
   let shut = $state<CopyShut>()
   let unsent = $state(false)
+  let missing = $state(false)
+  let chooser = $state<FileField>()
 
   const point = $derived(moments?.points[0])
   const locked = $derived(file?.name.endsWith('.anbcopy') || shut === 'needsPassword' || shut === 'wrongPassword')
@@ -52,8 +55,9 @@
     void asking.run(async () => (ahead = await app.ask({ type: 'ahead', at })))
   }
 
-  function chosen(input: HTMLInputElement) {
-    file = input.files?.[0]
+  function chosen(brought: File) {
+    file = brought
+    missing = false
     sent = false
     shut = undefined
     unsent = false
@@ -89,7 +93,9 @@
       if (wrong === undefined) look(at)
     } else if (step === 'file') {
       const brought = file
+      missing = !brought
       if (brought) void asking.run(() => open(brought))
+      else chooser?.focus()
     } else if (typeof picked === 'number') look(picked)
     else if (picked !== undefined) step = picked
   }
@@ -123,11 +129,14 @@
         <DayHourFields bind:day bind:hour oninput={() => (wrong = undefined)} />
         {#if wrong}<p class="text-13 text-red-ink" role="alert">{wrong}</p>{/if}
       {:else if step === 'file'}
-        <Field label={t.copies.pick}>
-          {#snippet children(field)}
-            <input {...field} type="file" class="control h-12 py-2.5" accept=".anbcopy,.gz" required onchange={(event) => chosen(event.currentTarget)} />
-          {/snippet}
-        </Field>
+        <FileField
+          label={t.copies.pick}
+          accept=".anbcopy,.gz"
+          {file}
+          error={missing ? t.copies.noFile : undefined}
+          onpicked={chosen}
+          bind:this={chooser}
+        />
         {#if locked}
           <Field label={t.copies.password}>
             {#snippet children(field)}<PeekInput {field} bind:value={password} />{/snippet}

@@ -601,6 +601,7 @@ const pt = {
     listOf: (count: number) => (count === 1 ? 'Lista, 1 por fazer' : `Lista, ${count} por fazer`),
     fileOf: (rows: number) => (rows === 1 ? 'Arquivo, 1 linha' : `Arquivo, ${rows} linhas`),
     chooseFile: 'Escolher arquivo',
+    changeFile: 'Trocar arquivo',
     badFile: 'Este arquivo não tem colunas com nome e linhas embaixo.',
     tooMany: (most: number) => `São no máximo ${most} linhas.`,
     atATime: 'Quantos por vez',
@@ -1088,7 +1089,6 @@ const pt = {
       title: 'Certificado digital',
       change: 'Quem usa o certificado',
       file: 'Arquivo do certificado (.pfx ou .p12)',
-      changeFile: 'Trocar arquivo',
       noFile: 'Escolha o arquivo do certificado.',
       password: 'Senha do arquivo',
       unused: 'sem bot autorizado',
@@ -1795,6 +1795,7 @@ const pt = {
     fileNote: 'Que você baixou anteriormente',
     next: 'Continuar',
     pick: 'Arquivo do backup',
+    noFile: 'Escolha o arquivo do backup.',
     password: 'Senha',
     sure: (when: string) => `Restaurar até ${when}?`,
     leaves: (messages: number, files: number, today: boolean) =>
