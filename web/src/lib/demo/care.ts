@@ -1,5 +1,5 @@
 /** How the made-up server is looked after, with what the drawing shows. */
-import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Copies, Fixing, Mark, Space, ToolsInDay } from '../protocol'
+import { Refusal, type AppAsk, type AppKey, type CareQuestion, type Checkup, type ConnectorUse, type Copies, type Fixing, type Mark, type Space, type ToolsInDay } from '../protocol'
 import { at, DAY, yesterday } from './data'
 
 const GB = 1_000_000_000
@@ -37,7 +37,7 @@ const marks: Mark[] = [
 ]
 
 /** How the card of the copy kept elsewhere starts, when the address asks. */
-export type CopiesStart = 'off' | 'failed' | 'kept'
+export type CopiesStart = 'off' | 'failed' | 'kept' | 'replaced'
 
 export class DemoCare {
   #space: Space = {
@@ -85,7 +85,12 @@ export class DemoCare {
   /** As the drawing shows it: sent to another server. */
   #copies: Copies = { sends: true, kind: 'server', address: 'https://loja-marina.exemplo.com', sentAt: at(3, 10), sentBytes: 412_000_000, failed: false, takes: false, server: 'Loja' }
 
+  /** The server chosen was reinstalled: it is another computer until its owner says it is theirs. */
+  #replaced: boolean
+
   constructor(start?: CopiesStart) {
+    this.#replaced = start === 'replaced'
+    if (start === 'replaced') this.#copies.failed = true
     if (start === 'off') this.#copies = { sends: false, kind: 'server', address: '', failed: false, takes: false }
     if (start === 'failed') this.#copies.failed = true
     if (start === 'kept') this.#copies = { ...this.#copies, takes: true, keeps: 'Estudio' }
@@ -160,6 +165,8 @@ export class DemoCare {
         return this.#copies
       }
       case 'copyToServer': {
+        if (this.#replaced && !question.confirmed) throw new Refusal('invalid')
+        this.#replaced = false
         const label = question.server.split('-')[0] ?? question.server
         const server = label.charAt(0).toUpperCase() + label.slice(1)
         this.#copies = { ...this.#copies, sends: true, kind: 'server', address: `https://${question.server}`, failed: false, server }

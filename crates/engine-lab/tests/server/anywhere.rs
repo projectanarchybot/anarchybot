@@ -1461,8 +1461,9 @@ async fn the_copies_go_to_the_server_chosen_by_name_and_come_back() -> Result<()
     Ok(())
 }
 
-/// Catches a computer that took the name of the chosen one being sent the copies or their key,
-/// also after another was chosen in between.
+/// Catches a computer that took the name of the chosen one being sent the copies or their key
+/// before its owner says it is theirs, also after another was chosen in between; one that stays
+/// refused once they do; and a yes that holds for whatever takes the name later.
 #[tokio::test]
 async fn one_that_takes_the_name_of_the_chosen_server_is_sent_nothing() -> Result<()> {
     let world = World::new().await?;
@@ -1496,12 +1497,35 @@ async fn one_that_takes_the_name_of_the_chosen_server_is_sent_nothing() -> Resul
 
     let another = json!({"type": "copyToServer", "server": other_name});
     care(&mut owner, another).await?;
-    let (_, reason) = owner.refusal(chosen).await?;
+    let (_, reason) = owner.refusal(chosen.clone()).await?;
     assert_eq!(reason, "invalid");
-
     let there = care(&mut it, json!({"type": "copies"})).await?;
     assert_eq!(there["takes"], false, "{there}");
     assert!(!liar.folders.root.path().join("data/received").exists());
+
+    let confirmed = json!({"type": "copyToServer", "server": name, "confirmed": true});
+    care(&mut owner, confirmed).await?;
+    copies_where(&mut owner, |copies| copies["sentAt"].is_i64()).await?;
+    let there = care(&mut it, json!({"type": "copies"})).await?;
+    assert_eq!(there["takes"], true, "{there}");
+    let happened = care(&mut owner, json!({"type": "happened"})).await?;
+    let marks = happened["marks"].as_array().into_iter().flatten();
+    assert!(
+        marks
+            .into_iter()
+            .any(|mark| mark["what"] == "serverConfirmed"),
+        "{happened}"
+    );
+
+    // The yes was for that computer, not for whatever has the name.
+    world.bridge.unlink(&name)?;
+    liar.server.shutdown().await;
+    world.bridge.set_next_name(&name);
+    let (_next, _theirs, taken) = world.joined_home().await?;
+    assert_eq!(taken, name);
+    let (_, reason) = owner.refusal(chosen).await?;
+    assert_eq!(reason, "invalid");
+
     let stopped = care(&mut third, json!({"type": "stopTakingCopies"})).await?;
     assert_eq!(stopped["takes"], false, "{stopped}");
     Ok(())

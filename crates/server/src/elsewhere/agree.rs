@@ -24,7 +24,9 @@ use crate::{
     App, access,
     access::Door,
     anywhere::{Brought, Dialled, Link, plain_label},
-    apps, https,
+    apps,
+    happened::What,
+    https,
     relocating::{admitted, unreachable},
 };
 
@@ -115,18 +117,21 @@ fn address(peer: &Peer) -> String {
     format!("https://{}", https::authority(&peer.name, peer.port))
 }
 
-/// Has the computer of the account called `server` keep the copies of this one.
-pub(crate) async fn choose(app: &App, server: &str) -> Result<(), CoreError> {
+/// Has the computer of the account called `server` keep the copies of this one. `confirmed`: the
+/// owner says that the computer now under that name is theirs, when it is another than before.
+pub(crate) async fn choose(app: &App, server: &str, confirmed: bool) -> Result<(), CoreError> {
     let peer = app.peer(server).await?;
     let (mut line, shown) = greeted(app, &peer)
         .await
         .map_err(|error| unreachable(&error))?;
     let pinned = app.core.copies_server_key(&peer.name).await?;
-    if pinned.is_some_and(|key| key != shown) {
+    let another = pinned.is_some_and(|key| key != shown);
+    if another && !confirmed {
         return Err(CoreError::Invalid("this is not the server chosen before"));
     }
     // The same computer keeps the key the person may have written down.
-    let kept = match app.core.copies_server().await?.name == peer.name {
+    let same = !another && app.core.copies_server().await?.name == peer.name;
+    let kept = match same {
         true => app.core.copies_key(false).await?,
         false => None,
     };
@@ -161,6 +166,11 @@ pub(crate) async fn choose(app: &App, server: &str) -> Result<(), CoreError> {
         label: label.clone(),
         key: shown,
     };
+    if another {
+        app.core.confirm_copies_server(&to.name, &to.key).await?;
+        let server = label.clone();
+        app.history.note(What::ServerConfirmed { server });
+    }
     app.core
         .send_copies_to_server(to, address, asking, &key)
         .await?;

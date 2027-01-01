@@ -200,6 +200,16 @@ impl Core {
         Ok(self.inner.store.copy_server_key(name.to_owned()).await?)
     }
 
+    /// Takes `key` as that of the server called `name` from now on, as its owner said.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn confirm_copies_server(&self, name: &str, key: &str) -> Result<(), CoreError> {
+        let (name, key) = (name.to_owned(), key.to_owned());
+        Ok(self.inner.store.confirm_copy_server(name, key).await?)
+    }
+
     /// Sends copies to a server of the account that agreed to keep them, locked with `key`.
     ///
     /// # Errors

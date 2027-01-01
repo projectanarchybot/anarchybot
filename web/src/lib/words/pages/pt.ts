@@ -1599,6 +1599,8 @@ const pt = {
     keptBoth: 'Os dois servidores guardam a chave. Ela aparece só para quem pede.',
     busyThere: 'Esse servidor já guarda a cópia de outro. Nele, escolha “Parar de receber”.',
     notSame: 'Esse não é o mesmo servidor de antes. Nada foi enviado.',
+    confirmServer: 'Confirmar este servidor',
+    confirmServerText: (name: string) => `O servidor ${name} foi reinstalado ou trocado. Confirme somente se a mudança foi feita por você. As próximas cópias vão para ele, com uma chave nova.`,
   },
   backup: {
     none: 'Nenhuma cópia ainda',
@@ -4256,6 +4258,7 @@ const pt = {
       notCopied: 'A cópia não foi feita',
       repaired: (part: string) => `Consertou: ${part}`,
       diskShort: 'O disco estava quase cheio',
+      serverConfirmed: (name: string) => `Servidor confirmado: ${name}`,
       out: { off: 'Ficou desligado', restarted: 'Reiniciou', memory: 'Faltou memória', power: 'Ficou sem energia', stopped: 'Parou' } as Record<WhyOut, string>,
       sameDay: (day: string, from: string, to: string) => `${day}, das ${from} às ${to}`,
     },

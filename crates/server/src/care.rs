@@ -388,8 +388,8 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             app.copies.wake();
             copies(app).await
         }
-        CareCommand::CopyToServer { server } => {
-            elsewhere::choose(app, &server).await?;
+        CareCommand::CopyToServer { server, confirmed } => {
+            elsewhere::choose(app, &server, confirmed).await?;
             copies(app).await
         }
         CareCommand::ShowCopiesKey { kept } => {

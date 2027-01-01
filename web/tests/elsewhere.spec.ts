@@ -62,6 +62,25 @@ test('keeping the copies of another server is said by its name, and can stop', a
   await expect(copies(page)).not.toContainText('Guarda a cópia de Estudio')
 })
 
+test('a server that was reinstalled is used only once its owner confirms it', async ({ page }) => {
+  await open(page, '&copies=replaced&places=several')
+  await copies(page).getByRole('button', { name: 'Escolher outro servidor' }).click()
+  await place(page).getByRole('button', { name: 'Salvar' }).click()
+  await expect(place(page).getByRole('alert')).toContainText('não é o mesmo servidor')
+  const confirm = place(page).getByRole('button', { name: 'Confirmar este servidor' })
+  await confirm.click()
+  const asked = dialog(page, 'Confirmar este servidor')
+  await expect(asked).toContainText('reinstalado ou trocado')
+  await asked.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(asked).toHaveCount(0)
+  await expect(place(page)).toContainText('não é o mesmo servidor')
+
+  await confirm.click()
+  await asked.getByRole('button', { name: 'Confirmar este servidor' }).click()
+  await expect(place(page)).toHaveCount(0)
+  await expect(copies(page)).toContainText('Vai para')
+})
+
 test('when the spare one comes in is chosen with it', async ({ page }) => {
   await page.goto('/?scene=still#/configuracoes')
   await page.getByRole('button', { name: 'Mudar a reserva' }).click()

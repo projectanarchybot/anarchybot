@@ -1992,6 +1992,9 @@ pub(crate) enum CareCommand {
     /// Has the server of the account called `server` keep the copies of this one.
     CopyToServer {
         server: String,
+        /// The owner says that the computer now under that name is theirs.
+        #[serde(default)]
+        confirmed: bool,
     },
     /// What the copies are locked with, of this server or of the one whose copies are kept here,
     /// for who asks to see it.

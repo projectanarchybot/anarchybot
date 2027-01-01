@@ -370,6 +370,11 @@ private fun told(mark: ServerMark): Happening? {
 
         "diskShort" -> Happening(Icons.triangleAlert, colors.orange, pages.care_happened_diskShort, moment)
 
+        "serverConfirmed" -> {
+            val title = pages.care_happened_serverConfirmed(mark.server)
+            Happening(Icons.shield, colors.blue, title, moment)
+        }
+
         // One from a newer server, which this app has no words for.
         else -> null
     }

@@ -1587,6 +1587,8 @@ const es: PageWords = {
     keptBoth: 'Los dos servidores guardan la clave. Aparece solo para quien la pide.',
     busyThere: 'Ese servidor ya guarda la copia de otro. En él, elige “Dejar de guardarla”.',
     notSame: 'Ese no es el mismo servidor de antes. No se envió nada.',
+    confirmServer: 'Confirmar este servidor',
+    confirmServerText: (name: string) => `El servidor ${name} fue reinstalado o sustituido. Confirma solo si el cambio fue hecho por ti. Las próximas copias irán a él, con una clave nueva.`,
   },
   backup: {
     none: 'Todavía no hay copia',
@@ -4240,6 +4242,7 @@ const es: PageWords = {
       notCopied: 'La copia no se hizo',
       repaired: (part) => `Arreglado: ${part}`,
       diskShort: 'El disco estaba casi lleno',
+      serverConfirmed: (name: string) => `Servidor confirmado: ${name}`,
       out: { off: 'Se apagó', restarted: 'Se reinició', memory: 'Se quedó sin memoria', power: 'Se quedó sin energía', stopped: 'Se detuvo' },
       sameDay: (day, from, to) => `${day}, de ${from} a ${to}`,
     },

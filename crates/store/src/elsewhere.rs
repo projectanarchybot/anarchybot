@@ -128,6 +128,21 @@ impl Store {
         .await
     }
 
+    /// The owner said that the computer now under `name` is theirs: its key takes the place of
+    /// the one before, for that name only.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn confirm_copy_server(&self, name: String, key: String) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE copy_servers SET key = ?2 WHERE name = ?1";
+            connection.execute(sql, [name, key])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// # Errors
     ///
     /// Fails when the database cannot be written.
@@ -289,6 +304,11 @@ mod tests {
         ensure!(store.elsewhere().await?.to.key == "first");
         ensure!(store.copy_server_key("loja".to_owned()).await? == Some("first".to_owned()));
         ensure!(store.copy_server_key("reserva".to_owned()).await?.is_none());
+
+        let (loja, second) = ("loja".to_owned(), "second".to_owned());
+        store.confirm_copy_server(loja.clone(), second).await?;
+        ensure!(store.copy_server_key(loja).await? == Some("second".to_owned()));
+        ensure!(store.copy_server_key("estudio".to_owned()).await? == Some("other".to_owned()));
         Ok(())
     }
 }

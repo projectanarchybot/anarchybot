@@ -46,6 +46,7 @@ data class ServerMark(
     val newer: Boolean = false,
     val bytes: Long = 0,
     val part: String = "",
+    val server: String = "",
 )
 
 @Serializable

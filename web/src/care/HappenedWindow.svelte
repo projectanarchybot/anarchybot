@@ -57,6 +57,8 @@
         return said(more.wrench, 'violet', words.repaired(t.care.fixing.parts[mark.part]))
       case 'diskShort':
         return said(more.triangleAlert, 'orange', words.diskShort)
+      case 'serverConfirmed':
+        return said('shield', 'blue', words.serverConfirmed(mark.server))
     }
   }
 </script>

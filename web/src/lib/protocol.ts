@@ -2765,6 +2765,7 @@ export type Mark = { at: number } & (
   | { what: 'notCopied' }
   | { what: 'repaired'; part: FixPart }
   | { what: 'diskShort' }
+  | { what: 'serverConfirmed'; server: string }
 )
 
 /**
@@ -2853,7 +2854,7 @@ export type CareQuestion =
   | { type: 'copies' }
   | { type: 'copyKey' }
   | { type: 'setCopies'; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
-  | { type: 'copyToServer'; server: string }
+  | { type: 'copyToServer'; server: string; confirmed?: boolean }
   | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
   | { type: 'stopTakingCopies' }

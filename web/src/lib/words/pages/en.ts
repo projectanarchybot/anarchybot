@@ -1587,6 +1587,8 @@ const en: PageWords = {
     keptBoth: 'Both servers keep the key. It is shown only to who asks.',
     busyThere: 'That server already keeps the copy of another. On it, choose “Stop keeping it”.',
     notSame: 'That is not the same server as before. Nothing was sent.',
+    confirmServer: 'Confirm this server',
+    confirmServerText: (name: string) => `The server ${name} was reinstalled or replaced. Confirm only if you made this change. The next copies go to it, with a new key.`,
   },
   backup: {
     none: 'No copy yet',
@@ -4240,6 +4242,7 @@ const en: PageWords = {
       notCopied: 'The copy was not made',
       repaired: (part) => `Repaired: ${part}`,
       diskShort: 'The disk was almost full',
+      serverConfirmed: (name: string) => `Server confirmed: ${name}`,
       out: { off: 'Was turned off', restarted: 'Restarted', memory: 'Ran out of memory', power: 'Lost power', stopped: 'Stopped' },
       sameDay: (day, from, to) => `${day}, from ${from} to ${to}`,
     },
