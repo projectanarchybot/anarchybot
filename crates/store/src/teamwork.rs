@@ -719,7 +719,7 @@ pub(crate) fn bots_hand_in(
             continue;
         }
         let files = made_since(connection, id, &one.who)?;
-        let sql = "SELECT ifnull((SELECT text FROM messages m JOIN items i
+        let sql = "SELECT ifnull((SELECT m.text FROM messages m JOIN items i
                 ON i.conversation_id = m.conversation_id
             WHERE i.id = ?1 AND m.agent_id = ?2 ORDER BY m.seq DESC LIMIT 1), '')";
         let said: String = connection.query_row(sql, params![id, one.who], |row| row.get(0))?;

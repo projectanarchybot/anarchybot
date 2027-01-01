@@ -1,8 +1,8 @@
 //! More than one on a task, what each may spend, and who waits at the door.
 
 use anarchy_store::{
-    Browser, BrowserId, ConversationId, Handed, Invitation, InvitationId, Item, ItemId, JoinAsked,
-    Next, PersonId, Role, Stage, Start,
+    Browser, BrowserId, ConversationId, Handed, Invitation, InvitationId, Item, ItemFilter, ItemId,
+    JoinAsked, Next, PersonId, Role, Stage, Start,
 };
 use rusqlite::{Connection, params};
 
@@ -156,8 +156,14 @@ async fn being_listed_shows_the_task_and_nothing_else() -> Result<()> {
     let guest = person(&fixture, 3, "Davi", Some(fixture.conversation.id.clone())).await?;
     let id = task(&fixture, None).await?;
 
-    let unseen = fixture.store.item(Some(bia.clone()), id.clone()).await;
-    assert!(unseen.is_err(), "not listed yet: {unseen:?}");
+    let listed = |person: PersonId| {
+        let filter = ItemFilter {
+            limit: 100,
+            ..ItemFilter::default()
+        };
+        fixture.store.items(Some(person), filter)
+    };
+    assert!(listed(bia.clone()).await?.is_empty(), "not listed yet");
 
     // A guest is never on a task.
     let owner = PersonId::owner();
@@ -168,10 +174,11 @@ async fn being_listed_shows_the_task_and_nothing_else() -> Result<()> {
     assert!(refused.is_err(), "{refused:?}");
 
     joins(&fixture, &id, bia.as_str(), false).await?;
-    let seen = fixture.store.item(Some(bia.clone()), id.clone()).await?;
+    let seen = listed(bia.clone()).await?;
+    let seen = seen.first().context("who is listed sees the task")?;
     assert_eq!(seen.title, "Festa");
     assert_eq!(seen.conversation_id, None);
-    assert!(fixture.store.item(Some(caio), id.clone()).await.is_err());
+    assert!(listed(caio).await?.is_empty());
     let change = fixture
         .store
         .change_items(Some(bia.clone()), vec![id.clone()], author(), AT, |_, _| {
@@ -380,7 +387,7 @@ async fn who_waits_at_the_door_is_nobody_until_a_yes() -> Result<()> {
         .await?;
 
     let straight = store
-        .accept_invitation([7; 32], "Carla".to_owned(), [8; 32], browser(AT), 0)
+        .accept_invitation([7; 32], "Carla".to_owned(), [8; 32], browser(NOW), 0)
         .await?;
     assert!(!straight, "a link that asks lets nobody straight in");
 
@@ -391,7 +398,7 @@ async fn who_waits_at_the_door_is_nobody_until_a_yes() -> Result<()> {
             "Carla".to_owned(),
             [token; 32],
             "Firefox".to_owned(),
-            AT,
+            NOW,
         )
     };
     let first = ask("a", 8).await?;
@@ -400,22 +407,22 @@ async fn who_waits_at_the_door_is_nobody_until_a_yes() -> Result<()> {
         "{first:?}"
     );
     assert_eq!(ask("b", 9).await?, JoinAsked::Taken);
-    assert!(store.is_waiting_to_join([8; 32], AT).await?);
+    assert!(store.is_waiting_to_join([8; 32], NOW).await?);
     assert_eq!(store.browser([8; 32], 0, false).await?, None);
     assert_eq!(store.person_names().await?.len(), 0);
     assert!(
         !store
-            .is_waiting_to_join([8; 32], AT + 25 * 60 * 60 * 1000)
+            .is_waiting_to_join([8; 32], NOW + 25 * 60 * 60 * 1000)
             .await?,
         "a request ends"
     );
 
-    let came = store.answer_join("a".to_owned(), true, AT, 0).await?;
+    let came = store.answer_join("a".to_owned(), true, NOW, 0).await?;
     assert_eq!(came.map(|one| one.name), Some("Carla".to_owned()));
     assert!(store.browser([8; 32], 0, false).await?.is_some());
     assert!(
         store
-            .answer_join("a".to_owned(), true, AT, 0)
+            .answer_join("a".to_owned(), true, NOW, 0)
             .await
             .is_err()
     );
@@ -438,15 +445,15 @@ async fn a_link_taken_back_takes_who_waited_on_it() -> Result<()> {
                 "Carla".to_owned(),
                 [token; 32],
                 "Firefox".to_owned(),
-                AT,
+                NOW,
             )
             .await?;
         let was_told = matches!(asked, JoinAsked::Waiting { tell: Some(_) });
         assert_eq!(was_told, told, "one notice for requests close together");
     }
     store.remove_invitation(invitation).await?;
-    assert!(store.join_requests(AT).await?.is_empty());
-    assert!(!store.is_waiting_to_join([8; 32], AT).await?);
+    assert!(store.join_requests(NOW).await?.is_empty());
+    assert!(!store.is_waiting_to_join([8; 32], NOW).await?);
     Ok(())
 }
 
