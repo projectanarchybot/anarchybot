@@ -12,7 +12,6 @@
   type Props = { secrets: Secret[]; agents: Agent[]; wanted: boolean }
   let { secrets, agents, wanted }: Props = $props()
 
-  const app = useApp()
   /** `new` keeps one more; a secret changes it. */
   let editing = $state.raw<Secret | 'new'>()
 
