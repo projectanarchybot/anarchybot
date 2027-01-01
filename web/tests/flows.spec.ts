@@ -168,7 +168,7 @@ test('a step that failed is tried again, and a late one gets more time', async (
   await page.goto('/?scene=trouble#/fluxos/salao')
   const failed = page.getByRole('region', { name: 'Preço do salão' })
   await expect(failed).toContainText('Preço do salão não terminou')
-  await expect(failed).toContainText('Rui já tentou de novo.')
+  await expect(failed).toContainText('Rui já tentou novamente.')
   await failed.getByRole('button', { name: 'Tentar novamente' }).click()
   await expect(failed).toHaveCount(0)
 

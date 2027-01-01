@@ -55,7 +55,7 @@ for (const size of [undefined, phone]) {
 async function markPhoto(page: Page) {
   await saidMenu(page, 'p3', 'Comentar na foto')
   const dialog = page.getByRole('dialog', { name: 'Comentar na foto' })
-  await dialog.getByRole('button', { name: 'Pôr um alfinete' }).click()
+  await dialog.getByRole('button', { name: 'Inserir alfinete' }).click()
   return dialog
 }
 
@@ -93,7 +93,7 @@ test('points of a photo are moved by the arrows and sent with a cut of each', as
   await expect(pin).toHaveAccessibleName('Alfinete 1, a 40% da esquerda e 50% do alto')
   await dialog.getByRole('textbox', { name: 'Comentário 1' }).fill('Um sofá menor aqui')
   await faultless(page, problems)
-  await dialog.getByRole('button', { name: 'Mandar 1 comentário' }).click()
+  await dialog.getByRole('button', { name: 'Enviar 1 comentário' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('article').filter({ hasText: '1. (40% da esquerda, 50% do alto) Um sofá menor aqui' })).toBeVisible()
   expect(problems).toEqual([])
@@ -124,7 +124,7 @@ test('the latest change of a text is seen line by line and put back', async ({ p
   const { content, before, dialog } = await changeText(page)
   await expect(dialog.getByRole('listitem').filter({ hasText: 'Protetor solar' })).toContainText('Entrou:')
   await faultless(page, problems)
-  await dialog.getByRole('button', { name: 'Voltar como era' }).click()
+  await dialog.getByRole('button', { name: 'Restaurar' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(content).toHaveValue(before)
 })

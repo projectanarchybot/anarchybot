@@ -55,8 +55,8 @@
     "go": "Ver las personas"
   },
   "backup": {
-    "name": "¿Cómo guardo una copia de lo que tengo?",
-    "text": "En copia de seguridad, haz una copia ahora o guarda una al día. También puedes volver en el tiempo.",
+    "name": "¿Cómo hago una copia de seguridad?",
+    "text": "En Copia de seguridad, haz una ahora o programa una al día. También puedes restaurar un día anterior.",
     "go": "Ver las copias"
   }
 }

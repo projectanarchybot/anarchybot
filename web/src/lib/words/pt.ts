@@ -211,7 +211,7 @@ const pt = {
     stop: (name: string) => `Parar ${name}`,
     offline: 'Sem conexão com o servidor',
     retryIn: (seconds: number) => (seconds > 0 ? `Nova tentativa em ${seconds} s` : 'Tentando novamente'),
-    online: 'Conectado de novo',
+    online: 'Conectado novamente',
     nothingLost: 'Nenhuma mensagem perdida',
   },
 }

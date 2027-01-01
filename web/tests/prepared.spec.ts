@@ -36,7 +36,7 @@ async function tried(page: Page) {
 
 async function studied(page: Page) {
   await open(page, '#/agentes/dora')
-  await inBotMenu(page, 'Estudar antes de começar')
+  await inBotMenu(page, 'Ler antes de começar')
   const study = dialog(page, 'O que Dora deve ler')
   await study.getByRole('textbox', { name: 'Páginas, uma por linha' }).fill('exemplo.com/escola')
   await study.getByRole('button', { name: 'Ler', exact: true }).click()
@@ -53,8 +53,8 @@ async function usersOfSkill(page: Page) {
 
 async function groupFacts(page: Page) {
   await open(page, '#/conversa/casa')
-  await inMenu(page, 'Jeito do grupo')
-  const group = dialog(page, 'Do jeito deste grupo')
+  await inMenu(page, 'Tom do grupo')
+  const group = dialog(page, 'No tom deste grupo')
   await group.getByText('A feira é no sábado de manhã').scrollIntoViewIfNeeded()
   return group
 }

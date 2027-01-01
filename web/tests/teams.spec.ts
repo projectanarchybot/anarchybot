@@ -117,7 +117,7 @@ test('a system is linked by its address and a key that goes to the vault', async
   await dialog.getByRole('textbox', { name: 'Endereço' }).fill('https://portal.exemplo.com.br')
   await dialog.getByLabel('Chave').fill('chave-de-exemplo')
   await clean(page)
-  await dialog.getByRole('button', { name: 'Ligar' }).click()
+  await dialog.getByRole('button', { name: 'Conectar' }).click()
 
   await expect(dialog).toHaveCount(0)
   const said = page.locator('article').filter({ hasText: 'Liguei Portal' })

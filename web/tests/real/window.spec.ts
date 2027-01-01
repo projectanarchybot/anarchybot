@@ -34,7 +34,7 @@ async function codeOf(app: Page, daily: string) {
   await app.getByRole('button', { name: 'Mais', exact: true }).click()
   await app.getByRole('button', { name: 'Atender no site' }).click()
   const dialog = app.getByRole('dialog', { name: 'Atender no site' })
-  await dialog.getByRole('switch', { name: /^Ligar/ }).check()
+  await dialog.getByRole('switch', { name: /^Ativar/ }).check()
   await dialog.getByLabel('Site', { exact: true }).fill(new URL(SHOP).host)
   await dialog.getByLabel('Gasto máximo por dia').fill(daily)
   await dialog.getByRole('button', { name: 'Salvar' }).click()

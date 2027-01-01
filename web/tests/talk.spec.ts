@@ -146,7 +146,7 @@ test.describe('with a finger', () => {
     await open(page, 'dentista')
     const answer = messageOf(page, 'd1')
     await drag(page, answer.getByRole('heading'), { x: 120, from: 40 })
-    await expect(page.getByRole('button', { name: 'Tirar o trecho' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Remover o trecho' })).toHaveCount(1)
     await expect(composer(page)).not.toBeFocused()
     await expect(answer).toHaveCSS('transform', 'none')
     expect(problems).toEqual([])
@@ -168,7 +168,7 @@ test.describe('with a finger', () => {
       row.append(wide)
     })
     await drag(page, page.locator('#wide'), { x: 120, from: 40 })
-    await expect(page.getByRole('button', { name: 'Tirar o trecho' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Remover o trecho' })).toHaveCount(0)
   })
 })
 

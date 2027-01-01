@@ -105,7 +105,7 @@ test('the server crashes in the middle of an answer and what was saved is still 
   // Sent without a server: it waits here and goes as soon as there is one.
   await say(page, 'echo Escrita sem servidor.')
   await server.run()
-  await expect(page.getByText('Conectado de novo')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Conectado novamente')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('article').nth(1)).toContainText(seen)
   await expect(answer).toContainText('Escrita sem servidor.')
   // The answer that was cut went on by itself when the server came back.

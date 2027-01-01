@@ -13,9 +13,9 @@ async function pictures(page: Page): Promise<void> {
 }
 
 const STATES: { shot: string; conversation: string; ready: (page: Page) => Promise<void> }[] = [
-  { shot: 'prova', conversation: 'luz', ready: (page) => expect(page.getByRole('region', { name: 'O que foi conferido' })).toContainText('Comprovante') },
+  { shot: 'prova', conversation: 'luz', ready: (page) => expect(page.getByRole('region', { name: 'O que foi verificado' })).toContainText('Comprovante') },
   { shot: 'antes-depois', conversation: 'capa', ready: (page) => expect(page.getByRole('img', { name: 'Depois' })).toBeVisible() },
-  { shot: 'nao-conferi', conversation: 'troca', ready: (page) => expect(page.getByRole('button', { name: 'Olhar de novo amanhã' })).toBeVisible() },
+  { shot: 'nao-conferi', conversation: 'troca', ready: (page) => expect(page.getByRole('button', { name: 'Verificar amanhã' })).toBeVisible() },
   { shot: 'linhas', conversation: 'pedido', ready: (page) => expect(page.getByText('1 de 3 prontas. Uma não espera a outra.')).toBeVisible() },
   {
     shot: 'linha-tocada',
@@ -71,7 +71,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText('Ouve desde 2:14')).toBeVisible()
       await page.screenshot({ path: `shots/entrega-dois-${width}-${theme}.png` })
       await faultless(page, problems)
-      await press(page, `Tirar ${name}`)
+      await press(page, `Remover ${name}`)
       await expect(page.getByText(`${name} entrou`)).toHaveCount(0)
     })
   }

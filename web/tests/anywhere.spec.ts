@@ -25,7 +25,7 @@ test('the computer joins the account on its site, which sends it back in, and le
 
   await page.goto('/?scene=still&places=account#/joined/de-fora')
   await expect(card(page)).toContainText('ma…a@exemplo.com')
-  await expect(card(page)).toContainText('Ligado')
+  await expect(card(page)).toContainText('Ativo')
   await expect(page).toHaveURL(/#\/configuracoes\/lugar$/)
   await expect(card(page)).toContainText('Para usar em outro aparelho, entre nele com esta conta.')
   await expect(card(page).getByRole('button', { name: /Copiar|Desligar/ })).toHaveCount(0)
@@ -72,7 +72,7 @@ test('from another device, leaving is confirmed with the account, once', async (
   await page.goto('/?scene=still&places=remote#/confirmed/outro.assinado')
   await expect(page).not.toHaveURL(/confirmed/)
   await page.evaluate(() => (location.hash = '#/configuracoes/lugar'))
-  await expect(card(page)).toContainText('Ligado')
+  await expect(card(page)).toContainText('Ativo')
 })
 
 test('a computer open to others leaves joining to who looks after it, and asks no code', async ({ page }) => {
@@ -178,7 +178,7 @@ test('who may pretend to be the computer is said with what to do, and records un
   await openAccount(page, 'unchecked')
   await expect(card(page)).toContainText('não é possível conferir os certificados')
   await expect(card(page).getByRole('alert')).toHaveCount(0)
-  await expect(card(page)).toContainText('Ligado')
+  await expect(card(page)).toContainText('Ativo')
   expect(problems).toEqual([])
 })
 

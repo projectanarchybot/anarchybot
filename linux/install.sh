@@ -174,7 +174,7 @@ check_room() {
     free=$(df -Pk "$at" | awk 'NR == 2 { print int($4 / 1024) }')
     [ "$free" -ge "$1" ] || stop "$(t \
         "the disk is full: $at has ${free} MB free and this takes $1 MB. Free some space and run this again" \
-        "o disco está cheio: $at tem ${free} MB livres e isto precisa de $1 MB. Libere espaço e rode de novo")"
+        "o disco está cheio: $at tem ${free} MB livres e isto precisa de $1 MB. Libere espaço e execute novamente")"
 }
 
 # Who listens on a port, as far as can be told.
@@ -202,7 +202,7 @@ check_ports() {
     by=$(holder 443)
     [ -z "$by" ] || stop "$(t \
         "port 443, where HTTPS answers, is taken by $by. Stop it and run this again" \
-        "a porta 443, onde o HTTPS responde, está com $by. Pare esse programa e rode de novo")"
+        "a porta 443, onde o HTTPS responde, está com $by. Pare esse programa e execute novamente")"
     by=$(holder 80)
     [ -z "$by" ] || warn "$(t \
         "port 80 is taken by $by: only who types http:// misses the way to HTTPS" \
@@ -239,7 +239,7 @@ check_name() {
         there=$(getent ahosts "$name" | awk '{ print $1 }' | sort -u | tr '\n' ' ') || there=
         [ -n "$there" ] || stop "$(t \
             "$name leads nowhere yet. Where you bought the domain, point it to this server (record A), wait a few minutes and run this again" \
-            "$name ainda não leva a lugar nenhum. Onde você comprou o domínio, aponte para este servidor (registro A), espere alguns minutos e rode de novo")"
+            "$name ainda não leva a lugar nenhum. Onde você comprou o domínio, aponte para este servidor (registro A), espere alguns minutos e execute novamente")"
     fi
     for address in $there; do
         ! printf '%s\n' "$mine" | grep -qxF "$address" || return 0
@@ -413,7 +413,7 @@ check_claude() {
 
 put_tools() {
     [ -z "$no_tools" ] || return 0
-    later=$(t 'run anarchy-bot setup again later' 'rode anarchy-bot setup de novo mais tarde')
+    later=$(t 'run anarchy-bot setup again later' 'execute anarchy-bot setup novamente mais tarde')
     if ! has_tool claude; then
         say "$(t 'Claude Code, by its official installer...' 'Claude Code, pelo instalador oficial...')"
         if ! from_official https://claude.ai/install.sh bash; then
@@ -1146,8 +1146,8 @@ parse() {
                     # The word of the app: only what one is made of, as it goes on a command.
                     --join)
                         case $2 in
-                            '' | *[!A-Za-z0-9-]*) stop "$(t 'this word does not work: ask the app for a new line' \
-                                'esta palavra não serve: peça outra linha no app')" ;;
+                            '' | *[!A-Za-z0-9-]*) stop "$(t 'this word is not valid: get a new line in the app' \
+                                'esta palavra não é válida: gere outra linha no app')" ;;
                         esac
                         join=$2
                         ;;

@@ -13,7 +13,7 @@ async function atSite(page: Page) {
   await page.getByRole('button', { name: 'Mais', exact: true }).click()
   await page.getByRole('button', { name: 'Atender no site' }).click()
   const opened = dialog(page, 'Atender no site')
-  await opened.getByRole('switch', { name: /^Ligar/ }).check()
+  await opened.getByRole('switch', { name: /^Ativar/ }).check()
   await opened.getByLabel('Site', { exact: true }).fill('loja.exemplo.com')
   await opened.getByRole('button', { name: 'Salvar' }).click()
   await expect(opened.getByRole('button', { name: 'Copiar o código do site' })).toBeVisible()
@@ -86,7 +86,7 @@ test('a bot answers at a site once it is turned on, and its visitor is answered 
 test('the other system is set up, its key is shown once and a call is sent again', async ({ page }) => {
   const problems = problemsOf(page)
   const found = await telling(page)
-  await found.getByRole('button', { name: 'Enviar de novo' }).last().click()
+  await found.getByRole('button', { name: 'Reenviar' }).last().click()
   await expect(found).toContainText('A caminho')
   await found.getByRole('button', { name: 'Configurar' }).click()
   const opened = dialog(page, 'Avisar outro app')

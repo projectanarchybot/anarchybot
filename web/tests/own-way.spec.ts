@@ -7,7 +7,7 @@ import { problemsOf } from './problems'
 
 const greeting = (page: Page) => page.getByRole('heading', { level: 1 })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
-const card = (page: Page) => page.getByRole('region', { name: 'Do seu jeito' })
+const card = (page: Page) => page.getByRole('region', { name: 'Preferências' })
 const firstSteps = (page: Page) => page.getByRole('region', { name: 'Primeiros passos' })
 
 async function home(page: Page, scene = 'still') {
@@ -17,7 +17,7 @@ async function home(page: Page, scene = 'still') {
 
 async function arranging(page: Page) {
   await page.getByRole('button', { name: 'Mais opções do Início' }).click()
-  await page.getByRole('button', { name: 'Montar o Início' }).click()
+  await page.getByRole('button', { name: 'Editar o Início' }).click()
   const open = dialog(page, 'Seu Início')
   await expect(open).toBeVisible()
   // It rises into place: what is measured meanwhile is not where a pointer lands afterwards.
@@ -105,7 +105,7 @@ test('the screen chosen is the one entering leads to', async ({ page }) => {
 test('the search of the settings finds the card', async ({ page }) => {
   await page.goto('/?scene=still#/configuracoes')
   await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('atalhos')
-  await page.getByRole('button', { name: /^Do seu jeito/ }).click()
+  await page.getByRole('button', { name: /^Preferências/ }).click()
   await expect(card(page)).toBeFocused()
 })
 

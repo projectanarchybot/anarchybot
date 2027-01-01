@@ -191,7 +191,7 @@ async fn a_limit_reached_is_asked_about_once_and_quiet_hours_hold_it() -> Result
     team.tab.done(json!({"type": "quiet", "set": none})).await?;
     // One notice held, though two requests ran into the limit.
     let held = fake.called("sendMessage", 3).await?;
-    assert_eq!(held["text"], "anarchy: 1 aviso esperou o fim do silêncio");
+    assert_eq!(held["text"], "anarchy: 1 aviso aguardou o fim do silêncio");
     tokio::time::sleep(SETTLED).await;
     assert_eq!(fake.calls("sendMessage").len(), 3);
     team.running.server.shutdown().await;

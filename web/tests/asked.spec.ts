@@ -37,7 +37,7 @@ test('a serious yes takes the button held: a tap does nothing, and Enter takes t
   await hold.click()
   await expect(hold).toBeVisible()
   await hold.press('Enter')
-  await expect(card.getByRole('button', { name: 'Segure para autorizar' })).toHaveText('Aperte de novo para confirmar')
+  await expect(card.getByRole('button', { name: 'Segure para autorizar' })).toHaveText('Aperte novamente para confirmar')
   await hold.press('Enter')
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'once' })
 })

@@ -140,8 +140,8 @@ const fn words(language: Language) -> Words {
             changed: "Mudou o que era esperado",
             sent: "Enviei para",
             quiet: "Está no horário de silêncio, não enviei para",
-            closed: "Passaram 24 horas e não consegui enviar para",
-            failed: "Não consegui enviar para",
+            closed: "Passaram 24 horas e não foi possível enviar para",
+            failed: "Não foi possível enviar para",
             send_yourself: "Envie você para",
         },
         Language::Es => Words {
@@ -152,8 +152,8 @@ const fn words(language: Language) -> Words {
             changed: "Cambió lo que se esperaba",
             sent: "Envié a",
             quiet: "Es horario de silencio, no envié a",
-            closed: "Pasaron 24 horas y no pude enviar a",
-            failed: "No pude enviar a",
+            closed: "Pasaron 24 horas y no fue posible enviar a",
+            failed: "No fue posible enviar a",
             send_yourself: "Envíalo tú a",
         },
         Language::En => Words {
@@ -164,8 +164,8 @@ const fn words(language: Language) -> Words {
             changed: "What was awaited changed",
             sent: "Sent to",
             quiet: "It is quiet hours, not sent to",
-            closed: "24 hours went by, so I could not send to",
-            failed: "I could not send to",
+            closed: "24 hours went by, so it could not be sent to",
+            failed: "Could not send to",
             send_yourself: "Send it yourself to",
         },
     }

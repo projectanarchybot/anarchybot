@@ -31,7 +31,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
   server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
   server.activities({ agentId: 'nina', state: 'done', tookMs: 2000 })
   await expect(page.getByText('Primeira parte, segunda parte.')).toBeVisible()
-  await expect(page.getByText('Conectado de novo')).toBeVisible()
+  await expect(page.getByText('Conectado novamente')).toBeVisible()
   await expect(page.locator('.caret')).toHaveCount(0)
 
   // A later list without the finished one leaves it on screen for its few seconds, then it goes.
