@@ -1774,7 +1774,7 @@ const screens: Screen[] = [
       path: '/?scene=waiting#/',
       setup: (page: Page) => page.route('**/session', (route) => route.fulfill({ status: 401 })),
       prepare: (page: Page) => expect(page.getByRole('heading', { name: 'A solicitação foi encerrada' })).toBeVisible({ timeout: 15_000 }),
-      expected: /401/,
+      expected: REFUSED_SESSION,
     },
     { name: 'f536-entrega', path: '/?scene=crew#/quadro/feira/partes', prepare: handingIn },
   ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
