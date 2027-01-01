@@ -81,11 +81,20 @@ export class DemoCall {
     if (type !== 'callStart' && type !== 'callAnswer' && type !== 'callTake') {
       if (type === 'callHangUp') this.#tell({ news: 'ended', why: 'hungUp' })
       else if (type === 'callRecord') this.#tell({ news: 'recording', ms: question.on ? RECORDING_MS : undefined })
+      else if (type === 'callInvite') this.#bring(question.agentId)
+      else if (type === 'callDismiss') this.#tell({ news: 'cast', speaker: 'dora', guests: [] })
       else if (type === 'callHold' && !question.held) this.#tell({ news: 'heard', text: this.#script.heard, done: true })
       return
     }
     setTimeout(() => this.#play())
     return 'demo-call'
+  }
+
+  /** One who was brought in speaks at once. */
+  #bring(agentId: string): void {
+    this.#tell({ news: 'cast', speaker: agentId, guests: [{ agentId, heardFrom: RECORDING_MS }] })
+    this.#tell({ news: 'sentence', number: 3, text: 'Achei a ração por R$ 89.' })
+    this.#listener?.sound(new ArrayBuffer(4800))
   }
 
   #play(): void {
