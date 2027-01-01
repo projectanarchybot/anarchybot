@@ -532,6 +532,9 @@ pub(crate) fn take_out(
     }
     connection.execute("DELETE FROM favourites WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM ballots WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM page_pictures WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM corrected_summaries WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM unread_notices WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM first_steps_closed WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM hidden_models WHERE person = ?1", [id])?;

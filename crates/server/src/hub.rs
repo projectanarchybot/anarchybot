@@ -390,6 +390,8 @@ impl Hub {
             | Event::Gone { .. }
             | Event::Reworded { .. }
             | Event::Carded { .. }
+            | Event::Voted { .. }
+            | Event::Noted { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
             | Event::Offer { .. }

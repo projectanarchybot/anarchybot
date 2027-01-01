@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::{
     ConversationId, May, MessageId, Named, PersonId, Store, StoreError, access, asker::AUTHOR,
+    items,
 };
 
 /// Away this long, what was said meanwhile may be summed up.
@@ -218,12 +219,8 @@ pub(crate) fn mark(
         return Ok(None);
     };
     let sql = "SELECT seq, at FROM read_marks WHERE conversation_id = ?1 AND person_id = ?2";
-    let before: Option<(i64, i64)> = connection
-        .prepare_cached(sql)?
-        .query_row(params![conversation_id, person], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .optional()?;
+    let before: Option<(i64, i64)> =
+        items::pair(connection, sql, params![conversation_id, person])?;
     let missed = match before.filter(|(_, seen_at)| at.saturating_sub(*seen_at) >= AWAY_MS) {
         Some((after_seq, since)) => {
             let count = said_by_others(connection, conversation_id, person, after_seq, latest)?;

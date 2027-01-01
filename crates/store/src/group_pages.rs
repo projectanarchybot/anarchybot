@@ -30,6 +30,9 @@ pub struct GroupTurn {
     pub stopped: Vec<AgentId>,
     /// More than one person could be reading it.
     pub shared: bool,
+    /// A bot besides the one about to run is in it: the same before and after that one joins,
+    /// so a process started ahead of its turn is offered what the turn is.
+    pub with_others: bool,
     /// This turn already told something apart.
     pub told_apart: bool,
 }
@@ -44,6 +47,7 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         turn: Option<TurnId>,
+        agent_id: AgentId,
     ) -> Result<GroupTurn, StoreError> {
         let mask = self.mask();
         let mut group = self
@@ -52,23 +56,29 @@ impl Store {
                     "SELECT {IS_GROUP},
                         (SELECT told FROM group_pages WHERE conversation_id = ?1),
                         EXISTS (SELECT 1 FROM apart_answers WHERE turn = ?2),
-                        (SELECT count(*) FROM people WHERE removed_at IS NULL) > 1"
+                        (SELECT count(*) FROM people WHERE removed_at IS NULL) > 1,
+                        EXISTS (SELECT 1 FROM participants
+                            WHERE conversation_id = ?1 AND agent_id <> ?3)"
                 );
                 let turn = turn.map(|turn| turn.0);
                 let row = connection.prepare_cached(&sql)?.query_row(
-                    params![conversation_id, turn],
+                    params![conversation_id, turn, agent_id],
                     |row| {
                         Ok((
                             row.get::<_, bool>(0)?,
                             row.get::<_, Option<String>>(1)?,
                             row.get(2)?,
                             row.get(3)?,
+                            row.get(4)?,
                         ))
                     },
                 )?;
-                let (group, told, told_apart, people) = row;
+                let (group, told, told_apart, people, with_others) = row;
                 if !group {
-                    return Ok(GroupTurn::default());
+                    return Ok(GroupTurn {
+                        with_others,
+                        ..GroupTurn::default()
+                    });
                 }
                 let mut told = told.unwrap_or_default();
                 for fact in group_facts::read(connection, &conversation_id)? {
@@ -78,6 +88,7 @@ impl Store {
                     told.push_str(&fact.text);
                 }
                 Ok(GroupTurn {
+                    with_others,
                     told,
                     stopped: stopped(connection, &conversation_id)?,
                     shared: people,

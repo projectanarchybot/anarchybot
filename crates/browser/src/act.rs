@@ -56,6 +56,8 @@ const SUM_CHANGED: &str = "Nothing was pressed: what there is to pay changed jus
     page again.";
 const NO_BEFORE: &str = "There is no page before this one.";
 const HAS_VIDEO: &str = " This page has a video: browser_video gives what is said in it.";
+/// How wide the picture a bot is given is: it costs the bot by its size.
+pub(crate) const BOT_WIDTH: f64 = 1024.0;
 const PICTURED: &str = "The picture of the page.";
 const NO_PICTURE: &str = "No picture was taken: the person is looking at another tab. Read the \
     page instead.";
@@ -409,7 +411,7 @@ pub(crate) async fn perform(
         Request::Back {} => back(on).await?,
         Request::Scroll { direction } => scroll(on, *direction).await?,
         Request::Wait { text, seconds } => wait(on, text.as_deref(), *seconds).await?,
-        Request::Picture {} => picture(on).await?,
+        Request::Picture {} => picture(on, BOT_WIDTH).await?,
         Request::Click { r#ref } => {
             let (done, at) = click(on, r#ref, false, paid).await?;
             area = at;
@@ -935,7 +937,7 @@ async fn wait(
 /// With every field of the person hidden, every frame of another site, which may hold one, and
 /// every place that says a kept value. Done through the protocol, which no script of the page
 /// stands in the way of, and checked after: a picture that could show one is not given.
-pub(crate) async fn picture(on: Surface<'_>) -> Result<Done, BrowserError> {
+pub(crate) async fn picture(on: Surface<'_>, width: f64) -> Result<Done, BrowserError> {
     let (dom, secrets, trees) = on.with_trees().await?;
     let frames = dom
         .elements()
@@ -981,7 +983,7 @@ pub(crate) async fn picture(on: Surface<'_>) -> Result<Done, BrowserError> {
             Err(_) => shown = true,
         }
     }
-    let taken = page.picture().await;
+    let taken = page.picture(width).await;
     for unseen in hidden {
         shown |= !unseen.still(page).await;
         unseen.restore(page).await;

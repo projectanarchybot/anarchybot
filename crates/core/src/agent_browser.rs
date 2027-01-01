@@ -16,11 +16,13 @@ use anarchy_browser::{
 };
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{
-    AgentId, Answer, BrowserProfile, ConversationId, Language, Paired, PersonId, ProfileId,
-    StepKind, TurnId,
+    AgentId, Answer, BrowserProfile, ConversationId, Language, MessageId, Paired, PersonId,
+    ProfileId, StepKind, TurnId,
 };
 
-use crate::{BrowserState, Core, CoreError, Inner, log, pay_alone::Alone, prompt, vault::Secret};
+use crate::{
+    BrowserState, Core, CoreError, Event, Inner, log, pay_alone::Alone, prompt, vault::Secret,
+};
 
 const LONGEST_PROFILE_NAME: usize = 60;
 const LONGEST_PROXY_WORD: usize = 500;
@@ -117,6 +119,8 @@ pub(crate) struct BrowserOf {
     pub(crate) conversation: ConversationId,
     pub(crate) agent: AgentId,
     pub(crate) folder: PathBuf,
+    /// Something was done in it in this turn.
+    pub(crate) used: Arc<AtomicBool>,
 }
 
 impl BrowserOf {
@@ -141,7 +145,60 @@ impl BrowserOf {
     }
 }
 
+/// How wide the picture kept under an answer is: twice what it is drawn at.
+const ENDING_WIDTH: f64 = 480.0;
+
+impl Core {
+    /// The picture of how the page ended under an answer, for the person whose browser it was.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn page_picture(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        person: PersonId,
+    ) -> Result<Option<String>, CoreError> {
+        let store = &self.inner.store;
+        Ok(store
+            .page_picture(conversation_id, message_id, person)
+            .await?)
+    }
+}
+
 impl Inner {
+    /// Keeps under an answer a small picture of how the page ended, when the turn used the
+    /// browser. It is of whoever's browser that was.
+    pub(crate) async fn keep_ending(&self, of: &BrowserOf, turn: TurnId, answer_id: &MessageId) {
+        if !of.used.load(Ordering::Acquire) || self.unkept.has(&of.conversation) {
+            return;
+        }
+        let kept = async {
+            let person = self.store.turn_asker(turn).await?;
+            let (name, _) = self.browsing_as(&of.agent, person.as_ref()).await?;
+            let window = of.conversation.to_string();
+            let Some(jpeg) = self.browsers.ending(&window, &name, ENDING_WIDTH).await else {
+                return Ok(None);
+            };
+            let person = person.unwrap_or_else(PersonId::owner);
+            let kept = self
+                .store
+                .keep_page_picture(answer_id.clone(), person, jpeg)
+                .await?;
+            Ok::<_, CoreError>(kept)
+        };
+        match kept.await {
+            Ok(Some((conversation_id, card))) => self.tell(Event::Carded {
+                conversation_id,
+                message_id: answer_id.clone(),
+                card: Box::new(card),
+            }),
+            Ok(None) => {}
+            Err(error) => log("could not keep how a page ended", &error),
+        }
+    }
+
     /// Closes what was left alone, and with little memory left in the machine what is at rest.
     pub(crate) async fn tidy_browsers(&self) {
         self.browsers.tidy().await;
@@ -344,6 +401,9 @@ impl Browse {
             {
                 done.text = format!("{told}\n{}", done.text);
             }
+        }
+        if done.ok {
+            self.of.used.store(true, Ordering::Release);
         }
         ToolReply {
             text: done.text,

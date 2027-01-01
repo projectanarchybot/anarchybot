@@ -228,9 +228,7 @@ impl Store {
         message: NewMessage,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            let asker = conversations::author(&message).to_owned();
-            let sent = conversations::receive(connection, &conversation_id, &message, &[], &asker)?;
-            let new = matches!(sent, conversations::Sent::New { .. });
+            let new = conversations::receive_unasked(connection, &conversation_id, &message)?;
             if new {
                 let sql = "UPDATE conversations SET offered = ?2, offer_open = 1 WHERE id = ?1";
                 connection.execute(sql, params![conversation_id, message.id])?;

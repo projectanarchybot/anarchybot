@@ -288,6 +288,8 @@
       {#await formCard() then { default: FormCard }}
         <FormCard {form} at={message.at} running={app.workspace?.runs?.some((run) => run.conversationId === conversation.id && run.state === 'running') ?? false} />
       {/await}
+    {:else if message.card?.vote && !app.guest}
+      {#await loadConversing() then { Cards }}<Cards {conversation} {message} row={row!} />{/await}
     {:else}
       <div class="flex items-center justify-end gap-2.5 self-stretch">
         <!-- There from the start, so that screen readers hear the change. -->

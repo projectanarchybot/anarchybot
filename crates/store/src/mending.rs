@@ -264,6 +264,11 @@ pub(crate) fn start_over(
         .prepare_cached(sql)?
         .query_map(params![conversation_id, seq], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    // What a person wrote over a summary that covered it may hold it too.
+    let sql = "DELETE FROM corrected_summaries WHERE conversation_id = ?1 AND upto >= ?2";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![conversation_id, seq])?;
     for agent_id in &heard {
         // A summary of only what came before still holds.
         let sql = "UPDATE sessions SET session = '', seen = 0, rules = NULL, memory = NULL,

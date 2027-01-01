@@ -2,7 +2,7 @@ use anarchy_store::{
     Adjustment, AgentId, AgentTurn, AnswerTimes, ApartAnswer, Approval, Arrangement, Attachment,
     Background, BrowserId, Call, Card, Chosen, ConversationId, Failure, FailureKind, Meeting,
     Message, MessageId, ModelChange, PersonId, Reaction, Scheduled, ServiceOffer, Step, StepKind,
-    Trip, TurnState, Unseen,
+    Trip, TurnState, Unseen, VoteId,
 };
 
 use crate::{AlarmAsked, Changes, Offer, Phone};
@@ -153,6 +153,13 @@ pub enum Event {
         message_id: MessageId,
         text: String,
     },
+    /// A vote was answered: whoever shows it asks how it stands for them.
+    Voted {
+        conversation_id: ConversationId,
+        vote_id: VoteId,
+    },
+    /// A bot added to the notes of the subject of a conversation.
+    Noted { conversation_id: ConversationId },
     /// A bot put a card under the answer it is writing.
     Carded {
         conversation_id: ConversationId,

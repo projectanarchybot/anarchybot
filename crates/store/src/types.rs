@@ -80,6 +80,7 @@ macro_rules! text_ids {
 
 text_ids!(
     BotTableId,
+    VoteId,
     ExampleId,
     SkillFileId,
     ProjectId,
@@ -1177,6 +1178,12 @@ pub struct Card {
     /// What the bot paid without asking while it wrote this.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paid: Vec<Receipt>,
+    /// The vote opened in this message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vote: Option<VoteId>,
+    /// Whose browser the picture of how its page ended is of, when one was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PersonId>,
 }
 
 /// One payment a bot made without asking, as it is told.

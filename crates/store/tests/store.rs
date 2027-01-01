@@ -14,6 +14,8 @@ mod certificates;
 mod contacts;
 #[path = "store/conversation_more.rs"]
 mod conversation_more;
+#[path = "store/conversation_notes.rs"]
+mod conversation_notes;
 #[path = "store/firm.rs"]
 mod firm;
 #[path = "store/first_days.rs"]

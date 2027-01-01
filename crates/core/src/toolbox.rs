@@ -33,6 +33,9 @@ use crate::{
     calls::{END_CALL, end_call_tool},
     cards::{CARD, CardRequest, card_tool},
     connectors::Link,
+    conversation_tools::{
+        InConversation, InConversationRequest, NOTES, VOTE, notes_tool, vote_tool,
+    },
     family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{StepRequest, Stepping, step_tools},
     items::tools::{Counter, ThingsRequest, thing_tools},
@@ -104,7 +107,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 32] = [
+const ONLY_READ: [&str; 34] = [
     PLAN,
     PROGRAM_HELP,
     alarm::LIST,
@@ -144,6 +147,9 @@ const ONLY_READ: [&str; 32] = [
     END_CALL,
     // Only under the answer the person reads.
     CARD,
+    VOTE,
+    // A line of the subject, which the person reads and takes out; a bot that only reads adds none.
+    NOTES,
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -220,6 +226,8 @@ pub(crate) struct Toolbox {
     notes: Option<Arc<NotesDesk>>,
     waiter: Arc<Waiter>,
     teller: Arc<OneTurn>,
+    /// The vote and the notes of this conversation.
+    in_conversation: Arc<InConversation>,
     whisper: Arc<Whisper>,
     /// Only the main assistant offers help.
     offerer: Option<Arc<OneTurn>>,
@@ -342,6 +350,10 @@ pub(crate) enum Use {
     Card {
         request: CardRequest,
         teller: Arc<OneTurn>,
+    },
+    InConversation {
+        request: InConversationRequest,
+        desk: Arc<InConversation>,
     },
     Service {
         wanted: ServiceWanted,
@@ -501,6 +513,7 @@ impl Use {
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::ProgramHelp(request) => ToolReply::done(request.answers()),
             Self::Card { request, teller } => teller.show_card(request).await,
+            Self::InConversation { request, desk } => desk.run(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Service { wanted, offerer } => offerer.run(wanted).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
@@ -890,6 +903,8 @@ impl Toolbox {
         } else if call.tool == RECIPE
             || call.tool == END_CALL
             || call.tool == CARD
+            || call.tool == VOTE
+            || call.tool == NOTES
             || call.tool == TELL_ONLY
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
@@ -919,6 +934,11 @@ impl Toolbox {
     fn locating(&self, tool: &str) -> Option<(Arc<Inner>, String)> {
         let of = self.browsing.as_ref()?;
         (tool == locating::LOCATE).then(|| (Arc::clone(&of.inner), of.conversation.to_string()))
+    }
+
+    /// The browser this turn has, to tell how its page ended.
+    pub(crate) fn own_browser(&self) -> Option<&BrowserOf> {
+        self.browsing.as_ref()
     }
 
     /// What runs the browser of this turn, when it has one.
@@ -1099,6 +1119,14 @@ impl Toolbox {
             return Ok(Use::Card {
                 request: request.map_err(ToolReply::failed)?,
                 teller: Arc::clone(&self.teller),
+            });
+        }
+        if let Some(request) =
+            own_use::<InConversationRequest>(&[VOTE, NOTES], &call.tool, &call.input)
+        {
+            return Ok(Use::InConversation {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(&self.in_conversation),
             });
         }
         if let Some(request) = ApartRequest::parse(&call.tool, &call.input) {
@@ -1449,8 +1477,13 @@ impl Inner {
     }
 
     /// What a turn is told of the group it is in.
-    async fn group_of(&self, id: &ConversationId, turn: Option<TurnId>) -> GroupTurn {
-        let group = self.store.group_turn(id.clone(), turn).await;
+    async fn group_of(
+        &self,
+        id: &ConversationId,
+        turn: Option<TurnId>,
+        agent: &AgentId,
+    ) -> GroupTurn {
+        let group = self.store.group_turn(id.clone(), turn, agent.clone()).await;
         group.unwrap_or_else(|error| {
             log("could not read the group of a conversation", &error);
             GroupTurn::default()
@@ -1507,7 +1540,7 @@ impl Inner {
         brief.push_str(&self.pays_brief(agent, sight.clone()).await);
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
-        let group = self.group_of(conversation_id, turn_id).await;
+        let group = self.group_of(conversation_id, turn_id, &agent.id).await;
         if !group.told.is_empty() {
             brief.push_str("\n\nThe people of this group tell every bot in it:\n");
             brief.push_str(&group.told);
@@ -1586,6 +1619,24 @@ impl Inner {
         if attended {
             offered.push(card_tool());
         }
+        let kept = !self.unkept.has(conversation_id);
+        // Nothing to read, no tool: the first note is the person's.
+        if kept {
+            match self.store.subject_notes(conversation_id.clone()).await {
+                Ok(notes) if !notes.is_empty() => offered.push(notes_tool()),
+                Ok(_) => {}
+                Err(error) => log("could not read the notes of a subject", &error),
+            }
+        }
+        if kept && attended && group.with_others {
+            offered.push(vote_tool());
+        }
+        let in_conversation = Arc::new(InConversation {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            conversation_id: conversation_id.clone(),
+            writes: agent.profile.autonomy != Autonomy::Read,
+        });
         // Only where one person asks and others may read the answer.
         let whispers = group.shared
             && attended
@@ -1918,6 +1969,7 @@ impl Inner {
                 conversation: conversation_id.clone(),
                 agent: agent.id.clone(),
                 folder,
+                used: Arc::default(),
             }
         });
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
@@ -1995,6 +2047,7 @@ impl Inner {
             notes,
             waiter: Arc::new(waiter),
             teller: one_turn,
+            in_conversation,
             whisper,
             offerer,
             services,

@@ -880,6 +880,12 @@ export class App {
         if (message) message.card = event.card
         break
       }
+      case 'voted':
+        conversation.voted++
+        break
+      case 'noted':
+        conversation.noted++
+        break
       case 'favourites':
         conversation.favourites = event.messageIds
         break

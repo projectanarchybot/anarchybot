@@ -1,18 +1,18 @@
 //! What a bot puts under its answer for the person to act on.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Params, params, types::FromSql};
 
 use crate::{AgentId, Card, ConversationId, MessageId, Receipt, Store, StoreError, TurnId, items};
 
-fn carded(
+/// The row a statement gives back, with the card in its third column.
+pub(crate) fn card_row<A: FromSql, B: FromSql>(
     connection: &Connection,
     sql: &str,
-    turn: TurnId,
-    json: &str,
-) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
+    params: impl Params,
+) -> Result<Option<(A, B, Card)>, StoreError> {
     Ok(connection
         .prepare_cached(sql)?
-        .query_row(params![turn.0, json], |row| {
+        .query_row(params, |row| {
             let card = items::json::<Card>(row, 2)?.unwrap_or_default();
             Ok((row.get(0)?, row.get(1)?, card))
         })
@@ -34,11 +34,13 @@ impl Store {
     ) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
         let card = items::written(card);
         let change = move |connection: &Connection| {
-            let sql = "UPDATE messages SET card = iif(card -> '$.paid' IS NULL, ?2,
-                    json_set(?2, '$.paid', card -> '$.paid'))
+            // What the answer already holds stays: the new card has none of it, and a patch
+            // with nothing takes nothing away.
+            let sql = "UPDATE messages SET card = json_patch(?2, json_object(
+                    'paid', card -> '$.paid', 'vote', card ->> '$.vote'))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1 AND state = 'running')
                 RETURNING conversation_id, id, card";
-            carded(connection, sql, turn, &card)
+            card_row(connection, sql, params![turn.0, card])
         };
         self.writer.write(change).await
     }
@@ -59,7 +61,7 @@ impl Store {
                     json_insert(ifnull(card -> '$.paid', json('[]')), '$[#]', json(?2)))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1)
                 RETURNING conversation_id, id, card";
-            carded(connection, sql, turn, &receipt)
+            card_row(connection, sql, params![turn.0, &receipt])
         };
         self.writer.write(change).await
     }

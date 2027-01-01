@@ -6,7 +6,8 @@
   import { blocksText } from '../lib/markdown-text'
   import { SIGNS, type Sign } from '../lib/protocol'
   import { lazy } from '../lib/lazy'
-  import type { Agent } from '../lib/protocol'
+  import Marking from './Marking.svelte'
+  import type { Agent, Attachment } from '../lib/protocol'
   import { conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { favouriteItem, pinItem } from '../inside/pin'
@@ -16,6 +17,7 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import { listenTo } from '../voice/listen'
   import { linkItems } from './linkItems'
+  import { photoItems } from './photoItems'
   import QuotePicker from './QuotePicker.svelte'
   import SendOn from './SendOn.svelte'
   import { excerpt, piecesOf, quote, selectedIn } from './quoting'
@@ -36,6 +38,7 @@
   let learning = $state(false)
   let sending = $state(false)
   let reporting = $state(false)
+  let marking = $state.raw<Attachment>()
   /** What was asked before this answer, while it is being kept as an example. */
   let example = $state<string>()
   /** What was selected when the menu opened: pressing its button lets go of it. */
@@ -107,6 +110,7 @@
           ...linkItems(conversation.id, message.id, () => (copied = t.kept.linkCopied)),
         ]
       : []),
+    ...(app.participates ? photoItems(conversation, message.id, (photo) => (marking = photo)) : []),
     ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id, selected) }] : []),
     // What is not kept leaves nothing behind, so nothing is learned from it.
     ...(app.participates && conversation.title !== '' ? [{ name: t.sharing.learn, icon: 'bookOpen' as const, chosen: () => (learning = true) }] : []),
@@ -163,6 +167,9 @@
   <SendOn {conversation} messageId={message.id} onclose={() => (sending = false)} onsent={() => (copied = t.sendOn.sent)} />
 {/if}
 {#if picking}<QuotePicker pieces={picking} onpick={say} onclose={() => (picking = undefined)} />{/if}
+{#if marking}
+  <Marking {conversation} photo={marking} onclose={() => (marking = undefined)} />
+{/if}
 {#if learning}
   {#await learnDialog() then { default: LearnDialog }}
     <LearnDialog {agent} conversationId={conversation.id} messageId={message.id} onclose={() => (learning = false)} />

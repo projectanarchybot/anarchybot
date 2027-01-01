@@ -13,8 +13,8 @@ use std::{
 use rusqlite::{Connection, params};
 
 use crate::{
-    Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, kept_values::KeptValues,
-    said, shapes,
+    Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, VoteTally,
+    kept_values::KeptValues, said, shapes,
 };
 
 /// What stands where a hidden word was.
@@ -198,6 +198,15 @@ impl Mask {
         if let Cow::Owned(hidden) = self.apply(text) {
             *text = hidden;
         }
+    }
+
+    /// Takes the words out of what a vote asks and offers.
+    pub fn tally(&self, tally: &mut VoteTally) {
+        self.hide(&mut tally.question);
+        tally
+            .choices
+            .iter_mut()
+            .for_each(|choice| self.hide(&mut choice.text));
     }
 
     /// As [`Mask::hide`], of what a person reads in order to write it again. What is only said to

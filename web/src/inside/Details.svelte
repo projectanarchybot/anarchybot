@@ -31,6 +31,7 @@
   import FoldersDialog from './FoldersDialog.svelte'
   import ModelDialog from './ModelDialog.svelte'
   import NoticeDialog from './NoticeDialog.svelte'
+  import SubjectNotes from './SubjectNotes.svelte'
   import { subjectsOf } from './subjects'
 
   /**
@@ -190,6 +191,7 @@
     </div>
   {/if}
   {#if profile.failure ?? rules.failure ?? failure}<Alert>{profile.failure ?? rules.failure ?? failure}</Alert>{/if}
+  <SubjectNotes {conversationId} />
   {#each groups as group (group.title)}
     <DetailGroup {...group} />
   {/each}

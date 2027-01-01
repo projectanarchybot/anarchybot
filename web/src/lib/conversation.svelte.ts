@@ -254,6 +254,9 @@ export class ConversationView {
   using = $state.raw<Picked[]>([])
   /** The ids of the pinned messages. */
   pins = $state.raw<string[]>([])
+  /** How many times a vote was answered and the notes added to, for what shows them to ask again. */
+  voted = $state(0)
+  noted = $state(0)
   /** This person's, who may take away anything said in it. */
   owned = $state<true | undefined>()
   /** The message of the person that is open to be mended. */

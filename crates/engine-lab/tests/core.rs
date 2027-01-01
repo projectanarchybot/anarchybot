@@ -138,6 +138,8 @@ mod sources;
 mod steering;
 #[path = "core/store_skills.rs"]
 mod store_skills;
+#[path = "core/subject.rs"]
+mod subject;
 #[path = "core/team.rs"]
 mod team;
 #[path = "core/teams.rs"]

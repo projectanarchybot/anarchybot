@@ -22,6 +22,7 @@
   import { more } from '../ui/moreIcons'
   import TitledModal from '../ui/TitledModal.svelte'
   import AskChange from './AskChange.svelte'
+  import ChangesDialog from './ChangesDialog.svelte'
   import { addressOf, authorName, dayWord, lineOf, screenAddressOf, sortOf, titleOf } from './describe'
   import Sheet from './Sheet.svelte'
   import TextFile from './TextFile.svelte'
@@ -42,6 +43,7 @@
   let chosen = $state('')
   let history = $state<ShelfChange[]>()
   let viewing = $state(false)
+  let comparing = $state(false)
   let reading = $state(false)
   /** The kinds whose changes are kept and can be gone back to. */
   const versioned = $derived(sort === 'sheet' || sort === 'text' || sort === 'slides')
@@ -63,7 +65,15 @@
   }
 
   async function change(work: () => Promise<unknown>) {
-    if (await doing.run(work)) history = undefined
+    if (!(await doing.run(work))) return
+    history = undefined
+    comparing = false
+  }
+
+  /** The latest change of a text, and what was before it: 0 is the text as it arrived. */
+  function compare() {
+    comparing = true
+    void showHistory()
   }
 
   const undo = () => change(() => app.ask({ type: 'undoCell', fileId: file.id, comma: tongueOf(t.language) !== 'en' }))
@@ -77,6 +87,7 @@
       <svelte:element this={alone ? 'h1' : 'h2'} class="truncate text-18 font-semibold">{titleOf(file.name)}</svelte:element>
       <p class="truncate text-13 leading-4.5 text-muted">{said}</p>
     </div>
+    {#if sort === 'text' && latestChange}<Button look="quiet" class="h-11 flex-none px-3.5" onclick={compare}>{t.fileDiff.see}</Button>{/if}
     {#if sort === 'text'}<IconButton icon="bookOpen" label={t.approval.read} size={44} onclick={() => (reading = true)} />{/if}
     {#if versioned}<IconButton icon={more.history} label={t.shelf.versions} size={44} onclick={() => void showHistory()} />{/if}
     <IconButton icon={more.download} label={t.shelf.download} size={44} href={address} />
@@ -114,7 +125,17 @@
   <Viewer pictures={pictures.some((one) => one.id === file.id) ? pictures : [file]} start={file.id} title={place} onclose={() => (viewing = false)} />
 {/if}
 
-{#if history}
+{#if comparing && history?.[0]}
+  {const last = $derived(history[0]!)}
+  <ChangesDialog
+    title={titleOf(file.name)}
+    before={last.before}
+    after={last.after}
+    note={t.fileDiff.note(whoOf(last), `${dayWord(last.at, roughNow())}, ${timeOfDay(last.at)}`)}
+    onrestore={app.participates ? () => void restore(history?.[1]?.seq ?? 0) : undefined}
+    onclose={() => ((comparing = false), (history = undefined))}
+  />
+{:else if history && !comparing}
   <TitledModal title={t.shelf.versions} onclose={() => (history = undefined)}>
     {#if history.length === 0}<p class="text-muted">{t.shelf.noVersions}</p>{/if}
     <ul class="flex min-h-0 flex-col gap-2 overflow-y-auto">

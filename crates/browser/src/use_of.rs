@@ -210,6 +210,18 @@ impl Browsers {
         done.unwrap_or_else(not_done)
     }
 
+    /// A small picture of the page a bot's window of a conversation is at, for the conversation
+    /// to keep: base64 of a JPEG, with what the person has there and the kept values hidden.
+    /// `None` without a page of its own, while the person has it, or when nothing safe could be
+    /// taken.
+    pub async fn ending(&self, conversation: &str, agent: &str, width: f64) -> Option<String> {
+        let window = self.window(conversation);
+        let shown = window.shown_of(agent).filter(|_| !window.is_held())?;
+        let _busy = shown.running.busy();
+        let done = act::picture(Surface::Own(&shown.page), width).await;
+        done.ok().and_then(|done| done.picture)
+    }
+
     async fn act_on(
         &self,
         window: &Arc<Window>,

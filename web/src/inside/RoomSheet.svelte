@@ -1,12 +1,16 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/page-texts'
+  import { latest } from '../lib/latest.svelte'
   import type { Room } from '../lib/protocol'
   import { newConversationHref } from '../lib/route'
   import Button from '../ui/Button.svelte'
   import GrabHandle from '../ui/GrabHandle.svelte'
   import Modal from '../ui/Modal.svelte'
+  import TextDialog from '../ui/TextDialog.svelte'
+  import Alert from '../ui/Alert.svelte'
   import Ring from './Ring.svelte'
   import { percentOf } from './room'
 
@@ -22,6 +26,18 @@
     { name: t.inside.attachments, color: 'bg-green', tokens: room.files },
   ])
   let asked = $state(false)
+
+  const summary = latest(() => {
+    const question = { type: 'conversationSummary', conversationId: conversation.id } as const
+    return () => app.ask(question)
+  })
+  const correcting = new Asking()
+  let reading = $state(false)
+
+  async function correct(text: string) {
+    const kept = await correcting.run(() => app.ask({ type: 'putConversationSummary', conversationId: conversation.id, text }))
+    if (kept) onclose()
+  }
 
   function summarize() {
     asked = true
@@ -57,8 +73,24 @@
     {#if room.summarizes}
       <Button class="h-12 w-full text-15" onclick={summarize} inert={asked}>{t.inside.summarize}</Button>
     {/if}
+    {#if summary.value}
+      <Button class="mt-2 h-12 w-full text-15" onclick={() => (reading = true)}>{t.summary.title}</Button>
+    {/if}
     <!-- There from the start, so that screen readers hear it. -->
     <p class="px-2.5 text-center text-13 text-muted empty:hidden" role="status">{asked ? t.inside.willSummarize : ''}</p>
     <Button look="quiet" class="h-12 w-full text-15" onclick={startOver}>{t.inside.startOver}</Button>
   </div>
 </Modal>
+
+{#if reading && summary.value}
+  <TextDialog
+    title={t.summary.title}
+    label={t.summary.field}
+    about={t.summary.about(summary.value.messages)}
+    text={summary.value.text}
+    onclose={() => (reading = false)}
+    onsave={(text) => void correct(text)}
+  >
+    {#if correcting.failure}<Alert>{correcting.failure}</Alert>{/if}
+  </TextDialog>
+{/if}

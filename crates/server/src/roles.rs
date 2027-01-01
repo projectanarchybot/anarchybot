@@ -588,6 +588,10 @@ fn inside(command: &InsideCommand) -> Role {
         InsideCommand::Offered { .. }
         | InsideCommand::Room { .. }
         | InsideCommand::Pins { .. }
+        | InsideCommand::Vote { .. }
+        | InsideCommand::PagePicture { .. }
+        | InsideCommand::ConversationSummary { .. }
+        | InsideCommand::SubjectNotes { .. }
         | InsideCommand::BotRules { .. }
         | InsideCommand::SetNoticeChoice { .. }
         | InsideCommand::Tables { .. }
@@ -595,6 +599,10 @@ fn inside(command: &InsideCommand) -> Role {
         | InsideCommand::TableCsv { .. } => Role::Viewer,
         InsideCommand::SummarizeNow { .. }
         | InsideCommand::Pin { .. }
+        | InsideCommand::PutVote { .. }
+        | InsideCommand::CastVote { .. }
+        | InsideCommand::PutConversationSummary { .. }
+        | InsideCommand::PutSubjectNotes { .. }
         // It spends.
         | InsideCommand::AskApart { .. }
         | InsideCommand::KeepApart { .. }
@@ -661,7 +669,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 591);
+        assert_eq!(kinds.len(), 599);
         Ok(())
     }
 

@@ -16,7 +16,8 @@ use anarchy_engine::{
     Conversation, Decision, EngineError, EngineEvent, ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
-    ConversationId, Engine, Notes, Resting, Room, StartedTurn, StoreError, TurnResult, Via,
+    ConversationId, Engine, LONGEST_SUMMARY, Notes, PersonId, Resting, Room, StartedTurn,
+    StoreError, Summary, TurnResult, Via,
 };
 use tokio::time::timeout;
 
@@ -24,7 +25,8 @@ use crate::{Core, CoreError, Event, Inner, log, notices::Happened, now, turn::us
 
 const ASK: &str = "This conversation has gone quiet. Write the notes you would need to take it up \
     again later, for yourself: what is being worked on, what was found out, what is still open, and \
-    the names, numbers and dates that matter. What you did and what the person answered are kept \
+    the names, numbers and dates that matter. Write them in the \
+    language the person writes in, as they will read and may correct them. What you did and what the person answered are kept \
     apart, so do not retell them at length. Use no tool. At most 600 words. Then write a line \
     with only === FOR THE PERSON ===, and after it, for the person to read on coming back, at \
     most two short sentences in the language they write in, plain and without formatting: what \
@@ -47,6 +49,40 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn room(&self, conversation_id: ConversationId) -> Result<Option<Room>, CoreError> {
         Ok(self.inner.store.room(conversation_id).await?)
+    }
+
+    /// What stands for the older part of a conversation for this person, when there is something.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn summary(
+        &self,
+        conversation_id: ConversationId,
+        person: PersonId,
+    ) -> Result<Option<Summary>, CoreError> {
+        Ok(self.inner.store.summary(conversation_id, person).await?)
+    }
+
+    /// Keeps the summary as the person wrote it, which no later one takes away.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is empty or too long, or there is no summary to correct.
+    pub async fn correct_summary(
+        &self,
+        conversation_id: ConversationId,
+        person: PersonId,
+        text: String,
+    ) -> Result<(), CoreError> {
+        let text = text.trim();
+        if text.is_empty() || text.len() > LONGEST_SUMMARY {
+            return Err(CoreError::Invalid("the summary is empty or too long"));
+        }
+        let store = &self.inner.store;
+        Ok(store
+            .correct_summary(conversation_id, person, text.to_owned())
+            .await?)
     }
 
     /// Has the older part of a conversation summarized, once nobody works in it.

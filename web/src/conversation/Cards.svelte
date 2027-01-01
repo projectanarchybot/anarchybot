@@ -13,11 +13,14 @@
   import CopyButton from '../ui/CopyButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import TextDialog from '../ui/TextDialog.svelte'
+  import PagePicture from './PagePicture.svelte'
   import PaidCard from './PaidCard.svelte'
+  import VoteCard from './VoteCard.svelte'
 
   /**
    * What a bot put under its answer: a proposal, next steps to tick, a text ready to be sent
-   * somewhere, or what it paid alone. `row`: the message on screen.
+   * somewhere, a vote, how a page ended or what it paid alone. A person's message has only a
+   * vote. `row`: the message on screen.
    */
   type Props = { conversation: ConversationView; message: MessageView; row: HTMLElement }
   let { conversation, message, row }: Props = $props()
@@ -66,6 +69,15 @@
     }
   }
 </script>
+
+<!-- A guest answers nothing but in words, which the message already says. -->
+{#if card.vote && !app.guest}
+  <VoteCard {conversation} voteId={card.vote} />
+{/if}
+
+{#if card.page === app.person}
+  <PagePicture conversationId={conversation.id} messageId={message.id} />
+{/if}
 
 {#each card.paid ?? [] as receipt, at (at)}
   <PaidCard conversationId={conversation.id} {receipt} />

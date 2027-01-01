@@ -18,6 +18,7 @@ import {
 import { at, DAY, yesterday } from './data'
 import { routine } from './routines'
 import { replaced, without } from './settings'
+import { DemoSubject } from './subject'
 import { readNumber } from '../../things/money'
 
 const nina: Agent = { id: 'nina', name: 'Nina', role: 'Agenda e lembretes', shape: 'arch', color: 'orange', engine: 'claude', model: 'Sonnet', effort: 'medium', spentUsd: 4.1 }
@@ -134,6 +135,7 @@ export type Inside = { answer?: unknown; events?: ServerEvent[]; changed?: true 
 
 export class DemoInside {
   #conversations: Map<string, Conversation>
+  #subject: DemoSubject
   #drawn: boolean
   #tables: Kept[]
   #rules = new Map<string, BotRules>()
@@ -142,6 +144,7 @@ export class DemoInside {
 
   constructor(conversations: Map<string, Conversation>, drawn: boolean) {
     this.#conversations = conversations
+    this.#subject = new DemoSubject(conversations)
     this.#drawn = drawn
     this.#tables = drawn ? drawnTables() : []
     if (drawn) this.#rules.set('nina', { folders: ['~/Documentos'], about: 'waiting' })
@@ -164,6 +167,15 @@ export class DemoInside {
         this.#conversations.set(conversationId, { ...conversation, modelChanges })
         return { events: [{ type: 'modelChanges', conversationId, modelChanges }] }
       }
+      case 'vote':
+      case 'putVote':
+      case 'castVote':
+      case 'pagePicture':
+      case 'conversationSummary':
+      case 'putConversationSummary':
+      case 'subjectNotes':
+      case 'putSubjectNotes':
+        return this.#subject.ask(question)
       case 'offered':
         return {
           answer: {

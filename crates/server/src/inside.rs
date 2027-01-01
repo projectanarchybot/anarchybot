@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use anarchy_core::{Aside, CoreError, Offered};
 use anarchy_store::{
     About, AgentId, BotRow, BotTable, BotTableId, Column, ConversationId, Engine, Language,
-    MessageId, Pin, Room, RowChange,
+    MessageId, Pin, Room, RowChange, Summary, VoteId, VoteRules, VoteTally,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -32,6 +32,47 @@ pub(crate) enum InsideCommand {
     },
     Pins {
         conversation_id: ConversationId,
+    },
+    /// A vote of a conversation, as who asks sees it.
+    Vote {
+        conversation_id: ConversationId,
+        vote_id: VoteId,
+    },
+    /// Opens a vote as a message of the person.
+    PutVote {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        id: VoteId,
+        question: String,
+        options: Vec<String>,
+        several: bool,
+        secret: bool,
+        ends_at: i64,
+    },
+    CastVote {
+        conversation_id: ConversationId,
+        vote_id: VoteId,
+        choices: Vec<u32>,
+    },
+    /// How the page ended under an answer, when the browser was the asker's.
+    PagePicture {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// What stands for the older part of a long conversation.
+    ConversationSummary {
+        conversation_id: ConversationId,
+    },
+    PutConversationSummary {
+        conversation_id: ConversationId,
+        text: String,
+    },
+    SubjectNotes {
+        conversation_id: ConversationId,
+    },
+    PutSubjectNotes {
+        conversation_id: ConversationId,
+        text: String,
     },
     Pin {
         conversation_id: ConversationId,
@@ -172,6 +213,12 @@ pub(crate) enum Inside {
     /// Absent when no engine told it.
     Room(Option<RoomView>),
     Pins(Vec<Pin>),
+    Vote(VoteTally),
+    /// Absent when there is none for who asks.
+    PagePicture(Option<String>),
+    /// The summary, absent while the conversation has none.
+    Summary(Option<Summary>),
+    SubjectNotes(String),
     Aside(AsideView),
     BotRules(BotRulesView),
     Tables(Vec<BotTable>),
@@ -214,6 +261,68 @@ impl Session {
             }
             InsideCommand::Pins { conversation_id } => {
                 Inside::Pins(core.pins(conversation_id).await?)
+            }
+            InsideCommand::Vote {
+                conversation_id,
+                vote_id,
+            } => Inside::Vote(core.vote(conversation_id, vote_id, person).await?),
+            InsideCommand::PutVote {
+                conversation_id,
+                message_id,
+                id,
+                question,
+                options,
+                several,
+                secret,
+                ends_at,
+            } => {
+                let rules = VoteRules {
+                    question,
+                    options,
+                    several,
+                    secret,
+                    ends_at,
+                };
+                let by = self.who.other_than_owner();
+                core.open_vote(conversation_id, (message_id, id), by, rules)
+                    .await?;
+                return Ok(None);
+            }
+            InsideCommand::CastVote {
+                conversation_id,
+                vote_id,
+                choices,
+            } => {
+                core.cast_vote(conversation_id, vote_id, person, choices)
+                    .await?;
+                return Ok(None);
+            }
+            InsideCommand::PagePicture {
+                conversation_id,
+                message_id,
+            } => Inside::PagePicture(
+                core.page_picture(conversation_id, message_id, person)
+                    .await?,
+            ),
+            InsideCommand::ConversationSummary { conversation_id } => {
+                Inside::Summary(core.summary(conversation_id, person).await?)
+            }
+            InsideCommand::PutConversationSummary {
+                conversation_id,
+                text,
+            } => {
+                core.correct_summary(conversation_id, person, text).await?;
+                return Ok(None);
+            }
+            InsideCommand::SubjectNotes { conversation_id } => {
+                Inside::SubjectNotes(core.subject_notes(conversation_id).await?)
+            }
+            InsideCommand::PutSubjectNotes {
+                conversation_id,
+                text,
+            } => {
+                core.write_subject_notes(conversation_id, text).await?;
+                return Ok(None);
             }
             InsideCommand::BotRules { agent_id } => {
                 let folders = core.seen_folders(agent_id.clone()).await?;

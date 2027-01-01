@@ -601,6 +601,7 @@ impl Inner {
                 .collect();
             researcher.deliver_found(&draft.text, read).await;
         }
+        let toolbox = Arc::clone(&draft.toolbox);
         let quiet = draft.toolbox.quiet();
         let apart = draft.toolbox.told_apart();
         if let Some(whole) = draft.whole.take() {
@@ -612,6 +613,13 @@ impl Inner {
         let context = answer.as_ref().map_or(0, |answer| answer.outcome.context);
         let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
+        // Before the end is kept, so that no next turn of the conversation is at the page.
+        if finished
+            && !apart
+            && let Some(of) = toolbox.own_browser()
+        {
+            self.keep_ending(of, turn.id, &answer_id).await;
+        }
         let looped = draft.looped;
         let briefing = draft.briefing;
         let made = draft.made;

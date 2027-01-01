@@ -428,7 +428,7 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 8] = [
+    const GOES: [&str; 9] = [
         // The person's own photo behind their menu.
         "background_photos.photo",
         // The picture of a site, as anyone finds it there.
@@ -444,6 +444,8 @@ mod tests {
         "secret_agents.secret_id",
         // The files of the skills, which go wherever they do.
         "skill_blobs.bytes",
+        // Whether a vote names who voted: nothing hidden in the flag itself.
+        "votes.secret",
     ];
 
     #[test]
