@@ -91,7 +91,7 @@ enum Notices {
         let graph = Graph.shared
         await graph.begin()
         guard action == refuse || action == allow, let approvalId else {
-            graph.asked = .some(conversationId)
+            graph.asked = .some("#/conversa/\(conversationId)")
             return
         }
         guard let session = graph.session else { return }

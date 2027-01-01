@@ -33,6 +33,8 @@ public struct TeamState: Sendable, Equatable {
     public var link = LinkState.connecting
     /// The calls of whoever the app is: one that rings, and the one they are on anywhere.
     public var phone = Phone()
+    /// The version of the server, as it said on coming in.
+    public var serverVersion: String?
     public var workspace: Workspace?
     public var home: Home?
     public var conversations: [String: Conversation] = [:]
@@ -61,6 +63,12 @@ public struct TeamState: Sendable, Equatable {
     }
 
     public var me: String { workspace?.me?.id ?? owner }
+
+    /// Whether this may be who looks after the server: until the server says otherwise, it may.
+    public var owns: Bool {
+        let role = workspace?.me?.role
+        return role == nil || role == owner
+    }
 
     /// As a message written here names who wrote it: nothing for the owner.
     var author: String? { me == owner ? nil : me }

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The pictures of the store (docs/appstore/listing.md), made from those the walk of the tests left:
+# <where xcresulttool exported them> <where to>. Without transparency, which the store refuses.
+set -euo pipefail
+
+from=$1
+to=$2
+mkdir -p "$to"/{pt,en}
+
+jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$from/manifest.json" |
+  while IFS=$'\t' read -r file name; do
+    # What the system adds to the name: its turn and a number of its own.
+    [[ $name =~ ^loja-(pt|en)-([^_]+)_ ]] || continue
+    sips -s format jpeg -s formatOptions 100 "$from/$file" --out "$to/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}.jpg" >/dev/null
+  done
+
+for language in pt en; do
+  count=("$to/$language"/*.jpg)
+  if [ "${#count[@]}" -lt 4 ]; then
+    echo "not all the pictures of the store in $language: testFStorePictures did not end" >&2
+    exit 1
+  fi
+done

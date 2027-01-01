@@ -232,16 +232,26 @@ impl Engines {
         launch
     }
 
-    /// How a conversation in another tool is started. Its program comes first of the words where
-    /// a runner is what starts it.
-    pub(crate) fn acp_options(&self, access: &Access, cwd: &str, model: &str) -> AcpOptions {
+    /// The words given to what starts another tool: its program comes first of them where a
+    /// runner is what starts it.
+    pub(crate) fn tool_words(
+        &self,
+        access: &Access,
+        words: impl IntoIterator<Item = String>,
+    ) -> Vec<String> {
         let started = access.started.as_deref();
         let program = started.filter(|_| self.runner.is_some());
         let program = program.map(|started| started.program.to_string_lossy().into_owned());
+        program.into_iter().chain(words).collect()
+    }
+
+    /// How a conversation in another tool is started.
+    pub(crate) fn acp_options(&self, access: &Access, cwd: &str, model: &str) -> AcpOptions {
+        let started = access.started.as_deref();
         let args = started.into_iter().flat_map(|started| started.args.clone());
         AcpOptions {
             launch: self.tool_launch(access, cwd.into()),
-            args: program.into_iter().chain(args).collect(),
+            args: self.tool_words(access, args),
             bridge: self.bridge.clone(),
             offered: Arc::default(),
             instructions: String::new(),

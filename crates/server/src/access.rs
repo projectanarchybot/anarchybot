@@ -71,8 +71,6 @@ struct Codes {
     link: String,
     /// Six digits, to be typed.
     typed: String,
-    /// The code in use was shown to a browser, not in the window of the program.
-    shown: bool,
     lockout: Lockout,
     /// Of who came by the name of the account: the guesses of the whole internet lock nobody
     /// at home out.
@@ -95,8 +93,6 @@ struct Pair {
 pub(crate) enum Attempt {
     Accepted,
     Wrong,
-    /// The code in use came from a browser, so typing it proves nothing about the computer.
-    Shown,
     /// Too many wrong ones: nothing is looked at for this long.
     Locked(Duration),
 }
@@ -116,7 +112,6 @@ impl Access {
             codes: Mutex::new(Codes {
                 link: random_hex::<LINK_BYTES>()?,
                 typed: random_code()?,
-                shown: false,
                 lockout: Lockout::default(),
                 outside: Lockout::default(),
                 pair: None,
@@ -169,15 +164,14 @@ impl Access {
         self.codes().typed.clone()
     }
 
-    /// Makes another code, and another link: whoever saw the old ones cannot use them.
-    pub(crate) fn new_code(&self) -> Result<String> {
+    /// Ends the link and the code of this run: whoever kept them cannot use them.
+    pub(crate) fn end_link(&self) -> Result<()> {
         let link = random_hex::<LINK_BYTES>()?;
         let typed = random_code()?;
         let mut codes = self.codes();
         codes.link = link;
-        codes.typed.clone_from(&typed);
-        codes.shown = true;
-        Ok(typed)
+        codes.typed = typed;
+        Ok(())
     }
 
     /// A code and the token of a link that bring one device in, once, instead of those asked for
@@ -291,7 +285,7 @@ impl Access {
         self.check(code, now, true, outside)
     }
 
-    /// `entering`, or else proving, for which a code that a browser saw is not good.
+    /// `entering`, or else proving.
     fn check(&self, code: &str, now: Instant, entering: bool, outside: bool) -> Attempt {
         // One lock for the whole try, so that many at once are counted one by one.
         let mut codes = self.codes();
@@ -309,7 +303,7 @@ impl Access {
                 .pair
                 .take_if(|pair| now < pair.until && same(code, &pair.code))
                 .is_some();
-        let typed = same(code, &codes.typed) && (entering || !codes.shown);
+        let typed = same(code, &codes.typed);
         if paired || typed || links::spend_code(&self.made, code) {
             *lockout = Lockout::default();
             return Attempt::Accepted;
@@ -320,9 +314,6 @@ impl Access {
             if pair.wrong >= PAIR_TRIES {
                 codes.pair = None;
             }
-        }
-        if !entering && codes.shown {
-            return Attempt::Shown;
         }
         Attempt::Wrong
     }
@@ -575,30 +566,16 @@ mod tests {
     }
 
     #[test]
-    fn a_new_code_ends_the_old_one_and_the_old_link() -> Result<()> {
+    fn ending_the_link_ends_the_old_one_and_the_old_code() -> Result<()> {
         let access = Access::new(1, None, false, PathBuf::new())?;
         let (link, old) = (access.link(), access.code());
 
-        let new = access.new_code()?;
+        access.end_link()?;
 
-        assert_eq!((new.len(), access.code()), (6, new.clone()));
         assert_ne!(access.link(), link);
-        if new != old {
+        if access.code() != old {
             assert_eq!(access.try_code(&old, Instant::now(), false), Attempt::Wrong);
         }
-        Ok(())
-    }
-
-    #[test]
-    fn a_code_shown_to_a_browser_proves_nothing() -> Result<()> {
-        let access = Access::new(1, None, false, PathBuf::new())?;
-        let now = Instant::now();
-        assert_eq!(access.prove(&access.code(), now), Attempt::Accepted);
-
-        let shown = access.new_code()?;
-
-        assert_eq!(access.prove(&shown, now), Attempt::Shown);
-        assert_eq!(access.try_code(&shown, now, false), Attempt::Accepted);
         Ok(())
     }
 

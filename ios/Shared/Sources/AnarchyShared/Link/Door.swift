@@ -9,46 +9,108 @@ import Foundation
 public struct Server: Codable, Sendable, Equatable {
     public var origin: String
     public var cookie: String
-    /// The print of a certificate of the server's own, which the person compared.
-    public var print: String?
+    /// The computer in the account, which says where it is when that changes.
+    public var computer: Int64?
+    /// What the person calls it there.
+    public var label: String?
 
-    public init(origin: String, cookie: String, print: String? = nil) {
+    public init(origin: String, cookie: String, computer: Int64? = nil, label: String? = nil) {
         self.origin = origin
         self.cookie = cookie
-        self.print = print
+        self.computer = computer
+        self.label = label
     }
+
+    /// What says which server this is for what is kept on the device: the computer of the account stays the
+    /// same when its name or its port changes.
+    public var key: String { computer.map { "account:\($0)" } ?? origin }
 }
 
-public enum Knock: Sendable, Equatable {
+/// How who came with a ticket of the account stands at the door of a home (docs/line.md).
+public enum Standing: Sendable, Equatable {
     case entered(Server)
-    case wrong
-    case locked(seconds: Int)
+    /// `held` proves who waits. `byMail`: the site may be asked for the e-mail that lets them in.
+    case waits(held: String, computer: String, byMail: Bool)
+    case refused
+    /// Nobody waits: the ticket was not good, or the wait is over.
+    case over
     case unreachable
-    /// The certificate is not one the system knows.
-    case unknown(print: String)
 }
 
+/// The door of a home, as who comes in through the account asks it. A test answers by itself.
+public protocol Arrivals: Sendable {
+    /// Brings the ticket of the account to the home, which says at once how its bearer stands.
+    func arrive(_ server: Server, ticket: String) async -> Standing
+    /// Asks again how who waits stands.
+    func stands(_ server: Server, held: String) async -> Standing
+}
+
+private let enteredStatus = 204
 private let codeRejected = 401
-private let tooMany = 429
 /// A connection that says nothing for this long is taken as gone.
 private let quietSeconds = 60.0
 
-public final class Door: Sendable {
-    /// Said to the server, which lists the device by it.
-    private let device: String
-    private let print: String?
-    private let session: URLSession
-
-    public init(device: String, print: String? = nil) {
-        self.device = device
-        self.print = print
+extension URLSessionConfiguration {
+    /// Nothing is kept by the system: cookies and tokens are kept by the app, in the keychain, and nowhere else.
+    static func apart(_ patience: TimeInterval) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
-        // The cookie of the entry is kept by the app, in the keychain, and nowhere else.
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.urlCache = nil
-        configuration.timeoutIntervalForRequest = quietSeconds
-        session = URLSession(configuration: configuration, delegate: Gate(pinned: print), delegateQueue: nil)
+        configuration.timeoutIntervalForRequest = patience
+        return configuration
+    }
+}
+
+/// Nothing is followed to another address.
+final class Stays: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _: URLSession,
+        task _: URLSessionTask,
+        willPerformHTTPRedirection _: HTTPURLResponse,
+        newRequest _: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+/// The cookies of a server among what one line of `Set-Cookie` says, several of them told apart by commas,
+/// which dates have too.
+private func ours(_ header: String?) -> [String] {
+    (header ?? "").split { $0 == ";" || $0 == "," }.map { $0.trimmingCharacters(in: .whitespaces) }.filter {
+        ($0.hasPrefix("anarchy") || $0.hasPrefix("__Host-anarchy")) && $0.contains("=") && !$0.hasSuffix("=")
+    }
+}
+
+func standingAt(status: Int, cookies: String?, body: Data, server: Server, held: String?) -> Standing {
+    let named = ours(cookies)
+    // By the account the cookie of the device comes beside that of the arrival, being cleared.
+    if status == enteredStatus, let cookie = named.first(where: { !$0.contains("-arrival-") }) {
+        var entered = server
+        entered.cookie = cookie
+        return .entered(entered)
+    }
+    guard status == codeRejected else { return .unreachable }
+    let said = try? JSONDecoder().decode(Value.self, from: body)
+    switch said?["arrival"]?.string {
+    case "refused": return .refused
+    case "waiting":
+        guard let held = named.first(where: { $0.contains("-arrival-") }) ?? held else { return .over }
+        return .waits(held: held, computer: said?["computer"]?.string ?? "", byMail: said?["sure"] != nil)
+    case "none": return .over
+    default: return .unreachable
+    }
+}
+
+public final class Door: Sendable, Arrivals {
+    /// Said to the server, which lists the device by it.
+    private let device: String
+    private let session: URLSession
+
+    public init(device: String) {
+        self.device = device
+        session = URLSession(configuration: .apart(quietSeconds), delegate: Stays(), delegateQueue: nil)
     }
 
     deinit {
@@ -67,45 +129,42 @@ public final class Door: Sendable {
         return request
     }
 
-    /// With the six digits the program shows.
-    public func enter(_ place: Place, code: String) async -> Knock {
-        guard var knock = request(place.origin, "/session") else { return .unreachable }
-        knock.httpMethod = "POST"
-        knock.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        knock.httpBody = Data(json(["code": .text(code.filter(\.isNumber))]).utf8)
-        return await answer(to: knock, at: place)
+    public func arrive(_ server: Server, ticket: String) async -> Standing {
+        guard var asked = request(server.origin, "/enter") else { return .unreachable }
+        asked.httpMethod = "POST"
+        asked.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        asked.httpBody = Data(json(["ticket": .text(ticket)]).utf8)
+        return await standing(asked, server, held: nil)
     }
 
-    /// With the link of "Entrar em outro aparelho", which its drawing carries.
-    public func follow(_ place: Place) async -> Knock {
-        guard let knock = request(place.origin, place.path) else { return .unreachable }
-        return await answer(to: knock, at: place)
+    public func stands(_ server: Server, held: String) async -> Standing {
+        guard let asked = request(server.origin, "/session", cookie: held) else { return .unreachable }
+        return await standing(asked, server, held: held)
     }
 
-    private func answer(to knock: URLRequest, at place: Place) async -> Knock {
-        do {
-            let (_, response) = try await session.data(for: knock)
-            guard let response = response as? HTTPURLResponse else { return .unreachable }
-            if let cookie = cookie(of: response) {
-                return .entered(Server(origin: place.origin, cookie: cookie, print: print))
-            }
-            switch response.statusCode {
-            case codeRejected: return .wrong
-            case tooMany:
-                return .locked(seconds: response.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) } ?? 60)
-            default: return .unreachable
-            }
-        } catch {
-            guard print == nil, refusedCertificate(error), let shown = await certificatePrint(of: place.origin) else {
-                return .unreachable
-            }
-            return .unknown(print: shown)
-        }
+    private func standing(_ asked: URLRequest, _ server: Server, held: String?) async -> Standing {
+        guard let reply = try? await session.data(for: asked), let response = reply.1 as? HTTPURLResponse
+        else { return .unreachable }
+        return standingAt(
+            status: response.statusCode, cookies: response.value(forHTTPHeaderField: "Set-Cookie"), body: reply.0,
+            server: server, held: held)
     }
 
-    private func cookie(of response: HTTPURLResponse) -> String? {
-        let set = response.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first.map(String.init)
-        return set.flatMap { $0.hasPrefix("anarchy") ? $0 : nil }
+    /// Asks the server to update itself, by the one way that never changes (`/program/update`).
+    func askUpdate(_ server: Server) async -> Int? {
+        guard var asked = request(server.origin, "/program/update", cookie: server.cookie) else { return nil }
+        asked.httpMethod = "POST"
+        let response = try? await session.data(for: asked).1
+        return (response as? HTTPURLResponse)?.statusCode
+    }
+
+    /// What the server says of the version it hands to the apps, when it says anything.
+    func offer(_ server: Server) async -> ServerOffer? {
+        guard let asked = request(server.origin, "/app/android", cookie: server.cookie),
+            let reply = try? await session.data(for: asked),
+            (reply.1 as? HTTPURLResponse)?.statusCode == 200
+        else { return nil }
+        return serverOffer(in: reply.0)
     }
 
     /// Whether the server says this cookie is no longer good. Unreachable says nothing of it.

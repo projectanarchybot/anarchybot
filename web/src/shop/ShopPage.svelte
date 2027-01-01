@@ -286,7 +286,7 @@
       {/each}
       {#if chip === 'linked' && linked.length === 0 && own.length === 0}<p class="text-muted">{s.nothingLinked}</p>{/if}
       {#if (chip === 'all' || chip === 'linked') && own.length > 0}<OwnServices connectors={own} />{/if}
-      {#if app.owns}
+      {#if app.owns && app.advanced}
         <div class="flex flex-wrap items-center gap-3.5 rounded-[22px] bg-field px-4 py-3.5">
           <Icon name="plus" size={28} class="text-muted" />
           <span class="flex min-w-0 flex-1 flex-col">
@@ -401,7 +401,7 @@
             talking = 'slack'
           }
         : undefined}
-      onown={app.owns
+      onown={app.owns && app.advanced
         ? ({ name, address }) => {
             openedKey = undefined
             adding = { suggested: { name, address } }

@@ -185,6 +185,8 @@ type Turn = { conversationId: string; agentId: string; text: string }
 
 /** A tool takes a moment to read what it is told. */
 const READ_AFTER_MS = 600
+/** Long enough to press the button that opens the page of a service. */
+const COME_BACK_MS = 2000
 const COORDINATOR_MS = 800
 
 /** What the server says of an answer the routine of the bills brought. */
@@ -515,7 +517,9 @@ export class DemoServer implements Connection {
     this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
     // What the computer of a new server already has, asked in the address.
     const has = address?.get('has')
-    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' ? toollessSettings : emptySettings
+    this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' || has === 'nodownload' ? toollessSettings : emptySettings
+    // Nothing arrives, as on a computer whose line is down.
+    this.#tools.offline = has === 'nodownload'
     this.#routines = []
     this.#automations = []
     this.#flows = []
@@ -748,16 +752,19 @@ export class DemoServer implements Connection {
       case 'signIn':
         return this.#signIn(question.id, question.client !== undefined)
       case 'linkService': {
+        // With `back=here` in the address, the service only sends back to the computer of the server.
+        if (address?.get('back') === 'here') return { state: 'atTheComputer' }
         const { settings, next } = linkService(this.#settings, question.service, question.house === true)
         this.#settings = settings
-        if (next.state === 'visit') this.#signingIn = next.id
+        if (next.state === 'visit') {
+          this.#signingIn = next.id
+          this.#comeBack()
+        }
         return next
       }
-      case 'finishSignIn':
-        if (!question.address.includes('code=')) throw new Refusal('invalid')
-        this.#settings = signedTo(this.#settings, this.#signingIn, true)
-        this.#serviceOffer.linked()
-        return this.#settings
+      case 'askAtTheComputer':
+      case 'endLink':
+        return undefined
       case 'folders':
         return { path: question.path, folders: this.#folders(question.path) }
       case 'addProject':
@@ -1056,8 +1063,6 @@ export class DemoServer implements Connection {
       case 'previewPorts':
       case 'openPreview':
         return this.#desk.respond(question, this.#settings.terminal.on)
-      case 'newCode':
-        return '482913'
       case 'exportPlan':
         return movePlan
       case 'export':
@@ -1363,7 +1368,10 @@ export class DemoServer implements Connection {
       case 'accountCode':
       case 'accountStop': {
         const entry = this.#entries.answer(question, this.#settings)
-        if (entry?.step === 'done') this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        if (entry?.step === 'done') {
+          if (entry.engine === 'acp') this.#tools.signedIn(entry.id)
+          else this.#settings = accountEntered(this.#settings, entry.id, 'login')
+        }
         return entry
       }
       case 'tools':
@@ -1492,7 +1500,19 @@ export class DemoServer implements Connection {
     this.#signingIn = id
     const connector = this.#settings.connectors.find((one) => one.id === id)
     if (!typed && connector?.address === TYPED_CLIENT_ADDRESS) return { redirect: 'http://127.0.0.1:4317/oauth/return' }
+    if (address?.get('back') === 'here') return { atTheComputer: true }
+    this.#comeBack()
     return { path: 'about:blank', host: 'contas.example.com' }
+  }
+
+  /** With `back=now` in the address, the service sends the browser back by itself. */
+  #comeBack(): void {
+    if (address?.get('back') !== 'now') return
+    setTimeout(() => {
+      this.#settings = signedTo(this.#settings, this.#signingIn, true)
+      this.#serviceOffer.linked()
+      this.#setWorkspace({ connectorsRev: (this.#workspace.connectorsRev ?? 0) + 1 })
+    }, COME_BACK_MS)
   }
 
   #answer(approvalId: string, answer: Answer): void {

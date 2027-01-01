@@ -1,9 +1,11 @@
-// The settings this part has: who is in, the server, the look, the notices and leaving.
+// The settings this part has: who is in, the server, the versions, the look, the notices and leaving.
 import AnarchyShared
 import SwiftUI
 
 struct Settings: View {
     @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.openURL) var open
     let graph: Graph
     @State var leaving = false
     @State var denied = false
@@ -15,8 +17,15 @@ struct Settings: View {
                 VStack(spacing: 14) {
                     who
                     server
+                    VersionSection(graph: graph)
                     look
                     notices
+                    if !graph.team.owns { AccountCard(graph: graph) }
+                    // The store asks for it inside the app too.
+                    PillButton(text: pages.account_privacy, wide: true) {
+                        if let url = URL(string: pages.account_privacyPage) { open(url) }
+                    }
+                    .accessibilityIdentifier("privacy")
                     leave
                 }
                 .padding(16)
@@ -34,9 +43,10 @@ struct Settings: View {
     private var server: some View {
         Card {
             Title(words.app_server, size: Letters.s16)
-            Text(graph.session?.server.origin ?? "").letters()
-            if let print = graph.session?.server.print {
-                Text(print).letters(Letters.s12, mono: true).foregroundStyle(Tint.muted)
+            Text(graph.session?.server.label ?? "").letters()
+            if let email = Keeper.Safe().signed()?.email {
+                Text(email).letters(Letters.s13).foregroundStyle(Tint.muted)
+                    .accessibilityLabel(words.app_account_named(email))
             }
         }
     }
@@ -99,7 +109,7 @@ struct Settings: View {
         if leaving {
             Card(edge: Tint.red) {
                 Title(words.app_leaveTitle, size: Letters.s16)
-                Text(words.app_leaveText).letters().foregroundStyle(Tint.muted)
+                Text(words.app_account_leaveText).letters().foregroundStyle(Tint.muted)
                 PillButton(text: words.app_leave, fill: .strong, wide: true) { graph.leave() }
                     .accessibilityIdentifier("leaveNow")
                 PillButton(text: words.cancel, wide: true) { leaving = false }

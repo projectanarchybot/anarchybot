@@ -5,7 +5,6 @@ package anarchy.app.screens
 import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
-import anarchy.app.ui.CommandText
 import anarchy.app.ui.Entry
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
@@ -89,14 +88,8 @@ internal fun RemovalSheet(
             },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
-        val command = removal.command
-        if (command != null) {
-            Say(pages.care_removing_command, size = LetterSizes.s13, color = colors.muted)
-            CommandText(command)
-        } else {
-            val program = if (removal.programGoes) pages.care_removing_programGoes else pages.care_removing_programStays
-            Say(program, size = LetterSizes.s13, color = colors.muted)
-        }
+        val program = if (removal.programGoes) pages.care_removing_programGoes else pages.care_removing_programStays
+        Say(program, size = LetterSizes.s13, color = colors.muted)
         if (removal.erasing) return@Sheet
         if (removal.download) {
             Button(pages.care_removing_takeIt, {

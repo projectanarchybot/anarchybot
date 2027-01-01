@@ -269,11 +269,9 @@ class FlowsTest : Walking() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasText(words.apps["agenda"]!!))
         // With no calendar linked the agenda offers to link one, as the web.
-        await(tag("calendarAddress"))
+        await(hasContentDescription(words.linking_user))
         picture("agenda-ligar")
         everythingIsNamed()
-        tap(hasText(words.linking_other))
-        node(tag("calendarAddress")).performTextInput(argument("calendar"))
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
         press(hasText(words.linking_link))

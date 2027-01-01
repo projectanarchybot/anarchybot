@@ -13,6 +13,7 @@ use super::{
     },
     people::person,
     routines::signature,
+    terminal::published,
     *,
 };
 
@@ -408,6 +409,132 @@ async fn whatsapp_tied() -> Result<(FakeAway, Team)> {
     Ok((fake, team))
 }
 
+/// A server reached from outside, once what was asked of the number is done with.
+async fn whatsapp_set_up(
+    before: impl FnOnce(&FakeAway) -> Result<()>,
+) -> Result<(FakeAway, Team, Value)> {
+    let (fake, mut team) = away_with(published()?).await?;
+    before(&fake)?;
+    team.tab.settings(connect_whatsapp()).await?;
+    let setup = settled(&mut team.tab).await?;
+    Ok((fake, team, setup))
+}
+
+/// How the setting up of the number stands once it is no longer going on.
+async fn settled(tab: &mut Tab) -> Result<Value> {
+    for _ in 0..400 {
+        let settings = tab.settings(json!({"type": "settings"})).await?;
+        let setup = settings["notices"]["number"]["setup"].clone();
+        if setup["state"] != "configuring" {
+            return Ok(setup);
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    bail!("it is still being set up")
+}
+
+const TEMPLATES: [&str; 2] = ["bot_request", "bot_notice"];
+
+#[tokio::test]
+async fn a_number_is_set_up_at_the_service_by_the_server_itself() -> Result<()> {
+    let (fake, mut team, setup) = whatsapp_set_up(|_| Ok(())).await?;
+    assert_eq!(setup, json!({"state": "ready"}));
+    let app = fake.called("subscriptions", 1).await?;
+    assert_eq!(app["callback_url"], "https://anarchy.example/whatsapp");
+    assert_eq!(app["fields"], "messages");
+    let account = fake.called("subscribed_apps", 2).await?;
+    assert_eq!(account["override_callback_uri"], app["callback_url"]);
+    assert_eq!(account["verify_token"], app["verify_token"]);
+    assert_eq!(fake.templates(), TEMPLATES);
+    let made = fake.called("message_templates", 1).await?;
+    assert_eq!(made["category"], "UTILITY");
+    assert_eq!(made["language"], "pt_BR");
+    assert_eq!(made["components"][0]["example"]["body_text"][0][0], "Ana");
+
+    // Asked again, nothing is made twice, and the app keeps the address it already has.
+    team.tab.settings(json!({"type": "retryWhatsapp"})).await?;
+    assert_eq!(settled(&mut team.tab).await?, json!({"state": "ready"}));
+    assert_eq!(fake.calls("message_templates").len(), 2);
+    assert_eq!(fake.calls("subscriptions").len(), 1);
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn ready_messages_the_account_has_are_used_and_a_review_is_waited_for() -> Result<()> {
+    let (fake, team, setup) = whatsapp_set_up(|fake| {
+        for name in TEMPLATES {
+            fake.keep_template(name, "pt_BR");
+        }
+        Ok(())
+    })
+    .await?;
+    assert_eq!(setup, json!({"state": "ready"}));
+    assert_eq!(fake.calls("message_templates"), Vec::<Value>::new());
+    team.running.server.shutdown().await;
+
+    let (fake, mut team) = away_with(published()?).await?;
+    fake.review("PENDING");
+    team.tab.settings(connect_whatsapp()).await?;
+    fake.called("message_templates", 2).await?;
+    let settings = team.tab.settings(json!({"type": "settings"})).await?;
+    let state = &settings["notices"]["number"]["setup"]["state"];
+    assert_eq!(state, "configuring");
+    fake.review("APPROVED");
+    assert_eq!(settled(&mut team.tab).await?, json!({"state": "ready"}));
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_the_service_refuses_is_said_and_asked_again() -> Result<()> {
+    // A key that may only send.
+    let (fake, mut team, setup) = whatsapp_set_up(|fake| {
+        let scopes = ["whatsapp_business_messaging"];
+        let only = json!({"data": {"app_id": "777", "scopes": scopes}});
+        fake.refuse("debug_token", 200, only)
+    })
+    .await?;
+    let missing = json!({
+        "state": "failed", "problem": "permission",
+        "permission": "whatsapp_business_management",
+    });
+    assert_eq!(setup, missing);
+    assert_eq!(fake.calls("subscriptions"), Vec::<Value>::new());
+
+    // Refused while making the messages, and then taken.
+    fake.refuse("message_templates", 400, json!({"error": {"code": 100}}))?;
+    team.tab.settings(json!({"type": "retryWhatsapp"})).await?;
+    assert_eq!(
+        settled(&mut team.tab).await?,
+        json!({"state": "failed", "problem": "failed"})
+    );
+    team.tab.settings(json!({"type": "retryWhatsapp"})).await?;
+    assert_eq!(settled(&mut team.tab).await?, json!({"state": "ready"}));
+    assert_eq!(fake.templates(), TEMPLATES);
+
+    // One the review turned down.
+    fake.review("REJECTED");
+    team.tab.settings(json!({"type": "retryWhatsapp"})).await?;
+    assert_eq!(
+        settled(&mut team.tab).await?,
+        json!({"state": "failed", "problem": "rejected"})
+    );
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_server_nobody_reaches_from_outside_says_so() -> Result<()> {
+    let (fake, mut team) = away().await?;
+    team.tab.settings(connect_whatsapp()).await?;
+    let setup = settled(&mut team.tab).await?;
+    assert_eq!(setup, json!({"state": "failed", "problem": "noAddress"}));
+    assert_eq!(fake.calls("subscriptions"), Vec::<Value>::new());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
 /// What comes back from each choice under a message of WhatsApp.
 fn choices(sent: &Value) -> Vec<Value> {
     let action = &sent["interactive"]["action"];
@@ -430,7 +557,7 @@ async fn answer(fake: &FakeAway, nth: usize) -> Result<(Value, String)> {
 
 #[tokio::test]
 async fn only_what_the_service_signed_reaches_a_number() -> Result<()> {
-    let (fake, mut team) = away().await?;
+    let (fake, mut team) = away_with(published()?).await?;
     let mut wrong = connect_whatsapp();
     wrong["token"] = "bad-key".into();
     let refused = team.tab.refused(wrong).await?;
@@ -445,7 +572,9 @@ async fn only_what_the_service_signed_reaches_a_number() -> Result<()> {
         "a key came back"
     );
     let code = number["code"].as_str().context("no code")?;
-    let check = number["setup"]["check"].as_str().context("no word")?;
+    // The word the service gives back is the one the server told it by itself.
+    let told = fake.called("subscribed_apps", 2).await?;
+    let check = told["verify_token"].as_str().context("no word")?;
 
     let asked = |word: &str| {
         format!("/whatsapp?hub.mode=subscribe&hub.verify_token={word}&hub.challenge=1234")

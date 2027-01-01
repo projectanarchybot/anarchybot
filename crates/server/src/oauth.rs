@@ -31,6 +31,11 @@ const COOKIE_SECONDS: u32 = 600;
 /// A page of its own words, with nothing from anywhere else.
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; \
                            form-action 'none'; frame-ancestors 'none'";
+/// A sign-in that finished closes its tab by itself, where the browser lets a page do that.
+const CLOSES: &str = "<script>close()</script>";
+/// The one script that page may run: `close()`, named by its hash.
+const DONE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; \
+                           form-action 'none'; frame-ancestors 'none'; script-src 'sha256-GFdus4tIg4GNX0lWNkkH/vMcNIl1NG7q7TWRqw2H0bM='";
 
 pub(crate) async fn begin(
     app: &App,
@@ -50,6 +55,9 @@ pub(crate) async fn begin(
             host,
         },
         SignInStep::NeedsClient { redirect } => SignInNext::Client { redirect },
+        SignInStep::AtTheComputer => SignInNext::AtTheComputer {
+            at_the_computer: true,
+        },
     })
 }
 
@@ -66,17 +74,8 @@ pub(crate) fn linked(outcome: LinkOutcome) -> LinkedNext {
             host,
         },
         LinkOutcome::Unwelcome => LinkedNext::Unwelcome,
+        LinkOutcome::AtTheComputer => LinkedNext::AtTheComputer,
     }
-}
-
-/// Finishes with the address the person copied from a browser that could not reach the server.
-pub(crate) async fn paste(app: &App, browser: &BrowserId, address: &str) -> Result<(), CoreError> {
-    let returned = Returned::read(address.trim()).ok_or(CoreError::Invalid(
-        "this is not the address a sign-in stops at",
-    ))?;
-    app.core
-        .finish_sign_in(returned, Holder::Browser(browser))
-        .await
 }
 
 fn cookie_name(state: &str) -> String {
@@ -165,7 +164,7 @@ fn hand_back(headers: &HeaderMap, query: &str) -> Response {
     );
     let head = format!("<meta http-equiv=\"refresh\" content=\"0;url={link}\">");
     let main = format!("<h1>{title}</h1><p><a href=\"{link}\">{action}</a></p>");
-    written(language, StatusCode::OK, title, &head, &main)
+    written(language, StatusCode::OK, title, PAGE_POLICY, &head, &main)
 }
 
 /// The metadata of this program as a client, where a server that takes one can read it.
@@ -203,13 +202,18 @@ fn page(headers: &HeaderMap, done: bool) -> Response {
             ),
         )
     };
+    let (closes, policy) = if done {
+        (CLOSES, DONE_POLICY)
+    } else {
+        ("", PAGE_POLICY)
+    };
     let status = if done {
         StatusCode::OK
     } else {
         StatusCode::BAD_REQUEST
     };
-    let main = format!("<h1>{title}</h1><p>{text}</p>");
-    written(language, status, title, "", &main)
+    let main = format!("<h1>{title}</h1><p>{text}</p>{closes}");
+    written(language, status, title, policy, "", &main)
 }
 
 fn language_of(headers: &HeaderMap) -> Language {
@@ -230,6 +234,7 @@ fn written(
     language: Language,
     status: StatusCode,
     title: &str,
+    policy: &'static str,
     head: &str,
     main: &str,
 ) -> Response {
@@ -245,7 +250,7 @@ fn written(
     );
     let headers = [
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-        (header::CONTENT_SECURITY_POLICY, PAGE_POLICY),
+        (header::CONTENT_SECURITY_POLICY, policy),
         (header::CACHE_CONTROL, "no-store"),
     ];
     (status, headers, body).into_response()

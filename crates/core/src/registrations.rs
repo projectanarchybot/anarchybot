@@ -148,8 +148,9 @@ fn chat_refused(error: ChatError) -> CoreError {
 pub(crate) fn vault_refused(error: VaultError) -> CoreError {
     match error {
         VaultError::Missing => {
-            CoreError::Invalid("the program of this vault is not installed on this computer")
+            CoreError::Invalid("the program of this vault could not be put on this computer")
         }
+        VaultError::NoVault => CoreError::Invalid("there is no vault with this name"),
         VaultError::Unreachable => CoreError::Offline,
         VaultError::Refused => CoreError::Invalid("the vault did not take this access"),
         VaultError::Unreadable => {
@@ -355,7 +356,12 @@ impl Core {
         } = new;
         let owner = owner_of(by, provider.is_vault() && !house)?;
         inner.check_bots(by.person, &agents).await?;
-        let mut values = typed(provider, values)?;
+        // A token given whole is kept; without one, the program makes it once the person enters.
+        let mut values = if provider == Provider::Protonpass && !values.contains_key("token") {
+            inner.proton_values(by.person, values).await?
+        } else {
+            typed(provider, values)?
+        };
         let shown = inner.tried(provider, owner.as_ref(), &mut values).await?;
         // What a chat says of ours is said in the language of who connected it.
         if provider.chat_way().is_some() {

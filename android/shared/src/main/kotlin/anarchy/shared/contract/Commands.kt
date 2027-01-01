@@ -27,6 +27,7 @@ val COMMANDS_SENT =
         "answerSaid",
         "shareLocation",
         "answerArrival",
+        "confirmPerson",
         "payAlone",
         "alarmDone",
         "listening",
@@ -210,6 +211,9 @@ object Commands {
         put("id", id)
         put("yes", yes)
     }
+
+    /** Answered with the page of the site where the person says it is them, for `action`. */
+    fun confirmPerson(action: String) = plain("confirmPerson") { put("action", action) }
 
     fun payAlone(agentId: String) = plain("payAlone") { put("agentId", agentId) }
 

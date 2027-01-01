@@ -279,7 +279,8 @@ pub use mail::{
 pub use models::{Models, Offers};
 pub use notes::NotesFolder;
 pub use notices::{
-    BotStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus, WhyNotice, WhyOut,
+    BotStatus, Most, NoticeStatus, NumberProblem, NumberState, Trial, TrialWhy, WhatsappStatus,
+    WhyNotice, WhyOut,
 };
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
@@ -409,8 +410,11 @@ pub struct Settings {
     pub slack_api: String,
     /// Where the Discord API is asked. Another only to test with.
     pub discord_api: String,
-    /// Where the programs of the password vaults are looked for, instead of `PATH`.
+    /// Where the programs of the password vaults are, instead of bringing them, to test with.
     pub vault_programs: Option<PathBuf>,
+    /// A file that says where the e-mail and calendar servers of any address are, instead of
+    /// looking for them, to test with.
+    pub found_servers: Option<PathBuf>,
     /// Where Google is. Another only to test with.
     pub google: GooglePlaces,
     /// Where people open the screen, when the server has an address, for what a chat sends
@@ -493,6 +497,7 @@ impl Settings {
             slack_api: SLACK_API.to_owned(),
             discord_api: DISCORD_API.to_owned(),
             vault_programs: None,
+            found_servers: None,
             google: GooglePlaces::default(),
             address: None,
             push_service: None,
@@ -568,6 +573,8 @@ struct Inner {
     store: Store,
     /// What looks at the pages a link names, which are never inside.
     web: Fetcher,
+    /// To test with: see [`Settings::found_servers`].
+    found_servers: Option<PathBuf>,
     ahead: Ahead,
     /// See [`Core::person_names`].
     people: sync::RwLock<Arc<[PersonName]>>,
@@ -743,6 +750,7 @@ impl Core {
                 std::path::absolute(&settings.data)?.join("vaults"),
             ),
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
+            found_servers: settings.found_servers,
             server_id,
             watched_origin: settings.watched_origin,
             local_ai: settings.local_ai,
@@ -850,6 +858,7 @@ impl Core {
         inner.spawn(tells::keep_telling(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
+        inner.set_up_number();
         for way in [NoticeWay::Slack, NoticeWay::Discord] {
             inner.spawn(notices::listen_line(Arc::clone(&inner), way));
         }

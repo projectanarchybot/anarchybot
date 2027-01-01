@@ -273,8 +273,8 @@ object SettingsCommands {
 
     fun endSession(id: String) = plain("endSession") { put("id", id) }
 
-    /** Answered with the new code of the program, told once. */
-    fun newCode() = plain("newCode")
+    /** The link printed when the server started stops entering. */
+    fun endLink() = plain("endLink")
 
     fun people() = plain("people")
 

@@ -37,6 +37,8 @@ pub enum SignInStep {
     /// The server registers nobody by itself: an id of a client has to be typed. `redirect` is
     /// what to register it with.
     NeedsClient { redirect: String },
+    /// The service only sends a browser back to the computer it runs on, which this one is not.
+    AtTheComputer,
 }
 
 /// A client the person registered by hand.
@@ -281,7 +283,7 @@ impl Core {
                     scope,
                 };
                 let client = inner.registered_client(provider).await?;
-                (found, Some((client, None)))
+                (found, Choice::Client(client, None))
             }
             None => {
                 let address = crate::connectors::address(&connector.address)?;
@@ -297,14 +299,16 @@ impl Core {
                 let kept = inner.held(&id, &connector.address).await;
                 let kept = kept.login.lock().await.clone();
                 let chosen = match typed {
-                    Some(typed) => Some((client_of(typed)?, None)),
+                    Some(typed) => Choice::Client(client_of(typed)?, None),
                     None => choose(&oauth, &found.server, kept, origin, &redirect).await?,
                 };
                 (found, chosen)
             }
         };
-        let Some((client, registered_for)) = chosen else {
-            return Ok(SignInStep::NeedsClient { redirect });
+        let (client, registered_for) = match chosen {
+            Choice::Client(client, registered_for) => (client, registered_for),
+            Choice::ByHand => return Ok(SignInStep::NeedsClient { redirect }),
+            Choice::AtTheComputer => return Ok(SignInStep::AtTheComputer),
         };
         inner.await_browser(Leaving {
             target: Target::Connector(id),
@@ -450,7 +454,7 @@ async fn choose(
     kept: Option<Login>,
     origin: &str,
     redirect: &str,
-) -> Result<Option<(Client, Option<String>)>, CoreError> {
+) -> Result<Choice, CoreError> {
     let kept = kept.filter(|kept| {
         let fits = match &kept.redirect {
             // One registered by this program is not trusted after its tokens were refused.
@@ -460,7 +464,7 @@ async fn choose(
         fits && kept.server.issuer == server.issuer
     });
     if let Some(kept) = kept {
-        return Ok(Some((kept.client, kept.redirect)));
+        return Ok(Choice::Client(kept.client, kept.redirect));
     }
     let origin_address = Address::parse(origin);
     let reach = origin_address.map(|address| address.reach());
@@ -470,19 +474,32 @@ async fn choose(
             id: format!("{origin}{CLIENT_PATH}"),
             secret: None,
         };
-        return Ok(Some((client, Some(redirect.to_owned()))));
+        return Ok(Choice::Client(client, Some(redirect.to_owned())));
     }
     if server.registration_endpoint.is_none() {
-        return Ok(None);
+        return Ok(Choice::ByHand);
     }
-    match oauth
-        .register(server, redirect, reach == Ok(Reach::Machine))
-        .await
-    {
-        Ok(client) => Ok(Some((client, Some(redirect.to_owned())))),
-        Err(OauthError::Unreachable) => Err(CoreError::Offline),
-        Err(_) => Ok(None),
+    let here = reach == Ok(Reach::Machine);
+    match oauth.register(server, redirect, here).await {
+        Ok(client) => return Ok(Choice::Client(client, Some(redirect.to_owned()))),
+        Err(OauthError::Unreachable) => return Err(CoreError::Offline),
+        Err(_) if here => return Ok(Choice::ByHand),
+        Err(_) => {}
     }
+    // Refused from elsewhere: asked once more as the computer of the server would ask.
+    let local = format!("http://localhost{RETURN_PATH}");
+    Ok(match oauth.register(server, &local, true).await {
+        Ok(_) => Choice::AtTheComputer,
+        Err(_) => Choice::ByHand,
+    })
+}
+
+/// How a sign-in gets a client to leave with.
+enum Choice {
+    Client(Client, Option<String>),
+    /// Somebody registers one at the service and types its id.
+    ByHand,
+    AtTheComputer,
 }
 
 /// The document a server that takes one reads about this program, at `origin`.

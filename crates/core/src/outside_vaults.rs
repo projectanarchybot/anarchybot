@@ -2,7 +2,7 @@
 //! a page asks for a sign-in, held a moment in memory, never written anywhere nor told to a bot.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
     sync::{self, Arc, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -12,9 +12,11 @@ use anarchy_browser::site_of_address;
 use anarchy_store::{AgentId, PersonId, Registration};
 use anarchy_tools::{VaultKey, VaultLogin, Vaults};
 use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
+use zeroize::Zeroizing;
 
 use crate::{
-    CoreError, Inner, log,
+    Core, CoreError, Event, Inner, log,
     registrations::{Provider, Values, vault_refused},
     vault::{Secret, hex},
 };
@@ -34,6 +36,16 @@ pub(crate) struct OutsideLogin {
 /// Who asks for which site.
 type Asking = (PersonId, AgentId, String);
 
+/// The longest name a vault is taken to have.
+const LONGEST_NAME: usize = 200;
+
+/// A sign-in on a maker's page that runs for a person, and how to give it up.
+struct Entering {
+    /// The page, once the program printed it.
+    page: Option<String>,
+    stop: CancellationToken,
+}
+
 pub(crate) struct OutsideVaults {
     programs: Vaults,
     /// Where each program keeps its session, apart from the ones the person uses.
@@ -43,6 +55,7 @@ pub(crate) struct OutsideVaults {
     refused: sync::Mutex<HashSet<String>>,
     /// The steps of the clock whose code was written, as the database keeps them of our own.
     written: sync::Mutex<HashSet<(String, u64)>>,
+    entering: sync::Mutex<HashMap<PersonId, Entering>>,
 }
 
 impl std::fmt::Debug for OutsideVaults {
@@ -59,11 +72,12 @@ fn locked<T>(lock: &sync::Mutex<T>) -> MutexGuard<'_, T> {
 impl OutsideVaults {
     pub(crate) fn new(programs: Option<PathBuf>, folder: PathBuf) -> Self {
         Self {
-            programs: Vaults::new(programs),
+            programs: Vaults::new(programs, folder.join("programs")),
             folder,
             read: sync::Mutex::default(),
             refused: sync::Mutex::default(),
             written: sync::Mutex::default(),
+            entering: sync::Mutex::default(),
         }
     }
 
@@ -116,7 +130,62 @@ fn key(provider: Provider, values: &Values) -> Option<VaultKey<'_>> {
     })
 }
 
+impl Core {
+    /// The page where `person` is entering a vault right now, when one is.
+    #[must_use]
+    pub fn vault_page(&self, person: &PersonId) -> Option<String> {
+        let entering = locked(&self.inner.vaults.entering);
+        entering.get(person).and_then(|one| one.page.clone())
+    }
+}
+
 impl Inner {
+    /// What is kept of a Proton Pass vault: the access its program makes once the person entered
+    /// on Proton's page, out of the name of the vault and, where there is one, the second
+    /// password of Pass, which is not kept.
+    pub(crate) async fn proton_values(
+        &self,
+        person: &PersonId,
+        mut given: BTreeMap<String, Secret>,
+    ) -> Result<Values, CoreError> {
+        let mut typed = |name: &str| {
+            let one = given.remove(name);
+            Zeroizing::new(one.map_or_else(String::new, |one| one.expose().trim().to_owned()))
+        };
+        let (vault, extra) = (typed("vaultName"), typed("extraPassword"));
+        let odd = |text: &str| text.len() > LONGEST_NAME || text.chars().any(char::is_control);
+        if vault.is_empty() || odd(&vault) || odd(&extra) {
+            return Err(CoreError::Invalid("this registration cannot be used"));
+        }
+        let stop = self.stop.child_token();
+        let entering = Entering {
+            page: None,
+            stop: stop.clone(),
+        };
+        // Asked again, the one of before is given up.
+        if let Some(before) = locked(&self.vaults.entering).insert(person.clone(), entering) {
+            before.stop.cancel();
+        }
+        let folder = self
+            .vaults
+            .folder
+            .join(format!("protonpass-entry-{person}"));
+        let page = |address: &str| {
+            if let Some(one) = locked(&self.vaults.entering).get_mut(person) {
+                one.page = Some(address.to_owned());
+            }
+            self.tell(Event::Connectors);
+        };
+        let made = tokio::select! {
+            () = stop.cancelled() => return Err(CoreError::Invalid("this sign-in was given up")),
+            made = self.vaults.programs.proton_access(&folder, &vault, &extra, page) => made,
+        };
+        locked(&self.vaults.entering).remove(person);
+        self.tell(Event::Connectors);
+        let token = made.map_err(vault_refused)?;
+        Ok(Values::from([("token".to_owned(), token)]))
+    }
+
     /// How many logins the vault just typed holds, which tries it.
     pub(crate) async fn vault_count(
         &self,

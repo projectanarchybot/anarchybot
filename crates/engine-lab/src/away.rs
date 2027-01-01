@@ -29,6 +29,10 @@ const TOKEN: &str = "123456:good-token";
 const KEY: &str = "good-key";
 const PHONE_ID: &str = "100200300";
 const NUMBER: &str = "+55 11 90000-0000";
+/// The app the key is of, its secret, and the account of WhatsApp the number is in.
+const APP_ID: &str = "777";
+const APP_SECRET: &str = "app-secret";
+const ACCOUNT: &str = "555";
 const PATIENCE: Duration = Duration::from_secs(20);
 /// The keys of the subscription in the example of RFC 8291.
 pub const PUSH_KEYS: (&str, &str) = (
@@ -61,6 +65,10 @@ struct Kept {
     /// What people sent, by the id a chat service gave it.
     files: HashMap<String, Vec<u8>>,
     pushed: Vec<Pushed>,
+    /// The ready messages of the account: name, language and how its review stands.
+    templates: Vec<[String; 3]>,
+    /// How the review of a message made from now on stands. Absent: approved at once.
+    review: Option<String>,
     /// What waits to be said on the line of a chat service.
     frames: Vec<(lines::Line, Value)>,
     /// What was said on those lines, which numbers each envelope and event.
@@ -156,6 +164,17 @@ impl FakeAway {
             )
             .route("/{bot}/{method}", post(answer_bot))
             .route("/file/{bot}/docs/{id}", get(bot_file))
+            .route("/v23.0/debug_token", get(inspect_key))
+            .route(
+                "/v23.0/{id}/subscriptions",
+                get(app_calls).post(set_app_calls),
+            )
+            .route("/v23.0/{id}/subscribed_apps", post(subscribe_account))
+            .route("/v23.0/{id}/phone_numbers", get(account_numbers))
+            .route(
+                "/v23.0/{id}/message_templates",
+                get(list_templates).post(make_template),
+            )
             .route("/v23.0/{id}", get(look_up))
             .route("/v23.0/{id}/messages", post(take_message))
             .route("/v23.0/{id}/media", post(take_media))
@@ -182,6 +201,28 @@ impl FakeAway {
     #[must_use]
     pub const fn number_keys() -> (&'static str, &'static str) {
         (KEY, PHONE_ID)
+    }
+
+    /// Has the ready messages stand at this in the review, those kept and those made next.
+    pub fn review(&self, status: &str) {
+        let mut kept = self.shared.kept();
+        kept.review = Some(status.to_owned());
+        for template in &mut kept.templates {
+            status.clone_into(&mut template[2]);
+        }
+    }
+
+    /// Keeps a ready message the account already has, approved.
+    pub fn keep_template(&self, name: &str, language: &str) {
+        let template = [name, language, "APPROVED"].map(str::to_owned);
+        self.shared.kept().templates.push(template);
+    }
+
+    /// The names of the ready messages of the account.
+    #[must_use]
+    pub fn templates(&self) -> Vec<String> {
+        let kept = self.shared.kept();
+        kept.templates.iter().map(|one| one[0].clone()).collect()
     }
 
     /// Keeps a file a person sent. A media nobody kept is said to be on another host.
@@ -417,4 +458,100 @@ async fn take_media(State(shared): State<Shared>, headers: HeaderMap, body: Byte
     }
     let refused = shared.noted("media", read(&body));
     refused.unwrap_or_else(|| json_answer(StatusCode::OK, &json!({"id": "uploaded"})))
+}
+
+/// What the key is of and may do.
+async fn inspect_key(State(shared): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    let scopes = [
+        "whatsapp_business_management",
+        "whatsapp_business_messaging",
+    ];
+    let granted = json!([{"scope": scopes[0], "target_ids": [ACCOUNT]}]);
+    let answer = json!({"data": {"app_id": APP_ID, "scopes": scopes, "granular_scopes": granted}});
+    let refused = shared.noted("debug_token", Value::Null);
+    refused.unwrap_or_else(|| json_answer(StatusCode::OK, &answer))
+}
+
+/// The refusal of whoever does not come as the app itself.
+fn without_app(headers: &HeaderMap) -> Option<Response> {
+    let given = headers.get(header::AUTHORIZATION);
+    let as_app = format!("Bearer {APP_ID}|{APP_SECRET}");
+    let refusal = || json_answer(StatusCode::UNAUTHORIZED, &json!({"error": {"code": 190}}));
+    (!given.is_some_and(|given| *given == as_app)).then(refusal)
+}
+
+/// Where the app is called: nowhere until it was said.
+async fn app_calls(State(shared): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(refused) = without_app(&headers) {
+        return refused;
+    }
+    let kept = shared.kept();
+    let said = kept.calls.iter().any(|(name, _)| name == "subscriptions");
+    let of_messages =
+        json!({"object": "whatsapp_business_account", "fields": [{"name": "messages"}]});
+    let data = if said { vec![of_messages] } else { Vec::new() };
+    json_answer(StatusCode::OK, &json!({"data": data}))
+}
+
+async fn set_app_calls(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    if let Some(refused) = without_app(&headers) {
+        return refused;
+    }
+    done(&shared, "subscriptions", &body)
+}
+
+/// Notes a call that only has to be done.
+fn done(shared: &Shared, method: &str, body: &Bytes) -> Response {
+    let refused = shared.noted(method, read(body));
+    refused.unwrap_or_else(|| json_answer(StatusCode::OK, &json!({"success": true})))
+}
+
+async fn subscribe_account(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    done(&shared, "subscribed_apps", &body)
+}
+
+async fn account_numbers(headers: HeaderMap) -> Response {
+    let answer = || json_answer(StatusCode::OK, &json!({"data": [{"id": PHONE_ID}]}));
+    without_key(&headers).unwrap_or_else(answer)
+}
+
+async fn list_templates(State(shared): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    let kept = shared.kept();
+    let data: Vec<Value> = kept
+        .templates
+        .iter()
+        .map(|[name, language, status]| {
+            json!({"name": name, "language": language, "status": status})
+        })
+        .collect();
+    json_answer(StatusCode::OK, &json!({"data": data}))
+}
+
+async fn make_template(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    let body = read(&body);
+    if let Some(refused) = shared.noted("message_templates", body.clone()) {
+        return refused;
+    }
+    let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
+    let mut kept = shared.kept();
+    let status = kept.review.clone().unwrap_or_else(|| "APPROVED".to_owned());
+    let template = [text("name"), text("language"), status.clone()];
+    kept.templates.push(template);
+    json_answer(StatusCode::OK, &json!({"id": "1", "status": status}))
 }

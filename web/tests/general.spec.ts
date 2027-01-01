@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { WINDOW_CODE } from './preparing'
 import { card, dialog } from './regions'
 
 
@@ -132,8 +131,9 @@ test('starting with the computer is turned off, though the answer comes before t
   await expect(starts).not.toBeChecked()
 })
 
-test('the computer is kept awake with the code of the program, and let go without it', async ({ page }) => {
-  await openSettings(page)
+test('the computer is kept awake once the account says it is the person, and let go without asking', async ({ page }) => {
+  await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
+  await page.goto('/?scene=still&places=linked#/configuracoes')
   const program = card(page, 'O programa')
   const kept = program.getByRole('switch', { name: 'Impedir a suspensão do computador' })
   await expect(kept).not.toBeChecked()
@@ -141,9 +141,13 @@ test('the computer is kept awake with the code of the program, and let go withou
 
   await kept.click()
   const asked = dialog(page, 'Impedir a suspensão do computador?')
-  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(WINDOW_CODE)
-  await asked.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(asked).toHaveCount(0)
+  await expect(asked.getByRole('textbox')).toHaveCount(0)
+  await asked.getByRole('button', { name: 'Confirmar com a minha conta' }).click()
+  await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/confirm#/)
+
+  await page.goto('/?scene=still&places=linked#/confirmed/sim.assinado')
+  // The page goes back to where it was asked from once the confirmation is taken.
+  await expect(page).toHaveURL(/#\/configuracoes$/)
   await expect(kept).toBeChecked()
   await expect(program).toContainText('Ativo agora. A tela ainda desliga automaticamente')
 

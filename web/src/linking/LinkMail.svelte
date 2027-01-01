@@ -3,7 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { later } from '../lib/lazy'
   import { t } from '../lib/page-texts'
-  import type { MailAccount, MailServer, NewMailAccount } from '../lib/protocol'
+  import type { MailAccount } from '../lib/protocol'
   import { APPS, EMAIL } from '../lib/route'
   import Input from './Input.svelte'
   import LinkPage from './LinkPage.svelte'
@@ -17,22 +17,12 @@
 
   const identity = later(() => import('./MailIdentity.svelte'))
 
-  let other = $state(false)
   let editing = $state<string>()
   const edited = $derived(accounts.find((one) => one.id === editing))
   let address = $state('')
   let password = $state('')
-  let imapHost = $state('')
-  let imapPort = $state('993')
-  let smtpHost = $state('')
-  let smtpPort = $state('465')
-
-  const server = (host: string, port: string): MailServer => ({ host: host.trim(), port: Number(port) })
-
   async function link() {
-    const servers = other ? { imap: server(imapHost, imapPort), smtp: server(smtpHost, smtpPort) } : {}
-    const account: NewMailAccount = { address: address.trim(), password, ...servers }
-    const linked = await linking.run(() => app.ask({ type: 'addMailAccount', account }))
+    const linked = await linking.run(() => app.ask({ type: 'addMailAccount', account: { address: address.trim(), password } }))
     if (!linked) return
     onlinked()
     location.hash = EMAIL
@@ -45,9 +35,9 @@
   note={t.linking.mailNote}
   linked={accounts.map((one) => ({ id: one.id, name: one.name, detail: one.address, error: one.error }))}
   busy={linking.busy}
-  failure={linking.failure && t.linking.failed}
+  failure={linking.failure && (linking.reason === 'missing' ? t.linking.mailNotFound : t.linking.failed)}
+  stuck={linking.reason === 'missing' ? t.linking.mailHelp : undefined}
   back={accounts.length > 0 ? EMAIL : APPS}
-  bind:other
   onlink={() => void link()}
   onunlink={(id) => void linking.run(() => app.ask({ type: 'removeMailAccount', id }))}
   onedit={{ label: t.linking.identity, chosen: (id) => (editing = id) }}
@@ -55,17 +45,6 @@
 >
   <Input label={t.linking.mail} bind:value={address} type="email" autocomplete="email" required />
   <Input label={t.linking.password} bind:value={password} type="password" autocomplete="off" required help={t.linking.passwordHelp} />
-  {#if other}
-    {#snippet serverFields(group: string, host: string, port: string, set: (host: string, port: string) => void)}
-      <fieldset class="flex gap-3">
-        <legend class="mb-2 font-semibold">{group}</legend>
-        <div class="min-w-0 flex-1"><Input label={t.linking.host} bind:value={() => host, (next) => set(next, port)} required /></div>
-        <div class="w-24 flex-none"><Input label={t.linking.port} bind:value={() => port, (next) => set(host, next)} inputmode="numeric" required /></div>
-      </fieldset>
-    {/snippet}
-    {@render serverFields(t.linking.reading, imapHost, imapPort, (host, port) => ([imapHost, imapPort] = [host, port]))}
-    {@render serverFields(t.linking.sending, smtpHost, smtpPort, (host, port) => ([smtpHost, smtpPort] = [host, port]))}
-  {/if}
   <PasswordHelp />
 </LinkPage>
 

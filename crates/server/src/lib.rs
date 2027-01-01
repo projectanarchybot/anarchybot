@@ -217,6 +217,8 @@ pub struct Config {
     pub google: Option<anarchy_core::GooglePlaces>,
     /// Where the programs of the password vaults are, instead of `PATH`, to test with.
     pub vault_programs: Option<PathBuf>,
+    /// Where the e-mail and calendar servers of any address are said to be, to test with.
+    pub found_servers: Option<PathBuf>,
     /// An origin taken for a push service besides those of the browsers, and for the address
     /// that waits for signs of life besides those of the web, to test with.
     pub push_service: Option<String>,
@@ -456,6 +458,7 @@ impl Server {
             settings.google = places;
         }
         settings.vault_programs = config.vault_programs;
+        settings.found_servers = config.found_servers;
         settings.push_service.clone_from(&config.push_service);
         // In the tests, the same imitation stands for another system told of what ends and for an
         // AI of this machine.

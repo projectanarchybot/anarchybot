@@ -3,7 +3,7 @@
 /// Every command of these pages.
 let pageCommandsSent = [
     "items", "saveItem", "moveItem", "startItem", "finishItem", "removeItem", "boardLine", "lineUp", "agenda",
-    "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent",
+    "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -18,13 +18,14 @@ private func texts(_ values: [String]) -> Value {
 extension Command {
     static func items(
         page: Int, stage: String? = nil, from: String? = nil, to: String? = nil, done: Bool? = nil,
-        doneSince: Int64? = nil
+        doneSince: Int64? = nil, kind: String? = nil
     ) -> Command {
         plain(
             "items",
             [
                 "stage": stage.map(Value.text), "from": from.map(Value.text), "to": to.map(Value.text),
-                "done": done.map(Value.flag), "doneSince": doneSince.map(Value.number), "page": .number(Int64(page)),
+                "done": done.map(Value.flag), "doneSince": doneSince.map(Value.number), "kind": kind.map(Value.text),
+                "page": .number(Int64(page)),
             ])
     }
 
@@ -48,6 +49,15 @@ extension Command {
 
     public static func removeItem(_ id: String) -> Command {
         plain("removeItem", ["id": .text(id)])
+    }
+
+    /// What a month spent, `YYYY-MM`.
+    public static func money(month: String) -> Command {
+        plain("money", ["month": .text(month)])
+    }
+
+    public static func routines() -> Command {
+        plain("routines")
     }
 
     static func boardLine() -> Command {

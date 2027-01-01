@@ -1,161 +1,225 @@
-// Coming in: the address and the six digits, or the drawing of "Entrar em outro aparelho".
-import AVFoundation
+// Coming in, which is through the account: the e-mail and the password, the wait for the person to say it is
+// them, and the computers when there is more than one to open. Nothing of an address is asked.
 import AnarchyShared
 import SwiftUI
-
-private let digits = 6
 
 struct Entrance: View {
     @Environment(\.words) var words
     let graph: Graph
+    /// The server no longer knows this device, so the account of before is let go of.
     let expired: Bool
-    @State var written = ""
-    @State var code = ""
-    @State var wrong = ""
-    @State var busy = false
-    @State var scanning = false
-    /// An address whose certificate the person has yet to compare, and its print.
-    @State var unknown: (place: Place, pairing: Bool, print: String)?
-    @State var trusted: String?
 
     var body: some View {
-        if scanning {
-            Scan { read in
-                scanning = false
-                guard let read else { return }
-                written = read.components(separatedBy: "/enter?")[0]
-                go(read)
-            }
-        } else {
-            GeometryReader { room in
-                ScrollView {
-                    card
-                        .padding(20)
-                        .frame(maxWidth: .infinity, minHeight: room.size.height)
-                }
-                .scrollDismissesKeyboard(.interactively)
-            }
-            .onAppear {
-                if written.isEmpty { written = graph.session?.server.origin ?? "" }
+        let signing = graph.signingIn
+        // One view whatever the step, so that what follows is done once, as the screen comes.
+        ZStack {
+            switch signing.step {
+            case .form(let email, let problem, let busy):
+                SignIn(graph: graph, expired: expired, email: email, problem: problem, busy: busy)
+            case .looking:
+                Sheeted {}
+            case .choose(let computers, let opening, let problem):
+                Servers(computers: computers, opening: opening, problem: problem) { signing.choose($0) }
+            case .waiting(let computer, let email, let byMail):
+                Waiting(computer: computer, email: email, byMail: byMail) { signing.cancel() }
             }
         }
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Mark()
-            if let asked = unknown {
-                Title(words.app_printTitle)
-                Text(words.app_printText).letters().foregroundStyle(Tint.muted)
-                Text(asked.print).letters(Letters.s16, mono: true)
-                PillButton(text: words.app_printSame, fill: .strong, height: 52, wide: true) {
-                    trusted = asked.print
-                    unknown = nil
-                    knock(asked.place, pairing: asked.pairing)
-                }
-                PillButton(text: words.cancel, height: 52, wide: true) { unknown = nil }
-            } else {
-                form
-            }
-        }
-        .padding(24)
-        .background(
-            Tint.panel.shadow(.drop(color: .black.opacity(0.08), radius: 2, y: 1)),
-            in: RoundedRectangle(cornerRadius: 32))
-    }
-
-    @ViewBuilder
-    private var form: some View {
-        Title(words.enter_title)
-        Text(expired ? words.enter_again : words.enter_ask).letters().foregroundStyle(Tint.muted)
-        Text(words.app_address).letters(Letters.s13).foregroundStyle(Tint.muted)
-        PillField(hint: words.app_addressHint, asks: words.app_address, text: $written)
-            .keyboardType(.URL)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .accessibilityIdentifier("address")
-        CodeBoxes(code: $code)
-        Failure(text: wrong)
-        PillButton(text: words.enter_button, fill: .strong, height: 52, wide: true) { go(written) }
-            .disabled(busy || written.allSatisfy(\.isWhitespace) || code.count != digits)
-            .accessibilityIdentifier("enter")
-        if AVCaptureDevice.default(for: .video) != nil {
-            PillButton(text: words.app_scan, height: 52, wide: true) { scan() }.disabled(busy)
-        }
-    }
-
-    private func go(_ text: String) {
-        switch address(of: text) {
-        case .bad: wrong = words.app_badAddress
-        case .open: wrong = words.app_openAddress
-        case .good(let place): knock(place, pairing: isPairing(place.path))
-        }
-    }
-
-    private func knock(_ place: Place, pairing: Bool) {
-        busy = true
-        wrong = ""
-        let door = Door(device: Graph.device, print: trusted)
-        let code = code
-        Task {
-            let entry = if pairing { await door.follow(place) } else { await door.enter(place, code: code) }
-            switch entry {
-            case .entered(let server): await graph.enter(server)
-            case .wrong:
-                wrong = words.enter_wrong
-                self.code = ""
-            case .locked(let seconds): wrong = words.enter_tooMany(seconds)
-            case .unreachable: wrong = words.enter_unreachable
-            case .unknown(let print): unknown = (place, pairing, print)
-            }
-            busy = false
-        }
-    }
-
-    private func scan() {
-        Task {
-            if await AVCaptureDevice.requestAccess(for: .video) {
-                scanning = true
-            } else {
-                wrong = words.app_noCamera
-            }
+        .task {
+            if expired { signing.expired() } else { signing.resume() }
         }
     }
 }
 
-/// One field drawn as six boxes, so that the keyboard and VoiceOver see one thing.
-private struct CodeBoxes: View {
-    @Environment(\.words) private var words
-    @Binding var code: String
-    @FocusState private var writing: Bool
+/// The mark and the name on top, as every screen of the account.
+private struct Sheeted<Content: View>: View {
+    @ViewBuilder let content: Content
 
     var body: some View {
-        let typed = Array(code)
-        ZStack {
-            HStack(spacing: 6) {
-                ForEach(0..<digits, id: \.self) { at in
-                    Text(at < typed.count ? String(typed[at]) : "")
-                        .letters(Letters.s22, .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                        .boxed(
-                            radius: 16, fill: Tint.field, edge: at == typed.count && writing ? Tint.blue : Tint.outline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Mark(size: 36)
+                    Text("anarchy").letters(Letters.s18, .semibold)
                 }
+                .padding(.top, 20)
+                .padding(.bottom, 10)
+                content
             }
-            .accessibilityHidden(true)
-            // What is typed goes to a field nobody sees, over the boxes.
-            TextField("", text: $code)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .focused($writing)
-                .foregroundStyle(.clear)
-                .tint(.clear)
-                .frame(minHeight: 60)
-                .accessibilityLabel(words.enter_code)
-                .accessibilityIdentifier("code")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
         }
-        .onChange(of: code) {
-            let kept = String(code.filter(\.isNumber).prefix(digits))
-            if kept != code { code = kept }
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
+/// Why it was not done, in the words of the screen.
+@MainActor
+private func said(_ problem: Problem?, _ words: any Words, _ pages: any PageWords) -> String {
+    switch problem {
+    case nil: ""
+    case .refused: pages.door_refused_ask
+    case .over: words.app_account_over
+    case .failed(let why, let wait):
+        switch why {
+        case .wrong: words.app_account_wrong
+        case .unverified: words.app_account_unverified
+        case .tooMany: words.enter_tooMany(wait)
+        case .signedOut: words.app_account_again
+        case .away: words.app_account_away
+        case .closed: words.app_account_closed
+        case .offline: words.app_account_offline
         }
+    }
+}
+
+private struct SignIn: View {
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.openURL) var open
+    let graph: Graph
+    let expired: Bool
+    let problem: Problem?
+    let busy: Bool
+    @State private var email: String
+    @State private var password = ""
+
+    init(graph: Graph, expired: Bool, email: String, problem: Problem?, busy: Bool) {
+        self.graph = graph
+        self.expired = expired
+        self.problem = problem
+        self.busy = busy
+        _email = State(initialValue: email)
+    }
+
+    private var ready: Bool { !busy && !email.allSatisfy(\.isWhitespace) && !password.isEmpty }
+
+    var body: some View {
+        Sheeted {
+            Title(words.app_account_title)
+            Text(expired ? words.app_account_again : words.app_account_note).letters().foregroundStyle(Tint.muted)
+            entry(words.app_account_email, $email, .emailAddress, "email")
+            entry(words.app_account_password, $password, .password, "password")
+            Failure(text: said(problem, words, pages))
+            PillButton(text: words.app_account_signIn, fill: .strong, height: 52, wide: true, action: go)
+                .disabled(!ready)
+                .accessibilityIdentifier("enter")
+            PillButton(text: words.app_account_create, height: 52, wide: true) { site("sign-up") }
+            PillButton(text: words.app_account_forgot, fill: .quiet, wide: true) { site("forgot") }
+        }
+    }
+
+    /// A field with its name above, which says its kind to whoever keeps passwords on the telephone.
+    private func entry(_ label: String, _ text: Binding<String>, _ kind: UITextContentType, _ id: String)
+        -> some View
+    {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).letters(Letters.s13).accessibilityHidden(true)
+            PillField(
+                hint: "", asks: label, text: text, keyboard: kind == .emailAddress ? .emailAddress : .default,
+                secret: kind == .password
+            )
+            .textContentType(kind == .emailAddress ? .username : .password)
+            .submitLabel(.go)
+            .onSubmit(go)
+            .accessibilityIdentifier(id)
+        }
+    }
+
+    private func go() {
+        if ready { graph.signingIn.signIn(email, password) }
+    }
+
+    private func site(_ page: String) {
+        Task {
+            if let url = URL(string: "\(await graph.account.at)/#\(page)") { open(url) }
+        }
+    }
+}
+
+private struct Waiting: View {
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    let computer: String
+    let email: String
+    let byMail: Bool
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Sheeted {
+                VStack(spacing: 14) {
+                    Icon(art: Icons.mail, ink: Tint.blue, size: 64, lit: true)
+                        .padding(.bottom, 6)
+                    Title(byMail ? words.app_account_mailTitle : pages.door_title, size: Letters.s22)
+                    Text(
+                        byMail
+                            ? words.app_account_mailText(email)
+                            : "\(pages.door_ask(computer)) \(words.app_account_entersAlone)"
+                    )
+                    .letters()
+                    .foregroundStyle(Tint.muted)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 80)
+            }
+            PillButton(text: words.cancel, height: 52, wide: true, action: cancel).padding(20)
+        }
+    }
+}
+
+private struct Servers: View {
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    let computers: [Computer]
+    let opening: Int64?
+    let problem: Problem?
+    let choose: (Computer) -> Void
+
+    var body: some View {
+        Sheeted {
+            Title(words.app_account_servers)
+            Failure(text: said(problem, words, pages))
+            if computers.isEmpty && problem == nil {
+                Text(words.app_account_none).letters().foregroundStyle(Tint.muted)
+            }
+            ForEach(computers, id: \.id) { computer in
+                Button {
+                    choose(computer)
+                } label: {
+                    row(computer)
+                }
+                .buttonStyle(.plain)
+                .disabled(!computer.online || opening != nil)
+                .accessibilityIdentifier("computer")
+            }
+        }
+    }
+
+    /// The block of the drawing, flat and of the colour of a field, not a card that stands out.
+    private func row(_ computer: Computer) -> some View {
+        HStack(spacing: 12) {
+            Icon(art: Icons.monitor, ink: Tint.green, size: 36, lit: true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(computer.label).letters(Letters.s15, .semibold)
+                Text(standing(computer)).letters(Letters.s13).foregroundStyle(Tint.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !computer.online {
+                Tag(words.app_account_off)
+            } else if opening != computer.id {
+                Icon(art: Icons.chevronRight, ink: Tint.muted, size: 18)
+            }
+        }
+        .padding(14)
+        .background(Tint.field, in: RoundedRectangle(cornerRadius: 18))
+        .contentShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    /// "Ligado agora", or since when it is off.
+    private func standing(_ computer: Computer) -> String {
+        if computer.online { return words.app_account_on }
+        guard let seen = computer.seenAt else { return words.app_account_off }
+        return words.app_account_offSince(words.since(seen))
     }
 }

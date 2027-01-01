@@ -36,6 +36,7 @@ import anarchy.shared.contract.Space
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.link.Said
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -51,6 +52,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +66,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** How often it is asked how far the looking goes. */
 private const val FIXING_MS = 700L
@@ -432,11 +436,28 @@ private fun RemoveSheet(
     val copies = remember { Answer<CopiesSent>() }
     var copy by rememberSaveable { mutableStateOf(true) }
     var typed by rememberSaveable { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    // Never saved with the screen.
+    var password by remember { mutableStateOf("") }
     var failure by rememberSaveable { mutableStateOf("") }
     var sent by remember { mutableStateOf(false) }
+    val byAccount = activity.graph.byAccount
+    if (needsCode) {
+        DisposableEffect(Unit) {
+            activity.secret(true)
+            onDispose { activity.secret(false) }
+        }
+    }
     // Without an answer, the copy is offered as a download.
     LaunchedEffect(Unit) { copies.ask(activity, w, CareCommands.copies(), "care", CopiesSent.serializer()) }
+
+    fun refused(why: String) {
+        sent = false
+        failure = why
+    }
+
+    /** Answered once the backup is out, over which the sheet of the removal shows meanwhile. */
+    fun send(confirmation: String?) =
+        activity.change(CareCommands.removeServer(typed.trim(), copy, confirmation), ::refused) { onClose() }
 
     fun remove() {
         if (!typed.trim().equals(name, ignoreCase = true)) {
@@ -445,12 +466,19 @@ private fun RemoveSheet(
         }
         failure = ""
         sent = true
-        val command = CareCommands.removeServer(typed.trim(), copy, code.trim().takeIf { needsCode })
-        // Answered once the copy is out, over which the sheet of the removal shows meanwhile.
-        activity.change(command, {
-            sent = false
-            failure = it
-        }) { onClose() }
+        if (!needsCode) {
+            send(null)
+            return
+        }
+        // The server says where it is to be confirmed, and the password confirms it there.
+        activity.change(Commands.confirmPerson("removeServer"), ::refused) { page ->
+            activity.graph.tell {
+                when (val said = withContext(Dispatchers.IO) { activity.graph.confirm(page, password) }) {
+                    is Said.Got -> send(said.value)
+                    is Said.Failed -> refused(w.accountSaid(said))
+                }
+            }
+        }
     }
 
     Sheet(pages.care_removing_title(name), onClose) {
@@ -460,12 +488,23 @@ private fun RemoveSheet(
         Switch(pages.care_removing_copy, copy, where) { copy = it }
         Say(pages.care_removing_type(name), weight = FontWeight.Medium)
         Field(typed, { typed = it }, pages.care_removing_type(name), Modifier.testTag("removeName"), boxed = true)
-        if (needsCode) {
-            Say(pages.places_windowCode, weight = FontWeight.Medium)
-            Field(code, { code = it }, pages.places_windowCode, keyboard = KeyboardType.Number, boxed = true)
-            Say(pages.places_noWindow, size = LetterSizes.s13, color = colors.muted)
+        if (needsCode && byAccount) {
+            Say(pages.places_proveText, color = colors.muted)
+            Say(w.app_account_password, weight = FontWeight.Medium)
+            Field(
+                password,
+                { password = it },
+                "",
+                Modifier.testTag("removePassword"),
+                keyboard = KeyboardType.Password,
+                hidden = true,
+                boxed = true,
+                label = w.app_account_password,
+            )
+        } else if (needsCode) {
+            Say(w.app_account_again, color = colors.muted)
         }
-        val ready = !sent && typed.isNotBlank() && (!needsCode || code.isNotBlank())
+        val ready = !sent && typed.isNotBlank() && (!needsCode || byAccount && password.isNotEmpty())
         Button(pages.care_removing_go, ::remove, Modifier.fillMaxWidth(), Look.Danger, enabled = ready)
         Button(w.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
     }

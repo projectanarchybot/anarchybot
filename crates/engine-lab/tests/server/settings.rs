@@ -132,11 +132,7 @@ async fn a_key_reaches_the_tools_and_is_never_shown() -> Result<()> {
     // Kept across a restart, and gone when removed.
     let Team { running, tab, .. } = team;
     drop(tab);
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    let running = Running::over(folders, PING_EVERY).await?;
+    let running = running.restarted().await?;
     let tab = running.tab().await?;
     let mut team = Team {
         running,

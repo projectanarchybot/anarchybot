@@ -10,6 +10,8 @@ enum Screen: Hashable {
     case page(String)
     /// A conversation, or one still to be begun with these bots.
     case chat(String?, [String])
+    /// A conversation still to be begun, with something already in the box.
+    case begin(String, String)
 }
 
 enum Tab {
@@ -34,25 +36,36 @@ final class Way {
 
 struct Root: View {
     let graph: Graph
+    /// The opening plays once, when the app starts.
+    @State private var opened = false
 
     var body: some View {
         ZStack {
             Tint.window.ignoresSafeArea()
             if graph.ready {
                 if graph.session != nil && graph.team.link != .signedOut {
-                    Inside(graph: graph)
+                    // Neither of the two whole screens signs anybody out, nor loses what waits to be sent.
+                    switch graph.team.link {
+                    case .appTooOld: AppOld(graph: graph)
+                    case .serverTooOld(let name): ServerOld(graph: graph, name: name)
+                    default: Inside(graph: graph)
+                    }
                 } else {
                     Entrance(graph: graph, expired: graph.session != nil)
                 }
             }
         }
         .foregroundStyle(Tint.ink)
+        .overlay {
+            if !opened { Opening(ready: graph.ready) { opened = true } }
+        }
         .veiled()
         .environment(\.words, graph.words)
         .environment(\.pages, graph.pages)
         .environment(\.locale, Locale(identifier: graph.choices.language))
         .preferredColorScheme(scheme)
         .task { await graph.begin() }
+        .onReceive(NotificationCenter.default.publisher(for: .placeAsked)) { _ in graph.takeAskedPlace() }
     }
 
     private var scheme: ColorScheme? {
@@ -101,6 +114,33 @@ private struct Inside: View {
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
     }
 
+    /// The screen of a place the web addresses; nothing is the first one.
+    private func screen(_ place: String) -> Screen? {
+        let parts = place.dropFirst(2).split(separator: "/").map(String.init)
+        let words = graph.words
+        switch parts.first {
+        case "conversa" where parts.count == 2: return .chat(parts[1], [])
+        case "novo-bot": return .newBot
+        case "pedidos": return .requests
+        case "nova" where parts.count > 1:
+            let bot = parts[1]
+            switch parts.count > 2 ? parts[2] : "" {
+            case "gasto":
+                return .begin(bot, words.app_draftExpense + parts.dropFirst(3).joined(separator: "/"))
+            case "tarefa": return .begin(bot, words.app_draftTask)
+            case "lista": return .begin(bot, words.app_draftList)
+            case "ligar":
+                let latest = graph.team.workspace?.conversations.filter { $0.agentIds == [bot] }
+                    .max { $0.updatedAt < $1.updatedAt }
+                guard let latest else { return .chat(nil, [bot]) }
+                Task { await graph.ring(latest.id, bot, from: .new) }
+                return .chat(latest.id, [])
+            default: return .chat(nil, [bot])
+            }
+        default: return nil
+        }
+    }
+
     /// A call covers the app until it is put away.
     private var calling: Binding<Bool> {
         Binding(
@@ -128,6 +168,7 @@ private struct Inside: View {
                     case .newBot: NewBot(graph: graph)
                     case .page(let key): Page(graph: graph, way: way, key: key)
                     case .chat(let id, let agentIds): Chat(graph: graph, id: id, agentIds: agentIds)
+                    case .begin(let bot, let draft): Chat(graph: graph, id: nil, agentIds: [bot], draft: draft)
                     }
                 }
                 .screen()
@@ -136,7 +177,7 @@ private struct Inside: View {
         .onChange(of: graph.asked, initial: true) {
             guard let asked = graph.asked else { return }
             way.tab = .home
-            way.path = asked.map { [.chat($0, [])] } ?? []
+            way.path = asked.flatMap(screen).map { [$0] } ?? []
             graph.asked = nil
         }
     }

@@ -34,6 +34,9 @@ public struct ConversationSummary: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var title: String = ""
     @Lenient public var agentIds: [String] = []
     @Lenient public var waiting: Int = 0
+    /// What was said last, as a list of conversations shows it.
+    @Lenient public var latest: String = ""
+    @Lenient public var updatedAt: Int64 = 0
 }
 
 public struct Doing: Codable, Sendable, Equatable {
@@ -58,6 +61,8 @@ public struct Request: Codable, Sendable, Equatable {
     public var messageId: String
     public var agentId: String
     @Lenient public var at: Int64 = 0
+    /// What it is about, in a few words.
+    @Lenient public var title: String = ""
     public var approval: Approval
 }
 
@@ -88,6 +93,8 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var conversations: [ConversationSummary] = []
     @Lenient public var requests: [Request] = []
     @Lenient public var live: [Live] = []
+    /// The flows that run.
+    @Lenient public var runs: [FlowRun] = []
     /// Who has a calendar linked.
     @Lenient public var calendarOf: [String] = []
     /// Another one means the things, or the events, are to be asked for again.
@@ -169,4 +176,64 @@ public struct Home: Codable, Sendable, Equatable {
     @Lenient public var callsMe: String = ""
     @Lenient public var ready: [Ready] = []
     @Lenient public var coming: [Coming] = []
+    /// The numbers the person chose to follow in the week.
+    @Lenient public var week: [WeekNumber] = []
+}
+
+public struct WeekNumber: Codable, Sendable, Equatable {
+    @Lenient public var label: String = ""
+    public var done: Int64?
+    @Lenient public var of: Int64 = 0
+    /// Present when it is money, in cents.
+    public var currency: String?
+}
+
+public struct RunStep: Codable, Sendable, Equatable {
+    public var agentId: String?
+    @Lenient public var task: String = ""
+    public var title: String?
+    @Lenient public var state: String = ""
+}
+
+public struct FlowRun: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var conversationId: String = ""
+    @Lenient public var name: String = ""
+    @Lenient public var state: String = ""
+    @Lenient public var step: Int = 0
+    @Lenient public var steps: [RunStep] = []
+}
+
+/// When a routine runs, as much of it as a widget looks at.
+public struct When: Codable, Sendable, Equatable {
+    @Lenient public var kind: String = ""
+    /// `HH:MM`.
+    @Lenient public var at: String = ""
+    public var monthDay: Int?
+}
+
+public struct Run: Codable, Sendable, Equatable {
+    @Lenient public var at: Int64 = 0
+    @Lenient public var status: String = ""
+    @Lenient public var conversationId: String = ""
+    /// It found nothing to say.
+    @Lenient public var quiet: Bool = false
+}
+
+public struct Routine: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var name: String = ""
+    @Lenient public var agentId: String = ""
+    @Lenient public var on: Bool = false
+    public var `when`: When
+    /// Present in one that only watches.
+    public var watch: Value?
+    @Lenient public var runs: [Run] = []
+}
+
+/// A summary the server can speak, at `/listen/{id}`.
+public struct Piece: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var title: String = ""
+    public var agentId: String?
 }

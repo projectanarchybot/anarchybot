@@ -108,7 +108,8 @@ struct Chat: View {
                 VStack(spacing: gap) {
                     ForEach(shown) { message in
                         MessageRow(
-                            graph: graph, message: message, agent: message.agentId.map { team.agent($0) },
+                            graph: graph, conversationId: id, message: message,
+                            agent: message.agentId.map { team.agent($0) },
                             queued: team.queued.contains(message.id), face: face(of: message),
                             reader: message.readBy.map { team.agent($0).name },
                             asker: message.asked.map { team.agent($0.agentId).name },

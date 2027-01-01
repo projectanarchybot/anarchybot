@@ -1,5 +1,5 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
-import type { Door, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
+import type { AccountStanding, Door, HomeStanding, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 
 const project = { id: 'loja', name: 'loja', path: '~/loja' }
 
@@ -13,19 +13,21 @@ const workspace: Workspace = {
   live: [],
 }
 
-/** A program that lets no one in until its code is typed. `tries` answers each attempt in turn. */
-export async function signedOut(page: Page, tries: { status: number; headers?: Record<string, string> }[] = [], arrival?: Door['arrival'], sure?: string) {
-  /** How the door of the account answers, when the program is reached through one. */
-  let door: Door | undefined = arrival && { door: 'account', arrival, computer: 'Casa', site: 'https://exemplo.com/', sure }
-  const seen: string[] = []
+export const SITE = 'https://exemplo.com/'
+
+/** How the door of an address of the server answers. */
+type Home = Omit<HomeStanding, 'door'>
+
+/** A program that lets no one in until it is said to. At an address of the server unless `arrival` says it is reached through an account. */
+export async function signedOut(page: Page, arrival?: AccountStanding['arrival'], sure?: string, home: Home = { joined: true, here: false, site: SITE }) {
+  let door: Door = arrival ? { door: 'account', arrival, computer: 'Casa', site: SITE, sure } : { door: 'home', ...home }
   let inside = false
   let open: WebSocketRoute | undefined
   await page.route('**/session', async (route) => {
-    if (route.request().method() === 'GET') return route.fulfill(inside ? { status: 204 } : { status: 401, ...(door && { json: door }) })
-    seen.push((route.request().postDataJSON() as { code: string }).code)
-    const answer = tries.shift() ?? { status: 204 }
-    inside = answer.status === 204
-    await route.fulfill(answer)
+    if (route.request().method() === 'GET') return route.fulfill(inside ? { status: 204 } : { status: 401, json: door })
+    // What the link of an invitation sends.
+    inside = true
+    await route.fulfill({ status: 204 })
   })
   await page.routeWebSocket('/live', (socket) => {
     if (!inside) return void socket.close()
@@ -40,12 +42,10 @@ export async function signedOut(page: Page, tries: { status: number; headers?: R
     })
   })
   return {
-    /** The codes typed, in order. */
-    seen,
-    /** The person answers on a device already in. */
+    /** The person answers on a device already in, or this browser is let in by another way. */
     answer: (yes: boolean) => {
       if (yes) inside = true
-      else if (door) door = { ...door, arrival: 'refused' }
+      else if (door.door === 'account') door = { ...door, arrival: 'refused' }
     },
     /** Ends the session, as another browser may. */
     end: async () => {

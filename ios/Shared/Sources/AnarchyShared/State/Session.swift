@@ -44,11 +44,11 @@ public final class Session: Listener {
 
     private var looked: @Sendable (String, String) -> Void = { _, _ in }
 
-    public init(door: Door, server: Server, store: any Store, zone: String) {
+    public init(door: Door, server: Server, store: any Store, zone: String, numbers: Numbers = Numbers()) {
         self.door = door
         self.server = server
         self.store = store
-        link = Link(door: door, server: server, outbox: store, zone: zone)
+        link = Link(door: door, server: server, outbox: store, zone: zone, numbers: numbers)
         let loaded = store.load()
         kept.workspace = loaded.workspace
         kept.home = loaded.home
@@ -222,6 +222,11 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
+    /// Says a command whose answer is waited for by who asks, however long it takes.
+    func tell(_ command: Command, reply: @escaping (Reply) -> Void) {
+        link.tell(command, reply: reply)
+    }
+
     /// Says a command of a call. Refused, it is not a thing the person wrote that was lost.
     func say(_ command: Command, reply: @escaping (Reply) -> Void = { _ in }) {
         link.tell(command, reply: reply)
@@ -246,6 +251,29 @@ public final class Session: Listener {
         await withCheckedContinuation { done in
             link.tell(command) { done.resume(returning: $0) }
         }
+    }
+
+    /// Nil when the report got there, or why not.
+    public func report(_ conversationId: String, messageId: String, reason: String, note: String, answer: Bool)
+        async -> String?
+    {
+        await refusal(
+            Commands.report(conversationId, messageId: messageId, reason: reason, note: note, answer: answer))
+    }
+
+    public func eraseAccount() async -> String? {
+        await refusal(Commands.eraseAccount())
+    }
+
+    /// Asks the server to update itself, which is open to an app it is too old for. The status, or nothing
+    /// when it never got there.
+    public func askUpdate() async -> Int? {
+        await door.askUpdate(server)
+    }
+
+    /// What the server says of the version it keeps for the apps.
+    public func offer() async -> ServerOffer? {
+        await door.offer(server)
     }
 
     public func loadOlder(_ conversationId: String) {
@@ -311,7 +339,9 @@ public final class Session: Listener {
             call?.news(news)
         case .phone(let phone):
             state.phone = phone
-        case .welcome, .reply:
+        case .welcome(_, _, let server):
+            state.serverVersion = server.version
+        case .reply:
             break
         }
     }

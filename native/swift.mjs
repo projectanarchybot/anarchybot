@@ -93,13 +93,22 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, icons, bodies, eyes, logo, apps }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening, contract }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
   const dot = (one) =>
     `  MarkDot(x: ${one.x}, y: ${one.y}, radius: ${one.r}, stroke: ${one.stroke}, color: ${text(one.color === 'none' ? 'ink' : one.color)}),`
-  return `${HEADER}public enum Letters {
+  return `${HEADER}/** Where the accounts are, from the server's own source. */
+public let serviceDomain = ${text(domain)}
+
+/** The contract this app speaks with the server, and the oldest one of a server it takes. */
+public enum Contract {
+  public static let speaks = ${contract.speaks}
+  public static let least = ${contract.least}
+}
+
+public enum Letters {
 ${letters.join('\n')}
 }
 
@@ -119,6 +128,16 @@ ${Object.entries(bodies)
 public let botEyes: [String: Eyes] = [
 ${Object.entries(eyes).map(eye).join('\n')}
 ]
+
+/** What the opening of the app is made of, as web/src/opening/motion.ts has it. */
+public enum OpeningValues {
+  public static let side = ${opening.side.narrow}.0
+${['duration', 'fade', 'patience', 'beat', 'next', 'growth', 'kept', 'turned', 'thinning', 'thinnest', 'beyond']
+  .map((name) => `  public static let ${name}: Double = ${opening[name]}`)
+  .join('\n')}
+  public static let curve: [Double] = [${opening.curve.join(', ')}]
+  public static let aims: [Double] = [${opening.aims.join(', ')}]
+}
 
 public let markDots: [MarkDot] = [
 ${logo.map(dot).join('\n')}
@@ -222,7 +241,7 @@ function icon({ circles, background }) {
 }
 
 /** The reasons the system shows when it asks a permission, which it takes from files of its own. */
-function reasons({ pt, en }) {
+function reasons({ pt, en }, version) {
   const asked = [
     ['NSCameraUsageDescription', 'WHY_CAMERA', 'app_whyCamera'],
     ['NSLocalNetworkUsageDescription', 'WHY_LOCAL_NETWORK', 'app_whyLocalNetwork'],
@@ -230,10 +249,36 @@ function reasons({ pt, en }) {
   ]
   const strings = (said) => asked.map(([key, , word]) => `${text(key)} = ${text(said[word].value)};`).join('\n') + '\n'
   return [
-    ['app/Reasons.xcconfig', asked.map(([, setting, word]) => `${setting} = ${en[word].value}`).join('\n') + '\n'],
+    [
+      'app/Build.xcconfig',
+      // The number of the release, which the app and its widgets are held to.
+      [`MARKETING_VERSION = ${version}`, ...asked.map(([, setting, word]) => `${setting} = ${en[word].value}`)].join('\n') + '\n',
+    ],
     ['app/en.lproj/InfoPlist.strings', strings(en)],
     ['app/pt.lproj/InfoPlist.strings', strings(pt)],
   ]
+}
+
+/** The titles the system shows of the widgets and of what they ask, which it takes from files of its own. */
+/** The words of the shortcuts, as `ios/App/Sources/Shortcuts.swift` has them. */
+const SPOKEN = ['app_talkToBot', 'newConversation', 'app_addToList', 'app_noteSpending', 'app_seeWaiting']
+
+function titles(languages) {
+  return Object.entries(languages).flatMap(([language, said]) => {
+    const lines = Object.entries(said)
+      .filter(([name, word]) => /^(app_|call_phone$|newConversation$)/.test(name) && word.kind === 'text')
+      .map(([name, word]) => `${text(name)} = ${text(word.value)};`)
+    // What is said to Siri names the app; the English words are those written in the code.
+    const phrases = SPOKEN.map((name) => {
+      const spoken = (words) => `${words[name].value} ${language === 'pt' ? 'no' : 'in'} \${applicationName}`
+      const english = `${languages.en[name].value} in \${applicationName}`
+      return `${text(english)} = ${text(spoken(said))};`
+    })
+    return [
+      [`app/${language}.lproj/Localizable.strings`, lines.join('\n') + '\n'],
+      [`app/${language}.lproj/AppShortcuts.strings`, phrases.join('\n') + '\n'],
+    ]
+  })
 }
 
 export function writeApple(out, said, pages, held) {
@@ -250,7 +295,8 @@ export function writeApple(out, said, pages, held) {
     ],
     ['app/Assets.xcassets/AppIcon.appiconset/icon.png', icon(held.launcher)],
     ...colorsets(held),
-    ...reasons(said),
+    ...reasons(said, held.version),
+    ...titles(said),
   ]
   for (const [path, content] of files) {
     const to = join(out, 'apple', path)

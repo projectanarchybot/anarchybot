@@ -1,12 +1,18 @@
 # anarchy — privacy policy
 
-[Português](privacidade.md) · Last change: 2026-12-25
+[Português](privacidade.md) · Last change: 2027-01-01
 
-This is the privacy policy of **anarchy**, the Android app (phone and Wear OS watch) and the program it talks to, both of the open source project [anarchy-bot](https://github.com/projectanarchybot/anarchybot).
+This is the privacy policy of **anarchy**, the Android app (phone and Wear OS watch), the iPhone app and the program they talk to, all of the open source project [anarchy-bot](https://github.com/projectanarchybot/anarchybot).
 
 ## The short of it
 
-anarchy is a client of **your own server**: the program runs on a computer that you, or somebody you know, takes care of. The project runs no server for you, keeps no account of yours and receives nothing you write, say or show, except what you report ([below](#reporting-an-answer)). The app has no advertising and no analytics library.
+anarchy is a client of **your own server**: the program runs on a computer that you, or somebody you know, takes care of. The project receives nothing you write, say or show, except what you report ([below](#reporting-an-answer)). The app has no advertising and no analytics library.
+
+## Your account
+
+To come in without typing where your server is, the project's service of accounts keeps your e-mail, your password (only its proof) and which computers are yours. It does not see what goes between your phone and your server. You can delete the account in the site where you made it.
+
+The iPhone app, when you open its settings or it is older than the server, asks Apple's App Store whether there is a newer version of it, saying only which app it is and the country of the phone.
 
 ## What stays on your phone
 

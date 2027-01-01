@@ -127,20 +127,12 @@ jobs:
             echo "TEST_RUNNER_ANARCHY_AGENDA_PORT=4231"
             echo "TEST_RUNNER_ANARCHY_AGENDA_CODE=$(android/ci/serve 4231)"
           } >> "$GITHUB_ENV"
-          # The calendar the walk links, which says where it is once it listens.
+          # The calendar the walk links, which the server finds by itself in what this says once it listens.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
           for _ in $(seq 50); do
             grep -q '^calendar ' "$RUNNER_TEMP/fakes" && break
             sleep 0.2
           done
-          echo "TEST_RUNNER_ANARCHY_CALENDAR=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
-          # A certificate of the server's own, tried by this machine's address and by its address at home.
-          nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &
-          for _ in $(seq 50); do
-            grep -q PRINT "$RUNNER_TEMP/tls" && break
-            sleep 0.2
-          done
-          grep '^TEST_RUNNER_' "$RUNNER_TEMP/tls" >> "$GITHUB_ENV"
 
       - name: The shared package on the system of Apple, against the real server
         working-directory: ios/Shared

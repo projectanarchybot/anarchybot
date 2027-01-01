@@ -47,6 +47,11 @@ public enum Questions {
         Question("calendars", field: "calendars") { _ in .calendars() }
     }
 
+    /// Whether a report of an answer also reaches who makes the app.
+    public static var reportsOnward: Question<Bool> {
+        Question("reportsOnward", field: "reportsOnward") { _ in Commands.reportsOnward() }
+    }
+
     /// The cards that begin one after the other, the next first.
     public static var line: Question<[String]> {
         Question("boardLine", field: "boardLine", shows: ["lineUp"]) { _ in .boardLine() }

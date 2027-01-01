@@ -1,40 +1,42 @@
 import { expect, test, type Page } from '@playwright/test'
-import { signedOut } from './signedOut'
+import { signedOut, SITE } from './signedOut'
 
-const code = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' })
-const submit = (page: Page) => page.getByRole('button', { name: 'Entrar', exact: true })
+const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+const greeting = (page: Page) => expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
+const onSite = (page: Page) => page.context().route(`${SITE}**`, (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
 
-test('typing, erasing and pasting make up the code, and a wrong one says so', async ({ page }) => {
-  const program = await signedOut(page, [{ status: 401 }])
+for (const [button, path] of [['Entrar', ''], ['Criar conta', 'sign-up'], ['Esqueci a senha', 'forgot']] as const) {
+  test(`a server in an account offers the account and no field, and "${button}" goes to its site`, async ({ page }) => {
+    await onSite(page)
+    await signedOut(page)
+    await page.goto('/')
+    await expect(title(page, 'Entre na sua conta')).toBeVisible()
+    await expect(page.getByRole('main')).toContainText('Com ela você abre este servidor de qualquer lugar.')
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await expect(page).toHaveURL(`${SITE}${path}`)
+  })
+}
+
+for (const [where, here, said] of [
+  ['its own computer is told to use the shortcut', true, 'Abra o anarchy pelo atalho neste computador.'],
+  ['another device is told where to go, and given no way to take it', false, 'Este servidor ainda não está em uma conta. Entre na conta pelo computador em que ele foi instalado.'],
+] as const) {
+  test(`before there is an account, ${where}`, async ({ page }) => {
+    await signedOut(page, undefined, undefined, { joined: false, here })
+    await page.goto('/')
+    await expect(title(page, 'Entrar no anarchy')).toBeVisible()
+    await expect(page.getByRole('main')).toContainText(said)
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await expect(page.getByRole('button')).toHaveCount(0)
+  })
+}
+
+test('at the computer of a server in an account, the shortcut is said too, which needs no internet', async ({ page }) => {
+  await signedOut(page, undefined, undefined, { joined: true, here: true, site: SITE })
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Entrar no anarchy' })).toBeVisible()
-  await expect(code(page)).toBeFocused()
-  await expect(code(page)).toHaveAttribute('autocomplete', 'one-time-code')
-  await code(page).pressSequentially('12a3')
-  await page.keyboard.press('Backspace')
-  await expect(code(page)).toHaveValue('12')
-  await expect(submit(page)).toBeDisabled()
-
-  await code(page).fill('482 913')
-  await expect(code(page)).toHaveValue('482913')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('alert')).toContainText('Código incorreto')
-  await expect(code(page)).toHaveValue('')
-  await expect(code(page)).toBeFocused()
-  await code(page).fill('111111')
-  await submit(page).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
-  expect(program.seen).toEqual(['482913', '111111'])
-})
-
-test('after too many tries says how long to wait, and then lets try again', async ({ page }) => {
-  await signedOut(page, [{ status: 429, headers: { 'Retry-After': '2' } }])
-  await page.goto('/')
-  await code(page).fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('alert')).toContainText('Muitas tentativas. Espere')
-  await expect(submit(page)).toBeDisabled()
-  await expect(submit(page)).toBeEnabled({ timeout: 6000 })
+  await expect(page.getByRole('main')).toContainText('Abra o anarchy pelo atalho neste computador.')
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
 })
 
 test('a server that cannot be reached is said, and tried again', async ({ page }) => {
@@ -45,52 +47,44 @@ test('a server that cannot be reached is said, and tried again', async ({ page }
     void socket.close()
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: 'Não foi possível falar com o programa' })).toBeVisible()
+  await expect(title(page, 'Não foi possível falar com o programa')).toBeVisible()
   await expect.poll(() => tries).toBeGreaterThan(2)
 })
 
-test('a session the server ends goes back to entering, and says it expired', async ({ page }) => {
+test('a session the server ends says it expired, and comes back once entered in another tab', async ({ page }) => {
   const program = await signedOut(page)
+  program.answer(true)
   await page.goto('/')
-  await code(page).fill('482913')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
+  await greeting(page)
   await program.end()
-  await expect(page.getByRole('heading', { level: 1, name: 'Sua sessão venceu' })).toBeVisible()
-  await code(page).fill('482913')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
+  await expect(title(page, 'Sua sessão venceu')).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('O que você escreveu está guardado.')
+  program.answer(true)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await greeting(page)
 })
 
 test('who came through the account waits for the person, and gets in once they say yes', async ({ page }) => {
-  const program = await signedOut(page, [], 'waiting')
+  const program = await signedOut(page, 'waiting')
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Confirme que é você' })).toBeVisible()
   await expect(page.getByRole('main')).toContainText('num aparelho que já entra em “Casa”')
   program.answer(true)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
-  expect(program.seen).toEqual([])
+  await greeting(page)
 })
 
-test('who waits at the door may type the code of the program instead', async ({ page }) => {
-  const program = await signedOut(page, [{ status: 401 }], 'waiting')
+test('who waits at the door is asked for no code', async ({ page }) => {
+  await signedOut(page, 'waiting')
   await page.goto('/')
-  const field = page.getByRole('textbox', { name: 'Ou use o código da janela do programa' })
-  await expect(submit(page)).toBeDisabled()
-  await field.fill('000000')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('alert')).toContainText('Código incorreto')
-  await field.fill('482 917')
-  await submit(page).click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
-  expect(program.seen).toEqual(['000000', '482917'])
+  await expect(page.getByRole('heading', { level: 1, name: 'Confirme que é você' })).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('main')).not.toContainText('janela do programa')
 })
 
 test('where the server takes it, who waits confirms by e-mail on the site, and types no code', async ({ page }) => {
   await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
-  await signedOut(page, [], 'waiting', 'https://exemplo.com/sure#marca')
+  await signedOut(page, 'waiting', 'https://exemplo.com/sure#marca')
   await page.goto('/')
-  await expect(code(page)).toHaveCount(0)
   await expect(page.getByRole('textbox')).toHaveCount(0)
   const [site] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Confirmar pelo e-mail' }).click()])
   await expect(site).toHaveURL('https://exemplo.com/sure#marca')
@@ -100,12 +94,12 @@ test('where the server takes it, who waits confirms by e-mail on the site, and t
 
 test('who was told no, or did not come through the account, is shown the way to its site', async ({ page }) => {
   await page.context().route('https://exemplo.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>conta</title>' }))
-  const program = await signedOut(page, [], 'waiting')
+  const program = await signedOut(page, 'waiting')
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'Confirme que é você' })).toBeVisible()
   program.answer(false)
   await expect(page.getByRole('heading', { level: 1, name: 'Entrada recusada' })).toBeVisible()
-  await expect(code(page)).toHaveCount(0)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
   await page.getByRole('button', { name: 'Abrir o site' }).click()
   await expect(page).toHaveURL('https://exemplo.com/')
 })

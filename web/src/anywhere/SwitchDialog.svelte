@@ -2,10 +2,8 @@
   import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
-  import { CODE_DIGITS } from '../lib/session'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import CodeField from '../ui/CodeField.svelte'
   import Window from '../ui/Window.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { Proof } from './proof.svelte'
@@ -16,17 +14,12 @@
     on: boolean
     /** Starting with the computer, keeping it awake, or the account. */
     of: 'computer' | 'awake' | 'account'
-    busy: boolean
-    failure?: string
     onclose: () => void
-    onconfirm: (code: string) => void
   }
-  let { on, of, busy, failure, onclose, onconfirm }: Props = $props()
+  let { on, of, onclose }: Props = $props()
 
   const app = useApp()
   const computer = $derived(computerSaid(app.workspace))
-
-  let code = $state('')
   const words = $derived(t.places.turning(computer)[of])
 
   const proof = new Proof(app)
@@ -38,7 +31,6 @@
 
   function confirm() {
     if (proof.byAccount) void proving.run(() => proof.go(command()))
-    else if (!busy && code.length === CODE_DIGITS) onconfirm(code)
   }
 </script>
 
@@ -50,16 +42,12 @@
   {#if on}
     <p class="text-15 leading-[22px] text-muted">{words.text}</p>
   {/if}
-  {#if proof.byAccount}
-    <ProofNote {proof} />
-    {#if proving.failure}<Alert>{proving.failure}</Alert>{/if}
-  {:else}
-    <CodeField bind:code label={t.places.windowCode} />
-    <p class="text-13 text-muted">{t.places.noWindow}</p>
-  {/if}
-  {#if failure}<Alert>{failure}</Alert>{/if}
+  <ProofNote {proof} />
+  {#if proving.failure}<Alert>{proving.failure}</Alert>{/if}
   {#snippet actions()}
     <Button look="quiet" onclick={onclose}>{t.places.notNow}</Button>
-    <Button look="strong" type="submit" aria-busy={busy || proving.busy || proof.offline}>{proof.byAccount ? t.places.prove : on ? t.places.turnOn : t.places.turnOff}</Button>
+    {#if proof.byAccount}
+      <Button look="strong" type="submit" aria-busy={proving.busy || proof.offline}>{t.places.prove}</Button>
+    {/if}
   {/snippet}
 </Window>

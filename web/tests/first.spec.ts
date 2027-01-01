@@ -78,28 +78,44 @@ test('what the computer lacks is said on the first question, with the way to loo
 
 test('with neither program of an account, the question says what is missing and does not go on', async ({ page }) => {
   await page.goto('/?scene=first&has=notool')
-  await expect(page.getByRole('alert')).toHaveText('Para continuar, instale o Claude Code ou o Codex.')
+  await expect(page.getByRole('alert')).toHaveText('Para continuar, entre no Claude ou no ChatGPT.')
   await expect(goOn(page)).toBeDisabled()
-  await expect(main(page)).toContainText('npm install -g @anthropic-ai/claude-code')
+  await expect(main(page)).not.toContainText('npm install')
+  await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toBeEnabled()
 })
 
-test('a program that is missing is installed with a touch, and the command stays for who wants it', async ({ page }) => {
+// From an empty computer to the first answer with nothing typed but what the person chooses.
+test('one touch installs the program that is missing, signs in, and the first bot answers', async ({ page }) => {
   await page.goto('/?scene=first')
   await expect(main(page)).toContainText('Baixa o programa oficial da OpenAI, confere e guarda nas pastas do anarchy. Dá para parar.')
-  await expect(main(page)).toContainText('npm install -g @openai/codex')
-  await press(page, 'Instalar: Codex')
+  await expect(main(page)).not.toContainText('npm install')
+  await press(page, 'Entrar no ChatGPT')
   await expect(page.getByRole('progressbar', { name: 'Instalando o Codex' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Instalar: Codex' })).toHaveCount(0)
-  await expect(main(page)).not.toContainText('npm install -g @openai/codex')
+  await expect(page.getByRole('button', { name: 'Entrar no ChatGPT' })).toHaveCount(0)
+  // No second touch: the sign-in follows the installation by itself.
+  await expect(main(page)).toContainText('Conectado com a sua conta')
+  await press(page, 'Continuar')
+  await press(page, 'Ver modelos')
+  await press(page, 'Usar Nina')
+  await press(page, 'Criar bot')
+  await expect(page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: /Nina/ })).toBeVisible()
 })
 
-test('one program is installed at a time, and it can be stopped', async ({ page }) => {
+test('one program is installed at a time, and stopping it signs nobody in', async ({ page }) => {
   await page.goto('/?scene=first&has=notool')
-  await press(page, 'Instalar: Claude Code')
-  await expect(page.getByRole('button', { name: 'Instalar: Codex' })).toBeDisabled()
+  await press(page, 'Entrar no Claude')
+  await expect(page.getByRole('button', { name: 'Entrar no ChatGPT' })).toBeDisabled()
   await press(page, 'Parar')
-  await expect(page.getByRole('button', { name: 'Instalar: Claude Code' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toBeEnabled()
   await expect(page.getByRole('progressbar')).toHaveCount(0)
+  await expect(main(page)).not.toContainText('Conectado com a sua conta')
+})
+
+test('a sign-in asked before the page was loaded again goes on once the program is there', async ({ page }) => {
+  // As the tab is left when it is loaded again while the program was being installed.
+  await page.addInitScript(() => sessionStorage.setItem('anarchy.enterOnceInstalled', 'claude'))
+  await page.goto('/?scene=first')
+  await expect(main(page)).toContainText('Conectado com a sua conta')
 })
 
 test('going in without a bot ends the preparing', async ({ page }) => {
@@ -169,6 +185,8 @@ test('where only API keys are taken, no login is offered', async ({ page }) => {
   await page.goto('/?scene=keys')
   await expect(main(page)).toContainText('Falta a chave de API')
   await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toHaveCount(0)
+  // The program that is not there is not to be installed by hand either: a key is what it lacks.
+  await expect(main(page)).not.toContainText('npm install')
 
   await page.goto('/?scene=keys#/configuracoes/modelos')
   const accounts = page.getByRole('region', { name: 'Contas' })

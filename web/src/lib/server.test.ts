@@ -351,7 +351,7 @@ describe('a session that is not there', () => {
 
   const last = () => events.at(-1)
 
-  it('asks for the code on a first visit, and stops trying', async () => {
+  it('waits to be let in on a first visit, and stops trying', async () => {
     session = 401
     started()
     await drop()
@@ -368,8 +368,10 @@ describe('a session that is not there', () => {
     expect(last()).toEqual({ type: 'link', link: { state: 'signedOut', expired: true } })
   })
 
-  it('says how the door of the account stands, when that is the door', async () => {
-    const door = { door: 'account', arrival: 'waiting', computer: 'Casa', site: 'https://exemplo.com/' }
+  it.each([
+    ['account', { door: 'account', arrival: 'waiting', computer: 'Casa', site: 'https://exemplo.com/' }],
+    ['server', { door: 'home', joined: false, here: true }],
+  ])('says how the door of the %s stands', async (_, door) => {
     vi.stubGlobal('fetch', async () => ({ status: 401, json: async () => door }))
     started()
     await drop()

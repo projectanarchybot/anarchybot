@@ -121,7 +121,15 @@ async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -
     assert!(done.head.contains("referrer-policy: no-referrer"));
     assert!(done.head.contains("cache-control: no-store"));
     assert!(done.head.contains("default-src 'none'"));
-    assert!(!done.body.contains("<script"));
+    // The tab closes by itself, and that is all the page may run.
+    assert_eq!(done.body.matches("<script").count(), 1, "{}", done.body);
+    assert!(
+        done.body.contains("<script>close()</script>"),
+        "{}",
+        done.body
+    );
+    assert!(done.head.contains("script-src 'sha256-"), "{}", done.head);
+    assert!(!stranger.body.contains("<script"), "{}", stranger.body);
     let again = exchange(&running.host, "GET", path, &cookie, b"").await?;
     assert_eq!(again.status, 400);
 
@@ -140,7 +148,7 @@ async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -
 }
 
 #[tokio::test]
-async fn the_address_a_browser_stopped_at_finishes_the_sign_in() -> Result<()> {
+async fn a_connector_signed_in_to_is_left() -> Result<()> {
     let Allowed {
         _server,
         running,
@@ -149,12 +157,10 @@ async fn the_address_a_browser_stopped_at_finishes_the_sign_in() -> Result<()> {
         way,
     } = Allowed::start().await?;
 
-    let wrong = json!({"type": "finishSignIn", "address": "http://example.com/"});
-    let (_, reason) = tab.refusal(wrong).await?;
-    assert_eq!(reason, "invalid");
-    let pasted = json!({"type": "finishSignIn", "address": way.back});
-    let settings = tab.settings(pasted).await?;
-    assert_eq!(settings["connectors"][0]["signedIn"], true);
+    let (_, path) = split(&way.back)?;
+    let cookie = [("Cookie", way.cookie.as_str())];
+    let done = exchange(&running.host, "GET", path, &cookie, b"").await?;
+    assert_eq!(done.status, 200);
     let settings = tab.settings(json!({"type": "signOut", "id": id})).await?;
     assert_eq!(settings["connectors"][0]["error"], "signIn");
     assert_eq!(settings["connectors"][0]["signedIn"], Value::Null);

@@ -282,7 +282,7 @@ impl Program {
             return Vec::new();
         }
         let mut left = vec![self.folder.join("try"), self.folder.join("new")];
-        let name = package(None);
+        let name = package(self.packaged.as_ref());
         if !name.is_empty() {
             left.push(self.folder.join(name));
             left.push(self.folder.join(format!("{name}.part")));

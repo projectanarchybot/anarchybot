@@ -9,9 +9,10 @@ struct CalendarLink: View {
     let calendars: [LinkedCalendar]
     /// Whether one is already linked, so that going back shows the days.
     let linked: Bool
+    let askForHelp: () -> Void
     let done: () -> Void
-    /// Whether it is the other kind, which takes events too.
-    @State var other = false
+    /// Only in the advanced mode: a calendar that is read alone, by the address it gives.
+    @State var reading = false
     // A password is typed here: none of this is kept on the device.
     @State var address = ""
     @State var user = ""
@@ -19,6 +20,8 @@ struct CalendarLink: View {
     @State var how = false
     @State var busy = false
     @State var failed = ""
+    /// The server looked and found no calendar of this account.
+    @State var lost = false
     @State var unlinking: LinkedCalendar?
 
     var body: some View {
@@ -57,6 +60,9 @@ struct CalendarLink: View {
                         Text(one.host).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // What is said is the calendar, never where it is kept.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(one.name)
                     PillButton(text: words.linking_unlink, height: 44) { unlinking = one }
                 }
                 if let error = one.error {
@@ -66,41 +72,46 @@ struct CalendarLink: View {
             }
         }
         Failure(text: failed)
-        let addressName = other ? words.linking_server : words.linking_address
-        FieldLabel(addressName)
-        PillField(hint: addressName, text: $address, keyboard: .URL)
-            .accessibilityIdentifier("calendarAddress")
-        if other {
+        if lost { PillButton(text: words.linking_askBot, height: 44, action: askForHelp) }
+        if byAddress {
+            FieldLabel(words.linking_address)
+            PillField(hint: words.linking_address, text: $address, keyboard: .URL)
+                .accessibilityIdentifier("calendarAddress")
+            FieldLabel(words.linking_addressHelp)
+        } else {
             FieldLabel(words.linking_user)
             PillField(hint: words.linking_user, text: $user, keyboard: .emailAddress)
+                .accessibilityIdentifier("calendarUser")
             FieldLabel(words.linking_password)
             PillField(hint: words.linking_password, text: $password, secret: true)
             FieldLabel(words.linking_passwordHelp)
             PillButton(text: words.linking_how, fill: .quiet, height: 44) { how.toggle() }
             if how { FieldLabel(words.linking_howText) }
-        } else {
-            FieldLabel(words.linking_addressHelp)
         }
     }
 
+    private var byAddress: Bool { reading && graph.team.advanced }
+
     private var foot: some View {
-        let filled = !address.allSatisfy(\.isWhitespace) && (!other || !user.isEmpty && !password.isEmpty)
+        let filled =
+            byAddress ? !address.allSatisfy(\.isWhitespace) : !user.allSatisfy(\.isWhitespace) && !password.isEmpty
         return VStack(spacing: 8) {
             Submit(text: busy ? words.linking_linking : words.linking_link) { link() }
                 .disabled(!filled || busy)
-            PillButton(text: other ? words.linking_back : words.linking_other, fill: .quiet, wide: true) {
-                other.toggle()
+            if graph.team.advanced {
+                PillButton(text: reading ? words.linking_back : words.linking_address, fill: .quiet, wide: true) {
+                    reading.toggle()
+                }
             }
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 20, trailing: 16))
     }
 
+    /// With the e-mail and the password, the server finds where the calendar is by itself.
     private func link() {
-        var calendar: [String: Value] = [
-            "kind": .text(other ? "caldav" : "ics"),
-            "address": .text(address.trimmingCharacters(in: .whitespacesAndNewlines)),
-        ]
-        if other {
+        let read = byAddress ? address.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        var calendar: [String: Value] = ["kind": .text(byAddress ? "ics" : "caldav"), "address": .text(read)]
+        if !byAddress {
             calendar["user"] = .text(user)
             calendar["password"] = .text(password)
         }
@@ -111,11 +122,13 @@ struct CalendarLink: View {
         guard let session = graph.session else { return }
         busy = true
         failed = ""
+        lost = false
         Task {
             let reason = await session.refusal(command)
             busy = false
             if let reason {
-                failed = words.refusal[reason] ?? words.linking_failed
+                lost = !byAddress && reason == "missing"
+                failed = lost ? words.linking_calendarNotFound : words.refusal[reason] ?? words.linking_failed
             } else {
                 graph.tell { $0.read(Questions.calendars) }
                 then()

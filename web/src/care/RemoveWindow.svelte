@@ -5,10 +5,8 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import { CODE_DIGITS } from '../lib/session'
   import SwitchRow from '../settings/general/SwitchRow.svelte'
   import Alert from '../ui/Alert.svelte'
-  import CodeField from '../ui/CodeField.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
 
@@ -27,7 +25,6 @@
   /** The copies already go somewhere, and so does the one from before removing. */
   let sends = $state(false)
   let typed = $state('')
-  let code = $state('')
   let wrong = $state<string>()
   // Without an answer, the copy is offered as a download.
   onMount(() => void app.ask({ type: 'copies' }).then((copies) => (sends = copies.sends), () => {}))
@@ -39,18 +36,19 @@
     }
     wrong = undefined
     const command = { type: 'removeServer', name: typed.trim(), copy } as const
-    if (needsProof && proof.byAccount) void asking.run(() => proof.go(command))
-    else if (!needsProof || code.length === CODE_DIGITS) {
+    if (needsProof) void asking.run(() => proof.go(command))
+    else {
       // Answered once the copy is out, over which the screen of the removal shows meanwhile.
       void asking.run(async () => {
-        await app.ask({ ...command, ...(needsProof && { code }) })
+        await app.ask(command)
         onclose()
       })
     }
   }
 </script>
 
-<Dialog title={words.title(name)} width={420} submitLabel={words.go} danger busy={asking.busy || proof.offline} {onclose} onsubmit={remove}>
+<!-- Away from the computer it is the account that says it is the person, and with none there is nothing to press. -->
+<Dialog title={words.title(name)} width={420} submitLabel={needsProof && !proof.byAccount ? undefined : words.go} danger busy={asking.busy || proof.offline} {onclose} onsubmit={remove}>
   <div class="flex flex-col gap-3.5">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     <p class="text-15 leading-[22px]">{words.text}</p>
@@ -60,13 +58,6 @@
         <input class="control h-12 max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" required {...field} bind:value={typed} />
       {/snippet}
     </Field>
-    {#if needsProof}
-      {#if proof.byAccount}
-        <ProofNote {proof} />
-      {:else}
-        <CodeField bind:code label={t.places.windowCode} />
-        <p class="text-13 text-muted">{t.places.noWindow}</p>
-      {/if}
-    {/if}
+    {#if needsProof}<ProofNote {proof} />{/if}
   </div>
 </Dialog>

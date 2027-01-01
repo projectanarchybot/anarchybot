@@ -6,6 +6,7 @@ import Foundation
 let commandsSent =
     [
         "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
+        "reportAnswer", "reportsOnward", "eraseAccount",
     ] + pageCommandsSent + callCommandsSent
 
 public struct Command: Sendable, Equatable {
@@ -97,5 +98,24 @@ enum Commands {
             "agentId": agentId, "name": name, "role": does, "instructions": does, "shape": shape, "color": color,
         ]
         return Command(type: "addBot", fields: fields.mapValues(Value.text))
+    }
+
+    /// Tells who takes care of the server of an answer. `answer` sends its words to who makes the app too.
+    static func report(_ conversationId: String, messageId: String, reason: String, note: String, answer: Bool)
+        -> Command
+    {
+        about(
+            "reportAnswer", conversationId,
+            ["messageId": .text(messageId), "reason": .text(reason), "note": .text(note), "answer": .flag(answer)])
+    }
+
+    /// Whether a report also reaches who makes the app.
+    static func reportsOnward() -> Command {
+        Command(type: "reportsOnward", fields: [:])
+    }
+
+    /// Takes the person out of this server for good.
+    static func eraseAccount() -> Command {
+        Command(type: "eraseAccount", fields: [:])
     }
 }

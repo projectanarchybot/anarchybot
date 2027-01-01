@@ -4,12 +4,14 @@
 //! The clients are our own: they use a handful of commands, and every line and piece of what a
 //! server says is bounded, which keeps a hostile one from filling the memory.
 
+mod discover;
 mod imap;
 mod line;
 mod providers;
 mod smtp;
 mod structure;
 
+pub use discover::{calendar_addresses, found_servers};
 pub use imap::{Counted, Criterion, Folder, Imap, Message, Selected};
 pub use providers::{keeps_sent, known_servers};
 pub use smtp::{Envelope, submit};

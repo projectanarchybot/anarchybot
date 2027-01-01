@@ -138,8 +138,8 @@ struct PillField: View {
             if let leading { Icon(art: leading, ink: Tint.muted, size: 16) }
             field
                 .keyboardType(keyboard)
-                .textInputAutocapitalization(secret || keyboard == .URL ? .never : nil)
-                .autocorrectionDisabled(secret || keyboard == .URL)
+                .textInputAutocapitalization(asWritten ? .never : nil)
+                .autocorrectionDisabled(asWritten)
                 .letters(Letters.s16)
                 .tint(Tint.blue)
                 .accessibilityLabel(asks ?? hint)
@@ -149,6 +149,9 @@ struct PillField: View {
         .frame(minHeight: 48)
         .boxed(radius: 24, edge: ring)
     }
+
+    /// What is taken as typed, with no capital or correction of the system's.
+    private var asWritten: Bool { secret || keyboard == .URL || keyboard == .emailAddress }
 
     @ViewBuilder
     private var field: some View {
@@ -192,6 +195,28 @@ struct Header<Actions: View>: View {
 extension Header where Actions == EmptyView {
     init(title: String, back: (() -> Void)? = nil) {
         self.init(title: title, back: back) { EmptyView() }
+    }
+}
+
+/// A word about something, as web/src/ui/Tag.svelte in the colour of a field.
+struct Tag: View {
+    let text: String
+    /// A small circle of this colour before the word, which says the state.
+    var dot: Color?
+
+    init(_ text: String, dot: Color? = nil) {
+        self.text = text
+        self.dot = dot
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true) }
+            Text(text).letters(Letters.s12, .medium)
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 26)
+        .background(Tint.field, in: Capsule())
     }
 }
 

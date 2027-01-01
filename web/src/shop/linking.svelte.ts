@@ -7,7 +7,7 @@ import { Asking } from '../lib/asking.svelte'
 const TOO_LONG_MS = 10 * 60 * 1000
 
 export type Step =
-  | { at: 'idle' | 'slow' | 'unwelcome' }
+  | { at: 'idle' | 'slow' | 'unwelcome' | 'atTheComputer' }
   /** `blocked`: the browser opened no tab. `closed`: the one it opened is gone. */
   | { at: 'waiting'; id: string; path: string; host: string; blocked: boolean; closed: boolean }
 
@@ -29,15 +29,10 @@ export class LinkFlow {
     await this.asking.run(async () => {
       const next = await this.#app.ask({ type: 'linkService', service, house: house || undefined })
       if (next.state === 'visit') this.#send(tab, next)
-      else if (next.state === 'unwelcome') this.step = { at: 'unwelcome' }
+      else if (next.state !== 'ready') this.step = { at: next.state }
       await this.#app.change({ type: 'settings' })
     })
     if (this.step.at !== 'waiting') tab?.close()
-  }
-
-  /** The way back failed: where the browser stopped is typed by hand. */
-  finish(address: string): Promise<boolean> {
-    return this.asking.run(() => this.#app.change({ type: 'finishSignIn', address }))
   }
 
   stop(): void {

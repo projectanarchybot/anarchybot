@@ -472,6 +472,7 @@ fn config(folder: &Path) -> Result<Config> {
         discord_api: None,
         google: None,
         vault_programs: None,
+        found_servers: None,
         push_service: None,
         browser: None,
         browser_data: None,

@@ -1,0 +1,142 @@
+name: TestFlight
+
+# The app of the iPhone, archived, signed and sent to App Store Connect, from where TestFlight and the store
+# hand it out. Only by hand, never by a push and never in a fork. Until the four secrets of the account of
+# Apple exist (docs/publishing.md) it stops at an archive without a signature and sends nothing;
+# with them, it signs and sends only from `main`. Nothing is put on sale from here.
+on:
+  workflow_dispatch:
+    inputs:
+      pictures:
+        description: Also make the pictures of the store
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  keys:
+    name: Are the keys set
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      set: ${{ steps.keys.outputs.set }}
+    steps:
+      - id: keys
+        env:
+          SET: ${{ secrets.APP_STORE_KEY != '' && secrets.APP_STORE_KEY_ID != '' && secrets.APP_STORE_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          echo "set=$SET" >> "$GITHUB_OUTPUT"
+          [ "$SET" = true ] || echo '::notice::The keys of Apple are not set: the app is archived and not sent.'
+
+  app:
+    name: Archive and send
+    needs: keys
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Nothing kept from another run goes into what is signed.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - name: Words, colours, drawings and the picture of the app, from the web
+        run: ios/ci/generate
+      - name: Make the project
+        run: ios/ci/project
+
+      - name: Archive without a signature
+        if: needs.keys.outputs.set != 'true' || github.ref != 'refs/heads/main'
+        run: |
+          xcodebuild archive -project ios/Anarchy.xcodeproj -scheme Anarchy -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Anarchy.xcarchive" CODE_SIGNING_ALLOWED=NO -quiet
+          app="$RUNNER_TEMP/Anarchy.xcarchive/Products/Applications/Anarchy.app"
+          # What the store refuses a sending without.
+          for file in PrivacyInfo.xcprivacy PlugIns/AnarchyWidgets.appex/PrivacyInfo.xcprivacy; do
+            plutil -lint "$app/$file"
+          done
+          [ "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = false ]
+          version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")
+          echo "### Archived $version, without a signature: nothing was sent" >> "$GITHUB_STEP_SUMMARY"
+
+      # The key is written for this step alone and taken away with it. Xcode asks Apple for the certificate and
+      # the profiles with it, so that no certificate is kept here.
+      - name: Archive, sign and send
+        if: needs.keys.outputs.set == 'true' && github.ref == 'refs/heads/main'
+        env:
+          KEY: ${{ secrets.APP_STORE_KEY }}
+          KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" > "$key")
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          # Each sending has a number higher than the one before.
+          xcodebuild archive -project ios/Anarchy.xcodeproj -scheme Anarchy -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Anarchy.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "${auth[@]}" -quiet
+          cp ios/ci/export.plist "$RUNNER_TEMP/export.plist"
+          plutil -insert teamID -string "$TEAM_ID" "$RUNNER_TEMP/export.plist"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Anarchy.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" -quiet
+          echo '### Sent to App Store Connect, where Apple takes some minutes to accept it' >> "$GITHUB_STEP_SUMMARY"
+
+  pictures:
+    name: Pictures of the store
+    if: inputs.pictures && github.event.repository.fork == false
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - name: Words, colours, drawings and the picture of the app, from the web
+        run: ios/ci/generate
+      - name: Make the project
+        run: ios/ci/project
+      - name: A server of each language, with the imitated engine
+        run: |
+          cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers
+          {
+            echo "TEST_RUNNER_ANARCHY_STORE_PT_PORT=4241"
+            echo "TEST_RUNNER_ANARCHY_STORE_PT_CODE=$(android/ci/serve 4241)"
+            echo "TEST_RUNNER_ANARCHY_STORE_EN_PORT=4242"
+            echo "TEST_RUNNER_ANARCHY_STORE_EN_CODE=$(android/ci/serve 4242)"
+          } >> "$GITHUB_ENV"
+      # A phone whose pictures the store takes as they are (the medium screen with the island).
+      - name: Walk the screens of the store
+        run: |
+          device=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | test("^iPhone 1[67] Pro$"))][0].udid')
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcodebuild test -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
+            -only-testing:AnarchyUITests/FlowsTests/testFStorePictures \
+            -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" \
+            --output-path "$RUNNER_TEMP/attachments"
+          ios/ci/store-pictures "$RUNNER_TEMP/attachments" "$RUNNER_TEMP/store-pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-pictures
+          path: ${{ runner.temp }}/store-pictures
+          retention-days: 30

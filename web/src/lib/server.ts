@@ -694,7 +694,7 @@ const hearAddress = (name: string, keep?: Keep): string =>
     ...(keep?.from !== undefined && { from: String(keep.from) }),
   })}`
 
-/** Whether this browser may come in, and at the door of the account how it stands. Nothing when the server cannot be reached. */
+/** Whether this browser may come in, and when not how its door stands. Nothing when the server cannot be reached. */
 export async function stand(): Promise<'in' | { door?: Door } | undefined> {
   let reply: Response
   try {
@@ -704,10 +704,9 @@ export async function stand(): Promise<'in' | { door?: Door } | undefined> {
   }
   if (reply.status !== 401) return reply.status === 204 ? 'in' : undefined
   try {
-    const said = (await reply.json()) as Door
-    return said.door === 'account' ? { door: said } : {}
+    return { door: (await reply.json()) as Door }
   } catch {
-    // Any other door refuses without a word.
+    // A door that refuses without a word.
     return {}
   }
 }

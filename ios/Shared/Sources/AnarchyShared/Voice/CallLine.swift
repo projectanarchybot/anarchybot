@@ -102,7 +102,7 @@ public final class CallLine {
                     told.yield(.over)
                 }
             }
-        case .signedOut:
+        case .signedOut, .appTooOld, .serverTooOld:
             told.yield(.over)
         case .connecting, .offline:
             guard fallen == nil else { return }

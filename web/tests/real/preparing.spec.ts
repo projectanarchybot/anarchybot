@@ -17,8 +17,8 @@ test('the preparing is where it was left, after closing and on a phone brought i
   const phone = await context.newPage()
   await phone.goto(new URL(server.link).origin)
   await expect(heading(phone, 'Entrar no anarchy')).toBeVisible()
-  await phone.keyboard.type(server.code)
-  await phone.keyboard.press('Enter')
+  // Brought in by the link of the server, which enters by itself.
+  await phone.goto(server.link)
   await expect(heading(phone, FIRST_BOT)).toBeVisible()
 
   // One goes back, and the other follows: what was skipped once is not skipped again.
@@ -76,15 +76,16 @@ test('with neither program of an account, the question says what is missing and 
   const server = await RealServer.start(undefined, { tools: false })
   try {
     await page.goto(server.link)
-    await expect(page.getByRole('alert')).toHaveText('Para continuar, instale o Claude Code ou o Codex.', BY_PROGRAMS)
+    await expect(page.getByRole('alert')).toHaveText('Para continuar, entre no Claude ou no ChatGPT.', BY_PROGRAMS)
     await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled()
-    await expect(page.getByRole('main')).toContainText('npm install -g @anthropic-ai/claude-code')
+    await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toBeEnabled()
+    await expect(page.getByRole('main')).not.toContainText('npm install')
   } finally {
     await server.remove()
   }
 })
 
-test('starting with the computer is turned on and off for real', async ({ page }) => {
+test('starting with the computer waits for the account, never for a code', async ({ page }) => {
   test.skip(!process.env.CI, 'it changes what the computer of whoever runs it starts')
   const server = await RealServer.start(undefined, { ownHome: true })
   try {
@@ -96,14 +97,10 @@ test('starting with the computer is turned on and off for real', async ({ page }
     await expect(start).not.toBeChecked()
     await start.click()
     const asked = page.getByRole('dialog', { name: 'Iniciar com o computador?' })
-    await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(server.code)
-    await asked.getByRole('button', { name: 'Ligar' }).click()
-    await expect(start).toBeChecked(BY_PROGRAMS)
-    // What is shown is what the computer says, asked anew.
-    await page.reload()
-    await expect(start).toBeChecked(BY_PROGRAMS)
-    await start.click()
-    await expect(start).not.toBeChecked(BY_PROGRAMS)
+    await expect(asked).toContainText('abra o anarchy pela sua conta', BY_PROGRAMS)
+    await expect(asked.getByRole('textbox')).toHaveCount(0)
+    await asked.getByRole('button', { name: 'Agora não' }).click()
+    await expect(start).not.toBeChecked()
   } finally {
     await server.remove()
   }

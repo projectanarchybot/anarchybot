@@ -46,9 +46,9 @@ const SAID = [
   'agendaPage.where', 'agendaPage.day', 'agendaPage.from', 'agendaPage.to', 'agendaPage.place', 'agendaPage.notes',
   'agendaPage.repeats', 'agendaPage.removeTitle', 'agendaPage.removeText', 'agendaPage.removeConfirm',
   'agendaPage.nextWeek', 'agendaPage.previousWeek', 'agendaPage.details', 'linking.calendarTitle',
-  'linking.calendarNote', 'linking.link', 'linking.linking', 'linking.other', 'linking.back', 'linking.address',
+  'linking.calendarNote', 'linking.link', 'linking.linking', 'linking.other', 'linking.byLink', 'linking.back', 'linking.address',
   'linking.addressHelp', 'linking.server', 'linking.user', 'linking.password', 'linking.passwordHelp', 'linking.how',
-  'linking.howText', 'linking.failed', 'linking.linked', 'linking.removeTitle', 'linking.removeText',
+  'linking.howText', 'linking.failed', 'linking.calendarNotFound', 'linking.askBot', 'linking.calendarHelp', 'linking.linked', 'linking.removeTitle', 'linking.removeText',
   'linking.unlink', 'linking.remove', 'linking.errors', 'linking.retry',
   'form.save', 'adjust.pinned', 'adjust.unpinned', 'request', 'emptyPlaceholder', 'agents',
   'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',
@@ -83,7 +83,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
   'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo',
   'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
-  'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.windowCode', 'places.noWindow']
+  'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.proveText']
 /** What only the store of the Android app says so far: the words of the other systems stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',
@@ -352,6 +352,7 @@ export async function readWeb() {
     ...readColors(),
     icons: await readIcons(),
     contract: readContract(),
+    version: (await load('version.ts')).VERSION,
     brands: await readBrands(),
     domain: (await load('service.ts')).SERVICE_DOMAIN,
     turning: readTurning(),

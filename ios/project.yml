@@ -20,8 +20,9 @@ targets:
     platform: iOS
     sources:
       - App/Sources
+      - Together
       - path: App/Generated
-        excludes: [Info.plist, Reasons.xcconfig]
+        excludes: [Info.plist, Build.xcconfig, Widgets.plist]
       # The letters of the web, the same files the Android app takes, with their licence.
       - ../android/shared/src/main/res/font/geist.ttf
       - ../android/shared/src/main/res/font/geist_mono.ttf
@@ -29,18 +30,31 @@ targets:
         buildPhase: resources
     dependencies:
       - package: AnarchyShared
-    configFiles:
-      Debug: App/Generated/Reasons.xcconfig
-      Release: App/Generated/Reasons.xcconfig
+      - target: AnarchyWidgets
+    # The group of the apps is where the keychain is shared too, with no list of its own.
+    entitlements:
+      path: App/Generated/Anarchy.entitlements
+      properties:
+        com.apple.security.application-groups: [group.anarchy.app]
+    configFiles: &made
+      Debug: App/Generated/Build.xcconfig
+      Release: App/Generated/Build.xcconfig
     info:
       path: App/Generated/Info.plist
       properties:
         CFBundleDisplayName: anarchy
-        CFBundleShortVersionString: "0.1"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, pt]
+        # Only the encryption of the system, to speak with the server over HTTPS.
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: anarchy.app
+            CFBundleURLSchemes: [anarchy]
         UILaunchScreen:
           UIColorName: window
         UIAppFonts: [geist.ttf, geist_mono.ttf]
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -57,7 +71,51 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: anarchy.app
+        # Of one sending: the workflow of TestFlight says a higher one each time.
+        CURRENT_PROJECT_VERSION: 1
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  AnarchyWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets/Sources
+      - Together
+      # Drawn with what the app is drawn with.
+      - App/Sources/Look
+      - path: App/Generated
+        excludes:
+          - Info.plist
+          - Build.xcconfig
+          - Widgets.plist
+          - "*.entitlements"
+          - Assets.xcassets/AppIcon.appiconset
+          - "**/AppShortcuts.strings"
+      - ../android/shared/src/main/res/font/geist.ttf
+      - ../android/shared/src/main/res/font/geist_mono.ttf
+    dependencies:
+      - package: AnarchyShared
+    entitlements:
+      path: App/Generated/AnarchyWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.anarchy.app]
+    configFiles: *made
+    info:
+      path: App/Generated/Widgets.plist
+      properties:
+        CFBundleDisplayName: anarchy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, pt]
+        UIAppFonts: [geist.ttf, geist_mono.ttf]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anarchy.app.widgets
+        CURRENT_PROJECT_VERSION: 1
+        APPLICATION_EXTENSION_API_ONLY: YES
   AnarchyTests:
     type: bundle.unit-test
     platform: iOS
@@ -74,6 +132,7 @@ targets:
       - App/UITests
       # The second device of the walk keeps what it keeps in memory, as the client tried against the server.
       - Shared/Tests/AnarchySharedTests/Memory.swift
+      - Shared/Tests/AnarchySharedTests/Knock.swift
     dependencies:
       - target: Anarchy
       - package: AnarchyShared
