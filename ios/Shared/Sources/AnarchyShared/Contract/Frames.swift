@@ -57,6 +57,8 @@ public enum Event: Sendable, Equatable {
     case attachments([Attachment])
     /// Those waiting for one person, who alone is to see them.
     case serviceOffers([ServiceOffer], of: String)
+    case calls([CallRecord])
+    case meetings([Meeting])
     /// Something this app does not show. It still counts where the next connection goes on.
     case other
 }
@@ -66,7 +68,7 @@ let eventsRead = [
     "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
     "text",
     "step", "approval", "closed", "marked", "activities", "attachments", "call", "phone",
-    "arranged", "background", "serviceOffers",
+    "arranged", "background", "serviceOffers", "calls", "meetings",
 ]
 
 private struct Head: Decodable {
@@ -166,6 +168,8 @@ private func event(_ type: String, _ data: Data) throws -> Event {
     case "activities": return .activities(try field(data, "activities"))
     case "attachments": return .attachments(try field(data, "attachments"))
     case "serviceOffers": return .serviceOffers(try field(data, "offers"), of: try field(data, "personId"))
+    case "calls": return .calls(try field(data, "calls"))
+    case "meetings": return .meetings(try field(data, "meetings"))
     default: return .other
     }
 }

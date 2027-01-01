@@ -36,6 +36,7 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     public var freeSince: Int64?
     /// `claude` or `codex`.
     @Lenient public var engine: String = ""
+    @Lenient public var model: String = ""
     /// It starts nothing until then.
     public var pausedUntil: Int64?
     @Lenient public var retired: Bool = false
@@ -182,6 +183,8 @@ public struct Spend: Codable, Sendable, Equatable {
 public struct Anywhere: Codable, Sendable, Equatable {
     /// Waits for the owner to say whether it is theirs.
     public var copyAsked: CopyAsked?
+    /// Who came with a ticket of the account and waits to be let in, oldest first.
+    @Lenient public var arrivals: [Arrival] = []
 }
 
 /// Another server of the account, named `label`, asks for the backup kept on this one, of the server `replaces`.
@@ -244,6 +247,10 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var activities: [Activity] = []
     @Lenient public var attachments: [Attachment] = []
     @Lenient public var serviceOffers: [ServiceOffer] = []
+    /// The ended calls, the oldest first.
+    @Lenient public var calls: [CallRecord] = []
+    /// The one marked or going on, and the ended ones, the oldest first.
+    @Lenient public var meetings: [Meeting] = []
 }
 
 public struct Older: Codable, Sendable, Equatable {

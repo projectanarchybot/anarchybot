@@ -1,9 +1,12 @@
 // The screens of a call with a bot: the call, the one that rings, the line of the one going on while the
 // person looks elsewhere and that of the one on another device. As web/src/calls at the width of a phone.
+import AVFoundation
 import AnarchyShared
 import SwiftUI
 
 private let widest = 320.0
+/// The face gives room to the others of a meeting.
+private let widestInMeeting = 250.0
 private let smallest = 96.0
 private let subtitle = LetterSize(20, 28)
 private let ringingLetters = LetterSize(24, 34)
@@ -38,58 +41,105 @@ private struct CallScreen: View {
     let call: LiveCall
     @State var writing = false
     @State var draft = ""
+    /// A meeting is kept after it ends, while what closes it is still being said.
+    @State var sitting: String?
+    /// Who of a meeting spoke last, kept between one turn and the next.
+    @State var spoke: String?
+    /// Whether the agenda is on the screen in place of who speaks.
+    @State var seeing = false
+    @State var refused = false
+
+    private var conversation: Conversation? { graph.team.conversations[call.conversationId] }
 
     var body: some View {
         let team = graph.team
-        let agent = team.agent(call.agentId)
+        let sits = conversation?.sitting(sitting)
+        let meeting = conversation?.meetings.first { $0.id == sits }
+        let speaker = meeting.map { $0.speaker ?? spoke ?? $0.chair } ?? call.agentId
+        let agent = team.agent(speaker)
+        let agenda = seeing ? meeting : nil
         VStack(spacing: 0) {
-            header(agent)
+            header(agent, meeting: meeting, agenda: agenda != nil)
             GeometryReader { room in
                 let share = letters.isAccessibilitySize ? 0.4 : 0.7
-                let side = min(widest, Double(room.size.width) - 56, max(smallest, Double(room.size.height) * share))
+                let most = meeting == nil ? widest : widestInMeeting
+                let side = min(most, Double(room.size.width) - 56, max(smallest, Double(room.size.height) * share))
                 ScrollView {
                     VStack(spacing: 20) {
-                        VStack(spacing: 20) {
-                            CallFace(agent: agent, call: call, side: side)
-                            said
+                        if let agenda {
+                            MeetingSide(team: team, meeting: agenda)
+                        } else {
+                            VStack(spacing: 20) {
+                                CallFace(agent: agent, call: call, side: side)
+                                if meeting != nil { named(agent) }
+                                said(meeting)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: room.size.height - 24)
+                            if meeting == nil { beside(speaker) }
                         }
-                        .frame(maxWidth: .infinity, minHeight: room.size.height - 24)
-                        if !call.talk.shown.isEmpty { shown }
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                 }
                 .accessibilityIdentifier("callBody")
             }
-            footer(agent)
+            footer(agent, meeting: meeting, agenda: agenda != nil)
+        }
+        .onChange(of: sits, initial: true) { sitting = sits }
+        .onChange(of: meeting?.speaker, initial: true) { _, now in
+            if let now { spoke = now }
         }
     }
 
-    private func header(_ agent: Agent) -> some View {
+    private func named(_ agent: Agent) -> some View {
+        Text(agent.role.isEmpty ? agent.name : words.meetings_named(agent.name, agent.role.lowercased()))
+            .letters(Letters.s14)
+            .foregroundStyle(Tint.muted)
+    }
+
+    private func header(_ agent: Agent, meeting: Meeting?, agenda: Bool) -> some View {
         HStack(spacing: 8) {
             IconButton(art: Icons.chevronDown, label: words.call_minimize, size: 44, drawn: 22) {
                 call.minimized = true
             }
             .accessibilityIdentifier("minimizeCall")
             VStack(spacing: 0) {
-                Text(agent.name).letters(Letters.s16, .semibold).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text(agenda ? words.meetings_agenda : meeting?.title ?? agent.name)
+                    .letters(Letters.s16, .semibold)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Group {
-                    if let since = call.since { Watch(since: since) } else { Text(stopwatch(0)) }
+                    if let meeting {
+                        Text(agenda ? words.meetings_left(meeting.minutesLeft) : words.place(of: meeting))
+                    } else if let since = call.since {
+                        Watch(since: since)
+                    } else {
+                        Text(stopwatch(0))
+                    }
                 }
                 .letters(Letters.s13)
                 .foregroundStyle(Tint.muted)
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            Color.clear.frame(width: 44, height: 44)
+            if meeting != nil {
+                IconButton(art: Icons.menu, label: words.meetings_seeAgenda, size: 44) { seeing.toggle() }
+                    .accessibilityAddTraits(agenda ? .isSelected : [])
+                    .accessibilityIdentifier("seeAgenda")
+            } else {
+                Color.clear.frame(width: 44, height: 44)
+            }
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 60)
     }
 
-    /// What is said, under how the call stands where the face does not say it.
-    private var said: some View {
+    /// What is said, under how the call stands where the face does not say it. What only the person can
+    /// settle takes the place of the words.
+    private func said(_ meeting: Meeting?) -> some View {
         let talk = call.talk
         let how = call.held ? "onHold" : talk.state
+        let open = meeting?.asking == true ? meeting?.points.last { $0.kind == "open" } : nil
         return VStack(spacing: 20) {
             if how == "calling" || how == "onHold" {
                 Text(words.call_states[how] ?? "")
@@ -98,77 +148,167 @@ private struct CallScreen: View {
                     .accessibilityAddTraits(.updatesFrequently)
                     .accessibilityIdentifier("callState")
             }
-            // Read by the eyes only: the voice is saying it.
-            VStack(spacing: 0) {
-                Text(talk.current?.text ?? talk.said).letters(subtitle, .medium)
-                if let next = talk.next {
-                    Text(next.text).letters(subtitle, .medium).foregroundStyle(Tint.muted)
+            if let open {
+                OpenPoint(graph: graph, conversationId: call.conversationId, point: open)
+            } else {
+                // Read by the eyes only: the voice is saying it.
+                VStack(spacing: 0) {
+                    Text(talk.current?.text ?? talk.said).letters(subtitle, .medium)
+                    if let next = talk.next {
+                        Text(next.text).letters(subtitle, .medium).foregroundStyle(Tint.muted)
+                    }
                 }
+                .multilineTextAlignment(.center)
+                .accessibilityHidden(true)
             }
-            .multilineTextAlignment(.center)
-            .accessibilityHidden(true)
             if let minutes = talk.endingSoon {
                 Text(words.call_endingSoon(minutes)).letters(Letters.s13).foregroundStyle(Tint.muted)
             }
         }
     }
 
-    /// What was put on the screen to be read.
-    private var shown: some View {
-        Card(radius: 20) {
-            Text(words.call_onScreen).letters(Letters.s16, .semibold)
-            MarkdownView(text: call.talk.shown)
+    /// Who else is at work while these two talk, and what was put on the screen to be read.
+    @ViewBuilder private func beside(_ speaker: String) -> some View {
+        let others = (conversation?.activities ?? []).filter { $0.state == "working" && $0.agentId != speaker }
+        if !others.isEmpty {
+            Card(radius: 20) {
+                ForEach(others, id: \.agentId) { activity in
+                    let other = graph.team.agent(activity.agentId)
+                    HStack(spacing: 12) {
+                        BotFace(shape: other.shape, tone: tone(other.color), size: 40, state: .working)
+                        Text(words.atWork(other.name, activity) ?? "")
+                            .letters(Letters.s13)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let since = activity.since {
+                            Watch(since: since).letters(Letters.s13).foregroundStyle(Tint.greenInk)
+                        }
+                    }
+                }
+            }
         }
-        .accessibilityIdentifier("onScreen")
+        if !call.talk.shown.isEmpty {
+            Card(radius: 20) {
+                Text(words.call_onScreen).letters(Letters.s16, .semibold)
+                MarkdownView(text: call.talk.shown)
+            }
+            .accessibilityIdentifier("onScreen")
+        }
     }
 
-    private func footer(_ agent: Agent) -> some View {
-        VStack(spacing: 12) {
-            if !graph.team.watches { Requested(graph: graph, call: call) }
-            if call.talk.muted && call.talk.unheard { unheard(agent) }
-            if writing {
-                AskBox(text: $draft) { send() }
+    /// The request on screen, the camera, what is wrong with it or with the sound, the box, the others of a
+    /// meeting and the controls.
+    private func footer(_ agent: Agent, meeting: Meeting?, agenda: Bool) -> some View {
+        let takesPart = !graph.team.watches
+        return VStack(spacing: 12) {
+            if takesPart { Requested(graph: graph, call: call, speaker: agent.id) }
+            if call.showing { ShowingCard(call: call, name: agent.name) }
+            if refused {
+                Warning(
+                    art: Icons.camera, title: words.call_noCamera, detail: words.app_noCamera, action: words.call_ok
+                ) { refused = false }
             }
-            Island {
-                Control(
-                    art: call.talk.muted ? Icons.micOff : Icons.mic,
-                    label: call.talk.muted ? words.call_muted : words.call_mic, on: call.talk.muted
+            if call.talk.muted && call.talk.unheard {
+                Warning(
+                    art: Icons.micOff, title: words.call_noSound, detail: words.call_notHeard(agent.name),
+                    action: words.call_unmute
                 ) { call.mute() }
-                .accessibilityIdentifier("mute")
-                Control(art: Icons.keyboard, label: words.call_write, on: writing) { writing.toggle() }
-                    .accessibilityIdentifier("callWrite")
-                Control(art: Icons.phoneOff, label: words.call_hangUp, fill: Tint.red) { call.hangUp() }
-                    .accessibilityIdentifier("hangUp")
             }
+            if writing {
+                AskBox(text: $draft) { send(to: agent.id, alone: meeting == nil) }
+            }
+            if let meeting, !agenda {
+                Around(graph: graph, conversationId: call.conversationId, meeting: meeting, speaker: agent.id)
+            }
+            controls(meeting, takesPart: takesPart)
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 16)
     }
 
-    private func unheard(_ agent: Agent) -> some View {
+    private func controls(_ meeting: Meeting?, takesPart: Bool) -> some View {
+        let listening = meeting == nil ? [call.agentId] : conversation?.agentIds ?? []
+        // A bot that takes no picture has no camera to be shown to.
+        let seen = listening.map { graph.team.agent($0) }
+            .contains { $0.engine != "acp" && !$0.model.hasPrefix("@") }
+        return Island {
+            Control(
+                art: call.talk.muted ? Icons.micOff : Icons.mic,
+                label: call.talk.muted ? words.call_muted : words.call_mic, on: call.talk.muted
+            ) { call.mute() }
+            .accessibilityIdentifier("mute")
+            if let meeting, takesPart {
+                Control(art: Icons.hand, label: words.meetings_pass) {
+                    let id = meeting.id
+                    graph.tell { $0.write(.meetingPass(id)) }
+                }
+                .accessibilityIdentifier("passTurn")
+            }
+            if seen {
+                Control(art: Icons.camera, label: words.call_camera, on: call.showing) { camera() }
+                    .accessibilityIdentifier("camera")
+            }
+            Control(art: Icons.keyboard, label: words.call_write, on: writing) { writing.toggle() }
+                .accessibilityIdentifier("callWrite")
+            Control(
+                art: Icons.phoneOff, label: meeting == nil ? words.call_hangUp : words.meetings_finish, fill: Tint.red
+            ) {
+                // A meeting going on is ended with its record, and the call ends once that is said.
+                if let meeting, meeting.state == "going", takesPart {
+                    let id = meeting.id
+                    graph.tell { $0.write(.meetingEnd(id)) }
+                } else {
+                    call.hangUp()
+                }
+            }
+            .accessibilityIdentifier("hangUp")
+        }
+    }
+
+    /// The camera is asked for only when its button is pressed.
+    private func camera() {
+        refused = false
+        if call.showing { return call.show(false) }
+        Task {
+            if await AVCaptureDevice.requestAccess(for: .video) {
+                call.show(true)
+            } else {
+                refused = true
+            }
+        }
+    }
+
+    private func send(to agentId: String, alone: Bool) {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = ""
+        let id = call.conversationId
+        let answering = conversation?.activities.contains { $0.agentId == agentId && $0.state == "working" }
+        graph.tell { $0.send(id, text, steer: alone && answering == true ? agentId : nil) }
+    }
+}
+
+/// What is wrong with the sound or the camera, and the button that goes on from it.
+private struct Warning: View {
+    let art: Art
+    let title: String
+    let detail: String
+    let action: String
+    let press: () -> Void
+
+    var body: some View {
         HStack(spacing: 10) {
-            Icon(art: Icons.micOff, ink: Tint.orangeInk, size: 20)
+            Icon(art: art, ink: Tint.orangeInk, size: 20)
             VStack(alignment: .leading, spacing: 0) {
-                Text(words.call_noSound).letters(Letters.s15, .semibold)
-                Text(words.call_notHeard(agent.name)).letters(Letters.s13).foregroundStyle(Tint.muted)
+                Text(title).letters(Letters.s15, .semibold)
+                Text(detail).letters(Letters.s13).foregroundStyle(Tint.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            PillButton(text: words.call_unmute, fill: .strong, height: 44) { call.mute() }
+            PillButton(text: action, fill: .strong, height: 44, action: press)
         }
         .padding(.leading, 16)
         .padding([.trailing, .vertical], 8)
         .boxed(radius: 30, edge: Tint.orange)
-        .onAppear { AccessibilityNotification.Announcement(words.call_noSound).post() }
-    }
-
-    private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft = ""
-        let id = call.conversationId
-        let agentId = call.agentId
-        let answering = graph.team.conversations[id]?.activities
-            .contains { $0.agentId == agentId && $0.state == "working" }
-        graph.tell { $0.send(id, text, steer: answering == true ? agentId : nil) }
+        .onAppear { AccessibilityNotification.Announcement(title).post() }
     }
 }
 
@@ -176,6 +316,7 @@ private struct CallScreen: View {
 private struct Requested: View {
     let graph: Graph
     let call: LiveCall
+    let speaker: String
     @State var kept: String?
 
     var body: some View {
@@ -183,7 +324,7 @@ private struct Requested: View {
         let approval = message?.approval
         VStack(spacing: 0) {
             if let approval, approval.id == kept {
-                let name = graph.team.agent(message?.agentId ?? call.agentId).name
+                let name = graph.team.agent(message?.agentId ?? speaker).name
                 ApprovalCard(graph: graph, name: name, approval: approval)
             }
         }

@@ -121,6 +121,12 @@ public final class CallLine {
         session.microphone(samples)
     }
 
+    /// What the camera sees, while there is a call to see it. Nothing says the showing ended.
+    public func picture(_ jpeg: Data) {
+        guard id != nil, !closed, !left else { return }
+        session.picture(jpeg)
+    }
+
     /// The latest sentence that began to sound, or that all the sound has played.
     public func played(_ news: Playing.News) {
         guard let id, !closed, !left else { return }

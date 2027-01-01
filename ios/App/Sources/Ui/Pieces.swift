@@ -22,6 +22,8 @@ enum Fill {
     case outline, strong, quiet
     /// White, on what is black in both themes.
     case light
+    /// What ends something for everyone.
+    case danger
 }
 
 /// The words on the white of what is black in both themes.
@@ -61,6 +63,7 @@ struct PillButton: View {
         case .outline: Tint.panel
         case .quiet: .clear
         case .light: .white
+        case .danger: Tint.redSoft
         }
     }
 
@@ -70,6 +73,7 @@ struct PillButton: View {
         case .quiet: Tint.muted
         case .outline: Tint.ink
         case .light: inkOnLight
+        case .danger: Tint.redInk
         }
     }
 }

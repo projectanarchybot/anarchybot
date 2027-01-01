@@ -48,6 +48,8 @@ struct Chat: View {
     /// What the bot is usually asked, offered after a greeting.
     @State var usual: [String] = []
     @State var keeping = false
+    /// The ids of the calls and meetings whose words are shown.
+    @State var opened: Set<String> = []
 
     private var conversation: Conversation? { id.flatMap { graph.team.conversations[$0] } }
 
@@ -71,6 +73,7 @@ struct Chat: View {
                     }
                     .accessibilityIdentifier("call")
                 }
+                if let id, !team.watches && agents.count > 1 { meetingButton(id) }
                 if !team.watches && id != nil && team.workspace?.folders.isEmpty == false {
                     IconButton(art: Icons.ellipsis, label: words.conversationMenu_more) { keeping = true }
                 }
@@ -82,6 +85,7 @@ struct Chat: View {
                 }
             }
             Offline(graph: graph).padding(.horizontal, 16)
+            if let going { MeetingStrip(graph: graph, meeting: going) }
             if listing {
                 Card {
                     ForEach(attachments) { Text($0.name).letters().lineLimit(2) }
@@ -121,6 +125,27 @@ struct Chat: View {
         }
     }
 
+    private var going: Meeting? { conversation?.meetings.first { $0.state == "going" } }
+
+    /// Marks the meeting of a group, or joins by voice the one going on.
+    @ViewBuilder private func meetingButton(_ id: String) -> some View {
+        if let going {
+            if graph.team.workspace?.calls == true && graph.call == nil {
+                IconButton(art: Icons.phone, label: words.meetings_join) {
+                    Task { await graph.ring(id, going.chair, from: .new) }
+                }
+                .accessibilityIdentifier("joinMeeting")
+            }
+        } else {
+            NavigationLink(value: Screen.meeting(id)) {
+                Icon(art: Icons.phone, size: 20).frame(width: 48, height: 48).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(words.meetings_start)
+            .accessibilityIdentifier("startMeeting")
+        }
+    }
+
     /// The page of the bot, where the conversation is with one.
     private func page(of agents: [Agent]) -> Screen? {
         agents.count == 1 ? .form("agentes", agents[0].id) : nil
@@ -139,24 +164,35 @@ struct Chat: View {
             last
         }
         let spoken = answeringAloud(shown, recordings: recordings)
+        let rows = conversation?.thread(shown, open: opened) ?? shown.map(ThreadRow.said)
         return ScrollViewReader { scroll in
             ScrollView {
                 // Not a lazy one: that guesses the height of what it has not drawn, which left a request out of
                 // sight and once kept the app busy for good. A page has few messages.
                 VStack(spacing: gap) {
-                    ForEach(shown) { message in
-                        MessageRow(
-                            graph: graph, conversationId: id, message: message,
-                            agent: message.agentId.map { team.agent($0) },
-                            queued: team.queued.contains(message.id), face: face(of: message),
-                            reader: message.readBy.map { team.agent($0).name },
-                            asker: message.asked.map { team.agent($0.agentId).name },
-                            writer: message.agentId == nil ? team.otherPerson(message.by) : nil,
-                            recording: recordings[message.id], spoken: spoken.contains(message.id),
-                            reply: replying(to: message, team)
-                        )
-                        .id(message.id)
-                        ServiceOffers(graph: graph, conversationId: id, messageId: message.id)
+                    ForEach(rows) { row in
+                        switch row {
+                        case .said(let message):
+                            MessageRow(
+                                graph: graph, conversationId: id, message: message,
+                                agent: message.agentId.map { team.agent($0) },
+                                queued: team.queued.contains(message.id), face: face(of: message),
+                                reader: message.readBy.map { team.agent($0).name },
+                                asker: message.asked.map { team.agent($0.agentId).name },
+                                writer: message.agentId == nil ? team.otherPerson(message.by) : nil,
+                                recording: recordings[message.id], spoken: spoken.contains(message.id),
+                                reply: replying(to: message, team)
+                            )
+                            .id(message.id)
+                            ServiceOffers(graph: graph, conversationId: id, messageId: message.id)
+                        case .call(let call):
+                            CallCard(call: call, open: opened.contains(call.id)) { toggle(call.id) }.id(row.id)
+                        case .meeting(let meeting, _, _):
+                            RecordCard(graph: graph, meeting: meeting, open: opened.contains(meeting.id)) {
+                                toggle(meeting.id)
+                            }
+                            .id(row.id)
+                        }
                     }
                     Color.clear.frame(height: 1).id(end)
                 }
@@ -185,6 +221,11 @@ struct Chat: View {
             .task(id: [seek ?? "", shown.first?.id ?? ""]) {
                 guard let seek else { return }
                 if shown.contains(where: { $0.id == seek }) {
+                    // Said during a call or a meeting that is closed: they are opened to show it.
+                    if !rows.contains(where: { $0.id == seek }) {
+                        let cards = (conversation?.calls.map(\.id) ?? []) + (conversation?.meetings.map(\.id) ?? [])
+                        opened.formUnion(cards)
+                    }
                     // Once the list has been laid out with it.
                     await Task.yield()
                     scroll.scrollTo(seek, anchor: .center)
@@ -194,6 +235,10 @@ struct Chat: View {
                 }
             }
         }
+    }
+
+    private func toggle(_ card: String) {
+        opened.formSymmetricDifference([card])
     }
 
     /// The answers to what was asked aloud show their button to be heard.

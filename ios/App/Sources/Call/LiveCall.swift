@@ -24,6 +24,10 @@ final class LiveCall {
     private(set) var held = false
     /// Whether its screen is put away, to look at something else.
     var minimized = false
+    /// Whether the camera is being shown to the bot.
+    private(set) var showing = false
+    /// Times the connection came back: what the server kept of the camera went with it.
+    private(set) var returned = 0
 
     private let session: Session
     private let from: CallFrom
@@ -112,6 +116,20 @@ final class LiveCall {
         audio?.level(speaking: speaking) ?? 0
     }
 
+    /// Starts or stops showing the camera. A picture with nothing in it says that it stopped.
+    func show(_ on: Bool) {
+        guard on != showing else { return }
+        showing = on
+        if !on { picture(Data()) }
+        system.showing(on)
+    }
+
+    func picture(_ jpeg: Data) {
+        // One taken just before it was stopped is not sent after it.
+        guard let line, showing || jpeg.isEmpty else { return }
+        Task { @TeamActor in line.picture(jpeg) }
+    }
+
     /// The card of a request is on the screen, so a yes said may answer it.
     func cardShown(_ approvalId: String) {
         guard let line else { return }
@@ -159,7 +177,7 @@ final class LiveCall {
             end(failed: true)
         case .news(let news): talk.take(news)
         case .fell: talk.fall()
-        case .returned: break
+        case .returned: returned += 1
         case .over:
             system.ended()
             end()
@@ -181,6 +199,7 @@ final class LiveCall {
         guard !over else { return }
         over = true
         ringing = false
+        showing = false
         audio?.stop()
         if let line { Task { @TeamActor in line.leave() } }
         finished(failed)
