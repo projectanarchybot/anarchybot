@@ -102,7 +102,7 @@ test('long names and emoji stay inside, on a phone too', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still#/configuracoes/perfil')
   // Above what else the profile holds, as drawn.
-  const [top, away] = await Promise.all([you(page).boundingBox(), card(page, 'Estou fora').boundingBox()])
+  const [top, away] = await Promise.all([you(page).boundingBox(), card(page, 'Ausência').boundingBox()])
   expect(top!.y).toBeLessThan(away!.y)
   await you(page).getByRole('button', { name: 'Informar' }).click()
   await written(page).getByRole('textbox', { name: 'Seu nome' }).fill('🌻abcdefghijklmnopqrstuvwxyzabcdefghij')

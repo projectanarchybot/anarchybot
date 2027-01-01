@@ -12,20 +12,22 @@
   type Props = {
     title: string
     detail: string
-    /** The card the row opens in a window. Its address and the search of the settings open it too. */
-    name: Findable
+    /** The cards the row opens in a window. Their addresses and the search of the settings open it too. */
+    names: readonly Findable[]
     card: Snippet
     /** The word of its button. Without one the whole row opens it. */
     button?: string
-    /** The address asks for the card. */
+    /** The address asks for one of the cards. */
     asked?: boolean
+    onclose?: () => void
   }
-  let { title, detail, name, card, button, asked = false }: Props = $props()
+  let { title, detail, names, card, button, asked = false, onclose }: Props = $props()
 
   const id = $props.id()
   let open = $state(false)
+  const mine = (name: Findable | undefined) => name !== undefined && names.includes(name)
   // A value and not a signal: closing forgets the search, which must not open again what the address still asks.
-  const pointed = $derived(sought.name === name || asked)
+  const pointed = $derived(mine(sought.name) || asked)
   $effect(() => {
     // Another card pointed at closes this one. The mark of a card fading, as focus moves inside it, does not.
     if (pointed) open = true
@@ -33,16 +35,17 @@
   })
   const close = () => {
     open = false
-    if (sought.name === name) sought.name = undefined
+    if (mine(sought.name)) sought.name = undefined
+    onclose?.()
   }
 </script>
 
 <ItemRow {title} {detail} wrap wholeTitle onopen={button ? undefined : () => (open = true)}>
   {#snippet end()}
     {#if button}
-      <Button class="h-10 flex-none px-4 max-mid:h-11" aria-label={`${button}: ${title}`} onclick={() => (open = true)}>{button}</Button>
+      <Button class="h-11 flex-none px-4" aria-label={`${button}: ${title}`} onclick={() => (open = true)}>{button}</Button>
     {:else}
-      <Icon name={more.chevronRight} size={20} class="flex-none text-muted" />
+      <Icon name={more.chevronRight} size={18} class="flex-none text-muted" />
     {/if}
   {/snippet}
 </ItemRow>

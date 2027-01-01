@@ -12,9 +12,9 @@
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
   import Segmented from '../../ui/Segmented.svelte'
-  import Tag from '../../ui/Tag.svelte'
+  import TitledModal from '../../ui/TitledModal.svelte'
   import ItemRow from '../ItemRow.svelte'
-  import SettingsCard from '../SettingsCard.svelte'
+  import RowsCard from '../RowsCard.svelte'
   import ChangesDialog from './ChangesDialog.svelte'
   import { newer, type GeneralSettings } from './general.svelte'
   import RestartDialog from './RestartDialog.svelte'
@@ -35,6 +35,8 @@
   /** What the preparing of the server asked about, changed here afterwards. */
   let upkeep = $state.raw<Upkeep>()
   let choosing = $state(false)
+  /** What else the program has, behind the line of its version. */
+  let options = $state(false)
   /** The window of the program that is open. */
   let opened = $state<'updates' | 'changes'>()
   // Apart from the changes of the other cards, which are dropped while one of their asking is on its way.
@@ -52,14 +54,17 @@
     const said = (text: string, wrong = false) => ({ text, wrong })
     if (program.problem) return said(t.general.problems[program.problem], true)
     if (program.contained) return said(t.general.byAdmin)
-    if (news) return said(program.packaged ? t.general.readyPackaged(news) : t.general.ready(news))
+    if (updating) return said(t.general.updating)
+    if (news) return said(program.packaged ? t.general.readyPackaged(news) : t.general.current(program.version))
     if (wentBack) {
       const { version, apartSince } = wentBack
       const apart = apartSince === undefined ? undefined : t.general.keptApart(version, dayAndTime(apartSince, clock()))
       return said(apart ?? t.general.wentBack(version), true)
     }
-    if (program.stopped) return said(t.general.stopped(program.stopped, program.selfUpdate))
-    return said(program.lookedAt === undefined ? t.general.neverLooked : t.general.lookedAt(dayAndTime(program.lookedAt, clock())))
+    const when = program.lookedAt === undefined ? undefined : dayAndTime(program.lookedAt, clock())
+    const upToDate = (rest: string) => said(when === undefined ? rest : `${t.general.upToDate}. ${rest}`)
+    if (program.stopped) return upToDate(t.general.stopped(program.stopped, program.selfUpdate))
+    return upToDate(when === undefined ? t.general.neverLooked : t.general.lookedAt(when))
   })
 
   function choose(now: Opening, changed: Partial<Opening>) {
@@ -74,31 +79,61 @@
   }
 </script>
 
-{#snippet small(label: string, act: () => void, busy = false, named?: string)}
-  <Button class="h-11 px-4" aria-label={named} aria-busy={busy} onclick={act}>{label}</Button>
+{#snippet small(label: string, act: () => void, busy = false, named?: string, look?: 'strong')}
+  <Button {look} class="h-11 flex-none px-4" aria-label={named} aria-busy={busy} onclick={act}>{label}</Button>
 {/snippet}
 
-<SettingsCard group="programa">
-  {#snippet action()}
-    {#if updating}
-      <Tag tone="blue">{t.general.updating}</Tag>
-    {:else if news}
-      <Tag tone="orange">{t.general.newVersion}</Tag>
-    {:else if program?.lookedAt !== undefined && !program.problem && !wentBack}
-      <Tag tone="green"><span class="size-2 flex-none rounded-full bg-green" aria-hidden="true"></span>{t.general.upToDate}</Tag>
+<RowsCard name="programa" title={t.settingsPage.groups.programa}>
+  {#if program}
+    <!-- A package of the system is never changed without whoever installs it there. -->
+    {#if !program.contained && !program.packaged}
+      <SwitchRow
+        title={t.general.selfUpdate}
+        help={t.general.selfUpdateHelp}
+        on={program.selfUpdate}
+        set={(on) => void general.change({ type: 'setSelfUpdate', on })}
+      />
     {/if}
+    <!-- The line of the version opens what else the program has. -->
+    <ItemRow
+      title={news ? t.general.available(news) : t.general.version(program.version)}
+      detail={detail.text}
+      wrong={detail.wrong}
+      wrap
+      wholeTitle
+      onopen={() => (options = true)}
+    >
+      {#snippet end()}
+        {#if program.contained}
+          <!-- Changed by who takes care of the server, with no button here. -->
+        {:else if program.latest}
+          {@render small(t.general.update, () => void general.change({ type: 'updateProgram' }), updating, undefined, 'strong')}
+        {:else}
+          {@render small(t.general.look, () => void general.change({ type: 'lookProgram' }), program.busy === 'looking')}
+        {/if}
+      {/snippet}
+    </ItemRow>
+    <ItemRow title={t.general.restart} detail={restarting ? t.general.restarting : t.general.restartHelp} wrap>
+      {#snippet end()}
+        {#if restarting}
+          {@render small(t.general.now, () => void general.change({ type: 'restart', atOnce: true }))}
+        {:else}
+          {@render small(t.general.restart, restart)}
+        {/if}
+      {/snippet}
+    </ItemRow>
+  {:else if map}
+    <UsageMapRows {general} {map} />
+  {/if}
+  {#snippet after()}
+    {#if general.asking.failure ?? looking.failure}<div class="pb-3"><Alert>{general.asking.failure ?? looking.failure}</Alert></div>{/if}
   {/snippet}
-  {#if general.asking.failure ?? looking.failure}<Alert>{general.asking.failure ?? looking.failure}</Alert>{/if}
-  <ul class="flex flex-col gap-3">
-    {#if program}
-      <!-- A package of the system is never changed without whoever installs it there. -->
+</RowsCard>
+
+{#if options && program}
+  <TitledModal title={t.general.options} onclose={() => (options = false)}>
+    <ul class="flex flex-col gap-3">
       {#if !program.contained && !program.packaged}
-        <SwitchRow
-          title={t.general.selfUpdate}
-          help={t.general.selfUpdateHelp}
-          on={program.selfUpdate}
-          set={(on) => void general.change({ type: 'setSelfUpdate', on })}
-        />
         <ItemRow title={t.general.updates.row} detail={t.general.updates.chosen(program.atNight, program.test)} wrap>
           {#snippet end()}{@render small(words.change, () => (opened = 'updates'), false, t.general.updates.change)}{/snippet}
         </ItemRow>
@@ -143,40 +178,18 @@
         </ItemRow>
         <Rule />
       {/if}
-      <ItemRow
-        title={t.general.version(program.version)}
-        detail={detail.text}
-        wrong={detail.wrong}
-        wrap
-        link={!program.contained && program.changes ? { label: t.general.changed, act: () => (opened = 'changes') } : undefined}
-      >
-        {#snippet end()}
-          {#if program.contained}
-            <!-- Changed by who takes care of the server, with no button here. -->
-          {:else if program.latest}
-            {@render small(t.general.update, () => void general.change({ type: 'updateProgram' }), updating)}
-          {:else}
-            {@render small(t.general.look, () => void general.change({ type: 'lookProgram' }), program.busy === 'looking')}
-          {/if}
-        {/snippet}
-      </ItemRow>
-      <Rule />
-      <ItemRow title={t.general.restart} detail={restarting ? t.general.restarting : t.general.restartHelp} wrap>
-        {#snippet end()}
-          {#if restarting}
-            {@render small(t.general.now, () => void general.change({ type: 'restart', atOnce: true }))}
-          {:else}
-            {@render small(t.general.restart, restart)}
-          {/if}
-        {/snippet}
-      </ItemRow>
-    {/if}
-    {#if map}
-      {#if program}<Rule />{/if}
-      <UsageMapRows {general} {map} />
-    {/if}
-  </ul>
-</SettingsCard>
+      {#if !program.contained && program.changes}
+        <ItemRow title={t.general.version(program.version)} detail="" wholeTitle>
+          {#snippet end()}{@render small(t.general.changed, () => (opened = 'changes'))}{/snippet}
+        </ItemRow>
+      {/if}
+      {#if map}
+        <UsageMapRows {general} {map} />
+      {/if}
+    </ul>
+    {#if general.asking.failure ?? looking.failure}<Alert>{general.asking.failure ?? looking.failure}</Alert>{/if}
+  </TitledModal>
+{/if}
 
 {#if choosing && upkeep}
   <BotsFolderDialog folder={upkeep.folder} onclose={() => (choosing = false)} onchange={(kept) => (upkeep = kept)} />

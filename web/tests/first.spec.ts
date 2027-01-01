@@ -158,7 +158,7 @@ test('the server is called what the person writes, as plain text of up to 40 cha
   await page.evaluate(() => (location.hash = '#/configuracoes/servidor'))
   const card = page.getByRole('region', { name: 'Este servidor' })
   await expect(card).toContainText('Casa')
-  await card.getByRole('button', { name: 'Mudar nome do servidor' }).click()
+  await card.getByRole('button', { name: 'Renomear' }).click()
   const asked = page.getByRole('dialog', { name: 'Mudar nome do servidor' })
   await expect(asked.getByRole('textbox', { name: 'Nome do servidor' })).toHaveValue('Casa')
   await asked.getByRole('textbox', { name: 'Nome do servidor' }).fill('')

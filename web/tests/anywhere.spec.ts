@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { faultless, problemsOf } from './problems'
+import { programOptions } from './regions'
 
 const card = (page: Page, name = 'Acesso de qualquer lugar') => page.getByRole('region', { name })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
@@ -92,7 +93,7 @@ test('a computer open to others leaves joining to who looks after it, and asks n
 test('with no account to confirm by, the window that asks for it opens the site of the accounts', async ({ page }) => {
   await site(page)
   await page.goto('/?scene=still&places=away#/configuracoes/servidor')
-  await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
+  await (await programOptions(page)).getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
   const asked = dialog(page, 'Impedir a suspensão do computador?')
   await expect(asked).toContainText('abra o anarchy pela sua conta')
   await asked.getByRole('button', { name: 'Abrir o site' }).click()

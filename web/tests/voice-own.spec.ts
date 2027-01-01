@@ -10,6 +10,11 @@ const CLEAN = 'Quero um vaso até duzentos reais.'
 
 const mic = (page: Page) => page.getByRole('button', { name: 'Falar' })
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+/** How the person has the voice is behind the button of its row. */
+async function opened(page: Page) {
+  await page.goto(SETTINGS)
+  await press(page, 'Ver a voz')
+}
 
 test('what was dictated loses its hesitations, and is put back as said by one touch', async ({ page }) => {
   await page.goto(`/?scene=still&voice=on&heard=${encodeURIComponent(SAID)}#/conversa/agenda`)
@@ -53,7 +58,7 @@ test('a message heard first can still be thrown away', async ({ page }) => {
 test('the card of the voice keeps how the person has it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const problems = problemsOf(page)
-  await page.goto(SETTINGS)
+  await opened(page)
   const wait = page.getByRole('radiogroup', { name: 'Espera até você terminar' })
   await expect(wait.getByRole('radio', { name: 'Normal' })).toBeChecked()
   await wait.getByRole('radio', { name: 'Longa' }).check()
@@ -63,12 +68,13 @@ test('the card of the voice keeps how the person has it', async ({ page }) => {
   // Away and back: what is shown is asked of the server again.
   await page.evaluate(() => (location.hash = '#/'))
   await page.goBack()
+  await press(page, 'Ver a voz')
   await expect(wait.getByRole('radio', { name: 'Longa' })).toBeChecked()
 })
 
 test('the microphone is tried with a bar, and let go when the trying stops', async ({ page }) => {
   await page.addInitScript(TALK.hum)
-  await page.goto(SETTINGS)
+  await opened(page)
   await press(page, 'Testar')
   await expect(page.getByText('Fale: a barra mexe com o que o microfone ouve.')).toBeVisible()
   await press(page, 'Parar o teste')
@@ -107,7 +113,7 @@ test('by the keys, the conversation of the next bot and back', async ({ page }) 
 })
 
 test('an answer is read by itself only for who asked for that', async ({ page }) => {
-  await page.goto(SETTINGS)
+  await opened(page)
   await page.getByRole('switch', { name: 'Ler as respostas sozinho' }).click()
   // Within the page, so that the choice is still there: the demo keeps it while the tab does.
   await page.evaluate(() => (location.hash = '#/conversa/agenda'))

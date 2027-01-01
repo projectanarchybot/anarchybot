@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { faultless, problemsOf } from './problems'
-import { card, dialog } from './regions'
+import { card, dialog, programOptions } from './regions'
 
 const PROGRAM = 'O programa'
 const CHANGE = 'Mudar horário e tipo de versão'
@@ -8,12 +8,13 @@ const CHANGE = 'Mudar horário e tipo de versão'
 async function openSettings(page: Page, state = '') {
   await page.goto(`/?scene=still${state && `&program=${state}`}#/configuracoes/servidor`)
   const program = card(page, PROGRAM)
-  await expect(program).toContainText('Versão 1.4')
+  await expect(program).toContainText(/Versão( atual:)? 1\.4/)
   return program
 }
 
 test('the hour and the kind of versions are picked by the keyboard alone, and kept only when saved', async ({ page }) => {
-  const program = await openSettings(page)
+  await openSettings(page)
+  const program = await programOptions(page)
   await expect(program).toContainText('A qualquer hora, só as estáveis')
   const change = program.getByRole('button', { name: CHANGE })
 
@@ -44,7 +45,8 @@ test('the hour and the kind of versions are picked by the keyboard alone, and ke
 
 test('what changed is read of the running version, and of a newer one before taking it', async ({ page }) => {
   let program = await openSettings(page)
-  await program.getByRole('button', { name: 'O que mudou' }).click()
+  let options = await programOptions(page)
+  await options.getByRole('button', { name: 'O que mudou' }).click()
   const running = dialog(page, 'O que mudou na 1.4')
   await expect(running.getByRole('listitem')).toHaveCount(3)
   await expect(running).toContainText('Quem responde não precisa de conta.')
@@ -53,13 +55,13 @@ test('what changed is read of the running version, and of a newer one before tak
   await expect(running).toHaveCount(0)
 
   program = await openSettings(page, 'new')
-  await expect(program).toContainText('Versão nova')
-  await expect(program).toContainText('A versão 1.5 está pronta')
-  await program.getByRole('button', { name: 'O que mudou' }).click()
+  await expect(program).toContainText('Versão 1.5 disponível')
+  options = await programOptions(page)
+  await options.getByRole('button', { name: 'O que mudou' }).click()
   const newer = dialog(page, 'O que mudou na 1.5')
   await newer.getByRole('button', { name: 'Agora não' }).click()
   await expect(newer).toHaveCount(0)
-  await program.getByRole('button', { name: 'O que mudou' }).click()
+  await options.getByRole('button', { name: 'O que mudou' }).click()
   await newer.getByRole('button', { name: 'Atualizar' }).click()
   await expect(newer).toHaveCount(0)
 })
@@ -82,8 +84,9 @@ test('where the program is changed only from outside, neither the hour nor what 
   const program = await openSettings(page, 'contained')
 
   await expect(program).toContainText('Quem administra o servidor atualiza o programa')
-  await expect(program.getByRole('button', { name: CHANGE })).toHaveCount(0)
-  await expect(program.getByRole('button', { name: 'O que mudou' })).toHaveCount(0)
+  const options = await programOptions(page)
+  await expect(options.getByRole('button', { name: CHANGE })).toHaveCount(0)
+  await expect(options.getByRole('button', { name: 'O que mudou' })).toHaveCount(0)
 })
 
 test('it is all said in English too, without a thing a screen reader trips on', async ({ browser }) => {
@@ -94,12 +97,15 @@ test('it is all said in English too, without a thing a screen reader trips on', 
   await page.goto('/?scene=still&program=new#/configuracoes/servidor')
   const program = card(page, 'The program')
 
-  await program.getByRole('button', { name: 'Change the time and kind of version' }).click()
+  const behind = program.getByRole('button', { name: /^Version/ })
+  await behind.click()
+  const options = dialog(page, 'Program options')
+  await options.getByRole('button', { name: 'Change the time and kind of version' }).click()
   await expect(dialog(page, 'Updates').getByRole('radio', { name: /Only at night/ })).toBeVisible()
   await faultless(page, problems)
   await page.keyboard.press('Escape')
 
-  await program.getByRole('button', { name: 'What changed' }).click()
+  await options.getByRole('button', { name: 'What changed' }).click()
   await expect(dialog(page, 'What changed in 1.5')).toContainText('A form by link')
   await faultless(page, problems)
   await context.close()

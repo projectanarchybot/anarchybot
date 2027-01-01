@@ -3,7 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pick } from './listed'
 import { photographed } from './photos'
-import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
+import { card, dialog, disconnectTelegram, tieWhatsapp, programOptions, restoreCopies } from './regions'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
 const signIn = (page: Page) => page.getByRole('button', { name: 'Entrar no Claude' }).click()
@@ -48,13 +48,12 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
 
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/backup')
-  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
-  await expect(dialog(page, 'Restaurar um backup')).toBeVisible()
+  await expect(await restoreCopies(page)).toBeVisible()
 })
 
 photographed('confirming by the account who it is', 'sc-sou-eu', async (page) => {
   await page.goto('/?scene=still&places=linked#/configuracoes/servidor')
-  await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
+  await (await programOptions(page)).getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
   await expect(dialog(page, 'Impedir a suspensão do computador?')).toBeVisible()
 })
 
@@ -151,8 +150,7 @@ photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
 test('a restore that stops halfway says so, and can be tried again', async ({ page }) => {
   await page.route('**/own-copy', (route) => route.abort())
   await page.goto('/?scene=still#/configuracoes/backup')
-  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
-  const copies = dialog(page, 'Restaurar um backup')
+  const copies = await restoreCopies(page)
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()
   // Without a file nothing is sent, and what is missing is said of the button that chooses it.

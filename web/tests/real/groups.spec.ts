@@ -77,13 +77,13 @@ test('who is out asks another to answer, who accepts first', async ({ page, serv
   const invited = await invitation(page, 'bia@exemplo.com')
   // Defect: who came in with the card already on screen was not there to be chosen.
   await go(page, '#/configuracoes/perfil')
-  const card = page.getByRole('region', { name: 'Estou fora' })
-  await expect(card.getByRole('button', { name: 'Começar' })).not.toHaveAttribute('aria-disabled', 'true')
+  const card = page.getByRole('region', { name: 'Ausência' })
+  await expect(card.getByRole('button', { name: 'Configurar' })).not.toHaveAttribute('aria-disabled', 'true')
   const { context, page: bia } = await joined(browser, invited, 'Bia')
 
-  const leaving = page.getByRole('dialog', { name: 'Estou fora' })
+  const leaving = page.getByRole('dialog', { name: 'Ausência' })
   const choose = async () => {
-    await card.getByRole('button', { name: 'Começar' }).click()
+    await card.getByRole('button', { name: 'Configurar' }).click()
     await leaving.getByRole('combobox', { name: 'Quem responde os pedidos' }).selectOption({ label: 'Bia' })
   }
   // A window of the settings goes when the page changes shape: it is opened again in each.
@@ -102,7 +102,7 @@ test('who is out asks another to answer, who accepts first', async ({ page, serv
   await photos(page, 'cartao-fora', () => expect(card).toContainText('Bia responde os pedidos.'))
 
   await card.getByRole('button', { name: 'Voltei' }).click()
-  await expect(card.getByRole('button', { name: 'Começar' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Configurar' })).toBeVisible()
   await expect(bia.getByRole('article', { name: /^Você responde por/ })).toHaveCount(0)
   await context.close()
 })

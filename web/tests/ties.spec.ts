@@ -30,6 +30,7 @@ async function visitors(page: Page) {
 
 async function telling(page: Page) {
   await page.goto('/?scene=ties#/configuracoes/avisos')
+  await card(page, 'Canais de aviso').getByRole('button', { name: /^Outro app/ }).click()
   const found = card(page, 'Outro app')
   await expect(found).toContainText('Avisa avisos.loja.example')
   await found.scrollIntoViewIfNeeded()

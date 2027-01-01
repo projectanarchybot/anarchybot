@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { VERSION } from '../../version'
+import { programOptions } from '../regions'
 import { begin, createAgent, enter, go, press, test } from './server'
 
 test('the general settings are kept by the server, and a plan is a request like the others', async ({ page, server }) => {
@@ -25,6 +26,7 @@ test('the general settings are kept by the server, and a plan is a request like 
   await web.getByRole('button', { name: 'Mudar 1' }).click()
   await expect(web).toHaveCount(0)
   await section('servidor')
+  await programOptions(page)
   await press(page, 'Mudar horário e tipo de versão')
   const updates = page.getByRole('dialog', { name: 'Atualizações' })
   await updates.getByRole('radio', { name: /Só de madrugada/ }).check()
@@ -32,7 +34,7 @@ test('the general settings are kept by the server, and a plan is a request like 
   await expect(updates).toHaveCount(0)
 
   await page.reload()
-  await expect(card('O programa')).toContainText('Só de madrugada, só as estáveis')
+  await expect(await programOptions(page)).toContainText('Só de madrugada, só as estáveis')
   await section('horario')
   await expect(card('Horário').getByRole('combobox', { name: 'Fuso' })).toHaveValue('Asia/Tokyo')
   await section('bots')

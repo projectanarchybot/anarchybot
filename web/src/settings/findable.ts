@@ -35,7 +35,7 @@ export const CARDS: Record<Findable, Card> = {
   fundo: { section: 'aparencia' },
   idioma: { section: 'aparencia' },
   voz: { section: 'aparencia', has: (app) => app.voice !== undefined },
-  jeito: { section: 'aparencia' },
+  jeito: { section: 'dispositivos' },
   modo: { section: 'aparencia' },
   avisos: { section: 'avisos', has: (app) => app.owns },
   onde: { section: 'avisos' },

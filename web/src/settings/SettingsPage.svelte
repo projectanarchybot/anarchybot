@@ -27,7 +27,7 @@
   import { Looked, provideLooked } from '../care/looked.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import { computerSaid } from '../lib/computer'
+  import HelpRow from '../help/HelpRow.svelte'
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
   import { APPS, SETTINGS } from '../lib/route'
@@ -41,15 +41,17 @@
   import SectionList from './SectionList.svelte'
   import SectionNav from './SectionNav.svelte'
   import SettingsSearch from './SettingsSearch.svelte'
+  import { NoticeTrial } from './trial.svelte'
+  import TrialButton from './TrialButton.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
 
   const app = useApp()
   let typed = $state('')
-  const computer = $derived(computerSaid(app.workspace))
   const loading = new Asking()
   const general = new GeneralSettings()
+  const trial = new NoticeTrial(app)
   provideLooked(new Looked())
   const load = () => void loading.run(() => app.change({ type: 'settings' }))
   // What changed in another tab since the last visit is seen too.
@@ -101,7 +103,7 @@
   {@render state()}
   {#if settings}
     {#if hasSection(app, of)}
-      {#await parts[of]() then { default: Shown }}<Shown {workspace} {settings} {general} {wanted} />{/await}
+      {#await parts[of]() then { default: Shown }}<Shown {workspace} {settings} {general} {trial} {wanted} />{/await}
     {:else}
       <p class="text-muted">{words.unavailable}</p>
       <a class="font-medium text-blue-ink underline" href={SETTINGS}>{words.toSettings}</a>
@@ -109,8 +111,17 @@
   {/if}
 {/snippet}
 
+<!-- What a phone keeps beside the title. -->
+{#snippet aside()}
+  {#if !section}
+    <HelpRow look="button" />
+  {:else if section === 'avisos' && settings}
+    <TrialButton {trial} />
+  {/if}
+{/snippet}
+
 {#snippet entry()}
-  <SettingsSearch bind:typed />
+  <SettingsSearch class="h-13 rounded-[14px]! bg-field text-16" bind:typed />
   {@render state()}
   {#if settings && !typed.trim()}<SectionList {settings} used={workspace.spend?.usedUsd ?? 0} estimated={workspace.spend?.estimated} {general} />{/if}
 {/snippet}
@@ -123,6 +134,7 @@
     <SectionPage
       title={section ? words.names[section] : t.settings}
       back={section ? SETTINGS : APPS}
+      {aside}
       arrive={section ? arrive : undefined}
     >
       <div class="flex flex-col gap-3">
@@ -137,17 +149,14 @@
         {#key section}
           <header>
             <h1 class="text-28 font-semibold outline-none" {@attach arrive}>{words.names[section]}</h1>
-            <p class="text-15 text-muted">{words.about[section]}</p>
+            <p class="text-15 text-muted">{section === 'servidor' ? words.aboutServer(workspace.serverName) : words.about[section]}</p>
           </header>
           {@render part(section)}
         {/key}
       {:else if section}
         <p class="text-muted">{words.unavailable}</p>
       {:else}
-        <header class="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 class="text-28 font-semibold">{t.settings}</h1>
-          <p class="text-13 text-muted">{t.settingsPage.keptHere(computer.in)}</p>
-        </header>
+        <h1 class="text-28 font-semibold">{t.settings}</h1>
         {@render entry()}
       {/if}
     </div>

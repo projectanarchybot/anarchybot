@@ -25,7 +25,7 @@ import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
 import { answeredAloud, filled, holdMic, listening, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
-import { disconnectTelegram, linkingDiscord, linkingSlack } from './regions'
+import { disconnectTelegram, linkingDiscord, linkingSlack, programOptions } from './regions'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -112,7 +112,10 @@ function careScreens(): Screen[] {
     { name: 'config-tudo-certo', group: 'certo', prepare: shown('Tudo certo?', '11 coisas em ordem') },
     { name: 'config-outros-apps', group: 'outrosApps', prepare: shown('Outros apps', 'Servidor de casa') },
     { name: 'config-ligacao', group: 'dispositivos', prepare: shown('Conexão com o servidor', '38 ms') },
-    { name: 'config-voltar', group: 'servidor', prepare: shown('Backup', 'seguidos', pressed('Restaurar no tempo')) },
+    { name: 'config-voltar', group: 'servidor', prepare: shown('Backup', 'Fazer backup', async (card) => {
+      await card.getByRole('button', { name: 'Restaurar', exact: true }).click()
+      await card.page().getByRole('button', { name: 'Restaurar no tempo' }).click()
+    }) },
     { name: 'config-conserto', group: 'certo', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
     { name: 'config-app-pediu', group: 'outrosApps', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
     { name: 'config-app-novo', group: 'outrosApps', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
@@ -1063,7 +1066,10 @@ function voiceScreens(): Screen[] {
     {
       name: 'voice-own',
       path: '/?scene=still&voice=on#/configuracoes/aparencia',
-      prepare: (page) => page.getByRole('radiogroup', { name: 'Velocidade da fala' }).scrollIntoViewIfNeeded(),
+      prepare: async (page) => {
+        await press(page, 'Ver a voz')
+        await page.getByRole('radiogroup', { name: 'Velocidade da fala' }).scrollIntoViewIfNeeded()
+      },
     },
     { name: 'voice-heard-first', path: VOICE, prepare: async (page) => press(page, 'Falar').then(() => recorded(page)).then(() => press(page, 'Ouvir antes')) },
     {
@@ -1278,7 +1284,7 @@ function preparingScreens(): Screen[] {
   }
   const renaming = async (page: Page) => {
     await card(page)
-    await press(page, 'Mudar nome do servidor')
+    await press(page, 'Renomear')
     await appears('dialog', 'Mudar nome do servidor')(page)
   }
   const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
@@ -1315,12 +1321,12 @@ function programScreens(): Screen[] {
   const at = (state: string) => `/?scene=still${state && `&program=${state}`}#/configuracoes/servidor`
   const card = (page: Page) => page.getByRole('region', { name: 'O programa' })
   const shown = async (page: Page) => {
-    await expect(card(page)).toContainText('Versão 1.4')
+    await expect(card(page)).toContainText(/Versão( atual:)? 1\.4/)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
   }
   const opened = (button: string, dialog: string) => async (page: Page) => {
     await shown(page)
-    await card(page).getByRole('button', { name: button }).click()
+    await (await programOptions(page)).getByRole('button', { name: button }).click()
     await appears('dialog', dialog)(page)
   }
   const updates = opened('Mudar horário e tipo de versão', 'Atualizações')
@@ -1348,6 +1354,7 @@ function programScreens(): Screen[] {
 /** The row that keeps the computer awake, in each state of its drawing, and its window. */
 function awakeScreens(): Screen[] {
   const row = async (page: Page) => {
+    await programOptions(page)
     const kept = page.getByRole('switch', { name: 'Impedir a suspensão do computador' })
     await kept.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     return kept
@@ -1366,6 +1373,7 @@ function awakeScreens(): Screen[] {
 /** Where the server telling that it exists is seen: the settings and what goes. */
 function mapScreens(): Screen[] {
   const rows = async (page: Page) => {
+    await programOptions(page)
     const row = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
     await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
   }
@@ -2049,6 +2057,20 @@ const screens: Screen[] = [
     return [
       { ...shot, name },
       { ...shot, name: `celular-${name}`, size: phone },
+    ]
+  }),
+  // The sections of the settings in the state their drawing shows them in.
+  ...[
+    { section: 'servidor', query: 'scene=still&called=Casa&program=new' },
+    { section: 'aparencia', query: 'scene=still&called=Casa&voice=on' },
+    { section: 'sugestoes', query: 'scene=day&called=Casa' },
+    // The line around the card the address asks for is gone before the picture.
+    { section: 'avisos', query: 'scene=still&called=Casa', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Notificar sobre' })).toHaveCSS('outline-style', 'none') },
+  ].flatMap(({ section, query, prepare }): Screen[] => {
+    const shot = { path: `/?${query}#/configuracoes/${section}`, setup: atDrawingHour, prepare }
+    return [
+      { ...shot, name: `f219-${section}` },
+      { ...shot, name: `celular-f219-${section}`, size: phone },
     ]
   }),
   ...[

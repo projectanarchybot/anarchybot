@@ -25,12 +25,10 @@
   }
 </script>
 
-<SettingsCard group="som">
+<SettingsCard group="som" plain>
   <p class="text-13 text-muted">{t.notices.chimeHelp}</p>
   <Segmented label={t.settingsPage.groups.som} apart {options} bind:value={() => chosen, choose}>
-    {#snippet lead(one)}
-      {#if one !== 'off'}<Icon name={one === chosen ? 'check' : 'play'} size={14} />{/if}
-    {/snippet}
+    {#snippet lead(one)}<Icon name={one === chosen ? 'check' : 'play'} size={14} />{/snippet}
   </Segmented>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
 </SettingsCard>
