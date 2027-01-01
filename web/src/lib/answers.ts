@@ -92,6 +92,7 @@ export const ANSWERED_IN = {
   setBotDefault: 'general',
   undoBotDefault: 'general',
   places: 'places',
+  phoneNotices: 'phoneNotices',
   joinAccount: 'places',
   joinedAccount: 'places',
   setAccountSure: 'places',

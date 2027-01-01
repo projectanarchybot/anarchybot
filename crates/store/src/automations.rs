@@ -58,6 +58,11 @@ pub const MEETING_ENDED: &str = "meeting_ended";
 /// The person arrived at or left a place they marked.
 pub const PLACE_CROSSED: &str = "place";
 
+/// A notice of an app of the phone that the person picked.
+pub const NOTICE_ARRIVED: &str = "notice_arrived";
+/// Of a notice: a part of the name of its app, and words that it has to say.
+pub const NOTICE_APP: &str = "app";
+pub const NOTICE_WORDS: &str = "words";
 /// The fields that are compared as numbers, each with what the event carries it in.
 pub const UNDER: &str = "under";
 pub const OVER: &str = "over";
@@ -1019,9 +1024,23 @@ fn carries(data: &Map<String, Value>, with: &BTreeMap<String, String>) -> bool {
         .all(|(name, wanted)| match name.as_str() {
             UNDER => compare(data, "price", Compared::Under, wanted),
             OVER => compare(data, "amount", Compared::Over, wanted),
-            MAIL_FROM | MAIL_SUBJECT => compare(data, name, Compared::Has, wanted),
+            MAIL_FROM | MAIL_SUBJECT | NOTICE_APP => compare(data, name, Compared::Has, wanted),
+            NOTICE_WORDS => has_words(data, wanted),
             _ => compare(data, name, Compared::Is, wanted),
         })
+}
+
+/// Whether each word wanted is somewhere in the title or the text.
+fn has_words(data: &Map<String, Value>, wanted: &str) -> bool {
+    let said: Vec<_> = ["title", "text"]
+        .iter()
+        .filter_map(|field| data.get(*field).and_then(Value::as_str))
+        .map(str::to_lowercase)
+        .collect();
+    wanted
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| said.iter().any(|said| said.contains(word)))
 }
 
 fn holds(data: &Map<String, Value>, condition: Option<&Condition>) -> bool {

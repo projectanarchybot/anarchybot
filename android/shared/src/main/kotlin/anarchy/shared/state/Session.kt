@@ -580,6 +580,7 @@ class Session(
                 "itemLists" to THING_WRITES,
                 "itemChanges" to THING_WRITES,
                 "money" to THING_WRITES,
+                "phoneNotices" to THING_WRITES,
                 "agenda" to THING_WRITES,
                 "boardLine" to setOf("lineUp"),
                 "facts" to MEMORY_WRITES,

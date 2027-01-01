@@ -3217,6 +3217,7 @@ const pt = {
       spent_over: { lead: '', word: 'Um gasto passar do valor' },
       meeting_ended: { lead: '', word: 'Uma reunião acabar' },
       place: { lead: '', word: 'Você chegar ou sair de um lugar' },
+      notice_arrived: { lead: 'Chegar um', word: 'aviso do celular' },
     },
     /** The same, of what did not happen. Only these can be waited for by a day. */
     missed: {
@@ -3250,6 +3251,8 @@ const pt = {
       over: { lead: 'no mês, de', name: 'Valor', any: '' },
       place: { lead: '', name: 'Lugar', any: 'qualquer um' },
       moved: { lead: '', name: 'Chegar ou sair', any: 'chegando ou saindo' },
+      app: { lead: 'do app', name: 'App', any: 'qualquer um' },
+      words: { lead: 'que diga', name: 'Palavras', any: 'qualquer coisa' },
     },
     moved: { arrived: 'chegando', left: 'saindo' },
     ifMissing: 'Se não acontecer',
@@ -3964,6 +3967,7 @@ const pt = {
     photoRequest: 'Anote o gasto desta nota. Vou anexar a foto.',
     fromPhoto: 'pela foto da nota',
     fromVoice: 'por áudio',
+    fromNotice: 'por um aviso do celular',
     removeText: 'Dá para desfazer em "O que mudou" ou pedindo a um bot.',
     you: 'Você',
     changed: 'O que mudou',

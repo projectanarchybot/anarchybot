@@ -68,7 +68,7 @@ function parcel(item: Item, now: number): RowView {
   return {
     lead: { icon: arrived ? more.packageCheck : lookOf('parcel').icon, tone: arrived ? 'green' : 'yellow' },
     title: item.title,
-    sub: sentences([when, textOf(item, 'last_state')]),
+    sub: sentences([when, textOf(item, 'last_state'), textOf(item, 'from') === 'notice' ? t.things.fromNotice : undefined]),
     tag: arrived ? { text: t.things.arrived, tone: 'green' } : { text: t.things.onTheWay, tone: 'blue' },
   }
 }

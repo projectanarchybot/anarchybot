@@ -31,19 +31,20 @@ use anarchy_store::{
     ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
     FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
     FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, GroupPage, Handoff, Home,
-    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
-    Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
-    MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
-    OwnMonth, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName,
-    Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
-    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
-    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
-    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched,
+    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptPhoneNotice, KeptServer, KindCount,
+    Language, Leaving, Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made,
+    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
+    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
+    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, Often, OnFail, OwnMonth, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, PhoneNotice,
+    Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet,
+    Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall, RoutineId, RoutinePlan,
+    Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share,
+    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile,
+    SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Standing, Step, StepKind,
+    Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot, Verdict, VoiceOwn, Wait,
+    WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1465,6 +1466,12 @@ pub(crate) enum Command {
         longitude: f64,
         accuracy: f64,
     },
+    /// What the phone of the person announced, of the apps they picked.
+    TakePhoneNotices {
+        notices: Vec<PhoneNotice>,
+    },
+    /// What their phones announced in the days it is kept.
+    PhoneNotices,
     /// The memory of the project of the tab: its pages, the notes and what waits.
     Memory,
     MemoryPage {
@@ -2341,6 +2348,7 @@ pub(crate) enum Payload {
     Link(String),
     ExportPlan(Plan),
     Places(Places),
+    PhoneNotices(Vec<KeptPhoneNotice>),
     Pairing(Pairing),
     Computer(Computer),
     Upkeep(Upkeep),

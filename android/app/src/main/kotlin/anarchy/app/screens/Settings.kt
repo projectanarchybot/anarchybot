@@ -140,6 +140,7 @@ fun SettingsScreen(
                 }
                 Say(w.app_lockNote, size = LetterSizes.s13, color = colors.muted)
             }
+            HeardCard(activity, state)
             AssistantCard(activity)
             CarCard(activity)
             ServerCards(activity, state, way)

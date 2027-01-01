@@ -96,6 +96,8 @@ mod paths;
 mod paying;
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/phone_notices.rs"]
+mod phone_notices;
 #[path = "core/pictures.rs"]
 mod pictures;
 #[path = "core/programs.rs"]

@@ -368,6 +368,7 @@ private fun added(
         when (spent.field("from")) {
             "photo" -> pages.things_fromPhoto
             "voice" -> pages.things_fromVoice
+            "notice" -> pages.things_fromNotice
             else -> null
         }
     val mine = spent.madeBy == state.me || spent.madeBy == state.myName

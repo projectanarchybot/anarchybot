@@ -1955,6 +1955,14 @@ impl Session {
                 core.report_position(by, latitude, longitude, accuracy)
                     .await?;
             }
+            Command::TakePhoneNotices { notices } => {
+                let by = self.who.person.clone();
+                core.take_phone_notices(by, notices).await?;
+            }
+            Command::PhoneNotices => {
+                let kept = core.phone_notices(self.who.person.clone()).await?;
+                return Ok(Some(Payload::PhoneNotices(kept)));
+            }
             Command::Memory => {
                 let memory = core.memory(self.project()?, self.who.sight()).await?;
                 return Ok(Some(Payload::Memory(memory)));

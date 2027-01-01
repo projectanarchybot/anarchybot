@@ -97,6 +97,7 @@ mod parts;
 mod pay_alone;
 mod people;
 mod performance;
+mod phone_notices;
 mod pins;
 mod places;
 mod preferences;
@@ -190,9 +191,9 @@ pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, Expecting, FILE_ARRIVED, Gathering,
     HOURLY, Happening, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, MAIL_ARRIVED,
-    MAIL_FROM, MAIL_SUBJECT, MEETING_ENDED, Missing, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED,
-    PRICE_UNDER, PastEntry, PastVerdict, Pending, QUIET, RunBack, RunEntry, RunSpan, SPENT_OVER,
-    TELEGRAM, Taken, Tally, Timed, UNDER, item_data,
+    MAIL_FROM, MAIL_SUBJECT, MEETING_ENDED, Missing, NOTICE_APP, NOTICE_ARRIVED, NOTICE_WORDS,
+    OVER, Opened, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER, PastEntry, PastVerdict, Pending, QUIET,
+    RunBack, RunEntry, RunSpan, SPENT_OVER, TELEGRAM, Taken, Tally, Timed, UNDER, item_data,
 };
 pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
 pub use backup::{Backup, back_up, backups, readable, remove_folder, restore};
@@ -286,6 +287,7 @@ pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use pay_alone::{CardCode, PayAlone, Paying};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use performance::{BotWork, Deliveries, Span, WorkDone};
+pub use phone_notices::{KeptPhoneNotice, Noticed, PhoneNotice, Understood};
 pub use pins::{MOST_PINS, Pin};
 pub use places::{MarkedPlace, NEAR_METRES};
 pub use preferences::{Mode, VoiceOwn};

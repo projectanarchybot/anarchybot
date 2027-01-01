@@ -7,8 +7,8 @@ use serde_json::{Map, Value};
 
 use super::{
     AFTER, AutomationPlan, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, Condition, FILE_ARRIVED,
-    ITEM_DONE, ITEM_MADE, LONGEST_VALUE, MEETING_ENDED, ONLY_LOGGED, OVER, SPENT_OVER, carries,
-    events::units, holds, item_data,
+    ITEM_DONE, ITEM_MADE, LONGEST_VALUE, MEETING_ENDED, NOTICE_ARRIVED, ONLY_LOGGED, OVER,
+    SPENT_OVER, carries, events::units, holds, item_data,
 };
 use crate::{
     Item, PersonId, Store, StoreError,
@@ -229,6 +229,14 @@ fn gather_past(
             FROM meetings m JOIN conversations c ON c.id = m.conversation_id
             WHERE m.ended_at BETWEEN ?2 AND ?3 AND ifnull(c.owner = ?1, 1)
                 AND c.unkept_of IS NULL",
+            values,
+            tally,
+        )?,
+        // Only as far back as their text is kept.
+        NOTICE_ARRIVED => each(
+            connection,
+            "SELECT at, json_object('app', app, 'title', title, 'text', text)
+            FROM phone_notices WHERE person_id = ?1 AND at BETWEEN ?2 AND ?3",
             values,
             tally,
         )?,

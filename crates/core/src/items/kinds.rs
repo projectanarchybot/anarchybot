@@ -241,7 +241,10 @@ pub(crate) const KINDS: [Kind; 19] = [
                 needed("amount", Type::Money),
                 field("category", Type::Text),
                 field("where", Type::Text),
-                field("from", Type::Choice(&["written", "photo", "voice"])),
+                field(
+                    "from",
+                    Type::Choice(&["written", "photo", "voice", "notice"]),
+                ),
             ],
         )
     },
@@ -286,6 +289,7 @@ pub(crate) const KINDS: [Kind; 19] = [
             field("code", Type::Text),
             field("carrier", Type::Text),
             field("last_state", Type::Text),
+            field("from", Type::Choice(&["notice"])),
         ],
     ),
     Kind {

@@ -6,6 +6,7 @@ import anarchy.app.call.LiveCall
 import anarchy.app.call.rings
 import anarchy.app.car.Library
 import anarchy.app.car.Templates
+import anarchy.app.notify.Heard
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
 import anarchy.app.update.Updating
@@ -176,6 +177,7 @@ class Graph(
     val choices = Choices(context)
     val shelf = Shelf(context)
     val updating = Updating(context, scope)
+    val heard = Heard(context, this)
     private var following: Job? = null
 
     /** Whether no screen of the app was shown since it started: only then does it open out of the logo. */
@@ -282,6 +284,7 @@ class Graph(
         if (choices.lock && leftAt != 0L && SystemClock.elapsedRealtime() - leftAt >= grace) locked = true
         visible = true
         known = null
+        heard.send()
         val now = session ?: return
         watching =
             scope.launch {
@@ -326,6 +329,7 @@ class Graph(
         call?.hangUp()
         Library.quiet()
         carTrial(false)
+        heard.forget()
         following?.cancel()
         Notices.forget(context)
         Alarms.forget(context)

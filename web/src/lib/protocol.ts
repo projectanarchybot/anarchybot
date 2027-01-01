@@ -1492,9 +1492,16 @@ export type AutomationEvent =
   | 'spent_over'
   | 'meeting_ended'
   | 'place'
+  | 'notice_arrived'
 
 /** How long what comes is waited for, to run once with all of it. `day` is until the day ends. */
 export type Gather = 'tenMinutes' | 'hour' | 'day'
+
+/** A notice of an app of an Android phone; `key` is the same each time the phone sends the same one. */
+export type PhoneNotice = { key: string; app: string; title: string; text: string; at: number }
+
+/** One as its person sees it, in the days it is kept; `itemId` while what it became is there. */
+export type KeptPhoneNotice = { id: number; app: string; title: string; text: string; at: number; became?: string; itemId?: string }
 
 /** The day by which something has to happen: of a week, 1 is Monday; without `hour`, the end of it. */
 export type Missing = { every: 'week' | 'month'; day: number; hour?: number }
@@ -1508,10 +1515,10 @@ export type AutomationPlan = {
    * What the event must carry: `kind` and `list` of a thing, `type` of a file, `bot` by id,
    * `calendar` by name, `account` of e-mail by name, a part of `from` and of `subject`, `after`, in hours for a late thing and in minutes for a bot that waits,
    * and `before`, in minutes for an event about to start; `watch` by id, `under` which price, `over` which amount spent, `place` by name and whether
-   * it was `moved` to (`arrived`) or from (`left`).
+   * it was `moved` to (`arrived`) or from (`left`); a part of the `app` of a notice of the phone and the `words` it says.
    */
   with?: Partial<
-    Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'account' | 'from' | 'subject' | 'after' | 'before' | 'watch' | 'under' | 'over' | 'place' | 'moved', string>
+    Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'account' | 'from' | 'subject' | 'after' | 'before' | 'watch' | 'under' | 'over' | 'place' | 'moved' | 'app' | 'words', string>
   >
   onlyIf?: Condition
   /** With it, the run is for what did not happen. */
@@ -2552,6 +2559,9 @@ export type Sensitive =
 
 export type PlacesQuestion =
   | { type: 'places' }
+  /** What the phone announced, of the apps its person picked, and what they see of it. */
+  | { type: 'takePhoneNotices'; notices: PhoneNotice[] }
+  | { type: 'phoneNotices' }
   /**
    * Where the computer is open to others besides, `joinAccount` takes the code of the program.
    * Away from it, `leaveAccount` and `setAccountSure` take that code or a confirmation of the site.
@@ -4151,6 +4161,7 @@ type ReplyData = {
   settings: Settings
   general: General
   places: Places
+  phoneNotices: KeptPhoneNotice[]
   pairing: Pairing
   computer: Computer
   upkeep: Upkeep
