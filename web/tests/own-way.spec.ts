@@ -20,6 +20,8 @@ async function arranging(page: Page) {
   await page.getByRole('button', { name: 'Montar o Início' }).click()
   const open = dialog(page, 'Seu Início')
   await expect(open).toBeVisible()
+  // It rises into place: what is measured meanwhile is not where a pointer lands afterwards.
+  await open.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((one) => one.finished)))
   return { open, rows: open.getByRole('listitem') }
 }
 
