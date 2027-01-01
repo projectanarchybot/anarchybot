@@ -324,7 +324,9 @@ const untiedChat = (way: AppChat) => ({ name: 'anarchy', tied: false, open: way 
 const tiedChat = { name: 'anarchy', tied: true }
 /** As once somebody wrote to the bot, whose number is the one in the middle. */
 const TOLD = 47
-const waited = { numbers: [23, TOLD, 81] }
+/** As if more chats than a wait takes had written meanwhile, to show a wait that is over. */
+const CROWDED = 81
+const waited = { numbers: [23, TOLD, CROWDED] }
 const botOfChat = (way: AppChat) => (way === 'slack' ? 'slackBot' : 'discordBot')
 /** The registrations that are a chat, and whose. */
 const CHAT_OF: Partial<Record<Registrable, AppChat>> = { slackChat: 'slack', discord: 'discord' }
@@ -485,7 +487,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'endChatWait':
       return settings.notices[botOfChat(question.way)]?.wait ? withNotices(settings, { [botOfChat(question.way)]: untiedChat(question.way) }) : settings
     case 'pickChatNumber': {
-      const missed = { ...untiedChat(question.way), wait: { numbers: [], failed: 'missed' as const } }
+      const failed = question.number === CROWDED ? ('crowded' as const) : ('missed' as const)
+      const missed = { ...untiedChat(question.way), wait: { numbers: [], failed } }
       return withNotices(settings, { [botOfChat(question.way)]: question.number === TOLD ? tiedChat : missed })
     }
     case 'register':

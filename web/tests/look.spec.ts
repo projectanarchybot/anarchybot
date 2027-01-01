@@ -25,7 +25,7 @@ import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
 import { answeredAloud, filled, holdMic, listening, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
-import { disconnectTelegram, linkingDiscord } from './regions'
+import { disconnectTelegram, linkingDiscord, linkingSlack } from './regions'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -1800,20 +1800,20 @@ const screens: Screen[] = [
   ),
   // The bot just registered, its chat to be linked by the number it sent, and a wrong one tapped.
   ...[
-    { name: 'vincular-discord', size: undefined, tapped: undefined },
-    { name: 'celular-vincular-discord', size: phone, tapped: undefined },
-    { name: 'vincular-discord-errado', size: undefined, tapped: '23' },
-    { name: 'celular-vincular-discord-errado', size: phone, tapped: '23' },
-  ].map(({ name, size, tapped }): Screen => ({
-    name,
-    size,
-    path: '/?scene=store#/prontos/servicos',
-    setup: atDrawingHour,
-    prepare: async (page) => {
-      const discord = await linkingDiscord(page)
-      if (tapped) await discord.getByRole('button', { name: tapped, exact: true }).click()
-    },
-  })),
+    { name: 'vincular-discord', path: '/?scene=store#/prontos/servicos', linking: linkingDiscord, tapped: undefined },
+    { name: 'vincular-discord-errado', path: '/?scene=store#/prontos/servicos', linking: linkingDiscord, tapped: '23' },
+    { name: 'vincular-slack', path: '/?scene=still#/configuracoes/avisos', linking: linkingSlack, tapped: undefined },
+  ].flatMap(({ name, path, linking, tapped }): Screen[] => {
+    const prepare = async (page: Page) => {
+      const chat = await linking(page)
+      if (tapped) await chat.getByRole('button', { name: tapped, exact: true }).click()
+    }
+    const shot = { path, prepare, setup: atDrawingHour }
+    return [
+      { ...shot, name },
+      { ...shot, name: `celular-${name}`, size: phone },
+    ]
+  }),
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },

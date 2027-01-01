@@ -108,6 +108,8 @@ mod terminal;
 mod ties;
 #[path = "server/tools.rs"]
 mod tools;
+#[path = "server/tying.rs"]
+mod tying;
 #[path = "server/usage_map.rs"]
 mod usage_map;
 #[path = "server/versions.rs"]

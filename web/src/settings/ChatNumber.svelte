@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { AppChat, ChatBot, SettingsQuestion } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Spinner from '../ui/Spinner.svelte'
-  import { askingAgain, chatNames } from './chats'
+  import { askingAgain, chatNames, takeFocus } from './chats'
 
   /** Ties a chat of Slack or of Discord: the person writes to the bot and taps the number it sent. */
   type Props = {
@@ -22,7 +22,11 @@
   const numbers = $derived(bot.wait?.numbers ?? [])
   /** The wait is over, and another only begins when asked. */
   const over = $derived(failed === 'expired' || failed === 'crowded')
+  /** Why there are no numbers to tap any more: the focus was on one of them. */
+  const ended = $derived(numbers.length === 0 ? failed : undefined)
   let picking = $state(false)
+  let reason = $state<HTMLElement>()
+  let waiting = $state<HTMLElement>()
 
   const begin = () => change({ type: 'awaitChat', way })
 
@@ -33,6 +37,17 @@
   $effect(() => askingAgain(app))
   onDestroy(() => void app.change({ type: 'endChatWait', way }).catch(() => {}))
 
+  // Where the wait is over, the button that begins another takes it instead.
+  $effect(() => {
+    if (ended === 'missed' || ended === 'often') reason?.focus()
+  })
+
+  async function retry() {
+    await begin()
+    await tick()
+    waiting?.focus()
+  }
+
   async function pick(number: number) {
     if (picking) return
     picking = true
@@ -41,14 +56,16 @@
   }
 </script>
 
-{#if failed}<Alert>{t.notices.tieFailed[failed]}</Alert>{/if}
+{#if failed}
+  <div class="rounded-[14px]" tabindex="-1" bind:this={reason}><Alert>{t.notices.tieFailed[failed]}</Alert></div>
+{/if}
 {#if over}
-  <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => void begin()}>{t.pill.retry}</Button>
+  <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => void retry()} {@attach takeFocus}>{t.pill.retry}</Button>
 {:else if failed !== 'often'}
   {#if bot.open}
     <a class="finger flex h-11 items-center self-center rounded-full surface px-4.5 font-medium" href={bot.open} target="_blank" rel="noreferrer">{t.notices.openApp(name)}</a>
   {/if}
-  <div class="flex flex-col gap-3" role="status">
+  <div class="flex flex-col gap-3 rounded-[14px]" role="status" tabindex="-1" bind:this={waiting}>
     {#if numbers.length > 0}
       <p>{t.notices.tapNumber}</p>
       <div class="flex gap-2">

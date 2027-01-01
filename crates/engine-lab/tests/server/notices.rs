@@ -131,7 +131,7 @@ pub(super) async fn tied_as(tab: &mut Tab, fake: &FakeAway, who: i64) -> Result<
 }
 
 /// Waits for the settings to show the notices that way.
-async fn until(tab: &mut Tab, seen: impl Fn(&Value) -> bool) -> Result<()> {
+pub(super) async fn until(tab: &mut Tab, seen: impl Fn(&Value) -> bool) -> Result<()> {
     timeout(PATIENCE, async {
         while !seen(&tab.settings(json!({"type": "settings"})).await?["notices"]) {
             tokio::time::sleep(Duration::from_millis(10)).await;

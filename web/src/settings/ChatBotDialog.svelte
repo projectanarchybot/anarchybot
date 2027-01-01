@@ -35,6 +35,12 @@
   const primary = $derived(bot ? undefined : form.action)
 
   const change = (question: SettingsQuestion) => asking.run(() => app.change(question))
+
+  /** Whether the chat was still to be tied at some time in this window. */
+  let untied = $state(false)
+  $effect.pre(() => {
+    if (bot && !bot.tied) untied = true
+  })
 </script>
 
 <Dialog title={name} width={420} submitLabel={primary?.label} cancelLabel={bot && t.close} busy={asking.busy || form.asking.busy} {onclose} onsubmit={() => primary?.run()}>
@@ -44,7 +50,7 @@
     {#if bot}
       {#if bot.error}<Alert>{t.notices.appErrors[bot.error](name)}</Alert>{/if}
       {#if bot.tied}
-        <ChatTied {way} chatting={t.notices.chatWith(bot.name)} {change} />
+        <ChatTied {way} chatting={t.notices.chatWith(bot.name)} {change} arrived={untied} />
       {:else}
         <ChatNumber {way} {bot} {change} />
       {/if}

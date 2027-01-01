@@ -14,3 +14,6 @@ export function askingAgain(app: App): () => void {
   const timer = setInterval(() => void app.change({ type: 'settings' }).catch(() => {}), ASK_AGAIN_MS)
   return () => clearInterval(timer)
 }
+
+/** As an attachment: what takes the focus and is read aloud, where what held it is gone. */
+export const takeFocus = (node: HTMLElement): void => node.focus()

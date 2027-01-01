@@ -183,7 +183,7 @@ test('the bot of Discord is registered and its chat linked by tapping the number
   // Nothing is left to submit, so there is one way out besides the cross.
   await expect(discord.getByRole('button', { name: 'Cancelar' })).toHaveCount(0)
   await discord.getByRole('button', { name: '47', exact: true }).press('Enter')
-  await expect(discord).toContainText('Conversa com @anarchy')
+  await expect(discord.getByText('Conversa com @anarchy')).toBeFocused()
   await expect(discord.getByRole('button', { name: '47', exact: true })).toHaveCount(0)
   expect(problems).toEqual([])
 })
@@ -194,8 +194,22 @@ test('a wrong number is said, and the window waits for another', async ({ page }
   const discord = await linkingDiscord(page)
   await discord.getByRole('button', { name: '23', exact: true }).click()
   await expect(discord.getByRole('alert')).toContainText('O número não confere')
+  // The focus was on a number that is gone: it goes to what says why.
+  await expect(discord.locator('[tabindex="-1"]', { has: page.getByRole('alert') })).toBeFocused()
   await expect(discord).toContainText('Envie uma mensagem a @anarchy')
   await expect(discord).not.toContainText('Conversa com @anarchy')
+})
+
+// Catches a wait that ends and leaves the keyboard nowhere, with no way to begin another.
+test('a wait that is over is said, and the keyboard is on what begins another', async ({ page }) => {
+  await open(page, '/servicos', 'store')
+  const discord = await linkingDiscord(page)
+  await discord.getByRole('button', { name: '81', exact: true }).press('Enter')
+  await expect(discord.getByRole('alert')).toContainText('O vínculo foi cancelado')
+  const again = discord.getByRole('button', { name: 'Tentar de novo' })
+  await expect(again).toBeFocused()
+  await again.press('Enter')
+  await expect(discord.getByRole('status').filter({ hasText: 'Toque no número' })).toBeFocused()
 })
 
 test('a middleman comes last and says what passes through it', async ({ page }) => {
