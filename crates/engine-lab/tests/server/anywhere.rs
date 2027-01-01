@@ -1467,7 +1467,11 @@ async fn the_copies_go_to_the_server_chosen_by_name_and_come_back() -> Result<()
 
 /// Waits for the bot of the computer that was left behind to be on the screen of `tab`.
 async fn shows_nina(tab: &mut Tab) -> Result<()> {
-    shows_nina(&mut tab).await?;
+    tab.workspace_where(|it| {
+        let agents = it["agents"].as_array();
+        agents.is_some_and(|all| all.iter().any(|agent| agent["name"] == "Nina"))
+    })
+    .await?;
     Ok(())
 }
 
@@ -1500,6 +1504,13 @@ struct Lost {
     name: String,
     new: Running,
     here: Tab,
+}
+
+impl Lost {
+    /// With the copy as it was made.
+    async fn new(world: &World) -> Result<Self> {
+        one_gone_and_one_empty(world, |_| Ok(())).await
+    }
 }
 
 /// `before_sent` may touch the data of the one that goes, before its copy leaves it.
@@ -1538,40 +1549,34 @@ async fn copy_asked(there: &mut Tab) -> Result<String> {
 #[tokio::test]
 async fn an_empty_server_takes_the_copy_another_keeps_once_its_owner_says_so() -> Result<()> {
     let world = World::new().await?;
-    let Lost {
-        keeper,
-        mut there,
-        name,
-        new,
-        mut here,
-    } = one_gone_and_one_empty(&world, |_| Ok(())).await?;
+    let mut lost = Lost::new(&world).await?;
 
-    let found = care(&mut here, json!({"type": "lookForCopies"})).await?;
+    let found = care(&mut lost.here, json!({"type": "lookForCopies"})).await?;
     let one = &found["copies"][0];
-    assert_eq!(one["server"], name.as_str(), "{found}");
+    assert_eq!(one["server"], lost.name.as_str(), "{found}");
     assert_eq!(one["label"], COMPUTER, "{found}");
     assert!(one["at"].is_i64(), "{found}");
 
-    let asking = json!({"type": "restoreCopy", "server": name});
-    let started = care(&mut here, asking.clone()).await?;
+    let asking = json!({"type": "restoreCopy", "server": lost.name});
+    let started = care(&mut lost.here, asking.clone()).await?;
     assert_eq!(started["restore"]["step"], "waits", "{started}");
     // A second click asks nothing more.
-    let again = care(&mut here, asking.clone()).await?;
+    let again = care(&mut lost.here, asking.clone()).await?;
     assert_eq!(again["restore"]["step"], "waits", "{again}");
 
-    let id = copy_asked(&mut there).await?;
+    let id = copy_asked(&mut lost.there).await?;
     sleep(Duration::from_secs(5)).await;
-    let waiting = care(&mut here, json!({"type": "restoreState"})).await?;
+    let waiting = care(&mut lost.here, json!({"type": "restoreState"})).await?;
     assert_eq!(waiting["restore"]["step"], "waits", "{waiting}");
-    let data = new.folders.root.path().join("data");
+    let data = lost.new.folders.root.path().join("data");
     assert!(!data.join("own-copy").exists(), "brought before a yes");
 
-    let restart = new.server.restart_asked();
+    let restart = lost.new.server.restart_asked();
     let yes = json!({"type": "answerCopyAsk", "id": id, "yes": true});
-    care(&mut there, yes).await?;
+    care(&mut lost.there, yes).await?;
     timeout(PATIENCE, restart).await?;
-    drop(here);
-    let (back, mut here) = world.restarted(new, None, |_| Ok(())).await?;
+    drop(lost.here);
+    let (back, mut here) = world.restarted(lost.new, None, |_| Ok(())).await?;
     shows_nina(&mut here).await?;
     let (_, reason) = here.refusal(asking).await?;
     assert_eq!(reason, "invalid");
@@ -1579,11 +1584,11 @@ async fn an_empty_server_takes_the_copy_another_keeps_once_its_owner_says_so() -
     let sent = copies_where(&mut here, |copies| copies["sentAt"].is_i64()).await?;
     assert_eq!(sent["server"], COMPUTER, "{sent}");
     assert_eq!(sent["failed"], false, "{sent}");
-    let chosen = json!({"type": "copyToServer", "server": name});
+    let chosen = json!({"type": "copyToServer", "server": lost.name});
     care(&mut here, chosen).await?;
-    has_happened(&mut there, "copyHandedOver").await?;
+    has_happened(&mut lost.there, "copyHandedOver").await?;
     back.server.shutdown().await;
-    keeper.server.shutdown().await;
+    lost.keeper.server.shutdown().await;
     Ok(())
 }
 
@@ -1592,26 +1597,20 @@ async fn an_empty_server_takes_the_copy_another_keeps_once_its_owner_says_so() -
 #[tokio::test]
 async fn a_copy_the_owner_of_the_keeper_refuses_does_not_leave_it() -> Result<()> {
     let world = World::new().await?;
-    let Lost {
-        keeper,
-        mut there,
-        name,
-        new,
-        mut here,
-    } = one_gone_and_one_empty(&world, |_| Ok(())).await?;
-    let asking = json!({"type": "restoreCopy", "server": name});
-    care(&mut here, asking).await?;
+    let mut lost = Lost::new(&world).await?;
+    let asking = json!({"type": "restoreCopy", "server": lost.name});
+    care(&mut lost.here, asking).await?;
 
-    let id = copy_asked(&mut there).await?;
+    let id = copy_asked(&mut lost.there).await?;
     let no = json!({"type": "answerCopyAsk", "id": id, "yes": false});
-    care(&mut there, no).await?;
+    care(&mut lost.there, no).await?;
 
-    let told = restore_failed(&mut here).await?;
+    let told = restore_failed(&mut lost.here).await?;
     assert_eq!(told, "refused");
-    assert!(!new.folders.root.path().join("data/own-copy").exists());
-    still_of_the_gone_one(&mut here, &name).await?;
-    new.server.shutdown().await;
-    keeper.server.shutdown().await;
+    assert!(!lost.new.folders.root.path().join("data/own-copy").exists());
+    still_of_the_gone_one(&mut lost.here, &lost.name).await?;
+    lost.new.server.shutdown().await;
+    lost.keeper.server.shutdown().await;
     Ok(())
 }
 
@@ -1659,14 +1658,8 @@ async fn fails_after_a_yes(
 #[tokio::test]
 async fn a_damaged_copy_is_not_put_in_place() -> Result<()> {
     let world = World::new().await?;
-    let Lost {
-        keeper,
-        mut there,
-        name,
-        new,
-        here,
-    } = one_gone_and_one_empty(&world, |_| Ok(())).await?;
-    let received = keeper.folders.root.path().join("data/received");
+    let mut lost = Lost::new(&world).await?;
+    let received = lost.keeper.folders.root.path().join("data/received");
     for kept in fs::read_dir(received)? {
         let part = kept?.path().join("00000");
         let mut bytes = fs::read(&part)?;
@@ -1675,8 +1668,8 @@ async fn a_damaged_copy_is_not_put_in_place() -> Result<()> {
         fs::write(part, bytes)?;
     }
 
-    fails_after_a_yes(&mut there, here, &name, new, "damaged").await?;
-    keeper.server.shutdown().await;
+    fails_after_a_yes(&mut lost.there, lost.here, &lost.name, lost.new, "damaged").await?;
+    lost.keeper.server.shutdown().await;
     Ok(())
 }
 
@@ -1698,16 +1691,10 @@ async fn a_copy_of_a_newer_program_is_not_put_in_place() -> Result<()> {
         rusqlite::Connection::open(latest)?.pragma_update(None, "user_version", 9_999)?;
         Ok(())
     };
-    let Lost {
-        keeper,
-        mut there,
-        name,
-        new,
-        here,
-    } = one_gone_and_one_empty(&world, newer).await?;
+    let mut lost = one_gone_and_one_empty(&world, newer).await?;
 
-    fails_after_a_yes(&mut there, here, &name, new, "newer").await?;
-    keeper.server.shutdown().await;
+    fails_after_a_yes(&mut lost.there, lost.here, &lost.name, lost.new, "newer").await?;
+    lost.keeper.server.shutdown().await;
     Ok(())
 }
 
@@ -1715,23 +1702,17 @@ async fn a_copy_of_a_newer_program_is_not_put_in_place() -> Result<()> {
 #[tokio::test]
 async fn a_keeper_with_e_mail_entry_off_is_named_as_closed() -> Result<()> {
     let world = World::new().await?;
-    let Lost {
-        keeper,
-        mut there,
-        name,
-        new,
-        mut here,
-    } = one_gone_and_one_empty(&world, |_| Ok(())).await?;
-    there
+    let mut lost = Lost::new(&world).await?;
+    lost.there
         .places(json!({"type": "setAccountSure", "on": false}))
         .await?;
 
-    let found = care(&mut here, json!({"type": "lookForCopies"})).await?;
+    let found = care(&mut lost.here, json!({"type": "lookForCopies"})).await?;
 
-    assert_eq!(found["closed"][0]["server"], name.as_str(), "{found}");
+    assert_eq!(found["closed"][0]["server"], lost.name.as_str(), "{found}");
     assert_eq!(found["copies"], json!([]), "{found}");
-    new.server.shutdown().await;
-    keeper.server.shutdown().await;
+    lost.new.server.shutdown().await;
+    lost.keeper.server.shutdown().await;
     Ok(())
 }
 
