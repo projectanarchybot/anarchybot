@@ -75,7 +75,7 @@ internal fun LookSection(
             if (voice) VoiceLine(activity)
             if (cards) {
                 Failure(failure)
-                Switch(pages.conversing_cards, settings?.linkCards == true, pages.conversing_cardsNote) { on ->
+                Switch(pages.conversing_cards, settings.linkCards, pages.conversing_cardsNote) { on ->
                     failure = ""
                     activity.change(YouCommands.setLinkCards(on), { failure = it }) {
                         activity.graph.tell { read(PageQuestions.settings) }
