@@ -7,7 +7,8 @@ use engine_lab::{FakeAway, FakeSignIn, PretendedEntry};
 use tokio::time::{Instant, sleep};
 
 use super::{
-    anywhere::{DOMAIN, World},
+    anywhere::World,
+    entry::served,
     notices::{PERSON, STRANGER, away, typed},
     *,
 };
@@ -15,13 +16,8 @@ use super::{
 /// A home in an account whose service offers the bot, and the Telegram it talks to.
 async fn offered() -> Result<(World, Running, Tab, Arc<PretendedEntry>, FakeAway)> {
     let fake = FakeAway::start().await?;
-    let world = World::new().await?;
-    let leaf = world.authority.signer.leaf(DOMAIN, (2020, 2090))?;
-    let entry = PretendedEntry::new(Arc::new(FakeSignIn::start().await?));
+    let (world, entry) = served(Arc::new(FakeSignIn::start().await?)).await?;
     entry.offer_bot();
-    world
-        .bridge
-        .serve_site(&leaf.certificate, &leaf.key, Arc::clone(&entry))?;
     let telegram = fake.origin().to_owned();
     let (running, mut owner) = world
         .home(|config| config.telegram_api = Some(telegram))

@@ -14,6 +14,17 @@ use super::{
     *,
 };
 
+/// The world around a server of an account, with the site of the accounts answering in it.
+pub(super) async fn served(provider: Arc<FakeSignIn>) -> Result<(World, Arc<PretendedEntry>)> {
+    let world = World::new().await?;
+    let leaf = world.authority.signer.leaf(DOMAIN, (2020, 2090))?;
+    let entry = PretendedEntry::new(provider);
+    world
+        .bridge
+        .serve_site(&leaf.certificate, &leaf.key, Arc::clone(&entry))?;
+    Ok((world, entry))
+}
+
 /// Catches a server of an account that cannot reach our registration, sends the browser with
 /// another one, or loses what comes back sealed.
 #[tokio::test]
@@ -24,12 +35,7 @@ async fn a_server_of_an_account_enters_gmail_with_nothing_registered() -> Result
         ways.sends_issuer = Some("https://accounts.google.com".to_owned());
         ways.email = Some(FakeMail::USER.to_owned());
     });
-    let world = World::new().await?;
-    let leaf = world.authority.signer.leaf(DOMAIN, (2020, 2090))?;
-    let entry = PretendedEntry::new(Arc::clone(&provider));
-    world
-        .bridge
-        .serve_site(&leaf.certificate, &leaf.key, Arc::clone(&entry))?;
+    let (world, entry) = served(Arc::clone(&provider)).await?;
     let at = |port| MailServer {
         host: "127.0.0.1".to_owned(),
         port,

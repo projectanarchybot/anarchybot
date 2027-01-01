@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Identity, Purpose,
-    entry::{ASK_SECONDS, claimed_key},
-    ticket::{opened, signed},
+    entry::{Asked, read_ask},
+    ticket::signed,
 };
 
 /// Where a home asks about its bot.
@@ -54,10 +54,13 @@ impl Ask {
     /// What was asked, signed by the key it names and still good at `now`.
     #[must_use]
     pub fn read(written: &str, now: i64) -> Option<Self> {
-        let key = claimed_key(written, LARGEST_ASK)?;
-        let ask: Self = opened(written, Purpose::Bot, &key, LARGEST_ASK)?;
-        let lasts = ask.until.saturating_sub(now);
-        (ask.key == key && (0..=ASK_SECONDS * 2).contains(&lasts)).then_some(ask)
+        read_ask(written, Purpose::Bot, LARGEST_ASK, now)
+    }
+}
+
+impl Asked for Ask {
+    fn claims(&self) -> (&str, i64) {
+        (&self.key, self.until)
     }
 }
 
@@ -94,6 +97,7 @@ mod tests {
     use anyhow::Result;
 
     use super::*;
+    use crate::entry::ASK_SECONDS;
 
     const NOW: i64 = 1_800_000_000;
 

@@ -12,7 +12,10 @@ use ring::{
     hkdf,
     rand::SystemRandom,
 };
-use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 
 use crate::{
     Identity, Purpose,
@@ -165,11 +168,33 @@ impl Ask {
     /// What was asked, signed by the key it names and still good at `now`.
     #[must_use]
     pub fn read(written: &str, now: i64) -> Option<Self> {
-        let key = claimed_key(written, LARGEST_ASK)?;
-        let ask: Self = opened(written, Purpose::Exchange, &key, LARGEST_ASK)?;
-        let lasts = ask.until.saturating_sub(now);
-        (ask.key == key && (0..=ASK_SECONDS * 2).contains(&lasts)).then_some(ask)
+        read_ask(written, Purpose::Exchange, LARGEST_ASK, now)
     }
+}
+
+impl Asked for Ask {
+    fn claims(&self) -> (&str, i64) {
+        (&self.key, self.until)
+    }
+}
+
+/// Something a home asks of the service: the key it names and the last second it is good.
+pub(crate) trait Asked: DeserializeOwned {
+    fn claims(&self) -> (&str, i64);
+}
+
+/// What was signed for `purpose` by the key it names, and is still good at `now`.
+pub(crate) fn read_ask<T: Asked>(
+    written: &str,
+    purpose: Purpose,
+    largest: usize,
+    now: i64,
+) -> Option<T> {
+    let key = claimed_key(written, largest)?;
+    let ask: T = opened(written, purpose, &key, largest)?;
+    let (named, until) = ask.claims();
+    let lasts = until.saturating_sub(now);
+    (named == key && (0..=ASK_SECONDS * 2).contains(&lasts)).then_some(ask)
 }
 
 /// The tokens a provider gave, as they are sealed back to the home.
@@ -190,7 +215,7 @@ impl fmt::Debug for Tokens {
 }
 
 /// The key a signed thing says it was signed by, before the signature is checked.
-pub(crate) fn claimed_key(written: &str, largest: usize) -> Option<String> {
+fn claimed_key(written: &str, largest: usize) -> Option<String> {
     #[derive(Deserialize)]
     struct Claimed {
         key: String,
