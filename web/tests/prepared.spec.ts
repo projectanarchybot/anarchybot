@@ -29,7 +29,7 @@ async function tried(page: Page) {
   const trials = dialog(page, 'Provar Dora')
   await trials.getByRole('textbox', { name: 'Pergunta 1' }).fill('Que horas busco as crianças?')
   await trials.getByRole('textbox', { name: 'O que esperar' }).fill('Às 17h')
-  await trials.getByRole('button', { name: 'Rodar', exact: true }).click()
+  await trials.getByRole('button', { name: 'Executar', exact: true }).click()
   await expect(trials.getByText('Agora respondeu')).toBeVisible()
   return trials
 }
@@ -40,7 +40,7 @@ async function studied(page: Page) {
   const study = dialog(page, 'O que Dora deve ler')
   await study.getByRole('textbox', { name: 'Páginas, uma por linha' }).fill('exemplo.com/escola')
   await study.getByRole('button', { name: 'Ler', exact: true }).click()
-  await expect(study.getByText('O que aprendi')).toBeVisible()
+  await expect(study.getByText('O que foi aprendido')).toBeVisible()
 }
 
 async function usersOfSkill(page: Page) {
@@ -70,7 +70,7 @@ test('a new bot asks, one question at a time, and fills its page without being c
 test('a trial keeps the round before to compare', async ({ page }) => {
   const trials = await tried(page)
   await expect(trials).toContainText('A última rodada custou')
-  await trials.getByRole('button', { name: 'Rodar', exact: true }).click()
+  await trials.getByRole('button', { name: 'Executar', exact: true }).click()
   await expect(trials.getByText('Antes respondia')).toBeVisible()
 })
 
@@ -119,13 +119,13 @@ test('a memory changed by another waits for who wrote it', async ({ page }) => {
 
 test('what the group knows is added, changed and removed without closing the group', async ({ page }) => {
   const group = await groupFacts(page)
-  await group.getByRole('button', { name: 'Juntar' }).click()
+  await group.getByRole('button', { name: 'Adicionar' }).click()
   const fact = group.getByRole('textbox', { name: 'O que o grupo deve saber' })
   await fact.fill('O lixo passa na terça')
   await fact.press('Enter')
   await expect(group.getByText('O lixo passa na terça')).toBeVisible()
   await group.getByRole('button', { name: 'Mais: O lixo passa na terça' }).click()
-  await group.getByRole('button', { name: 'Tirar', exact: true }).click()
+  await group.getByRole('button', { name: 'Remover', exact: true }).click()
   await expect(group.getByText('O lixo passa na terça')).toHaveCount(0)
   await expect(group).toBeVisible()
 })
