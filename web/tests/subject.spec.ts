@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { nameButton } from './conversationMenu'
+import { photographed } from './photos'
 import { servePictures } from './pictures'
 import { faultless, problemsOf } from './problems'
 import { messageOf } from './talk'
@@ -51,12 +52,42 @@ for (const size of [undefined, phone]) {
   })
 }
 
-test('points of a photo are moved by the arrows and sent with a cut of each', async ({ page }) => {
-  const problems = problemsOf(page)
-  await open(page)
+async function markPhoto(page: Page) {
   await saidMenu(page, 'p3', 'Comentar na foto')
   const dialog = page.getByRole('dialog', { name: 'Comentar na foto' })
   await dialog.getByRole('button', { name: 'Pôr um alfinete' }).click()
+  return dialog
+}
+
+async function openNotes(page: Page) {
+  await page.goto('/?scene=inside#/conversa/dentista')
+  await nameButton(page).click()
+  await press(page, 'Detalhes de Nina')
+  return page.getByRole('region', { name: 'Notas' })
+}
+
+async function changeText(page: Page) {
+  await page.goto('/?scene=things#/arquivos/levar')
+  const content = page.getByRole('textbox', { name: 'Texto do arquivo' })
+  await expect(content).toBeVisible()
+  const before = await content.inputValue()
+  await content.fill(`${before}\nProtetor solar`)
+  await press(page, 'Salvar')
+  await press(page, 'Ver mudanças')
+  return { content, before, dialog: page.getByRole('dialog', { name: /O que levar/ }) }
+}
+
+async function openSummary(page: Page) {
+  await press(page, 'Anexar arquivo')
+  await press(page, /^Espaço da conversa/)
+  await press(page, 'Resumo da conversa')
+  return page.getByRole('dialog', { name: 'Resumo da conversa' })
+}
+
+test('points of a photo are moved by the arrows and sent with a cut of each', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page)
+  const dialog = await markPhoto(page)
   const pin = dialog.getByRole('button', { name: /^Alfinete 1,/ })
   await pin.press('Shift+ArrowLeft')
   await expect(pin).toHaveAccessibleName('Alfinete 1, a 40% da esquerda e 50% do alto')
@@ -77,10 +108,7 @@ test('the page a bot left is pictured under its answer', async ({ page }) => {
 
 test('the notes of a subject are read and changed in the details', async ({ page }) => {
   const problems = problemsOf(page)
-  await page.goto('/?scene=inside#/conversa/dentista')
-  await nameButton(page).click()
-  await press(page, 'Detalhes de Nina')
-  const notes = page.getByRole('region', { name: 'Notas' })
+  const notes = await openNotes(page)
   await expect(notes).toContainText('Os bots desta conversa leem e completam.')
   await notes.getByRole('button', { name: 'Mudar' }).click()
   const dialog = page.getByRole('dialog', { name: 'Notas' })
@@ -93,14 +121,7 @@ test('the notes of a subject are read and changed in the details', async ({ page
 
 test('the latest change of a text is seen line by line and put back', async ({ page }) => {
   const problems = problemsOf(page)
-  await page.goto('/?scene=things#/arquivos/levar')
-  const content = page.getByRole('textbox', { name: 'Texto do arquivo' })
-  await expect(content).toBeVisible()
-  const before = await content.inputValue()
-  await content.fill(`${before}\nProtetor solar`)
-  await press(page, 'Salvar')
-  await press(page, 'Ver mudanças')
-  const dialog = page.getByRole('dialog', { name: /O que levar/ })
+  const { content, before, dialog } = await changeText(page)
   await expect(dialog.getByRole('listitem').filter({ hasText: 'Protetor solar' })).toContainText('Entrou:')
   await faultless(page, problems)
   await dialog.getByRole('button', { name: 'Voltar como era' }).click()
@@ -111,19 +132,38 @@ test('the latest change of a text is seen line by line and put back', async ({ p
 test('the summary of a long conversation is read and corrected', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page)
-  const summary = async () => {
-    await press(page, 'Anexar arquivo')
-    await press(page, /^Espaço da conversa/)
-    await press(page, 'Resumo da conversa')
-    return page.getByRole('dialog', { name: 'Resumo da conversa' })
-  }
-  let dialog = await summary()
+  let dialog = await openSummary(page)
   await expect(dialog).toContainText('no lugar das 312 mensagens antigas')
   await dialog.getByRole('textbox', { name: 'Resumo' }).fill('O passeio passou para domingo.')
   await faultless(page, problems)
   await dialog.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  dialog = await summary()
+  dialog = await openSummary(page)
   await expect(dialog.getByRole('textbox', { name: 'Resumo' })).toHaveValue('O passeio passou para domingo.')
   expect(problems).toEqual([])
+})
+
+photographed('a vote under an answer', 'f369', async (page) => {
+  await open(page)
+  await page.getByRole('region', { name: 'Que horas saímos?' }).scrollIntoViewIfNeeded()
+})
+photographed('a point marked on a photo', 'f375', async (page) => {
+  await open(page)
+  const dialog = await markPhoto(page)
+  await dialog.getByRole('textbox', { name: 'Comentário 1' }).fill('Um sofá menor aqui')
+})
+photographed('the page a bot left', 'f438', async (page) => {
+  await open(page)
+  await messageOf(page, 'p2').getByRole('img', { name: 'Última tela' }).scrollIntoViewIfNeeded()
+})
+photographed('what changed in a text', 'f439', async (page) => {
+  const { dialog } = await changeText(page)
+  await expect(dialog.getByRole('listitem').first()).toBeVisible()
+})
+photographed('the summary of a conversation', 'f440', async (page) => {
+  await open(page)
+  await expect(await openSummary(page)).toBeVisible()
+})
+photographed('the notes of a subject', 'f442', async (page) => {
+  await (await openNotes(page)).scrollIntoViewIfNeeded()
 })
