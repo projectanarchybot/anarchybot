@@ -51,6 +51,7 @@ fun CalendarLink(
     state: TeamState,
     calendars: List<Calendar>,
     back: () -> Unit,
+    askForHelp: () -> Unit,
     done: () -> Unit,
 ) {
     val w = LocalWords.current
@@ -64,6 +65,8 @@ fun CalendarLink(
     var how by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf("") }
+    // The program looked and found no server of this account.
+    var lost by remember { mutableStateOf(false) }
     var unlinking by remember { mutableStateOf<Calendar?>(null) }
     DisposableEffect(Unit) {
         activity.secret(true)
@@ -76,10 +79,16 @@ fun CalendarLink(
     ) {
         busy = true
         failed = ""
+        lost = false
         activity.graph.tell {
             ask(command) { reply ->
                 busy = false
-                if (reply.error == null) then() else failed = w.refusal[reply.reason] ?: w.linking_failed
+                if (reply.error == null) {
+                    then()
+                } else {
+                    lost = other && reply.reason == "missing"
+                    failed = if (lost) w.linking_calendarNotFound else w.refusal[reply.reason] ?: w.linking_failed
+                }
             }
         }
     }
@@ -123,6 +132,7 @@ fun CalendarLink(
                     }
                 }
                 Failure(failed)
+                if (lost) Button(w.linking_askBot, askForHelp, height = 44.dp)
                 if (other) {
                     Label(w.linking_user)
                     Field(user, { user = it }, w.linking_user)

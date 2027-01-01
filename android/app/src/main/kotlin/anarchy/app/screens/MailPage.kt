@@ -70,7 +70,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-
 private fun dayAt(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
 /** What the pages of e-mail read, asked again when the server says it changed. */
@@ -131,7 +130,8 @@ fun MailScreen(
         return
     }
     if (!mail.linked || linking) {
-        MailLink(activity, state, mail.accounts, { if (linking) linking = false else way.back() }) {
+        val askForHelp = { askHelper(state, way, "", pages.linking_mailHelp) }
+        MailLink(activity, state, mail.accounts, { if (linking) linking = false else way.back() }, askForHelp) {
             linking = false
             offering = state.participates && state.bots.isNotEmpty()
         }
@@ -310,6 +310,7 @@ private fun MailLink(
     state: TeamState,
     accounts: List<MailAccount>,
     back: () -> Unit,
+    askForHelp: () -> Unit,
     done: () -> Unit,
 ) {
     Secret(activity)
@@ -320,7 +321,7 @@ private fun MailLink(
     var address by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
     var unlinking by remember { mutableStateOf<MailAccount?>(null) }
 
     fun put(
@@ -328,11 +329,11 @@ private fun MailLink(
         then: () -> Unit = {},
     ) {
         busy = true
-        failed = false
+        failed = null
         activity.graph.tell {
             ask(command) { reply ->
                 busy = false
-                if (reply.error == null) then() else failed = true
+                if (reply.error == null) then() else failed = reply.reason
             }
         }
     }
@@ -366,7 +367,10 @@ private fun MailLink(
             if (state.watches) return@Listing
             item {
                 Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    if (failed) Failure(pages.linking_failed)
+                    failed?.let {
+                        Failure(if (it == "missing") pages.linking_mailNotFound else pages.linking_failed)
+                        if (it == "missing") Button(pages.linking_askBot, askForHelp, height = 44.dp)
+                    }
                     Label(pages.linking_mail)
                     Field(address, { address = it }, pages.linking_mail, Modifier.testTag("mailAddress"), keyboard = KeyboardType.Email)
                     Label(pages.linking_password)
