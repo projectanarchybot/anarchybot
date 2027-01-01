@@ -174,13 +174,13 @@ function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
   const card = (page: Page) => page.getByRole('region', { name: 'Acesso de qualquer lugar' })
   const says = (text: string) => (page: Page) => expect(card(page)).toContainText(text)
-  const loaded = says('localhost:4317')
+  const loaded = says('Neste computador')
   const press = (name: string) => async (page: Page) => {
     await card(page).getByRole('button', { name, exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
   }
   // The one kept from before is on the card of the servers.
-  const kept = (page: Page) => expect(page.getByRole('region', { name: 'Seus servidores' })).toContainText('loja.exemplo.com')
+  const kept = (page: Page) => expect(page.getByRole('region', { name: 'Seus servidores' })).toContainText('Loja')
   const team = async (page: Page) => {
     await page.getByRole('button', { name: 'Mais', exact: true }).click()
     await page.getByRole('button', { name: 'Enviar a equipe' }).click()
@@ -189,7 +189,7 @@ function anywhereScreens(): Screen[] {
   // The servers of the account, and what is done with them.
   const servers = (page: Page) => page.getByRole('region', { name: 'Seus servidores' })
   const listed = async (page: Page) => {
-    await expect(servers(page)).toContainText('loja-marina.exemplo.com')
+    await expect(servers(page)).toContainText('Loja')
     await servers(page).scrollIntoViewIfNeeded()
   }
   const opens = (button: string, shows: string) => async (page: Page) => {

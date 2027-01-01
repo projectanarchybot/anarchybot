@@ -20,7 +20,7 @@
   import MoveStatus from './MoveStatus.svelte'
   import PlaceRow from './PlaceRow.svelte'
 
-  /** The servers the person goes between. This one is the address it is being seen by. */
+  /** The servers the person goes between, told by name. This one is the address it is being seen by. */
   const app = useApp()
   const changing = new Asking()
 
@@ -58,7 +58,6 @@
   // One the account already lists is not shown twice.
   const listed = $derived(new Set(account?.servers.map((server) => server.address)))
   const others = $derived(kept.filter((one) => one !== here && !listed.has(new URL(one.address).origin)))
-  const shown = (address: string) => address.slice(address.indexOf('://') + 3)
 
   function change(command: Extract<Question, { type: 'keepServer' | 'forgetServer' }>) {
     void changing.inTurn(command, async () => {
@@ -74,7 +73,7 @@
 
   const told = (server: AccountServer) => {
     if (!server.online) return t.servers.awaySince(seenAt(server.seenAt, Date.now()))
-    return [shown(server.address), server.version && t.servers.version(server.version)].filter(Boolean).join(' · ')
+    return server.version && t.servers.version(server.version)
   }
   const targetAddress = $derived(account?.servers.find((server) => server.name === move?.name)?.address)
 
@@ -99,7 +98,7 @@
 <SettingsCard group="servidores" action={add}>
   {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
-    <PlaceRow title={here?.name ?? app.workspace?.serverName ?? t.servers.thisOne} detail={location.host}>
+    <PlaceRow title={here?.name ?? app.workspace?.serverName ?? t.servers.thisOne}>
       {#snippet start()}{@render tile()}{/snippet}
       {#snippet end()}
         <span class="flex items-center gap-1">
@@ -122,7 +121,7 @@
       </PlaceRow>
     {/each}
     {#each others as server (server.id)}
-      <PlaceRow title={server.name} detail={shown(server.address)}>
+      <PlaceRow title={server.name}>
         {#snippet start()}{@render tile()}{/snippet}
         {#snippet end()}
           <span class="flex items-center">

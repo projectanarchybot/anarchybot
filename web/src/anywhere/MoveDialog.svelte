@@ -66,10 +66,10 @@
       <p>{t.servers.noneToMove}</p>
     {:else}
       <ul class="flex flex-col gap-3">
-        <PlaceRow title="{t.servers.from}: {here}" detail={target ? t.servers.size(fileSize(target.bytes)) : location.host}>
+        <PlaceRow title="{t.servers.from}: {here}" detail={target && t.servers.size(fileSize(target.bytes))}>
           {#snippet start()}{@render tile()}{/snippet}
         </PlaceRow>
-        <PlaceRow title="{t.servers.to}: {chosen.label}" detail={target ? (target.empty ? t.servers.emptyThere : t.servers.usedThere)(fileSize(target.free)) : chosen.name}>
+        <PlaceRow title="{t.servers.to}: {chosen.label}" detail={target ? (target.empty ? t.servers.emptyThere : t.servers.usedThere)(fileSize(target.free)) : undefined}>
           {#snippet start()}{@render tile()}{/snippet}
           {#snippet end()}
             {#if servers.length > 1}
@@ -81,7 +81,7 @@
       {#if choosing}
         <ul class="flex flex-col gap-2" aria-label={t.servers.other}>
           {#each servers.filter((server) => server.name !== chosen?.name) as server (server.name)}
-            <PlaceRow title={server.label} detail={server.name} onopen={() => look(server)}>
+            <PlaceRow title={server.label} onopen={() => look(server)}>
               {#snippet start()}{@render tile()}{/snippet}
             </PlaceRow>
           {/each}

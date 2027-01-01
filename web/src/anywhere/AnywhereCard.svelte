@@ -49,7 +49,7 @@
   {:else}
     <!-- With no service of accounts, only this computer. -->
     <ul class="flex flex-col gap-3">
-      <PlaceRow title={capitalized(computer.in)} detail={places.local}>
+      <PlaceRow title={capitalized(computer.in)}>
         {#snippet start()}<IconTile icon={more.monitor} tone="green" />{/snippet}
         {#snippet end()}<Tag tone="green">{t.places.on}</Tag>{/snippet}
       </PlaceRow>

@@ -5,7 +5,7 @@
     /** The icon or the number that goes first. */
     start: Snippet
     title: string
-    detail: string
+    detail?: string
     end?: Snippet
     /** A row of the preparing of the server, with a whole column to itself. */
     tall?: boolean
@@ -19,7 +19,7 @@
 
 {#snippet words()}
   <span class="block leading-5 font-semibold">{title}</span>
-  <span class="block text-13 leading-[18px] text-muted">{detail}</span>
+  {#if detail}<span class="block text-13 leading-[18px] text-muted">{detail}</span>{/if}
 {/snippet}
 
 <!-- A column of Configurações is narrow: what does not leave room for the words goes under them. -->

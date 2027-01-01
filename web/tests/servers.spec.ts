@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
-import { card, dialog } from './regions'
+import { ADDRESS, card, dialog } from './regions'
 
 const SIZES = [
   ['wide', { width: 1440, height: 900 }],
@@ -18,7 +18,8 @@ for (const [width, size] of SIZES) {
     await page.setViewportSize(size)
     const servers = await open(page)
     await expect(servers).toContainText('Você está aqui')
-    await expect(servers).toContainText('loja.exemplo.com')
+    await expect(servers.getByText('Loja', { exact: true })).toBeVisible()
+    await expect(servers).not.toContainText(ADDRESS)
 
     await servers.getByRole('button', { name: 'Mais opções de Loja' }).click()
     await page.getByRole('button', { name: 'Mudar o nome' }).click()
@@ -30,7 +31,7 @@ for (const [width, size] of SIZES) {
 
     await servers.getByRole('button', { name: 'Mais opções de <b>Oficina</b>' }).click()
     await page.getByRole('button', { name: 'Apagar' }).click()
-    await expect(servers).not.toContainText('loja.exemplo.com')
+    await expect(servers).not.toContainText('Oficina')
     expect(problems).toEqual([])
   })
 }
