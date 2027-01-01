@@ -276,7 +276,7 @@ Check ($said -match 'Updated') 'updated by its own command'
 Check (In) 'still in after the update'
 $said = "$(& $command update --from $broken 6>&1)"
 Write-Host $said
-Check ($said -match 'the one before is back') 'went back from one that does not start'
+Check ($said -match 'the previous one was restored') 'went back from one that does not start'
 Check (In) 'still in after going back'
 
 # The button of the page: the server, which may not write its program, asks the task of the system,

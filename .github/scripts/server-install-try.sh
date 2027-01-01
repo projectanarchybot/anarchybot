@@ -198,7 +198,7 @@ grep -q '^Updated.' "$work/said"
 talks
 check updated
 
-refused 'the one before is back' install_server update --from "/root/broken/$packed"
+refused 'the previous one was restored' install_server update --from "/root/broken/$packed"
 talks
 check 'went back from one that does not start'
 

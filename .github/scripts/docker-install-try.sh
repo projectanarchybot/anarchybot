@@ -53,7 +53,7 @@ guarded
 check "back after the machine restarted"
 
 install_server status | tee "$work/said"
-grep -q 'The server is well.' "$work/said"
+grep -q 'The server is working.' "$work/said"
 
 if install_server update --from "/root/strange/$packed" >"$work/said" 2>&1; then
     echo "sums signed by a stranger were taken" && false
@@ -72,7 +72,7 @@ if install_server update --from "/root/broken/$packed" >"$work/said" 2>&1; then
     echo "a program that does not start was taken" && false
 fi
 cat "$work/said"
-grep -q 'the one before is back' "$work/said"
+grep -q 'the previous one was restored' "$work/said"
 talks
 guarded
 check "went back from one that does not start"

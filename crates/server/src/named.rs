@@ -1233,8 +1233,9 @@ mod tests {
         "forgetServer",
         // An ask of the server itself, which only the phone it was asked of answers.
         "alarmDone",
-        // A card of the server: only the owner touches it, which the core checks.
+        // A card of the server, or a copy another asks for: only the owner answers, which is checked.
         "answerCard",
+        "answerCopyAsk",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

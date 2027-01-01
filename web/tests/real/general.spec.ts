@@ -15,7 +15,7 @@ test('the general settings are kept by the server, and a plan is a request like 
   const form = page.getByRole('dialog', { name: 'Quantos ao mesmo tempo' })
   await form.getByRole('radio', { name: '2' }).check()
   await form.getByRole('button', { name: 'Salvar' }).click()
-  await section('servidor')
+  await section('horario')
   await card('Horário').getByRole('combobox', { name: 'Fuso' }).selectOption('Asia/Tokyo')
   await section('provedores')
   await press(page, 'Ver: Pesquisar na internet')
@@ -33,6 +33,7 @@ test('the general settings are kept by the server, and a plan is a request like 
 
   await page.reload()
   await expect(card('O programa')).toContainText('Só de madrugada, só as estáveis')
+  await section('horario')
   await expect(card('Horário').getByRole('combobox', { name: 'Fuso' })).toHaveValue('Asia/Tokyo')
   await section('bots')
   await expect(card('Ritmo dos bots')).toContainText('2 de cada vez')

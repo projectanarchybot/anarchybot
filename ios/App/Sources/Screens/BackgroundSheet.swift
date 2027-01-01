@@ -127,7 +127,11 @@ private struct BackgroundSheet: View {
                 }
             }
         }
-        .onGeometryChange(for: Double.self, of: { $0.size.width }) { wide = $0 }
+        .onGeometryChange(for: Double.self) {
+            $0.size.width
+        } action: {
+            wide = $0
+        }
     }
 
     @ViewBuilder

@@ -60,8 +60,7 @@ object ShareTargets {
                     .setIcon(IconCompat.createWithBitmap(face))
                     .setCategories(setOf(CATEGORY))
                     .setRank(rank)
-                    // Only in the list of sharing: a long press on the icon of the app stays as it was.
-                    .setExcludedFromSurfaces(ShortcutInfoCompat.SURFACE_LAUNCHER)
+                    // Never kept out of the launcher: the system then drops it, and the list of sharing has none.
                     .setIntent(
                         Intent(context, MainActivity::class.java)
                             .setAction(Intent.ACTION_VIEW)

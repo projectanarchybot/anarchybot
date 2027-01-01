@@ -58,7 +58,7 @@ function Opened {
 
 try {
     Write-Host "cold, from the start of the server to the window: $(Opened) ms"
-    Check ((Browsers).Count -eq 1) 'one browser'
+    Wait { (Browsers).Count -eq 1 } 'one browser'
     Wait { (Companions).Count -eq 1 } 'the program of the icon'
     Start-Sleep 5
     Picture 'windows-first'

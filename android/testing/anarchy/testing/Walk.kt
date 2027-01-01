@@ -90,8 +90,10 @@ abstract class Walk(
         val button = node(matcher and isEnabled())
         var before: Rect? = null
         waitOnScreen("never still: ${matcher.description}") {
-            val now = button.fetchSemanticsNode().boundsInRoot
-            val still = now == before
+            // A list that the answer of the server redraws has none of its rows for a moment.
+            val shown = compose.onAllNodes(matcher and isEnabled()).fetchSemanticsNodes(atLeastOneRootRequired = false)
+            val now = shown.firstOrNull()?.boundsInRoot
+            val still = now != null && now == before
             before = now
             if (!still) SystemClock.sleep(LOOK_MS)
             still
