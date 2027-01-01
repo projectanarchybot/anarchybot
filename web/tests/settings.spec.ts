@@ -3,7 +3,6 @@ import { openSettings as open } from './openSettings'
 import { tryOwnTool } from './ownTool'
 import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
-
 const openSettings = (page: Page, part: string, more = '') => open(page, part, `scene=still${more}`)
 
 test('accounts show their way in, and a key can be set and removed', async ({ page }) => {

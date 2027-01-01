@@ -32,10 +32,12 @@
   const ask = (set?: Offering) => void asking.run(async () => (offering = await app.ask({ type: 'offering', set })))
   onMount(() => ask())
 
-  function turnTopic(topic: OfferTopic, on: boolean) {
-    const others = (offering!.topics ?? []).filter((one) => one !== topic)
-    ask({ ...offering!, topics: on ? [...others, topic] : others })
-  }
+  // In turn, each over what the one before it left, so that two switches one after the other both hold.
+  const turnTopic = (topic: OfferTopic, on: boolean) =>
+    void asking.inTurn([topic, on], async () => {
+      const others = (offering!.topics ?? []).filter((one) => one !== topic)
+      offering = await app.ask({ type: 'offering', set: { ...offering!, topics: on ? [...others, topic] : others } })
+    })
 </script>
 
 {#if offering}
