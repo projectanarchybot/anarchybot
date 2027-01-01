@@ -836,7 +836,7 @@ computer_apply() {
         "$HOME/.local/share/icons/hicolor/scalable/apps"
     ln -sfn "$own/current/anarchy-bot" "$HOME/.local/bin/anarchy-bot"
     cp "$own/current/web/public/icon.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/anarchy-bot.svg"
-    printf '[Desktop Entry]\nType=Application\nName=anarchy-bot\nExec="%s" open\nIcon=anarchy-bot\nTerminal=false\nCategories=Utility;\n' \
+    printf '[Desktop Entry]\nType=Application\nName=anarchy-bot\nExec="%s" open\nIcon=anarchy-bot\nTerminal=false\nCategories=Utility;\nStartupWMClass=anarchy-bot\n' \
         "$own/current/anarchy-bot" >"$HOME/.local/share/applications/anarchy-bot.desktop"
 }
 

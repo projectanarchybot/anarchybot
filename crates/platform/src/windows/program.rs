@@ -151,7 +151,8 @@ pub fn open_in_browser(address: &str) -> io::Result<()> {
 }
 
 /// Runs `program` with `start` when the person signs in, or no longer does. The program with no
-/// window beside it is run, when there is one. Nothing runs `stop`: Windows ends it itself.
+/// window beside it is run, when there is one. Nothing runs `stop`: Windows ends it itself. Nothing
+/// runs `icon` either: `start` shows it, with the screen already there.
 ///
 /// # Errors
 ///
@@ -161,6 +162,7 @@ pub fn autostart(
     program: &Path,
     start: &[OsString],
     _stop: &[OsString],
+    _icon: &[OsString],
 ) -> io::Result<()> {
     if !on {
         if query(RUN)?.status.success() {

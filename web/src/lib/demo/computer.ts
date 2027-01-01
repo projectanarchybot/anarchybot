@@ -22,9 +22,9 @@ const COMPUTER: Computer = {
 }
 
 export class DemoComputer {
-  #upkeep: Upkeep = { autostart: true, awake: AWAKE, folder: '~/anarchy-bot', needsCode: false }
+  #upkeep: Upkeep = { autostart: true, awake: AWAKE, folder: '~/anarchy-bot', opening: { window: true, icon: true }, needsCode: false }
 
-  ask(question: Extract<PreparingQuestion, { type: 'computer' | 'upkeep' | 'setAutostart' | 'setAwake' | 'setBotsFolder' }>): Computer | Upkeep {
+  ask(question: Extract<PreparingQuestion, { type: 'computer' | 'upkeep' | 'setAutostart' | 'setAwake' | 'setBotsFolder' | 'setOpening' }>): Computer | Upkeep {
     if (question.type === 'computer') return COMPUTER
     if (question.type === 'setAutostart' || question.type === 'setAwake') {
       if (question.on && question.code !== WINDOW_CODE) throw new Refusal('wrongCode')
@@ -34,6 +34,10 @@ export class DemoComputer {
     if (question.type === 'setBotsFolder') {
       if (!/^[~/]/.test(question.path)) throw new Refusal('invalid')
       this.#upkeep = { ...this.#upkeep, folder: question.path }
+    }
+    if (question.type === 'setOpening') {
+      const { window, icon } = question
+      this.#upkeep = { ...this.#upkeep, opening: { window, icon } }
     }
     return this.#upkeep
   }

@@ -1,6 +1,7 @@
 pub mod chromium;
 pub mod env;
 pub mod files;
+pub mod local;
 pub mod machine;
 pub mod power;
 pub mod process;

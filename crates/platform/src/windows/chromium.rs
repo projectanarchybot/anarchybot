@@ -31,6 +31,21 @@ pub type Started = Driven<tokio::fs::File, tokio::fs::File>;
 ///
 /// Fails when it cannot be started.
 pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
+    let mut command = Command::new(program);
+    command.env_clear().envs(inherited());
+    driven(command, args)
+}
+
+/// The same for one the person looks at, which is theirs and gets all they have.
+///
+/// # Errors
+///
+/// Fails when it cannot be started.
+pub fn spawn_seen(program: &Path, args: &[OsString]) -> io::Result<Started> {
+    driven(Command::new(program), args)
+}
+
+fn driven(mut command: Command, args: &[OsString]) -> io::Result<Started> {
     let (to_browser, browser_reads) = interprocess::unnamed_pipe::pipe()?;
     let (browser_writes, from_browser) = interprocess::unnamed_pipe::pipe()?;
     let (input, output) = (kept(to_browser)?, kept(from_browser)?);
@@ -38,7 +53,6 @@ pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
         OwnedHandle::from(browser_reads),
         OwnedHandle::from(browser_writes),
     );
-    let mut command = Command::new(program);
     command
         .args(args)
         .arg(format!(
@@ -46,8 +60,6 @@ pub fn spawn(program: &Path, args: &[OsString]) -> io::Result<Started> {
             browser_reads.as_raw_handle().addr(),
             browser_writes.as_raw_handle().addr()
         ))
-        .env_clear()
-        .envs(inherited())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());

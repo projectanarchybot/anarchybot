@@ -592,7 +592,10 @@ export class DemoServer implements Connection {
       case 'setAutostart':
       case 'setAwake':
       case 'setBotsFolder':
+      case 'setOpening':
         return this.#computer.ask(question)
+      case 'shutDown':
+        return
       case 'prepare':
         // One that is over stays over.
         if (this.#workspace.preparing !== undefined) this.#setWorkspace({ preparing: question.step })

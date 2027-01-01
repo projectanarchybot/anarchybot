@@ -102,6 +102,7 @@
   const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
   const gotInNotice = lazy(() => import('./anywhere/GotIn.svelte'))
   const returned = lazy(() => import('./anywhere/Returned.svelte'))
+  const deskDialog = lazy(() => import('./shell/DeskDialog.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
   const outbox = lazy(() => import('./mail/Outbox.svelte'))
   const binNotice = lazy(() => import('./bin/BinNotice.svelte'))
@@ -450,6 +451,10 @@
   {#if app.route.page === 'returned'}
     {const back = $derived(app.route)}
     {#await returned() then { default: Returned }}<Returned kind={back.kind} value={back.value} />{/await}
+  {/if}
+  {#if app.route.page === 'home' && app.route.desk}
+    {const of = $derived(app.route.desk!)}
+    {#await deskDialog() then { default: DeskDialog }}<DeskDialog {of} />{/await}
   {/if}
   {#if app.route.page === 'share' && app.participates}
     {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}

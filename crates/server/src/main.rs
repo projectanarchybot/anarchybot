@@ -232,6 +232,7 @@ pub(crate) async fn serve(words: Vec<OsString>) -> Result<Option<Again>> {
     let restart = tokio::select! {
         asked = stop.asked() => asked.map(|()| false)?,
         () = server.restart_asked() => true,
+        () = server.quit_asked() => false,
     };
     server.shutdown().await;
     stop.keep_until_exit();

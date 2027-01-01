@@ -3,7 +3,8 @@
 //! wants every time, such as serving the other machines of the house, are written one on each line
 //! in `options.txt` in the data folder. `autostart on|off` starts it, or no longer does, when the
 //! person signs in. When the usual port is taken by something else, `start` takes another and
-//! writes it down among those options.
+//! writes it down among those options. On a computer with a screen, `open` shows a window of the
+//! program, and `icon` is the little program that keeps it and the icon by the clock.
 
 use std::{
     env,
@@ -16,6 +17,10 @@ use std::{
     time::Duration,
 };
 
+use anarchy_desk::{
+    Choice, Failed, VERB,
+    talk::{self, Answer, Ask},
+};
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
 use anarchy_server::{Autostart, check, code, link, running_since};
 use anyhow::{Context, Result, bail};
@@ -30,6 +35,8 @@ const PROJECT: &str = "anarchy-bot";
 /// How often it is asked whether it is up, and how many times.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 const LOOKS: u32 = 600;
+/// How many of those the program of the window has to answer once started.
+const LOOKS_FOR_WINDOW: u32 = 100;
 /// What `stop` ends with when no server was running, which the installer asks.
 const NONE_RUNNING: u8 = 2;
 /// The options that take nothing, those that take a path, and those that take the name of a
@@ -67,9 +74,14 @@ pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
     let (verb, given) = args.split_first()?;
     let done = match verb.to_str()? {
         "start" => asked(given)
-            .and_then(|mut asked| start(&mut asked))
+            .and_then(|mut asked| {
+                start(&mut asked)?;
+                show_icon(given, &asked.data);
+                Ok(())
+            })
             .map(|()| ExitCode::SUCCESS),
-        "open" => open(given).map(|()| ExitCode::SUCCESS),
+        "open" => open(given).await.map(|()| ExitCode::SUCCESS),
+        VERB => keep_icon(given).await.map(|()| ExitCode::SUCCESS),
         "stop" => stop(given).await,
         "code" => show_code(given).map(|()| ExitCode::SUCCESS),
         "setup" => account(given).await.map(|()| ExitCode::SUCCESS),
@@ -216,8 +228,79 @@ fn start(asked: &mut Asked) -> Result<()> {
     bail!("it did not start: see {}", log.display())
 }
 
-/// Starts it when needed, and opens the browser with a link that enters it once.
-fn open(given: &[OsString]) -> Result<()> {
+/// Puts the icon by the clock, where it was not turned off and there is a screen to see it.
+fn show_icon(given: &[OsString], data: &Path) {
+    if Choice::read(data).icon
+        && program::has_screen()
+        && let Err(error) = launch(given, data)
+    {
+        tracing::warn!(%error, "no icon by the clock");
+    }
+}
+
+fn launch(given: &[OsString], data: &Path) -> Result<()> {
+    Ok(anarchy_desk::launch(&env::current_exe()?, given, data)?)
+}
+
+/// The program of the window and the icon, until neither is left.
+async fn keep_icon(given: &[OsString]) -> Result<()> {
+    let data = asked(given)?.data;
+    create_private_folder(&data)?;
+    let server = Served {
+        given: given.to_vec(),
+    };
+    Ok(anarchy_desk::run(server, data).await?)
+}
+
+/// The server, as the window and the icon ask of it. Its options are read each time: `start` may
+/// have taken another port.
+struct Served {
+    given: Vec<OsString>,
+}
+
+impl anarchy_desk::Program for Served {
+    fn start(&self) -> Result<(), Failed> {
+        Ok(start(&mut asked(&self.given)?)?)
+    }
+
+    fn link(&self) -> Result<String, Failed> {
+        let asked = asked(&self.given)?;
+        Ok(link(&asked.data, &asked.address_here())?)
+    }
+
+    async fn stop(&self) -> Result<(), Failed> {
+        signals::ask_to_stop(&asked(&self.given)?.data).await?;
+        Ok(())
+    }
+}
+
+/// Shows it in a window of its own. `false` when the usual browser is to show it.
+async fn in_window(given: &[OsString], data: &Path) -> bool {
+    if !Choice::read(data).window || !program::has_screen() || program::browser(None).is_none() {
+        return false;
+    }
+    let open = Ask::Open {
+        route: String::new(),
+    };
+    if let Some(answer) = talk::ask(data, &open).await {
+        return answer == Answer::Done;
+    }
+    if let Err(error) = launch(given, data) {
+        tracing::warn!(%error, "no window of its own");
+        return false;
+    }
+    for _ in 0..LOOKS_FOR_WINDOW {
+        std::thread::sleep(LOOK_EVERY);
+        if let Some(answer) = talk::ask(data, &open).await {
+            return answer == Answer::Done;
+        }
+    }
+    false
+}
+
+/// Starts it when needed, and shows it: in a window, or in the browser with a link that enters it
+/// once.
+async fn open(given: &[OsString]) -> Result<()> {
     let mut asked = asked(given)?;
     // A package of the system cannot set up, as root, what starts for each person: the first
     // opening does, as the setups of the other systems do at their end.
@@ -228,7 +311,10 @@ fn open(given: &[OsString]) -> Result<()> {
         program::open_in_browser(&asked.data.join(LOG).to_string_lossy())?;
         return Err(error);
     }
-    program::open_in_browser(&link(&asked.data, &asked.address_here())?)?;
+    if !in_window(given, &asked.data).await {
+        program::open_in_browser(&link(&asked.data, &asked.address_here())?)?;
+        show_icon(given, &asked.data);
+    }
     // Where the system has no services of the person, it still opens from the menu.
     if first && let Err(error) = autostart(&["on".into()]) {
         tracing::warn!(%error, "it will not start by itself");
@@ -323,6 +409,8 @@ fn said(args: &[OsString]) -> Vec<(OsString, Option<OsString>)> {
 
 async fn stop(given: &[OsString]) -> Result<ExitCode> {
     let data = asked(given)?.data;
+    // Before the server, and until it is gone: Windows does not replace a program that runs.
+    talk::ask(&data, &Ask::Quit).await;
     Ok(if signals::ask_to_stop(&data).await? {
         ExitCode::SUCCESS
     } else {

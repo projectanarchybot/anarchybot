@@ -24,17 +24,19 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(30);
 const EVENT_QUEUE: usize = 1024;
 
 #[derive(Debug)]
-pub(crate) struct Event {
+/// Something a browser says happened.
+pub struct Event {
     /// The page it is of. Absent for what is of the whole browser.
-    pub(crate) session: Option<String>,
-    pub(crate) method: String,
-    pub(crate) params: Value,
+    pub session: Option<String>,
+    pub method: String,
+    pub params: Value,
 }
 
 type Waiting = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Value>>>>>;
 
 #[derive(Debug, Clone)]
-pub(crate) struct Cdp {
+/// The line to one browser.
+pub struct Cdp {
     out: mpsc::UnboundedSender<Vec<u8>>,
     /// `None` once the browser is gone.
     waiting: Waiting,
@@ -48,7 +50,7 @@ fn lock(waiting: &Waiting) -> MutexGuard<'_, Option<HashMap<u64, oneshot::Sender
 }
 
 impl Cdp {
-    pub(crate) fn start(
+    pub fn start(
         mut input: impl AsyncWrite + Send + Unpin + 'static,
         output: impl AsyncRead + Send + Unpin + 'static,
     ) -> Self {
@@ -99,16 +101,16 @@ impl Cdp {
     }
 
     /// Whether the browser left, or was never there.
-    pub(crate) fn is_gone(&self) -> bool {
+    pub fn is_gone(&self) -> bool {
         lock(&self.waiting).is_none()
     }
 
-    pub(crate) fn events(&self) -> broadcast::Receiver<Arc<Event>> {
+    pub fn events(&self) -> broadcast::Receiver<Arc<Event>> {
         self.events.subscribe()
     }
 
     /// A command to the browser, or with `session` to one page, and what it answers.
-    pub(crate) async fn call(
+    pub async fn call(
         &self,
         session: Option<&str>,
         method: &str,
@@ -119,7 +121,7 @@ impl Cdp {
     }
 
     /// [`Cdp::call`], waiting for the answer as long as is said.
-    pub(crate) async fn call_within(
+    pub async fn call_within(
         &self,
         within: Duration,
         session: Option<&str>,
@@ -147,7 +149,7 @@ impl Cdp {
     }
 
     /// A command whose answer nobody needs.
-    pub(crate) fn tell(&self, session: Option<&str>, method: &str, params: Value) {
+    pub fn tell(&self, session: Option<&str>, method: &str, params: Value) {
         // Failing means the browser is gone, which the next question finds out.
         if let Ok((id, _)) = self.send(session, method, params)
             && let Some(waiting) = lock(&self.waiting).as_mut()

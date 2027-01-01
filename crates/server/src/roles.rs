@@ -426,6 +426,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Upkeep
         | Command::SetAutostart { .. }
         | Command::SetAwake { .. }
+        | Command::SetOpening { .. }
+        | Command::ShutDown
         | Command::SetBotsFolder { .. }
         | Command::Prepare { .. }
         | Command::SetDailyBackup { .. }
@@ -613,7 +615,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 529);
+        assert_eq!(kinds.len(), 531);
         Ok(())
     }
 

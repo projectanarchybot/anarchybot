@@ -1,6 +1,7 @@
 //! Starting with the computer, for the person alone and with no administrator: a unit of systemd
 //! of theirs, or on macOS a `LaunchAgent`. Both run `start` when they sign in, with the `PATH`
 //! and in the folder of whoever asked, so that the tools are found as they are in a terminal.
+//! On Linux the icon by the clock is also started by the desktop itself, which knows the screen.
 
 use std::{
     env,
@@ -31,7 +32,7 @@ impl Run<'_> {
 }
 
 /// Runs `program` with `start` when the person signs in, and with `stop` when asked to end; or
-/// no longer does.
+/// no longer does. `icon` is what the desktop runs once the screen is there.
 ///
 /// # Errors
 ///
@@ -41,6 +42,7 @@ pub fn autostart(
     program: &Path,
     start: &[OsString],
     stop: &[OsString],
+    icon: &[OsString],
 ) -> io::Result<()> {
     let run = Run {
         program,
@@ -53,6 +55,9 @@ pub fn autostart(
     if cfg!(target_os = "macos") {
         return set(on, &file, || agent(&run));
     }
+    set(on, &config()?.join("autostart/anarchy-bot.desktop"), || {
+        entry(&run, icon)
+    })?;
     if on {
         set(on, &file, || unit(&run))?;
         systemd(&["daemon-reload"])?;
@@ -84,17 +89,25 @@ pub fn starts_with_computer() -> io::Result<bool> {
 
 /// The file that has it start: the `LaunchAgent` of macOS, or the unit of systemd.
 fn file() -> io::Result<PathBuf> {
-    let home = env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("no home folder"))?;
     if cfg!(target_os = "macos") {
-        return Ok(home.join(format!("Library/LaunchAgents/{AGENT}.plist")));
+        return Ok(home()?.join(format!("Library/LaunchAgents/{AGENT}.plist")));
     }
-    let config = env::var_os("XDG_CONFIG_HOME")
+    Ok(config()?.join("systemd/user").join(UNIT))
+}
+
+/// Where the settings of the person are kept.
+fn config() -> io::Result<PathBuf> {
+    let home = home()?;
+    Ok(env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| home.join(".config"));
-    Ok(config.join("systemd/user").join(UNIT))
+        .unwrap_or_else(|| home.join(".config")))
+}
+
+fn home() -> io::Result<PathBuf> {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other("no home folder"))
 }
 
 /// Writes the file, or removes it.
@@ -150,6 +163,28 @@ fn unit(run: &Run<'_>) -> String {
     )
 }
 
+/// What the desktop runs at sign-in. A word is quoted as its own rules ask, and then written as
+/// every value of such a file is.
+fn entry(run: &Run<'_>, icon: &[OsString]) -> String {
+    let quoted: Vec<_> = run
+        .words(icon)
+        .map(|word| {
+            let inside = word
+                .replace('\\', r"\\")
+                .replace('"', "\\\"")
+                .replace('`', "\\`")
+                .replace('$', "\\$")
+                .replace('%', "%%");
+            format!("\"{inside}\"").replace('\\', r"\\")
+        })
+        .collect();
+    format!(
+        "[Desktop Entry]\nType=Application\nName=anarchy-bot\nExec={}\nIcon=anarchy-bot\n\
+         Terminal=false\nNoDisplay=true\n",
+        quoted.join(" ")
+    )
+}
+
 fn agent(run: &Run<'_>) -> String {
     let kept = |word: &str| {
         word.replace('&', "&amp;")
@@ -199,11 +234,13 @@ mod tests {
 
         let unit = unit(&run);
         let agent = agent(&run);
+        let entry = entry(&run, &["icon".into(), r"a $b \c".into()]);
 
         assert!(unit.contains(
             r#"ExecStart="/opt/anarchy bot/anarchy-bot" "start" "--data" "/a & \"b\" 100%% $$HOME""#
         ));
         assert!(unit.contains(r#"ExecStop="/opt/anarchy bot/anarchy-bot" "start""#));
         assert!(agent.contains(r#"<string>/a &amp; "b" 100% $HOME</string>"#));
+        assert!(entry.contains(r#"Exec="/opt/anarchy bot/anarchy-bot" "icon" "a \\$b \\\\c""#));
     }
 }

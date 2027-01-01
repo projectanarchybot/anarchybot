@@ -401,6 +401,8 @@
     "setAutomation",
     "setAutostart",
     "setAwake",
+    "setOpening",
+    "shutDown",
     "setAwayAddress",
     "setBackground",
     "setBotFolders",
