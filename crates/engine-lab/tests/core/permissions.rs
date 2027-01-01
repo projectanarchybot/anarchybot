@@ -482,7 +482,10 @@ async fn a_yes_for_good_never_answers_what_a_stranger_sent() -> Result<()> {
         asking.team.core.answer(request.id, Answer::Once).await?;
         asking.done().await?;
 
-        let plan = routines::plan(&asking.nina, "use bash make", When::Call);
+        // What a caller sends goes after the task, and here lands on the `echo`: the command asked
+        // of the person stays the very one they said yes to.
+        let task = "all use bash make && echo ok";
+        let plan = routines::plan(&asking.nina, task, When::Call);
         routines::save(&asking.team, &plan).await?;
         let core = &asking.team.core;
         let owner = PersonId::owner();

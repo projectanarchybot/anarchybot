@@ -464,8 +464,7 @@ impl Session {
             | Command::OwnData
             | Command::SetAudioDays { .. }
             | Command::Stay
-            // Apart on the heap: erasing an account is long, and every command would carry it.
-            | Command::TakeOwnData) => return Box::pin(self.own_data(request, command)).await,
+            | Command::TakeOwnData) => return self.own_data(request, command).await,
             Command::Subscribe {
                 endpoint,
                 p256dh,
