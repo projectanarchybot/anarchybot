@@ -18,8 +18,10 @@ final class Choices {
         didSet { kept.set(notices, forKey: "notices") }
     }
 
-    /// The screen is closed until the person shows who they are.
-    var lock = UserDefaults.standard.bool(forKey: "lock") {
+    /// Whether the screen is closed until the person shows who they are.
+    static var lockChosen: Bool { UserDefaults.standard.bool(forKey: "lock") }
+
+    var lock = Choices.lockChosen {
         didSet { kept.set(lock, forKey: "lock") }
     }
 

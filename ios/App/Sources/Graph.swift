@@ -59,7 +59,7 @@ final class Graph {
     static let shared = Graph()
 
     let choices = Choices()
-    private(set) var locked = UserDefaults.standard.bool(forKey: "lock")
+    private(set) var locked = Choices.lockChosen
     private var leftAt: ContinuousClock.Instant?
     private(set) var session: Session?
     private(set) var team = TeamState()
@@ -333,7 +333,7 @@ final class Graph {
     }
 
     func appeared() {
-        if choices.lock, let leftAt, .now - leftAt >= awayAllowed { locked = true }
+        if choices.lock, let leftAt, ContinuousClock.now - leftAt >= awayAllowed { locked = true }
         visible = true
         takeAskedPlace()
         seen = seen ?? hold()
