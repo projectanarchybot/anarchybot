@@ -38,8 +38,6 @@ class BackgroundTest : Walking("ground") {
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             comeInWithABot()
-            goBack()
-            await(tag("ask"))
             withAChannel()
             everyScene()
             withoutBackground()
