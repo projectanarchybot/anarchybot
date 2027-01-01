@@ -21,12 +21,20 @@ async fn serving() -> Result<(Settings, TempDir)> {
     Ok((settings(port), home))
 }
 
+/// A call of the server, answered.
+async fn called() -> Result<(TcpStream, TempDir)> {
+    let (settings, home) = serving().await?;
+    Ok((relay::call(&settings).await?, home))
+}
+
+/// The one of the two that is for this system.
+fn here<T>(windows: T, unix: T) -> T {
+    if cfg!(windows) { windows } else { unix }
+}
+
 /// A shell of the system running `line`.
 fn shell(line: &str, cwd: &Path) -> Request {
-    let (program, option) = match cfg!(windows) {
-        true => ("cmd.exe", "/c"),
-        false => ("/bin/sh", "-c"),
-    };
+    let (program, option) = here(("cmd.exe", "/c"), ("/bin/sh", "-c"));
     Request {
         role: Role::Run,
         args: vec![program.into(), option.into(), line.into()],
@@ -39,12 +47,11 @@ fn shell(line: &str, cwd: &Path) -> Request {
 
 #[tokio::test]
 async fn what_it_says_and_how_it_ends_come_back() -> Result<()> {
-    let (settings, home) = serving().await?;
-    let stream = relay::call(&settings).await?;
-    let line = match cfg!(windows) {
-        true => "echo said& echo wrong 1>&2& exit 3",
-        false => "echo said; echo wrong >&2; exit 3",
-    };
+    let (stream, home) = called().await?;
+    let line = here(
+        "echo said& echo wrong 1>&2& exit 3",
+        "echo said; echo wrong >&2; exit 3",
+    );
     let (mut output, mut errors) = (Vec::new(), Vec::new());
 
     let request = shell(line, home.path());
@@ -58,12 +65,8 @@ async fn what_it_says_and_how_it_ends_come_back() -> Result<()> {
 
 #[tokio::test]
 async fn what_is_typed_reaches_it_and_its_end_ends_it() -> Result<()> {
-    let (settings, home) = serving().await?;
-    let stream = relay::call(&settings).await?;
-    let line = match cfg!(windows) {
-        true => "findstr .",
-        false => "cat",
-    };
+    let (stream, home) = called().await?;
+    let line = here("findstr .", "cat");
     let (mut keyboard, typed) = duplex(1024);
     keyboard.write_all(b"typed\n").await?;
     drop(keyboard);
@@ -79,8 +82,7 @@ async fn what_is_typed_reaches_it_and_its_end_ends_it() -> Result<()> {
 
 #[tokio::test]
 async fn a_program_that_is_not_there_is_told_as_missing() -> Result<()> {
-    let (settings, home) = serving().await?;
-    let stream = relay::call(&settings).await?;
+    let (stream, home) = called().await?;
     let mut request = shell("", home.path());
     request.args = vec![home.path().join("nothing").into()];
 

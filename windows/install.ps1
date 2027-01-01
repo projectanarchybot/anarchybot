@@ -273,8 +273,11 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     # A program that runs, like the one that asked for this, cannot be written over nor removed,
     # but it can be moved away.
     function SetAside([string]$folder) {
-        foreach ($each in "$name.exe", "${name}w.exe", 'anarchy-voice.exe') {
-            $path = Join-Path $folder $each
+        $held = @("$name.exe", "${name}w.exe", 'anarchy-voice.exe' | ForEach-Object { Join-Path $folder $_ })
+        # The copies that stand for what the bots use are the program under more names, held as it is.
+        $held += @(Get-ChildItem (Join-Path $folder 'agent\*') -Include '*.exe', '*.old' -ErrorAction SilentlyContinue |
+                ForEach-Object { $_.FullName })
+        foreach ($path in $held) {
             if (Test-Path $path) {
                 Move-Item $path (Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).old") -Force
             }

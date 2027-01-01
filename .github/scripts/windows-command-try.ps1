@@ -105,9 +105,9 @@ $first = ServerRelease 'first' { }
 $second = ServerRelease 'second' { param($files) Add-Content "$files\anarchy-bot.exe" 'again' }
 $broken = ServerRelease 'broken' { param($files) Copy-Item "$env:SystemRoot\System32\where.exe" "$files\anarchy-bot.exe" -Force }
 
-Expand-Archive $Before "$work\old"
-Keyed "$work\old\install.ps1" "$work\old\keyed.ps1"
-$old = ServerRelease 'old' { param($files) Copy-Item "$work\old\keyed.ps1" "$files\install.ps1" -Force } $Before
+Expand-Archive $Before "$work\of-before"
+Keyed "$work\of-before\install.ps1" "$work\of-before\keyed.ps1"
+$old = ServerRelease 'old' { param($files) Copy-Item "$work\of-before\keyed.ps1" "$files\install.ps1" -Force } $Before
 
 $given = @('--domain', $name, '--certificate', 'C:\certificate\chain.pem', '--certificate-key', 'C:\certificate\key.pem', '--no-tools')
 $said = Installer (@('--server', '--yes', '--from', $first) + $given)
@@ -280,6 +280,10 @@ Check ("$(Get-Content $result -ErrorAction SilentlyContinue)" -eq 'done') "updat
 Check ((Get-FileHash $command).Hash -eq (Get-FileHash "$work\third-files\anarchy-bot.exe").Hash) 'by the program that was published'
 Check (In) 'still in after the button'
 Stop-Process -Id $web.Id
+# The task of the system, not a person, ran the installer of the new version.
+Check ((AsBots @('whoami.exe')).said -match '\\anarchy-bots$') 'the bots are still in their account'
+Refused 'to read the key after the button' @('type', "$state\data\vault.key")
+Turn
 
 & $command uninstall --yes | Out-Host
 Check (-not (Get-Service anarchy-bot -ErrorAction SilentlyContinue)) 'the service is gone'
@@ -298,7 +302,7 @@ NothingOfTheBots
 
 # --- A server of the version before, updated --------------------------------------------------
 
-$said = Installer (@('--server', '--yes', '--from', $old) + $given) "$work\old\keyed.ps1"
+$said = Installer (@('--server', '--yes', '--from', $old) + $given) "$work\of-before\keyed.ps1"
 Check (-not (Get-Service anarchy-bot-bots -ErrorAction SilentlyContinue)) 'the version before has one account'
 $link = [regex]::Match($said, "https://$name/enter\?once=[0-9a-f]+").Value
 $headers = "$(Https @('--output', 'NUL', '--dump-header', '-', $link))"
