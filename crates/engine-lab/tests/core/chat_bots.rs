@@ -81,12 +81,16 @@ impl House {
         bail!("there are no more messages")
     }
 
+    async fn slack_registered(&self) -> Result<()> {
+        let (bot, app) = FakeAway::slack_tokens();
+        let tokens = [("botToken", bot), ("appToken", app)];
+        register(&self.team, Provider::SlackChat, &tokens).await
+    }
+
     /// Both bots of Slack connected, and the chat of the owner tied.
     async fn slack() -> Result<Self> {
         let house = house().await?;
-        let (bot, app) = FakeAway::slack_tokens();
-        let tokens = [("botToken", bot), ("appToken", app)];
-        register(&house.team, Provider::SlackChat, &tokens).await?;
+        house.slack_registered().await?;
         let way = NoticeWay::Slack;
         house.team.core.await_chat(way, &PersonId::owner())?;
         house.away.on_slack("events_api", &direct("Ev0", "oi")?);
@@ -342,9 +346,7 @@ fn of_a_stranger(event: &str, user: &str) -> Result<Value> {
 async fn only_a_wait_tells_a_number_and_only_so_many_taps_are_taken() -> Result<()> {
     let house = house().await?;
     let way = NoticeWay::Slack;
-    let (bot, app) = FakeAway::slack_tokens();
-    let tokens = [("botToken", bot), ("appToken", app)];
-    register(&house.team, Provider::SlackChat, &tokens).await?;
+    house.slack_registered().await?;
 
     house
         .away

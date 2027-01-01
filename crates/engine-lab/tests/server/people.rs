@@ -113,6 +113,20 @@ pub(super) struct Joined {
     pub(super) bia: Tab,
 }
 
+/// The line of the record that says how somebody came in.
+pub(super) async fn invited_line(owner: &mut Tab, who: &Value) -> Result<Value> {
+    let lines = owner
+        .reply_to(json!({"type": "entries"}), "entries")
+        .await?;
+    lines
+        .as_array()
+        .context("no lines")?
+        .iter()
+        .find(|line| line["personId"] == who["id"] && line["kind"] == "invited")
+        .cloned()
+        .context("coming in was not kept")
+}
+
 pub(super) fn invite(label: &str, role: &str) -> Value {
     json!({"type": "invite", "label": label, "role": role})
 }
@@ -816,15 +830,7 @@ async fn a_link_that_asks_shows_nothing_of_the_house_until_a_yes() -> Result<()>
     let (_tab, me) = running.greeted(&cookie).await?;
     assert_eq!(me["role"], "member");
     // It is in the record as any other who came by a link, and can be sent away from there.
-    let lines = owner
-        .reply_to(json!({"type": "entries"}), "entries")
-        .await?;
-    let came = lines
-        .as_array()
-        .context("no lines")?
-        .iter()
-        .find(|line| line["personId"] == me["id"] && line["kind"] == "invited")
-        .context("coming in was not kept")?;
+    let came = invited_line(&mut owner, &me).await?;
     assert_eq!(came["open"], true);
     running.server.shutdown().await;
     Ok(())

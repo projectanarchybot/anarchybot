@@ -349,7 +349,7 @@ const pt = {
     options: 'Opções da ligação',
     record: 'Gravar a ligação',
     recording: (time: string) => `Gravando, ${time}`,
-    notRecorded: 'Não deu para gravar',
+    notRecorded: 'Não foi possível gravar',
     recordAgain: 'Tente de novo',
     seeSite: 'Ver a tela',
     siteOf: (name: string) => `Tela de ${name}`,

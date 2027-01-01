@@ -1,9 +1,16 @@
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments'
   import type { HTMLButtonAttributes } from 'svelte/elements'
   import Button from './Button.svelte'
 
-  /** Everything else goes to the button, which is what is seen, reached and read. */
-  type Props = Omit<HTMLButtonAttributes, 'onclick'> & { label: string; accept: string; multiple?: boolean; onpicked: (file: File) => void }
+  /** How it is placed and named goes to the button, which is what is seen, reached and read. */
+  type Props = Pick<HTMLButtonAttributes, 'id' | 'class' | 'aria-labelledby' | 'aria-describedby'> & {
+    label: string
+    accept: string
+    multiple?: boolean
+    onpicked: (file: File) => void
+    [attached: symbol]: Attachment<HTMLButtonElement>
+  }
   let { label, accept, multiple = false, onpicked, ...rest }: Props = $props()
 
   let input = $state<HTMLInputElement>()

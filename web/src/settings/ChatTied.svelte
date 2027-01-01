@@ -17,7 +17,7 @@
   const app = useApp()
 </script>
 
-<p class="rounded-[14px]" tabindex={arrived ? -1 : undefined} {@attach arrived ? takeFocus : undefined}>{chatting}</p>
+<p class="rounded-[14px]" {@attach arrived ? takeFocus : undefined}>{chatting}</p>
 <!-- The owner disconnects everything instead. -->
 {#if !app.owns}
   <RemoveButton label={t.notices.untie} title={t.notices.untieTitle} text={t.notices.untieText} onremove={() => void change({ type: 'untieChat', way })} />

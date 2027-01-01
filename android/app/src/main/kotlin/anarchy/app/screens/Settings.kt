@@ -74,12 +74,12 @@ fun SettingsScreen(
             }
             Card {
                 Title(w.app_server, size = LetterSizes.s16)
-                // Through the account there is a name and no address to show.
+                // By its name, and never by its address.
                 if (session.server.computer != null) {
                     Say(session.server.label)
                     graph.keeper.signed()?.let { Say(it.email, size = LetterSizes.s13, color = colors.muted) }
                 } else {
-                    Say(session.server.origin)
+                    Say(state.workspace?.serverName ?: "anarchy")
                 }
             }
             VersionCard(activity, state)

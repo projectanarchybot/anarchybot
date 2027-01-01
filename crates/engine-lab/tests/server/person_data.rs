@@ -4,7 +4,7 @@ use std::{io::Write as _, time::Instant};
 
 use rusqlite::Connection;
 
-use super::{moving::download_as, *};
+use super::{moving::download_as, people::invited_line, *};
 
 /// How many messages make the account big.
 const MANY: u32 = 50_000;
@@ -33,15 +33,7 @@ async fn a_member_takes_their_data_once_in_one_file() -> Result<()> {
 async fn it_was_not_me_ends_what_the_line_let_in() -> Result<()> {
     let (running, mut owner, cookie, mut bia, me) = with_bia().await?;
 
-    let lines = owner
-        .reply_to(json!({"type": "entries"}), "entries")
-        .await?;
-    let line = lines
-        .as_array()
-        .context("no lines")?
-        .iter()
-        .find(|line| line["personId"] == me["id"] && line["kind"] == "invited")
-        .context("coming in was not kept")?;
+    let line = invited_line(&mut owner, &me).await?;
     assert_eq!(line["open"], true);
 
     // Bia sees their own lines and nobody else's.

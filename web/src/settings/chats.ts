@@ -16,4 +16,8 @@ export function askingAgain(app: App): () => void {
 }
 
 /** As an attachment: what takes the focus and is read aloud, where what held it is gone. */
-export const takeFocus = (node: HTMLElement): void => node.focus()
+export function takeFocus(node: HTMLElement): void {
+  // A line of text takes it only once told to, and stays out of the way of the Tab key.
+  if (node.tabIndex < 0) node.tabIndex = -1
+  node.focus()
+}

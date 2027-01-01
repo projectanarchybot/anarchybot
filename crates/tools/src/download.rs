@@ -320,9 +320,12 @@ mod tests {
     async fn nothing_is_left_of_what_is_not_what_was_expected() -> Result<()> {
         let folder = tempfile::tempdir()?;
         let into = folder.path().join("file");
-        let (address, _asked) = serve().await?;
-        let (got, _) = get(&address, &"0".repeat(64), &into).await?;
-        assert!(matches!(got, Err(DownloadError::Checksum)));
+        // A maker may give either of the two lengths.
+        for length in [64, 128] {
+            let (address, _asked) = serve().await?;
+            let (got, _) = get(&address, &"0".repeat(length), &into).await?;
+            assert!(matches!(got, Err(DownloadError::Checksum)));
+        }
         let mut left = fs::read_dir(folder.path()).await?;
         assert!(left.next_entry().await.context("the folder")?.is_none());
         Ok(())
@@ -332,10 +335,6 @@ mod tests {
     async fn a_maker_that_gives_the_long_sum_is_checked_by_it() -> Result<()> {
         let folder = tempfile::tempdir()?;
         let into = folder.path().join("file");
-        let (address, _asked) = serve().await?;
-        let (got, _) = get(&address, &"0".repeat(128), &into).await?;
-        assert!(matches!(got, Err(DownloadError::Checksum)));
-
         let long = hex(&Sha512::digest(WHOLE));
         fs::write(folder.path().join("file.part"), &WHOLE[..10]).await?;
         let (address, _asked) = serve().await?;

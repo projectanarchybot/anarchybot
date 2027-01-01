@@ -206,6 +206,16 @@ fn server(issuer: &str, authorize: String, token: String, secret_in_body: bool) 
 }
 
 impl Inner {
+    /// Lets go of what stood on a registration that was put in or taken away.
+    async fn registration_changed(&self, provider: Provider) -> Result<(), CoreError> {
+        self.vaults.forget();
+        if let Some(way) = provider.chat_way() {
+            self.chat_replaced(way).await?;
+        }
+        self.tell(Event::Connectors);
+        Ok(())
+    }
+
     /// Where a person signs in at a provider, as it documents it.
     pub(crate) fn server_of(&self, provider: Entry) -> Result<AuthServer, CoreError> {
         Ok(match provider {
@@ -421,12 +431,7 @@ impl Core {
                 sealed,
             })
             .await?;
-        inner.vaults.forget();
-        if let Some(way) = provider.chat_way() {
-            inner.chat_replaced(way).await?;
-        }
-        inner.tell(Event::Connectors);
-        Ok(())
+        inner.registration_changed(provider).await
     }
 
     /// Forgets a registration, and what only stood on it.
@@ -446,12 +451,7 @@ impl Core {
             .store
             .remove_registration(provider.as_str(), owner)
             .await?;
-        inner.vaults.forget();
-        if let Some(way) = provider.chat_way() {
-            inner.chat_replaced(way).await?;
-        }
-        inner.tell(Event::Connectors);
-        Ok(())
+        inner.registration_changed(provider).await
     }
 
     /// Which bots use a password vault.

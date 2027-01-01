@@ -1,7 +1,7 @@
 /** The words only the apps of a telephone say. The web never downloads them; the build of the apps reads them. */
 const pt = {
   noCamera: 'O app não pode usar a câmera. Autorize nas permissões do aparelho.',
-  photoFailed: 'Não consegui preparar esta foto. Tente outra.',
+  photoFailed: 'Não foi possível preparar esta foto. Tente outra.',
   server: 'Servidor',
   leave: 'Sair deste aparelho',
   leaveTitle: 'Sair deste aparelho?',

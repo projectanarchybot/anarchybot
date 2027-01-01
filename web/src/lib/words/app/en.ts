@@ -2,7 +2,7 @@ import type { AppWords } from './pt'
 
 const en: AppWords = {
   noCamera: 'The app may not use the camera. Authorize it in the permissions of the device.',
-  photoFailed: 'I could not get this photo ready. Try another.',
+  photoFailed: 'This photo could not be prepared. Try another.',
   server: 'Server',
   leave: 'Leave on this device',
   leaveTitle: 'Leave on this device?',
