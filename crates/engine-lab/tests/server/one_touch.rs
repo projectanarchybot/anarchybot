@@ -88,7 +88,7 @@ async fn a_link_that_ends_or_a_service_that_is_out_says_so() -> Result<()> {
     let (_world, running, mut owner, entry, _fake) = offered().await?;
 
     entry.go_out(true);
-    let (reason, _) = owner.refusal(link_bot()).await?;
+    let (_, reason) = owner.refusal(link_bot()).await?;
     assert_eq!(reason, "offline");
     entry.go_out(false);
 

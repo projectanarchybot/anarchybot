@@ -116,8 +116,9 @@ mod tests {
         };
         let written = ask.sign(&home);
 
-        assert_eq!(Ask::read(&written, NOW), Some(ask.clone()));
-        assert_eq!(Ask::read(&written, NOW + ASK_SECONDS + 1), None);
+        let read_at = |now| Ask::read(&written, now);
+        assert_eq!(read_at(NOW), Some(ask.clone()));
+        assert_eq!(read_at(NOW + ASK_SECONDS + 1), None);
         let (another, _) = Identity::make()?;
         assert_eq!(Ask::read(&ask.sign(&another), NOW), None);
         assert_eq!(crate::entry::Ask::read(&written, NOW), None);
