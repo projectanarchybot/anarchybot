@@ -89,7 +89,8 @@ private struct Week: View {
             $0.approval.target == "calendar_put" && $0.approval.answer == nil
         }
         let shownDays = monthly ? [listed] : days.filter { $0 >= listed }
-        let groups = shownDays
+        let groups =
+            shownDays
             .map { day in (day: day, entries: all.filter { $0.day <= day && $0.until >= day }) }
             .filter { !$0.entries.isEmpty }
         VStack(spacing: 0) {
