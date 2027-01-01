@@ -1,0 +1,27 @@
+name: Proof
+
+on:
+  push:
+    branches: [lista-prova]
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked --package engine-lab --bin measure --bin fake-cli
+      - run: |
+          {
+            echo '| kept | mode | server ms | first bytes | ms at 300 kbit/s | ms at 100 Mbit/s | later bytes | parts | largest part | ms for the rest | KB per idle tab |'
+            echo '|---|---|---|---|---|---|---|---|---|---|---|'
+            for kept in 100 1000 5000; do
+              for mode in whole parts; do target/release/measure listing "$kept" "$mode"; done
+            done
+          } | tee "$GITHUB_STEP_SUMMARY"

@@ -39,6 +39,8 @@ mod clashes;
 mod copies;
 #[path = "measure/hidden.rs"]
 mod hidden;
+#[path = "measure/listing.rs"]
+mod listing;
 #[path = "measure/load.rs"]
 mod load;
 #[path = "measure/moments.rs"]
@@ -113,6 +115,7 @@ async fn main() -> Result<()> {
         ["clashes", limit] => clashes::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["search"] => search::run(None).await,
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
+        ["listing", kept, mode] => listing::run(kept.parse()?, mode == "parts").await,
         ["queue"] => queue::run(None).await,
         ["queue", limit] => queue::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["browser"] => browser::run(None).await,

@@ -90,6 +90,29 @@ impl Browser {
         }
     }
 
+    /// Proof only: a tab that says whether it takes parts.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not let it in.
+    pub async fn starting(server: &Server, parts: bool) -> Result<Self> {
+        let link = server.link();
+        let address = link.trim_start_matches("http://");
+        let (host, path) = address.split_once('/').context("a strange link")?;
+        let cookie = enter(host, path).await?;
+        let socket = connect(host, host, "live", &cookie).await?;
+        let mut browser = Self {
+            socket,
+            host: host.to_owned(),
+            cookie,
+            requests: 0,
+        };
+        browser
+            .say(&json!({"type": "start", "open": [], "parts": parts}))
+            .await?;
+        Ok(browser)
+    }
+
     async fn live(host: String, cookie: String) -> Result<Self> {
         let socket = connect(&host, &host, "live", &cookie).await?;
         let mut browser = Self {
