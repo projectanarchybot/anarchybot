@@ -279,5 +279,11 @@ photographed('a file dropped on a bot', 'f495', async (page) => {
   // A phone has the list of the bots on this screen too.
   await expect(lineOf(botList(page), 'Nina')).toBeVisible()
   await dropOn(page, 'Nina')
+  // A phone keeps the files of a conversation in its menu, not beside the talk.
+  if (page.viewportSize()!.width < 500) {
+    await expect(page).toHaveURL(/#\/conversa\//)
+    await page.getByRole('button', { name: 'Mais opções' }).click()
+    await page.getByRole('button', { name: /^Anexos/ }).click()
+  }
   await expect(page.getByText('nota.txt')).toBeVisible()
 })

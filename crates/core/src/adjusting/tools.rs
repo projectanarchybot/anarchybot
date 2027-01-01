@@ -1047,6 +1047,7 @@ mod tests {
 
     use super::*;
     use crate::planning::plan_tool;
+    use crate::program_help::program_help_tool;
     use crate::{
         apart_answers::tell_only_tool,
         calendar::tools::calendar_tools,
@@ -1086,6 +1087,7 @@ mod tests {
         offered.extend(report_tools());
         offered.push(watching_tool());
         offered.push(tell_only_tool());
+        offered.push(program_help_tool());
 
         let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
         let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();
