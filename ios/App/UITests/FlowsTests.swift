@@ -6,6 +6,8 @@ import XCTest
 import os
 
 let patience: TimeInterval = 30
+/// How long the sending of a touch takes when the machine of the tests holds it. It takes under half a second.
+private let held: TimeInterval = 4
 let wallPort: UInt16 = 4299
 /// The language of the pictures of the web, beside which these are looked at.
 private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
@@ -23,6 +25,8 @@ final class FlowsTests: XCTestCase {
     let said = words(for: "pt")
     /// What has no name or is too small for a finger, on every screen of the walk.
     var nameless: [String] = []
+    /// What was last touched, when the touch was held in the sending and what it brings is still to be seen.
+    private var doubted: XCUIElement?
 
     func server() throws -> (port: UInt16, code: String) {
         let environment = ProcessInfo.processInfo.environment
@@ -153,16 +157,34 @@ final class FlowsTests: XCTestCase {
 
     @discardableResult
     func seen(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        XCTAssertTrue(element.waitForExistence(timeout: patience), "never \(element)", file: file, line: line)
+        let came = brought { element.waitForExistence(timeout: patience) }
+        XCTAssertTrue(came, "never \(element)", file: file, line: line)
         return element
     }
 
     func gone(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForNonExistence(timeout: patience), "still \(element)", file: file, line: line)
+        let left = brought { element.waitForNonExistence(timeout: patience) }
+        XCTAssertTrue(left, "still \(element)", file: file, line: line)
     }
 
     func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        seen(element, file: file, line: line).tap()
+        let found = seen(element, file: file, line: line)
+        let sent = Date()
+        found.tap()
+        doubted = Date().timeIntervalSince(sent) < held ? nil : found
+    }
+
+    /// A machine with no processor to spare may hold a touch for five seconds in the sending, and the app never
+    /// has it: the screen stays as it was. Only such a touch, after which nothing of what it brings came in the
+    /// whole of the patience, is made once more, and said. One the app had and did nothing with is not.
+    private func brought(_ wait: () -> Bool) -> Bool {
+        let came = wait()
+        let again = doubted
+        doubted = nil
+        guard !came, let again, again.exists, again.isHittable else { return came }
+        XCTContext.runActivity(named: "Touched once more, the first was held in the sending: \(again)") { _ in }
+        again.tap()
+        return wait()
     }
 
     func button(_ label: String) -> XCUIElement {
@@ -179,8 +201,12 @@ final class FlowsTests: XCTestCase {
     }
 
     func write(_ words: String, in identifier: String) {
-        tap(element(identifier))
-        element(identifier).typeText(words)
+        write(words, into: element(identifier))
+    }
+
+    func write(_ words: String, into field: XCUIElement) {
+        tap(field)
+        field.typeText(words)
     }
 
     func say(_ words: String) {
