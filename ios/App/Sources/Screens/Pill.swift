@@ -135,18 +135,23 @@ struct Watch: View {
 /// Said while the server is not there: what is written waits, and a touch tries at once.
 struct Offline: View {
     @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     var retry = true
 
     var body: some View {
         if case .offline = graph.team.link {
+            // Out because it is starting again: said as it is, and not as a fault.
+            let coming = graph.team.workspace?.restarting
             HStack(spacing: 8) {
-                Text(words.pill_offline)
+                Text(said(coming))
                     .letters(Letters.s13)
                     .foregroundStyle(Tint.orangeInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if retry {
-                    PillButton(text: words.pill_retry, height: 36) { graph.tell { $0.retryNow() } }
+                    PillButton(text: coming == nil ? words.pill_retry : pages.care_restart_tryNow, height: 36) {
+                        graph.tell { $0.retryNow() }
+                    }
                 }
             }
             .padding(12)
@@ -154,5 +159,11 @@ struct Offline: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("offline")
         }
+    }
+
+    private func said(_ coming: Restarting?) -> String {
+        guard let coming else { return words.pill_offline }
+        let what = coming.update ? pages.care_restart_updating : pages.care_restart_restarting
+        return "\(what). \(pages.care_restart_usually)"
     }
 }

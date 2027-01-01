@@ -65,7 +65,7 @@ struct SettingsPage: View {
                 fromServer { settings, change in
                     VStack(alignment: .leading, spacing: 14) {
                         AccountsCard(graph: graph, settings: settings, change: change)
-                        LimitCard(graph: graph, settings: settings, change: change)
+                        SpendingLimitCard(graph: graph, settings: settings, change: change)
                     }
                 }
             }

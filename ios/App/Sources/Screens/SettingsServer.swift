@@ -3,7 +3,7 @@
 import AnarchyShared
 import SwiftUI
 
-struct LimitCard: View {
+struct SpendingLimitCard: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
