@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
+import { ADDRESS } from './regions'
 const card = (page: Page) => page.getByRole('region', { name: 'Seus servidores' })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 
 async function open(page: Page) {
   await page.goto('/?scene=still&places=several#/configuracoes/lugar')
-  await expect(card(page)).toContainText('loja-marina.exemplo.com')
+  await expect(card(page)).toContainText('Loja')
 }
 
 
@@ -16,6 +17,17 @@ test('the servers of the account are listed, the one that is off with since when
   await expect(card(page)).toContainText('Fora desde')
   await expect(card(page).getByRole('button', { name: 'Abrir', exact: true })).toHaveCount(2)
   expect(problems).toEqual([])
+})
+
+test('a server is told by its name, never by where it is', async ({ page }) => {
+  await open(page)
+  await expect(card(page)).not.toContainText(ADDRESS)
+  await card(page).getByRole('button', { name: 'Mudar de máquina' }).click()
+  const asked = dialog(page, 'Mudar de máquina')
+  await expect(asked).toContainText('Vazio, com')
+  await asked.getByRole('button', { name: 'Mudar o destino' }).click()
+  await expect(asked).toContainText('Estudio')
+  await expect(asked).not.toContainText(ADDRESS)
 })
 
 test('everything moves to an empty server with one yes, and comes back', async ({ page }) => {

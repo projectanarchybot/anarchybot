@@ -58,3 +58,6 @@ export async function linkingSlack(page: Page) {
     .click()
   return registerChat(page, 'Slack', ['Token do bot', 'Token do app'])
 }
+
+/** What an address looks like in the demo and in the tests: no screen shows one of the servers. */
+export const ADDRESS = /exemplo\.com|localhost|127\.0\.0\.1/
