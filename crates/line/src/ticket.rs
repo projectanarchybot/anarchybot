@@ -124,7 +124,7 @@ impl ServerPass {
     /// The pass to `home` signed by the holder of `key`, still good at `now`.
     #[must_use]
     pub fn read(written: &str, key: &str, home: &str, now: i64) -> Option<Self> {
-        let pass: Self = opened(written, Purpose::Pass, key)?;
+        let pass: Self = opened(written, Purpose::Pass, key, LARGEST)?;
         (in_time(pass.until, now) && pass.home == home).then_some(pass)
     }
 
@@ -132,7 +132,7 @@ impl ServerPass {
     /// good at `now`: it names the home it is to.
     #[must_use]
     pub fn given(written: &str, key: &str, from: &str, now: i64) -> Option<Self> {
-        let pass: Self = opened(written, Purpose::Pass, key)?;
+        let pass: Self = opened(written, Purpose::Pass, key, LARGEST)?;
         (in_time(pass.until, now) && pass.from == from).then_some(pass)
     }
 
