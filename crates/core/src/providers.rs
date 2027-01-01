@@ -40,6 +40,10 @@ impl Core {
         mut models: Vec<String>,
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
+        // Their address is ours to say: a key of theirs never goes to another one.
+        if crate::ready_ai(id.as_str()).is_some() {
+            return Err(CoreError::Invalid("this service is linked by itself"));
+        }
         let name = named(name)?;
         let address = address.trim().to_owned();
         let Some(parsed) = may_be_called(&address).await else {

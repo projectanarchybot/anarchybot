@@ -9,6 +9,9 @@ export const isCliEngine = (id: string): id is CliEngine => Object.hasOwn(engine
 export const toolNames: Record<CliEngine, string> = { claude: 'Claude Code', codex: 'Codex' }
 /** What an agent runs on, by name: another tool goes by the name the person knows it by. */
 export function engineName({ engine, model }: { engine: Engine; model: string }, workspace?: Pick<Workspace, 'models'>): string {
+  // One of a service goes by the name of the service: Codex only runs it.
+  const service = workspace?.models.providers?.find((one) => model.startsWith(`@${one.id}:`))
+  if (service) return service.name
   if (engine !== 'acp') return engineNames[engine]
   return workspace?.models.tools?.find((tool) => model.startsWith(`@${tool.id}:`))?.name ?? ''
 }

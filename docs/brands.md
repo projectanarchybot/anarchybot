@@ -9,6 +9,7 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 
 | File | Whose | Published at |
 | --- | --- | --- |
+| `antigravity` | Antigravity (Google) | antigravity.google |
 | `asaas` | Asaas | asaas.com |
 | `claude` | Claude (Anthropic) | [press kit](https://www.anthropic.com/press-kit) |
 | `cloudflare` | Cloudflare | cloudflare.com |

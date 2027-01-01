@@ -562,6 +562,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::PutEvent { .. }
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
+        | Command::LinkAi { .. }
+        | Command::EnterAi { .. }
         | Command::Register { .. }
         | Command::Unregister { .. }
         | Command::SetVaultBots { .. }
@@ -684,6 +686,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Subscribe { .. }
         | Command::Terminals
         | Command::TestProvider { .. }
+        | Command::AiModels { .. }
+        | Command::AiBalance { .. }
         | Command::TickPage { .. }
         | Command::Tools { .. }
         | Command::TryTool { .. }
@@ -1021,6 +1025,10 @@ mod tests {
         "accountLeave",
         "answerArrival",
         "putProvider",
+        "linkAi",
+        "enterAi",
+        "aiModels",
+        "aiBalance",
         "removeProvider",
         "installTool",
         "updateTool",

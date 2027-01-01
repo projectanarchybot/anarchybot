@@ -17,6 +17,7 @@ mod http;
 mod keyed;
 mod mail;
 mod mcp;
+mod model_services;
 mod oauth;
 mod pass;
 mod ports;
@@ -55,6 +56,10 @@ pub use mail::{
     keeps_sent, known_servers, submit,
 };
 pub use mcp::{McpError, McpServer, McpTool};
+pub use model_services::{
+    Balance, CatalogueModel, deepseek_balance, deepseek_models, openrouter_balance, openrouter_key,
+    openrouter_models, openrouter_page,
+};
 pub use oauth::{
     Asked, AuthServer, Challenge, Client, Granted, Oauth, OauthError, Pkce, Protected,
     authorize_url, decode_query, random_token,

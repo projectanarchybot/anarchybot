@@ -119,6 +119,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.largest_file(),
         app.core.teams(),
     )?;
+    let models = app.core.models();
     Ok(Common {
         projects,
         agents,
@@ -132,11 +133,12 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         largest_file,
         teams,
         free_since,
-        models: app.core.models(),
+        models: models.clone(),
         new_bot: new_bot.map(|(engine, model)| ModelPick { engine, model }),
         providers: providers
             .into_iter()
             .map(|provider| ProviderModels {
+                offers: models.service_offers(provider.id.as_str(), &provider.models),
                 id: provider.id,
                 name: provider.name,
                 models: provider.models,
@@ -148,6 +150,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
                 id: tool.id,
                 name: tool.name,
                 models: tool.models,
+                offers: Vec::new(),
             })
             .collect(),
         groups,

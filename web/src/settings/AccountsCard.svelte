@@ -24,6 +24,7 @@
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import AccountEditor from './AccountEditor.svelte'
+  import AiRows from './AiRows.svelte'
   import LocalAiOffer from '../ties/LocalAiOffer.svelte'
   import InstallBar from './InstallBar.svelte'
   import ItemRow from './ItemRow.svelte'
@@ -185,6 +186,7 @@
         {/snippet}
       </ItemRow>
     {/each}
+    <AiRows {settings} />
     {#each newer as one (one.engine)}
       <ItemRow title={toolNames[one.engine]} detail={t.accounts.newer(engineOf(one.engine)?.version ?? '', one.newer)}>
         {#snippet start()}<BrandMark src={markOf(one.engine)} />{/snippet}

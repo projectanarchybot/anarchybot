@@ -20,6 +20,7 @@ const added: ToolInfo[] = [
 ]
 
 const offers: ToolOffer[] = [
+  { id: 'antigravity', name: 'Antigravity', licence: '', from: 'antigravity.google', bytes: 128 * MB },
   { id: 'kimi', name: 'Kimi Code', licence: 'MIT', from: 'code.kimi.com', bytes: 196 * MB },
   { id: 'cline', name: 'Cline', licence: 'Apache 2.0', from: 'registry.npmjs.org', bytes: 12 * MB, lacksNode: true },
 ]

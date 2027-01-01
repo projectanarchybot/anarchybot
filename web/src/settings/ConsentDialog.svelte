@@ -37,7 +37,7 @@
   <div class="flex flex-col gap-3.5">
     <ul class="flex flex-col">
       {@render line(more.download, size, words.from(tool.from ?? ''))}
-      {@render line(more.scale, tool.licence ?? '', words.freeToUse)}
+      {#if tool.licence}{@render line(more.scale, tool.licence, words.freeToUse)}{/if}
       {@render line('folder', words.folder, words.folderNote)}
     </ul>
     {#if release && !release.summed}

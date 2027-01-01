@@ -59,7 +59,7 @@ pub async fn check_service(
     key: Option<&str>,
 ) -> Result<Service, ServiceProblem> {
     let models = address.join("models").ok_or(ServiceProblem::Unreachable)?;
-    let (status, body) = ask(http, Method::GET, models, key, "").await?;
+    let (status, body) = ask(http, Method::GET, models, key, Bytes::new()).await?;
     let models = match status {
         StatusCode::OK => listed(&body),
         // Some have none to give.
@@ -81,7 +81,7 @@ async fn takes(
     key: Option<&str>,
 ) -> Result<bool, ServiceProblem> {
     let uri = address.join(path).ok_or(ServiceProblem::Unreachable)?;
-    let (status, _) = ask(http, Method::POST, uri, key, "{}").await?;
+    let (status, _) = ask(http, Method::POST, uri, key, Bytes::from_static(b"{}")).await?;
     match status {
         StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Ok(false),
         status if status.is_redirection() || status.is_server_error() => Err(problem(status)),
@@ -90,7 +90,7 @@ async fn takes(
     }
 }
 
-fn problem(status: StatusCode) -> ServiceProblem {
+pub(crate) fn problem(status: StatusCode) -> ServiceProblem {
     match status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => ServiceProblem::Refused,
         status if status.is_redirection() => ServiceProblem::Redirects,
@@ -98,12 +98,12 @@ fn problem(status: StatusCode) -> ServiceProblem {
     }
 }
 
-async fn ask(
+pub(crate) async fn ask(
     http: &Http,
     method: Method,
     uri: Uri,
     key: Option<&str>,
-    body: &'static str,
+    body: Bytes,
 ) -> Result<(StatusCode, Vec<u8>), ServiceProblem> {
     let mut request = Request::builder()
         .method(method)
@@ -116,7 +116,7 @@ async fn ask(
         request = request.header(AUTHORIZATION, value);
     }
     let request = request
-        .body(Full::new(Bytes::from_static(body.as_bytes())))
+        .body(Full::new(body))
         .map_err(|_| ServiceProblem::Unreachable)?;
     let answered = async {
         let response = http.send(request).await?;

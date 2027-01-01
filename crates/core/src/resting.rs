@@ -134,7 +134,7 @@ impl Inner {
             }
         };
         let model = &resting.agent.profile.model;
-        let usage = usage_of(Engine::Claude, model, &resting.via, &outcome);
+        let usage = usage_of(Engine::Claude, model, &resting.via, &outcome, None);
         self.store
             .keep_summary(
                 resting.conversation_id,

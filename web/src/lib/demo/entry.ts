@@ -6,11 +6,19 @@ const SPENT = 'velho'
 /** How many asks until the made-up person has entered on the site of Codex. */
 const ASKS = 3
 
-const PAGES: Record<Engine, Pick<AccountEntry, 'address' | 'code'>> = {
-  claude: { address: 'https://claude.ai/oauth/authorize' },
+type Page = Pick<AccountEntry, 'address' | 'code' | 'takesCode'>
+
+const PAGES: Record<Engine, Page> = {
+  claude: { address: 'https://claude.ai/oauth/authorize', takesCode: true },
   codex: { address: 'https://auth.openai.com/codex/device', code: 'KD7F-4MQ2R' },
   // Whatever is no account is another tool.
   acp: { address: 'https://www.kimi.com/code/authorize_device', code: 'WXYZ-9K2Q' },
+}
+
+/** The other tools that sign in unlike the first of them. */
+const TOOL_PAGES: Record<string, Page> = {
+  opencode: { address: 'https://opencode.ai/console/device', code: 'WXYZ-9K2Q' },
+  antigravity: { address: 'https://accounts.google.com/o/oauth2/auth', takesCode: true },
 }
 
 export class DemoEntries {
@@ -26,7 +34,7 @@ export class DemoEntries {
     if (question.type === 'accountEnter') {
       this.#asks = 0
       const engine = accounts.find((one) => one.id === id)?.engine ?? 'acp'
-      return this.#keep({ id, engine, ...PAGES[engine], step: 'waiting' })
+      return this.#keep({ id, engine, ...(TOOL_PAGES[id] ?? PAGES[engine]), step: 'waiting' })
     }
     const entry = this.#entries.get(id)
     if (!entry) return null

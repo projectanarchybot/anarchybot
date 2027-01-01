@@ -23,7 +23,7 @@ const TOOL: Listed = Listed {
     script: None,
     args: &[],
     env: &[],
-    sign_in: &[],
+    sign_in: None,
     builds: &[],
 };
 
@@ -81,7 +81,7 @@ fn release(version: &str, file: &str, content: &str) -> AcpRelease {
         version: version.to_owned(),
         file: file.to_owned(),
         bytes: Some(content.len() as u64),
-        sha256: Some(sum.iter().map(|byte| format!("{byte:02x}")).collect()),
+        sum: Some(sum.iter().map(|byte| format!("{byte:02x}")).collect()),
     }
 }
 
@@ -114,7 +114,7 @@ async fn a_version_that_does_not_open_leaves_the_one_before() -> Result<()> {
 
     let mut first = release("1.0.0", "one", ANSWERS);
     // One whose maker publishes no sum is taken as it comes.
-    first.sha256 = None;
+    first.sum = None;
     let ended = install(&core, &first).await;
     ensure!(ended.is_ok(), "{ended:?}");
     let ended = install(&core, &release("2.0.0", "two", "#!/bin/sh\nexit 1\n")).await;
@@ -155,4 +155,30 @@ fn a_file_the_system_does_not_let_be_written_is_told_apart() {
     assert_eq!(said(ErrorKind::PermissionDenied), InstallFailure::Blocked);
     assert_eq!(said(ErrorKind::StorageFull), InstallFailure::Disk);
     assert_eq!(said(ErrorKind::InvalidData), InstallFailure::Broken);
+}
+
+/// A manifest that points elsewhere would have the server run a file of whoever wrote it.
+#[test]
+fn only_a_file_of_the_maker_of_antigravity_is_taken_from_its_manifest() {
+    let sum = "ab".repeat(64);
+    let said = |url: &str| format!(r#"{{"version":"1.7.0","url":"{url}","sha512":"{sum}"}}"#);
+    let here = format!("{ANTIGRAVITY_FILES}/1.7.0-1/linux-x64/cli_linux_x64.tar.gz");
+    let taken = antigravity_release(said(&here).as_bytes());
+    assert_eq!(
+        taken.map(|release| (release.version, release.file, release.sum)),
+        Some((
+            "1.7.0".to_owned(),
+            "1.7.0-1/linux-x64/cli_linux_x64.tar.gz".to_owned(),
+            Some(sum.clone())
+        ))
+    );
+    for url in [
+        "https://example.com/antigravity.tar.gz".to_owned(),
+        format!("{ANTIGRAVITY_FILES}.example.com/a"),
+        format!("{ANTIGRAVITY_FILES}/../a"),
+        format!("{ANTIGRAVITY_FILES}/a/"),
+        format!("{ANTIGRAVITY_FILES}/a?b=c"),
+    ] {
+        assert_eq!(antigravity_release(said(&url).as_bytes()), None, "{url}");
+    }
 }

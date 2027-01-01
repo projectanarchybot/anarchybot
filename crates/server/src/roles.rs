@@ -446,6 +446,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ReadyServices
         | Command::LinkTeam { .. }
         | Command::PutProvider { .. }
+        | Command::LinkAi { .. }
+        | Command::EnterAi { .. }
+        | Command::AiModels { .. }
+        | Command::AiBalance { .. }
         | Command::PutSecret { .. }
         | Command::RemoveAccount { .. }
         | Command::RemoveConnector { .. }
@@ -613,7 +617,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 529);
+        assert_eq!(kinds.len(), 533);
         Ok(())
     }
 

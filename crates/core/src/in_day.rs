@@ -313,7 +313,7 @@ impl Inner {
         let wanted = Wanted {
             address: &release.address,
             bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
+            sum: Some(&release.sha256),
         };
         download(&http, wanted, &file, done, cancel)
             .await

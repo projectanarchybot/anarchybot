@@ -12,15 +12,15 @@ use crate::programs::ProgramsPlace;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
 use anarchy_core::{
-    AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
-    FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
-    LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
-    Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SignedSite,
-    SkillVerdict, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
-    TextView, VoiceStatus, Waiting,
+    AccountLimit, Activity, ActivityState, Agenda, Balance, BotDownload, BotSource, BotsRead,
+    Brought, ByKey, CalendarSummary, CatalogueModel, CellSaved, Changes, DiffLine, DraftInput,
+    Event, EventInput, FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept,
+    KeyedProblem, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary, MailFolders,
+    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer,
+    OfferingState, PayChoice, Performance, Phone, ProofCost, Proved, ProviderProblem, PutPayAlone,
+    ReadyBot, ReadyService, ReadyTeam, RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem,
+    SheetView, ShownCode, SignedSite, SkillVerdict, Sources, Span, Spoken, SpokenLanguage,
+    StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus, Waiting,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -579,6 +579,23 @@ pub(crate) enum Command {
         models: Vec<String>,
     },
     RemoveProvider {
+        id: ProviderId,
+    },
+    /// Links OpenRouter or DeepSeek with a key, or chooses which of its models stand among those
+    /// of a bot.
+    LinkAi {
+        id: ProviderId,
+        key: Option<Secret>,
+        models: Option<Vec<String>>,
+    },
+    /// Gives the page of the yes, where there is one that comes back here.
+    EnterAi {
+        id: ProviderId,
+    },
+    AiModels {
+        id: ProviderId,
+    },
+    AiBalance {
         id: ProviderId,
     },
     /// Tries a service of models without keeping anything.
@@ -2353,6 +2370,7 @@ pub(crate) enum Payload {
     SignIn(SignInNext),
     Linked(LinkedNext),
     Service(ServiceReport),
+    Ai(AiReport),
     Tried(Vec<TriedRead>),
     ReadyServices(&'static [ReadyService]),
     People(PeopleReport),
@@ -2447,6 +2465,71 @@ pub(crate) struct ServiceReport {
     pub(crate) problem: Option<&'static str>,
 }
 
+/// What was asked of OpenRouter or DeepSeek gave.
+#[derive(Debug, Default, Serialize)]
+pub(crate) struct AiReport {
+    /// The page of the yes, which carries the proof of who asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) models: Option<Vec<AiModel>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) balance: Option<AiMoney>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) problem: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct AiModel {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// Dollars for a million tokens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) input: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) output: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) free: bool,
+}
+
+impl From<&CatalogueModel> for AiModel {
+    fn from(model: &CatalogueModel) -> Self {
+        Self {
+            id: model.id.clone(),
+            name: model.name.clone(),
+            input: model.input,
+            output: model.output,
+            free: model.is_free(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct AiMoney {
+    pub(crate) amount: f64,
+    pub(crate) currency: String,
+}
+
+impl From<Balance> for AiMoney {
+    fn from(balance: Balance) -> Self {
+        Self {
+            amount: balance.amount,
+            currency: balance.currency,
+        }
+    }
+}
+
+/// What is wrong with a service, as the screen is told.
+pub(crate) fn service_problem(problem: ServiceProblem) -> &'static str {
+    match problem {
+        ServiceProblem::Unreachable => "offline",
+        ServiceProblem::Redirects => "redirect",
+        ServiceProblem::Refused => "key",
+        ServiceProblem::NoResponses => "noResponses",
+        ServiceProblem::Failing => "failing",
+    }
+}
+
 impl From<Result<Vec<String>, ProviderProblem>> for ServiceReport {
     fn from(tried: Result<Vec<String>, ProviderProblem>) -> Self {
         let (models, problem) = match tried {
@@ -2456,11 +2539,7 @@ impl From<Result<Vec<String>, ProviderProblem>> for ServiceReport {
         let problem = problem.map(|problem| match problem {
             ProviderProblem::Address => "address",
             ProviderProblem::NoModels => "noModels",
-            ProviderProblem::Service(ServiceProblem::Unreachable) => "offline",
-            ProviderProblem::Service(ServiceProblem::Redirects) => "redirect",
-            ProviderProblem::Service(ServiceProblem::Refused) => "key",
-            ProviderProblem::Service(ServiceProblem::NoResponses) => "noResponses",
-            ProviderProblem::Service(ServiceProblem::Failing) => "failing",
+            ProviderProblem::Service(problem) => service_problem(problem),
         });
         Self { models, problem }
     }
@@ -3134,6 +3213,8 @@ pub(crate) struct ProviderModels {
     pub(crate) id: ProviderId,
     pub(crate) name: String,
     pub(crate) models: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) offers: Vec<anarchy_engine::ModelOffer>,
 }
 
 /// An agent, as the screen needs it.
@@ -4116,6 +4197,8 @@ pub(crate) struct EntryInfo {
     pub(crate) address: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) code: Option<String>,
+    #[serde(rename = "takesCode", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) takes_code: bool,
     pub(crate) step: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) failure: Option<&'static str>,

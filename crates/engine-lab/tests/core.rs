@@ -6,6 +6,8 @@ mod accounts;
 mod adjusting;
 #[path = "core/agenda.rs"]
 mod agenda;
+#[path = "core/ai.rs"]
+mod ai;
 #[path = "core/alarms.rs"]
 mod alarms;
 #[path = "core/apart_answers.rs"]

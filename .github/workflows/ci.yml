@@ -321,8 +321,8 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: target/release/measure translate "$(command -v codex)"
-      # Three of the other tools, from where their makers publish them. One needs the Node here.
+      # Four of the other tools, from where their makers publish them. One needs the Node here.
       - name: Other tools, signed out
         if: ${{ !cancelled() }}
         shell: bash
-        run: target/release/measure tools goose opencode gemini
+        run: target/release/measure tools goose opencode gemini antigravity

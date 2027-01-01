@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Core, CoreError, Event, Inner,
     accounts::{of_the_person, slot},
+    acp_tools::way_of,
     log,
     vault::Secret,
 };
@@ -69,6 +70,8 @@ pub struct AccountEntry {
     pub address: Option<String>,
     /// The code the person types on that page, of Codex and of another tool.
     pub code: Option<String>,
+    /// The page shows a code the person brings back here.
+    pub takes_code: bool,
     pub step: EntryStep,
 }
 
@@ -178,7 +181,7 @@ impl Core {
         let waiting = going
             .get(id)
             .filter(|going| going.shown.borrow().step == EntryStep::Waiting)
-            .filter(|going| going.shown.borrow().engine == Engine::Claude);
+            .filter(|going| going.shown.borrow().takes_code);
         let waiting = waiting.ok_or(CoreError::Invalid("no sign-in waits for a code"))?;
         waiting
             .typed
@@ -236,21 +239,32 @@ impl Inner {
         if let Some(running) = going.get(&id).filter(|going| going.running()) {
             return running.shown.subscribe();
         }
+        let way = match (engine, tool.as_ref()) {
+            (Engine::Claude, _) => Some(CLAUDE_WAY),
+            (Engine::Codex, _) => Some(CODEX_WAY),
+            (Engine::Acp, tool) => tool.and_then(way_of),
+        };
         let shown = watch::Sender::new(AccountEntry {
             id: id.clone(),
             engine,
             address: None,
             code: None,
+            takes_code: way.is_some_and(|way| way.takes_code),
             step: EntryStep::Starting,
         });
         let receiver = shown.subscribe();
         let (typed, to_type) = mpsc::channel(1);
         let stop = self.stop.child_token();
-        match self.sign_in_dialogue(&id, engine, tool.as_ref()) {
-            Ok(dialogue) => {
+        let started = way.ok_or(EntryFailure::Old).and_then(|way| {
+            let dialogue = self.sign_in_dialogue(&id, engine, tool.as_ref())?;
+            Ok((way, dialogue))
+        });
+        match started {
+            Ok((way, dialogue)) => {
                 let talk = Talk {
                     id: id.clone(),
                     engine,
+                    way,
                     tool,
                     dialogue,
                     shown: shown.clone(),
@@ -304,6 +318,7 @@ impl Inner {
         let Talk {
             id,
             engine,
+            way,
             tool,
             mut dialogue,
             shown,
@@ -322,7 +337,7 @@ impl Inner {
                     if !more {
                         break None;
                     }
-                    match read(engine, &dialogue.said()) {
+                    match read(engine, way, &dialogue.said()) {
                         Said::NotYet => {}
                         Said::Elsewhere => break Some(EntryFailure::Other),
                         Said::Page { address, code } => {
@@ -372,6 +387,7 @@ impl Inner {
 struct Talk {
     id: AccountId,
     engine: Engine,
+    way: Way,
     /// Of another tool, which has no account.
     tool: Option<AcpTool>,
     dialogue: Dialogue,
@@ -391,49 +407,51 @@ enum Said {
     },
 }
 
-/// The hosts of the pages where each maker signs a person in. No other is ever shown.
-fn hosts(engine: Engine) -> &'static [&'static str] {
-    match engine {
-        Engine::Claude => &[
-            "claude.ai",
-            "claude.com",
-            "platform.claude.com",
-            "console.anthropic.com",
-        ],
-        Engine::Codex => &["auth.openai.com"],
-        // Of the one other tool of our list that signs in on a page: Kimi Code.
-        Engine::Acp => &[
-            "www.kimi.com",
-            "kimi.com",
-            "auth.kimi.com",
-            "www.kimi.ai",
-            "kimi.ai",
-            "auth.kimi.ai",
-        ],
-    }
+/// How the sign-in of one maker goes, as far as what it prints is read.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Way {
+    /// The hosts of the pages where it signs a person in. No other is ever shown.
+    pub hosts: &'static [&'static str],
+    /// What it says, in small letters, when it wants the person.
+    pub asks: &'static str,
+    /// The page shows a code for the person to bring back; else the tool shows one for the page.
+    pub takes_code: bool,
 }
 
+const CLAUDE_WAY: Way = Way {
+    hosts: &[
+        "claude.ai",
+        "claude.com",
+        "platform.claude.com",
+        "console.anthropic.com",
+    ],
+    asks: "paste code here",
+    takes_code: true,
+};
+
+const CODEX_WAY: Way = Way {
+    hosts: &["auth.openai.com"],
+    asks: "one-time code",
+    takes_code: false,
+};
+
 /// An `https` address of one of the maker's hosts, with no name, password or port before it.
-fn official(engine: Engine, address: &str) -> bool {
+fn official(way: Way, address: &str) -> bool {
     address.strip_prefix("https://").is_some_and(|rest| {
         let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        hosts(engine).contains(&host)
+        way.hosts.contains(&host)
     })
 }
 
 /// Reads only what is whole: a word or line still being printed is left for later.
-fn read(engine: Engine, said: &str) -> Said {
-    let mut words = said
-        .split_inclusive(char::is_whitespace)
-        .filter(|word| word.ends_with(char::is_whitespace))
-        .map(str::trim_end);
-    let asks = said.contains(match engine {
-        Engine::Claude => "Paste code here",
-        Engine::Codex => "one-time code",
-        Engine::Acp => "enter code",
-    });
-    let Some(address) = words.find(|word| official(engine, word)) else {
-        let elsewhere = asks && said.contains("://");
+fn read(engine: Engine, way: Way, said: &str) -> Said {
+    let words = || {
+        said.split_inclusive(char::is_whitespace)
+            .filter(|word| word.ends_with(char::is_whitespace))
+            .map(str::trim_end)
+    };
+    let Some(address) = words().find(|word| official(way, word)) else {
+        let elsewhere = said.to_lowercase().contains(way.asks) && said.contains("://");
         return if elsewhere {
             Said::Elsewhere
         } else {
@@ -441,14 +459,14 @@ fn read(engine: Engine, said: &str) -> Said {
         };
     };
     let code = match engine {
-        Engine::Claude => None,
-        Engine::Codex => words.find(|word| one_time_code(word)),
-        Engine::Acp => words
+        _ if way.takes_code => None,
+        Engine::Codex => words().find(|word| one_time_code(word)),
+        Engine::Claude | Engine::Acp => words()
             .skip_while(|word| *word != "code:")
             .nth(1)
             .filter(|word| device_code(word)),
     };
-    if code.is_none() && engine != Engine::Claude {
+    if code.is_none() && !way.takes_code {
         return Said::NotYet;
     }
     Said::Page {
@@ -462,7 +480,7 @@ fn device_code(word: &str) -> bool {
     (4..=20).contains(&word.len())
         && word
             .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'-')
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
 /// Two groups of capitals and figures, as `KD7F-4MQ2R`.
@@ -516,7 +534,7 @@ fn why(said: &str, code: Option<i32>) -> EntryFailure {
 
 #[cfg(test)]
 mod tests {
-    use anyhow::{Result, ensure};
+    use anyhow::{Context, Result, ensure};
 
     use super::*;
 
@@ -533,20 +551,20 @@ mod tests {
             code: code.map(str::to_owned),
         };
         ensure!(
-            read(Engine::Claude, CLAUDE)
+            read(Engine::Claude, CLAUDE_WAY, CLAUDE)
                 == page("https://claude.ai/oauth/authorize?code=true", None)
         );
         ensure!(
-            read(Engine::Codex, CODEX)
+            read(Engine::Codex, CODEX_WAY, CODEX)
                 == page("https://auth.openai.com/codex/device", Some("KD7F-4MQ2R"))
         );
         // Cut in the middle of the address or of the code, nothing is shown yet.
-        for (engine, said, cut) in [
-            (Engine::Claude, CLAUDE, "oauth/auth"),
-            (Engine::Codex, CODEX, "KD7F-4M"),
+        for (engine, way, said, cut) in [
+            (Engine::Claude, CLAUDE_WAY, CLAUDE, "oauth/auth"),
+            (Engine::Codex, CODEX_WAY, CODEX, "KD7F-4M"),
         ] {
             let at = said.find(cut).map_or(0, |at| at + cut.len());
-            ensure!(read(engine, &said[..at]) == Said::NotYet, "{cut}");
+            ensure!(read(engine, way, &said[..at]) == Said::NotYet, "{cut}");
         }
         Ok(())
     }
@@ -561,11 +579,47 @@ mod tests {
             address: "https://www.kimi.com/code/authorize_device?user_code=WXYZ-9K2Q".to_owned(),
             code: Some("WXYZ-9K2Q".to_owned()),
         };
-        ensure!(read(Engine::Acp, KIMI) == whole);
+        let kimi = listed_way("kimi")?;
+        ensure!(read(Engine::Acp, kimi, KIMI) == whole);
         let cut = KIMI.find("code: WXYZ").map_or(0, |at| at + 10);
-        ensure!(read(Engine::Acp, &KIMI[..cut]) == Said::NotYet);
+        ensure!(read(Engine::Acp, kimi, &KIMI[..cut]) == Said::NotYet);
         let elsewhere = KIMI.replace("www.kimi.com", "kimi.com.exemplo.com");
-        ensure!(read(Engine::Acp, &elsewhere) == Said::Elsewhere);
+        ensure!(read(Engine::Acp, kimi, &elsewhere) == Said::Elsewhere);
+        Ok(())
+    }
+
+    fn listed_way(id: &str) -> Result<Way> {
+        let listed = crate::acp_tools::way_of_listed(id);
+        listed.context("a tool that signs in on a page")
+    }
+
+    const OPENCODE: &str =
+        "Enter code: Ab3d-9Kqz\nhttps://opencode.ai/console/device?user_code=Ab3d-9Kqz\n";
+    const ANTIGRAVITY: &str = "Open this link to sign in:\n\
+        https://accounts.google.com/o/oauth2/auth?client_id=1\nEnter the authorization code: ";
+
+    #[test]
+    fn the_two_new_tools_are_read_by_their_own_pages() -> Result<()> {
+        ensure!(
+            read(Engine::Acp, listed_way("opencode")?, OPENCODE)
+                == Said::Page {
+                    address: "https://opencode.ai/console/device?user_code=Ab3d-9Kqz".to_owned(),
+                    code: Some("Ab3d-9Kqz".to_owned()),
+                }
+        );
+        // Google's page gives the code, which the person brings back.
+        let antigravity = listed_way("antigravity")?;
+        ensure!(antigravity.takes_code);
+        ensure!(
+            read(Engine::Acp, antigravity, ANTIGRAVITY)
+                == Said::Page {
+                    address: "https://accounts.google.com/o/oauth2/auth?client_id=1".to_owned(),
+                    code: None,
+                }
+        );
+        let elsewhere =
+            ANTIGRAVITY.replace("accounts.google.com", "accounts.google.com.exemplo.com");
+        ensure!(read(Engine::Acp, antigravity, &elsewhere) == Said::Elsewhere);
         Ok(())
     }
 
@@ -580,7 +634,10 @@ mod tests {
             "https://auth.openai.com/codex/device",
         ] {
             let said = CLAUDE.replace("https://claude.ai/oauth/authorize?code=true", address);
-            ensure!(read(Engine::Claude, &said) == Said::Elsewhere, "{address}");
+            ensure!(
+                read(Engine::Claude, CLAUDE_WAY, &said) == Said::Elsewhere,
+                "{address}"
+            );
         }
         Ok(())
     }

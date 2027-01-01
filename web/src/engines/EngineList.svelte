@@ -7,6 +7,7 @@
   import type { AccountInfo, CliEngine, EngineInfo, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { engineNames, makerNames, toolNames } from '../lib/texts'
+  import AiRows from '../settings/AiRows.svelte'
   import EnterDialog from '../settings/EnterDialog.svelte'
   import InstallBar from '../settings/InstallBar.svelte'
   import { enterAfterInstalling, enterOnceInstalled, followInstall, progressOf, tools } from '../settings/tools.svelte'
@@ -114,6 +115,7 @@
       {/snippet}
     </PlaceRow>
   {/each}
+  <AiRows {settings} tall />
   <PlaceRow tall title={words.service} detail={words.serviceNote}>
     {#snippet start()}<IconTile icon={more.key} tone="yellow" />{/snippet}
     {#snippet end()}<Button class="h-11 px-4" onclick={() => (choosingKey = true)}>{words.putKey}</Button>{/snippet}

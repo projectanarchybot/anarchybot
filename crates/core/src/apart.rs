@@ -342,7 +342,9 @@ impl Inner {
             }
             Err(_) => return Err(CoreError::Unanswered),
         };
-        let usage = usage_of(engine, &apart.agent.profile.model, &apart.via, &outcome);
+        let model = &apart.agent.profile.model;
+        let listed = self.engines.catalog.of_service(model);
+        let usage = usage_of(engine, model, &apart.via, &outcome, listed.as_ref());
         store
             .count_outside_turns(
                 now(),

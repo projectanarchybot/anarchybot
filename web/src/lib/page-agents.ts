@@ -77,14 +77,18 @@ export const effortName = (level: string): string => t.inside.efforts[level] ?? 
 
 /** What the tool says of a model, when it said. */
 export function offerOf(workspace: Pick<Workspace, 'models'> | undefined, engine: Engine, model: string): ModelOffer | undefined {
-  return engine === 'acp' ? undefined : workspace?.models.offers?.[engine].find((one) => one.id === model)
+  if (engine === 'acp') return undefined
+  return model.startsWith('@') ? ofService(model, workspace) : workspace?.models.offers?.[engine].find((one) => one.id === model)
 }
+
+const ofService = (model: string, workspace?: Pick<Workspace, 'models'>): ModelOffer | undefined =>
+  workspace?.models.providers?.flatMap((provider) => provider.offers ?? []).find((one) => one.id === model)
 
 /** A model as the person knows it: one of a service is written with the service before it. */
 export function modelName(model: string, workspace?: Pick<Workspace, 'models'>): string {
   const { claude = [], codex = [] } = workspace?.models.offers ?? {}
   // Those Claude calls by one word go by it; the others by the name their tool gives them.
-  const offer = codex.find((one) => one.id === model) ?? claude.find((one) => one.id === model && one.older)
+  const offer = codex.find((one) => one.id === model) ?? claude.find((one) => one.id === model && one.older) ?? ofService(model, workspace)
   return offer?.name ?? model.replace(/^@[^:]+:/, '')
 }
 
@@ -111,7 +115,8 @@ export function unhidden<G extends ModelGroup>(groups: G[], hidden: string[] = [
 
 /** Every model a bot may be given, by program, service of models and other tool. */
 export function modelGroups({ models }: Workspace): ModelGroup[] {
-  const named = (engine: Engine, id: string, names: string[]) => names.map((one) => ({ engine, model: `@${id}:${one}`, label: one }))
+  const named = (engine: Engine, id: string, names: string[], offers?: ModelOffer[]) =>
+    names.map((one) => ({ engine, model: `@${id}:${one}`, label: offers?.find((offer) => offer.id === `@${id}:${one}`)?.name ?? one }))
   return [
     ...(['claude', 'codex'] as const).map((engine) => ({
       id: engine,
@@ -122,7 +127,7 @@ export function modelGroups({ models }: Workspace): ModelGroup[] {
         ? models.offers[engine].map(({ id, name, older }) => ({ engine, model: id, label: name, older }))
         : models[engine].map((one) => ({ engine, model: one, label: one })),
     })),
-    ...(models.providers ?? []).map(({ id, name, models: all }) => ({ id, name, own: false, options: named('codex', id, all) })),
+    ...(models.providers ?? []).map(({ id, name, models: all, offers }) => ({ id, name, own: false, options: named('codex', id, all, offers) })),
     ...(models.tools ?? []).map(({ id, name, models: all }) => ({
       id,
       name,

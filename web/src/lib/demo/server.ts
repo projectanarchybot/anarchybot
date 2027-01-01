@@ -148,6 +148,7 @@ import {
   TYPED_CLIENT_ADDRESS,
   without,
 } from './settings'
+import { askedAi } from './ai'
 import { DemoForms, drawnForm } from './forms'
 import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnTogether, drawnTrouble, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
 import { drawnWatches, watchConversations } from './watches'
@@ -1190,6 +1191,14 @@ export class DemoServer implements Connection {
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       case 'testProvider':
         return triedService(question.address)
+      case 'linkAi':
+      case 'enterAi':
+      case 'aiModels':
+      case 'aiBalance': {
+        const answered = askedAi(this.#settings, question)
+        this.#settings = answered.settings
+        return answered.report
+      }
       case 'testConnector':
       case 'readyServices':
         return askKeyed(question)

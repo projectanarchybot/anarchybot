@@ -2166,6 +2166,8 @@ export type AccountEntry = {
   address?: string
   /** What the person types on that page, of Codex and of another tool. */
   code?: string
+  /** The page shows a code the person brings back here. */
+  takesCode?: true
   step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
   failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
 }
@@ -2197,7 +2199,13 @@ export type AccountInfo = {
   resetsAt?: number
 }
 
-export type ProviderModels = { id: string; name: string; models: string[] }
+export type ProviderModels = {
+  id: string
+  name: string
+  models: string[]
+  /** What OpenRouter and DeepSeek say of those models, by `@service:model`. */
+  offers?: ModelOffer[]
+}
 
 /** A model as its tool tells of it. `older`: not one of today's. `efforts`: none means it takes no level. */
 export type ModelOffer = { id: string; name: string; older?: boolean; efforts?: string[]; defaultEffort?: string }
@@ -2206,6 +2214,23 @@ export type ModelOffer = { id: string; name: string; older?: boolean; efforts?: 
 export type ProviderInfo = ProviderModels & { address: string; keyEnd?: string }
 
 export type ServiceProblem = 'address' | 'noModels' | 'offline' | 'redirect' | 'key' | 'noResponses' | 'failing'
+
+/** One model of OpenRouter or DeepSeek. Prices are in dollars for a million words. */
+export type AiModel = { id: string; name: string; input?: number; output?: number; free?: true }
+
+/** What was asked of OpenRouter or DeepSeek gave. */
+export type AiReport = {
+  /** The page of the yes. Absent where none comes back to this address: a key is pasted. */
+  url?: string
+  models?: AiModel[]
+  balance?: { amount: number; currency: string }
+  problem?: ServiceProblem
+}
+
+export type AiQuestion =
+  /** Links one with a key, or chooses which of its models stand among those of a bot. */
+  | { type: 'linkAi'; id: string; key?: string; models?: string[] }
+  | { type: 'enterAi' | 'aiModels' | 'aiBalance'; id: string }
 
 /** What a service of models said when it was tried. */
 export type ServiceReport = { models: string[]; problem?: ServiceProblem }
@@ -3228,6 +3253,7 @@ export type Question =
   | PreparingQuestion
   | CareQuestion
   | ToolQuestion
+  | AiQuestion
   | GeneralQuestion
   | RoutineQuestion
   | LivePageQuestion
@@ -4178,6 +4204,7 @@ type ReplyData = {
   upkeep: Upkeep
   care: CareAnswers[keyof CareAnswers]
   service: ServiceReport
+  ai: AiReport
   tried: TriedRead[]
   readyServices: ReadyService[]
   code: string

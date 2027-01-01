@@ -148,7 +148,8 @@ impl Inner {
         spent: Times,
     ) {
         let at = now();
-        let end = conclude(lead, answer, text, at);
+        let listed = self.engines.catalog.of_service(&lead.agent.profile.model);
+        let end = conclude(lead, answer, text, at, listed.as_ref());
         // The session holds every one of them, so none goes on from it.
         self.engines
             .forget(&lead.conversation_id, end.session.as_slice());

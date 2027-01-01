@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   try:
-    name: The sign-in of Claude Code and Codex
+    name: The sign-in of the makers' programs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
