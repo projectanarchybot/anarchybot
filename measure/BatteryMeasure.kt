@@ -2,6 +2,7 @@
 package anarchy.app
 
 import anarchy.testing.shell
+import anarchy.testing.until
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.test.hasText
@@ -37,7 +38,13 @@ class BatteryMeasure : Walking() {
             shell("dumpsys batterystats --reset")
             wall.shut()
             val tries = AtomicInteger()
-            val door = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
+            // The wall takes a moment to let go of the port.
+            var bound: ServerSocket? = null
+            until("the port was not freed") {
+                bound = runCatching { ServerSocket(port, 50, InetAddress.getByName("127.0.0.1")) }.getOrNull()
+                bound != null
+            }
+            val door = requireNotNull(bound)
             thread {
                 while (!door.isClosed) {
                     runCatching { door.accept().close() }.onSuccess { tries.incrementAndGet() }
