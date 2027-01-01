@@ -255,7 +255,7 @@ pub(crate) async fn ask(
         label: plain_label(said.label),
         replaces: copy.label,
     };
-    let hash = access::hash(&session);
+    let (label, hash) = (shown.label.clone(), access::hash(&session));
     if !app
         .copies
         .asks
@@ -264,6 +264,7 @@ pub(crate) async fn ask(
         return StatusCode::CONFLICT.into_response();
     }
     changed(&app);
+    app.core.backup_is_asked(label, ASKS_FOR);
     Json(Noted { proof, session }).into_response()
 }
 

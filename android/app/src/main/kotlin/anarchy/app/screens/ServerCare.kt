@@ -1,5 +1,5 @@
 // Everything of the server in one place, each thing with the button that solves it (web/src/care):
-// the card, what putting it right found, what happened to the server and its removal.
+// the card, what putting it right found, the backups to go back to, what happened and the removal.
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
@@ -20,6 +20,7 @@ import anarchy.app.ui.timeOf
 import anarchy.app.ui.workTime
 import anarchy.app.ui.writtenAt
 import anarchy.shared.contract.Account
+import anarchy.shared.contract.Ahead
 import anarchy.shared.contract.CareCommands
 import anarchy.shared.contract.Checkup
 import anarchy.shared.contract.Command
@@ -29,6 +30,8 @@ import anarchy.shared.contract.FixFound
 import anarchy.shared.contract.Fixing
 import anarchy.shared.contract.General
 import anarchy.shared.contract.Happened
+import anarchy.shared.contract.KeptBackup
+import anarchy.shared.contract.Moments
 import anarchy.shared.contract.ServerMark
 import anarchy.shared.contract.ServerProgram
 import anarchy.shared.contract.ServerSettings
@@ -36,6 +39,7 @@ import anarchy.shared.contract.Space
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.link.Said
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -51,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +69,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 /** How often it is asked how far the looking goes. */
 private const val FIXING_MS = 700L
@@ -217,6 +225,7 @@ private fun RepairSheet(
     val fixing = remember { Answer<Fixing>() }
     var failure by rememberSaveable { mutableStateOf("") }
     var entering by remember { mutableStateOf<Account?>(null) }
+    var restoring by remember { mutableStateOf(false) }
 
     fun ask(command: Command) = fixing.ask(activity, w, command, "care", Fixing.serializer())
 
@@ -244,11 +253,18 @@ private fun RepairSheet(
         Failure(failure.ifEmpty { fixing.failure })
         fixing.value?.found.orEmpty().forEach { found ->
             val account = settings.accounts.find { it.engine == found.part && it.command != null }
+            val tool = found.part == "claude" || found.part == "codex"
             FoundEntry(found) {
                 when {
                     found.state != "needs" -> {}
                     found.why == "signedOut" && account != null ->
                         Button(pages.care_fixing_enter, { entering = account }, height = 44.dp)
+
+                    // Without a way to sign it in here, the card of the accounts under this sheet installs it.
+                    found.why == "notThere" && tool ->
+                        Button(pages.care_fixing_enter, { account?.let { entering = it } ?: onClose() }, height = 44.dp)
+
+                    found.why == "damaged" -> Button(pages.copies_door, { restoring = true }, height = 44.dp)
 
                     found.why == "full" ->
                         Button(pages.care_server_clean, { solve(CareCommands.cleanSpace()) }, height = 44.dp)
@@ -274,6 +290,86 @@ private fun RepairSheet(
             entering = null
             start()
         }
+    }
+    if (restoring) BackupSheet(activity, settings.backup?.copies.orEmpty()) { restoring = false }
+}
+
+/** The backups to go back to: one is chosen, what leaves with it is read, and only then it is done. */
+@Composable
+private fun BackupSheet(
+    activity: MainActivity,
+    copies: List<KeptBackup>,
+    onClose: () -> Unit,
+) {
+    val w = LocalWords.current
+    val pages = pageWords()
+    val colors = LocalColors.current
+    val moments = remember { Answer<Moments>() }
+    val ahead = remember { Answer<Ahead>() }
+    var failure by rememberSaveable { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    var going by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { moments.ask(activity, w, CareCommands.moments(), "care", Moments.serializer()) }
+
+    fun look(at: Long) {
+        ahead.failure = ""
+        ahead.ask(activity, w, CareCommands.ahead(at), "care", Ahead.serializer())
+    }
+
+    fun back(at: Long) {
+        sent = true
+        failure = ""
+        activity.change(CareCommands.goBack(at), {
+            sent = false
+            failure = it
+        }) { going = true }
+    }
+
+    val asked = ahead.value
+    val title = asked?.let { pages.copies_sure(writtenAt(it.at)) } ?: pages.copies_door
+    Sheet(title, onClose) {
+        Failure(failure.ifEmpty { ahead.failure.ifEmpty { moments.failure } })
+        if (going) {
+            Say(pages.care_moments_going)
+        } else if (asked != null) {
+            val first = asked.first
+            Say(
+                if (first == null) {
+                    pages.copies_nothing
+                } else {
+                    pages.copies_leaves(asked.messages, asked.files, dayOf(first) == LocalDate.now())
+                },
+            )
+            Entry(
+                pages.copies_stops,
+                pages.copies_using(asked.people),
+                weight = FontWeight.SemiBold,
+                lead = { Icon(Icons.triangleAlert, colors.orange, size = 24.dp) },
+            )
+            Button(pages.care_moments_go, { back(asked.at) }, Modifier.fillMaxWidth(), Look.Strong, enabled = !sent)
+        } else {
+            val read = moments.value
+            if (read == null && moments.failure.isEmpty()) {
+                Say(pages.settingsPage_loading, color = colors.muted)
+            }
+            if (read?.went?.failed == true) Failure(pages.care_moments_failed)
+            val point = read?.points?.firstOrNull()
+            point?.let {
+                Entry(writtenAt(it.at), pages.care_moments_before(it.name), weight = FontWeight.SemiBold) {
+                    Button(pages.care_moments_go, { look(it.at) }, height = 44.dp)
+                }
+            }
+            copies.forEach { copy ->
+                val name = if (copy.before) pages.copies_before else pages.copies_copy(writtenAt(copy.at))
+                Entry(name, pages.copies_checked(w.fileSize(copy.bytes)), weight = FontWeight.SemiBold) {
+                    Button(pages.care_moments_go, { look(copy.at) }, height = 44.dp)
+                }
+            }
+            if (read != null && point == null && copies.isEmpty()) {
+                Say(pages.care_moments_none, color = colors.muted)
+            }
+        }
+        Button(w.close, onClose, Modifier.fillMaxWidth(), Look.Quiet)
     }
 }
 
@@ -442,11 +538,28 @@ private fun RemoveSheet(
     val copies = remember { Answer<CopiesSent>() }
     var copy by rememberSaveable { mutableStateOf(true) }
     var typed by rememberSaveable { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    // Never saved with the screen.
+    var password by remember { mutableStateOf("") }
     var failure by rememberSaveable { mutableStateOf("") }
     var sent by remember { mutableStateOf(false) }
+    val byAccount = activity.graph.byAccount
+    if (needsCode) {
+        DisposableEffect(Unit) {
+            activity.secret(true)
+            onDispose { activity.secret(false) }
+        }
+    }
     // Without an answer, the copy is offered as a download.
     LaunchedEffect(Unit) { copies.ask(activity, w, CareCommands.copies(), "care", CopiesSent.serializer()) }
+
+    fun refused(why: String) {
+        sent = false
+        failure = why
+    }
+
+    /** Answered once the backup is out, over which the sheet of the removal shows meanwhile. */
+    fun send(confirmation: String?) =
+        activity.change(CareCommands.removeServer(typed.trim(), copy, confirmation), ::refused) { onClose() }
 
     fun remove() {
         if (!typed.trim().equals(name, ignoreCase = true)) {
@@ -455,12 +568,19 @@ private fun RemoveSheet(
         }
         failure = ""
         sent = true
-        val command = CareCommands.removeServer(typed.trim(), copy, code.trim().takeIf { needsCode })
-        // Answered once the copy is out, over which the sheet of the removal shows meanwhile.
-        activity.change(command, {
-            sent = false
-            failure = it
-        }) { onClose() }
+        if (!needsCode) {
+            send(null)
+            return
+        }
+        // The server says where it is to be confirmed, and the password confirms it there.
+        activity.change(Commands.confirmPerson("removeServer"), ::refused) { page ->
+            activity.graph.tell {
+                when (val said = withContext(Dispatchers.IO) { activity.graph.confirm(page, password) }) {
+                    is Said.Got -> send(said.value)
+                    is Said.Failed -> refused(w.accountSaid(said))
+                }
+            }
+        }
     }
 
     Sheet(pages.care_removing_title(name), onClose) {
@@ -470,12 +590,23 @@ private fun RemoveSheet(
         Switch(pages.care_removing_copy, copy, where) { copy = it }
         Say(pages.care_removing_type(name), weight = FontWeight.Medium)
         Field(typed, { typed = it }, pages.care_removing_type(name), Modifier.testTag("removeName"), boxed = true)
-        if (needsCode) {
-            Say(pages.places_windowCode, weight = FontWeight.Medium)
-            Field(code, { code = it }, pages.places_windowCode, keyboard = KeyboardType.Number, boxed = true)
-            Say(pages.places_noWindow, size = LetterSizes.s13, color = colors.muted)
+        if (needsCode && byAccount) {
+            Say(pages.places_proveText, color = colors.muted)
+            Say(w.app_account_password, weight = FontWeight.Medium)
+            Field(
+                password,
+                { password = it },
+                "",
+                Modifier.testTag("removePassword"),
+                keyboard = KeyboardType.Password,
+                hidden = true,
+                boxed = true,
+                label = w.app_account_password,
+            )
+        } else if (needsCode) {
+            Say(w.app_account_again, color = colors.muted)
         }
-        val ready = !sent && typed.isNotBlank() && (!needsCode || code.isNotBlank())
+        val ready = !sent && typed.isNotBlank() && (!needsCode || byAccount && password.isNotEmpty())
         Button(pages.care_removing_go, ::remove, Modifier.fillMaxWidth(), Look.Danger, enabled = ready)
         Button(w.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
     }

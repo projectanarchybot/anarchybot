@@ -75,6 +75,7 @@ pub(super) const ES: Words = Words {
         hacerse pasar por ella. Desactiva “Desde fuera” en Ajustes. La dirección deja de traer \
         hasta aquí, y en casa sigue funcionando.",
     at_the_door: "¿Eres tú quien está entrando?",
+    copy_asked: "Pide el backup guardado aquí. Confirma solo si la solicitud es tuya.",
     got_in: "Entró en esta computadora. Si no fuiste tú, quita el aparato en Ajustes.",
     was_due: "Era para el ",
     time: "%d/%m %H:%M",

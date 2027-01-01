@@ -1482,6 +1482,7 @@ async fn the_copies_go_to_the_server_chosen_by_name_and_come_back() -> Result<()
 /// account. `before_sent` may touch the data of the one that goes, before its copy leaves it.
 async fn one_gone_and_one_empty(
     world: &World,
+    (keeper, there, name): (Running, Tab, String),
     before_sent: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<(Running, Tab, String, Running, Tab)> {
     let (old, mut owner, _) = world.joined_home().await?;
@@ -1508,13 +1509,35 @@ async fn copy_asked(there: &mut Tab) -> Result<String> {
     Ok(id.context("no number")?.to_owned())
 }
 
+#[tokio::test]
+async fn a_backup_asked_for_is_told_to_the_phone_of_the_owner() -> Result<()> {
+    let world = World::new().await?;
+    let (fake, keeper, there, name) = world.joined_with_a_phone().await?;
+    let (keeper, _there, name, new, mut here) =
+        one_gone_and_one_empty(&world, (keeper, there, name), |_| Ok(())).await?;
+    care(&mut here, json!({"type": "restoreCopy", "server": name})).await?;
+
+    // Told apart from the rest by how long it lasts: no longer than the asking waits.
+    let until = Instant::now() + PATIENCE;
+    while !fake.pushed("ok").iter().any(|pushed| {
+        let ttl = pushed.headers.get("ttl");
+        ttl.is_some_and(|ttl| ttl == "900")
+    }) {
+        ensure!(Instant::now() < until, "the phone was not told");
+        sleep(WATCH).await;
+    }
+    new.server.shutdown().await;
+    keeper.server.shutdown().await;
+    Ok(())
+}
+
 /// Catches a copy kept by another server that an empty one cannot take by its button, one handed
 /// over before the owner of the keeper says so, and one offered to a server that has bots.
 #[tokio::test]
 async fn an_empty_server_takes_the_copy_another_keeps_once_its_owner_says_so() -> Result<()> {
     let world = World::new().await?;
     let (keeper, mut there, name, new, mut here) =
-        one_gone_and_one_empty(&world, |_| Ok(())).await?;
+        one_gone_and_one_empty(&world, world.joined_home().await?, |_| Ok(())).await?;
 
     let found = care(&mut here, json!({"type": "lookForCopies"})).await?;
     let one = &found["copies"][0];
@@ -1574,7 +1597,7 @@ async fn an_empty_server_takes_the_copy_another_keeps_once_its_owner_says_so() -
 async fn a_copy_the_owner_of_the_keeper_refuses_does_not_leave_it() -> Result<()> {
     let world = World::new().await?;
     let (keeper, mut there, name, new, mut here) =
-        one_gone_and_one_empty(&world, |_| Ok(())).await?;
+        one_gone_and_one_empty(&world, world.joined_home().await?, |_| Ok(())).await?;
     let asking = json!({"type": "restoreCopy", "server": name});
     care(&mut here, asking).await?;
 
@@ -1635,7 +1658,8 @@ async fn fails_after_a_yes(
 #[tokio::test]
 async fn a_damaged_copy_is_not_put_in_place() -> Result<()> {
     let world = World::new().await?;
-    let (keeper, mut there, name, new, here) = one_gone_and_one_empty(&world, |_| Ok(())).await?;
+    let (keeper, mut there, name, new, here) =
+        one_gone_and_one_empty(&world, world.joined_home().await?, |_| Ok(())).await?;
     let received = keeper.folders.root.path().join("data/received");
     for kept in fs::read_dir(received)? {
         let part = kept?.path().join("00000");
@@ -1668,7 +1692,8 @@ async fn a_copy_of_a_newer_program_is_not_put_in_place() -> Result<()> {
         rusqlite::Connection::open(latest)?.pragma_update(None, "user_version", 9_999)?;
         Ok(())
     };
-    let (keeper, mut there, name, new, here) = one_gone_and_one_empty(&world, newer).await?;
+    let (keeper, mut there, name, new, here) =
+        one_gone_and_one_empty(&world, world.joined_home().await?, newer).await?;
 
     fails_after_a_yes(&mut there, here, &name, new, "newer").await?;
     keeper.server.shutdown().await;
@@ -1680,7 +1705,7 @@ async fn a_copy_of_a_newer_program_is_not_put_in_place() -> Result<()> {
 async fn a_keeper_with_e_mail_entry_off_is_named_as_closed() -> Result<()> {
     let world = World::new().await?;
     let (keeper, mut there, name, new, mut here) =
-        one_gone_and_one_empty(&world, |_| Ok(())).await?;
+        one_gone_and_one_empty(&world, world.joined_home().await?, |_| Ok(())).await?;
     there
         .places(json!({"type": "setAccountSure", "on": false}))
         .await?;

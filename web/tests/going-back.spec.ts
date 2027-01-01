@@ -24,19 +24,19 @@ async function bin(page: Page) {
 }
 
 async function copies(page: Page) {
-  await (await backup(page)).getByRole('button', { name: /^Voltar a uma cópia/ }).click()
-  const opened = dialog(page, 'Voltar a uma cópia')
+  await (await backup(page)).getByRole('button', { name: /^Restaurar um backup/ }).click()
+  const opened = dialog(page, 'Restaurar um backup')
   await expect(firstCopy(opened)).toBeVisible()
   return opened
 }
 
-const firstCopy = (opened: Locator) => opened.getByRole('radio', { name: /^Cópia de/ }).first()
+const firstCopy = (opened: Locator) => opened.getByRole('radio', { name: /^Backup de/ }).first()
 
 async function confirming(page: Page) {
   const choosing = await copies(page)
   await firstCopy(choosing).check()
   await choosing.getByRole('button', { name: 'Continuar' }).click()
-  const asked = dialog(page, /^Voltar a .+\?$/)
+  const asked = dialog(page, /^Restaurar até .+\?$/)
   await expect(asked).toContainText('Saem 14 mensagens e 2 arquivos')
   return asked
 }
@@ -72,7 +72,7 @@ test('going back to a copy says what leaves before doing it', async ({ page }) =
   const problems = problemsOf(page)
   const asked = await confirming(page)
   await expect(asked).toContainText('2 pessoas estão usando agora')
-  await asked.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await asked.getByRole('button', { name: 'Restaurar', exact: true }).click()
   await expect(asked.getByRole('status')).toContainText('O programa vai recomeçar')
   expect(problems).toEqual([])
 })

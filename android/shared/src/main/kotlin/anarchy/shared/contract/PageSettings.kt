@@ -165,9 +165,19 @@ data class ServerSettings(
 data class LastCopy(
     val at: Long? = null,
     val failed: Boolean = false,
+    val copies: List<KeptBackup> = emptyList(),
 )
 
-/** `needsCode`: what turns it on, and what removes the server, takes the code of the program. */
+/** One of the backups kept. `before`: made on going back, of what there was then. */
+@Serializable
+data class KeptBackup(
+    val name: String,
+    val at: Long,
+    val bytes: Long = 0,
+    val before: Boolean = false,
+)
+
+/** `needsCode`: what turns it on, and what removes the server, takes the person saying again it is them. */
 @Serializable
 data class TerminalState(
     val needsCode: Boolean = false,

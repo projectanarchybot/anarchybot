@@ -14,7 +14,7 @@ test('the disk, the checks and the tools are told by the real server', async ({ 
   const problems = problemsOf(page)
   await enter(page, server)
   await go(page, '#/configuracoes')
-  await expect(card(page, 'Espaço')).toContainText('Só sai o que dá para fazer de novo.')
+  await expect(card(page, 'Espaço')).toContainText('Só é removido o que pode ser recriado.')
   await expect(card(page, 'Tudo certo?')).toContainText('em ordem', CHECKED)
   await expect(card(page, 'Ferramentas em dia')).toContainText('Claude Code 9.9')
   await card(page, 'Tudo certo?').getByRole('button', { name: 'Verificar' }).click()
@@ -61,9 +61,9 @@ test('another program asks a bot with its key, and loses the access', async ({ p
   const asked = dialog(page, 'Editor')
   await expect(asked).toContainText('echo Pronto')
   await expect(asked).toContainText('Nina,')
-  await asked.getByRole('button', { name: 'Tirar o acesso' }).click()
-  await dialog(page, 'Tirar o acesso de Editor?').getByRole('button', { name: 'Tirar o acesso' }).click()
-  await expect(apps).toContainText('Desligado até você criar uma chave.')
+  await asked.getByRole('button', { name: 'Remover o acesso' }).click()
+  await dialog(page, 'Remover o acesso de Editor?').getByRole('button', { name: 'Remover o acesso' }).click()
+  await expect(apps).toContainText('Desativado até você criar uma chave.')
   expect((await ask()).status()).toBe(401)
 })
 
@@ -83,11 +83,11 @@ test('the real server goes back to before a conversation was deleted, and starts
   await expect(page.locator('article').last()).toContainText('Depois')
 
   await go(page, '#/configuracoes')
-  await card(page, 'Backup').getByRole('button', { name: 'Voltar no tempo' }).click()
-  const back = dialog(page, 'Voltar para quando?')
+  await card(page, 'Backup').getByRole('button', { name: 'Restaurar no tempo' }).click()
+  const back = dialog(page, 'Restaurar até quando?')
   await back.getByRole('button', { name: 'Usar' }).click()
   const before = server.link
-  await back.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await back.getByRole('button', { name: 'Restaurar', exact: true }).click()
   await expect.poll(() => server.link, { timeout: 30_000 }).not.toBe(before)
 
   await page.goto(server.link)

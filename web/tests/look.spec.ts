@@ -90,7 +90,7 @@ function careScreens(): Screen[] {
     { name: 'config-tudo-certo', group: '', prepare: shown('Tudo certo?', '11 coisas em ordem') },
     { name: 'config-outros-apps', group: 'acesso', prepare: shown('Outros apps', 'Servidor de casa') },
     { name: 'config-ligacao', group: 'acesso', prepare: shown('Ligação com o servidor', '38 ms') },
-    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Voltar no tempo')) },
+    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Restaurar no tempo')) },
     { name: 'config-conserto', group: '', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
     { name: 'config-app-pediu', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
     { name: 'config-app-novo', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
@@ -862,13 +862,13 @@ function elsewhereScreens(): Screen[] {
     await press(page, 'Confirmar este servidor')
   }
   const views = [
-    { name: 'fora', state: '', prepare: shown('Última cópia') },
+    { name: 'fora', state: '', prepare: shown('Último backup') },
     { name: 'fora-desligada', state: '&copies=off', prepare: shown('Guardar também em outro lugar') },
     { name: 'fora-falha', state: '&copies=failed', prepare: shown('A última cópia não chegou lá') },
     { name: 'fora-servidor', state: '&copies=off&places=several', prepare: shown('Guardar também', turnOn) },
-    { name: 'fora-s3', state: '', prepare: shown('Última cópia', chooseBucket) },
-    { name: 'fora-chave', state: '', prepare: shown('Última cópia', newKey) },
-    { name: 'fora-ver-chave', state: '', prepare: shown('Última cópia', showKey) },
+    { name: 'fora-s3', state: '', prepare: shown('Último backup', chooseBucket) },
+    { name: 'fora-chave', state: '', prepare: shown('Último backup', newKey) },
+    { name: 'fora-ver-chave', state: '', prepare: shown('Último backup', showKey) },
     { name: 'fora-guarda', state: '&copies=kept', prepare: shown('Guarda a cópia de') },
     { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer) },
   ]

@@ -14,6 +14,7 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.Words
 import anarchy.shared.link.Computer
+import anarchy.shared.link.Said
 import anarchy.shared.link.Why
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
@@ -273,15 +274,18 @@ private fun said(
         null -> ""
         Problem.Refused -> pages.door_refused_ask
         Problem.Over -> w.app_account_over
-        is Problem.Failed ->
-            when (problem.said.why) {
-                Why.Wrong -> w.app_account_wrong
-                Why.Unverified -> w.app_account_unverified
-                Why.TooMany -> w.enter_tooMany(problem.said.wait.toInt())
-                Why.SignedOut -> w.app_account_again
-                Why.Away -> w.app_account_away
-                Why.Closed -> w.app_account_closed
-                Why.Offline -> w.app_account_offline
-            }
+        is Problem.Failed -> w.accountSaid(problem.said)
     }
 }
+
+/** Why the site of the account did not do what was asked of it. */
+internal fun Words.accountSaid(failed: Said.Failed): String =
+    when (failed.why) {
+        Why.Wrong -> app_account_wrong
+        Why.Unverified -> app_account_unverified
+        Why.TooMany -> enter_tooMany(failed.wait.toInt())
+        Why.SignedOut -> app_account_again
+        Why.Away -> app_account_away
+        Why.Closed -> app_account_closed
+        Why.Offline -> app_account_offline
+    }

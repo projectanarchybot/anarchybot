@@ -60,6 +60,12 @@ class Sure(
 )
 
 /**
+ * What a home wants confirmed, from the page of the site it sends to (docs/line.md, "The person,
+ * again"): `/confirm#<mark>.<challenge>.<back>`.
+ */
+fun askedOf(page: String): String? = page.substringAfter("/confirm#", "").split('.').getOrNull(1)?.ifEmpty { null }
+
+/**
  * `site` is `https://<domain>`, where nothing is typed: the port is found. `before` is where it
  * last answered, and `found` keeps where it does now.
  */
@@ -114,6 +120,23 @@ class Account(
         token: String,
         computer: Long,
     ): Said<String> = ask("/api/app/ticket", token, body = { put("id", computer) }) { it.text("ticket") }
+
+    /** Says with the password that it is them, for what a home asked as `of`. Good for a minute. */
+    fun confirm(
+        token: String,
+        computer: Long,
+        password: String,
+        of: String,
+    ): Said<String> =
+        ask(
+            "/api/app/confirm",
+            token,
+            body = {
+                put("id", computer)
+                put("password", password)
+                put("of", of)
+            },
+        ) { it.text("confirmation") }
 
     /** The first asking sends the e-mail. */
     fun sure(

@@ -166,7 +166,10 @@ fun Root(
                         is LinkState.ServerTooOld -> ServerOld(activity, link.name, state)
                         else -> {
                             Inside(activity, state)
-                            if (!graph.locked) Arrivals(activity, state)
+                            if (!graph.locked) {
+                                Arrivals(activity, state)
+                                CopyAsk(activity, state)
+                            }
                         }
                     }
                 }
