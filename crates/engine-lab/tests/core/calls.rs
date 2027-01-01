@@ -1194,6 +1194,13 @@ async fn a_server_that_falls_in_a_recording_keeps_it_at_its_next_start() -> Resu
     for path in files_under(folder)? {
         let incoming = path.parent().is_some_and(|one| one.ends_with(".incoming"));
         if incoming {
+            // Not for a bot that runs as another user, while it is being written either.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+
+                assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
+            }
             let kind = path.extension().and_then(|one| one.to_str());
             let name = kind.map_or_else(|| left.clone(), |kind| format!("{left}.{kind}"));
             copies.push((path.with_file_name(name), fs::read(&path)?));

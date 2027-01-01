@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use anarchy_platform::files::private_options;
 use anarchy_store::{
     AgentId, Attachment, AttachmentId, AttachmentKind, ConversationId, PersonId, Recorded,
 };
@@ -56,10 +57,10 @@ impl Recording {
     ) -> io::Result<Self> {
         let id = AttachmentId::random();
         let path = inner.incoming(&id);
-        let mut sound = File::create(&path).await?;
+        let mut sound = private_file(&path).await?;
         // Its length is written over once it is known.
         sound.write_all(&wav_header(HEARD_RATE, 0)).await?;
-        let mut notes = File::create(notes_of(&path)).await?;
+        let mut notes = private_file(&notes_of(&path)).await?;
         let of = Recorded {
             agent_id,
             at: now(),
@@ -133,6 +134,12 @@ impl Recording {
         }
         kept
     }
+}
+
+/// A new file only the server reads, from its first byte.
+async fn private_file(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::from(private_options());
+    options.write(true).create_new(true).open(path).await
 }
 
 fn notes_of(sound: &Path) -> PathBuf {
