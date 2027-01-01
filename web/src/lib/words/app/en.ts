@@ -262,6 +262,8 @@ const en: AppWords = {
     notice: (version: string) => `Version ${version} of the app is ready`,
     noticeText: 'Tap to update.',
   },
+  pinWidget: 'Add to home screen',
+  pinNot: 'No',
   watch: {
     updateApp: 'Update the watch app',
     updatePhone: 'Update the phone app',
@@ -352,8 +354,6 @@ const en: AppWords = {
     inCategory: (what: string, category: string) => `${what}, in ${category}`,
     right: 'Right',
     change: 'Change',
-    pinWidget: 'Add to home screen',
-    pinNot: 'No',
   },
 }
 
