@@ -137,7 +137,7 @@ export const ANSWERED_IN = {
   copyKey: 'care',
   setCopies: 'care',
   stopCopies: 'care',
-  acceptCopies: 'care',
+  stopTakingCopies: 'care',
   appTools: 'appTools',
   setKey: 'settings',
   connect: 'settings',

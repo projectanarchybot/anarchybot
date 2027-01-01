@@ -93,6 +93,7 @@
       type="button"
       class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-3.5 text-left max-mid:h-11"
       disabled={!shown}
+      aria-description={shown ? t.preview.pick : undefined}
       onclick={choose}
     >
       <span class={['size-2 flex-none rounded-full', shown ? 'bg-green' : 'bg-outline']} aria-hidden="true"></span>

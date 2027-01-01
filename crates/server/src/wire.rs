@@ -1999,10 +1999,8 @@ pub(crate) enum CareCommand {
         kept: bool,
     },
     StopCopies,
-    /// Takes the copies of another server here, with a key shown once, or stops.
-    AcceptCopies {
-        on: bool,
-    },
+    /// Keeps the copies of another server no more.
+    StopTakingCopies,
 }
 
 /// What is asked about the general settings. Each is answered with [`General`].

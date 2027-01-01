@@ -1461,6 +1461,52 @@ async fn the_copies_go_to_the_server_chosen_by_name_and_come_back() -> Result<()
     Ok(())
 }
 
+/// Catches a computer that took the name of the chosen one being sent the copies or their key,
+/// also after another was chosen in between.
+#[tokio::test]
+async fn one_that_takes_the_name_of_the_chosen_server_is_sent_nothing() -> Result<()> {
+    let world = World::new().await?;
+    let (_old, mut owner, _) = world.joined_home().await?;
+    let (keeper, _there, name) = world.joined_home().await?;
+    let (_other, mut third, other_name) = world.joined_home().await?;
+    world.authority.trusted_too().await?;
+    owner.settings(json!({"type": "backUp"})).await?;
+    let chosen = json!({"type": "copyToServer", "server": name});
+    care(&mut owner, chosen.clone()).await?;
+    copies_where(&mut owner, |copies| copies["sentAt"].is_i64()).await?;
+
+    // It leaves the account, and another computer is given its name.
+    world.bridge.unlink(&name)?;
+    keeper.server.shutdown().await;
+    world.bridge.set_next_name(&name);
+    let (liar, mut it, taken) = world.joined_home().await?;
+    assert_eq!(taken, name);
+    let (_, reason) = owner.refusal(chosen.clone()).await?;
+    assert_eq!(reason, "invalid");
+    owner.settings(json!({"type": "backUp"})).await?;
+    copies_where(&mut owner, |copies| copies["failed"] == true).await?;
+    let checkup = care(&mut owner, json!({"type": "checkup"})).await?;
+    let problems = checkup["problems"].as_array().into_iter().flatten();
+    assert!(
+        problems
+            .into_iter()
+            .any(|problem| problem["kind"] == "backup"),
+        "{checkup}"
+    );
+
+    let another = json!({"type": "copyToServer", "server": other_name});
+    care(&mut owner, another).await?;
+    let (_, reason) = owner.refusal(chosen).await?;
+    assert_eq!(reason, "invalid");
+
+    let there = care(&mut it, json!({"type": "copies"})).await?;
+    assert_eq!(there["takes"], false, "{there}");
+    assert!(!liar.folders.root.path().join("data/received").exists());
+    let stopped = care(&mut third, json!({"type": "stopTakingCopies"})).await?;
+    assert_eq!(stopped["takes"], false, "{stopped}");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_server_of_no_account_and_one_that_is_off_take_no_copies() -> Result<()> {
     let world = World::new().await?;

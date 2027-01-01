@@ -92,6 +92,8 @@ struct Shared {
     ahead: AtomicI64,
     /// Added to every piece passed for a visitor, in milliseconds.
     delay: AtomicU64,
+    /// The name of the next home that joins, which another may have had.
+    next_name: Mutex<Option<String>>,
     /// Given to the next homes that are welcomed, in the place of their own name.
     lie: Mutex<Option<String>>,
     /// Given to the next homes that are welcomed, in the place of the key of the tickets.
@@ -112,7 +114,12 @@ impl Shared {
 
     /// Gives the home of `key` a name, in an account where it is called `label`.
     fn join(&self, key: &str, label: &str) -> String {
-        let name = format!("home{}.{}", self.number(), self.domain);
+        let chosen = self
+            .next_name
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let name = chosen.unwrap_or_else(|| format!("home{}.{}", self.number(), self.domain));
         if let Some(home) = self.homes().get_mut(key) {
             home.name = Some(name.clone());
             label.clone_into(&mut home.label);
@@ -235,6 +242,7 @@ impl Bridge {
             names: AtomicU32::new(0),
             ahead: AtomicI64::new(0),
             delay: AtomicU64::new(0),
+            next_name: Mutex::default(),
             lie: Mutex::default(),
             forged: Mutex::default(),
             impostor: AtomicBool::new(false),
@@ -499,6 +507,17 @@ impl Bridge {
     pub fn set_delay(&self, delay: Duration) {
         let millis = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
         self.shared.delay.store(millis, Ordering::Relaxed);
+    }
+
+    /// Gives the next home that joins this name, as a service could to put it in the place of
+    /// another.
+    pub fn set_next_name(&self, name: &str) {
+        let mut next = self
+            .shared
+            .next_name
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *next = Some(name.to_owned());
     }
 
     /// Welcomes homes under this name from now on, or their own with `None`.

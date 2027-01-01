@@ -31,7 +31,7 @@
   /** The key of the copies, while who asked for it looks at it. */
   let shown = $state<string>()
 
-  const ask = (question: { type: 'copies' } | { type: 'stopCopies' }) =>
+  const ask = (question: { type: 'copies' } | { type: 'stopCopies' } | { type: 'stopTakingCopies' }) =>
     asking.run(async () => (copies = await app.ask(question)))
 
   onMount(() => void ask({ type: 'copies' }))
@@ -101,7 +101,7 @@
       <div class="flex flex-wrap items-center gap-2 text-13">
         <p class="min-w-0 flex-1 text-muted">{copies.keeps ? t.elsewhere.keepsOf(copies.keeps) : t.elsewhere.taking}</p>
         {#if copies.keeps}{@render quiet(t.elsewhere.showKey, () => void show(true))}{/if}
-        {@render quiet(t.elsewhere.stopTaking, () => void asking.run(async () => (copies = (await app.ask({ type: 'acceptCopies', on: false })) as Copies)))}
+        {@render quiet(t.elsewhere.stopTaking, () => void ask({ type: 'stopTakingCopies' }))}
       </div>
     {/if}
   {/if}

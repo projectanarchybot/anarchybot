@@ -202,7 +202,7 @@
         {#if call.problem}
           <div class="flex max-w-105 flex-col items-center gap-3">
             <Alert>{call.problem}</Alert>
-          <OpenSafely />
+            <OpenSafely />
             <Button onclick={() => call.hangUp()}>{t.back}</Button>
           </div>
         {:else}

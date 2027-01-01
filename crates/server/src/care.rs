@@ -405,16 +405,8 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             app.copies.wake();
             copies(app).await
         }
-        CareCommand::AcceptCopies { on: true } => {
-            let (key, hash) = apps::new_key().map_err(|_| CoreError::Crypto)?;
-            core.take_copies(Some(hash)).await?;
-            Ok(Care::MadeKey {
-                key,
-                address: app.access.address(),
-            })
-        }
-        CareCommand::AcceptCopies { on: false } => {
-            core.take_copies(None).await?;
+        CareCommand::StopTakingCopies => {
+            core.stop_taking_copies().await?;
             copies(app).await
         }
     }

@@ -111,11 +111,6 @@ async fn greeted(app: &App, peer: &Peer) -> Result<(Dialled, String)> {
     Ok((line, key))
 }
 
-/// The same computer as the one copies were sent to by that name, or one of another name.
-fn known(pinned: &Peered, name: &str, key: &str) -> bool {
-    pinned.name != name || pinned.key == key
-}
-
 fn address(peer: &Peer) -> String {
     format!("https://{}", https::authority(&peer.name, peer.port))
 }
@@ -126,12 +121,12 @@ pub(crate) async fn choose(app: &App, server: &str) -> Result<(), CoreError> {
     let (mut line, shown) = greeted(app, &peer)
         .await
         .map_err(|error| unreachable(&error))?;
-    let pinned = app.core.copies_server().await?;
-    if !known(&pinned, &peer.name, &shown) {
+    let pinned = app.core.copies_server_key(&peer.name).await?;
+    if pinned.is_some_and(|key| key != shown) {
         return Err(CoreError::Invalid("this is not the server chosen before"));
     }
     // The same computer keeps the key the person may have written down.
-    let kept = match pinned.name == peer.name {
+    let kept = match app.core.copies_server().await?.name == peer.name {
         true => app.core.copies_key(false).await?,
         false => None,
     };
@@ -182,24 +177,4 @@ pub(super) async fn reach(app: &App, to: &Peered, asking: &str) -> Result<Place>
     let address = copy_address(PlaceKind::Server, &address(&peer))?;
     let asking = Zeroizing::new(asking.to_owned());
     Ok(Place::server(Link(Mutex::new(line)), address, asking))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A computer put in the place of the one chosen, under its name, is not sent anything.
-    #[test]
-    fn a_name_already_chosen_keeps_the_key_it_showed() {
-        let pinned = Peered {
-            name: "home1.lab.test".to_owned(),
-            label: "Casa".to_owned(),
-            key: "first".to_owned(),
-        };
-
-        assert!(known(&pinned, "home1.lab.test", "first"));
-        assert!(!known(&pinned, "home1.lab.test", "second"));
-        assert!(known(&pinned, "home2.lab.test", "second"));
-        assert!(known(&Peered::default(), "home1.lab.test", "first"));
-    }
 }

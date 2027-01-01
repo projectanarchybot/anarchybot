@@ -51,8 +51,14 @@ INSERT INTO main.roles SELECT * FROM today.roles;
 UPDATE main.elsewhere SET sends = n.sends, kind = n.kind, address = n.address, region = n.region,
         access_key = n.access_key, secret = n.secret, secret_nonce = n.secret_nonce,
         locked_with = n.locked_with, locked_with_nonce = n.locked_with_nonce,
-        sent_at = n.sent_at, sent_bytes = n.sent_bytes, failed = n.failed, takes = n.takes
+        sent_at = n.sent_at, sent_bytes = n.sent_bytes, failed = n.failed, takes = n.takes,
+        to_name = n.to_name, to_label = n.to_label, from_key = n.from_key,
+        from_label = n.from_label, from_locked = n.from_locked,
+        from_locked_nonce = n.from_locked_nonce
     FROM today.elsewhere n WHERE n.id = main.elsewhere.id;
+-- Who each server showed itself to be is not forgotten by going back.
+DELETE FROM main.copy_servers;
+INSERT INTO main.copy_servers SELECT * FROM today.copy_servers;
 
 -- The key of push messages: whatever was made of it since stays.
 UPDATE main.settings SET vapid_nonce = n.vapid_nonce, vapid_key = n.vapid_key

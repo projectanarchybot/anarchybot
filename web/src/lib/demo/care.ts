@@ -155,8 +155,8 @@ export class DemoCare {
       case 'copyKey':
         return { key: 'exemplo0-exemplo1-exemplo2-exemplo3', address: '' }
       case 'setCopies': {
-        const { kind, address, region, accessKey } = question
-        this.#copies = { ...this.#copies, sends: true, kind, address, region, accessKey, failed: false, server: undefined }
+        const { address, region, accessKey } = question
+        this.#copies = { ...this.#copies, sends: true, kind: 'bucket', address, region, accessKey, failed: false, server: undefined }
         return this.#copies
       }
       case 'copyToServer': {
@@ -170,8 +170,8 @@ export class DemoCare {
       case 'stopCopies':
         this.#copies = { ...this.#copies, sends: false }
         return this.#copies
-      case 'acceptCopies':
-        this.#copies = { ...this.#copies, takes: question.on, keeps: undefined }
+      case 'stopTakingCopies':
+        this.#copies = { ...this.#copies, takes: false, keeps: undefined }
         return this.#copies
     }
   }

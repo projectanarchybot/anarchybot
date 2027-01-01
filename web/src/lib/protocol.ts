@@ -2812,8 +2812,7 @@ type CareAnswers = {
   showCopiesKey: { key: string; address: string }
   setCopies: Copies
   stopCopies: Copies
-  /** When on, the one time the key is shown; when off, how it stands. */
-  acceptCopies: { key: string; address: string } | Copies
+  stopTakingCopies: Copies
 }
 
 /** Only the owner asks these. */
@@ -2853,11 +2852,11 @@ export type CareQuestion =
   | { type: 'limitConnector'; id: string; limit?: number }
   | { type: 'copies' }
   | { type: 'copyKey' }
-  | { type: 'setCopies'; kind: CopyKind; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'setCopies'; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
   | { type: 'copyToServer'; server: string }
   | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
-  | { type: 'acceptCopies'; on: boolean }
+  | { type: 'stopTakingCopies' }
 
 /** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
 export type LinkQuality = { delays: number[]; drops: number[] }

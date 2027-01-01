@@ -50,7 +50,6 @@
       onset(
         await app.ask({
           type: 'setCopies',
-          kind: 'bucket',
           address: address.trim(),
           region: region.trim(),
           accessKey: accessKey.trim(),

@@ -41,12 +41,11 @@ pub struct CopiesState {
     pub keeps: String,
 }
 
-/// Where the person says to send copies. What is absent stays as it is kept, which only holds
-/// for the same place.
+/// The bucket the person says to send copies to. What is absent stays as it is kept, which only
+/// holds for the same place.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SendCopies {
-    pub kind: PlaceKind,
     pub address: String,
     #[serde(default)]
     pub region: String,
@@ -121,14 +120,14 @@ impl Core {
         })
     }
 
-    /// Sends copies to a place from now on.
+    /// Sends copies to a bucket from now on.
     ///
     /// # Errors
     ///
     /// Fails when the address cannot be used, or a key is missing.
     pub async fn send_copies(&self, to: SendCopies) -> Result<(), CoreError> {
         const TYPE_AGAIN: CoreError = CoreError::Invalid("type the key of this place");
-        let address = copy_address(to.kind, &to.address)?.text();
+        let address = copy_address(PlaceKind::Bucket, &to.address)?.text();
         let address = address.trim_end_matches('/').to_owned();
         let vault = self.inner.accounts.vault()?;
         let seal = |id: &str, secret: &Secret| -> Result<Sealed, CoreError> {
@@ -140,7 +139,7 @@ impl Core {
         };
         let kept = self.inner.store.elsewhere().await?;
         // A key is only ever sent to the place it was typed for.
-        let same = kept.kind == to.kind
+        let same = kept.kind == PlaceKind::Bucket
             && kept.address == address
             && kept.access_key == to.access_key.trim();
         // A backup restored on a new machine brings what only the vault of the old one opens.
@@ -159,29 +158,23 @@ impl Core {
                 .filter(|one| opens(LOCKED_WITH, one))
                 .ok_or(CoreError::Invalid("keep the key of the copies first"))?,
         };
-        let (region, access_key) = match to.kind {
-            PlaceKind::Server => (String::new(), String::new()),
-            PlaceKind::Bucket => {
-                let region = to.region.trim();
-                let region = if region.is_empty() { REGION } else { region };
-                let access_key = to.access_key.trim();
-                let plain = |text: &str| {
-                    !text.is_empty()
-                        && text.len() <= LONGEST
-                        && text.bytes().all(|byte| byte.is_ascii_graphic())
-                };
-                if !plain(region) || !plain(access_key) {
-                    return Err(TYPE_AGAIN);
-                }
-                (region.to_owned(), access_key.to_owned())
-            }
+        let region = to.region.trim();
+        let region = if region.is_empty() { REGION } else { region };
+        let access_key = to.access_key.trim();
+        let plain = |text: &str| {
+            !text.is_empty()
+                && text.len() <= LONGEST
+                && text.bytes().all(|byte| byte.is_ascii_graphic())
         };
+        if !plain(region) || !plain(access_key) {
+            return Err(TYPE_AGAIN);
+        }
         let place = Elsewhere {
             sends: true,
-            kind: to.kind,
+            kind: PlaceKind::Bucket,
             address,
-            region,
-            access_key,
+            region: region.to_owned(),
+            access_key: access_key.to_owned(),
             secret: Some(secret),
             locked_with: Some(locked_with),
             ..Elsewhere::default()
@@ -189,13 +182,22 @@ impl Core {
         Ok(self.inner.store.set_elsewhere(place).await?)
     }
 
-    /// The server of the account copies were last sent to, and the key it showed.
+    /// The server of the account copies were last sent to.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn copies_server(&self) -> Result<Peered, CoreError> {
         Ok(self.inner.store.elsewhere().await?.to)
+    }
+
+    /// The key the server of the account called `name` showed the first time, if it ever did.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn copies_server_key(&self, name: &str) -> Result<Option<String>, CoreError> {
+        Ok(self.inner.store.copy_server_key(name.to_owned()).await?)
     }
 
     /// Sends copies to a server of the account that agreed to keep them, locked with `key`.
@@ -306,8 +308,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn take_copies(&self, hash: Option<Vec<u8>>) -> Result<(), CoreError> {
-        Ok(self.inner.store.take_copies(hash).await?)
+    pub async fn stop_taking_copies(&self) -> Result<(), CoreError> {
+        Ok(self.inner.store.stop_taking_copies().await?)
     }
 
     /// # Errors

@@ -1,6 +1,6 @@
 //! Where the copy of the backup is sent too, and whether copies of another server are taken here.
 
-use rusqlite::{Connection, Row, params, types::FromSqlError};
+use rusqlite::{Connection, OptionalExtension as _, Row, params, types::FromSqlError};
 
 use crate::{Sealed, Store, StoreError};
 
@@ -47,7 +47,7 @@ pub struct Peered {
     pub name: String,
     /// What the person calls it. Empty when there is none now.
     pub label: String,
-    /// The key it showed, which a server put in its place does not hold.
+    /// The key it showed the first time, which a server put in its place does not hold.
     pub key: String,
 }
 
@@ -59,9 +59,9 @@ impl Store {
         self.read(|connection| {
             let sql = "SELECT sends, kind, address, region, access_key, secret, secret_nonce,
                     locked_with, locked_with_nonce, sent_at, sent_bytes, failed,
-                    takes IS NOT NULL, to_name, to_label, to_key, from_key, from_label,
-                    from_locked, from_locked_nonce
-                FROM elsewhere";
+                    takes IS NOT NULL, to_name, to_label, ifnull(pinned.key, ''), from_key,
+                    from_label, from_locked, from_locked_nonce
+                FROM elsewhere LEFT JOIN copy_servers AS pinned ON pinned.name = to_name";
             Ok(connection.prepare_cached(sql)?.query_row([], read)?)
         })
         .await
@@ -78,8 +78,7 @@ impl Store {
                 access_key = ?5, secret = ?6, secret_nonce = ?7, locked_with = ?8,
                 locked_with_nonce = ?9, sent_at = NULL, sent_bytes = NULL, failed = 0,
                 to_label = ?10,
-                to_name = CASE WHEN ?10 = '' THEN to_name ELSE ?11 END,
-                to_key = CASE WHEN ?10 = '' THEN to_key ELSE ?12 END";
+                to_name = CASE WHEN ?10 = '' THEN to_name ELSE ?11 END";
             let kind = match place.kind {
                 PlaceKind::Server => "server",
                 PlaceKind::Bucket => "bucket",
@@ -100,13 +99,33 @@ impl Store {
                     locked,
                     locked_nonce,
                     place.to.label,
-                    place.to.name,
-                    place.to.key
+                    place.to.name
                 ],
             )?;
+            if !place.to.label.is_empty() {
+                let pin = "INSERT INTO copy_servers (name, key) VALUES (?1, ?2)
+                    ON CONFLICT (name) DO NOTHING";
+                connection.execute(pin, [place.to.name, place.to.key])?;
+            }
             Ok(())
         };
         self.writer.write(change).await
+    }
+
+    /// The key the server of the account called `name` showed the first time, if it ever did.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn copy_server_key(&self, name: String) -> Result<Option<String>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT key FROM copy_servers WHERE name = ?1";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([name], |row| row.get(0))
+                .optional()?)
+        })
+        .await
     }
 
     /// # Errors
@@ -142,16 +161,16 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Takes copies from now on with the key of this hash, or from nobody.
+    /// Takes the copies of nobody from now on.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn take_copies(&self, hash: Option<Vec<u8>>) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE elsewhere SET takes = ?1, from_key = '', from_label = '',
+    pub async fn stop_taking_copies(&self) -> Result<(), StoreError> {
+        let change = |connection: &Connection| {
+            let sql = "UPDATE elsewhere SET takes = NULL, from_key = '', from_label = '',
                 from_locked = NULL, from_locked_nonce = NULL";
-            connection.execute(sql, [hash])?;
+            connection.execute(sql, [])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -239,4 +258,37 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Elsewhere> {
         },
         from_locked: sealed(row, 18)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Result, ensure};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// Catches a server pinned only while it is the one chosen, and a key written over the first.
+    #[tokio::test]
+    async fn the_key_a_server_showed_first_stays_by_its_name() -> Result<()> {
+        let folder = TempDir::new()?;
+        let store = Store::open(&folder.path().join("team.db"))?;
+        let chosen = |name: &str, key: &str| Elsewhere {
+            sends: true,
+            to: Peered {
+                name: name.to_owned(),
+                label: "Casa".to_owned(),
+                key: key.to_owned(),
+            },
+            ..Elsewhere::default()
+        };
+
+        store.set_elsewhere(chosen("loja", "first")).await?;
+        store.set_elsewhere(chosen("estudio", "other")).await?;
+        store.set_elsewhere(chosen("loja", "second")).await?;
+
+        ensure!(store.elsewhere().await?.to.key == "first");
+        ensure!(store.copy_server_key("loja".to_owned()).await? == Some("first".to_owned()));
+        ensure!(store.copy_server_key("reserva".to_owned()).await?.is_none());
+        Ok(())
+    }
 }
