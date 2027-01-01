@@ -69,7 +69,7 @@ extension FlowsTests {
         let (port, code) = try server()
         try startIn(port, code)
         try lookingAfter("")
-        inOtherLooks { XCTAssertNoThrow(try lookingAfter($0)) }
+        try inOtherLooks { try lookingAfter($0) }
         XCTAssertEqual(nameless, [])
     }
 
@@ -372,11 +372,11 @@ extension FlowsTests {
     }
 
     /// What `see` walks to, again in the dark and with the largest letters.
-    func inOtherLooks(_ see: (String) -> Void) {
+    func inOtherLooks(_ see: (String) throws -> Void) rethrows {
         for (look, arguments) in otherLooks {
             app.terminate()
             start(arguments)
-            see(look)
+            try see(look)
         }
         app.terminate()
     }

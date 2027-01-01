@@ -1,6 +1,6 @@
 // Removes a server as its owner does on the screen, with no copy, and ends when the erasing
 // starts, which is after the five minutes in which it can be given up.
-// `node remove-from-screen.mjs <origin> <cookie of an owner> [code of the window]`
+// `node remove-from-screen.mjs <origin> <cookie of an owner> [code left beside the server]`
 // Writes what the screen is told of how the program goes.
 const [origin, cookie, code] = process.argv.slice(2)
 const patience = setTimeout(() => stop('nothing was erased in seven minutes'), 7 * 60_000)

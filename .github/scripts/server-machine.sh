@@ -25,6 +25,15 @@ refused() {
     grep -q -- "$says" "$work/said"
 }
 
+# With no account, what takes more than being in is proven by a code good once, left beside the
+# server: `leave_proof <its data> <command that runs another as its user>...`.
+proof=123456
+leave_proof() {
+    local links=$1/links
+    shift
+    "$@" sh -c "umask 077 && mkdir -p $links && : >$links/code-$(printf %s "$proof" | sha256sum | cut -d ' ' -f 1)"
+}
+
 # `machine <memory> <packages>`. A test never talks to the real service of accounts, nor to who
 # makes anarchy.
 machine() {

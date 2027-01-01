@@ -183,6 +183,8 @@ public struct Workspace: Codable, Sendable, Equatable {
 /// What was consumed in the month.
 public struct Spend: Codable, Sendable, Equatable {
     @Lenient public var usedUsd: Double = 0
+    /// Part of it was worked out from tokens.
+    @Lenient public var estimated: Bool = false
 }
 
 public struct Anywhere: Codable, Sendable, Equatable {

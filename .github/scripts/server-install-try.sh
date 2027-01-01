@@ -316,8 +316,8 @@ check 'installed again over the data'
 
 # Removed from the screen: the server erases what it kept, and the system takes the program, the
 # services and the users away, with nothing typed.
-NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" \
-    "$(inside sh -c "journalctl --unit anarchy-bot --output cat | sed -n 's/^or enter the code //p' | tail -n 1")" |
+leave_proof "$state/data/private" inside setpriv --reuid anarchy --regid anarchy --clear-groups
+NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" "$proof" |
     tee "$work/said"
 grep -qx 'the program goes too' "$work/said"
 for _ in $(seq 60); do inside sh -c "test -e '$state' || getent passwd anarchy-bots >/dev/null" || break; sleep 1; done

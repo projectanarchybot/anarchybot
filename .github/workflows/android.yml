@@ -285,7 +285,7 @@ jobs:
       # be measured together with the app.
       - name: Profile and measures
         if: ${{ !cancelled() && env.MEASURE_CODE != '' }}
-        timeout-minutes: 40
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34

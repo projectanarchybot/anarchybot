@@ -20,7 +20,7 @@ extension FlowsTests {
         try byVoice()
         try finished { await other.stop() }
         try theCallKeptAndTheCamera()
-        inOtherLooks { look in
+        try inOtherLooks { look in
             tap(tab("conversas"))
             tap(contact(groupOpening))
             seen(element("record"))
@@ -28,7 +28,7 @@ extension FlowsTests {
             tap(element("startMeeting"))
             seen(element("topic"))
             picture("reuniao-marcar\(look)")
-            XCTAssertNoThrow(try everythingIsNamed(on: "reuniao-marcar"))
+            try everythingIsNamed(on: "reuniao-marcar")
         }
         XCTAssertEqual(nameless, [])
     }

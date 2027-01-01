@@ -181,8 +181,9 @@ composed exec -T --user anarchy team test -e "$kept/run/THIRD"
 check "went back by itself from one that does not start"
 
 # Removed from the screen: in a container the server erases what it kept, and the program stays.
-NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" \
-    "$(compose logs --no-log-prefix team | sed -n 's/^or enter the code //p' | tail -n 1)" | tee "$work/said"
+leave_proof /data/private composed exec -T --user anarchy team
+NODE_EXTRA_CA_CERTS="$work/root.crt" node .github/scripts/remove-from-screen.mjs "https://$name" "$cookie" "$proof" |
+    tee "$work/said"
 grep -qx 'the program stays' "$work/said"
 for _ in $(seq 60); do
     [[ $(https --output /dev/null --write-out '%{http_code}' --header "cookie: $cookie" "https://$name/session") == 401 ]] && break

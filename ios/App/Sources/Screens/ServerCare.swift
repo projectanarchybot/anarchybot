@@ -55,7 +55,7 @@ struct ServerCareCard: View {
             }
         }
         .task(id: program?.busy) {
-            while program?.busy != nil && (try? await Task.sleep(for: busyEvery)) != nil {
+            while program?.busy != nil, (try? await Task.sleep(for: busyEvery)) != nil {
                 await tend(.general())
             }
         }
@@ -199,7 +199,7 @@ private struct RepairSheet: View {
         }
         .task { await start() }
         .task(id: fixing?.running) {
-            while fixing?.running == true && (try? await Task.sleep(for: fixingEvery)) != nil {
+            while fixing?.running == true, (try? await Task.sleep(for: fixingEvery)) != nil {
                 await ask(.fixing())
             }
             if fixing?.running == false { changed() }

@@ -40,7 +40,7 @@ struct AccountsCard: View {
         .task(id: running) {
             if running {
                 ran = true
-                while running && (try? await Task.sleep(for: installEvery)) != nil {
+                while running, (try? await Task.sleep(for: installEvery)) != nil {
                     await ask(.tools(look: false))
                 }
             } else if ran {
@@ -208,7 +208,7 @@ struct EnterSheet: View {
             await enter()
         }
         .task(id: asking) {
-            while asking && (try? await Task.sleep(for: entryEvery)) != nil {
+            while asking, (try? await Task.sleep(for: entryEvery)) != nil {
                 await ask(.accountEntry(account.id))
             }
         }

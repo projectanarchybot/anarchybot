@@ -34,7 +34,7 @@ extension Graph {
     func turned<Answer>(_ command: Command, asking: Question<Answer>) async -> String? {
         guard let session else { return nil }
         let reason = await session.refusal(command)
-        session.read(asking)
+        await session.read(asking)
         return reason
     }
 }
