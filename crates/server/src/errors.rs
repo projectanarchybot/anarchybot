@@ -12,7 +12,7 @@ use std::{
 };
 
 use anarchy_core::{CoreError, now};
-use anarchy_store::{ErrorCount, StoreError, file_number};
+use anarchy_store::{ErrorCount, file_number};
 use jiff::Timestamp;
 use uuid::Uuid;
 
