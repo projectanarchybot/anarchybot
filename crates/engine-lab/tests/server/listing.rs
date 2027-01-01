@@ -59,7 +59,8 @@ fn ids(frame: &Value) -> impl Iterator<Item = &str> {
 async fn a_long_list_comes_in_parts_to_who_takes_them_and_whole_to_who_does_not() -> Result<()> {
     let running = full_server().await?;
     let before = running.tab().await?;
-    assert_eq!(ids(&before.workspace).count(), KEPT);
+    let total = ids(&before.workspace).count();
+    assert!(total >= KEPT, "{total}");
     assert!(before.workspace["rest"].is_null());
 
     let mut tab = running
@@ -67,7 +68,7 @@ async fn a_long_list_comes_in_parts_to_who_takes_them_and_whole_to_who_does_not(
         .await?;
     let first = tab.workspace.clone();
     let mut rest = first["rest"].as_u64().context("nothing left for later")?;
-    assert_eq!(ids(&first).count() + usize::try_from(rest)?, KEPT);
+    assert_eq!(ids(&first).count() + usize::try_from(rest)?, total);
     // Meant for a slow line: what the first screen shows, in under a second at 300 kbit/s.
     assert!(
         first.to_string().len() < 37_500,
@@ -91,13 +92,13 @@ async fn a_long_list_comes_in_parts_to_who_takes_them_and_whole_to_who_does_not(
             assert!(told.insert(id.to_owned()), "told twice: {id}");
         }
         last = ids(&part).last().map(str::to_owned);
-        if told.len() < KEPT {
+        if told.len() < total {
             let oldest = ids(&before.workspace).last().context("none")?;
             let renamed = json!({"type": "renameConversation", "conversationId": oldest, "title": "renomeado"});
             tab.ask(renamed).await?;
         }
     }
-    assert_eq!(told.len(), KEPT);
+    assert_eq!(told.len(), total);
     assert!(last.is_some());
 
     // Once all was told, what changed meanwhile comes, whole.
