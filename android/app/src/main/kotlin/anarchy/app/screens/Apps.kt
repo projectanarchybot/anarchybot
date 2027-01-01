@@ -143,7 +143,7 @@ fun AppsScreen(
                     Look.Quiet,
                     44.dp,
                 )
-                IconButton(Icons.settings, w.settings, { way.go(Place.Settings) })
+                IconButton(Icons.settings, w.settings, { way.go(Place.Settings()) })
             }
             Field(query, { query = it }, w.appsPage_search, Modifier.testTag("searchApps"), leading = Icons.search)
             sections.forEach { (title, note, apps) ->

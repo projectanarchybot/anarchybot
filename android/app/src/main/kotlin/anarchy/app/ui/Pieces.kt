@@ -617,6 +617,8 @@ fun Option(
     on: Boolean,
     choose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What the choice means, under it. */
+    note: String = "",
     lead: @Composable () -> Unit = {},
 ) {
     val colors = LocalColors.current
@@ -629,7 +631,39 @@ fun Option(
             Modifier.size(20.dp).border(2.dp, if (on) colors.blue else colors.outline, CircleShape).padding(5.dp),
         ) { if (on) Box(Modifier.size(10.dp).background(colors.blue, CircleShape)) }
         lead()
-        Say(text, Modifier.weight(1f), lines = 2)
+        Column(Modifier.weight(1f)) {
+            Say(text, lines = 2)
+            if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)
+        }
+    }
+}
+
+/** A line that leads somewhere, the whole of it to touch, as web/src/ui/LinkRow.svelte. */
+@Composable
+fun LinkRow(
+    title: String,
+    detail: String,
+    open: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Where it leads is outside the app, and the drawing at its end says so. */
+    outside: Boolean = false,
+    lead: @Composable () -> Unit = {},
+    /** Before the drawing at its end, as a mark that something waits. */
+    tail: @Composable () -> Unit = {},
+) {
+    val colors = LocalColors.current
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = open),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        lead()
+        Column(Modifier.weight(1f)) {
+            Say(title, weight = FontWeight.Medium, lines = 2)
+            if (detail.isNotEmpty()) Say(detail, size = LetterSizes.s13, color = colors.muted)
+        }
+        tail()
+        Icon(if (outside) Icons.externalLink else Icons.chevronRight, colors.muted, size = 16.dp)
     }
 }
 

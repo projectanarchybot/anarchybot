@@ -61,7 +61,8 @@ const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
-  'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
+  'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems', 'settingsSections.names', 'settingsSections.notes', 'finding.words',
+  'notices.chimes', 'inside.aboutNames',
   'settingsSections.names', 'settingsSections.about', 'settingsSections.notes', 'finding.words', 'inside.aboutNames',
   'notices.chimes',
 ]
@@ -70,6 +71,8 @@ const TURNED = new Map([
   ['things.kinds', ['name', 'add', 'change', 'title']],
   ['ready.cards', ['title', 'detail']],
   ['laterBots.bots', ['name', 'job', 'instructions']],
+  ['notices.levels', ['name', 'detail']],
+  ['offering.topics', ['name', 'example']],
 ])
 
 /**
@@ -88,6 +91,18 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.proveText',
   'copies.door', 'copies.copy', 'copies.before', 'copies.checked', 'copies.sure', 'copies.leaves', 'copies.nothing', 'copies.stops', 'copies.using',
   'care.moments.before', 'care.moments.go', 'care.moments.failed', 'care.moments.going', 'care.moments.none', 'restore.askTitle', 'restore.askText', 'restore.replaces', 'restore.yes', 'restore.no',
+  'settingsSections.conversation', 'settingsSections.names', 'settingsSections.notes', 'settingsSections.personal',
+  'settingsSections.ofServer', 'settingsSections.newVersion', 'settingsSections.sample', 'settingsSections.sampleAsk',
+  'settingsSections.sampleAnswer', 'finding.label', 'finding.none', 'finding.words', 'notices.levels', 'notices.chimes',
+  'notices.requests', 'notices.requestsNote', 'notices.answers', 'notices.answersNote', 'notices.routines',
+  'notices.routinesNote', 'notices.reminders', 'notices.remindersNote', 'notices.limit', 'notices.limitNote', 'notices.way',
+  'notices.browser', 'notices.off', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.notConnected', 'notices.exceptions',
+  'offering.ofBot', 'offering.approval', 'offering.topics', 'offering.spends', 'offering.title', 'offering.reach',
+  'offering.calm', 'offering.normal', 'offering.active', 'offering.halved', 'offering.howMany', 'offering.quiet',
+  'offering.quietDetail', 'offering.quietOff', 'offering.quietFrom', 'offering.quietTo', 'profileYear', 'youCard.title',
+  'youCard.edit', 'youCard.forBots', 'outOfOffice.title', 'helpDesk.title', 'helpDesk.note', 'mode.title', 'mode.help',
+  'way.title', 'rules.title', 'deeds.title', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'conversing.cards',
+  'conversing.cardsNote', 'models.areConnected', 'models.noneConnected', 'models.connected',
   // The settings, a section for each subject.
   'settingsSections', 'profileYear', 'notices.levels', 'notices.exceptions', 'notices.chimes', 'notices.chimeHelp',
   'notices.requests', 'notices.requestsNote', 'notices.answers', 'notices.answersNote', 'notices.routines',

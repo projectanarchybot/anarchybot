@@ -103,9 +103,13 @@ class FlowsTest : Walking() {
         await(hasText(words.appsPage_work))
         picture("apps")
         tap(hasContentDescription(words.settings))
-        await(hasText(words.app_leave))
+        await(tag("settingsEntry"))
         picture("configuracoes")
         everythingIsNamed()
+        openSection("dispositivos")
+        await(hasText(words.app_leave))
+        everythingIsNamed()
+        goBack()
         goBack()
         tap(hasText(words.apps["conversas"]!!))
         tap(hasText("Nina"))
@@ -430,6 +434,7 @@ class FlowsTest : Walking() {
     private fun lockingTheScreen() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        openSection("dispositivos")
         // With no lock on the device there is nothing to open the app with.
         reach(hasText(words.app_lock))
         await(hasText(words.app_lockMissing))
@@ -464,7 +469,7 @@ class FlowsTest : Walking() {
         shell("locksettings clear --old $PIN")
     }
 
-    /** From the settings, where the lock was just turned off. */
+    /** From the devices of the settings, where the lock was just turned off. */
     private fun leaving() {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()

@@ -119,6 +119,7 @@ data class Arrangement(
     val apps: List<String> = emptyList(),
     /** What was pinned of what the bots made. */
     val made: List<String> = emptyList(),
+    val way: OwnWay = OwnWay(),
 )
 
 /** A message with the words searched for, and the piece of it around them. */

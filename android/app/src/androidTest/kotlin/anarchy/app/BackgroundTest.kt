@@ -108,6 +108,7 @@ class BackgroundTest : Walking("ground") {
         choose("top", "mountains")
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        openSection("aparencia")
         reach(hasContentDescription(pages.background_changeNamed))
         await(tag("saveBackground"))
         drawn("fundo-janela")
@@ -121,6 +122,7 @@ class BackgroundTest : Walking("ground") {
         reach(tag("saveBackground"))
         awaitGone(tag("saveBackground"))
         until("the choice was not saved") { chosen?.scene == "sea" }
+        goBack()
         goBack()
     }
 

@@ -44,7 +44,7 @@ private fun tabOf(here: Place): Place? =
     when (here) {
         Place.Agenda, is Place.Page -> Place.Apps
         is Place.Folder -> Place.Chats
-        Place.Settings -> null
+        is Place.Settings -> null
         else -> here
     }
 

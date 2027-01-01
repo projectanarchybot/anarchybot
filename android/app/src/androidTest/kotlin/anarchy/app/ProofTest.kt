@@ -140,7 +140,7 @@ class ProofTest : Walking("proof") {
 
     /** In the background and on another page: touched in the shade, and back returns there. */
     private fun fromAnotherPage() {
-        comeBack("#/configuracoes")
+        comeBack("#/configuracoes/dispositivos")
         await(hasText(words.app_leave))
         called()
         device.openNotification()
