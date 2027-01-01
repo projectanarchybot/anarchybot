@@ -2671,7 +2671,7 @@ const pt = {
     failed: 'Não deu para ligar. Confira o que foi digitado e a senha de aplicativo.',
     enterWith: (name: string) => `Entrar com ${name}`,
     orPassword: 'Ou com o endereço e uma senha de aplicativo:',
-    entryDown: 'Entrar com a conta está fora do ar agora. Volta sozinho.',
+    entryDown: 'Entrar com a conta está indisponível no momento. Volta sozinho.',
     linked: 'Já ligadas',
     removeTitle: (name: string) => `Desligar ${name}?`,
     removeText: 'Nada é apagado na conta: ela só deixa de aparecer aqui.',

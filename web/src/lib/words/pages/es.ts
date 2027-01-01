@@ -2657,7 +2657,7 @@ const es: PageWords = {
     failed: 'No se pudo conectar. Revisa lo que escribiste y la contraseña de aplicación.',
     enterWith: (name: string) => `Entrar con ${name}`,
     orPassword: 'O con la dirección y una contraseña de aplicación:',
-    entryDown: 'Entrar con la cuenta está fuera de servicio ahora. Vuelve solo.',
+    entryDown: 'Entrar con la cuenta no está disponible en este momento. Vuelve solo.',
     linked: 'Ya conectada',
     removeTitle: (name: string) => `¿Desconectar ${name}?`,
     removeText: 'No se borra nada en la cuenta: solo deja de mostrarse aquí.',

@@ -68,6 +68,12 @@ const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { na
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
+/** The pictures of the page arrive after what they are on, and a picture of the screen taken first leaves them blank. */
+const pictured = (page: Page) => page.waitForFunction(() => [...document.images].every((one) => one.complete))
+const entering = (name: string) => async (page: Page) => {
+  await appears('button', name)(page)
+  await pictured(page)
+}
 const waitingToEnter = async (page: Page) => {
   await page.getByRole('button', { name: 'Entrar com Google' }).click()
   await expect(page.getByText('Termine de entrar no Google, na outra aba.')).toBeVisible()
@@ -1375,9 +1381,9 @@ const screens: Screen[] = [
     { name: 'correio', path: '/?scene=life#/email', prepare: mailLoaded },
     { name: 'ligar-agenda', path: '/?scene=day#/agenda', prepare: appears('heading', 'Ligar a agenda') },
     { name: 'ligar-correio', path: '/?scene=day#/email', prepare: appears('heading', 'Ligar o e-mail') },
-    { name: 'entrar-correio', path: '/?scene=day&entry#/email', prepare: appears('button', 'Entrar com Microsoft') },
-    { name: 'entrar-agenda', path: '/?scene=day&entry#/agenda', prepare: appears('button', 'Entrar com Google') },
-    { name: 'entrar-fora-do-ar', path: '/?scene=day&entry=down#/email', prepare: appears('button', 'Entrar com Google') },
+    { name: 'entrar-correio', path: '/?scene=day&entry#/email', prepare: entering('Entrar com Microsoft') },
+    { name: 'entrar-agenda', path: '/?scene=day&entry#/agenda', prepare: entering('Entrar com Google') },
+    { name: 'entrar-fora-do-ar', path: '/?scene=day&entry=down#/email', prepare: entering('Entrar com Google') },
     { name: 'entrar-esperando', path: '/?scene=day&entry#/email', prepare: waitingToEnter },
     { name: 'entrar-loja', path: '/?scene=store&entry#/prontos/servicos', prepare: theWholeOfGoogle },
   ].flatMap((screen): Screen[] => [
@@ -2144,7 +2150,7 @@ const behindTheMenu = (way: BackgroundWay, scene: Scene) => ({
   },
   prepare: async (page: Page) => {
     await expect(page.locator('[data-scene]').first()).toBeAttached()
-    await page.waitForFunction(() => [...document.images].every((one) => one.complete))
+    await pictured(page)
   },
 })
 /** The menu as the boards of its drawings show it: each way, each scene, folded and with no bot. */

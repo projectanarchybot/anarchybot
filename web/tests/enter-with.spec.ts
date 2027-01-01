@@ -15,6 +15,7 @@ test('e-mail is entered with Google, and the screen waits for the way back', asy
   const problems = problemsOf(page)
   await open(page, '/?scene=day&entry#/email')
   await expect(enter(page, 'Microsoft')).toBeVisible()
+  for (const name of ['Google', 'Microsoft']) await expect.poll(() => enter(page, name).locator('img').evaluate((mark: HTMLImageElement) => mark.naturalWidth)).toBeGreaterThan(0)
   await faultless(page, problems)
   const opened = page.waitForEvent('popup')
   await enter(page, 'Google').click()
@@ -30,7 +31,7 @@ test('the calendar is entered with Google only, and says when that is out', asyn
   await open(page, '/?scene=day&entry=down#/agenda')
   await expect(enter(page, 'Google')).toBeVisible()
   await expect(enter(page, 'Microsoft')).toHaveCount(0)
-  await expect(page.getByText('Entrar com a conta está fora do ar agora. Volta sozinho.')).toBeVisible()
+  await expect(page.getByText('Entrar com a conta está indisponível no momento. Volta sozinho.')).toBeVisible()
   await faultless(page, problems)
 })
 
