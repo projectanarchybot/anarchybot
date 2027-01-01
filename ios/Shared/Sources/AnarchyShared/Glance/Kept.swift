@@ -108,6 +108,13 @@ public struct Act: Codable, Sendable, Equatable {
 
     /// Pressed twice, it is the same one.
     public var key: String { "\(deed.rawValue):\(target):\(at ?? "")" }
+
+    /// Lines said to be put on the list of shopping, one for each.
+    public static func listed(_ said: String, on entries: [Item], _ words: any Words) -> Act {
+        let lines = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        let list = shoppingList(entries, words)
+        return Act(deed: .add, target: lines, kind: "entry", title: lines, list: list)
+    }
 }
 
 /// An act waiting for the server: whose it is, and when it was pressed.

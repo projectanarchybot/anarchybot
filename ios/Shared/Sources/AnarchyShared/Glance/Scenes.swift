@@ -12,7 +12,7 @@ private let mostCards = 3
 public let answeredFromOutside: Set = ["read", "search", "edit", "command", "web", "tool", "ask", "press", "fill"]
 
 /// Of those, the ones that send something.
-private let sends = "press"
+let sending = "press"
 
 func talk(to bot: String, _ start: String = "") -> Tap {
     .open("#/nova/\(bot)" + (start.isEmpty ? "" : "/\(start)"))
@@ -158,24 +158,22 @@ private func waiting(_ input: Input, _ bot: Agent?, showsText: Bool) -> Glimpse 
     guard let request = requests.min(by: { $0.at < $1.at }) else {
         return opening(w.app_nothingWaits, w.about(.waiting), art: Icons.check, color: "green")
     }
-    let kind = request.approval.kind
     let name = input.team?.agent(request.agentId).name ?? ""
-    let sending = kind == sends
-    let title = sending ? w.mayISend : w.wants(name, w.requestNames[kind] ?? kind)
-    let about = request.title.isEmpty ? request.approval.target : request.title
+    let asked = wanting(request, name, w)
     let open = conversation(request.conversationId)
     var keys = [Glimpse.Press(label: w.app_readIt, tap: open)]
-    if answeredFromOutside.contains(kind), showsText {
+    if asked.answerable, showsText {
         keys.append(
             input.asked(request.approval.id)
                 ? Glimpse.Press(label: w.sendingAnswer, tap: open, strong: true)
                 : Glimpse.Press(
-                    label: sending ? w.send : w.authorize,
+                    label: asked.sends ? w.send : w.authorize,
                     tap: .act(Act(deed: .yes, target: request.approval.id)), strong: true))
     }
     return .said(
         Glimpse.Said(
-            face: input.bot(request.agentId), title: title, line: showsText ? about : w.app_unlockToRead, open: open,
+            face: input.bot(request.agentId), title: asked.title, line: showsText ? asked.about : w.app_unlockToRead,
+            open: open,
             keys: keys, waits: true,
             locked: [w.app_waitsForYou(name)] + (requests.count > 1 ? [w.app_andMoreRequests(requests.count - 1)] : [])
         ))

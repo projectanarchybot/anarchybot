@@ -86,6 +86,7 @@ final class Graph {
     private var holds = 0
     /// The widgets are drawn once for the changes that come in a burst.
     private var redrawing: Task<Void, Never>?
+    private var working: Task<Void, Never>?
     private var seen: (() -> Void)?
     private let network = NWPathMonitor()
     /// Made at the first call: the system takes its time, which the opening of the app is spared.
@@ -157,7 +158,17 @@ final class Graph {
         team = state
         if !visible && choices.notices { Notices.tell(before, state, words) }
         if case .offline = state.link { seek() }
-        if state.link == .signedOut { emptyWidgets() } else { tellWidgets(before, state) }
+        if state.link == .signedOut {
+            emptyWidgets()
+        } else {
+            tellWidgets(before, state)
+            if before.workspace?.live != state.workspace?.live || before.link != state.link
+                || before.workspace?.requests != state.workspace?.requests
+                || before.workspace?.runs != state.workspace?.runs
+            {
+                tellWork()
+            }
+        }
         call?.follow(state.phone)
         if call == nil, let ringing = state.phone.ringing, ringing.id != rung {
             rung = ringing.id
@@ -183,11 +194,37 @@ final class Graph {
         }
     }
 
+    /// The work that goes on, as the system shows it. One telling at a time, in the order of the news.
+    private func tellWork() {
+        guard let server = session?.server.key, team.workspace != nil else { return }
+        let wanted = choices.notices ? goings(team, words, followed: followedWork()) : []
+        let telling = Telling(
+            goings: wanted, server: server, person: team.me, language: choices.language,
+            online: team.link == .online, visible: visible)
+        let last = working
+        working = Task {
+            await last?.value
+            await tellSystem(telling)
+        }
+    }
+
     /// Leaving the server, or no longer being let in, empties every widget.
     private func emptyWidgets() {
         redrawing?.cancel()
         shelf?.forget()
         WidgetCenter.shared.reloadAllTimelines()
+        let last = working
+        working = Task {
+            await last?.value
+            await endWork()
+        }
+    }
+
+    /// A place a button of a widget or a shortcut asked for, which comes before or after the app is in front.
+    func takeAskedPlace() {
+        guard let place = UserDefaults.standard.string(forKey: placeAsked) else { return }
+        UserDefaults.standard.removeObject(forKey: placeAsked)
+        asked = .some(place)
     }
 
     /// A place a widget asked to open, as an address of the web.
@@ -287,17 +324,17 @@ final class Graph {
 
     func appeared() {
         visible = true
-        if let bot = UserDefaults.standard.string(forKey: callAsked) {
-            UserDefaults.standard.removeObject(forKey: callAsked)
-            asked = .some("#/nova/\(bot)/ligar")
-        }
+        takeAskedPlace()
         seen = seen ?? hold()
         tell { $0.retryNow() }
+        tellWork()
     }
 
     /// Closed in the background: at once, or after what the system gives when notices are wanted.
     func left() {
         visible = false
+        // What is shown may go without news from now on.
+        tellWork()
         guard let letGo = seen else { return }
         seen = nil
         guard choices.notices, session != nil else { return letGo() }

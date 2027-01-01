@@ -55,6 +55,7 @@ struct Root: View {
         .environment(\.locale, Locale(identifier: graph.choices.language))
         .preferredColorScheme(scheme)
         .task { await graph.begin() }
+        .onReceive(NotificationCenter.default.publisher(for: .placeAsked)) { _ in graph.takeAskedPlace() }
     }
 
     private var scheme: ColorScheme? {
@@ -110,10 +111,12 @@ private struct Inside: View {
         switch parts.first {
         case "conversa" where parts.count == 2: return .chat(parts[1], [])
         case "novo-bot": return .newBot
+        case "pedidos": return .requests
         case "nova" where parts.count > 1:
             let bot = parts[1]
             switch parts.count > 2 ? parts[2] : "" {
-            case "gasto": return .begin(bot, words.app_draftExpense)
+            case "gasto":
+                return .begin(bot, words.app_draftExpense + parts.dropFirst(3).joined(separator: "/"))
             case "tarefa": return .begin(bot, words.app_draftTask)
             case "lista": return .begin(bot, words.app_draftList)
             case "ligar":

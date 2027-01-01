@@ -51,6 +51,7 @@ targets:
         UILaunchScreen:
           UIColorName: window
         UIAppFonts: [geist.ttf, geist_mono.ttf]
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -77,7 +78,13 @@ targets:
       # Drawn with what the app is drawn with.
       - App/Sources/Look
       - path: App/Generated
-        excludes: [Info.plist, Reasons.xcconfig, Widgets.plist, "*.entitlements", Assets.xcassets/AppIcon.appiconset]
+        excludes:
+          - Info.plist
+          - Reasons.xcconfig
+          - Widgets.plist
+          - "*.entitlements"
+          - Assets.xcassets/AppIcon.appiconset
+          - "**/AppShortcuts.strings"
       - ../android/shared/src/main/res/font/geist.ttf
       - ../android/shared/src/main/res/font/geist_mono.ttf
     dependencies:

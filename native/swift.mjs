@@ -240,12 +240,24 @@ function reasons({ pt, en }) {
 }
 
 /** The titles the system shows of the widgets and of what they ask, which it takes from files of its own. */
+/** The words of the shortcuts, as `ios/App/Sources/Shortcuts.swift` has them. */
+const SPOKEN = ['app_talkToBot', 'newConversation', 'app_addToList', 'app_noteSpending', 'app_seeWaiting']
+
 function titles(languages) {
-  return Object.entries(languages).map(([language, said]) => {
+  return Object.entries(languages).flatMap(([language, said]) => {
     const lines = Object.entries(said)
-      .filter(([name, word]) => /^(app_|call_phone$)/.test(name) && word.kind === 'text')
+      .filter(([name, word]) => /^(app_|call_phone$|newConversation$)/.test(name) && word.kind === 'text')
       .map(([name, word]) => `${text(name)} = ${text(word.value)};`)
-    return [`app/${language}.lproj/Localizable.strings`, lines.join('\n') + '\n']
+    // What is said to Siri names the app; the English words are those written in the code.
+    const phrases = SPOKEN.map((name) => {
+      const spoken = (words) => `${words[name].value} ${language === 'pt' ? 'no' : 'in'} \${applicationName}`
+      const english = `${languages.en[name].value} in \${applicationName}`
+      return `${text(english)} = ${text(spoken(said))};`
+    })
+    return [
+      [`app/${language}.lproj/Localizable.strings`, lines.join('\n') + '\n'],
+      [`app/${language}.lproj/AppShortcuts.strings`, phrases.join('\n') + '\n'],
+    ]
   })
 }
 

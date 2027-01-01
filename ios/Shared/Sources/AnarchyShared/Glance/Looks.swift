@@ -51,20 +51,7 @@ public struct Looks {
     public func now(_ shown: Set<Glance>) async -> Bool {
         session.start()
         defer { session.stop() }
-        let waited = ContinuousClock.now + patience
-        while session.state.link != .online {
-            if session.state.link == .signedOut {
-                shelf.forget()
-                return false
-            }
-            guard ContinuousClock.now < waited, (try? await Task.sleep(for: .milliseconds(100))) != nil else {
-                return false
-            }
-        }
-        // The team comes right after the welcome.
-        while session.state.workspace?.me == nil, ContinuousClock.now < waited {
-            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return false }
-        }
+        guard await reached() else { return false }
         let me = session.state.me
         let server = session.server.key
         let pressed = shelf.pending
@@ -82,6 +69,32 @@ public struct Looks {
             shelf.keep(Snapshot(server: server, workspace: workspace, language: language))
         }
         return fetched != nil
+    }
+
+    /// Stops what a bot is doing in a conversation. False when the server did not say it took it.
+    public func halt(_ conversationId: String, agentId: String) async -> Bool {
+        session.start()
+        defer { session.stop() }
+        guard await reached() else { return false }
+        return await ask(Commands.stop(conversationId, agentId: agentId)) != nil
+    }
+
+    /// Waits for the server and for the team, which comes right after the welcome.
+    private func reached() async -> Bool {
+        let waited = ContinuousClock.now + patience
+        while session.state.link != .online {
+            if session.state.link == .signedOut {
+                shelf.forget()
+                return false
+            }
+            guard ContinuousClock.now < waited, (try? await Task.sleep(for: .milliseconds(100))) != nil else {
+                return false
+            }
+        }
+        while session.state.workspace?.me == nil, ContinuousClock.now < waited {
+            guard (try? await Task.sleep(for: .milliseconds(100))) != nil else { return false }
+        }
+        return true
     }
 
     private func ask(_ command: Command) async -> Reply? {

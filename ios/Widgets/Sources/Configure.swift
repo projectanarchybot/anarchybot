@@ -4,33 +4,6 @@ import AnarchyShared
 import AppIntents
 import WidgetKit
 
-/// A bot of one server, as one widget keeps it: `server|person|bot`.
-struct BotEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "app_widgetName_bot"
-    static let defaultQuery = BotQuery()
-
-    let id: String
-    let name: String
-
-    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-
-    var parts: [String] { id.split(separator: "|", omittingEmptySubsequences: false).map(String.init) }
-}
-
-private func bots() -> [BotEntity] {
-    guard let snapshot = shelf?.snapshot else { return [] }
-    let team = snapshot.team
-    return team.bots.map { BotEntity(id: "\(snapshot.server)|\(team.me)|\($0.id)", name: $0.name) }
-}
-
-struct BotQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [BotEntity] {
-        (bots() + everyBot()).filter { identifiers.contains($0.id) }
-    }
-
-    func suggestedEntities() async throws -> [BotEntity] { bots() }
-}
-
 /// "Todos", where all may be chosen.
 private func everyBot() -> [BotEntity] {
     guard let snapshot = shelf?.snapshot else { return [] }
@@ -40,10 +13,10 @@ private func everyBot() -> [BotEntity] {
 
 struct BotOrAllQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [BotOrAll] {
-        (everyBot() + bots()).filter { identifiers.contains($0.id) }.map(BotOrAll.init)
+        (everyBot() + botsKept()).filter { identifiers.contains($0.id) }.map(BotOrAll.init)
     }
 
-    func suggestedEntities() async throws -> [BotOrAll] { (everyBot() + bots()).map(BotOrAll.init) }
+    func suggestedEntities() async throws -> [BotOrAll] { (everyBot() + botsKept()).map(BotOrAll.init) }
 }
 
 /// The same bots, with "Todos" before them.

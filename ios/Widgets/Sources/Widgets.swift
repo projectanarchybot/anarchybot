@@ -154,6 +154,7 @@ private struct Second: WidgetBundle {
         MoneyWidget()
         WeekWidget()
         MorningWidget()
+        WorkWidget()
     }
 }
 

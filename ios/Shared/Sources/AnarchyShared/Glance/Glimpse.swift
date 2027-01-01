@@ -16,6 +16,12 @@ public struct Face: Sendable, Equatable {
     public let shape: String
     public let color: String
     public let state: BotState
+
+    public init(shape: String, color: String, state: BotState) {
+        self.shape = shape
+        self.color = color
+        self.state = state
+    }
 }
 
 public enum Glimpse: Sendable, Equatable {

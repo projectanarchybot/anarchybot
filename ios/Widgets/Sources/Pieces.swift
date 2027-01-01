@@ -81,15 +81,25 @@ struct Presses: View {
             ForEach(keys.indices, id: \.self) { at in
                 let key = keys[at]
                 Touched(shown: shown, tap: key.tap) {
-                    HStack(spacing: 6) {
-                        if let art = key.art { Icon(art: art, ink: key.strong ? Tint.onStrong : Tint.ink, size: 16) }
-                        Line(text: key.label, weight: .semibold, ink: key.strong ? Tint.onStrong : Tint.ink)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(key.strong ? Tint.strong : Tint.field, in: Capsule())
+                    Pill(label: key.label, strong: key.strong, art: key.art)
                 }
             }
         }
+    }
+}
+
+struct Pill: View {
+    let label: String
+    var strong = false
+    var art: Art?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let art { Icon(art: art, ink: strong ? Tint.onStrong : Tint.ink, size: 16) }
+            Line(text: label, weight: .semibold, ink: strong ? Tint.onStrong : Tint.ink)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .background(strong ? Tint.strong : Tint.field, in: Capsule())
     }
 }
 

@@ -19,13 +19,18 @@ var shelf: Shelf? {
 
 /// Takes what was pressed and reads again what the widgets show, over a session of its own.
 func lookAfresh(_ shown: Set<Glance>) async {
+    await withServer { looks in _ = await looks.now(shown) }
+}
+
+/// Does something with the server of the app, over a session that is open only meanwhile.
+func withServer(_ run: @escaping @Sendable @TeamActor (Looks) async -> Void) async {
     guard let shelf, let server = Keeper.kept() else { return }
     let door = await Door(device: deviceName)
-    await look(door, server, shelf, shown)
+    await over(door, server, shelf, run)
 }
 
 @TeamActor
-private func look(_ door: Door, _ server: Server, _ shelf: Shelf, _ shown: Set<Glance>) async {
+private func over(_ door: Door, _ server: Server, _ shelf: Shelf, _ run: @TeamActor (Looks) async -> Void) async {
     let session = Session(door: door, server: server, store: Unkept(), zone: TimeZone.current.identifier)
-    _ = await Looks(session: session, shelf: shelf).now(shown)
+    await run(Looks(session: session, shelf: shelf))
 }

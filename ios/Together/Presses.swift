@@ -51,10 +51,20 @@ struct CallBotIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        UserDefaults.standard.set(bot, forKey: callAsked)
+        await askFor("#/nova/\(bot)/ligar")
         return .result()
     }
 }
 
-/// Where the app finds the bot a widget asked to call.
-let callAsked = "callAsked"
+/// Where the app finds the place a button or a shortcut asked it to open; no address of outside writes it.
+let placeAsked = "placeAsked"
+
+extension Notification.Name {
+    static let placeAsked = Notification.Name("anarchy.placeAsked")
+}
+
+@MainActor
+func askFor(_ place: String) {
+    UserDefaults.standard.set(place, forKey: placeAsked)
+    NotificationCenter.default.post(name: .placeAsked, object: nil)
+}
