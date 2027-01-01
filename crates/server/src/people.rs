@@ -21,6 +21,7 @@ impl Session {
                 conversation_id,
                 places,
                 ends_at,
+                asks,
             } => {
                 let several = match (places, ends_at) {
                     (Some(places), Some(ends_at)) => Some(Several { places, ends_at }),
@@ -28,10 +29,12 @@ impl Session {
                     _ => return Err(CoreError::Invalid("say how many and until when")),
                 };
                 let (link, token_hash) = access::invitation(app)?;
-                match conversation_id {
+                let id = match conversation_id {
                     Some(group) => core.invite_guest(&label, group, token_hash).await?,
                     None => core.invite(&label, role, several, token_hash).await?,
-                }
+                };
+                core.mark_invitation(id, self.who.person.clone(), asks)
+                    .await?;
                 return Ok(Some(Payload::Link(link)));
             }
             Command::InviteLink { id } => {
@@ -40,6 +43,7 @@ impl Session {
                 return Ok(Some(Payload::Link(link)));
             }
             Command::RemoveInvite { id } => core.remove_invitation(id).await?,
+            Command::AnswerJoin { id, yes } => core.answer_join(id, yes).await?,
             Command::SetRole { id, role, role_id } => {
                 let (held, browsers) = core.set_role(id.clone(), role, role_id).await?;
                 held_anew(app, &id, held, &browsers);
@@ -136,6 +140,7 @@ impl Session {
                     used: invitation.used,
                 })
                 .collect(),
+            requests: core.join_requests().await?,
             roles,
             public: self.app.access.web_address().is_some(),
         })

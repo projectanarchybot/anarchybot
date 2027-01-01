@@ -201,6 +201,7 @@ const pt = {
     retry: 'Tentar novamente',
     limit: (name: string) => `${name} no limite do mês`,
     limitOfAll: (name: string) => `${name} parou no limite de todos`,
+    limitOfAsker: (name: string) => `${name} parou no limite de quem pediu`,
     limitOfDay: (name: string) => `${name} no limite do dia`,
     limitOfAllDay: (name: string) => `${name} parou no limite do dia de todos`,
     limitValue: (used: string, limit: string) => `${used} de ${limit}`,

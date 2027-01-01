@@ -94,7 +94,8 @@ export function describe(
       return { title: (activity.kind === 'repeating' ? t.pill.stopped : t.pill.failed)(name), detail }
     }
     case 'limit': {
-      const ofMonth = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
+      const ofAsker = activity.of === 'you'
+      const ofMonth = ofAsker ? t.pill.limitOfAsker : activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
       const ofDay = activity.of === 'all' ? t.pill.limitOfAllDay : t.pill.limitOfDay
       const limit = activity.day ? ofDay : ofMonth
       const { usedUsd, limitUsd, estimated } = activity

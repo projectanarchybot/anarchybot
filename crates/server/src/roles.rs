@@ -83,6 +83,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::LinkCard { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
+        | Command::TaskTeam { .. }
         | Command::ItemLists
         | Command::Items { .. }
         | Command::Money { .. }
@@ -243,6 +244,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::JoinSkills { .. }
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
+        | Command::JoinTask { .. }
+        | Command::LeaveTask { .. }
+        | Command::LeadTask { .. }
+        | Command::FinishPart { .. }
+        | Command::Deliver { .. }
+        | Command::Judge { .. }
         | Command::KeepRoutines { .. }
         | Command::MoveConversation { .. }
         | Command::MailAwaited
@@ -412,6 +419,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerReports
         | Command::CloseAnswerReport { .. }
         | Command::RemoveInvite { .. }
+        | Command::AnswerJoin { .. }
+        | Command::PeopleUse
+        | Command::SetPersonLimit { .. }
         | Command::RemovePerson { .. }
         | Command::RemoveRole { .. }
         | Command::Rename { .. }
@@ -648,7 +658,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 578);
+        assert_eq!(kinds.len(), 588);
         Ok(())
     }
 

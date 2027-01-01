@@ -33,6 +33,7 @@
   const entering = lazy(() => import('./entering/Entering.svelte'))
   const accountDoor = lazy(() => import('./entering/AccountDoor.svelte'))
   const join = lazy(() => import('./entering/Join.svelte'))
+  const waitingToJoin = later(() => import('./entering/Waiting.svelte'))
   // Only for a new server, and until there is a bot.
   const preparing = lazy(() => import('./preparing/Preparing.svelte'))
   const firstBot = lazy(() => import('./preparing/FirstBot.svelte'))
@@ -281,7 +282,9 @@
   {#if app.invitation === undefined}
   {const expired = $derived(app.link.expired)}
   {const door = $derived(app.link.door)}
-    {#if door?.door === 'account'}
+    {#if app.link.waiting}
+      {#await waitingToJoin() then { default: Waiting }}<Waiting />{/await}
+    {:else if door?.door === 'account'}
       {#await accountDoor() then { default: AccountDoor }}<AccountDoor {door} />{/await}
     {:else}
       {#await entering() then { default: Entering }}<Entering {expired} {door} />{/await}

@@ -50,14 +50,28 @@ const DRAWN: People = {
   public: true,
 }
 
+/** The house of the drawing of the team, with somebody at the door. */
+const CREW: People = {
+  you: 'owner',
+  people: [
+    { id: 'owner', name: 'Marina', role: 'owner' },
+    { id: 'bia', name: 'Bia', role: 'member' },
+    { id: 'theo', name: 'Théo', role: 'member' },
+  ],
+  invitations: [],
+  requests: [{ id: 'carla', name: 'Carla', at: Date.now() - 2 * 60_000 }],
+  roles: [],
+  public: true,
+}
+
 export class DemoPeople {
   #report: People
   #shares: Share[]
   /** Who uses each bot that was asked about. */
   #bots = new Map<string, BotPeople>()
 
-  constructor(drawn: boolean) {
-    this.#report = drawn ? DRAWN : COMMON
+  constructor(drawn: boolean, crew = false) {
+    this.#report = crew ? CREW : drawn ? DRAWN : COMMON
     this.#shares = drawn ? ['shopping', 'calendar', 'bills'] : ['shopping', 'calendar']
     if (drawn) {
       const people = [
@@ -88,6 +102,13 @@ export class DemoPeople {
       case 'putRole':
         this.#report = { ...this.#report, roles: [...roles.filter((one) => one.id !== question.named.id), question.named] }
         break
+      case 'answerJoin': {
+        const { requests = [] } = this.#report
+        const asking = requests.find((one) => one.id === question.id)
+        const joined = question.yes && asking ? [...people, { id: asking.id, name: asking.name, role: 'member' as const }] : people
+        this.#report = { ...this.#report, people: joined, requests: requests.filter((one) => one !== asking) }
+        break
+      }
       case 'removeRole':
         this.#report = { ...this.#report, roles: roles.filter((one) => one.id !== question.id) }
         break

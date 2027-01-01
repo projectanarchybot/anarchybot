@@ -14,6 +14,13 @@ use crate::{
 /// What the document of a removed thing is tied to while the removal can still be undone.
 const ASIDE: &str = "removed:";
 
+/// A document somebody handed in for a task that `?1` reads: handing it in is showing it to them.
+const HANDED_IN: &str = "EXISTS (SELECT 1 FROM deliveries v JOIN items t ON t.id = v.item,
+        json_each(v.files) f
+    WHERE json_extract(f.value, '$.id') = d.item_id AND NOT json_extract(f.value, '$.attachment')
+        AND (t.owner IS NULL OR t.owner = ?1 OR EXISTS (
+            SELECT 1 FROM item_people p WHERE p.item = t.id AND p.who = ?1)))";
+
 /// A file kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,7 +90,10 @@ impl Store {
     /// Fails when the person sees no document with this id.
     pub async fn document(&self, sight: Sight, item_id: ItemId) -> Result<Document, StoreError> {
         self.read(move |connection| {
-            let sql = format!("{} AND d.item_id = ?2", listed());
+            let sql = format!(
+                "SELECT d.item_id, d.name, d.extension, d.kind, d.bytes FROM documents d
+                JOIN items i ON i.id = d.item_id WHERE d.item_id = ?2 AND ({SEEN} OR {HANDED_IN})"
+            );
             connection
                 .prepare_cached(&sql)?
                 .query_row(params![sight, item_id], read_document)

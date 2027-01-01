@@ -25,6 +25,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Spinner from '../ui/Spinner.svelte'
+  import SwitchLine from '../ui/SwitchLine.svelte'
   import Initial from './Initial.svelte'
   import InviteMail from './InviteMail.svelte'
   import NamedRolesCard from './NamedRolesCard.svelte'
@@ -52,6 +53,8 @@
   let role = $state<Role>('member')
   let renaming = $state(false)
   let invited = $state<'one' | 'several'>('one')
+  /** Off until turned on, so that a link lets in as it always did. */
+  let asks = $state(false)
 
   async function reload(): Promise<People> {
     report = await app.ask({ type: 'people' })
@@ -82,7 +85,7 @@
   async function invite() {
     const typed = label.trim()
     if (typed === '') return
-    if (!(await make({ type: 'invite', label: typed, role }))) return
+    if (!(await make({ type: 'invite', label: typed, role, asks }))) return
     invitedAs = typed
     label = ''
   }
@@ -116,6 +119,21 @@
       {#if !asking.failure}<Spinner label={t.settingsPage.loading} />{/if}
     {:else}
       <div class="flex min-w-0 flex-col gap-3.5">
+        {#each report.requests ?? [] as request, index (request.id)}
+          <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-label={t.people.wantsIn(request.name)}>
+            <div class="flex items-center gap-3">
+              <Initial name={request.name} tone={index} />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate font-semibold">{t.people.wantsIn(request.name)}</span>
+                <span class="text-13 text-muted">{t.people.openedLink(Math.floor((now() - request.at) / 60_000))}</span>
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <Button look="strong" class="h-11 px-4.5" onclick={() => change({ type: 'answerJoin', id: request.id, yes: true })}>{t.people.letIn}</Button>
+              <Button class="h-11 px-4.5" onclick={() => change({ type: 'answerJoin', id: request.id, yes: false })}>{t.people.turnAway}</Button>
+            </div>
+          </section>
+        {/each}
         <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="{id}-invite">
           <h2 class="text-16 font-semibold" id="{id}-invite">{t.people.invite}</h2>
           <Segmented
@@ -128,7 +146,7 @@
             bind:value={invited}
           />
           {#if invited === 'several'}
-            <SeveralInvite invitations={report.invitations} {reload} />
+            <SeveralInvite invitations={report.invitations} {reload} {asks} />
           {:else}
             <form
               class="flex flex-wrap gap-2"
@@ -160,6 +178,7 @@
               {/if}
             </div>
           {/if}
+          <SwitchLine name={t.people.askFirst} help={t.people.askFirstHelp} get={() => asks} set={(on) => (asks = on)} />
           {#if !report.public && invited === 'several'}<p class="text-13 text-orange-ink">{t.people.onlyHereAt(computer.in)}</p>{/if}
           <p class="text-13 text-muted">{t.people.trustAt(computer.in)}</p>
         </section>

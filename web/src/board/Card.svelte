@@ -15,7 +15,7 @@
   import Icon from '../ui/Icon.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
   import Segments from '../ui/Segments.svelte'
-  import { beside, dayFor, finishedAt, KEYS_HINT, planMove, reorder, withBot } from './board'
+  import { beside, dayFor, finishedAt, KEYS_HINT, mayChange, planMove, reorder, withBot } from './board'
   import { cardDrag } from './drag'
 
   type Props = {
@@ -37,6 +37,7 @@
   let { workspace, item, parts = [], selected = false, column, place, online, onmove, onpick, onremove }: Props = $props()
 
   const app = useApp()
+  const changes = $derived(app.participates && mayChange(item, app.person))
   const stage = $derived(item.stage ?? 'todo')
   const agent = $derived(item.agentId === undefined ? undefined : app.agent(item.agentId))
   const states: Record<Stage, BotState> = { todo: 'resting', doing: 'working', waiting: 'waiting', done: 'done' }
@@ -79,6 +80,9 @@
   }
 
   const items = $derived.by(() => {
+    const parted = !item.repeat && { name: t.board.seeParts, chosen: () => (location.hash = partsHref(item.id)) }
+    // Who was only added to it opens it, and is offered nothing else.
+    if (!mayChange(item, app.person)) return [parted].filter((one) => one !== false)
     const busy = withBot(item)
     const open = item.conversationId !== undefined && { name: t.board.open, chosen: () => (location.hash = conversationHref(item.conversationId!)) }
     return [
@@ -92,7 +96,7 @@
       place >= 0 && { name: t.teamCare.unline, chosen: () => online(false) },
       place < 0 && stage === 'todo' && !busy && agent !== undefined && !item.repeat && { name: t.teamCare.line, chosen: () => online(true) },
       open,
-      !item.repeat && { name: t.board.seeParts, chosen: () => (location.hash = partsHref(item.id)) },
+      parted,
       { name: t.board.change, chosen: () => (location.hash = taskHref(item.id)) },
       // A card a bot is on is stopped first.
       !busy && { name: t.board.remove, danger: true, chosen: () => onremove(item) },
@@ -100,7 +104,7 @@
   })
 
   function keys(event: KeyboardEvent) {
-    if (!event.altKey || !app.participates) return
+    if (!event.altKey || !changes) return
     const to = event.key === 'ArrowLeft' ? beside(item, -1) : event.key === 'ArrowRight' ? beside(item, 1) : undefined
     const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : undefined
     if (to === undefined && by === undefined) return
@@ -150,7 +154,7 @@
     <span class="sr-only">{doers.map((one) => one.name).join(', ')}</span>
   {:else if agent}
     {agent.name}
-  {:else if app.participates && !withBot(item)}
+  {:else if changes && !withBot(item)}
     <button type="button" class="relative z-10 text-muted" aria-label="{t.board.anyone}: {t.board.pick}" onclick={() => onpick(item)}>{t.board.anyone}</button>
   {:else}
     <span class="text-muted">{t.board.anyone}</span>
@@ -163,7 +167,7 @@
     narrow.current ? 'rounded-[22px] bg-panel' : 'rounded-[20px] bg-card',
     selected ? 'border-2 border-blue' : stage === 'waiting' ? 'border-[1.5px] border-orange' : 'border-line',
   ]}
-  draggable={app.participates}
+  draggable={changes}
   ondragstart={(event) => {
     cardDrag.carry(event, item.id)
     // Told after the drag began, so that the picture carried is the card as it was.

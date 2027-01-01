@@ -43,6 +43,7 @@ const LET_GO: &[&str] = &[
     "read_marks",
     "missed_summaries",
     "stand_ins",
+    "join_requests",
 ];
 
 /// Columns that are keys, which are deleted at once and never kept.

@@ -4,7 +4,7 @@
   import { stopwatch } from '../lib/format'
   import type { Activity } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { agentHref, conversationHref, settingsHref } from '../lib/route'
+  import { agentHref, conversationHref, settingsHref, USAGE } from '../lib/route'
   import { nameOf, nextOf } from '../limits/limits'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -98,6 +98,8 @@
       {@render action(t.pill.connect, 'logIn', app.owns ? () => (location.hash = settingsHref('modelos')) : undefined)}
     {:else if activity.state === 'failed'}
       {@render action(t.pill.retry, 'retry', app.participates ? resume : undefined)}
+    {:else if activity.of === 'you'}
+      {@render action(t.pill.raise, 'trendingUp', app.manages ? () => (location.hash = USAGE) : undefined)}
     {:else}
       {const raise = $derived(activity.of === 'all' ? settingsHref('limite') : agentHref(activity.agentId))}
       {@render action(t.pill.raise, 'trendingUp', app.owns ? () => (location.hash = raise) : undefined)}

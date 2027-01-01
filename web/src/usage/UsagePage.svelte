@@ -1,10 +1,16 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  const peopleUse = later(() => import('./PeopleUse.svelte'))
+</script>
+
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { plain, usd } from '../lib/format'
   import { monthTitle } from '../lib/page-format'
   import { latest } from '../lib/latest.svelte'
-  import type { Workspace } from '../lib/protocol'
+  import type { MonthUsage, Workspace } from '../lib/protocol'
   import { APPS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
@@ -29,6 +35,7 @@
   const LISTED = 12
 
   const app = useApp()
+  const totalOf = (used: number, of: number | undefined) => (of === undefined ? usd(used) : t.usagePage.byPerson.of(usd(used), plain(of)))
 
   /** Months before this one. */
   let back = $state(0)
@@ -59,6 +66,16 @@
     {usd(total, estimated)}
     {#if limitUsd !== undefined}<span class="text-13 font-normal tracking-normal text-muted">{t.outOf(plain(limitUsd))}</span>{/if}
   </p>
+{/snippet}
+
+<!-- Where it came from, and what each person spent and may for who takes care of the people. -->
+{#snippet rest(usage: MonthUsage, limit: number | undefined)}
+  <SourceList {usage} />
+  {#if app.manages}
+    {#await peopleUse() then { default: PeopleUse }}
+      <PeopleUse title={monthTitle(first, now())} total={totalOf(usage.spentUsd, limit)} rev={spent} />
+    {/await}
+  {/if}
 {/snippet}
 
 {#snippet limits(size: string)}
@@ -101,7 +118,7 @@
       <section class="card flex-none rounded-3xl!">
         {#if lines.length > 0}<AgentList rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
       </section>
-      <SourceList {usage} />
+      {@render rest(usage, limit)}
     {:else}
       <!-- One that is left alone on a line takes all of it. -->
       <div class="flex flex-none flex-wrap gap-3.5 *:flex-1 *:basis-55">
@@ -135,7 +152,7 @@
       <section class="card flex-none overflow-x-auto">
         {#if lines.length > 0}<AgentTable rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
       </section>
-      <SourceList {usage} />
+      {@render rest(usage, limit)}
     {/if}
   </div>
 </SectionPage>

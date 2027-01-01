@@ -78,6 +78,7 @@ const LEFT_HERE: &str = "
     -- The folders of the browser stay, and with them what they are signed in to and opened.
     DELETE FROM browser_logins;
     DELETE FROM browser_visits;
+    DELETE FROM join_requests;
     DELETE FROM invitations;
     DELETE FROM app_keys;
     -- What failed on this machine says nothing of the one it goes to.
@@ -358,7 +359,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 61] = [
+    const LEFT: [&str; 62] = [
         // Another system is told by this server alone.
         "tells.key",
         "tells.key_nonce",
@@ -395,6 +396,7 @@ mod tests {
         "google_logins.nonce",
         "google_logins.value",
         "invitations.token_hash",
+        "join_requests.token_hash",
         "mail_accounts.password",
         "mail_accounts.password_nonce",
         "pay_alone.nonce",

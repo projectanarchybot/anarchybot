@@ -16,6 +16,10 @@ use crate::{
 /// person is bound as `?1`.
 pub(crate) const SEEN: &str = "(owner IS NULL OR owner = ?1)";
 
+/// [`SEEN`] for the list of things, which also shows a task to who is listed on it.
+pub(crate) const OPEN_TO: &str = "(owner IS NULL OR owner = ?1 OR EXISTS (
+    SELECT 1 FROM item_people p WHERE p.item = items.id AND p.who = ?1))";
+
 /// [`SEEN`] for a table of a join, the person bound as `?{at}`.
 pub(crate) fn seen(table: &str, at: u32) -> String {
     format!("({table}.owner IS NULL OR {table}.owner = ?{at})")

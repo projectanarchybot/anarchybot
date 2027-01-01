@@ -8,7 +8,7 @@ use crate::{
     access::{owner_of_new, used},
     approvals,
     binned::{self, Gone},
-    board, items, preferences, routines,
+    board, items, preferences, routines, teamwork,
 };
 
 /// Every agent, or only one.
@@ -168,6 +168,7 @@ impl Store {
                 connection.execute(sql, [id])?;
             }
             approvals::cancel(connection, None, id, at)?;
+            teamwork::bot_left(connection, id, at)?;
             board::release(connection, id, at)?;
             board::settle(connection, at)?;
             let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";

@@ -198,6 +198,7 @@ const es: Words = {
     retry: 'Intentar de nuevo',
     limit: (name) => `${name} llegó al límite del mes`,
     limitOfAll: (name) => `${name} se detuvo en el límite de todos`,
+    limitOfAsker: (name) => `${name} se detuvo en el límite de quien pidió`,
     limitOfDay: (name) => `${name} llegó al límite del día`,
     limitOfAllDay: (name) => `${name} se detuvo en el límite del día de todos`,
     limitValue: (used, limit) => `${used} de ${limit}`,

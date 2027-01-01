@@ -270,7 +270,29 @@ export type People = {
   roles: NamedRole[]
   /** Whether a link works on other computers. */
   public: boolean
+  /** Who opened a link that waits for a yes. */
+  requests?: JoinRequest[]
 }
+
+export type JoinRequest = { id: string; name: string; at: number }
+
+/** One on a task, a person or a bot by `bot`. `returned` counts what came back. */
+export type TaskPerson = { who: string; name: string; bot: boolean; leads: boolean; done: boolean; returned: number }
+
+export type DeliveredFile = { id: string; name: string; bytes: number; attachment: boolean }
+
+/** `approved` is absent while it waits. */
+export type Delivery = { id: string; who: string; name: string; bot: boolean; text: string; files: DeliveredFile[]; at: number; approved?: boolean; why: string }
+
+export type TaskTeam = {
+  people: TaskPerson[]
+  deliveries: Delivery[]
+  others: TaskPerson[]
+  manages: boolean
+  checks: boolean
+}
+
+export type PersonUse = { id: string; name: string; usedUsd: number; limitUsd?: number; owner: boolean }
 
 /** Saved agents to start a conversation with. Changing it changes no conversation. */
 export type Group = { id: string; projectId: string; name: string; agentIds: string[] }
@@ -941,7 +963,7 @@ export type Activity = { agentId: string } & (
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
   /** The amounts are not told to who only looks. */
-  | { state: 'limit'; usedUsd?: number; limitUsd?: number; of: 'agent' | 'all'; estimated?: true; day?: true }
+  | { state: 'limit'; usedUsd?: number; limitUsd?: number; of: 'agent' | 'all' | 'you'; estimated?: true; day?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
@@ -2262,7 +2284,7 @@ export type Door = AccountStanding | HomeStanding
 export type Link =
   /** `renew`: the server is another one than this page came from, of this version when it says it. */
   | { state: 'online'; renew?: string }
-  | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
+  | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door; waiting?: true }
 
 /** Why the server refused. The screen writes the words. */
 export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'notCopied' | 'unknown'
@@ -3542,6 +3564,7 @@ export type Question =
   /** An address that downloads that file once. From outside the computer it takes the code. */
   | { type: 'export'; code?: string }
   | PeopleQuestion
+  | TeamworkQuestion
   | DeskQuestion
   | FilesQuestion
   | NoticeQuestion
@@ -3715,10 +3738,21 @@ export type ToolsStatus = {
 
 export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
 
+export type TeamworkQuestion =
+  | { type: 'taskTeam'; id: string }
+  | { type: 'joinTask'; id: string; who: string; bot: boolean }
+  | { type: 'leaveTask' | 'leadTask'; id: string; who: string }
+  | { type: 'finishPart'; id: string; who: string; done: boolean }
+  | { type: 'deliver'; id: string; text: string; documents: string[] }
+  | { type: 'judge'; delivery: string; approved: boolean; why: string }
+  | { type: 'peopleUse' }
+  | { type: 'setPersonLimit'; id: string; limitUsd?: number }
+
 export type PeopleQuestion =
   | { type: 'people' }
   /** With `places` and `endsAt`, a link for that many people. */
-  | { type: 'invite'; label: string; role: Role; conversationId?: string; places?: number; endsAt?: number }
+  | { type: 'invite'; label: string; role: Role; conversationId?: string; places?: number; endsAt?: number; asks?: boolean }
+  | { type: 'answerJoin'; id: string; yes: boolean }
   /** Another link for an invitation that waits, which ends the older one. */
   | { type: 'inviteLink'; id: string }
   | { type: 'removeInvite'; id: string }
@@ -4597,6 +4631,8 @@ type ReplyData = {
   proposals: Profile[]
   signIn: SignInNext
   people: People
+  taskTeam: TaskTeam
+  peopleUse: PersonUse[]
   botPeople: BotPeople
   shares: Share[]
   link: string

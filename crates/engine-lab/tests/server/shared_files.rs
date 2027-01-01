@@ -7,14 +7,14 @@ const PUBLIC: &str = "https://anarchy.example";
 const PAGE_LIKE: &str = "<!doctype html><script>alert(document.cookie)</script>";
 
 /// Someone who came in to take part, and keeps to themselves what they send.
-struct Member {
-    tab: Tab,
-    cookie: String,
-    id: String,
+pub(super) struct Member {
+    pub(super) tab: Tab,
+    pub(super) cookie: String,
+    pub(super) id: String,
 }
 
 impl Running {
-    async fn takes_part(&self, owner: &mut Tab, name: &str) -> Result<Member> {
+    pub(super) async fn takes_part(&self, owner: &mut Tab, name: &str) -> Result<Member> {
         let cookie = self.joined(owner, name, "member").await?;
         let (tab, me) = self.greeted(&cookie).await?;
         let id = me["id"].as_str().context("no id")?.to_owned();
@@ -32,7 +32,7 @@ impl Running {
         Ok(item["id"].as_str().context("no id")?.to_owned())
     }
 
-    async fn documented(&self, cookie: &str, id: &str) -> Result<Answer> {
+    pub(super) async fn documented(&self, cookie: &str, id: &str) -> Result<Answer> {
         let path = format!("/documents/{id}");
         self.get(&path, &[("Cookie", cookie)]).await
     }

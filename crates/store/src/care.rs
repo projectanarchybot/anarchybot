@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, ApprovalId, ConversationId, FlowRunId, ItemId, MessageId, PersonId, ProjectId,
     Removal, Store, StoreError, TurnId, access::seen, approvals, audience::turn_off_barred, board,
-    conversations, recipes, routines, team,
+    conversations, recipes, routines, team, teamwork,
 };
 
 /// The order a line begins in, for a query that joins its card as `i`.
@@ -290,6 +290,7 @@ impl Store {
                 WHERE agent_id = ?1 AND state IN ('queued', 'waiting', 'limit', 'paused')";
             connection.execute(sql, params![agent, at])?;
             approvals::cancel(connection, None, &agent, at)?;
+            teamwork::bot_left(connection, &agent, at)?;
             board::release(connection, &agent, at)?;
             board::settle(connection, at)?;
             let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";

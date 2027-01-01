@@ -109,6 +109,7 @@
     {"type": "agenda", "from": "2026-12-01", "to": "2026-12-31"},
     {"type": "items"},
     {"type": "itemHistory", "id": "a"},
+    {"type": "taskTeam", "id": "a"},
     {"type": "money", "month": "2026-12"},
     {"type": "itemLists"},
     {"type": "itemChanges", "kind": "entry", "list": "a"},
@@ -137,6 +138,12 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "joinTask", "id": "a", "who": "b", "bot": false},
+    {"type": "leaveTask", "id": "a", "who": "b"},
+    {"type": "leadTask", "id": "a", "who": "b"},
+    {"type": "finishPart", "id": "a", "who": "b", "done": true},
+    {"type": "deliver", "id": "a", "text": "done", "documents": []},
+    {"type": "judge", "delivery": "a", "approved": true, "why": ""},
     {"type": "askToPrepare", "engine": "claude", "model": "m", "name": "n", "job": "a"},
     {"type": "putBotTrials", "agentId": "a", "trials": [{"ask": "a", "expect": ""}]},
     {"type": "runBotTrials", "agentId": "a", "projectId": "p"},
@@ -444,6 +451,9 @@
     {"type": "rename", "name": "n"},
     {"type": "inviteLink", "id": "a"},
     {"type": "removeInvite", "id": "a"},
+    {"type": "answerJoin", "id": "a", "yes": true},
+    {"type": "peopleUse"},
+    {"type": "setPersonLimit", "id": "a", "limitUsd": 5},
     {"type": "removePerson", "id": "a"},
     {"type": "people"}
   ],

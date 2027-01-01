@@ -198,6 +198,7 @@ const en: Words = {
     retry: 'Try again',
     limit: (name) => `${name} hit the monthly limit`,
     limitOfAll: (name) => `${name} stopped at the limit of everyone`,
+    limitOfAsker: (name) => `${name} stopped at the limit of who asked`,
     limitOfDay: (name) => `${name} hit the daily limit`,
     limitOfAllDay: (name) => `${name} stopped at the daily limit of everyone`,
     limitValue: (used, limit) => `${used} of ${limit}`,

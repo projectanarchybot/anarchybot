@@ -18,7 +18,7 @@ pub(super) const STRANGER: i64 = 20;
 /// What is said for the two answers that waited.
 const TWO_HELD: &str = "anarchy: 2 avisos aguardaram o fim do silêncio";
 /// Time enough for what would be done to have been done.
-const SETTLED: Duration = Duration::from_millis(500);
+pub(super) const SETTLED: Duration = Duration::from_millis(500);
 
 pub(super) fn subscribe(endpoint: &str) -> Value {
     json!({
@@ -405,7 +405,7 @@ async fn the_limit_of_the_month_is_told_near_its_end() -> Result<()> {
 
 /// Quiet hours that hold now and cross midnight, whatever the hour of the run: in a zone where
 /// it is just past it.
-fn quiet_across_midnight(days: &[u8]) -> Result<Value> {
+pub(super) fn quiet_across_midnight(days: &[u8]) -> Result<Value> {
     let hour = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 3600 % 24;
     // The names of these zones have the sign the other way round.
     let zone = match hour {

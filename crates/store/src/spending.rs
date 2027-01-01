@@ -37,6 +37,8 @@ pub struct Over {
     pub estimated: bool,
     /// The limit of a day, not of the month.
     pub of_day: bool,
+    /// The limit of the person who asked, not of the agent nor of all.
+    pub of_person: bool,
 }
 
 /// The month so far.
@@ -247,6 +249,7 @@ pub(crate) fn reached(
                 of_all,
                 estimated,
                 of_day,
+                of_person: false,
             }));
         }
     }

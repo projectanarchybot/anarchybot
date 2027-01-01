@@ -271,6 +271,8 @@ pub enum ActivityState {
         estimated: bool,
         /// The limit of a day, not of the month.
         of_day: bool,
+        /// The limit of the person who asked.
+        of_person: bool,
     },
     Queued {
         /// 1 is whoever works now, or the next one when nobody does.
@@ -322,6 +324,7 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                     of_all: over.of_all,
                     estimated: over.estimated,
                     of_day: over.of_day,
+                    of_person: over.of_person,
                 },
                 // Raised meanwhile: it may be taken up again.
                 None => ActivityState::Stopped,

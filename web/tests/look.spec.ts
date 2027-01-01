@@ -64,6 +64,13 @@ const goUp = async (page: Page) => {
 }
 
 const appears = (role: 'button' | 'dialog' | 'textbox' | 'heading' | 'link', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const handingIn = async (page: Page) => {
+  await page.getByRole('button', { name: 'Entregar', exact: true }).click()
+  const window = page.getByRole('dialog')
+  await window.getByRole('textbox').fill('Cartaz e lista de materiais')
+  await window.locator('input[type=file]').setInputFiles({ name: 'cartaz.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await expect(window.getByText('cartaz.pdf')).toBeVisible()
+}
 const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { name: /^Viagem/ }).click()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
@@ -1821,6 +1828,31 @@ const screens: Screen[] = [
   ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso', 'lugar'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
+  // People working together, on each size the drawing has.
+  ...[
+    { name: 'f535-f536-equipe', path: 'quadro/festa/partes', prepare: appears('button', 'Pedir ajuste') },
+    { name: 'f537-uso', path: 'uso', prepare: async (page: Page) => page.getByRole('button', { name: 'Mudar limites' }).scrollIntoViewIfNeeded() },
+    { name: 'f537-limites', path: 'uso', prepare: opening('Mudar limites') },
+    { name: 'f538-pedido', path: 'configuracoes/pessoas', prepare: appears('button', 'Liberar acesso') },
+  ].flatMap(({ name, path, prepare }): Screen[] =>
+    [
+      { name, path: `/?scene=crew#/${path}`, prepare },
+      { name: `celular-${name}`, path: `/?scene=crew#/${path}`, size: phone, prepare },
+    ],
+  ),
+  { name: 'f538-espera', path: '/?scene=waiting#/', prepare: appears('heading', 'Solicitação enviada') },
+  { name: 'celular-f538-espera', path: '/?scene=waiting#/', size: phone, prepare: appears('heading', 'Solicitação enviada') },
+  // A request that was declined or ran out, and the window where a part is handed in.
+  ...[
+    {
+      name: 'f538-encerrada',
+      path: '/?scene=waiting#/',
+      setup: (page: Page) => page.route('**/session', (route) => route.fulfill({ status: 401 })),
+      prepare: (page: Page) => expect(page.getByRole('heading', { name: 'A solicitação foi encerrada' })).toBeVisible({ timeout: 15_000 }),
+      expected: REFUSED_SESSION,
+    },
+    { name: 'f536-entrega', path: '/?scene=crew#/quadro/feira/partes', prepare: handingIn },
+  ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'busca', path: '/?scene=still#/conversas', prepare: searching },
   { name: 'tablet-busca', path: '/?scene=still#/conversas', size: tablet, prepare: searching },
   { name: 'celular-busca', path: '/?scene=still#/conversas', size: phone, prepare: searching },
