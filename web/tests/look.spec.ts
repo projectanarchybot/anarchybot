@@ -1511,8 +1511,8 @@ const screens: Screen[] = [
     },
     { name: 'slides', file: 'recife', prepare: appears('button', 'Apresentar') },
     { name: 'slides-apresentando', file: 'recife', prepare: opening('Apresentar') },
-    { name: 'quadro-branco', file: 'festa', prepare: appears('button', 'Papel: Quem leva o bolo?') },
-    { name: 'quadro-branco-tarefas', file: 'festa', prepare: opening('Virar tarefas') },
+    { name: 'quadro-branco', file: 'festa', prepare: appears('button', 'Nota: Quem leva o bolo?') },
+    { name: 'quadro-branco-tarefas', file: 'festa', prepare: opening('Gerar tarefas') },
   ].flatMap(({ name, file, prepare }): Screen[] => {
     const screen = { name, path: `/?scene=documents#/arquivos/${file}`, setup: atDrawingHour, prepare }
     return [screen, { ...screen, name: `celular-${name}`, size: phone }]

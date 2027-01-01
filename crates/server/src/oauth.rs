@@ -159,9 +159,9 @@ fn hand_back(headers: &HeaderMap, query: &str) -> Response {
     let link = format!("{APP_RETURN}?{}", query.replace('&', "&amp;"));
     let language = language_of(headers);
     let (title, action) = language.pick(
-        ("Falta um toque", "Voltar ao aplicativo"),
-        ("Falta un toque", "Volver a la aplicación"),
-        ("One touch left", "Back to the app"),
+        ("Um último passo", "Voltar ao aplicativo"),
+        ("Un último paso", "Volver a la aplicación"),
+        ("One last step", "Back to the app"),
     );
     let head = format!("<meta http-equiv=\"refresh\" content=\"0;url={link}\">");
     let main = format!("<h1>{title}</h1><p><a href=\"{link}\">{action}</a></p>");

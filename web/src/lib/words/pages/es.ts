@@ -2541,7 +2541,7 @@ const es: PageWords = {
     openNotes: 'Abrir las notas',
     notes: 'Notas',
     noNotes: 'Sin notas en esta diapositiva.',
-    blocked: 'El navegador no dejó abrir otra ventana.',
+    blocked: 'El navegador bloqueó la ventana nueva.',
     empty: 'Todavía no hay diapositivas. Pídelas al bot.',
     missing: (name: string) => `Falta la foto ${name}`,
     about: (at: number) => `diapositiva ${at}`,
@@ -2568,7 +2568,7 @@ const es: PageWords = {
     dropped: 'Pieza suelta.',
     words: 'Texto de la nota',
     empty: 'Pizarra vacía. Toca Nota para empezar.',
-    badPhoto: 'Esta foto no cupo en la pizarra.',
+    badPhoto: 'No se pudo añadir esta foto.',
     presence: (name: string) => `${name} está aquí`,
   },
   toThings: {
