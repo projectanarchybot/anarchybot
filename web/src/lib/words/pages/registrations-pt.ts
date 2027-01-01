@@ -46,7 +46,7 @@ const guides: Guides = {
   ],
   protonpass: [
     'No Proton Pass, crie um cofre só para os bots e ponha nele os logins com o endereço do site. O acesso para programas é dos planos pagos.',
-    'Escreva o nome desse cofre, salve e entre na sua conta na página do Proton. O acesso, só de leitura e válido por um ano, é criado sozinho.',
+    'Escreva o nome desse cofre, salve e entre na sua conta na página do Proton. O acesso, só de leitura e válido por um ano, é criado automaticamente.',
   ],
 }
 
@@ -56,7 +56,7 @@ export default {
   steps: 'O cadastro, passo a passo',
   open: 'Abrir',
   enterProton: 'Entrar no Proton',
-  protonWaits: 'Entre na página do Proton. O cofre é ligado sozinho depois.',
+  protonWaits: 'Entre na página do Proton. Em seguida, o cofre é conectado automaticamente.',
   preparing: 'Preparando o programa do cofre.',
   copy: { redirect: 'Copiar o endereço de retorno', manifest: 'Copiar o manifesto', origin: 'Copiar o endereço' },
   fields: {

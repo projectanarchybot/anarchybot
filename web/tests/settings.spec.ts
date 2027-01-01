@@ -267,7 +267,7 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(form).toContainText('aparece no Telegram')
   await token.fill('123456:test-token')
   await page.keyboard.press('Enter')
-  await expect(form).toContainText('A mensagem já vai escrita')
+  await expect(form).toContainText('A mensagem já está escrita')
   await expect(form).not.toContainText('K7QM4XWP')
   await expect(token).toHaveCount(0)
   // The same code, drawn for the camera of a phone.

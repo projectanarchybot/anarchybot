@@ -42,7 +42,7 @@ const guides: Guides = {
   ],
   protonpass: [
     'En Proton Pass, crea una bóveda solo para los bots y pon en ella los accesos con la dirección del sitio. El acceso para programas es de los planes de pago.',
-    'Escribe el nombre de esa bóveda, guarda y entra en tu cuenta en la página de Proton. El acceso, de solo lectura y válido por un año, se crea solo.',
+    'Escribe el nombre de esa bóveda, guarda y entra en tu cuenta en la página de Proton. El acceso, de solo lectura y válido por un año, se crea automáticamente.',
   ],
 }
 
@@ -52,7 +52,7 @@ const words: RegistrationWords = {
   steps: 'El registro, paso a paso',
   open: 'Abrir',
   enterProton: 'Entrar en Proton',
-  protonWaits: 'Entra en la página de Proton. La bóveda se conecta sola después.',
+  protonWaits: 'Entra en la página de Proton. Después, la bóveda se conecta automáticamente.',
   preparing: 'Preparando el programa de la bóveda.',
   copy: { redirect: 'Copiar la dirección de retorno', manifest: 'Copiar el manifiesto', origin: 'Copiar la dirección' },
   fields: {

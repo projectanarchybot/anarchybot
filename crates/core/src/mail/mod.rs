@@ -251,7 +251,7 @@ impl Inner {
         };
         found
             .map(|(imap, smtp)| (server(imap), server(smtp)))
-            .ok_or_else(|| anarchy_store::StoreError::NotFound("mail server").into())
+            .ok_or_else(|| StoreError::NotFound("mail server").into())
     }
 
     /// What the file of a test says of `what`, one line of a name and where it is.

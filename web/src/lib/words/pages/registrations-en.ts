@@ -42,7 +42,7 @@ const guides: Guides = {
   ],
   protonpass: [
     'In Proton Pass, make a vault only for the bots and put there the logins with the address of the site. Access for programs is of the paid plans.',
-    'Write the name of that vault, save and sign in to your account on Proton’s page. The access, read-only and good for a year, is made by itself.',
+    'Write the name of that vault, save and sign in to your account on Proton’s page. The access, read-only and good for a year, is created automatically.',
   ],
 }
 
@@ -52,7 +52,7 @@ const words: RegistrationWords = {
   steps: 'The registration, step by step',
   open: 'Open',
   enterProton: 'Sign in to Proton',
-  protonWaits: 'Sign in on Proton’s page. The vault is connected by itself afterwards.',
+  protonWaits: 'Sign in on Proton’s page. The vault is then connected automatically.',
   preparing: 'Getting the program of the vault ready.',
   copy: { redirect: 'Copy the return address', manifest: 'Copy the manifest', origin: 'Copy the address' },
   fields: {
