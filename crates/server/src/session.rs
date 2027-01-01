@@ -546,10 +546,17 @@ impl Session {
                 let done = core.disconnect_whatsapp().await;
                 return self.settings_later(request, false, ready(done));
             }
+            // Tells the chat it was tied, which takes as long as its service does.
+            Command::PickChatNumber { way, number } => {
+                let (app, person) = (Arc::clone(&self.app), self.who.person.clone());
+                let picked = async move { app.core.pick_chat_number(way, person, number).await };
+                return self.settings_later(request, false, picked);
+            }
             command @ (Command::NewTelegramCode
             | Command::NewWhatsappCode
             | Command::RetryWhatsapp
-            | Command::NewChatCode { .. }
+            | Command::AwaitChat { .. }
+            | Command::EndChatWait { .. }
             | Command::UntieChat { .. }) => {
                 let person = self.who.person.clone();
                 let done = match command {
@@ -559,7 +566,11 @@ impl Session {
                         core.retry_whatsapp();
                         Ok(())
                     }
-                    Command::NewChatCode { way } => core.new_chat_code(way, person),
+                    Command::AwaitChat { way } => core.await_chat(way, &person),
+                    Command::EndChatWait { way } => {
+                        core.end_chat_wait(way, &person);
+                        Ok(())
+                    }
                     Command::UntieChat { way } => core.untie_chat(way, person).await,
                     _ => Ok(()),
                 };
@@ -2263,7 +2274,9 @@ impl Session {
             | Command::NewWhatsappCode
             | Command::RetryWhatsapp
             | Command::DisconnectWhatsapp
-            | Command::NewChatCode { .. }
+            | Command::AwaitChat { .. }
+            | Command::PickChatNumber { .. }
+            | Command::EndChatWait { .. }
             | Command::UntieChat { .. }
             | Command::Terminals
             | Command::OpenTerminal { .. }

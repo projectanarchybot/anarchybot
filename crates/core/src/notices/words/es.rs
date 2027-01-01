@@ -56,6 +56,8 @@ pub(super) const ES: Words = Words {
     already_answered: "Este pedido ya se respondió",
     too_long: "El pedido es demasiado largo para mostrarlo aquí. Responde en la pantalla.",
     tied: "Conectado. Los avisos llegan aquí.",
+    tied_as: ["Conectado a la cuenta de ", ". Los avisos llegan aquí."],
+    tie_number: ["Para vincular esta conversación, toca ", " en anarchy."],
     no_conversation: "Todavía no hay una conversación que reciba este mensaje.",
     reminder: "Recordatorio",
     calling: "Te está llamando",

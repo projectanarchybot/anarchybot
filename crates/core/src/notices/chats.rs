@@ -7,14 +7,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_store::{ConnectorError, Language, NoticeWay, PersonId, TelegramBot, WhatsappNumber};
+use anarchy_store::{
+    ConnectorError, Language, NoticeWay, PersonId, Registration, TelegramBot, WhatsappNumber,
+};
 use anarchy_tools::{
     Bot, Button, ChatError, Cloud, Discord, DiscordLine, Inbound, Messenger, OutFile, SLACK_API,
     Slack, SlackLine,
 };
 use serde::{Deserialize, Serialize};
 
-use super::{BotStatus, LinkStatus, WhatsappStatus, one_touch::Linking, words};
+use super::{BotStatus, LinkStatus, WhatsappStatus, numbered::Waits, one_touch::Linking, words};
 use crate::{
     Core, CoreError, Inner,
     registrations::{Provider, Values},
@@ -39,6 +41,8 @@ pub(super) struct State {
     errors: BTreeMap<NoticeWay, ConnectorError>,
     /// The link of one touch whose bot is awaited.
     pub(super) linking: Option<Linking>,
+    /// Who waits for their chat of Slack or of Discord.
+    pub(super) waits: Waits,
 }
 
 #[derive(Debug)]
@@ -104,6 +108,7 @@ impl State {
 
     fn forget(&mut self, way: NoticeWay) {
         self.codes.retain(|code| code.way != way);
+        self.waits.forget(way);
         self.errors.remove(&way);
         if way == NoticeWay::Telegram {
             self.linking = None;
@@ -418,19 +423,9 @@ impl Inner {
         }
     }
 
-    /// A bot of a chat was connected: whoever had tied a chat to the one before ties it again,
-    /// and the owner gets a code for theirs.
-    pub(crate) async fn chat_connected(&self, way: NoticeWay) -> Result<(), CoreError> {
-        self.store.forget_chats(way).await?;
-        let mut state = self.chats();
-        state.forget(way);
-        state.give(way, PersonId::owner())?;
-        self.notices.rewired(way).notify_one();
-        Ok(())
-    }
-
-    /// A bot of a chat was forgotten, and everything about it goes.
-    pub(crate) async fn chat_disconnected(&self, way: NoticeWay) -> Result<(), CoreError> {
+    /// A bot of a chat was connected or forgotten: everything about the one before goes, and
+    /// whoever had tied a chat to it ties it again.
+    pub(crate) async fn chat_replaced(&self, way: NoticeWay) -> Result<(), CoreError> {
         self.store.forget_chats(way).await?;
         self.chats().forget(way);
         self.notices.rewired(way).notify_one();
@@ -452,6 +447,13 @@ impl Inner {
         let discord = self.store.registration(discord, None).await?;
         let keys = number.as_ref().map(|number| self.keys(number));
         let setup = self.notices.setting().state;
+        let links = [&slack, &discord].map(|kept| {
+            let kept = kept.as_ref()?;
+            let provider = Provider::parse(&kept.provider)?;
+            chat_link(provider, &self.registration_values(provider, kept).ok()?)
+        });
+        let [slack_link, discord_link] = links;
+        let now = Instant::now();
         let state = self.chats();
         let code = |way| state.shown(way, person).filter(|_| !tied(way));
         let error = |way| state.errors.get(&way).copied();
@@ -460,14 +462,27 @@ impl Inner {
             code: code(way),
             error: error(way),
             bot,
+            open: None,
+            wait: None,
         };
         let offered = self.central.as_ref().and_then(|central| central.offers());
         let offered = offered.is_some_and(|offers| offers.telegram);
         let telegram_link =
             (bot.is_none() && offered).then(|| Linking::status(state.linking.as_ref()));
         let telegram = bot.map(|bot| status(NoticeWay::Telegram, bot.bot));
-        let slack = slack.map(|kept| status(NoticeWay::Slack, kept.shown));
-        let discord = discord.map(|kept| status(NoticeWay::Discord, kept.shown));
+        let app = |way, bot, link: Option<String>| {
+            let status = status(way, bot);
+            if status.tied {
+                return status;
+            }
+            BotStatus {
+                open: link,
+                wait: state.waits.status(way, person, now),
+                ..status
+            }
+        };
+        let slack = slack.map(|kept| app(NoticeWay::Slack, kept.shown, slack_link));
+        let discord = discord.map(|kept| app(NoticeWay::Discord, kept.shown, discord_link));
         let whatsapp = number.zip(keys).map(|(number, keys)| {
             WhatsappStatus {
                 tied: tied(NoticeWay::Whatsapp),
@@ -486,6 +501,24 @@ impl Inner {
             slack,
             discord,
         })
+    }
+}
+
+/// Where the chat with the bot of Slack or of Discord opens, when what was registered says enough.
+fn chat_link(provider: Provider, values: &Values) -> Option<String> {
+    let named = |id: &&str| !id.is_empty() && id.bytes().all(|one| one.is_ascii_alphanumeric());
+    match provider {
+        // The token of an app of Slack names the app in its third part.
+        Provider::SlackChat => {
+            let app = values.get("appToken")?.split('-').nth(2);
+            let app = app.filter(|id| id.starts_with('A')).filter(named)?;
+            Some(format!("https://slack.com/app_redirect?app={app}"))
+        }
+        Provider::Discord => {
+            let user = values.get("botUser").map(|id| id.as_str()).filter(named)?;
+            Some(format!("https://discord.com/users/{user}"))
+        }
+        _ => None,
     }
 }
 
@@ -563,7 +596,7 @@ impl Core {
         state.give(NoticeWay::Whatsapp, PersonId::owner())
     }
 
-    /// Makes another code for a person to tie their chat with.
+    /// Makes another code for a person to tie their chat of Telegram or of WhatsApp with.
     ///
     /// # Errors
     ///
@@ -608,6 +641,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use anyhow::{Context, Result};
+    use zeroize::Zeroizing;
 
     use super::*;
 
@@ -616,6 +650,26 @@ mod tests {
         state.give(NoticeWay::Telegram, person.clone())?;
         let code = state.shown(NoticeWay::Telegram, person);
         Ok((state, code.context("no code")?))
+    }
+
+    // Catches a button that leads nowhere, or to an address made of what a service said.
+    #[test]
+    fn the_chat_of_a_bot_opens_where_what_was_registered_names_it() {
+        let link = |provider, name: &str, value: &str| {
+            let value = Zeroizing::new(value.to_owned());
+            chat_link(provider, &Values::from([(name.to_owned(), value)]))
+        };
+        let slack = |token| link(Provider::SlackChat, "appToken", token);
+        let discord = |user| link(Provider::Discord, "botUser", user);
+
+        let app = "https://slack.com/app_redirect?app=A123";
+        assert_eq!(slack("xapp-1-A123-456-abc").as_deref(), Some(app));
+        assert_eq!(slack("xapp-good-token"), None);
+        assert_eq!(slack("xapp-1-A1&x=y-456"), None);
+        let user = "https://discord.com/users/500";
+        assert_eq!(discord("500").as_deref(), Some(user));
+        assert_eq!(discord("../500"), None);
+        assert_eq!(link(Provider::Github, "botUser", "500"), None);
     }
 
     #[test]

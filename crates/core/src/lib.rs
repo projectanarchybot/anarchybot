@@ -273,8 +273,8 @@ pub use mail::{
 pub use models::{Models, Offers};
 pub use notes::NotesFolder;
 pub use notices::{
-    BotStatus, LinkFailure, LinkStatus, Most, NoticeStatus, NumberProblem, NumberState, Trial,
-    TrialWhy, WhatsappStatus, WhyNotice,
+    BotStatus, ChatWait, LinkFailure, LinkStatus, Most, NoticeStatus, NumberProblem, NumberState,
+    TieFailure, Trial, TrialWhy, WhatsappStatus, WhyNotice,
 };
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};

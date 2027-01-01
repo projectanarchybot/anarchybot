@@ -253,26 +253,23 @@ impl Store {
     ///
     /// Fails when the database cannot be written.
     pub async fn tie_chat(&self, chat: Chat) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| tie(connection, &chat);
+        self.writer.write(change).await
+    }
+
+    /// Ties a chat as [`Self::tie_chat`] does, unless the chat or who writes in it is tied to
+    /// another person, who keeps it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn tie_free_chat(&self, chat: Chat) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            let Chat {
-                way,
-                person,
-                chat,
-                user,
-                language,
-                fresh: _,
-                heard_at,
-            } = chat;
-            drop_chats(connection, "way = ?1 AND chat = ?2", params![way, chat])?;
-            drop_chats(
-                connection,
-                "way = ?1 AND person_id = ?2",
-                params![way, person],
-            )?;
-            let sql = "INSERT INTO chats (way, person_id, chat, user, language, heard_at)
-                SELECT ?1, id, ?3, ?4, ?5, ?6 FROM people WHERE id = ?2 AND removed_at IS NULL";
-            let values = params![way, person, chat, user, language, heard_at];
-            Ok(connection.execute(sql, values)? > 0)
+            let sql = "SELECT EXISTS (SELECT 1 FROM chats
+                WHERE way = ?1 AND (chat = ?2 OR user = ?3) AND person_id <> ?4)";
+            let values = params![chat.way, chat.chat, chat.user, chat.person];
+            let taken: bool = connection.query_row(sql, values, |row| row.get(0))?;
+            Ok(!taken && tie(connection, &chat)?)
         };
         self.writer.write(change).await
     }
@@ -750,6 +747,28 @@ fn forget(connection: &Connection, way: NoticeWay) -> Result<(), StoreError> {
         connection.execute(&format!("DELETE FROM {table} WHERE way = ?1"), [way])?;
     }
     Ok(())
+}
+
+fn tie(connection: &Connection, chat: &Chat) -> Result<bool, StoreError> {
+    let Chat {
+        way,
+        person,
+        chat,
+        user,
+        language,
+        fresh: _,
+        heard_at,
+    } = chat;
+    drop_chats(connection, "way = ?1 AND chat = ?2", params![way, chat])?;
+    drop_chats(
+        connection,
+        "way = ?1 AND person_id = ?2",
+        params![way, person],
+    )?;
+    let sql = "INSERT INTO chats (way, person_id, chat, user, language, heard_at)
+        SELECT ?1, id, ?3, ?4, ?5, ?6 FROM people WHERE id = ?2 AND removed_at IS NULL";
+    let values = params![way, person, chat, user, language, heard_at];
+    Ok(connection.execute(sql, values)? > 0)
 }
 
 fn chat_of(row: &Row<'_>) -> rusqlite::Result<Chat> {

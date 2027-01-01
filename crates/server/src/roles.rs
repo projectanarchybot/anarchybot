@@ -132,7 +132,9 @@ pub(crate) fn least(command: &Command) -> Role {
         // Each person ties and unties their own chat, and is shown only what is theirs.
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
-        | Command::NewChatCode { .. }
+        | Command::AwaitChat { .. }
+        | Command::PickChatNumber { .. }
+        | Command::EndChatWait { .. }
         | Command::UntieChat { .. }
         // The order of one's own lists, which changes nothing of the others: who only reads
         // arranges theirs too.
@@ -615,7 +617,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 530);
+        assert_eq!(kinds.len(), 533);
         Ok(())
     }
 

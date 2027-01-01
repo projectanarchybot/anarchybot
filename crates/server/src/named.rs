@@ -540,7 +540,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
         | Command::RetryWhatsapp
-        | Command::NewChatCode { .. }
+        | Command::AwaitChat { .. }
+        | Command::PickChatNumber { .. }
+        | Command::EndChatWait { .. }
         | Command::OpenPreview { .. }
         | Command::OpenTerminal { .. }
         | Command::Pair

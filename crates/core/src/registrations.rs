@@ -423,7 +423,7 @@ impl Core {
             .await?;
         inner.vaults.forget();
         if let Some(way) = provider.chat_way() {
-            inner.chat_connected(way).await?;
+            inner.chat_replaced(way).await?;
         }
         inner.tell(Event::Connectors);
         Ok(())
@@ -448,7 +448,7 @@ impl Core {
             .await?;
         inner.vaults.forget();
         if let Some(way) = provider.chat_way() {
-            inner.chat_disconnected(way).await?;
+            inner.chat_replaced(way).await?;
         }
         inner.tell(Event::Connectors);
         Ok(())

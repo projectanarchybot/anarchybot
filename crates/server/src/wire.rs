@@ -13,7 +13,7 @@ use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
+    ByKey, CalendarSummary, CellSaved, Changes, ChatWait, DiffLine, DraftInput, Event, EventInput,
     FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
     LinkCard, LinkFailure, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage,
     Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice,
@@ -885,8 +885,17 @@ pub(crate) enum Command {
     DisconnectWhatsapp,
     /// Sets the number up at the service again.
     RetryWhatsapp,
-    /// A code for the chat of whoever asks on Slack or Discord.
-    NewChatCode {
+    /// Whoever asks is at the window of Slack or of Discord, and writes to the bot now.
+    AwaitChat {
+        way: NoticeWay,
+    },
+    /// The number whoever asks was told by the bot.
+    PickChatNumber {
+        way: NoticeWay,
+        number: u8,
+    },
+    /// The window was closed before the chat was tied.
+    EndChatWait {
         way: NoticeWay,
     },
     /// Unties the chat of whoever asks.
@@ -2724,6 +2733,11 @@ pub(crate) struct BotInfo {
     /// Of Telegram, while its chat is to be tied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) phone: Option<PhoneLink>,
+    /// Of Slack and of Discord, while the chat is to be tied: where it opens, and the wait.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) open: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) wait: Option<ChatWait>,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
 }

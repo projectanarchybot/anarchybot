@@ -264,6 +264,8 @@ fn phone_link(open: &str) -> Option<PhoneLink> {
 fn bot_info(bot: BotStatus) -> BotInfo {
     BotInfo {
         phone: None,
+        open: bot.open,
+        wait: bot.wait,
         name: bot.bot,
         chat: ChatInfo {
             tied: bot.tied,
