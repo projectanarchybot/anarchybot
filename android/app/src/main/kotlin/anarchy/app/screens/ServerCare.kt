@@ -73,7 +73,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import kotlinx.coroutines.withContext
 
 /** How often it is asked how far the looking goes. */
 private const val FIXING_MS = 700L
