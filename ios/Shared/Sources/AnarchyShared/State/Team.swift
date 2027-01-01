@@ -75,7 +75,7 @@ public struct TeamState: Sendable, Equatable {
     public var watches: Bool { workspace?.me?.role == "viewer" }
 
     /// Nothing said of who reads is the owner of a server of one person.
-    public var owns: Bool { workspace?.me?.role.map { $0 == owner } ?? true }
+    public var owns: Bool { workspace?.me.map { $0.role.isEmpty || $0.role == owner } ?? true }
 
     /// Who can still be talked to, the person's assistant first.
     public var bots: [Agent] {
