@@ -11,10 +11,12 @@ import anarchy.app.ui.Button
 import anarchy.app.ui.Opening
 import anarchy.shared.contract.CallCommands
 import anarchy.shared.link.LinkState
+import anarchy.shared.link.showsTheWeb
 import anarchy.shared.look.AnarchyTheme
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import android.graphics.Color
+import android.webkit.WebView
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
@@ -91,6 +93,11 @@ sealed interface Place {
 
     /** The call of a conversation. */
     data class Call(
+        val conversationId: String,
+    ) : Place
+
+    /** The browser of the bot of a conversation, which the person is called to. */
+    data class Browser(
         val conversationId: String,
     ) : Place
 
@@ -189,7 +196,6 @@ private suspend fun Graph.firstScreen() {
 private fun placeOf(address: String): Place? {
     val parts = address.removePrefix("#/").split('/')
     return when (parts.first()) {
-        // The app has no browser of its own: its conversation shows behind the one opened on the web.
         "conversa", "navegador" -> Place.Chat(parts[1])
         "ligacao" -> Place.Call(parts[1])
         "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
@@ -208,14 +214,26 @@ fun Inside(
 ) {
     val way = remember { Way(mutableStateListOf(Place.Home)) }
     val asked = activity.asked
+    // Whether what is asked came with the start, when there is nowhere the person was.
+    val starting = remember { booleanArrayOf(activity.asked != null) }
     LaunchedEffect(asked) {
+        val cold = starting[0]
+        starting[0] = false
         if (asked == null) return@LaunchedEffect
-        way.tab(Place.Home)
-        // The box of the first screen listens.
-        if (asked.endsWith("/falar")) activity.talking = true
-        placeOf(asked)?.let(way::go)
-        val server = activity.graph.session?.server
-        if (server != null && asked.startsWith(BROWSER_PLACE)) open(activity, "${server.origin}/$asked")
+        val browser = asked.startsWith(BROWSER_PLACE)
+        if (browser && showsTheWeb(WebView.getCurrentWebViewPackage()?.versionName)) {
+            val session = activity.graph.session ?: return@LaunchedEffect
+            val id = asked.removePrefix(BROWSER_PLACE)
+            if (!showBrowser(activity.graph, session, way, id, cold)) return@LaunchedEffect
+        } else {
+            way.tab(Place.Home)
+            // The box of the first screen listens.
+            if (asked.endsWith("/falar")) activity.talking = true
+            placeOf(asked)?.let(way::go)
+            // On a webview too old for the web, the browser of the phone opens it, over its conversation.
+            val server = activity.graph.session?.server
+            if (browser && server != null) open(activity, "${server.origin}/$asked")
+        }
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }
@@ -269,15 +287,19 @@ fun Inside(
                 Place.Agenda -> AgendaScreen(activity, state, way)
                 is Place.Chat -> ChatScreen(activity, state, way, place)
                 is Place.Call -> CallPlace(activity, state, way, place.conversationId)
+                is Place.Browser -> BotBrowser(activity, state, place.conversationId) { if (way.here == place) way.back() }
                 is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
                 is Place.Page -> PageScreen(activity, state, way, place)
             }
         }
+        RestartNews(activity, state, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         // The call that goes on follows the person through the other screens.
         if (way.here !is Place.Call && way.here !is Place.Chat) {
             OnCall(activity, state, way, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
+    val removal = state.workspace?.removal
+    if (removal != null && !graph.locked) RemovalSheet(activity, state, removal)
     // It waits while the bot it needs is being made.
     val shared = activity.shared
     if (shared != null && way.here != Place.NewBot && !graph.locked) {

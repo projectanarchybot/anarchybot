@@ -12,7 +12,7 @@ test('a flow going on is drawn step by step, with its ifs', async ({ page }) => 
   await expect(node(page, 'Comparar hotéis')).toContainText('Pronto')
   await expect(node(page, 'Conferir o preço')).toContainText('Fazendo')
   await expect(node(page, 'Escolher o hotel')).toContainText('Se couber no valor')
-  await expect(node(page, 'Pôr na agenda')).toContainText('Na fila')
+  await expect(node(page, 'Adicionar à agenda')).toContainText('Na fila')
 })
 
 test('a way more is made after a step, and taken out again', async ({ page }) => {

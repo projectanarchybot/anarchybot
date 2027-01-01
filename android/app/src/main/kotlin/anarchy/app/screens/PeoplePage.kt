@@ -8,6 +8,7 @@ import anarchy.app.ui.Button
 import anarchy.app.ui.Card
 import anarchy.app.ui.Choice
 import anarchy.app.ui.Confirm
+import anarchy.app.ui.Divider
 import anarchy.app.ui.Field
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
@@ -178,9 +179,6 @@ private fun WithAccess(
         }
     }
 }
-
-@Composable
-private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalColors.current.line))
 
 /** A line of who has access: what is done with it goes under the name once the letters are large. */
 @Composable

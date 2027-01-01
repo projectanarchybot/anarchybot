@@ -187,8 +187,9 @@ test('a sending the network drops says so and goes again', async ({ page }) => {
   await give(page, 'drop', 'nota.txt')
   await expect(page.getByRole('alert')).toHaveText('A conexão caiu durante o envio.')
   await press(page, 'Tentar novamente')
+  // The notice leaves as soon as it is asked again, before what is sent reaches the network.
+  await expect.poll(() => tries).toBe(2)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  expect(tries).toBe(2)
 })
 
 test('a conversation is renamed and deleted by command, and leaves when the server says', async ({ page }) => {

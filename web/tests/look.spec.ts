@@ -108,6 +108,46 @@ function careScreens(): Screen[] {
   })
 }
 
+/** Everything of the server in one place, what it opens and what it says of a restart (748 to 753, 556 and 557). */
+function serverScreens(): Screen[] {
+  const settings = '/?scene=still&called=Casa#/configuracoes'
+  const server = async (page: Page) => {
+    const card = page.getByRole('region', { name: 'Casa' })
+    await expect(card).toContainText('82 GB livres')
+    await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    return card
+  }
+  const opened = (button: string, shows: string) => async (page: Page) => {
+    await (await server(page)).getByRole('button', { name: button }).click()
+    await expect(page.getByRole('dialog')).toContainText(shows)
+  }
+  const removing = async (page: Page) => {
+    await opened('Remover o servidor', 'Não é possível desfazer')(page)
+    await page.getByRole('textbox', { name: 'Digite Casa para confirmar' }).fill('Casa')
+    await page.getByRole('dialog').getByRole('button', { name: 'Remover', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Removendo Casa' })).toContainText('Baixe o backup')
+  }
+  const paused = async (page: Page) => {
+    await (await server(page)).getByRole('switch', { name: 'Bots em execução' }).uncheck()
+    await page.evaluate(() => (location.hash = '#/conversa/pix'))
+    await expect(page.getByText('Os bots estão em pausa')).toBeVisible()
+  }
+  const said = (text: string) => (page: Page) => expect(page.getByText(text)).toBeVisible()
+  return everySize.flatMap(({ name: prefix, size }) =>
+    [
+      { name: 'f748-cartao', path: settings, prepare: async (page: Page) => void (await server(page)) },
+      { name: 'f751-consertar', path: settings, prepare: opened('Consertar', 'Conta do Codex') },
+      { name: 'f752-aconteceu', path: settings, prepare: opened('O que aconteceu', 'Falta de energia') },
+      { name: 'f753-remover', path: settings, prepare: opened('Remover o servidor', 'Não é possível desfazer') },
+      { name: 'f753-removendo', path: settings, prepare: removing },
+      { name: 'f749-pausados', path: settings, prepare: paused },
+      { name: 'f556-aviso', path: '/?scene=still&called=Casa&restart=soon#/', prepare: said('Atualização em 2 min') },
+      { name: 'f557-fora', path: '/?scene=offline&called=Casa&restart=soon#/', prepare: said('O servidor está sendo atualizado') },
+      { name: 'f557-voltou', path: '/?scene=still&called=Casa&restart=back#/', prepare: said('Falta de energia') },
+    ].map((screen): Screen => ({ ...screen, name: `${prefix}${screen.name}`, size, setup: atCareHour })),
+  )
+}
+
 /** The card of the addresses in each state, and what it opens. */
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
@@ -1829,6 +1869,7 @@ const screens: Screen[] = [
   ]),
   ...anywhereScreens(),
   ...careScreens(),
+  ...serverScreens(),
   ...elsewhereScreens(),
   ...voiceScreens(),
   ...notingScreens(),

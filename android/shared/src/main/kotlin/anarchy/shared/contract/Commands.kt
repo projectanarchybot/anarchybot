@@ -63,7 +63,7 @@ val COMMANDS_SENT =
         "undoAdjustment",
         "pair",
         "setDevice",
-    ) + CALL_COMMANDS + PAGE_COMMANDS + REPORT_COMMANDS
+    ) + CALL_COMMANDS + PAGE_COMMANDS + REPORT_COMMANDS + CARE_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(

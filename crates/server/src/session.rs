@@ -462,7 +462,7 @@ impl Session {
             Command::BackUp => {
                 let app = Arc::clone(&self.app);
                 let made = async move {
-                    app.backups.make(&app.core).await;
+                    app.backups.make(&app.core, &app.history).await;
                     Ok(())
                 };
                 return self.settings_later(request, false, made);
@@ -2999,6 +2999,8 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) | CoreError::Store(StoreError::Refused(_)) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
+        CoreError::Paused => Reason::Paused,
+        CoreError::NotCopied => Reason::NotCopied,
         CoreError::Store(StoreError::Changed) => Reason::Changed,
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
         CoreError::Store(StoreError::Masked) => Reason::Masked,
@@ -3022,6 +3024,8 @@ fn explain(error: &CoreError) -> (String, Option<String>) {
         | CoreError::OverLimit
         | CoreError::Offline
         | CoreError::Busy
+        | CoreError::Paused
+        | CoreError::NotCopied
         | CoreError::Store(
             StoreError::NotFound(_)
             | StoreError::Removed
