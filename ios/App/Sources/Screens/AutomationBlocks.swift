@@ -31,13 +31,13 @@ private func drawingOf(_ event: String) -> (art: Art, tone: String) {
 
 /// One part of the sentence: its drawing, what it says and what may be done with it.
 private struct Block<Drawing: View, Content: View>: View {
-    @Environment(\.pages) private var pages
+    @Environment(\.pages) var pages
     let label: String
     let ink: String
     var choices: [Choice] = []
     @ViewBuilder let drawing: Drawing
     @ViewBuilder let content: Content
-    @State private var menu = false
+    @State var menu = false
 
     var body: some View {
         Card {
@@ -67,8 +67,8 @@ private struct Drawn: View {
 }
 
 struct AutomationBlocks: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     @Binding var draft: Automation
     /// What of the person's it can listen to.
@@ -182,10 +182,7 @@ struct AutomationBlocks: View {
     private func until(_ missing: Missing) -> some View {
         Text(missing.every == "month" ? pages.automations_until_month : pages.automations_until_week).letters()
         Pick(
-            name: pages.automations_untilWhen,
-            options: (1...monthDays).map { ("month:\($0)", pages.automations_monthDay(String($0))) }
-                + (1...weekDays).map { ("week:\($0)", words.dayName($0).lowercased(with: words.locale)) },
-            chosen: "\(missing.every):\(missing.day)"
+            name: pages.automations_untilWhen, options: untilDays, chosen: "\(missing.every):\(missing.day)"
         ) { chosen in
             let parts = chosen.split(separator: ":").map(String.init)
             draft.missing?.every = parts[0]
@@ -199,6 +196,16 @@ struct AutomationBlocks: View {
                 options: (0..<dayHours).map { (String($0), hourSaid($0)) }, chosen: String(hour)
             ) { draft.missing?.hour = Int($0) }
         }
+    }
+
+    private var untilDays: [(value: String, text: String)] {
+        let ofMonth: [(value: String, text: String)] = (1...monthDays).map {
+            (value: "month:\($0)", text: pages.automations_monthDay(String($0)))
+        }
+        let ofWeek: [(value: String, text: String)] = (1...weekDays).map {
+            (value: "week:\($0)", text: words.dayName($0).lowercased(with: words.locale))
+        }
+        return ofMonth + ofWeek
     }
 
     private func hourSaid(_ hour: Int) -> String {

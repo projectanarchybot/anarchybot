@@ -14,7 +14,7 @@ struct Pick: View {
     /// What draws an option beside its name, where one does.
     var mark: (String) -> (art: Art, tone: String)? = { _ in nil }
     let choose: (String) -> Void
-    @State private var open = false
+    @State var open = false
 
     private var shown: String { options.first { $0.value == chosen }?.text ?? "" }
 
@@ -141,9 +141,9 @@ struct Removal {
 /// The page of one thing: its name on top, what may be changed, then run, remove and save. Leaving with
 /// something not saved asks first.
 struct SideForm<Content: View>: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let way: Way
     let nameLabel: String
     @Binding var name: String
@@ -157,8 +157,8 @@ struct SideForm<Content: View>: View {
     var run: (label: String, action: () -> Void)?
     var removal: Removal?
     @ViewBuilder let content: Content
-    @State private var leaving = false
-    @State private var removing = false
+    @State var leaving = false
+    @State var removing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -230,7 +230,7 @@ struct Example: Identifiable {
 
 /// Ready ones to begin from. Nothing is made before "Usar", and nobody is chosen for the person.
 struct Examples: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let examples: [Example]
     let use: (String) -> Void
 
@@ -265,18 +265,18 @@ struct Told {
 
 /// A sentence that fills the form below, to be seen and changed before anything is on.
 struct WriteCard: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     /// `routine` or `automation`.
     let what: String
     let hint: String
     let told: (Value) -> Told?
     let use: (Value) -> Void
-    @State private var sentence = ""
-    @State private var filled: Value?
-    @State private var failure = ""
-    @State private var busy = false
+    @State var sentence = ""
+    @State var filled: Value?
+    @State var failure = ""
+    @State var busy = false
 
     private var said: String { String(sentence.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500)) }
 
@@ -320,15 +320,15 @@ struct WriteCard: View {
 
 /// The address of one called from outside, and its secret, shown once; a new one is asked about first.
 struct CallAddressPart: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let address: CallAddress?
     /// Saved as it is, so that an address can be made for it.
     let ready: Bool
     /// Whether the server is reached from outside.
     let reachable: Bool
     let make: () -> Void
-    @State private var replacing = false
+    @State var replacing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -391,12 +391,12 @@ extension Graph {
 /// The page of one thing, drawn once what it is opened from is known and what it begins with was found; it
 /// leaves when that was removed here or elsewhere.
 struct OnePage<From, Opened, Content: View>: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) var dismiss
     let from: From?
     let ask: () -> Void
     let begin: () -> Opened?
     @ViewBuilder let content: (From, Opened) -> Content
-    @State private var opened: Opened?
+    @State var opened: Opened?
 
     var body: some View {
         Group {

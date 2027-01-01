@@ -32,23 +32,23 @@ private func textOf(_ value: Value?) -> String {
 }
 
 struct ThingForm: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     /// What the dialog opened with, not what arrives while it is filled in.
     private let opened: Item?
     private let kinds: [String]
     private let start: Begun
-    @State private var kind: String
-    @State private var title: String
-    @State private var day: String
-    @State private var insist: Bool
-    @State private var ring: Bool
-    @State private var values: [String: String]
-    @State private var times: [String]
-    @State private var another = ""
-    @State private var removing = false
+    @State var kind: String
+    @State var title: String
+    @State var day: String
+    @State var insist: Bool
+    @State var ring: Bool
+    @State var values: [String: String]
+    @State var times: [String]
+    @State var another = ""
+    @State var removing = false
 
     init(graph: Graph, writing: Writing) {
         self.graph = graph

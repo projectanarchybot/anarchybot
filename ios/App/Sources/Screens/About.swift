@@ -3,6 +3,7 @@
 import AnarchyShared
 import QuickLook
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// How long the way back from forgetting stays in sight.
 private let undoStays = 8
@@ -44,22 +45,22 @@ private func originSaid(
 }
 
 struct AboutScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
-    @State private var part = "known"
-    @State private var searching = false
-    @State private var typed = ""
-    @State private var importing = false
-    @State private var correcting: Fact?
-    @State private var menu: Fact?
-    @State private var gone: String?
-    @State private var choosing = false
-    @State private var sending = 0
-    @State private var failure = ""
-    @State private var shown: URL?
-    @State private var revealed: [String: String] = [:]
+    @State var part = "known"
+    @State var searching = false
+    @State var typed = ""
+    @State var importing = false
+    @State var correcting: Fact?
+    @State var menu: Fact?
+    @State var gone: String?
+    @State var choosing = false
+    @State var sending = 0
+    @State var failure = ""
+    @State var shown: URL?
+    @State var revealed: [String: String] = [:]
 
     private var wanted: String { searching ? typed.trimmingCharacters(in: .whitespaces).lowercased() : "" }
     private var from: String { Days.text(Date(timeIntervalSinceNow: -diaryDays * 86_400)) }
@@ -432,16 +433,16 @@ struct AboutScreen: View {
 }
 
 private struct CorrectSheet: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let fact: Fact
     let known: [Fact]
     let forget: () -> Void
-    @State private var text: String
-    @State private var subject: String
-    @State private var pinned: Bool
+    @State var text: String
+    @State var subject: String
+    @State var pinned: Bool
 
     init(graph: Graph, fact: Fact, known: [Fact], forget: @escaping () -> Void) {
         self.graph = graph
@@ -502,17 +503,17 @@ private struct CorrectSheet: View {
 
 /// Brings what another assistant knew of the person: pasted, read by a bot and kept only after a yes.
 private struct ImportSheet: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
-    @State private var pasted = ""
-    @State private var reading = false
-    @State private var nothing = false
-    @State private var failure = ""
-    @State private var all = false
-    @State private var left: Set<String> = []
-    @State private var answered = false
+    @State var pasted = ""
+    @State var reading = false
+    @State var nothing = false
+    @State var failure = ""
+    @State var all = false
+    @State var left: Set<String> = []
+    @State var answered = false
 
     /// What was read and waits for a yes, whether now or before the page was left.
     private var waiting: [Proposal] {
@@ -522,7 +523,7 @@ private struct ImportSheet: View {
     }
 
     var body: some View {
-        let waiting = waiting
+        let waiting = self.waiting
         SheetBox(title: waiting.isEmpty ? pages.about_bring : pages.about_whatCame) {
             if waiting.isEmpty {
                 FieldLabel(pages.about_paste)

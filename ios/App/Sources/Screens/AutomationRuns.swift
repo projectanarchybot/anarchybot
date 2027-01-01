@@ -25,24 +25,24 @@ private func lookOf(_ entry: RunEntry) -> (art: Art, tone: String) {
 /// The latest runs of one automation, and the way back from each.
 struct RunsSheet: View {
     /// The run being asked about before it is taken back.
-    private struct Undoing: Identifiable {
+    struct Undoing: Identifiable {
         let run: AutomationRun
         let back: RunBack
         var id: Int64 { run.seq }
     }
 
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let way: Way
     let automation: Automation
     let draft: Automation
-    @State private var done: [RunBack] = []
-    @State private var failure = ""
-    @State private var undoing: Undoing?
+    @State var done: [RunBack] = []
+    @State var failure = ""
+    @State var undoing: Undoing?
     /// What was meant to come back and did not.
-    @State private var stayed: [RunEntry] = []
+    @State var stayed: [RunEntry] = []
 
     var body: some View {
         SheetBox(title: pages.automations_latest) {
@@ -98,17 +98,17 @@ struct RunsSheet: View {
 }
 
 private struct UndoSheet: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let automationId: String
     let at: Int64
     let back: RunBack
     /// Told what stayed.
     let done: ([RunEntry]) -> Void
-    @State private var failure = ""
-    @State private var busy = false
+    @State var failure = ""
+    @State var busy = false
 
     var body: some View {
         SheetBox(title: pages.automations_undoTitle(momentSaid(words, pages, at))) {
@@ -171,15 +171,15 @@ private struct UndoSheet: View {
 
 /// What a plan would have done with the events of the last 30 days.
 struct PastSheet: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let plan: Value
     /// Nothing where no condition can be said.
     let condition: (() -> Void)?
-    @State private var past: AutomationPast?
-    @State private var failure = ""
-    @State private var all = false
+    @State var past: AutomationPast?
+    @State var failure = ""
+    @State var all = false
 
     var body: some View {
         SheetBox(title: pages.automations_pastTitle) {

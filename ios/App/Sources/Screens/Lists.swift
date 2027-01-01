@@ -20,8 +20,8 @@ private struct ListEntry: Identifiable {
 
 /// A name being given to a new list, or to one there is.
 private struct NameSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.pages) private var pages
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.pages) var pages
     let title: String
     @State var name = ""
     let done: (String) -> Void
@@ -41,13 +41,13 @@ private struct NameSheet: View {
 }
 
 struct ListsScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
-    @State private var searching = false
-    @State private var typed = ""
-    @State private var creating = false
+    @State var searching = false
+    @State var typed = ""
+    @State var creating = false
 
     private var text: String { typed.trimmingCharacters(in: .whitespaces) }
 
@@ -189,21 +189,21 @@ struct ListsScreen: View {
 
 /// One list, of the person or ready: what is in it, who else is on it and what changed.
 struct ListScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.openURL) var openURL
     let graph: Graph
     let way: Way
     let address: String
-    @State private var typed = ""
-    @State private var writing: Writing?
-    @State private var naming = false
-    @State private var removing = false
-    @State private var clearing = false
-    @State private var showingChanges = false
-    @State private var listing = false
-    @State private var cleared: [String] = []
+    @State var typed = ""
+    @State var writing: Writing?
+    @State var naming = false
+    @State var removing = false
+    @State var clearing = false
+    @State var showingChanges = false
+    @State var listing = false
+    @State var cleared: [String] = []
 
     private var ready: String? { address.hasPrefix(readyList) ? String(address.dropFirst()) : nil }
     private var name: String { ready == nil ? address : "" }

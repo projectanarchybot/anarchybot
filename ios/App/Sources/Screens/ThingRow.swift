@@ -49,7 +49,7 @@ struct CheckMark: View {
 
 /// `open` is a touch on the words; `end` comes after the word that ends the line.
 struct ThingRow<End: View>: View {
-    @Environment(\.pages) private var pages
+    @Environment(\.pages) var pages
     let view: RowView
     var open: (() -> Void)?
     var mark: ((Bool) -> Void)?

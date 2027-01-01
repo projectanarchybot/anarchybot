@@ -8,7 +8,7 @@ private let daysAhead = 30
 private let lookForMost = 120
 
 struct RoutineScreen: View {
-    @Environment(\.pages) private var pages
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
     /// The routine, or `new`, `new:` with the key of a ready one, or `watch`.
@@ -33,21 +33,21 @@ struct RoutineScreen: View {
 }
 
 private struct RoutineFields: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let way: Way
     let routines: Listed<Routine>
     let opened: Routine
-    @State private var draft: Routine
+    @State var draft: Routine
     /// As it was opened or last saved.
-    @State private var saved: Routine
+    @State var saved: Routine
     /// Told once: kept only while the form is open.
-    @State private var address: CallAddress?
-    @State private var failure = ""
+    @State var address: CallAddress?
+    @State var failure = ""
     /// The limit of a price as typed: a number half written is no limit yet.
-    @State private var typed: String
+    @State var typed: String
 
     init(graph: Graph, way: Way, routines: Listed<Routine>, opened: Routine) {
         self.graph = graph
@@ -402,7 +402,7 @@ private struct RoutineFields: View {
 
 /// Who does it, of the bots of the team. One already chosen stays in the list after it retired.
 struct BotPick: View {
-    @Environment(\.pages) private var pages
+    @Environment(\.pages) var pages
     let team: TeamState
     let name: String
     @Binding var chosen: String

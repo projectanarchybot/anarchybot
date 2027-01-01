@@ -13,8 +13,8 @@ extension TeamState {
 }
 
 struct AutomationsScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
 
@@ -99,7 +99,7 @@ struct AutomationsScreen: View {
 }
 
 struct AutomationScreen: View {
-    @Environment(\.pages) private var pages
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
     /// The automation, or `new`, or `new:` with the place of a ready one.
@@ -122,24 +122,24 @@ struct AutomationScreen: View {
 }
 
 private struct AutomationFields: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let way: Way
     let automations: Listed<Automation>
-    @State private var draft: Automation
+    @State var draft: Automation
     /// As it was opened or last saved.
-    @State private var saved: Automation
+    @State var saved: Automation
     /// Told once: kept only while the form is open.
-    @State private var address: CallAddress?
-    @State private var failure = ""
-    @State private var testedIn: String?
-    @State private var showing = false
+    @State var address: CallAddress?
+    @State var failure = ""
+    @State var testedIn: String?
+    @State var showing = false
     /// The plan being looked at with what already happened.
-    @State private var looked: Looked?
+    @State var looked: Looked?
 
-    private struct Looked: Identifiable {
+    struct Looked: Identifiable {
         let id = newId()
         let plan: Value
     }

@@ -11,12 +11,12 @@ private let chartFloor = 20.0
 private let morningEnd = 12
 
 struct HealthScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
-    @State private var writing: Writing?
-    @State private var readings = false
+    @State var writing: Writing?
+    @State var readings = false
 
     private var today: String { Days.text(Date()) }
 

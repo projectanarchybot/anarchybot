@@ -15,8 +15,8 @@ extension TeamState {
 }
 
 struct FlowsScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
 
@@ -125,7 +125,7 @@ struct FlowsScreen: View {
 }
 
 struct FlowScreen: View {
-    @Environment(\.pages) private var pages
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
     /// The flow, or `new`, or `new:` with the place of a ready one.
@@ -165,18 +165,18 @@ private func faceState(_ run: String?) -> BotState {
 }
 
 private struct FlowFields: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let way: Way
     let flows: [SavedFlow]
-    @State private var draft: SavedFlow
+    @State var draft: SavedFlow
     /// As it was opened or last saved.
-    @State private var saved: SavedFlow
+    @State var saved: SavedFlow
     /// The step whose panel is open.
-    @State private var chosen: Int?
-    @State private var starting = false
+    @State var chosen: Int?
+    @State var starting = false
 
     init(graph: Graph, way: Way, flows: [SavedFlow], opened: SavedFlow) {
         self.graph = graph
@@ -475,15 +475,15 @@ private struct FlowFields: View {
 
 /// Asks what to run it with, and goes to the conversation where it runs.
 private struct RunSheet: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
     let way: Way
     let id: String
-    @State private var request = ""
-    @State private var failure = ""
-    @State private var busy = false
+    @State var request = ""
+    @State var failure = ""
+    @State var busy = false
 
     private var asked: String { request.trimmingCharacters(in: .whitespacesAndNewlines) }
 

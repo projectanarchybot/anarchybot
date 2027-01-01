@@ -19,11 +19,11 @@ extension TeamState {
 }
 
 struct RoutinesScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
-    @State private var all = false
+    @State var all = false
 
     var body: some View {
         let team = graph.team
@@ -221,11 +221,11 @@ func inkOf(_ name: String) -> Color {
 
 /// The routines of today along a line, with where the day stands now.
 private struct TodayLine: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let routines: [Routine]
-    @State private var room = 0.0
+    @State var room = 0.0
 
     var body: some View {
         TimelineView(.everyMinute) { clock in

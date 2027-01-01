@@ -11,15 +11,15 @@ private let categoriesShown = 4
 private let moneyKinds = ["expense", "bill", "subscription"]
 
 struct MoneyScreen: View {
-    @Environment(\.words) private var words
-    @Environment(\.pages) private var pages
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
-    @State private var back = 0
-    @State private var writing: Writing?
-    @State private var everyBill = false
-    @State private var everySubscription = false
-    @State private var copied = false
+    @State var back = 0
+    @State var writing: Writing?
+    @State var everyBill = false
+    @State var everySubscription = false
+    @State var copied = false
 
     private var shown: Date { Calendar.current.date(byAdding: .month, value: -back, to: Date()) ?? Date() }
     private var month: String { String(Days.text(shown).prefix(7)) }
