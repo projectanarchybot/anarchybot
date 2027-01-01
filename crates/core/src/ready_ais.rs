@@ -7,6 +7,7 @@
 //! memory, stop and limits as any bot.
 
 use std::{
+    fmt,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
@@ -80,6 +81,13 @@ struct Entry {
 /// The pages of a yes that were opened and have not come back.
 #[derive(Default)]
 pub(crate) struct AiEntries(Mutex<Vec<Entry>>);
+
+/// Each one holds the proof of a sign-in, which no log may have.
+impl fmt::Debug for AiEntries {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AiEntries")
+    }
+}
 
 impl AiEntries {
     fn keep(&self, state: String, verifier: String) {
@@ -224,7 +232,7 @@ impl Core {
         service: &'static ReadyAi,
     ) -> Result<Result<Arc<[CatalogueModel]>, ServiceProblem>, CoreError> {
         let inner = &self.inner;
-        let (provider, key) = inner.linked(service).await?;
+        let (provider, key) = inner.linked_ai(service).await?;
         let listed = match inner.list_of(service, &provider.address, &key).await? {
             Ok(listed) => listed,
             Err(problem) => return Ok(Err(problem)),
@@ -255,7 +263,7 @@ impl Core {
         &self,
         service: &'static ReadyAi,
     ) -> Result<Result<Option<Balance>, ServiceProblem>, CoreError> {
-        let (provider, key) = self.inner.linked(service).await?;
+        let (provider, key) = self.inner.linked_ai(service).await?;
         self.inner
             .balance_of(service, &provider.address, &key)
             .await
@@ -315,7 +323,7 @@ impl Inner {
     }
 
     /// A linked service and its key.
-    async fn linked(&self, service: &ReadyAi) -> Result<(Provider, Secret), CoreError> {
+    async fn linked_ai(&self, service: &ReadyAi) -> Result<(Provider, Secret), CoreError> {
         let id = service
             .id
             .parse()
@@ -369,7 +377,7 @@ impl Inner {
                 continue;
             }
             // One that is not linked has nothing to ask.
-            let Ok((provider, key)) = self.linked(service).await else {
+            let Ok((provider, key)) = self.linked_ai(service).await else {
                 continue;
             };
             match self.list_of(service, &provider.address, &key).await {
@@ -454,6 +462,14 @@ mod tests {
         ] {
             assert!(!comes_back(origin), "{origin}");
         }
+    }
+
+    // Whoever reads the log must not be able to finish a sign-in that waits.
+    #[test]
+    fn what_waits_for_a_yes_is_not_printed() {
+        let entries = AiEntries::default();
+        entries.keep("word-of-the-address".to_owned(), "verifier".to_owned());
+        assert_eq!(format!("{entries:?}"), "AiEntries");
     }
 
     #[test]

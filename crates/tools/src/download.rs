@@ -64,8 +64,12 @@ impl Summing {
             Self::Short(sum) => sum.finalize().to_vec(),
             Self::Long(sum) => sum.finalize().to_vec(),
         };
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+        hex(&bytes)
     }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -278,10 +282,7 @@ mod tests {
     }
 
     fn sum() -> String {
-        Sha256::digest(WHOLE)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        hex(&Sha256::digest(WHOLE))
     }
 
     /// What the download answered, and how many bytes it says are there.
@@ -335,10 +336,7 @@ mod tests {
         let (got, _) = get(&address, &"0".repeat(128), &into).await?;
         assert!(matches!(got, Err(DownloadError::Checksum)));
 
-        let long: String = Sha512::digest(WHOLE)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let long = hex(&Sha512::digest(WHOLE));
         fs::write(folder.path().join("file.part"), &WHOLE[..10]).await?;
         let (address, _asked) = serve().await?;
         let (got, _) = get(&address, &long, &into).await?;

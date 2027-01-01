@@ -27,8 +27,8 @@ async function linkOpenRouter(page: Page) {
 async function allModels(page: Page) {
   await linkOpenRouter(page)
   await row(page, 'OpenRouter').getByRole('button', { name: /OpenRouter/ }).click()
-  await dialog(page, 'OpenRouter').getByRole('button', { name: 'Ver todos os modelos' }).click()
-  const models = dialog(page, 'Modelos do OpenRouter')
+  await dialog(page, 'OpenRouter').getByRole('button', { name: 'Ver todas as IAs' }).click()
+  const models = dialog(page, 'IAs do OpenRouter')
   await expect(models.getByRole('listitem').first()).toBeVisible()
   return models
 }
@@ -70,7 +70,7 @@ test('MiniMax takes the key alone, with no region asked, and shows no balance', 
 test('the whole list is searched, drawn a window at a time, and chosen from', async ({ page }) => {
   const models = await allModels(page)
   expect(await models.getByRole('listitem').count()).toBeLessThan(60)
-  await models.getByRole('searchbox', { name: 'Buscar modelo' }).fill('modelo 12')
+  await models.getByRole('searchbox', { name: 'Buscar IA' }).fill('modelo 12')
   const chosen = models.getByRole('switch', { name: 'Usar Exemplo: modelo 12', exact: true })
   await chosen.check()
   await expect(chosen).toBeChecked()

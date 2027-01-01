@@ -306,7 +306,7 @@ impl OpenRouterModel {
         // A negative price is said of what has none of its own, as the one that picks a model.
         let price = |text: Option<&String>| {
             let price: f64 = text?.parse().ok()?;
-            (price >= 0.0).then(|| price * MILLION)
+            (price >= 0.0).then_some(price * MILLION)
         };
         let pricing = self.pricing.as_ref();
         let (efforts, default_effort) = self.reasoning.map_or((None, None), |reasoning| {
