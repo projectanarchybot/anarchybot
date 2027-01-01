@@ -1904,7 +1904,7 @@ export type RunBack = { seq: number; undoneAt?: number; entries: RunEntry[] }
 export type CalendarKind = 'ics' | 'caldav'
 
 /** A calendar a person linked. Only the host of its address is told. */
-export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; error?: 'offline' | 'refused' | 'unreadable' }
+export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; account?: string; error?: 'offline' | 'refused' | 'unreadable' }
 
 /** An account of a calendar server takes a user and a password of its own. */
 export type NewCalendar = { kind: CalendarKind; address: string; name?: string; user?: string; password?: string }

@@ -29,7 +29,6 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await writeFile(join(server.home, 'found'), Object.entries(at).map(([name, where]) => `${name} ${where}\n`).join(''))
     await enter(page, server)
     await page.evaluate(() => (location.hash = '#/agenda'))
-    await press(page, 'Outro servidor')
     await page.getByLabel('Seu e-mail').fill('ana')
     await page.getByLabel('Senha de aplicativo').fill(PASSWORD)
     await press(page, 'Ligar')

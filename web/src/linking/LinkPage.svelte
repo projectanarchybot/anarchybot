@@ -21,7 +21,8 @@
     failure?: string
     /** What to ask a bot, when the program could not find by itself what the account needs. */
     stuck?: string
-    /** Whether the fields of an account are shown, where there is also another way. */
+    /** Where there is also another way to link: what offers it, and whether it is the one shown. */
+    otherLabel?: string
     other?: boolean
     back?: string
     onlink: () => void
@@ -32,7 +33,7 @@
     /** The fields of the form. */
     children: Snippet
   }
-  let { app, title, note, linked, busy, failure, stuck, other = $bindable(), back = APPS, onlink, onunlink, onedit, onretry, children }: Props = $props()
+  let { app, title, note, linked, busy, failure, stuck, otherLabel, other = $bindable(false), back = APPS, onlink, onunlink, onedit, onretry, children }: Props = $props()
 
   const session = useApp()
   let unlinking = $state.raw<Linked>()
@@ -85,8 +86,8 @@
     {#if session.participates}
       <footer class="mx-auto flex w-full max-w-110 flex-none flex-col gap-2 px-4 pt-3 pb-7">
         <Button look="strong" class="h-13 w-full text-15" type="submit" aria-busy={busy}>{busy ? t.linking.linking : t.linking.link}</Button>
-        {#if other !== undefined}
-          <Button look="quiet" class="h-12 w-full" onclick={() => (other = !other)}>{other ? t.linking.back : t.linking.other}</Button>
+        {#if otherLabel}
+          <Button look="quiet" class="h-12 w-full" onclick={() => (other = !other)}>{other ? t.linking.back : otherLabel}</Button>
         {/if}
       </footer>
     {/if}

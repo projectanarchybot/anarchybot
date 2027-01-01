@@ -271,7 +271,8 @@ const linkingMail = async (page: Page) => {
 }
 
 const linkingCalendar = async (page: Page) => {
-  await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
+  await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
+  await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
 }
