@@ -4,6 +4,7 @@
   import { list } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { AgentColor, Brought, SitePassword } from '../lib/protocol'
+  import type { Forgetting } from './forgetting'
   import SettingsCard from '../settings/SettingsCard.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -33,7 +34,8 @@
 
   /** `new` keeps one more; a password changes it. */
   let editing = $state.raw<SitePassword | 'new'>()
-  let forgetting = $state.raw<SitePassword>()
+  /** A password or a certificate about to be forgotten. */
+  let forgetting = $state.raw<Forgetting>()
   /** What was read from the file, to be chosen. */
   let found = $state.raw<Brought[]>()
   let unreadable = $state(false)
@@ -73,7 +75,7 @@
                 size={narrow.current ? 44 : 36}
                 items={[
                   { name: t.sites.edit, chosen: () => (editing = one) },
-                  { name: t.sites.forget, danger: true, chosen: () => (forgetting = one) },
+                  { name: t.sites.forget, danger: true, chosen: () => (forgetting = { title: t.sites.forgetTitle(shortSite(one.site)), text: t.sites.forgetText, question: { type: 'removeSitePassword', id: one.id } }) },
                 ]}
               />
             {/snippet}
@@ -83,7 +85,7 @@
     </ul>
   {/if}
   {#if certificates.length > 0}
-    <CertificateRows {certificates} onforget={(id) => void asking.run(() => kept.change(app, { type: 'removeCertificate', id }))} />
+    <CertificateRows {certificates} onforget={(one) => (forgetting = one)} />
   {/if}
   <div class="flex flex-wrap gap-2">
     <Button class="h-11 px-4.5" onclick={() => (sending = true)}>{t.sites.certificate.add}</Button>
@@ -105,13 +107,13 @@
 {#if forgetting}
   <Confirm
     icon="trash"
-    title={t.sites.forgetTitle(shortSite(forgetting.site))}
-    text={t.sites.forgetText}
+    title={forgetting.title}
+    text={forgetting.text}
     confirmLabel={t.sites.forget}
     onconfirm={() => {
-      const id = forgetting!.id
+      const { question } = forgetting!
       forgetting = undefined
-      void asking.run(() => kept.change(app, { type: 'removeSitePassword', id }))
+      void asking.run(() => kept.change(app, question))
     }}
     oncancel={() => (forgetting = undefined)}
   />

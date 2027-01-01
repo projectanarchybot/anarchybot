@@ -15,7 +15,7 @@ use axum::{
     response::Html,
     routing::{get, post},
 };
-use engine_lab::{Serving, forward_from};
+use engine_lab::Serving;
 use rusqlite::Connection;
 use serde_json::json;
 use tokio::process::Child;
@@ -85,10 +85,7 @@ impl Checkout {
                 "/{which}",
                 get(|Path(which): Path<String>| async move { Html(page(&which)) }),
             );
-        let serving = Serving::start(router).await?;
-        let port = serving.origin.rsplit_once(':').context("no port")?.1;
-        let (front, url) = forward_from(&team.folder(), port).await?;
-        let address = url.trim_end_matches('/').replace("127.0.0.1", "localhost");
+        let (serving, front, address) = served(&team, router).await?;
         Ok(Self {
             team,
             nina,

@@ -120,29 +120,13 @@ fn holder_of(said: &str) -> (&str, Holder, Option<String>) {
 #[cfg(test)]
 mod tests {
     use anyhow::{Context, Result, ensure};
-    use p12_keystore::{Certificate, KeyStore, KeyStoreEntry, PrivateKey, PrivateKeyChain};
-    use rcgen::{CertificateParams, DnType, KeyPair, date_time_ymd};
+    use p12_keystore::{Certificate, KeyStore, KeyStoreEntry};
+    use rcgen::{CertificateParams, KeyPair};
 
-    use super::{FileError, Holder, LARGEST_FILE, open};
-
-    const PASSWORD: &str = "a made-up password";
-
-    /// A file of a certificate made here, of nobody.
-    fn file(name: &str, until: i32) -> Result<Vec<u8>> {
-        let key = KeyPair::generate()?;
-        let mut params = CertificateParams::new(Vec::new())?;
-        params.distinguished_name.push(DnType::CommonName, name);
-        params.not_after = date_time_ymd(until, 1, 1);
-        let certificate = params.self_signed(&key)?;
-        let chain = PrivateKeyChain::new(
-            vec![1],
-            PrivateKey::from_der(&key.serialize_der())?,
-            [Certificate::from_der(certificate.der())?],
-        );
-        let mut kept = KeyStore::new();
-        kept.add_entry("one", KeyStoreEntry::PrivateKeyChain(chain));
-        Ok(kept.writer(PASSWORD).write()?)
-    }
+    use super::{
+        super::made::{PASSWORD, file},
+        FileError, Holder, LARGEST_FILE, open,
+    };
 
     #[test]
     fn a_person_and_a_company_are_told_with_their_number_partly_covered() -> Result<()> {

@@ -73,7 +73,7 @@ async fn only_its_person_sees_it_and_only_the_bots_named_may_ask() -> Result<()>
 async fn the_end_is_told_at_thirty_days_and_at_seven_and_once_each() -> Result<()> {
     let fixture = Fixture::new().await?;
     fixture.keeping(100 * DAY).await?;
-    let told = async |at| -> Result<Vec<u32>> {
+    let told = async |at: i64| -> Result<Vec<u32>> {
         let ending = fixture.store.certificates_ending(at).await?;
         Ok(ending.iter().map(|one| one.days).collect())
     };

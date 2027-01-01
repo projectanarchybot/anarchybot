@@ -249,7 +249,7 @@ test('a certificate is sent, says whose it is with the number covered, and is fo
 test('a wrong password and a file too big say so, and the form stays', async ({ page }) => {
   await openSettings(page, 'senhas')
   const form = await sendCertificate(page, 'errada')
-  await expect(form.getByRole('alert')).toHaveText('Essa não é a senha deste arquivo.')
+  await expect(form.getByRole('alert')).toHaveText('A senha não corresponde a este arquivo.')
   await form.getByRole('button', { name: 'Fechar' }).click()
   const big = await sendCertificate(page, 'certa', 70_000)
   await expect(big.getByRole('alert')).toHaveText('Este arquivo é grande demais para ser um certificado.')

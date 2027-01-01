@@ -4,18 +4,17 @@
   import { longDate } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Certificate } from '../lib/protocol'
-  import Confirm from '../ui/Confirm.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
   import CertificateDialog from './CertificateDialog.svelte'
+  import type { Forgetting } from './forgetting'
   import { shortSite } from './kept.svelte'
   import KeptRow from './KeptRow.svelte'
 
-  type Props = { certificates: Certificate[]; onforget: (id: string) => void }
+  type Props = { certificates: Certificate[]; onforget: (one: Forgetting) => void }
   let { certificates, onforget }: Props = $props()
 
   const app = useApp()
   let editing = $state.raw<Certificate>()
-  let forgetting = $state.raw<Certificate>()
 
   const KINDS = { person: 'e-CPF', company: 'e-CNPJ', other: '' }
 
@@ -44,7 +43,7 @@
             size={narrow.current ? 44 : 36}
             items={[
               { name: t.sites.edit, chosen: () => (editing = one) },
-              { name: t.sites.forget, danger: true, chosen: () => (forgetting = one) },
+              { name: t.sites.forget, danger: true, chosen: () => onforget({ title: t.sites.certificate.forgetTitle(one.name), text: t.sites.certificate.forgetText, question: { type: 'removeCertificate', id: one.id } }) },
             ]}
           />
         {/snippet}
@@ -55,18 +54,4 @@
 
 {#if editing}
   <CertificateDialog one={editing} onclose={() => (editing = undefined)} />
-{/if}
-{#if forgetting}
-  <Confirm
-    icon="trash"
-    title={t.sites.certificate.forgetTitle(forgetting.name)}
-    text={t.sites.certificate.forgetText}
-    confirmLabel={t.sites.forget}
-    onconfirm={() => {
-      const id = forgetting!.id
-      forgetting = undefined
-      onforget(id)
-    }}
-    oncancel={() => (forgetting = undefined)}
-  />
 {/if}

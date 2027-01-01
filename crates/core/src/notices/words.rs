@@ -511,8 +511,8 @@ const EN: Words = Words {
         "old conversations leave in 7 days",
     ],
     certificate_ending: [
-        "A digital certificate ends in less than 30 days.",
-        "A digital certificate ends in less than 7 days.",
+        "A digital certificate expires in less than 30 days.",
+        "A digital certificate expires in less than 7 days.",
     ],
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",

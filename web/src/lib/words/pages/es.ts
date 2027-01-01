@@ -1015,11 +1015,11 @@ const es: PageWords = {
       forgetText: 'Los bots dejan de entrar con él. Tu archivo sigue contigo.',
       problems: {
         tooBig: 'Este archivo es demasiado grande para ser un certificado.',
-        wrongPassword: 'Esa no es la contraseña de este archivo.',
+        wrongPassword: 'La contraseña no corresponde a este archivo.',
         noKey: 'Este archivo no trae la clave, solo el certificado. Envía el archivo .pfx o .p12 completo.',
         protection: 'No se puede leer la protección de este archivo. Pide a quien emitió el certificado un nuevo archivo .pfx.',
         unreadable: 'Este archivo no es un certificado.',
-        expired: 'Este certificado ya venció. Envía el nuevo.',
+        expired: 'Este certificado está vencido. Envía uno válido.',
       },
     },
     codeKey: 'Clave de la app de códigos',

@@ -5,6 +5,8 @@
 //! disk and offered to every tab.
 
 mod file;
+#[cfg(test)]
+mod made;
 
 pub use file::{FileError, Holder, LARGEST_FILE, Opened, open};
 

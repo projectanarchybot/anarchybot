@@ -6,41 +6,22 @@ use anarchy_store::{Answer, CertificateId, PersonId, StepKind};
 use anyhow::{Context, Result, ensure};
 use axum::{Router, response::Html, routing::get};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use engine_lab::Serving;
-use p12_keystore::{Certificate, KeyStore, KeyStoreEntry, PrivateKey, PrivateKeyChain};
-use rcgen::{CertificateParams, DnType, KeyPair, date_time_ymd};
 use serde_json::json;
 
 use super::*;
 
-const PASSWORD: &str = "a made-up password";
-const SITE: &str = "https://certificado.exemplo.com";
+#[path = "../../../browser/src/certificate/made.rs"]
+mod made;
 
-/// A file of a certificate made here, of nobody, good until the year given.
-fn file(until: i32) -> Result<Secret> {
-    let key = KeyPair::generate()?;
-    let mut params = CertificateParams::new(Vec::new())?;
-    params
-        .distinguished_name
-        .push(DnType::CommonName, "MARINA EXEMPLO:00000000000");
-    params.not_after = date_time_ymd(until, 1, 1);
-    let certificate = params.self_signed(&key)?;
-    let chain = PrivateKeyChain::new(
-        vec![1],
-        PrivateKey::from_der(&key.serialize_der())?,
-        [Certificate::from_der(certificate.der())?],
-    );
-    let mut kept = KeyStore::new();
-    kept.add_entry("one", KeyStoreEntry::PrivateKeyChain(chain));
-    let written = kept.writer(PASSWORD).write()?;
-    Ok(Secret::new(STANDARD.encode(written)))
-}
+const SITE: &str = "https://certificado.exemplo.com";
 
 async fn send(team: &Team, agent: &AgentId, until: i32, password: &str) -> Result<Sent> {
     let id = CertificateId::random();
     let put = PutCertificate {
         id: id.clone(),
-        file: Some(file(until)?),
+        file: Some(Secret::new(
+            STANDARD.encode(made::file("MARINA EXEMPLO:00000000000", until)?),
+        )),
         password: Some(Secret::new(password.to_owned())),
         agent_ids: vec![agent.clone()],
     };
@@ -55,7 +36,7 @@ async fn a_file_that_cannot_be_used_is_not_kept() -> Result<()> {
     let (team, nina) = browsing_team(|_| {}).await?;
     let wrong = send(&team, &nina, 2090, "another").await?;
     assert_eq!(wrong.1, Some(CertificateProblem::WrongPassword));
-    let over = send(&team, &nina, 2020, PASSWORD).await?;
+    let over = send(&team, &nina, 2020, made::PASSWORD).await?;
     assert_eq!(over.1, Some(CertificateProblem::Expired));
     let kept = team.core.kept_for_pages(PersonId::owner()).await?;
     assert!(kept.certificates.is_empty(), "{:?}", kept.certificates);
@@ -66,11 +47,11 @@ async fn a_file_that_cannot_be_used_is_not_kept() -> Result<()> {
 #[tokio::test]
 async fn one_yes_is_one_entry_and_a_no_is_none() -> Result<()> {
     let (team, nina) = browsing_team(|_| {}).await?;
-    let sent = send(&team, &nina, 2090, PASSWORD).await?;
+    let sent = send(&team, &nina, 2090, made::PASSWORD).await?;
     assert_eq!(sent.1, None);
     let page = Router::new().route("/", get(|| async { Html("<title>Login</title>") }));
-    let serving = Serving::start(page).await?;
-    let open = json!({"url": serving.origin.replace("127.0.0.1", "localhost")});
+    let (_serving, _front, address) = served(&team, page).await?;
+    let open = json!({"url": address});
     let ask = json!({"address": SITE, "why": "Baixar o informe de rendimentos"});
     // Asked twice in the same answer: the first yes does not stand for the second.
     let uses = format!(
@@ -114,7 +95,7 @@ async fn one_yes_is_one_entry_and_a_no_is_none() -> Result<()> {
     );
     // Neither the key nor the password is told to the bot.
     let said = last_text(&team, &conversation).await?;
-    ensure!(!said.contains(PASSWORD), "{said}");
+    ensure!(!said.contains(made::PASSWORD), "{said}");
     team.core.shutdown().await;
     Ok(())
 }
