@@ -1,9 +1,10 @@
-//! The services of models the program knows by itself, OpenRouter and DeepSeek: nobody types an
-//! address. Each is kept as a service like the others, under a fixed id, and its models run on
-//! Codex, which both serve in the Responses API
+//! The services of models the program knows by itself, OpenRouter, DeepSeek and MiniMax: nobody
+//! types an address. Each is kept as a service like the others, under a fixed id, and its models run
+//! on Codex, since all of them serve the Responses API
 //! (<https://openrouter.ai/docs/api-reference/responses/overview>,
-//! <https://api-docs.deepseek.com/guides/responses_api>), with the same permissions, memory,
-//! stop and limits as any bot.
+//! <https://api-docs.deepseek.com/guides/responses_api>,
+//! <https://platform.minimax.io/docs/api-reference/responses-create>), with the same permissions,
+//! memory, stop and limits as any bot.
 
 use std::{
     sync::{Arc, Mutex, PoisonError},
@@ -13,7 +14,8 @@ use std::{
 use anarchy_store::{Provider, ProviderId};
 use anarchy_tools::{
     Address, Balance, CatalogueModel, Pkce, ServiceProblem, deepseek_balance, deepseek_models,
-    openrouter_balance, openrouter_key, openrouter_models, openrouter_page, random_token,
+    minimax_models, openrouter_balance, openrouter_key, openrouter_models, openrouter_page,
+    random_token,
 };
 
 use crate::{
@@ -25,28 +27,38 @@ const ENTRY_TIME: Duration = Duration::from_secs(10 * 60);
 /// Pages of a yes waiting at once: the oldest is forgotten.
 const MOST_ENTRIES: usize = 8;
 
-/// One of the two.
+/// One of them.
 #[derive(Debug, Clone, Copy)]
 pub struct ReadyAi {
     pub id: &'static str,
     pub name: &'static str,
-    api: &'static str,
+    /// Where it is served. A service with an account apart for China has two places, and the one
+    /// that takes the key is the one of the account.
+    places: &'static [&'static str],
     /// What stands among the models of a bot until the person chooses.
     favourites: &'static [&'static str],
 }
 
-pub const READY_AIS: [ReadyAi; 2] = [
+pub const READY_AIS: [ReadyAi; 3] = [
     ReadyAi {
         id: "openrouter",
         name: "OpenRouter",
-        api: "https://openrouter.ai/api/v1",
+        places: &["https://openrouter.ai/api/v1"],
         favourites: &["openrouter/auto", "openrouter/free"],
     },
     ReadyAi {
         id: "deepseek",
         name: "DeepSeek",
-        api: "https://api.deepseek.com",
+        places: &["https://api.deepseek.com"],
         favourites: &["deepseek-flash", "deepseek-v4-pro"],
+    },
+    ReadyAi {
+        id: "minimax",
+        name: "MiniMax",
+        // <https://platform.minimax.io/docs/m-plan/codex>, and the same of China, on
+        // <https://platform.minimax.cn/docs/m-plan/codex>.
+        places: &["https://api.minimax.io/v1", "https://api.minimax.cn/v1"],
+        favourites: &["MiniMax-M4", "MiniMax-M3.1-Flash"],
     },
 ];
 
@@ -135,7 +147,7 @@ impl Core {
         let Some(service) = ready_ai("openrouter") else {
             return Err(CoreError::Invalid("no such service"));
         };
-        let api = self.inner.api_of(service)?;
+        let api = address(&self.inner.first_place(service))?;
         let key = openrouter_key(&self.inner.connectors.http, &api, code, &verifier).await;
         match key {
             Ok(key) => self.link_ai(service, Some(Secret::new(key)), None).await,
@@ -166,19 +178,16 @@ impl Core {
         let sealed = inner
             .accounts
             .seal_typed(&key_id(&id), typed.as_ref(), LONGEST_KEY)?;
-        let listed = match &typed {
-            Some(key) => {
-                // The balance is what tries the key: the list of OpenRouter asks for none.
-                if let Err(problem) = inner.balance_of(service, key).await? {
-                    return Ok(Err(problem));
-                }
-                match inner.list_of(service, key).await? {
-                    Ok(listed) => Some(listed),
-                    Err(problem) => return Ok(Err(problem)),
-                }
+        let (address, listed) = match &typed {
+            Some(key) => match inner.try_key(service, key).await? {
+                Ok((address, listed)) => (address, Some(listed)),
+                Err(problem) => return Ok(Err(problem)),
+            },
+            None => {
+                let kept = kept.as_ref().ok_or(CoreError::Invalid("a key is needed"))?;
+                let listed = inner.engines.catalog.service(service.id);
+                (kept.address.clone(), listed)
             }
-            None if kept.is_some() => inner.engines.catalog.service(service.id),
-            None => return Err(CoreError::Invalid("a key is needed")),
         };
         let wanted = chosen
             .or_else(|| kept.map(|kept| kept.models))
@@ -190,7 +199,7 @@ impl Core {
         let provider = Provider {
             id: id.clone(),
             name: service.name.to_owned(),
-            address: inner.address_of(service),
+            address,
             key: None,
             models,
             chat_only: false,
@@ -216,7 +225,7 @@ impl Core {
     ) -> Result<Result<Arc<[CatalogueModel]>, ServiceProblem>, CoreError> {
         let inner = &self.inner;
         let (provider, key) = inner.linked(service).await?;
-        let listed = match inner.list_of(service, &key).await? {
+        let listed = match inner.list_of(service, &provider.address, &key).await? {
             Ok(listed) => listed,
             Err(problem) => return Ok(Err(problem)),
         };
@@ -246,8 +255,10 @@ impl Core {
         &self,
         service: &'static ReadyAi,
     ) -> Result<Result<Option<Balance>, ServiceProblem>, CoreError> {
-        let (_, key) = self.inner.linked(service).await?;
-        self.inner.balance_of(service, &key).await
+        let (provider, key) = self.inner.linked(service).await?;
+        self.inner
+            .balance_of(service, &provider.address, &key)
+            .await
     }
 
     /// What the models of a service were said to be, when they were asked.
@@ -258,18 +269,44 @@ impl Core {
 }
 
 impl Inner {
-    fn address_of(&self, service: &ReadyAi) -> String {
-        // The stand-in of a test serves each one under its name.
-        match (&self.ai_site, service.id) {
-            (Some(site), "openrouter") => format!("{site}/openrouter/api/v1"),
-            (Some(site), id) => format!("{site}/{id}"),
-            (None, _) => service.api.to_owned(),
-        }
+    fn places(&self, service: &ReadyAi) -> Vec<String> {
+        let Some(site) = &self.ai_site else {
+            return service.places.iter().map(|&one| one.to_owned()).collect();
+        };
+        // The stand-in of a test serves each place under the name of the service.
+        let under = |place| match (service.id, place) {
+            ("openrouter", _) => format!("{site}/openrouter/api/v1"),
+            (id, 0) => format!("{site}/{id}"),
+            (id, _) => format!("{site}/{id}-cn"),
+        };
+        (0..service.places.len()).map(under).collect()
     }
 
-    fn api_of(&self, service: &ReadyAi) -> Result<Address, CoreError> {
-        Address::parse(&self.address_of(service))
-            .map_err(|_| CoreError::Invalid("this address cannot be used"))
+    fn first_place(&self, service: &ReadyAi) -> String {
+        self.places(service).into_iter().next().unwrap_or_default()
+    }
+
+    /// Where a key just typed is taken, and what that place has.
+    async fn try_key(
+        &self,
+        service: &ReadyAi,
+        key: &Secret,
+    ) -> Result<Result<(String, Arc<[CatalogueModel]>), ServiceProblem>, CoreError> {
+        let mut told = ServiceProblem::Refused;
+        for place in self.places(service) {
+            // The balance is what tries the key where the list asks for none, as on OpenRouter.
+            let listed = match self.balance_of(service, &place, key).await? {
+                Ok(_) => self.list_of(service, &place, key).await?,
+                Err(problem) => Err(problem),
+            };
+            match listed {
+                Ok(listed) => return Ok(Ok((place, listed))),
+                Err(ServiceProblem::Refused) => {}
+                // One place out of reach does not hide the account that is in the other.
+                Err(problem) => told = problem,
+            }
+        }
+        Ok(Err(told))
     }
 
     async fn ai_provider(&self, id: &ProviderId) -> Result<Option<Provider>, CoreError> {
@@ -293,13 +330,18 @@ impl Inner {
     async fn list_of(
         &self,
         service: &ReadyAi,
+        place: &str,
         key: &Secret,
     ) -> Result<Result<Arc<[CatalogueModel]>, ServiceProblem>, CoreError> {
-        let api = self.api_of(service)?;
+        let api = address(place)?;
         let http = &self.connectors.http;
         let listed = match service.id {
             "openrouter" => openrouter_models(http, &api, key.expose()).await,
-            _ => deepseek_models(http, &api, key.expose()).await,
+            "deepseek" => deepseek_models(http, &api, key.expose()).await,
+            _ => {
+                let in_dollars = place == self.first_place(service);
+                minimax_models(http, &api, key.expose(), in_dollars).await
+            }
         };
         Ok(listed.map(Arc::from))
     }
@@ -307,13 +349,16 @@ impl Inner {
     async fn balance_of(
         &self,
         service: &ReadyAi,
+        place: &str,
         key: &Secret,
     ) -> Result<Result<Option<Balance>, ServiceProblem>, CoreError> {
-        let api = self.api_of(service)?;
+        let api = address(place)?;
         let http = &self.connectors.http;
         Ok(match service.id {
             "openrouter" => openrouter_balance(http, &api, key.expose()).await,
-            _ => deepseek_balance(http, &api, key.expose()).await,
+            "deepseek" => deepseek_balance(http, &api, key.expose()).await,
+            // MiniMax says it only to another kind of key, which nobody is asked for.
+            _ => Ok(None),
         })
     }
 
@@ -324,10 +369,10 @@ impl Inner {
                 continue;
             }
             // One that is not linked has nothing to ask.
-            let Ok((_, key)) = self.linked(service).await else {
+            let Ok((provider, key)) = self.linked(service).await else {
                 continue;
             };
-            match self.list_of(service, &key).await {
+            match self.list_of(service, &provider.address, &key).await {
                 Ok(Ok(listed)) => {
                     self.engines.catalog.set_service(service.id, listed);
                     self.tell(Event::Workspace);
@@ -339,6 +384,10 @@ impl Inner {
             }
         }
     }
+}
+
+fn address(place: &str) -> Result<Address, CoreError> {
+    Address::parse(place).map_err(|_| CoreError::Invalid("this address cannot be used"))
 }
 
 /// OpenRouter sends the browser back to an encrypted address, or to the machine it is on.

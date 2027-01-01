@@ -16,7 +16,7 @@
   import AiModelsDialog from './AiModelsDialog.svelte'
   import type { Ai } from './ais'
 
-  /** Linking OpenRouter or DeepSeek, and looking after what is linked. */
+  /** Linking a service of models known by itself, and looking after what is linked. */
   type Props = { ai: Ai; linked: ProviderInfo | undefined; balance: AiReport['balance']; onclose: () => void }
   let { ai, linked, balance, onclose }: Props = $props()
 

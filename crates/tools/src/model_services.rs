@@ -1,4 +1,4 @@
-//! The two services of models the program knows by itself: what each one has, what it costs, how
+//! The services of models the program knows by itself: what each one has, what it costs, how
 //! much is left in the account and, for OpenRouter, how a key is given for a yes on its page.
 //!
 //! OpenRouter: <https://openrouter.ai/docs/guides/overview/auth/oauth>,
@@ -7,6 +7,10 @@
 //! DeepSeek: <https://api-docs.deepseek.com/api/list-models>,
 //! <https://api-docs.deepseek.com/api/get-user-balance>,
 //! <https://api-docs.deepseek.com/quick_start/pricing>.
+//! MiniMax, which says no balance to the key that runs its models:
+//! <https://platform.minimax.io/docs/api-reference/models/openai/list-models>,
+//! <https://platform.minimax.io/docs/guides/text-models-matrix>,
+//! <https://platform.minimax.io/docs/pricing/overview>.
 
 use hyper::{Method, body::Bytes};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -84,13 +88,49 @@ pub async fn deepseek_models(
     api: &Address,
     key: &str,
 ) -> Result<Vec<CatalogueModel>, ServiceProblem> {
-    let listed = get::<Listed<DeepSeekModel>>(http, api, "models", key).await?;
+    plain_models(http, api, key, &DEEPSEEK_PRICES).await
+}
+
+/// The models of MiniMax, whose list gives only their names. It is also how a key is tried.
+/// `in_dollars` is false for an account of China, which pays other prices in another money.
+///
+/// # Errors
+///
+/// Fails when the key is not taken or the service does not answer.
+pub async fn minimax_models(
+    http: &Http,
+    api: &Address,
+    key: &str,
+    in_dollars: bool,
+) -> Result<Vec<CatalogueModel>, ServiceProblem> {
+    let prices: &[_] = if in_dollars { &MINIMAX_PRICES } else { &[] };
+    let mut models = plain_models(http, api, key, prices).await?;
+    for model in &mut models {
+        // Every one on its page of today sees images.
+        model.images = true;
+        if MINIMAX_THINKING.contains(&model.id.as_str()) {
+            let efforts = EFFORTS.iter().filter(|&&one| one != "minimal");
+            model.efforts = efforts.map(|&one| one.to_owned()).collect();
+            model.default_effort = Some("max".to_owned());
+        }
+    }
+    Ok(models)
+}
+
+/// A list in the plain format, with the prices known from the page of the service.
+async fn plain_models(
+    http: &Http,
+    api: &Address,
+    key: &str,
+    prices: &[(&str, [f64; 3])],
+) -> Result<Vec<CatalogueModel>, ServiceProblem> {
+    let listed = get::<Listed<PlainModel>>(http, api, "models", key).await?;
     Ok(listed
         .data
         .into_iter()
         .filter(|model| usable_model(&model.id))
         .take(MOST_MODELS)
-        .map(DeepSeekModel::read)
+        .map(|model| model.read(prices))
         .collect())
 }
 
@@ -289,16 +329,16 @@ impl OpenRouterModel {
 }
 
 #[derive(Deserialize)]
-struct DeepSeekModel {
+struct PlainModel {
     id: String,
     name: Option<String>,
     #[serde(default)]
     input_modalities: Vec<String>,
-    effort: Option<DeepSeekEffort>,
+    effort: Option<PlainEffort>,
 }
 
 #[derive(Deserialize)]
-struct DeepSeekEffort {
+struct PlainEffort {
     #[serde(default)]
     supported_levels: Vec<String>,
     default_level: Option<String>,
@@ -312,9 +352,9 @@ const DEEPSEEK_PRICES: [(&str, [f64; 3]); 2] = [
     ("deepseek-v4-pro", [1.32, 0.044, 3.96]),
 ];
 
-impl DeepSeekModel {
-    fn read(self) -> CatalogueModel {
-        let price = DEEPSEEK_PRICES
+impl PlainModel {
+    fn read(self, prices: &[(&str, [f64; 3])]) -> CatalogueModel {
+        let price = prices
             .iter()
             .find(|(id, _)| *id == self.id)
             .map(|(_, price)| *price);
@@ -333,6 +373,18 @@ impl DeepSeekModel {
         }
     }
 }
+
+/// As above for MiniMax, as on 1 January 2027,
+/// <https://platform.minimax.io/docs/pricing/overview>.
+const MINIMAX_PRICES: [(&str, [f64; 3]); 4] = [
+    ("MiniMax-M4", [0.80, 0.05, 3.10]),
+    ("MiniMax-M4-Highspeed", [1.60, 0.10, 6.20]),
+    ("MiniMax-M3.1-Flash", [0.15, 0.015, 0.60]),
+    ("DeepSeek-Flash", [0.30, 0.006, 1.20]),
+];
+
+/// Those of MiniMax that think to a chosen depth; asking them not to think is an error.
+const MINIMAX_THINKING: [&str; 3] = ["MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash"];
 
 /// Only the efforts that can be asked for, and a default only among them.
 fn known(efforts: Vec<String>, default: Option<String>) -> (Vec<String>, Option<String>) {

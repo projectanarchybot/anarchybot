@@ -12,13 +12,13 @@ const enter = (page: Page, name: string) => page.getByRole('button', { name: `En
 
 async function paste(page: Page, name: string, key: string) {
   await dialog(page, name).getByLabel('Chave', { exact: true }).fill(key)
-  await dialog(page, name).getByRole('button', { name: 'Ligar' }).click()
+  await dialog(page, name).getByRole('button', { name: 'Conectar' }).click()
 }
 
 async function linkOpenRouter(page: Page) {
   await open(page)
   await enter(page, 'OpenRouter')
-  await dialog(page, 'OpenRouter').getByRole('button', { name: 'Prefiro colar uma chave' }).click()
+  await dialog(page, 'OpenRouter').getByRole('button', { name: 'Usar uma chave' }).click()
   await paste(page, 'OpenRouter', 'sk-or-exemplo-1234')
   await expect(dialog(page, 'OpenRouter')).toHaveCount(0)
   await expect(row(page, 'OpenRouter')).toContainText(/Saldo: US\$\s7,50/)
@@ -46,7 +46,7 @@ test('DeepSeek takes one key, beside the page where it is made, and says when it
   await open(page)
   await enter(page, 'DeepSeek')
   const linking = dialog(page, 'DeepSeek')
-  await expect(linking.getByRole('link', { name: 'Criar a chave' })).toHaveAttribute('href', 'https://platform.deepseek.com/api_keys')
+  await expect(linking.getByRole('link', { name: 'Criar chave' })).toHaveAttribute('href', 'https://platform.deepseek.com/api_keys')
   await paste(page, 'DeepSeek', 'errada')
   await expect(linking).toContainText('O serviço recusou a chave')
   await expect(linking.getByLabel('Chave', { exact: true })).toHaveValue('errada')
@@ -55,11 +55,22 @@ test('DeepSeek takes one key, beside the page where it is made, and says when it
   await expect(row(page, 'DeepSeek')).toContainText('Conectado')
 })
 
+test('MiniMax takes the key alone, with no region asked, and shows no balance', async ({ page }) => {
+  await open(page)
+  await enter(page, 'MiniMax')
+  const linking = dialog(page, 'MiniMax')
+  await expect(linking.getByRole('textbox')).toHaveCount(0)
+  await paste(page, 'MiniMax', 'sk-exemplo-9012')
+  await expect(linking).toHaveCount(0)
+  await expect(row(page, 'MiniMax')).toContainText('9012')
+  await expect(row(page, 'MiniMax')).not.toContainText('Saldo')
+})
+
 // Hundreds of rows drawn at once would stall a phone.
 test('the whole list is searched, drawn a window at a time, and chosen from', async ({ page }) => {
   const models = await allModels(page)
   expect(await models.getByRole('listitem').count()).toBeLessThan(60)
-  await models.getByRole('searchbox', { name: 'Procurar modelo' }).fill('modelo 12')
+  await models.getByRole('searchbox', { name: 'Buscar modelo' }).fill('modelo 12')
   const chosen = models.getByRole('switch', { name: 'Usar Exemplo: modelo 12', exact: true })
   await chosen.check()
   await expect(chosen).toBeChecked()
@@ -97,6 +108,11 @@ photographed('the key of DeepSeek', 'f801', async (page) => {
   await open(page)
   await enter(page, 'DeepSeek')
   await expect(dialog(page, 'DeepSeek')).toBeVisible()
+})
+photographed('the key of MiniMax', 'f806', async (page) => {
+  await open(page)
+  await enter(page, 'MiniMax')
+  await expect(dialog(page, 'MiniMax')).toBeVisible()
 })
 photographed('the sign-in of OpenCode', 'f802', async (page) => {
   await open(page)

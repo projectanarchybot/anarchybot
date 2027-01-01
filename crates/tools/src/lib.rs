@@ -57,8 +57,8 @@ pub use mail::{
 };
 pub use mcp::{McpError, McpServer, McpTool};
 pub use model_services::{
-    Balance, CatalogueModel, deepseek_balance, deepseek_models, openrouter_balance, openrouter_key,
-    openrouter_models, openrouter_page,
+    Balance, CatalogueModel, deepseek_balance, deepseek_models, minimax_models, openrouter_balance,
+    openrouter_key, openrouter_models, openrouter_page,
 };
 pub use oauth::{
     Asked, AuthServer, Challenge, Client, Granted, Oauth, OauthError, Pkce, Protected,

@@ -1,4 +1,4 @@
-/** OpenRouter and DeepSeek as the made-up computer answers them. */
+/** OpenRouter, DeepSeek and MiniMax as the made-up computer answers them. */
 import type { AiModel, AiQuestion, AiReport, ProviderInfo, Settings } from '../protocol'
 import { replaced } from './settings'
 
@@ -8,6 +8,7 @@ const REFUSED = 'errada'
 const ADDRESSES: Record<string, Pick<ProviderInfo, 'name' | 'address' | 'models'>> = {
   openrouter: { name: 'OpenRouter', address: 'https://openrouter.ai/api/v1', models: ['openrouter/auto'] },
   deepseek: { name: 'DeepSeek', address: 'https://api.deepseek.com', models: ['deepseek-flash'] },
+  minimax: { name: 'MiniMax', address: 'https://api.minimax.io/v1', models: ['MiniMax-M4'] },
 }
 
 /** As many as a real list has, so that the screen is seen with them. */
@@ -28,7 +29,8 @@ export function askedAi(settings: Settings, question: AiQuestion): { settings: S
     case 'aiModels':
       return { settings, report: { models: MODELS } }
     case 'aiBalance':
-      return { settings, report: { balance: { amount: 7.5, currency: 'USD' } } }
+      // MiniMax says no balance.
+      return { settings, report: question.id === 'minimax' ? {} : { balance: { amount: 7.5, currency: 'USD' } } }
     case 'linkAi': {
       const { id, key, models } = question
       const service = ADDRESSES[id]

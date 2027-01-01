@@ -1,4 +1,5 @@
-//! OpenRouter and DeepSeek, linked with a key or with a yes on a page, against a stand-in of both.
+//! OpenRouter, DeepSeek and MiniMax, linked with a key or with a yes on a page, against a stand-in
+//! of them.
 
 use anarchy_core::{CoreError, Secret, ServiceProblem, ready_ai};
 use axum::{
@@ -82,6 +83,17 @@ async fn stand_in() -> Result<Serving> {
             "/deepseek/models",
             get(|headers: HeaderMap| async move {
                 with_key(&headers, json!({"data": [{"id": "deepseek-flash"}]}))
+            }),
+        )
+        // The key of the stand-in is of China: the international place refuses it.
+        .route(
+            "/minimax/models",
+            get(|| std::future::ready(StatusCode::UNAUTHORIZED)),
+        )
+        .route(
+            "/minimax-cn/models",
+            get(|headers: HeaderMap| async move {
+                with_key(&headers, json!({"data": [{"id": "MiniMax-M4"}]}))
             }),
         );
     Serving::start(router).await
@@ -172,6 +184,27 @@ async fn the_balance_of_deepseek_is_the_one_with_money_in_it() -> Result<()> {
     let balance = team.core.ai_balance(service).await?;
     let balance = balance.ok().flatten().context("a balance")?;
     assert_eq!((balance.amount, balance.currency.as_str()), (4.2, "USD"));
+    team.core.shutdown().await;
+    Ok(())
+}
+
+// Which of the two places an account is in is found out, never asked.
+#[tokio::test]
+async fn a_key_of_minimax_is_taken_where_it_belongs() -> Result<()> {
+    let (team, site) = linked().await?;
+    let service = ready_ai("minimax").context("ours")?;
+    let tried = team.core.link_ai(service, secret("sk-wrong"), None).await?;
+    assert_eq!(tried, Err(ServiceProblem::Refused));
+    let tried = team.core.link_ai(service, secret(GOOD), None).await?;
+    assert_eq!(tried, Ok(()));
+    let providers = team.core.providers().await?;
+    let provider = providers.first().context("not linked")?;
+    assert_eq!(provider.address, format!("{}/minimax-cn", site.origin));
+    assert_eq!(provider.models, ["MiniMax-M4"]);
+    // China pays in another money, and no balance is said to this key.
+    let listed = team.core.listed_ai("minimax").context("a list")?;
+    assert_eq!(listed.first().and_then(|one| one.input), None);
+    assert_eq!(team.core.ai_balance(service).await?, Ok(None));
     team.core.shutdown().await;
     Ok(())
 }
