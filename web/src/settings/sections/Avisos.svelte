@@ -33,14 +33,13 @@
   {@render places()}
   <RowsCard label={t.settingsPage.groups.silencio} name="silencio">
     <QuietRow />
-    <CardRow names={['som']} title={t.settingsPage.groups.som} detail={t.notices.chimes[chime]} asked={wanted === 'som'}>
+    <CardRow names={['som']} title={t.settingsPage.groups.som} detail={t.notices.chimes[chime]}>
       {#snippet card()}<SoundCard />{/snippet}
     </CardRow>
     <CardRow
       names={['excecoes']}
       title={t.settingsPage.groups.excecoes}
-      detail={exceptions.answered ? t.settingsSections.exceptionsCount(exceptions.own.length) : t.settingsPage.loading}
-      asked={wanted === 'excecoes'}
+      detail={exceptions.answered ? t.notices.exceptionsCount(exceptions.own.length) : t.settingsPage.loading}
       onclose={() => seen++}
     >
       {#snippet card()}<ExceptionsCard />{/snippet}

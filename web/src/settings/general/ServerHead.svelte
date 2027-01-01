@@ -17,7 +17,7 @@
   const words = $derived(t.preparing.server)
   const name = $derived(app.workspace?.serverName)
   const chosen = $derived(app.workspace?.serverNamed ?? false)
-  const state = $derived.by(() => {
+  const standing = $derived.by(() => {
     if (looked.checkup?.problems.length) return t.care.server.attention
     return narrow.current ? t.settingsPage.server.activeShort : t.settingsPage.server.active
   })
@@ -40,7 +40,7 @@
   <IconTile icon={more.server} tone="orange" size={narrow.current ? 40 : 48} />
   <div class="flex min-w-0 flex-1 flex-col">
     <h2 class="truncate text-18 font-semibold max-mid:text-16">{name ?? words.unnamed}</h2>
-    <p class="text-13 text-muted">{state}</p>
+    <p class="text-13 text-muted">{standing}</p>
   </div>
   <Button class="h-11 flex-none px-4" onclick={open}>{t.settingsPage.server.rename}</Button>
 </section>

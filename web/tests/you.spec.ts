@@ -34,7 +34,7 @@ test('the name, what the bots call them and a colour are written at once and sho
 
   await expect(written(page)).toHaveCount(0)
   await expect(you(page)).toContainText('Marina')
-  await expect(you(page)).toContainText('Para os bots, Má')
+  await expect(you(page)).toContainText('Nome usado pelos bots: Má')
   await expect(foot(page).getByRole('link', { name: 'Má', exact: true })).toBeVisible()
 
   // Who has a name keeps one, and closing gives up what was not saved.

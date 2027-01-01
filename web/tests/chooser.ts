@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 /** From Configurações, by way of its section of appearance when it is not the one open. */
 export async function changeBackground(page: Page) {
   if (!page.url().endsWith('/aparencia')) await page.getByRole('link', { name: /^Aparência e conversa/ }).click()
-  await page.getByRole('region', { name: 'Fundo' }).getByRole('button', { name: 'Mudar' }).click()
+  await page.getByRole('region', { name: 'Fundo' }).getByRole('button', { name: 'Alterar' }).click()
   return page.getByRole('dialog', { name: 'Fundo' })
 }
 
