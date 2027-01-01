@@ -237,9 +237,9 @@ function BotsAreApart {
     Check ($ran.code -eq 0) "they write in the projects: $($ran.said)"
 
     # Something of the machine listening, on each of its addresses, and one of the ports the bots
-    # reach: a server they start themselves.
+    # reach: a server they start themselves. Windows picks that one, for it keeps some to itself.
     $here = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127|169)\.' } | Select-Object -First 1).IPAddress
-    $listening = foreach ($at in @('127.0.0.1', 7777), @('::1', 7777), @($here, 7778), @('127.0.0.1', 49700)) {
+    $listening = foreach ($at in @('127.0.0.1', 7777), @('::1', 7777), @($here, 7778), @('127.0.0.1', 0)) {
         $one = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Parse($at[0])), $at[1]
         $one.Start()
         $one
@@ -250,7 +250,7 @@ function BotsAreApart {
         foreach ($url in 'http://127.0.0.1:7777', 'http://[::1]:7777', "http://$($here):7778", 'https://127.0.0.1:443', 'http://169.254.169.254') {
             Check ((Reached $url) -eq 7) "the bots do not reach $url"
         }
-        Check ((Reached 'http://127.0.0.1:49700') -ne 7) 'they reach what they start above the ports of the machine'
+        Check ((Reached "http://127.0.0.1:$($listening[-1].LocalEndpoint.Port)") -ne 7) 'they reach what they start above the ports of the machine'
     } finally {
         foreach ($one in $listening) { $one.Stop() }
     }
@@ -331,7 +331,12 @@ Check (In) 'installed again over the data'
 $here = "$(Get-Content "$again\entry" -Raw)"
 $headers = "$(curl.exe --silent --output NUL --dump-header - $here)"
 $owner = [regex]::Match($headers, '(?i)set-cookie: ([^;]*)').Groups[1].Value
-$said = "$(node .github/scripts/remove-from-screen.mjs ($here -replace '/enter.*') $owner)"
+# With no account, that it is the owner is proven by a code good once, left beside the server.
+$proof = '123456'
+$sum = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($proof)))
+$null = New-Item -ItemType Directory -Force "$state\data\links"
+$null = New-Item "$state\data\links\code-$($sum.ToLowerInvariant())"
+$said = "$(node .github/scripts/remove-from-screen.mjs ($here -replace '/enter.*') $owner $proof)"
 Check ($said -match 'the program goes too') 'removed from the screen of a server'
 foreach ($i in 1..120) {
     if (-not (Test-Path $programs) -and -not (Test-Path $state) -and
