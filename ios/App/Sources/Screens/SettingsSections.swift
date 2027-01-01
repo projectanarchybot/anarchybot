@@ -4,8 +4,10 @@ import AnarchyShared
 import SwiftUI
 
 struct SettingsPage: View {
+    @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
+    let way: Way
     let section: SettingsSection
 
     var body: some View {
@@ -46,8 +48,21 @@ struct SettingsPage: View {
         case .servidor:
             ServerHead(graph: graph)
             web(who)
-        case .permissoes, .dados, .provedores, .bots, .pessoas: web(who)
+        case .provedores:
+            page("uso", words.apps["uso"] ?? "")
+            if who.owns { page("limites", pages.limits_title) }
+            web(who)
+        case .bots:
+            page("agentes", words.apps["agentes"] ?? "")
+            web(who)
+        case .pessoas: page("pessoas", pages.settingsPage_groups["pessoas"] ?? "")
+        case .permissoes, .dados: web(who)
         }
+    }
+
+    private func page(_ key: String, _ name: String) -> some View {
+        PillButton(text: name, wide: true) { way.go(.page(key)) }
+            .accessibilityIdentifier("page-\(key)")
     }
 
     private func web(_ who: Who) -> some View {

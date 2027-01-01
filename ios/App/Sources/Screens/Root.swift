@@ -133,7 +133,8 @@ private struct Inside: View {
 
     /// The tab and the screens over it of a place the web addresses.
     private func route(_ place: String) -> (tab: Tab, path: [Screen]) {
-        switch settingsPlace(place, graph.team.who) {
+        // The consumption has a page of its own, which the settings only lead to.
+        switch place == "#/uso" ? nil : settingsPlace(place, graph.team.who) {
         case .entry: return (.home, [.settings])
         case .section(let section): return (.home, [.settings, .section(section)])
         case nil: break
@@ -154,6 +155,8 @@ private struct Inside: View {
         case "conversa" where parts.count == 2: return .chat(parts[1], [])
         case "novo-bot": return .newBot
         case "pedidos": return .requests
+        case "agentes" where parts.count == 2: return .form("agentes", parts[1])
+        case "limites", "pessoas": return .page(parts[0])
         case let app? where built.contains(app) && app != "conversas" && app != "quadro": return .page(app)
         case "nova" where parts.count > 1:
             let bot = parts[1]
@@ -198,7 +201,7 @@ private struct Inside: View {
                     switch opened {
                     case .requests: Requests(graph: graph, way: way)
                     case .settings: Settings(graph: graph, way: way)
-                    case .section(let section): SettingsPage(graph: graph, section: section)
+                    case .section(let section): SettingsPage(graph: graph, way: way, section: section)
                     case .newBot: NewBot(graph: graph)
                     case .page(let key): Page(graph: graph, way: way, key: key)
                     case .form(let app, let arg): FormPage(graph: graph, way: way, app: app, arg: arg)
@@ -244,6 +247,10 @@ private struct Page: View {
         case "sobre": AboutScreen(graph: graph, way: way)
         case "automacoes": AutomationsScreen(graph: graph, way: way)
         case "fluxos": FlowsScreen(graph: graph, way: way)
+        case "agentes": BotsScreen(graph: graph, way: way)
+        case "uso": UsageScreen(graph: graph, way: way)
+        case "limites": LimitsScreen(graph: graph)
+        case "pessoas": PeopleScreen(graph: graph)
         default: EmptyView()
         }
     }
@@ -262,6 +269,7 @@ private struct FormPage: View {
         case "listas": ListScreen(graph: graph, way: way, address: arg)
         case "automacoes": AutomationScreen(graph: graph, way: way, arg: arg)
         case "fluxos": FlowScreen(graph: graph, way: way, arg: arg)
+        case "agentes": BotScreen(graph: graph, way: way, id: arg)
         default: EmptyView()
         }
     }

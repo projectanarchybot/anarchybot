@@ -40,7 +40,7 @@ public enum Questions {
     }
 
     public static func days(_ from: String, _ to: String) -> Question<Agenda> {
-        Question("agenda:\(from)", field: "agenda", shows: thingWrites) { _ in .agenda(from: from, to: to) }
+        Question("agenda:\(from):\(to)", field: "agenda", shows: thingWrites) { _ in .agenda(from: from, to: to) }
     }
 
     public static var calendars: Question<[LinkedCalendar]> {
