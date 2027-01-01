@@ -44,6 +44,8 @@ mod conversing;
 mod cost;
 #[path = "core/covered.rs"]
 mod covered;
+#[path = "core/documents.rs"]
+mod documents;
 #[path = "core/entering.rs"]
 mod entering;
 #[path = "core/events.rs"]

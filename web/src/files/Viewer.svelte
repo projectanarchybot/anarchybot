@@ -6,6 +6,7 @@
   import { modal } from '../ui/modal'
   import { more } from '../ui/moreIcons'
   import { addressOf, screenAddressOf, titleOf } from './describe'
+  import { apart, between, keeping, type Point } from './touches'
 
   type Props = { pictures: FileEntry[]; start: string; title?: string; onclose: () => void }
   let { pictures, start, title, onclose }: Props = $props()
@@ -15,8 +16,6 @@
   /** How long, and how far, two touches may be apart and still be one double touch. */
   const TWICE_MS = 300
   const TWICE_PX = 32
-
-  type Point = { x: number; y: number }
 
   // svelte-ignore state_referenced_locally (where it starts; from there on it is moved by the person)
   let wanted = $state(Math.max(0, pictures.findIndex((one) => one.id === start)))
@@ -53,8 +52,8 @@
 
   /** Brings near keeping `on`, counted from the middle, where it is. */
   function zoom(scale: number, on: Point = { x: 0, y: 0 }) {
-    const ratio = within(scale, 1, MOST) / view.scale
-    place(scale, on.x - (on.x - view.x) * ratio, on.y - (on.y - view.y) * ratio)
+    const { x, y } = keeping(view, within(scale, 1, MOST) / view.scale, on)
+    place(scale, x, y)
   }
 
   function sharpen() {
@@ -76,9 +75,6 @@
     const box = area!.getBoundingClientRect()
     return { x: clientX - box.left - box.width / 2, y: clientY - box.top - box.height / 2 }
   }
-
-  const apart = ([a, b]: Point[]) => Math.hypot(a!.x - b!.x, a!.y - b!.y)
-  const between = ([a, b]: Point[]): Point => ({ x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 })
 
   function down(event: PointerEvent) {
     if (event.button !== 0) return

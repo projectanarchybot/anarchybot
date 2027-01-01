@@ -300,7 +300,7 @@ export class LiveServer implements Connection {
   }
 
   async sound(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const address = 'attachmentId' in of ? `/files/${of.attachmentId}` : `/speak/${'voice' in of ? `voice/${of.voice}` : of.messageId}?language=${of.language}`
+    const address = 'attachmentId' in of ? `/files/${of.attachmentId}` : `/speak/${'voice' in of ? `voice/${of.voice}` : 'fileId' in of ? `file/${of.fileId}` : of.messageId}?language=${of.language}`
     const piece = 'piece' in of && of.piece ? `&piece=${encodeURIComponent(of.piece)}` : ''
     const response = await fetch(address + piece, { signal })
     if (!response.ok || !response.body) throw new Refusal('server', 'no sound')

@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 59] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -30,6 +30,7 @@ const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
     ("SESSION", None),
     ("FILES", Some(("POST", "/files"))),
     (r#""/files/{id}""#, Some(("GET", "/files/a"))),
+    (r#""/files/{id}/pdf""#, Some(("GET", "/files/a/pdf"))),
     (
         r#""/files-of/{conversation}/{message}""#,
         Some(("GET", "/files-of/a/a")),
@@ -60,6 +61,7 @@ const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
     ("HEAR", Some(("POST", "/hear"))),
     (r#""/noting/{id}/{number}""#, Some(("POST", "/noting/a/1"))),
     (r#""/speak/{id}""#, Some(("GET", "/speak/a"))),
+    (r#""/speak/file/{id}""#, Some(("GET", "/speak/file/a"))),
     (r#""/listen/{id}""#, Some(("GET", "/listen/a"))),
     (r#""/speak/voice/{voice}""#, Some(("GET", "/speak/voice/a"))),
     (r#""/call/{id}""#, None),

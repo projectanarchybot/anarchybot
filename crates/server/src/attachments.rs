@@ -4,7 +4,7 @@ use std::{fmt::Write as _, io, path::PathBuf, sync::Arc};
 
 use anarchy_core::{CoreError, LARGEST_FILE, Sending, Upload, Who};
 use anarchy_store::{
-    ApprovalId, AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError,
+    ApprovalId, AttachmentId, AttachmentKind, ConversationId, FileId, ItemId, PersonId, StoreError,
 };
 use axum::{
     Extension,
@@ -326,6 +326,24 @@ async fn handed(
         response.headers_mut().insert(header::CACHE_CONTROL, kept);
     }
     response
+}
+
+/// The slides of a text as a PDF, a page each.
+pub(crate) async fn slides(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<FileId>,
+) -> Response {
+    let sight = who.sight();
+    match app.core.slides_pdf(who.person, sight, id).await {
+        Ok((name, file)) => {
+            let disposition = content_disposition("attachment", &name);
+            let length = u64::try_from(file.len()).unwrap_or(0);
+            let headers = kept_headers("application/pdf", disposition, length);
+            (headers, file).into_response()
+        }
+        Err(error) => refuse(&error),
+    }
 }
 
 pub(crate) async fn download(

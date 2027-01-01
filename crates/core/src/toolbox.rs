@@ -53,7 +53,10 @@ use crate::{
     recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
     service_offers::{OFFER_SERVICE, ServiceOfferer, ServiceWanted, offer_service_tool},
-    shelf::tools::{Bench, ShelfRequest, folder_tool, reach_of, shelf_tools},
+    shelf::{
+        is_board,
+        tools::{Bench, ShelfRequest, board_tool, folder_tool, reach_of, shelf_tools},
+    },
     sites::{
         entering::PersonCall,
         tools::{self as site_tools, SiteDesk, SiteRequest},
@@ -1736,10 +1739,16 @@ impl Inner {
         };
         // A conversation that reaches no files pays nothing for the tools that open them.
         let files = self.store.attachments(conversation_id.clone()).await;
+        let files = files.unwrap_or_default();
         let sight = whose_bots.clone();
         let shared = reach_of(self, sight, agent.id.clone(), conversation_id.clone()).await;
-        if files.is_ok_and(|files| !files.is_empty()) || !shared.files.is_empty() {
+        if !files.is_empty() || !shared.files.is_empty() {
             offered.extend(shelf_tools().into_iter().map(OfferedTool::rare));
+        }
+        if files.iter().any(|file| is_board(&file.name))
+            || shared.files.iter().any(|(_, name)| is_board(name))
+        {
+            offered.push(board_tool().rare());
         }
         if shared.common.is_some() || !shared.files.is_empty() {
             offered.push(folder_tool().rare());

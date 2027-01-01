@@ -636,23 +636,70 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let write = move |connection: &Connection| {
-            let sql = "INSERT INTO shelf_changes
-                (file_id, at, person_id, agent_id, tab, cell, before, after)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
-            connection.prepare_cached(sql)?.execute(params![
+            add_change(connection, &change, at)?;
+            resized(connection, &change.file_id, bytes, words.as_deref())
+        };
+        self.writer.write(write).await
+    }
+
+    /// Lists a change the file does not hold yet, such as one that waits for approval.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn list_change(&self, change: NewChange, at: i64) -> Result<(), StoreError> {
+        let write = move |connection: &Connection| Ok(add_change(connection, &change, at)?);
+        self.writer.write(write).await
+    }
+
+    /// Keeps the new size of a file, and its words, for content that was listed as a change
+    /// before.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn resize_file(
+        &self,
+        file_id: FileId,
+        bytes: i64,
+        words: Option<String>,
+    ) -> Result<(), StoreError> {
+        let write =
+            move |connection: &Connection| resized(connection, &file_id, bytes, words.as_deref());
+        self.writer.write(write).await
+    }
+
+    /// Lists that a hand is changing a file that is saved piece by piece: once for each stretch of
+    /// work, without what was there before, so that nothing is kept twice over. Says whether it
+    /// began a new stretch.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn touch_file(
+        &self,
+        change: NewChange,
+        bytes: i64,
+        words: String,
+        stretch: i64,
+        at: i64,
+    ) -> Result<bool, StoreError> {
+        let write = move |connection: &Connection| {
+            let sql = "UPDATE shelf_changes SET at = ?4 WHERE seq =
+                    (SELECT max(seq) FROM shelf_changes WHERE file_id = ?1)
+                AND person_id IS ?2 AND agent_id IS ?3 AND at > ?5";
+            let went_on = connection.prepare_cached(sql)?.execute(params![
                 change.file_id,
-                at,
                 change.person,
                 change.agent,
-                change.tab,
-                change.cell,
-                change.before,
-                change.after
+                at,
+                at - stretch
             ])?;
-            let sql = "DELETE FROM shelf_changes WHERE file_id = ?1 AND seq NOT IN
-                (SELECT seq FROM shelf_changes WHERE file_id = ?1 ORDER BY seq DESC LIMIT ?2)";
-            connection.execute(sql, params![change.file_id, MOST_CHANGES])?;
-            resized(connection, &change.file_id, bytes, words.as_deref())
+            if went_on == 0 {
+                add_change(connection, &change, at)?;
+            }
+            resized(connection, &change.file_id, bytes, Some(&words))?;
+            Ok(went_on == 0)
         };
         self.writer.write(write).await
     }
@@ -719,6 +766,27 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// Lists one change of a file, and lets the oldest go.
+fn add_change(connection: &Connection, change: &NewChange, at: i64) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO shelf_changes
+        (file_id, at, person_id, agent_id, tab, cell, before, after)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+    connection.prepare_cached(sql)?.execute(params![
+        change.file_id,
+        at,
+        change.person,
+        change.agent,
+        change.tab,
+        change.cell,
+        change.before,
+        change.after
+    ])?;
+    let sql = "DELETE FROM shelf_changes WHERE file_id = ?1 AND seq NOT IN
+        (SELECT seq FROM shelf_changes WHERE file_id = ?1 ORDER BY seq DESC LIMIT ?2)";
+    connection.execute(sql, params![change.file_id, MOST_CHANGES])?;
+    Ok(())
 }
 
 fn is_in(file: &ShelfFile, folder: &FolderId) -> bool {

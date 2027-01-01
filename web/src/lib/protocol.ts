@@ -1240,7 +1240,7 @@ export type Keep = {
 }
 
 /** What is played: a message spoken, or a recording kept. */
-export type Sound = { messageId: string; language: Language; piece?: string } | { voice: Voice; language: Language } | { attachmentId: string }
+export type Sound = { messageId: string; language: Language; piece?: string } | { fileId: string; language: Language } | { voice: Voice; language: Language } | { attachmentId: string }
 
 export type Older = { messages: Message[]; hasOlder: boolean }
 
@@ -1821,7 +1821,73 @@ export type SheetView = {
 export type CellSaved = { id: string; copy: boolean; over?: string }
 
 /** A text as it is now. `version` is what a save is made over. */
-export type TextFile = { id: string; name: string; text: string; version: number; merged: boolean; history: ShelfChange[] }
+export type TextFile = {
+  id: string
+  name: string
+  /** Of a text that has to be approved, the approved version. */
+  text: string
+  version: number
+  merged: boolean
+  history: ShelfChange[]
+  approval?: DocumentApproval
+  /** How far down the person was reading, from 0 to 1. */
+  place?: number
+}
+
+/** A document a person approves. A change after their yes waits for another. */
+export type DocumentApproval = {
+  waits: boolean
+  /** The number of the version that waits, or else of the approved one. */
+  version: number
+  /** Whether it is for who looks to say yes. */
+  mine: boolean
+  /** The text that waits, for who may change or approve it. */
+  pending?: string
+  by?: { person?: string; agent?: string }
+  /** What was asked to be changed. */
+  note?: string
+}
+
+export type Slide = {
+  title: string
+  lines: { text: string; item: boolean }[]
+  /** Without an `id`, there is no such picture for who looks. */
+  picture?: { name: string; id?: string; inConversation?: boolean }
+  notes?: string[]
+}
+
+export type SlidesView = { id: string; name: string; version: number; slides: Slide[]; approval?: DocumentApproval }
+
+export type BoardTone = 'amber' | 'pink' | 'blue' | 'green' | 'violet' | 'orange' | 'plain'
+
+/** One thing on a board. `points` are pairs counted from `x` and `y`. */
+export type BoardPiece = {
+  id: string
+  kind: 'note' | 'box' | 'line' | 'draw' | 'picture'
+  x: number
+  y: number
+  w?: number
+  h?: number
+  tone: BoardTone
+  text?: string
+  points?: number[]
+  picture?: string
+}
+
+/** A board, or what of it changed since the version asked from. */
+export type BoardView = {
+  id: string
+  name: string
+  version: number
+  /** `pieces` is all of the board, and whatever is not in it is gone. */
+  full: boolean
+  pieces: BoardPiece[]
+  removed: string[]
+  /** The others who have it open, where their pointers are, and the bots that just drew. */
+  here: { person?: string; agent?: string; x: number; y: number }[]
+  writable: boolean
+  pictures: { id: string; inConversation: boolean }[]
+}
 
 export type FilesQuestion =
   | { type: 'files'; folder?: string; search?: string }
@@ -1836,6 +1902,15 @@ export type FilesQuestion =
   | { type: 'saveText'; fileId: string; text: string; base: number }
   | { type: 'restoreText'; fileId: string; seq: number }
   | { type: 'fileChanges'; fileId: string }
+  | { type: 'askApproval'; fileId: string }
+  /** `seq` is the version that was read. */
+  | { type: 'approveFile'; fileId: string; seq: number }
+  | { type: 'askAdjustment'; fileId: string; note: string }
+  | { type: 'dropApproval'; fileId: string }
+  | { type: 'keepPlace'; fileId: string; place: number }
+  | { type: 'fileSlides'; fileId: string; waiting?: boolean }
+  | { type: 'fileBoard'; fileId: string; since?: number; at?: [number, number] }
+  | { type: 'changeBoard'; fileId: string; put?: BoardPiece[]; removed?: string[] }
   | { type: 'makeCommonFolder'; projectId: string }
   | { type: 'takeFromCommon'; fileId: string; folderId: string }
   | ({ type: 'markFile'; favourite: boolean } & FileThing)
@@ -4314,6 +4389,8 @@ type ReplyData = {
   cellSaved: CellSaved
   textFile: TextFile
   fileChanges: ShelfChange[]
+  slides: SlidesView
+  board: BoardView
   fileSharing: FileSharing
   fileLink: FileLinkState
   imported: number

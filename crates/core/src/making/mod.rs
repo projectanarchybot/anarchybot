@@ -15,6 +15,7 @@ use crate::CoreError;
 
 pub(crate) use formula::check as check_formula;
 pub(crate) use office::escaped;
+pub(crate) use pdf::slides as slides_pdf;
 pub(crate) use sheet::csv_line;
 pub(crate) use text::table_preview;
 
@@ -43,6 +44,10 @@ pub(crate) enum Format {
     Xlsx,
     Docx,
     Pdf,
+    /// Our plain text of slides.
+    Slides,
+    /// A whiteboard, a note for each part.
+    Board,
 }
 
 impl Format {
@@ -54,6 +59,8 @@ impl Format {
             Self::Xlsx => "xlsx",
             Self::Docx => "docx",
             Self::Pdf => "pdf",
+            Self::Slides => "slides",
+            Self::Board => "board",
         }
     }
 }
@@ -204,6 +211,11 @@ pub(crate) fn written(format: Format, blocks: &[Block]) -> Result<Written, CoreE
     Ok(match format {
         Format::Txt => whole(text::plain(blocks).into_bytes(), None),
         Format::Md => whole(text::markdown(blocks).into_bytes(), None),
+        Format::Slides => whole(text::slides(blocks).into_bytes(), None),
+        Format::Board => whole(
+            crate::shelf::board_of_notes(&text::words(blocks))?.into_bytes(),
+            None,
+        ),
         Format::Csv => whole(sheet::csv(blocks).into_bytes(), None),
         Format::Xlsx => whole(sheet::xlsx(blocks)?, preview()),
         Format::Docx => whole(office::docx(blocks)?, preview()),

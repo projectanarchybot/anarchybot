@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use anarchy_store::{Attachment, MessageId, PersonId, VoiceOwn, VoiceWait};
+use anarchy_store::{Attachment, FileId, MessageId, PersonId, Sight, VoiceOwn, VoiceWait};
 use anarchy_voice::{
     Client, ClientError, Failure, Language, NORMAL_SPEED, PartKind, Pause, Speech, State, Status,
     spoken,
@@ -306,6 +306,26 @@ impl Core {
         self.inner.want_voice_of(&text).await;
         let speed = self.inner.voice_of_person(&person).await.speed;
         let client = self.inner.voice_client()?;
+        Ok(client.speak(text, language, voice.as_str(), speed).await?)
+    }
+
+    /// The sound of a text file the person reads, in the usual voice.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such text for that person or the voice cannot be run.
+    pub async fn speak_file(
+        &self,
+        person: PersonId,
+        sight: Sight,
+        id: FileId,
+        language: Language,
+    ) -> Result<Speech, CoreError> {
+        let text = self.file_text(&person, sight, id).await?.text;
+        self.inner.want_voice_of(&text).await;
+        let speed = self.inner.voice_of_person(&person).await.speed;
+        let client = self.inner.voice_client()?;
+        let voice = anarchy_store::Voice::default();
         Ok(client.speak(text, language, voice.as_str(), speed).await?)
     }
 

@@ -122,9 +122,13 @@
     ]
   }
 
+  /** Only a text can wait for a yes: what is written in it has versions. */
+  const approvalItem = (file: FileEntry) => ({ name: t.approval.ask, icon: 'check' as const, chosen: () => void doing.run(() => app.ask({ type: 'askApproval', fileId: file.id })) })
+
   const itemsOf = (file: FileEntry) => {
     const thing = { id: file.id, folder: false }
-    return [...movesOf(file), favouriteItem(thing, file.favourite), shareItem(thing, titleOf(file.name)), ...(app.participates ? [linkItem(thing)] : [])]
+    const asks = app.participates && ['text', 'slides'].includes(sortOf(file))
+    return [...movesOf(file), favouriteItem(thing, file.favourite), shareItem(thing, titleOf(file.name)), ...(app.participates ? [linkItem(thing)] : []), ...(asks ? [approvalItem(file)] : [])]
   }
 
   let naming = $state<{ folder?: FileFolder }>()

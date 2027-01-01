@@ -1,6 +1,7 @@
 /** The files of the drawing, and what the app of the files does with them in the demo. */
 import { Refusal, type ShelfChange, type FileEntry, type FileFolder, type FileShare, type FileSharing, type FilesQuestion, type FileThing, type HousePerson, type SentLink, type SheetCell, type SheetView, type TextFile } from '../protocol'
 import { at, DAY, yesterday } from './data'
+import { demoDocuments, DemoDocuments } from './documents'
 import { replaced, without } from './settings'
 
 const file = (id: string, name: string, kind: FileEntry['kind'], when: number, more: Partial<FileEntry> = {}): FileEntry => ({
@@ -72,11 +73,12 @@ export class DemoFiles {
   #seq = 0
   #shares = new Map<string, FileShare[]>()
   #links = new Map<string, SentLink>()
+  #documents = new DemoDocuments()
 
-  /** Only the scene of the drawing has files before the person brings one. */
-  constructor(drawing: boolean) {
+  /** Only the scenes of the drawings have files before the person brings one; `documents` adds those that are read, shown and drawn on. */
+  constructor(drawing: boolean, documents: boolean) {
     this.#folders = drawing ? [{ id: 'viagem', name: 'Viagem', favourite: true, openedAt: yesterday(19) }, ...OTHERS] : []
-    this.#files = drawing ? [...marked(drawn()), ...filling()] : []
+    this.#files = drawing ? [...(documents ? demoDocuments() : []), ...marked(drawn()), ...filling()] : []
     if (!drawing) return
     this.#shares.set('viagem', [
       { person: 'bia', changes: true },
@@ -134,7 +136,7 @@ export class DemoFiles {
         return this.#text(question.fileId)
       case 'saveText': {
         this.#changed(question.fileId, this.#text(question.fileId).text, question.text)
-        this.#texts.set(question.fileId, question.text)
+        if (!this.#documents.write(question.fileId, question.text)) this.#texts.set(question.fileId, question.text)
         return this.#text(question.fileId)
       }
       case 'restoreText': {
@@ -180,6 +182,8 @@ export class DemoFiles {
       case 'unlinkFile':
         this.#links.delete(question.id)
         return undefined
+      default:
+        return this.#documents.answer(question, this.#found(question.fileId).name)
     }
   }
 
@@ -221,7 +225,8 @@ export class DemoFiles {
   #text(id: string): TextFile {
     const { name } = this.#found(id)
     const history = this.#changes.get(id) ?? []
-    return { id, name, text: this.#texts.get(id) ?? NOTES, version: history[0]?.seq ?? 0, merged: false, history }
+    const text = this.#texts.get(id) ?? this.#documents.text(id) ?? NOTES
+    return this.#documents.told({ id, name, text, version: history[0]?.seq ?? 0, merged: false, history })
   }
 
   #changed(id: string, before: string, after: string, cell?: string): void {

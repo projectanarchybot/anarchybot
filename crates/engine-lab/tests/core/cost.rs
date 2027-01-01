@@ -15,7 +15,7 @@ use tokio::time::sleep;
 
 use super::{
     ENGINES, asked_of_person, converse_and_wait, fake, joined, last_text, permissions::verdicts,
-    send_and_wait, team_of_one, unkept, until_done,
+    send_and_wait, shelf::brought, team_of_one, unkept, until_done,
 };
 
 const NOTE: &str = "What you were told at the start of this conversation changed since.";
@@ -328,6 +328,19 @@ async fn the_first_request_of_a_bot_does_not_grow_unnoticed() -> Result<()> {
         now <= kept + kept * 3 / 100,
         "the first request grew from {kept} to {now} characters: {grown:?}"
     );
+    Ok(())
+}
+
+/// The tool that draws costs a turn only in a conversation that has a board.
+#[tokio::test]
+async fn the_board_tool_is_told_only_where_there_is_a_board() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let id = converse_and_wait(&team, &nina, "tools").await?;
+    assert!(!last_text(&team, &id).await?.contains("board_draw"));
+
+    brought(&team, &id, "festa.board", b"\n").await?;
+    let offered = say(&team, &nina, &id, "tools").await?;
+    assert!(offered.contains("board_draw"), "{offered}");
     Ok(())
 }
 
