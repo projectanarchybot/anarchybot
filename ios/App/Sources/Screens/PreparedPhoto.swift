@@ -34,9 +34,7 @@ struct PreparedPhoto: Sendable {
                     return nil
                 }
                 if written.count <= PhotoLimits.most {
-                    let points = stride(from: 0, to: sample.count, by: 4).map { at in
-                        UInt32(sample[at]) << 16 | UInt32(sample[at + 1]) << 8 | UInt32(sample[at + 2])
-                    }
+                    let points = stride(from: 0, to: sample.count, by: 4).map { at in point(sample, at) }
                     let file = URL.temporaryDirectory.appending(path: "background-\(newId()).webp")
                     guard (try? written.write(to: file)) != nil else { return nil }
                     return PreparedPhoto(file: file, color: menuColor(of: points), image: UIImage(cgImage: small))
@@ -45,6 +43,14 @@ struct PreparedPhoto: Sendable {
             longest /= 2
         }
         return nil
+    }
+
+    /// The colour of one point, as it is written.
+    private static func point(_ bytes: [UInt8], _ at: Int) -> UInt32 {
+        let red = UInt32(bytes[at])
+        let green = UInt32(bytes[at + 1])
+        let blue = UInt32(bytes[at + 2])
+        return red << 16 | green << 8 | blue
     }
 
     /// Only the points, in the colours every screen shows, over white where the picture is seen through.

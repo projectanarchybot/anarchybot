@@ -201,7 +201,7 @@ private struct FlowFields: View {
         SideForm(
             way: way, nameLabel: pages.flows_name, name: $draft.name, dirty: dirty, blocked: !ready,
             failure: words.refused(graph.team.denied), takesPart: changes, save: save,
-            run: ready ? (pages.flows_runNow, runNow) : nil,
+            run: ready ? Launch(label: pages.flows_runNow, action: runNow) : nil,
             removal: kept.map { one in
                 Removal(name: one.name, text: pages.flows_removeText, confirmed: remove)
             }

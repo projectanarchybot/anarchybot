@@ -135,7 +135,7 @@ struct MeetingSide: View {
 
 /// One thing a bot put on the screen. A table and a chart are lines; a picture is told by its words.
 private struct ShownBlock: View {
-    let block: Shown
+    let block: MeetingShown
 
     var body: some View {
         if let title = block.title { Text(title).letters(Letters.s15, .semibold) }

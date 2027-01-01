@@ -57,7 +57,7 @@ public struct Figure: Codable, Sendable, Equatable {
 }
 
 /// One thing a bot puts on the screen of a meeting. What each kind has not is left empty.
-public struct Shown: Codable, Sendable, Equatable {
+public struct MeetingShown: Codable, Sendable, Equatable {
     public var kind: String
     public var title: String?
     @Lenient public var text: String = ""
@@ -112,7 +112,7 @@ public struct Meeting: Codable, Sendable, Equatable, Identifiable {
     /// Who asked to speak.
     @Lenient public var hands: [String] = []
     public var speaker: String?
-    @Lenient public var shown: [Shown] = []
+    @Lenient public var shown: [MeetingShown] = []
     public var summary: String?
     public var firstMessage: String?
     public var startedAt: Int64?
