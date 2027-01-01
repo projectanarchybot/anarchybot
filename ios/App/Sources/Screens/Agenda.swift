@@ -31,13 +31,24 @@ struct AgendaScreen: View {
                 Header(title: graph.words.apps["agenda"] ?? "")
                 Spacer()
             } else if linking || !linked {
-                CalendarLink(graph: graph, calendars: calendars, linked: linked) { linking = false }
+                CalendarLink(graph: graph, calendars: calendars, linked: linked, askForHelp: askForHelp) {
+                    linking = false
+                }
             } else {
                 Week(graph: graph, way: way, calendars: calendars) { linking = true }
             }
         }
         .task(id: team.workspace?.calendarRev) {
             if linked { graph.tell { $0.read(Questions.calendars) } }
+        }
+    }
+
+    /// A conversation with the request written and not sent; with no bot, making the first.
+    private func askForHelp() {
+        if let helper = graph.team.bots.first {
+            way.go(.begin(helper.id, graph.words.linking_calendarHelp))
+        } else {
+            way.go(.newBot)
         }
     }
 }
