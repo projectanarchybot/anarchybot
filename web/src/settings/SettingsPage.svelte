@@ -46,6 +46,7 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
+  let typed = $state('')
   const computer = $derived(computerSaid(app.workspace))
   const loading = new Asking()
   const general = new GeneralSettings()
@@ -109,9 +110,9 @@
 {/snippet}
 
 {#snippet entry()}
-  <SettingsSearch />
+  <SettingsSearch bind:typed />
   {@render state()}
-  {#if settings}<SectionList {settings} used={workspace.spend?.usedUsd ?? 0} estimated={workspace.spend?.estimated} {general} />{/if}
+  {#if settings && !typed.trim()}<SectionList {settings} used={workspace.spend?.usedUsd ?? 0} estimated={workspace.spend?.estimated} {general} />{/if}
 {/snippet}
 
 {#if section && !narrow.current}<SectionNav current={section} />{/if}

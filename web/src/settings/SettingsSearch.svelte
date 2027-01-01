@@ -7,8 +7,11 @@
   import { sought, type Findable } from './finding.svelte'
   import { groupLooks, type CardName, type Look } from './groups'
 
+  /** The words searched are told to who shows other things while there are none. */
+  type Props = { typed?: string; class?: string }
+  let { typed = $bindable(''), class: extra }: Props = $props()
+
   const app = useApp()
-  let typed = $state('')
   const found = $derived(findCards(app, typed))
 
   // The ones that have no card of a group to take their look from.
@@ -36,7 +39,7 @@
 </script>
 
 <div class="flex flex-none flex-col gap-2">
-  <SearchField label={t.finding.label} bind:value={typed} />
+  <SearchField label={t.finding.label} bind:value={typed} class={extra} />
   {#if found.length > 0}
     <ul class="flex flex-col rounded-3xl surface">
       {#each found as name (name)}
