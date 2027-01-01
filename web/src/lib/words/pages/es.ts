@@ -265,7 +265,7 @@ const es: PageWords = {
     unheard: 'No fue posible entender. Habla más cerca del micrófono.',
     failedToHear: 'No fue posible entenderlo ahora. Inténtalo de nuevo.',
     turnOn: 'Activar la voz',
-    manage: 'Ver la voz',
+    manage: 'Gestionar',
     close: 'Cerrar',
     listen: 'Escuchar',
     pause: 'Pausar',

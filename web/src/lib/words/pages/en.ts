@@ -265,7 +265,7 @@ const en: PageWords = {
     unheard: 'Could not understand. Speak closer to the microphone.',
     failedToHear: 'It could not be understood now. Try again.',
     turnOn: 'Turn voice on',
-    manage: 'See voice',
+    manage: 'Manage',
     close: 'Close',
     listen: 'Listen',
     pause: 'Pause',

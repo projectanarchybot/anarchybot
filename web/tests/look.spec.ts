@@ -1067,7 +1067,7 @@ function voiceScreens(): Screen[] {
       name: 'voice-own',
       path: '/?scene=still&voice=on#/configuracoes/aparencia',
       prepare: async (page) => {
-        await press(page, 'Ver a voz')
+        await press(page, 'Gerenciar')
         await page.getByRole('radiogroup', { name: 'Velocidade da fala' }).scrollIntoViewIfNeeded()
       },
     },

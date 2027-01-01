@@ -13,7 +13,7 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 /** How the person has the voice is behind the button of its row. */
 async function opened(page: Page) {
   await page.goto(SETTINGS)
-  await press(page, 'Ver a voz')
+  await press(page, 'Gerenciar')
 }
 
 test('what was dictated loses its hesitations, and is put back as said by one touch', async ({ page }) => {
@@ -68,7 +68,7 @@ test('the card of the voice keeps how the person has it', async ({ page }) => {
   // Away and back: what is shown is asked of the server again.
   await page.evaluate(() => (location.hash = '#/'))
   await page.goBack()
-  await press(page, 'Ver a voz')
+  await press(page, 'Gerenciar')
   await expect(wait.getByRole('radio', { name: 'Longa' })).toBeChecked()
 })
 

@@ -266,7 +266,7 @@ const pt = {
     unheard: 'Não foi possível entender. Fale mais perto do microfone.',
     failedToHear: 'Não foi possível entender agora. Tente novamente.',
     turnOn: 'Ativar a voz',
-    manage: 'Ver a voz',
+    manage: 'Gerenciar',
     close: 'Fechar',
     listen: 'Ouvir',
     pause: 'Pausar',
