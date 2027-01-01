@@ -22,12 +22,12 @@
   const asking = new Asking()
 
   let confirming = $state(false)
-  /** Shown once, and gone with the screen. */
-  let code = $state<string>()
+  /** Said once it is done, and gone with the screen. */
+  let ended = $state(false)
 
-  async function newCode() {
+  async function endLink() {
     confirming = false
-    await asking.run(async () => (code = await app.ask({ type: 'newCode' })))
+    ended = await asking.run(() => app.ask({ type: 'endLink' }))
   }
 </script>
 
@@ -57,12 +57,6 @@
     {/each}
   </ul>
   {#if app.owns}
-    <div role="status">
-      {#if code}
-        <p class="text-13 text-muted">{t.access.newCode}</p>
-        <p class="text-28 font-semibold tracking-widest tabular-nums">{code}</p>
-      {/if}
-    </div>
     <SwitchLine
       name={t.conversing.cards}
       help={t.conversing.cardsNote}
@@ -71,17 +65,20 @@
       set={(on) => void asking.inTurn(on, () => app.change({ type: 'setLinkCards', on }))}
     />
     {#if app.advanced}<TerminalSwitch {terminal} />{/if}
-    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
+    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.endLink}</Button>
+    <div role="status">
+      {#if ended}<p class="text-13 text-muted">{t.access.linkEnded}</p>{/if}
+    </div>
   {/if}
 </SettingsCard>
 
 {#if confirming}
   <Confirm
     icon="trash"
-    title={t.access.changeCodeTitle}
-    text={t.access.changeCodeText}
-    confirmLabel={t.access.changeCode}
-    onconfirm={() => void newCode()}
+    title={t.access.endLinkTitle}
+    text={t.access.endLinkText}
+    confirmLabel={t.access.endLink}
+    onconfirm={() => void endLink()}
     oncancel={() => (confirming = false)}
   />
 {/if}

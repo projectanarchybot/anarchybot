@@ -77,4 +77,7 @@ pub use translate::Translator;
 pub use vaults::{VaultError, VaultKey, VaultLogin, Vaults};
 pub use wall::Reach;
 pub use wall::is_public;
-pub use whatsapp::{Cloud, WHATSAPP_API, is_phone_id, read_notification, signed_by};
+pub use whatsapp::{
+    Cloud, NumberAccount, Review, SetupError, WHATSAPP_API, is_phone_id, read_notification,
+    signed_by,
+};

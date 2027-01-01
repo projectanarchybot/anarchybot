@@ -289,11 +289,7 @@ async fn a_link_is_good_once_for_a_while_and_the_visit_outlives_a_restart() -> R
     assert_eq!(running.get("/enter?visit=", &[]).await?.status, 401);
     let cookie = entered.cookie()?;
 
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    let running = Running::over(folders, PING_EVERY).await?;
+    let running = running.restarted().await?;
     assert_eq!(running.status(&cookie).await?, 204);
     let mut owner = running.tab().await?;
     owner.workspace_where(helped).await?;

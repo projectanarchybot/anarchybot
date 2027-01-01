@@ -273,7 +273,10 @@ pub use mail::{
 };
 pub use models::{Models, Offers};
 pub use notes::NotesFolder;
-pub use notices::{BotStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus, WhyNotice};
+pub use notices::{
+    BotStatus, Most, NoticeStatus, NumberProblem, NumberState, Trial, TrialWhy, WhatsappStatus,
+    WhyNotice,
+};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
@@ -852,6 +855,7 @@ impl Core {
         inner.spawn(tells::keep_telling(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
+        inner.set_up_number();
         for way in [NoticeWay::Slack, NoticeWay::Discord] {
             inner.spawn(notices::listen_line(Arc::clone(&inner), way));
         }

@@ -190,11 +190,7 @@ async fn started_again(running: Running, tab: &mut Tab, command: Value) -> Resul
     let asked = running.server.restart_asked();
     tab.done(command).await?;
     timeout(PATIENCE, asked).await?;
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    Running::over(folders, PING_EVERY).await
+    running.restarted().await
 }
 
 /// Of the two said, the one before the point gone back to is there, and the one after is not.

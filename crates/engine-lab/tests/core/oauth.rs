@@ -134,6 +134,26 @@ async fn the_whole_way_registers_and_the_agent_uses_the_tools_without_seeing_a_t
 }
 
 #[tokio::test]
+async fn a_service_that_only_sends_back_to_its_computer_says_so_to_who_is_elsewhere() -> Result<()>
+{
+    let signing = Signing::start().await?;
+    signing.server.change(|ways| ways.only_this_computer = true);
+
+    let (id, browser) = (signing.connector.clone(), signing.browser.clone());
+    let elsewhere = signing
+        .team
+        .core
+        .begin_sign_in(id, browser, "http://192.168.0.10:4317", None)
+        .await?;
+    assert_eq!(elsewhere, SignInStep::AtTheComputer);
+
+    // At the computer of the server it goes on as always.
+    let here = signing.begin(None).await?;
+    assert!(matches!(here, SignInStep::Visit { .. }), "{here:?}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn without_registration_the_person_types_a_client() -> Result<()> {
     let signing = Signing::start().await?;
     signing.server.change(|ways| ways.registers = false);

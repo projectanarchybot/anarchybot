@@ -33,8 +33,6 @@ export class RealServer {
   readonly home: string
   /** What to open in the browser. */
   link = ''
-  /** What can be typed instead. */
-  code = ''
   #process: ChildProcess | undefined
   #port = '0'
   /** Where the files of the screen come from, when not from inside the program. */
@@ -92,15 +90,13 @@ export class RealServer {
       { env: { ...process.env, ANARCHY_NO_ACCOUNTS: '1', ANARCHY_FOUND_SERVERS: at('found'), ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
-    this.code = ''
     const said = createInterface({ input: program.stdout })
     // Read on after that: a program that starts itself again says where it is once more.
     await new Promise<void>((found, ended) => {
       said.on('line', (line) => {
-        this.link = /^Open (http:\S+)$/.exec(line)?.[1] ?? this.link
-        const code = /^or enter the code (\d{6})$/.exec(line)?.[1]
-        if (code === undefined) return
-        this.code = code
+        const link = /^Open (http:\S+)$/.exec(line)?.[1]
+        if (link === undefined) return
+        this.link = link
         if (this.#address) this.link = this.link.replace(this.#address, `http://127.0.0.1:${this.#port}`)
         else this.#port = new URL(this.link).port
         found()

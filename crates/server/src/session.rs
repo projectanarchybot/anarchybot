@@ -327,11 +327,9 @@ impl Session {
                 let left = async move { app.core.sign_out(id).await };
                 return self.settings_later(request, false, left);
             }
-            Command::FinishSignIn { address } => {
-                let app = Arc::clone(&self.app);
-                let browser = self.who.browser.clone();
-                let finished = async move { oauth::paste(&app, &browser, &address).await };
-                return self.settings_later(request, false, finished);
+            Command::AskAtTheComputer { name } => {
+                core.ask_at_the_computer(&name, self.who.person.clone());
+                Ok(None)
             }
             Command::SignIn { id, client } => return self.sign_in(request, id, client),
             Command::UseAccount { id } => {
@@ -593,12 +591,17 @@ impl Session {
             }
             command @ (Command::NewTelegramCode
             | Command::NewWhatsappCode
+            | Command::RetryWhatsapp
             | Command::NewChatCode { .. }
             | Command::UntieChat { .. }) => {
                 let person = self.who.person.clone();
                 let done = match command {
                     Command::NewTelegramCode => core.new_chat_code(NoticeWay::Telegram, person),
                     Command::NewWhatsappCode => core.new_chat_code(NoticeWay::Whatsapp, person),
+                    Command::RetryWhatsapp => {
+                        core.retry_whatsapp();
+                        Ok(())
+                    }
                     Command::NewChatCode { way } => core.new_chat_code(way, person),
                     Command::UntieChat { way } => core.untie_chat(way, person).await,
                     _ => Ok(()),
@@ -1493,13 +1496,10 @@ impl Session {
                 let id = core.open_project(&app.home.expand(&path)).await?;
                 return Ok(Some(Payload::ProjectId(id)));
             }
-            Command::NewCode => {
-                let code = app.access.new_code().map_err(|error| {
-                    tracing::error!(%error, "could not make a code");
-                    CoreError::Crypto
-                })?;
-                return Ok(Some(Payload::Code(code)));
-            }
+            Command::EndLink => app.access.end_link().map_err(|error| {
+                tracing::error!(%error, "could not make another link");
+                CoreError::Crypto
+            })?,
             Command::PutGroup {
                 project_id,
                 id,
@@ -2264,7 +2264,7 @@ impl Session {
             | Command::Unregister { .. }
             | Command::SetVaultBots { .. }
             | Command::SignIn { .. }
-            | Command::FinishSignIn { .. }
+            | Command::AskAtTheComputer { .. }
             | Command::SignOut { .. }
             | Command::BackUp
             | Command::StopInstalling
@@ -2307,6 +2307,7 @@ impl Session {
             | Command::DisconnectTelegram
             | Command::ConnectWhatsapp { .. }
             | Command::NewWhatsappCode
+            | Command::RetryWhatsapp
             | Command::DisconnectWhatsapp
             | Command::NewChatCode { .. }
             | Command::UntieChat { .. }
