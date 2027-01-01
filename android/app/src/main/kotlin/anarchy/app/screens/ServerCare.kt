@@ -40,6 +40,7 @@ import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.link.Said
+import anarchy.shared.link.Why
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -51,7 +52,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -63,12 +67,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -523,6 +532,7 @@ private fun HappenedSheet(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun RemoveSheet(
     activity: MainActivity,
@@ -542,9 +552,13 @@ private fun RemoveSheet(
     var password by remember { mutableStateOf("") }
     var failure by rememberSaveable { mutableStateOf("") }
     var sent by remember { mutableStateOf(false) }
+    var entering by rememberSaveable { mutableStateOf(false) }
     val byAccount = activity.graph.byAccount
+    // Once in, the way in closes by itself, and the sheet is there as it was left.
+    val signing = entering && !byAccount
     if (needsCode) {
-        DisposableEffect(Unit) {
+        // The way in lets go of the screen as it closes, so the sheet takes hold of it again.
+        DisposableEffect(signing) {
             activity.secret(true)
             onDispose { activity.secret(false) }
         }
@@ -577,7 +591,15 @@ private fun RemoveSheet(
             activity.graph.tell {
                 when (val said = withContext(Dispatchers.IO) { activity.graph.confirm(page, password) }) {
                     is Said.Got -> send(said.value)
-                    is Said.Failed -> refused(w.accountSaid(said))
+                    // An account that is over is let go of, so that the sheet offers the way back in.
+                    is Said.Failed -> {
+                        if (said.why == Why.SignedOut) {
+                            activity.graph.signingIn?.expired()
+                            refused("")
+                        } else {
+                            refused(w.accountSaid(said))
+                        }
+                    }
                 }
             }
         }
@@ -604,10 +626,25 @@ private fun RemoveSheet(
                 label = w.app_account_password,
             )
         } else if (needsCode) {
-            Say(w.app_account_again, color = colors.muted)
+            EnterAgain { entering = true }
         }
         val ready = !sent && typed.isNotBlank() && (!needsCode || byAccount && password.isNotEmpty())
         Button(pages.care_removing_go, ::remove, Modifier.fillMaxWidth(), Look.Danger, enabled = ready)
         Button(w.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
     }
+    // Over the sheet, which keeps what was filled in.
+    if (signing) {
+        Dialog({ entering = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            val over = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.background(colors.window)
+            Box(over.safeDrawingPadding().imePadding()) { Entrance(activity, expired = false) }
+        }
+    }
+}
+
+/** What only the account answers, once it is over: said, with the way back in. */
+@Composable
+internal fun EnterAgain(onEnter: () -> Unit) {
+    val w = LocalWords.current
+    Say(w.app_account_again, color = LocalColors.current.muted)
+    Button(w.app_account_signIn, onEnter, Modifier.fillMaxWidth().testTag("removeSignIn"), Look.Strong)
 }

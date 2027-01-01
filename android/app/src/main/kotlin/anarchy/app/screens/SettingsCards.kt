@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,10 +82,14 @@ internal fun ServerCards(
     way: Way,
 ) {
     val pages = pageWords()
-    LaunchedEffect(Unit) { activity.graph.tell { read(PageQuestions.settings) } }
+    // Coming in again makes a new session, which is asked too; what was open in the card stays.
+    LaunchedEffect(activity.graph.session) { activity.graph.tell { read(PageQuestions.settings) } }
+    val care = rememberSaveableStateHolder()
     val settings = state.readAs("settings", ServerSettings.serializer())
     if (settings != null) {
-        if (state.owns) ServerCareCard(activity, state, settings)
+        if (state.owns) {
+            care.SaveableStateProvider(state.workspace?.serverName.orEmpty()) { ServerCareCard(activity, state, settings) }
+        }
         if (state.owns) AccountsCard(activity, settings)
         if (state.owns) LimitCard(activity, state, settings)
         DevicesCard(activity, state, settings.sessions)

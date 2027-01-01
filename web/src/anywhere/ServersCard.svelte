@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { seenAt } from '../lib/page-format'
@@ -19,6 +18,7 @@
   import MoveDialog from './MoveDialog.svelte'
   import MoveStatus from './MoveStatus.svelte'
   import PlaceRow from './PlaceRow.svelte'
+  import SiteButton from './SiteButton.svelte'
 
   /** The servers the person goes between, told by name. This one is the address it is being seen by. */
   const app = useApp()
@@ -26,14 +26,6 @@
 
   let kept = $state.raw<KeptServer[]>([])
   let renaming = $state.raw<KeptServer>()
-
-  // The other servers of the person are listed on the site of the account, and none is typed here.
-  const rev = $derived(app.workspace?.anywhere?.rev)
-  let site = $state<string>()
-  $effect(() => {
-    if (rev === undefined) return
-    untrack(() => void app.ask({ type: 'places' }).then((places) => (site = places.account?.site), () => {}))
-  })
 
   // Only the owner of the server moves it or puts the program on another.
   let account = $state.raw<AccountServers>()
@@ -143,8 +135,9 @@
   {#if !account?.listed}
     <p class="text-13 text-muted">{t.servers.ofAccount}</p>
   {/if}
-  {#if site && !account?.listed}
-    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => location.assign(site ?? '')}>{t.door.site}</Button>
+  <!-- The other servers of the person are listed on the site of the account, and none is typed here. -->
+  {#if app.workspace?.anywhere && !account?.listed}
+    <SiteButton />
   {/if}
 </SettingsCard>
 

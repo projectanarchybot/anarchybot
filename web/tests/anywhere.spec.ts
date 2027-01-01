@@ -59,6 +59,7 @@ test('from another device, leaving is confirmed with the account, once', async (
   const leaving = dialog(page, 'Sair da conta?')
   await expect(leaving).toContainText('confirme que é você com a sua conta')
   await expect(leaving.getByRole('textbox')).toHaveCount(0)
+  await expect(leaving.getByRole('button', { name: 'Abrir o site' })).toHaveCount(0)
   await leaving.getByRole('button', { name: 'Confirmar com a minha conta' }).click()
   await expect(page).toHaveURL(/^https:\/\/exemplo\.com\/confirm#/)
 
@@ -82,6 +83,17 @@ test('a computer open to others leaves joining to who looks after it, and asks n
   await expect(asked.getByRole('textbox')).toHaveCount(0)
   await press(page, 'Agora não')
   await expect(asked).toHaveCount(0)
+})
+
+// Catches a window that says to use the account and has nothing to press.
+test('with no account to confirm by, the window that asks for it opens the site of the accounts', async ({ page }) => {
+  await site(page)
+  await page.goto('/?scene=still&places=away#/configuracoes')
+  await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
+  const asked = dialog(page, 'Impedir a suspensão do computador?')
+  await expect(asked).toContainText('abra o anarchy pela sua conta')
+  await asked.getByRole('button', { name: 'Abrir o site' }).click()
+  await expect(page).toHaveURL('https://exemplo.com/')
 })
 
 test('without internet, joining says so and is given up without a dead button', async ({ page }) => {
