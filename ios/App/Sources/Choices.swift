@@ -18,6 +18,11 @@ final class Choices {
         didSet { kept.set(notices, forKey: "notices") }
     }
 
+    /// The screen is closed until the person shows who they are.
+    var lock = UserDefaults.standard.bool(forKey: "lock") {
+        didSet { kept.set(lock, forKey: "lock") }
+    }
+
     /// The calendars this device does not show.
     var unshown = Set(UserDefaults.standard.stringArray(forKey: "unshown") ?? []) {
         didSet { kept.set(unshown.sorted(), forKey: "unshown") }

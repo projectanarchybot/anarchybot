@@ -7,6 +7,7 @@ struct Settings: View {
     let graph: Graph
     @State var leaving = false
     @State var denied = false
+    @State var lockMissing = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,6 +18,7 @@ struct Settings: View {
                     server
                     look
                     notices
+                    lock
                     leave
                 }
                 .padding(16)
@@ -92,6 +94,22 @@ struct Settings: View {
                             denied = !allowed
                         }
                     }))
+        }
+    }
+
+    private var lock: some View {
+        Card {
+            Title(words.app_lockTitle, size: Letters.s16)
+            if lockMissing { Failure(text: words.app_lockMissing) }
+            SwitchLine(
+                label: words.app_lock,
+                on: Binding(
+                    get: { graph.choices.lock },
+                    set: { on in
+                        lockMissing = on && !canLock()
+                        if !lockMissing { graph.choices.lock = on }
+                    }))
+            Text(words.app_lockNote).letters(Letters.s13).foregroundStyle(Tint.muted)
         }
     }
 

@@ -68,6 +68,7 @@ struct Root: View {
             if !opened { Opening(ready: graph.ready) { opened = true } }
         }
         .veiled()
+        .onChange(of: graph.locked, initial: true) { LockCover.shared.follow(graph) }
         .environment(\.words, graph.words)
         .environment(\.pages, graph.pages)
         .environment(\.locale, Locale(identifier: graph.choices.language))

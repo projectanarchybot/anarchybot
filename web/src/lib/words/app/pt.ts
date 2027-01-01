@@ -10,6 +10,7 @@ const pt = {
   whyCamera: 'Para tirar fotos para uma conversa.',
   whyMicrophone: 'Para a ligação com um bot.',
   whyLocalNetwork: 'Para falar com o anarchy que roda na sua casa.',
+  whyFaceID: 'Para abrir o anarchy com o seu rosto.',
   noticesWhenAllowed: 'Chegam com o app aberto e quando o aparelho deixa.',
   noticesNone: 'Sem um entregador de avisos neste aparelho, só chegam com a conexão aberta.',
   noticesKeep: 'Manter a conexão aberta',

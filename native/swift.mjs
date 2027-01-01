@@ -256,6 +256,7 @@ function icon({ circles, background }) {
 function reasons({ pt, en }) {
   const asked = [
     ['NSCameraUsageDescription', 'WHY_CAMERA', 'app_whyCamera'],
+    ['NSFaceIDUsageDescription', 'WHY_FACE_ID', 'app_whyFaceID'],
     ['NSLocalNetworkUsageDescription', 'WHY_LOCAL_NETWORK', 'app_whyLocalNetwork'],
     ['NSMicrophoneUsageDescription', 'WHY_MICROPHONE', 'app_whyMicrophone'],
   ]
