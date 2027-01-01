@@ -1297,7 +1297,7 @@ const es: PageWords = {
     keyEnding: (end: string) => `Clave terminada en ${end}`,
     problems: {
       noModels: 'Respondió, pero no lista modelos. Escribe sus nombres.',
-      offline: 'La dirección no respondió.',
+      offline: 'El servicio no respondió. Inténtalo de nuevo.',
       redirect: 'La dirección redirige a otro sitio. Indica la dirección final.',
       key: 'El servicio rechazó la clave, o pide una.',
       noResponses: 'Este servicio no habla la API de OpenAI.',
@@ -4730,7 +4730,7 @@ const es: PageWords = {
     folder: 'La carpeta no existe, no es una carpeta o el programa no puede abrirla.',
     notInstalled: 'El programa del modelo no está instalado.',
     notSignedIn: 'No se terminó de entrar en la cuenta.',
-    offline: 'La dirección no respondió.',
+    offline: 'El servicio no respondió. Inténtalo de nuevo.',
     invalid: 'Verifica lo que escribiste.',
     busy: 'La última ejecución todavía no terminó.',
     paused: 'Los bots están en pausa. Actívalos en Ajustes.',

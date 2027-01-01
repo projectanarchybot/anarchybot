@@ -1297,7 +1297,7 @@ const en: PageWords = {
     keyEnding: (end: string) => `Key ending in ${end}`,
     problems: {
       noModels: 'It answered, but lists no models. Type their names.',
-      offline: 'The address did not answer.',
+      offline: 'The service did not respond. Try again.',
       redirect: 'The address redirects elsewhere. Give the final address.',
       key: 'The service refused the key, or wants one.',
       noResponses: 'This service does not speak the API of OpenAI.',
@@ -4732,7 +4732,7 @@ const en: PageWords = {
     folder: 'The folder does not exist, is not a folder, or the program cannot open it.',
     notInstalled: 'The program of the model is not installed.',
     notSignedIn: 'The login was not finished.',
-    offline: 'The address did not answer.',
+    offline: 'The service did not respond. Try again.',
     invalid: 'Check what you typed.',
     busy: 'The last run has not finished yet.',
     paused: 'The bots are paused. Turn them on in Settings.',

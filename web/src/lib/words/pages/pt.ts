@@ -1300,7 +1300,7 @@ const pt = {
     keyEnding: (end: string) => `Chave com final ${end}`,
     problems: {
       noModels: 'Respondeu, mas não lista modelos. Digite os nomes.',
-      offline: 'O endereço não respondeu.',
+      offline: 'O serviço não respondeu. Tente novamente.',
       redirect: 'O endereço redireciona para outro lugar. Informe o endereço final.',
       key: 'O serviço recusou a chave, ou pede uma.',
       noResponses: 'Este serviço não fala a API da OpenAI.',
@@ -4752,7 +4752,7 @@ const pt = {
     folder: 'A pasta não existe, não é uma pasta ou o programa não pode abri-la.',
     notInstalled: 'O programa do modelo não está instalado.',
     notSignedIn: 'O login não foi concluído.',
-    offline: 'O endereço não respondeu.',
+    offline: 'O serviço não respondeu. Tente novamente.',
     invalid: 'Verifique o que você digitou.',
     busy: 'A última execução ainda não terminou.',
     paused: 'Os bots estão em pausa. Ative-os em Configurações.',
