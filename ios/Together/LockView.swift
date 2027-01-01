@@ -4,8 +4,8 @@ import SwiftUI
 import WidgetKit
 
 struct LockView: View {
-    @Environment(\.widgetFamily) private var family
     let shown: Shown
+    let family: WidgetFamily
 
     var body: some View {
         switch (family, shown.glimpse) {

@@ -3,6 +3,18 @@
 import AnarchyShared
 import AppIntents
 import SwiftUI
+import WidgetKit
+
+/// What one drawing of a widget is made of.
+struct Shown: TimelineEntry {
+    let date: Date
+    let glimpse: Glimpse
+    let words: any Words
+    let language: String
+    /// Whom a button acts as.
+    var server = ""
+    var person = ""
+}
 
 /// A place of the app, as the widget asks it to open.
 func address(_ place: String) -> URL? {
@@ -81,14 +93,14 @@ struct Presses: View {
             ForEach(keys.indices, id: \.self) { at in
                 let key = keys[at]
                 Touched(shown: shown, tap: key.tap) {
-                    Pill(label: key.label, strong: key.strong, art: key.art)
+                    KeyLabel(label: key.label, strong: key.strong, art: key.art)
                 }
             }
         }
     }
 }
 
-struct Pill: View {
+struct KeyLabel: View {
     let label: String
     var strong = false
     var art: Art?

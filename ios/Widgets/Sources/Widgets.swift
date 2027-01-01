@@ -39,9 +39,9 @@ private struct Framed: View {
         Group {
             switch family {
             case .accessoryCircular, .accessoryRectangular, .accessoryInline:
-                LockView(shown: shown).containerBackground(for: .widget) { Color.clear }
+                LockView(shown: shown, family: family).containerBackground(for: .widget) { Color.clear }
             default:
-                HomeView(shown: shown)
+                HomeView(shown: shown, family: family)
                     .widgetURL(place)
                     .containerBackground(for: .widget) {
                         ZStack {

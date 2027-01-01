@@ -64,12 +64,12 @@ private struct Keys: View {
         HStack(spacing: 8) {
             if let asks = drawn.going.asks {
                 if let open = drawn.open {
-                    Link(destination: open) { Pill(label: drawn.words.app_readIt) }
+                    Link(destination: open) { KeyLabel(label: drawn.words.app_readIt) }
                 }
                 if asks.answerable {
                     let act = Act(deed: .yes, target: asks.approval)
                     Button(intent: PressIntent(server: drawn.work.server, person: drawn.work.person, act: act)) {
-                        Pill(label: asks.sends ? drawn.words.send : drawn.words.authorize, strong: true)
+                        KeyLabel(label: asks.sends ? drawn.words.send : drawn.words.authorize, strong: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -77,9 +77,9 @@ private struct Keys: View {
                 let stop = StopIntent(
                     server: drawn.work.server, person: drawn.work.person, conversation: drawn.going.conversation,
                     agent: drawn.going.agent)
-                Button(intent: stop) { Pill(label: drawn.words.app_stopIt) }.buttonStyle(.plain)
+                Button(intent: stop) { KeyLabel(label: drawn.words.app_stopIt) }.buttonStyle(.plain)
                 if let open = drawn.open {
-                    Link(destination: open) { Pill(label: drawn.words.app_openIt, strong: true) }
+                    Link(destination: open) { KeyLabel(label: drawn.words.app_openIt, strong: true) }
                 }
             }
         }
@@ -133,7 +133,9 @@ struct WorkWidget: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 10) {
                         HStack(spacing: 8) {
-                            Told(drawn: drawn, title: asks?.title ?? drawn.going.title, line: asks?.about ?? drawn.going.line)
+                            Told(
+                                drawn: drawn, title: asks?.title ?? drawn.going.title,
+                                line: asks?.about ?? drawn.going.line)
                             if asks == nil { Elapsed(drawn: drawn) }
                         }
                         Steps(going: drawn.going)

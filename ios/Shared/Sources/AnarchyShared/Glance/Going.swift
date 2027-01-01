@@ -34,7 +34,7 @@ public func goings(_ team: TeamState, _ words: any Words, followed: Set<String> 
     guard let workspace = team.workspace else { return [] }
     let working = workspace.live.filter { $0.activity.state == "working" }
     var seen: Set<String> = []
-    return (working.map(\.conversationId) + workspace.requests.map(\.conversationId)).compactMap { id in
+    return (working.map(\.conversationId) + workspace.requests.map(\.conversationId)).compactMap { id -> Going? in
         let work = working.first { $0.conversationId == id }
         guard work != nil || followed.contains(id), seen.insert(id).inserted else { return nil }
         let request = workspace.requests.first { $0.conversationId == id }

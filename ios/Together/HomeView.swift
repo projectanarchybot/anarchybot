@@ -4,8 +4,8 @@ import SwiftUI
 import WidgetKit
 
 struct HomeView: View {
-    @Environment(\.widgetFamily) private var family
     let shown: Shown
+    let family: WidgetFamily
 
     private var small: Bool { family == .systemSmall }
 

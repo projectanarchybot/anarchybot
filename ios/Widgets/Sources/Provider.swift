@@ -4,16 +4,6 @@ import AnarchyShared
 import SwiftUI
 import WidgetKit
 
-struct Shown: TimelineEntry {
-    let date: Date
-    let glimpse: Glimpse
-    let words: any Words
-    let language: String
-    /// Whom a button acts as.
-    var server = ""
-    var person = ""
-}
-
 /// How often the system is asked to look again.
 private let again: TimeInterval = 60 * 60
 
@@ -38,8 +28,12 @@ struct Provider<Intent: Picks>: AppIntentTimelineProvider {
         Shown(date: Date(), glimpse: .note(.empty), words: words(for: "en"), language: "en")
     }
 
-    func snapshot(for configuration: Intent, in _: Context) async -> Shown {
-        await draw(glance, configuration, at: Date())
+    func snapshot(for configuration: Intent, in context: Context) async -> Shown {
+        let shown = await draw(glance, configuration, at: Date())
+        // The list of the system shows what a widget is for, and nothing of anybody.
+        guard context.isPreview else { return shown }
+        return Shown(
+            date: shown.date, glimpse: preview(of: glance, shown.words), words: shown.words, language: shown.language)
     }
 
     func timeline(for configuration: Intent, in _: Context) async -> Timeline<Shown> {

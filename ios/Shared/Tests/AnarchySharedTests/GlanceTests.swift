@@ -307,3 +307,10 @@ private let pt = PtWords()
     #expect(hidden.line == pt.app_unlockToRead)
     #expect(hidden.keys.map(\.label) == [pt.app_readIt], "nothing is said yes to without being read")
 }
+
+@Test func theListOfTheSystemShowsNothingOfAnybody() throws {
+    for widget in Glance.allCases {
+        guard case .note(let note) = preview(of: widget, PtWords()) else { throw Other(shown: .note(.empty)) }
+        #expect(note.title == PtWords().name(of: widget) && note.note == PtWords().about(widget))
+    }
+}

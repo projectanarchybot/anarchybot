@@ -74,6 +74,11 @@ extension Words {
     }
 }
 
+/// What the list of widgets of the system shows of one: its name and what it is for.
+public func preview(of widget: Glance, _ words: any Words) -> Glimpse {
+    opening(words.name(of: widget), words.about(widget))
+}
+
 public func glimpse(of widget: Glance, _ input: Input) -> Glimpse {
     let w = input.words
     guard let team = input.team else { return opening("anarchy", w.app_enterNote) }
