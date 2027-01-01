@@ -130,7 +130,7 @@ struct BotParts: View {
                             Note(briefWhen(words, pages, routine.when))
                         }
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                            .contentShape(Rectangle())
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     Knob(label: pages.routinesPage_turn(routine.name), on: routine.on) { on in

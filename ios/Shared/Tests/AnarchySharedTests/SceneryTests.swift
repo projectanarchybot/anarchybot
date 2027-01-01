@@ -71,7 +71,7 @@ import Testing
 
 // It catches a background of an older server read as nothing, and what the server keeps not being heard.
 @Test func theBackgroundIsReadAndWhatIsLeftOutIsTheStart() throws {
-    let frame = Data(#"{"type":"background","background":{"scene":"sea","photo":{"color":"#102030","taken":7}}}"#.utf8)
+    let frame = Data(##"{"type":"background","background":{"scene":"sea","photo":{"color":"#102030","taken":7}}}"##.utf8)
     var expected = Background()
     expected.scene = "sea"
     expected.photo = KeptPhoto(color: "#102030", taken: 7)
