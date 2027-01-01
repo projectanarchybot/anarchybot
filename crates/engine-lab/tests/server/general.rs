@@ -301,6 +301,7 @@ async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running
         list_keys: Some(public(&releases.list)),
         contained: false,
         managed: false,
+        packaged: None,
     };
     let running = Running::configured(folders, config).await?;
     let tab = running.tab().await?;
@@ -688,6 +689,98 @@ async fn a_release_with_no_app_offers_none() -> Result<()> {
     let cookie = [("Cookie", running.cookie.as_str())];
 
     assert_eq!(running.get("/app/android", &cookie).await?.status, 404);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// A server a package of the system installed, whose installer is `opener`.
+#[cfg(target_os = "linux")]
+async fn of_a_package(releases: &Releases, opener: &str) -> Result<(Running, Tab, PathBuf)> {
+    use anarchy_server::Packaged;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // A newer release, with the package of the system, which is what is asked for.
+    releases.tells(|told| {
+        told["version"] = json!("99.0.0");
+        told["packages"][0]["name"] = json!(PACKAGE.replace(".tar.gz", ".deb"));
+    });
+    let folders = Folders::new()?;
+    let root = folders.root.path().to_owned();
+    let program = root.join("anarchy-bot");
+    fs::write(&program, OLD)?;
+    let script = root.join("installer");
+    fs::write(&script, format!("#!/bin/sh\n{opener}\n"))?;
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755))?;
+    let mut config = folders.config(PING_EVERY);
+    config.updates = Updates {
+        program: Some(program),
+        releases: Some(releases.address.clone()),
+        keys: Some(releases.keys.clone()),
+        list_keys: Some(public(&releases.list)),
+        packaged: Some(Packaged {
+            kind: "deb",
+            downloads: Some(root.join("Downloads")),
+            opener: Some(script),
+        }),
+        ..Updates::default()
+    };
+    let running = Running::configured(folders, config).await?;
+    let tab = running.tab().await?;
+    Ok((running, tab, root))
+}
+
+/// The program is never written over by itself where the system's package manager does that.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_package_of_the_system_is_given_to_its_installer_and_writes_nothing() -> Result<()> {
+    let releases = Releases::serving(Flaw::Older).await?;
+    let opener = r#"echo "$1" >"$(dirname "$0")/opened""#;
+    let (running, mut tab, root) = of_a_package(&releases, opener).await?;
+
+    tab.done(json!({"type": "updateProgram"})).await?;
+    let told = tab.settled().await?;
+
+    let package = root
+        .join("Downloads")
+        .join(PACKAGE.replace(".tar.gz", ".deb"));
+    assert_eq!(told["packaged"], json!(true), "{told}");
+    assert!(told["problem"].is_null(), "{told}");
+    assert_eq!(
+        fs::read_to_string(root.join("opened"))?.trim(),
+        package.to_string_lossy()
+    );
+    assert!(package.is_file());
+    assert_eq!(fs::read_to_string(root.join("anarchy-bot"))?, OLD);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn an_installer_that_does_not_open_is_said() -> Result<()> {
+    let releases = Releases::serving(Flaw::Older).await?;
+    let (running, mut tab, _) = of_a_package(&releases, "exit 1").await?;
+
+    tab.done(json!({"type": "updateProgram"})).await?;
+    let told = tab.settled().await?;
+
+    assert_eq!(told["problem"], json!("installer"), "{told}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// Written over by the package manager, the server starts again in what is there now.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_program_written_over_by_its_package_is_started_again() -> Result<()> {
+    let releases = Releases::serving(Flaw::Older).await?;
+    let (running, _tab, root) = of_a_package(&releases, "exit 0").await?;
+
+    // Once the one that watches has seen the program as it was.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    fs::write(root.join("anarchy-bot"), "the program of a newer package")?;
+
+    timeout(PATIENCE * 2, running.server.restart_asked()).await?;
     running.server.shutdown().await;
     Ok(())
 }

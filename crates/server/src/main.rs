@@ -18,8 +18,8 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
-    PING_EVERY, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates, UsageMapSetting,
-    back_up, check, end_visits, export, guard, guard_if_watching, hand_over, link,
+    PING_EVERY, Packaged, Plan, Programs, ReportsSetting, SCHEMA_VERSION, Server, Updates,
+    UsageMapSetting, back_up, check, end_visits, export, guard, guard_if_watching, hand_over, link,
     restore_elsewhere, restore_taken_out, try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
@@ -615,6 +615,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         updates: Updates {
             contained: in_a_container(),
             managed,
+            packaged: packaged(),
             ..Updates::default()
         },
         anywhere: account_service(),
@@ -628,6 +629,17 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         },
         maker: None,
         https,
+    })
+}
+
+/// How a package of the system installed this program, when one did.
+fn packaged() -> Option<Packaged> {
+    let kind = cli::installed::note()?.package?;
+    let downloads = program::home_folder().map(|home| home.join("Downloads"));
+    Some(Packaged {
+        kind,
+        downloads: downloads.filter(|folder| folder.is_dir()),
+        opener: None,
     })
 }
 

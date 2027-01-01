@@ -1,0 +1,5 @@
+# An upgrade leaves running what runs, which starts again in the new program by itself.
+if [ "$1" = remove ]; then
+    stop_all
+    each_person forget_start
+fi

@@ -13,6 +13,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=yes
 DisableProgramGroupPage=yes
+DisableReadyPage=yes
 SetupIconFile=anarchy-bot.ico
 UninstallDisplayIcon={app}\anarchy-botw.exe
 WizardStyle=modern
@@ -25,23 +26,49 @@ OutputDir={#Build}
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+pt.WizardInstalling=Instalando
+en.WizardInstalling=Installing
+pt.InstallingLabel=Quase pronto
+en.InstallingLabel=Almost done
+
 [CustomMessages]
-pt.AutoStart=Iniciar o anarchy-bot junto com o Windows
-en.AutoStart=Start anarchy-bot with Windows
+pt.InstallTitle=Instalar o anarchy-bot
+en.InstallTitle=Install anarchy-bot
+pt.InstallNote=Eu escolho o melhor para este computador e ponho o que faltar.
+en.InstallNote=I choose what is best for this computer and add what is missing.
+pt.Install=Instalar
+en.Install=Install
+pt.Change=Mudar algo
+en.Change=Change something
+pt.Back=Voltar
+en.Back=Back
+pt.Open=Abrir
+en.Open=Open
+pt.OnThisComputer=Neste computador
+en.OnThisComputer=On this computer
+pt.OnThisComputerNote=Com ícone no menu e janela própria
+en.OnThisComputerNote=With an icon in the menu and a window of its own
+pt.OnServer=Num servidor sem tela
+en.OnServer=On a server with no screen
+pt.OnServerNote=Sempre ligado, você entra pelo navegador
+en.OnServerNote=Always on, you come in by the browser
+pt.ServerWindow=Abre uma janela como administrador, que diz o que vai fazer antes de fazer. Feche-a ao terminar.
+en.ServerWindow=It opens a window as administrator, which says what it will do before doing it. Close it when done.
+pt.ServerRefused=O Windows não deixou abrir como administrador. Nada foi instalado.
+en.ServerRefused=Windows did not let it open as administrator. Nothing was installed.
+pt.AutoStart=Ligar junto com o computador
+en.AutoStart=Start with the computer
+pt.AutoStartNote=Os bots voltam sozinhos
+en.AutoStartNote=The bots come back by themselves
 pt.StopIt=Parar o anarchy-bot
 en.StopIt=Stop anarchy-bot
 pt.SeeCode=Ver o código do anarchy-bot
 en.SeeCode=See the code of anarchy-bot
 pt.CodeUse=Digite este código na tela do anarchy-bot. Vale por cinco minutos, uma vez. Enter fecha esta janela.
 en.CodeUse=Type this code on the screen of anarchy-bot. It is good for five minutes, once. Enter closes this window.
-pt.OpenNow=Abrir o anarchy-bot agora
-en.OpenNow=Open anarchy-bot now
 pt.DeleteData=Apagar também as conversas, os backups e as chaves guardadas em %1? Não há como desfazer.
 en.DeleteData=Also delete the conversations, backups and keys kept in %1? This cannot be undone.
-
-[Tasks]
-; Off unless the person asks. What was chosen is kept by an update.
-Name: "autostart"; Description: "{cm:AutoStart}"; Flags: unchecked
 
 [Files]
 Source: "{#Build}\anarchy-bot.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -65,14 +92,13 @@ Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "st
 Name: "{group}\{cm:SeeCode}"; Filename: "{app}\anarchy-bot.exe"; Parameters: "code --wait ""{cm:CodeUse}"""
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "anarchy-bot"; ValueData: """{app}\anarchy-botw.exe"" start"; Tasks: autostart; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "anarchy-bot"; Tasks: not autostart; Flags: deletevalue
-; The screen of the program turns the same value on and off: see CurPageChanged.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "anarchy-bot"; ValueData: """{app}\anarchy-botw.exe"" start"; Check: StartsWithWindows; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "anarchy-bot"; Check: not StartsWithWindows; Flags: deletevalue
+; The screen of the program turns the same value on and off: see WantsAutoStart.
 
 [Run]
 ; An update leaves running what was running.
 Filename: "{app}\anarchy-botw.exe"; Parameters: "start"; Flags: nowait; Check: WasRunning
-Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; Description: "{cm:OpenNow}"; Flags: postinstall nowait skipifsilent
 
 [Code]
 const
@@ -80,6 +106,12 @@ const
 
 var
   Running: Boolean;
+  { The first page has one button. "Mudar algo" shows the page with the rest. }
+  Start, Rest: TWizardPage;
+  Change: TNewButton;
+  Changing, Leaving: Boolean;
+  Server: TNewRadioButton;
+  AutoStart: TNewCheckBox;
 
 { Stops the server that is installed. True when one was running. }
 function Stop(): Boolean;
@@ -149,14 +181,151 @@ begin
   end;
 end;
 
-{ Installed before, it is as it is now, not as it was at the last install. }
+function StartsWithWindows(): Boolean;
+begin
+  Result := AutoStart.Checked;
+end;
+
+procedure Say(Page: TWizardPage; Text: String; Left, Top: Integer);
+var
+  Line: TNewStaticText;
+begin
+  Line := TNewStaticText.Create(Page);
+  Line.Parent := Page.Surface;
+  Line.Left := Left;
+  Line.Top := Top;
+  Line.Width := Page.SurfaceWidth - Left;
+  Line.AutoSize := False;
+  Line.WordWrap := True;
+  Line.Caption := Text;
+  Line.AdjustHeight();
+end;
+
+function Choice(Text: String; Top: Integer): TNewRadioButton;
+begin
+  Result := TNewRadioButton.Create(Rest);
+  Result.Parent := Rest.Surface;
+  Result.Top := Top;
+  Result.Width := Rest.SurfaceWidth;
+  Result.Height := ScaleY(20);
+  Result.Caption := Text;
+end;
+
+procedure ShowTheRest(Sender: TObject);
+begin
+  Changing := True;
+  WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
+
+{ Installed before, it is as it is now, not as it was at the last install. A new install starts
+  with Windows. `/TASKS=` says it for who installs with no window. }
+function WantsAutoStart(): Boolean;
+var
+  Asked: String;
+begin
+  Asked := ExpandConstant('{param:TASKS|-}');
+  if Asked <> '-' then
+    Result := Pos('autostart', Asked) > 0
+  else if FileExists(ExpandConstant('{localappdata}\Programs\anarchy-bot\anarchy-bot.exe')) then
+    Result := RegValueExists(HKCU, RunKey, 'anarchy-bot')
+  else
+    Result := True;
+end;
+
+procedure InitializeWizard();
+var
+  Computer: TNewRadioButton;
+  Under: Integer;
+begin
+  Start := CreateCustomPage(wpWelcome, CustomMessage('InstallTitle'), '');
+  Say(Start, CustomMessage('InstallNote'), 0, 0);
+  Change := TNewButton.Create(WizardForm);
+  Change.Parent := WizardForm.NextButton.Parent;
+  Change.SetBounds(ScaleX(12), WizardForm.NextButton.Top, ScaleX(110),
+    WizardForm.NextButton.Height);
+  Change.Anchors := [akLeft, akBottom];
+  Change.Caption := CustomMessage('Change');
+  Change.OnClick := @ShowTheRest;
+
+  Rest := CreateCustomPage(Start.ID, CustomMessage('Change'), '');
+  Under := ScaleX(20);
+  Computer := Choice(CustomMessage('OnThisComputer'), 0);
+  Computer.Checked := True;
+  Say(Rest, CustomMessage('OnThisComputerNote'), Under, ScaleY(22));
+  Server := Choice(CustomMessage('OnServer'), ScaleY(48));
+  Say(Rest, CustomMessage('OnServerNote'), Under, ScaleY(70));
+  Say(Rest, CustomMessage('ServerWindow'), Under, ScaleY(88));
+  AutoStart := TNewCheckBox.Create(Rest);
+  AutoStart.Parent := Rest.Surface;
+  AutoStart.Top := ScaleY(136);
+  AutoStart.Width := Rest.SurfaceWidth;
+  AutoStart.Height := ScaleY(20);
+  AutoStart.Caption := CustomMessage('AutoStart');
+  AutoStart.Checked := WantsAutoStart();
+  Say(Rest, CustomMessage('AutoStartNote'), Under, ScaleY(158));
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = Rest.ID) and not Changing;
+end;
+
+function BackButtonClick(CurPageID: Integer): Boolean;
+begin
+  Changing := False;
+  Result := True;
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (CurPageID = wpSelectTasks) and FileExists(ExpandConstant('{app}\anarchy-bot.exe')) then
-    if RegValueExists(HKCU, RunKey, 'anarchy-bot') then
-      WizardSelectTasks('autostart')
+  Change.Visible := CurPageID = Start.ID;
+  if (CurPageID = Start.ID) or (CurPageID = Rest.ID) then
+    WizardForm.NextButton.Caption := CustomMessage('Install');
+  if CurPageID = Rest.ID then
+    WizardForm.BackButton.Caption := CustomMessage('Back');
+  if CurPageID = wpFinished then
+    WizardForm.NextButton.Caption := CustomMessage('Open');
+end;
+
+{ A server is put by the installer of the terminal, which needs to be administrator: it says what
+  it will do, waits, and shows how to come in. Nothing of the setup of one person stays. }
+function PutOnServer(): Boolean;
+var
+  Folder: String;
+  Code: Integer;
+begin
+  ExtractTemporaryFiles('{app}\*');
+  Folder := ExpandConstant('{tmp}\{{app}');
+  StringChangeEx(Folder, '''', '''''', True);
+  Result := ShellExec('runas', ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -ExecutionPolicy Bypass -Command "& ''' + Folder + '\install.ps1'' install ' +
+    '--server --unpacked ''' + Folder + '''; Read-Host"', '', SW_SHOWNORMAL,
+    ewWaitUntilTerminated, Code);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Code: Integer;
+begin
+  Result := True;
+  if (CurPageID = Rest.ID) and Server.Checked then
+  begin
+    Result := False;
+    if PutOnServer() then
+    begin
+      Leaving := True;
+      WizardForm.Close;
+    end
     else
-      WizardSelectTasks('!autostart');
+      MsgBox(CustomMessage('ServerRefused'), mbError, MB_OK);
+  end;
+  if (CurPageID = wpFinished) and not WizardSilent() then
+    Exec(ExpandConstant('{app}\anarchy-botw.exe'), 'open', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  Confirm := not Leaving;
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
