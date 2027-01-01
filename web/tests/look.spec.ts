@@ -25,6 +25,7 @@ import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
 import { answeredAloud, filled, holdMic, listening, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
+import { disconnectTelegram } from './regions'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -442,6 +443,20 @@ const removing = async (page: Page) => {
 const telegram = async (page: Page) => {
   await page.getByRole('button', { name: /^Telegram/ }).click()
   await expect(page.getByRole('dialog', { name: 'Telegram' })).toBeVisible()
+}
+
+/** The dialog of a server our bot is offered to, its old bot gone. */
+const oneTouch = async (page: Page) => {
+  await page.getByRole('switch', { name: 'Modo avançado' }).uncheck()
+  await page.goto('/?scene=ties#/configuracoes/avisos')
+  await disconnectTelegram(page)
+}
+
+const linkingBot = async (page: Page) => {
+  await oneTouch(page)
+  const form = page.getByRole('dialog', { name: 'Telegram' })
+  await form.getByRole('button', { name: 'Ligar o Telegram' }).click()
+  await expect(form.getByRole('link', { name: 'Ligar o Telegram' })).toBeVisible()
 }
 
 /** Its dialog once the number is linked, with what is to be typed at the service. */
@@ -1812,6 +1827,11 @@ const screens: Screen[] = [
     { name: 'tablet-config-telegram', size: tablet },
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
+  // Telegram by one touch, in the simple mode: before the link, with it, and on the phone.
+  { name: 'config-telegram-apagar', path: '/?scene=ties#/configuracoes', prepare: oneTouch },
+  { name: 'config-telegram-um-toque', path: '/?scene=ties#/configuracoes', prepare: linkingBot },
+  { name: 'celular-config-telegram-um-toque', path: '/?scene=ties#/configuracoes', size: phone, prepare: linkingBot },
+  { name: 'config-telegram-ainda-nao', path: '/?scene=day#/configuracoes/avisos', prepare: async (page) => void (await disconnectTelegram(page)) },
   { name: 'config-whatsapp', path: '/?scene=still#/configuracoes/avisos', prepare: linkingNumber },
   { name: 'celular-config-whatsapp', path: '/?scene=still#/configuracoes/avisos', size: phone, prepare: linkingNumber },
   // Tall enough for every card of the general settings, and each of their dialogs.

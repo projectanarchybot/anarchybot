@@ -152,13 +152,10 @@ impl Central {
             .map_err(|_| OauthError::Unreachable)
     }
 
-    /// Sends what was signed with that key, noting whether the service is out.
+    /// Sends what was signed with that key.
     async fn signed(&self, path: &str, asked: String) -> Option<(StatusCode, Bytes)> {
         let body = json!({ "asked": asked }).to_string();
-        let answer = self.request(Method::POST, path, body.into_bytes()).await;
-        let status = answer.as_ref().map(|(status, _)| *status);
-        self.heard().down = status.is_none_or(|status| status.is_server_error());
-        answer
+        self.request(Method::POST, path, body.into_bytes()).await
     }
 
     async fn asked(&self, provider: Provider, grant: Grant) -> Result<Option<Tokens>, OauthError> {
@@ -171,7 +168,10 @@ impl Central {
             seal: opener.public().to_owned(),
             until: self.time() + ASK_SECONDS,
         };
-        match self.signed(ASK, ask.sign(&identity)).await {
+        let answer = self.signed(ASK, ask.sign(&identity)).await;
+        let status = answer.as_ref().map(|(status, _)| *status);
+        self.heard().down = status.is_none_or(|status| status.is_server_error());
+        match answer {
             Some((StatusCode::OK, body)) => opened(opener, &body).map(Some),
             Some((StatusCode::NO_CONTENT, _)) => Ok(None),
             Some((StatusCode::FORBIDDEN, _)) => Err(OauthError::Refused),

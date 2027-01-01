@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tryOwnTool } from './ownTool'
-import { card, dialog } from './regions'
+import { card, dialog, disconnectTelegram } from './regions'
 
 
 async function openSettings(page: Page, path = '') {
@@ -244,15 +244,6 @@ test('on the phone, a list of groups and one screen for each', async ({ page }) 
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })
-
-/** Disconnects the bot the demo comes with, and returns its dialog, left open. */
-async function disconnectTelegram(page: Page) {
-  await card(page, 'Onde avisar').getByRole('button', { name: /^Telegram/ }).click()
-  const form = dialog(page, 'Telegram')
-  await form.getByRole('button', { name: 'Desconectar' }).click()
-  await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
-  return form
-}
 
 test('notices are chosen for each way, and Telegram is connected by a code', async ({ page }) => {
   await openSettings(page)
