@@ -172,6 +172,7 @@ test('a restore that stops halfway says so, and can be tried again', async ({ pa
 photographed('a page that does not carry the code is opened by the one button that copies it', 'sc-ferramenta-copiar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/ferramentas')
   await card(page, 'Outras ferramentas').getByRole('button', { name: 'Entrar', exact: true }).click()
+  await dialog(page, 'OpenCode').getByRole('button', { name: 'Entrar', exact: true }).click()
   const entering = dialog(page, 'Entrar no OpenCode')
   await expect(entering.getByRole('link', { name: 'Copiar código e abrir opencode.ai' })).toBeVisible()
   await expect(entering.getByRole('button', { name: /Copiar/ })).toHaveCount(0)
