@@ -118,10 +118,11 @@ fun ChatScreen(
     }
 
     /** The quotes go with what is sent, and leave the field. */
-    fun takeQuoting() = quoting.also {
-        quoted = it
-        quoting = emptyList()
-    }
+    fun takeQuoting() =
+        quoting.also {
+            quoted = it
+            quoting = emptyList()
+        }
 
     fun send() {
         val text = draft.trim()

@@ -50,7 +50,11 @@ fun Quotes(
     val label = pageWords().conversing_drop
     quoting.forEach { quote ->
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.field, RoundedCornerShape(16.dp)).padding(start = 14.dp),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .background(colors.field, RoundedCornerShape(16.dp))
+                .padding(start = 14.dp),
             Arrangement.spacedBy(10.dp),
             Alignment.CenterVertically,
         ) {

@@ -36,7 +36,12 @@ object ShareTargets {
         val graph = context.graph
         if (state.watches || graph.choices.lock) return clear(context)
         // Those talked with last come first, and one hidden from the list is not offered.
-        val talked = state.workspace?.conversations.orEmpty().sortedByDescending { it.updatedAt }.flatMap { it.agentIds }
+        val talked =
+            state.workspace
+                ?.conversations
+                .orEmpty()
+                .sortedByDescending { it.updatedAt }
+                .flatMap { it.agentIds }
         val bots =
             state.bots
                 .filterNot { it.id in state.arranged.hidden }

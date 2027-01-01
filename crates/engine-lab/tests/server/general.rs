@@ -636,12 +636,18 @@ async fn the_words_on_what_changed_come_with_the_newer_version() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Result<()> {
+/// A server whose release has the app, and the releases it asks, which serve while they are held.
+async fn with_the_app(app: &[u8]) -> Result<(Releases, Running)> {
     let releases = Releases::serving(Flaw::Stuck).await?;
-    let app = b"the app of the phone";
     releases.keeps_the_app(&sha256_hex(app), app, &releases.main);
     let (running, _, _) = updating(&releases).await?;
+    Ok((releases, running))
+}
+
+#[tokio::test]
+async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Result<()> {
+    let app = b"the app of the phone";
+    let (_releases, running) = with_the_app(app).await?;
     let cookie = [("Cookie", running.cookie.as_str())];
 
     assert_eq!(running.get("/app/android", &[]).await?.status, 401);
@@ -663,10 +669,7 @@ async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Res
 async fn the_code_to_install_opens_the_package_of_this_version_and_is_offered_only_when_there_is_one()
 -> Result<()> {
     const ASKED: &str = "/app/android/install";
-    let releases = Releases::serving(Flaw::Stuck).await?;
-    let app = b"the app of the phone";
-    releases.keeps_the_app(&sha256_hex(app), app, &releases.main);
-    let (running, _, _) = updating(&releases).await?;
+    let (_releases, running) = with_the_app(b"the app of the phone").await?;
     let cookie = [("Cookie", running.cookie.as_str())];
 
     assert_eq!(running.get(ASKED, &[]).await?.status, 401);

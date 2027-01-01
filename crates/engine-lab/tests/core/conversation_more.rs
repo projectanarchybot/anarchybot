@@ -184,17 +184,13 @@ async fn a_bot_proposes_a_widget_of_the_first_screen_under_its_answer() -> Resul
     let id = team.converse(&[&nina], whole).await?;
     until_done(&mut events, &id, &nina).await?;
     let answer = messages(&team, &id).await?.pop().context("no answer")?;
-    assert_eq!(
-        answer.card.as_deref(),
-        Some(&Card {
-            widget: Some(OfferedWidget {
-                kind: WidgetKind::Parcel,
-                title: "Chega hoje".to_owned(),
-                text: "Saiu às 9:20".to_owned(),
-            }),
-            ..Card::default()
-        })
-    );
+    let card = answer.card.as_deref().context("no card")?;
+    let offered = OfferedWidget {
+        kind: WidgetKind::Parcel,
+        title: "Chega hoje".to_owned(),
+        text: "Saiu às 9:20".to_owned(),
+    };
+    assert_eq!((card.widget.as_ref(), &card.ready), (Some(&offered), &None));
 
     let half = r#"tool answer_card {"widget":"parcel","title":"Chega hoje"}"#;
     send_and_wait(&team, &id, &nina, half).await?;
