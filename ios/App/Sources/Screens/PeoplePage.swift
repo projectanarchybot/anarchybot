@@ -8,6 +8,9 @@ private let fewestPlaces = 2
 private let mostPlaces = 100
 private let defaultDays = 7
 
+/// Sends a command of these cards; what follows is given the link, of those that make or show one.
+private typealias Change = @MainActor (Command, @escaping @MainActor (String) -> Void) -> Void
+
 struct PeopleScreen: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
@@ -159,7 +162,7 @@ private struct OneInvite: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Binding var link: String
-    let change: @MainActor (Command, @escaping @MainActor (String) -> Void) -> Void
+    let change: Change
     @State var name = ""
     @State var role = "member"
 
@@ -187,7 +190,7 @@ private struct SeveralInvite: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Binding var link: String
-    let change: @MainActor (Command, @escaping @MainActor (String) -> Void) -> Void
+    let change: Change
     @State var places = "5"
     @State var day = Days.adding(defaultDays, to: Days.text(Date()))
     @State var role = "viewer"
@@ -258,7 +261,7 @@ private struct PersonRow: View {
     let graph: Graph
     let report: People
     let person: Person
-    let change: @MainActor (Command, @escaping @MainActor (String) -> Void) -> Void
+    let change: Change
     @State var menu = false
     @State var removing = false
     @State var renaming = false
