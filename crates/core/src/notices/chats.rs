@@ -418,7 +418,8 @@ impl Inner {
         let slack = self.store.registration(slack, None).await?;
         let discord = Provider::Discord.as_str();
         let discord = self.store.registration(discord, None).await?;
-        let check = number.as_ref().map(|number| self.keys(number));
+        let keys = number.as_ref().map(|number| self.keys(number));
+        let setup = self.notices.setting().state;
         let state = self.chats();
         let code = |way| state.shown(way, person).filter(|_| !tied(way));
         let error = |way| state.errors.get(&way).copied();
@@ -431,8 +432,7 @@ impl Inner {
         let telegram = bot.map(|bot| status(NoticeWay::Telegram, bot.bot));
         let slack = slack.map(|kept| status(NoticeWay::Slack, kept.shown));
         let discord = discord.map(|kept| status(NoticeWay::Discord, kept.shown));
-        let whatsapp = number.zip(check).map(|(number, keys)| {
-            let language = words::of(number.language);
+        let whatsapp = number.zip(keys).map(|(number, keys)| {
             WhatsappStatus {
                 tied: tied(NoticeWay::Whatsapp),
                 code: code(NoticeWay::Whatsapp),
@@ -440,12 +440,7 @@ impl Inner {
                 error: error(NoticeWay::Whatsapp)
                     .or_else(|| keys.is_err().then_some(ConnectorError::Refused)),
                 number: number.number,
-                address: self
-                    .notices
-                    .address()
-                    .map(|address| format!("{address}/whatsapp")),
-                check: keys.map(|keys| keys.check).unwrap_or_default(),
-                templates: language.templates,
+                setup,
             }
         });
         Ok(ChatStatuses {
@@ -543,6 +538,7 @@ impl Core {
             language,
         };
         inner.store.connect_whatsapp(number).await?;
+        inner.set_up_number();
         let mut state = inner.chats();
         state.forget(NoticeWay::Whatsapp);
         state.give(NoticeWay::Whatsapp, PersonId::owner())

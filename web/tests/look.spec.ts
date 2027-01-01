@@ -436,7 +436,7 @@ const linkingNumber = async (page: Page) => {
   const form = page.getByRole('dialog', { name: 'WhatsApp' })
   for (const label of ['Identificação do número', 'Chave de acesso', 'Chave secreta do aplicativo']) await form.getByLabel(label).fill('100000000000001')
   await page.keyboard.press('Enter')
-  await expect(form).toContainText('bot_request')
+  await expect(form).toContainText('Pronto')
 }
 
 const newAddress = async (page: Page) => {

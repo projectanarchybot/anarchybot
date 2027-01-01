@@ -2382,10 +2382,20 @@ export type Notices = {
     tied: boolean
     code?: string
     error?: 'offline' | 'refused'
-    /** What is typed at the service, which only the owner is told. */
-    setup?: { address?: string; check: string; templates: { name: string; text: string }[] }
+    /** How setting it up at the service stands, which only the owner is told. */
+    setup?: NumberSetup
   }
 }
+
+/** The server sets the number up by itself: this is how far it got. */
+export type NumberSetup =
+  | { state: 'configuring' | 'ready' }
+  | {
+      state: 'failed'
+      problem: 'noAddress' | 'key' | 'account' | 'permission' | 'rejected' | 'unreachable' | 'failed'
+      /** What the key does not allow. */
+      permission?: string
+    }
 
 /** The terminals this browser has in the project of the tab, the oldest first. */
 export type Terminals = { on: boolean; list: string[]; opened?: string }
@@ -4077,6 +4087,8 @@ export type SettingsQuestion =
   | { type: 'disconnectTelegram' }
   | { type: 'connectWhatsapp'; token: string; secret: string; phoneId: string; language: Language }
   | { type: 'newWhatsappCode' }
+  /** Sets the number up at the service again. */
+  | { type: 'retryWhatsapp' }
   | { type: 'disconnectWhatsapp' }
   | { type: 'untieChat'; way: NoticeWay }
   | { type: 'newChatCode'; way: AppChat }

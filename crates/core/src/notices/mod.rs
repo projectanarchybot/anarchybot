@@ -8,6 +8,7 @@ mod chats;
 mod groups;
 mod inbound;
 mod long_wait;
+mod number;
 mod outbound;
 mod presence;
 mod trial;
@@ -39,6 +40,7 @@ use tokio::{
 };
 
 pub(crate) use inbound::{listen, listen_line};
+pub use number::{NumberProblem, NumberState};
 use presence::{HELD_FOR, Presence, To};
 pub use trial::{Trial, TrialWhy};
 pub use why::WhyNotice;
@@ -533,12 +535,8 @@ pub struct WhatsappStatus {
     /// What to type to the number, while it is tied to nobody and the code still holds.
     pub code: Option<String>,
     pub error: Option<ConnectorError>,
-    /// Where the service is to call, when the server has an address.
-    pub address: Option<String>,
-    /// The word it is given to prove the address was typed by the owner.
-    pub check: String,
-    /// The name and the text of each message to have approved beforehand.
-    pub templates: [(&'static str, &'static str); 2],
+    /// How setting it up at the service stands.
+    pub setup: NumberState,
 }
 
 /// Where each chat service is asked. Others only to test with.
@@ -564,6 +562,10 @@ pub(crate) struct Notices {
     groups: groups::Groups,
     /// How much someone at the door was told of lately.
     door: Limit,
+    /// How setting the number of WhatsApp up stands.
+    setting: Mutex<number::Setting>,
+    /// Held while the service of WhatsApp is told what to do.
+    registering: tokio::sync::Mutex<()>,
     /// Held while what WhatsApp sent is done.
     incoming: tokio::sync::Mutex<()>,
     /// Held while a message of a chat is waited for and queued, and while a wait is settled: an
@@ -598,6 +600,8 @@ impl Notices {
             heard: Limit::new(HEARD_A_MINUTE),
             groups: groups::Groups::default(),
             door: Limit::new(DOOR_A_MINUTE),
+            setting: Mutex::default(),
+            registering: tokio::sync::Mutex::default(),
             incoming: tokio::sync::Mutex::default(),
             settling: tokio::sync::Mutex::default(),
             rewired: Default::default(),
@@ -625,8 +629,17 @@ impl Notices {
         address.clone()
     }
 
-    pub(crate) fn set_address(&self, address: Option<String>) {
-        *self.address.write().unwrap_or_else(PoisonError::into_inner) = address;
+    /// Keeps it, and says whether it is another one.
+    pub(crate) fn set_address(&self, address: Option<String>) -> bool {
+        let mut kept = self.address.write().unwrap_or_else(PoisonError::into_inner);
+        let changed = *kept != address;
+        *kept = address;
+        changed
+    }
+
+    fn setting(&self) -> MutexGuard<'_, number::Setting> {
+        // Nothing done under this lock can panic.
+        self.setting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Never waits: what tells is in the middle of something.

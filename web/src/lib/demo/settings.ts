@@ -335,14 +335,7 @@ const untiedNumber = {
   number: '+55 11 90000-0000',
   tied: false,
   code: 'H3NP8RTA',
-  setup: {
-    address: 'https://time.example.com/whatsapp',
-    check: 'palavra-de-exemplo',
-    templates: [
-      { name: 'bot_request', text: 'O bot {{1}} está esperando a sua permissão. Responda “ver” para ver o pedido aqui.' },
-      { name: 'bot_notice', text: 'Há novidades de {{1}} para você. Abra o programa ou escreva aqui.' },
-    ],
-  },
+  setup: { state: 'ready' as const },
 }
 
 /** The settings after the change asked for. */
@@ -462,6 +455,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'disconnectTelegram':
       return withNotices(settings, { bot: undefined })
     case 'connectWhatsapp':
+    case 'retryWhatsapp':
+      return withNotices(settings, { number: untiedNumber })
     case 'newWhatsappCode':
       return withNotices(settings, { number: untiedNumber })
     case 'disconnectWhatsapp':

@@ -109,6 +109,8 @@ impl Core {
 
     /// Where services of the internet reach the server from now on, when they do.
     pub fn set_address(&self, address: Option<String>) {
-        self.inner.notices.set_address(address);
+        if self.inner.notices.set_address(address) {
+            self.inner.set_up_number();
+        }
     }
 }

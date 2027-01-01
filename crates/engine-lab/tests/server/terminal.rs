@@ -93,13 +93,21 @@ impl Running {
     /// The same over what a run before left.
     pub(super) async fn public_over(folders: Folders) -> Result<Self> {
         let mut config = folders.config(PING_EVERY);
-        // Said ahead, as the printed link names the public address.
-        config.port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
-            .local_addr()?
-            .port();
-        config.address = Some("https://anarchy.example".to_owned());
+        published()?(&mut config);
         Self::configured(folders, config).await
     }
+}
+
+/// Gives a server an address of the web. The port is said ahead, as the printed link names that
+/// address.
+pub(super) fn published() -> Result<impl FnOnce(&mut Config)> {
+    let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
+        .local_addr()?
+        .port();
+    Ok(move |config: &mut Config| {
+        config.port = port;
+        config.address = Some("https://anarchy.example".to_owned());
+    })
 }
 
 impl Running {

@@ -542,12 +542,17 @@ impl Session {
             }
             command @ (Command::NewTelegramCode
             | Command::NewWhatsappCode
+            | Command::RetryWhatsapp
             | Command::NewChatCode { .. }
             | Command::UntieChat { .. }) => {
                 let person = self.who.person.clone();
                 let done = match command {
                     Command::NewTelegramCode => core.new_chat_code(NoticeWay::Telegram, person),
                     Command::NewWhatsappCode => core.new_chat_code(NoticeWay::Whatsapp, person),
+                    Command::RetryWhatsapp => {
+                        core.retry_whatsapp();
+                        Ok(())
+                    }
                     Command::NewChatCode { way } => core.new_chat_code(way, person),
                     Command::UntieChat { way } => core.untie_chat(way, person).await,
                     _ => Ok(()),
@@ -2249,6 +2254,7 @@ impl Session {
             | Command::DisconnectTelegram
             | Command::ConnectWhatsapp { .. }
             | Command::NewWhatsappCode
+            | Command::RetryWhatsapp
             | Command::DisconnectWhatsapp
             | Command::NewChatCode { .. }
             | Command::UntieChat { .. }

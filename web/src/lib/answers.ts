@@ -174,6 +174,7 @@ export const ANSWERED_IN = {
   disconnectTelegram: 'settings',
   connectWhatsapp: 'settings',
   newWhatsappCode: 'settings',
+  retryWhatsapp: 'settings',
   disconnectWhatsapp: 'settings',
   untieChat: 'settings',
   newChatCode: 'settings',

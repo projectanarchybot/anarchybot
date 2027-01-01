@@ -535,6 +535,7 @@
     {"type": "setDailyBackup", "on": true},
     {"type": "disconnectTelegram"},
     {"type": "connectWhatsapp", "token": "t", "secret": "s", "phoneId": "1", "language": "pt"},
-    {"type": "disconnectWhatsapp"}
+    {"type": "disconnectWhatsapp"},
+    {"type": "retryWhatsapp"}
   ]
 }

@@ -139,7 +139,7 @@ Em **Configurações** você escolhe o que vale um aviso (um pedido de permissã
 - **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#de-onde-usar)). No iPhone, adicione primeiro a página à tela de início.
 - **Aplicativo:** a página pode ser instalada no computador ou no celular.
 - **Telegram:** crie um bot com o [@BotFather](https://t.me/BotFather), cole o token na tela e mande ao bot o código que ela mostrar.
-- **WhatsApp:** pela API oficial da Meta (Cloud API), no modo completo. Precisa de um número de negócio, de um endereço público com HTTPS (`--address`) cadastrado como webhook e de dois modelos de mensagem aprovados na Meta, para avisar quando passam 24 horas sem conversa; a tela mostra o que colar. **Ainda não verificado** com uma conta de verdade.
+- **WhatsApp:** pela API oficial da Meta (Cloud API), no modo completo. Precisa de um número de negócio e das chaves dele; o servidor registra o retorno e os dois modelos de mensagem na Meta sozinho. A chave precisa das permissões `whatsapp_business_management` e `whatsapp_business_messaging`. **Ainda não verificado** com uma conta de verdade.
 
 Nos dois, cada pessoa da casa liga a própria conversa, com o próprio código, e vê só o que é dela; o resto é ignorado. Pela conversa você autoriza ou recusa um pedido (o comando do pedido é mostrado ali), escreve aos bots (o nome no começo escolhe quem responde), manda fotos e arquivos e recebe os que o bot fizer. `/nova` começa uma conversa nova e `/lista` mostra as listas como botões. Áudio só é entendido em WAV: as mensagens de voz comuns (OGG) ainda não.
 

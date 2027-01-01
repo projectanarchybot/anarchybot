@@ -280,8 +280,10 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   const form = await tieWhatsapp(page)
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5511900000000?text=H3NP8RTA')
   await expect(form).not.toContainText('H3NP8RTA')
-  await expect(form).toContainText('https://time.example.com/whatsapp')
-  await expect(form).toContainText('bot_request')
+  // The server sets it up at the service: nothing is left to copy there.
+  await expect(form.getByRole('status').filter({ hasText: 'Pronto' })).toBeVisible()
+  await expect(form).not.toContainText('https://')
+  await expect(form).not.toContainText('bot_request')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
   await expect(places).toContainText('Falta abrir a conversa')
   // The card holds two ways: WhatsApp takes the second one only when Telegram leaves it.

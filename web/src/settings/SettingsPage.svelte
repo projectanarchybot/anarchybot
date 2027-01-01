@@ -28,6 +28,7 @@
   import AccessCard from './AccessCard.svelte'
   import AccountCard from './AccountCard.svelte'
   import ExtensionCard from './ExtensionCard.svelte'
+  import { extensionStore } from './extensionStore'
   import BackgroundCard from './BackgroundCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import CopiesCard from './CopiesCard.svelte'
@@ -146,7 +147,7 @@
       <AccessCard sessions={settings.sessions} terminal={settings.terminal} linkCards={settings.linkCards} wanted={group === name} />
       <LinkCard />
       <!-- Who only watches has no bot to give a tab to. -->
-      {#if app.participates}<ExtensionCard />{/if}
+      {#if extensionStore(app)}<ExtensionCard store={extensionStore(app) ?? ''} />{/if}
       {#if app.owns}
         <AppsCard />
       {:else}

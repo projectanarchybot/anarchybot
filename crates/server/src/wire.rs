@@ -879,6 +879,8 @@ pub(crate) enum Command {
     },
     NewWhatsappCode,
     DisconnectWhatsapp,
+    /// Sets the number up at the service again.
+    RetryWhatsapp,
     /// A code for the chat of whoever asks on Slack or Discord.
     NewChatCode {
         way: NoticeWay,
@@ -2730,25 +2732,22 @@ pub(crate) struct NumberInfo {
     pub(crate) number: String,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
-    /// What the owner types at the service. Only they are told.
+    /// How setting it up at the service stands. Only the owner is told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) setup: Option<NumberSetup>,
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct NumberSetup {
-    /// Where the service is to call, when the server has an address.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) address: Option<String>,
-    pub(crate) check: String,
-    pub(crate) templates: [Template; 2],
-}
-
-/// A message to have approved beforehand.
-#[derive(Debug, Serialize)]
-pub(crate) struct Template {
-    pub(crate) name: &'static str,
-    pub(crate) text: &'static str,
+#[serde(tag = "state", rename_all = "camelCase")]
+pub(crate) enum NumberSetup {
+    Configuring,
+    Ready,
+    Failed {
+        problem: &'static str,
+        /// What the key does not allow.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permission: Option<&'static str>,
+    },
 }
 
 #[derive(Debug, Serialize)]

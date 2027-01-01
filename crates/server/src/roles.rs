@@ -436,6 +436,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }
         | Command::DisconnectWhatsapp
+        | Command::RetryWhatsapp
         | Command::Folders { .. }
         | Command::InstallTool { .. }
         | Command::EndLink
