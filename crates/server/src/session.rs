@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     future::{Future, ready},
+    pin::Pin,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -200,7 +201,17 @@ impl Session {
         self.tab.send(refused(request, Reason::Unknown, why));
     }
 
-    pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {
+    /// Boxed where it is born: what answers a command is the largest future of a connection, and
+    /// each caller that held it by value carried it on a stack of 2 MB.
+    pub(crate) fn handle(
+        &mut self,
+        request: u64,
+        command: Command,
+    ) -> Pin<Box<impl Future<Output = ()> + use<'_>>> {
+        Box::pin(self.answer_command(request, command))
+    }
+
+    async fn answer_command(&mut self, request: u64, mut command: Command) {
         self.note_use().await;
         // A visit ends at its moment, between two looks of the watch too.
         if self.who.role == Role::Visitor && !self.app.visits.is_inside(&self.who.browser) {
@@ -639,11 +650,12 @@ impl Session {
                 return self.sum_up_missed(request, conversation_id);
             }
             Command::Group(command) => self.group(command).await,
+            // Boxed, so that what answers any command stays as small as it was.
             Command::Prepared(command) => match self.prepare_apart(request, command) {
-                Some(command) => self.prepared(command).await,
+                Some(command) => Box::pin(self.prepared(command)).await,
                 None => return,
             },
-            command => self.act(command).await,
+            command => self.acting(command).await,
         };
         self.tab.send(reply(request, done));
     }
@@ -856,6 +868,14 @@ impl Session {
             _ => {}
         }
         Ok(None)
+    }
+
+    /// [`Self::act`], boxed for the same reason as what answers a command.
+    fn acting(
+        &mut self,
+        command: Command,
+    ) -> Pin<Box<impl Future<Output = Result<Option<Payload>, CoreError>> + use<'_>>> {
+        Box::pin(self.act(command))
     }
 
     /// The commands that are answered once done.
