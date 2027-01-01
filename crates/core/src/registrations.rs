@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use anarchy_line::entry::Provider as Entry;
 use anarchy_store::{AgentId, Language, NoticeWay, PersonId, Registration};
 use anarchy_tools::{AuthServer, ChatError, Client, Discord, Slack, VaultError};
 use serde::{Deserialize, Serialize};
@@ -49,6 +50,16 @@ impl Provider {
             Self::Onepassword => "onepassword",
             Self::Bitwarden => "bitwarden",
             Self::Protonpass => "protonpass",
+        }
+    }
+
+    /// Where our one registration stands in for the one of the house.
+    pub(crate) fn entry(self) -> Option<Entry> {
+        match self {
+            Self::Google => Some(Entry::Google),
+            Self::Github => Some(Entry::Github),
+            Self::Slack => Some(Entry::Slack),
+            _ => None,
         }
     }
 
@@ -194,38 +205,55 @@ fn server(issuer: &str, authorize: String, token: String, secret_in_body: bool) 
 }
 
 impl Inner {
-    /// Where a service whose client the house registered signs in.
-    pub(crate) fn sign_in_server(&self, provider: Provider) -> Result<AuthServer, CoreError> {
-        // A pretended service answers for every one, at the address of its connectors.
-        let tested = self.store_address.as_deref().map(|address| {
-            let origin: Vec<_> = address.split('/').take(3).collect();
-            origin.join("/")
-        });
-        let at = |real: &str, path: &str| match &tested {
-            Some(origin) => format!("{origin}/{}{path}", provider.as_str()),
-            None => format!("{real}{path}"),
-        };
+    /// Where a person signs in at a provider, as it documents it.
+    pub(crate) fn server_of(&self, provider: Entry) -> Result<AuthServer, CoreError> {
         Ok(match provider {
-            Provider::Google => server(
+            Entry::Google => server(
                 GOOGLE_ISSUER,
                 format!("{}/o/oauth2/v2/auth", self.google.places.accounts),
                 format!("{}/token", self.google.places.tokens),
                 true,
             ),
-            Provider::Github => server(
-                "https://github.com/login/oauth",
-                at("https://github.com", "/login/oauth/authorize"),
-                at("https://github.com", "/login/oauth/access_token"),
+            Entry::Microsoft => server(
+                "https://login.microsoftonline.com/common/v2.0",
+                format!("{}/authorize", self.microsoft.accounts),
+                format!("{}/token", self.microsoft.accounts),
                 true,
             ),
-            Provider::Slack => server(
+            Entry::Github => server(
+                "https://github.com/login/oauth",
+                self.at(provider, "https://github.com", "/login/oauth/authorize"),
+                self.at(provider, "https://github.com", "/login/oauth/access_token"),
+                true,
+            ),
+            Entry::Slack => server(
                 "https://slack.com",
-                at("https://slack.com", "/oauth/v2_user/authorize"),
-                at("https://slack.com", "/api/oauth.v2.user.access"),
+                self.at(provider, "https://slack.com", "/oauth/v2_user/authorize"),
+                self.at(provider, "https://slack.com", "/api/oauth.v2.user.access"),
                 false,
             ),
-            _ => return Err(CoreError::Invalid("this service is not signed in to so")),
         })
+    }
+
+    /// Where a token of a sign-in by our registration is taken back by whoever holds it.
+    pub(crate) fn revocation_of(&self, provider: Entry) -> Option<String> {
+        match provider {
+            Entry::Google => Some(format!("{}/revoke", self.google.places.tokens)),
+            Entry::Slack => Some(self.at(provider, "https://slack.com", "/api/auth.revoke")),
+            // Microsoft takes none back, and GitHub only with the secret.
+            Entry::Microsoft | Entry::Github => None,
+        }
+    }
+
+    /// A pretended service answers for every one, at the address of its connectors.
+    fn at(&self, provider: Entry, real: &str, path: &str) -> String {
+        match self.store_address.as_deref() {
+            Some(address) => {
+                let origin: Vec<_> = address.split('/').take(3).collect();
+                format!("{}/{}{path}", origin.join("/"), provider.as_str())
+            }
+            None => format!("{real}{path}"),
+        }
     }
 
     /// What a service takes besides the standard when it is asked to sign someone in.

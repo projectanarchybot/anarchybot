@@ -2,6 +2,7 @@
 //! name and a certificate of its own, and a door where the home says who gets in. Nothing of it
 //! is reached until a person asks to join, and a server started without accounts has none of it.
 
+mod central;
 mod confirming;
 mod door;
 pub(crate) mod entering;
@@ -25,6 +26,7 @@ use anyhow::{Result, ensure};
 use serde::Serialize;
 use tokio::sync::Notify;
 
+pub(crate) use central::{Central, keep as keep_entry};
 pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
 pub use terminal::{Setup, set_up};

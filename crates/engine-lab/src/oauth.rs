@@ -112,6 +112,17 @@ impl Kept {
         format!("{what}-{}", self.numbered)
     }
 
+    /// Rotated: each one is good once.
+    fn renews(&mut self, refresh: &str) -> bool {
+        !self.ways.refuses_renewal && self.refresh.remove(refresh)
+    }
+
+    fn take_back(&mut self, token: &str) {
+        self.access.remove(token);
+        self.refresh.remove(token);
+        self.deeds.revoked.push(token.to_owned());
+    }
+
     fn grant(&mut self) -> Value {
         let access = self.next("access");
         let refresh = self.next("refresh");
@@ -186,6 +197,30 @@ impl FakeSignIn {
         read(&self.shared.kept().deeds)
     }
 
+    /// What the one who holds the secret of our registration gets for a code the verifier proves,
+    /// once. None when it is refused.
+    #[must_use]
+    pub fn redeem(&self, code: &str, verifier: &str) -> Option<Value> {
+        let mut kept = self.shared.kept();
+        let proven = kept
+            .codes
+            .remove(code)
+            .is_some_and(|granting| proves(verifier, &granting));
+        proven.then(|| kept.grant())
+    }
+
+    /// The same for a refresh token, which is good once.
+    #[must_use]
+    pub fn renew(&self, refresh: &str) -> Option<Value> {
+        let mut kept = self.shared.kept();
+        kept.renews(refresh).then(|| kept.grant())
+    }
+
+    /// Takes a token back.
+    pub fn take_back(&self, token: &str) {
+        self.shared.kept().take_back(token);
+    }
+
     /// Makes every access token stop working, as one that ended does.
     pub fn end_access(&self) {
         self.shared.kept().access.clear();
@@ -227,6 +262,11 @@ fn approve(shared: &Shared, asked: &HashMap<String, String>, issuer: &str) -> Re
         back.push_str(&format!("&iss={issuer}"));
     }
     Ok(back)
+}
+
+/// Whether the verifier is the one of the challenge the code was asked with.
+fn proves(verifier: &str, granting: &Granting) -> bool {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier)) == granting.challenge
 }
 
 /// The address the server was asked at.
@@ -382,16 +422,12 @@ async fn token(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) ->
     let field = |name: &str| form.get(name).map(String::as_str).unwrap_or_default();
     let granted = match field("grant_type") {
         "authorization_code" => kept.codes.remove(field("code")).is_some_and(|granting| {
-            let hashed = URL_SAFE_NO_PAD.encode(Sha256::digest(field("code_verifier")));
-            hashed == granting.challenge
+            proves(field("code_verifier"), &granting)
                 && field("client_id") == granting.client
                 && field("redirect_uri") == granting.redirect
                 && field("resource") == granting.resource
         }),
-        // Rotated: each one is good once.
-        "refresh_token" => {
-            !kept.ways.refuses_renewal && kept.refresh.remove(field("refresh_token"))
-        }
+        "refresh_token" => kept.renews(field("refresh_token")),
         _ => false,
     };
     if granted {
@@ -404,10 +440,7 @@ async fn token(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) ->
 
 async fn revoke(State(shared): State<Shared>, body: Bytes) -> StatusCode {
     let form = fields(&String::from_utf8_lossy(&body));
-    let token = form.get("token").cloned().unwrap_or_default();
-    let mut kept = shared.kept();
-    kept.access.remove(&token);
-    kept.refresh.remove(&token);
-    kept.deeds.revoked.push(token);
+    let token = form.get("token").map(String::as_str).unwrap_or_default();
+    shared.kept().take_back(token);
     StatusCode::OK
 }

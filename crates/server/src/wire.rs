@@ -3,9 +3,9 @@
 use std::{collections::BTreeMap, fmt};
 
 use anarchy_core::{
-    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
-    GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring,
-    SendCopies, Trial, Way, WhyNotice, now,
+    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, EntryOffers,
+    FreeBusyChoices, GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus,
+    Retiring, SendCopies, Trial, Way, WhyNotice, now,
 };
 
 use crate::programs::ProgramsPlace;
@@ -2539,6 +2539,8 @@ pub(crate) struct Settings {
     pub(crate) registrations: Vec<RegistrationStatus>,
     /// What of Google the apps of whoever asks use.
     pub(crate) google: GoogleApps,
+    /// What a person enters with nothing registered in this server.
+    pub(crate) entry: EntryOffers,
     pub(crate) engines: Vec<EngineInfo>,
     pub(crate) accounts: Vec<AccountInfo>,
     pub(crate) providers: Vec<ProviderInfo>,

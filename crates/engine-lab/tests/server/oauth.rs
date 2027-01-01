@@ -5,7 +5,7 @@ use engine_lab::FakeSignIn;
 use super::*;
 
 /// The value of a header of an answer, as it came.
-fn header_of(answer: &Answer, name: &str) -> Result<String> {
+pub(super) fn header_of(answer: &Answer, name: &str) -> Result<String> {
     let found = answer.raw_head.lines().find_map(|line| {
         let (key, value) = line.split_once(": ")?;
         key.eq_ignore_ascii_case(name).then(|| value.to_owned())
@@ -14,7 +14,7 @@ fn header_of(answer: &Answer, name: &str) -> Result<String> {
 }
 
 /// The host and the path of an `http` address.
-fn split(address: &str) -> Result<(&str, &str)> {
+pub(super) fn split(address: &str) -> Result<(&str, &str)> {
     let rest = address.strip_prefix("http://").context("not http")?;
     let slash = rest.find('/').context("no path")?;
     Ok(rest.split_at(slash))

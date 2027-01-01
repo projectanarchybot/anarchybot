@@ -71,6 +71,7 @@ pub(crate) async fn read(
     Ok(Settings {
         registrations,
         google,
+        entry: app.core.entry_offers(),
         engines: engines.map(engine).collect(),
         accounts: accounts
             .into_iter()
@@ -126,6 +127,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
     Ok(Settings {
         registrations,
         google,
+        entry: app.core.entry_offers(),
         engines: engines
             .map(|status| EngineInfo {
                 key_end: None,

@@ -44,6 +44,8 @@ mod cost;
 mod covered;
 #[path = "core/entering.rs"]
 mod entering;
+#[path = "core/entry.rs"]
+mod entry;
 #[path = "core/events.rs"]
 mod events;
 #[path = "core/firm.rs"]

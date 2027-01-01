@@ -163,7 +163,7 @@ impl ServiceOfferer {
             ));
         }
         if let Some(provider) = service.registration.as_deref().and_then(Provider::parse)
-            && self.inner.registered(provider, None).await?.is_none()
+            && !self.inner.can_enter(provider).await?
         {
             return Ok(UNREGISTERED.to_owned());
         }

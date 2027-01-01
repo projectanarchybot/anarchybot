@@ -302,7 +302,7 @@ pub use queue::QueueChange;
 pub use read_marks::{Summed, Unseen};
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
-pub use registrations::{GoogleLogin, Registration};
+pub use registrations::{AppLogin, Registration};
 pub use reports_out::{Onward, OutgoingReport};
 pub use request_waits::{CodeTried, RequestWaits};
 pub use resting::{Apart, Notes, Recalled, Resting};

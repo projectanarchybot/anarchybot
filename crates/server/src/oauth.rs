@@ -23,6 +23,7 @@ use crate::{
 
 pub(crate) const GO: &str = "/oauth/go";
 /// How much of a state names its cookie, so that two sign-ins do not take the place of each other.
+/// Its end: the states this server signs for our service all begin alike.
 const NAMED_BY: usize = 16;
 /// As long as a sign-in is waited for.
 const COOKIE_SECONDS: u32 = 600;
@@ -78,7 +79,8 @@ pub(crate) async fn paste(app: &App, browser: &BrowserId, address: &str) -> Resu
 }
 
 fn cookie_name(state: &str) -> String {
-    let named: String = state.chars().take(NAMED_BY).collect();
+    let skipped = state.chars().count().saturating_sub(NAMED_BY);
+    let named: String = state.chars().skip(skipped).collect();
     format!("anarchy-oauth-{named}")
 }
 

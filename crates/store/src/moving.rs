@@ -84,7 +84,7 @@ const LEFT_HERE: &str = "
         locked_with_nonce = NULL, takes = NULL;
     DELETE FROM connector_logins;
     DELETE FROM registrations;
-    DELETE FROM google_logins;
+    DELETE FROM app_logins;
     DELETE FROM telegram;
     DELETE FROM whatsapp;
     DELETE FROM chats;
@@ -377,6 +377,8 @@ mod tests {
         "cards.nonce",
         "cards.value",
         "connector_logins.nonce",
+        "app_logins.nonce",
+        "app_logins.value",
         "connector_logins.value",
         "connectors.nonce",
         "connectors.value",
@@ -387,8 +389,6 @@ mod tests {
         "elsewhere.takes",
         "flow_forms.token_nonce",
         "flow_forms.token_sealed",
-        "google_logins.nonce",
-        "google_logins.value",
         "invitations.token_hash",
         "mail_accounts.password",
         "mail_accounts.password_nonce",

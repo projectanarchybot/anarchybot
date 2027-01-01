@@ -26,6 +26,7 @@ mod calls;
 mod cards;
 mod care;
 mod catalogue;
+mod central;
 mod changes;
 mod cheap;
 mod checks;
@@ -237,6 +238,7 @@ pub use calls::{
 };
 pub use care::{Change, Heir, Retiring};
 pub use catalogue::{StoreChanges, StoreList, StoreListing};
+pub use central::{Asking, CentralEntry, EntryOffers};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use contacts::MuteSpan;
@@ -252,7 +254,7 @@ pub use flows::form::{
     Closed, Filled, FormShown, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT,
     MOST_PICTURES, OpenForm, Submitted, Wrong,
 };
-pub use google::{GoogleAccount, GoogleApps, GooglePlaces};
+pub use google::{GoogleAccount, GoogleApps, GooglePlaces, MicrosoftPlaces};
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
@@ -401,6 +403,10 @@ pub struct Settings {
     pub vault_programs: Option<PathBuf>,
     /// Where Google is. Another only to test with.
     pub google: GooglePlaces,
+    /// Where Microsoft is. Another only to test with.
+    pub microsoft: MicrosoftPlaces,
+    /// Our one registration at each provider, where this server may be of an account.
+    pub central: Option<Arc<dyn CentralEntry>>,
     /// Where people open the screen, when the server has an address, for what a chat sends
     /// there.
     pub address: Option<String>,
@@ -482,6 +488,8 @@ impl Settings {
             discord_api: DISCORD_API.to_owned(),
             vault_programs: None,
             google: GooglePlaces::default(),
+            microsoft: MicrosoftPlaces::default(),
+            central: None,
             address: None,
             push_service: None,
             voice: None,
@@ -575,6 +583,8 @@ struct Inner {
     call_times: CallTimes,
     calendars: calendar::Calendars,
     google: google::Google,
+    microsoft: MicrosoftPlaces,
+    central: Option<Arc<dyn CentralEntry>>,
     /// The password vaults of other programs.
     vaults: outside_vaults::OutsideVaults,
     mail: mail::Mail,
@@ -722,6 +732,8 @@ impl Core {
             ),
             calendars: calendar::Calendars::new(fetcher),
             google: google::Google::new(settings.google),
+            microsoft: settings.microsoft,
+            central: settings.central,
             vaults: outside_vaults::OutsideVaults::new(
                 settings.vault_programs,
                 std::path::absolute(&settings.data)?.join("vaults"),
