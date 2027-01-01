@@ -2779,6 +2779,8 @@ export type Settings = {
   sessions: Session[]
   notices: Notices
   registrations: Registration[]
+  /** The page where the person is entering a password vault right now. */
+  vaultPage?: string
   google: GoogleApps
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }

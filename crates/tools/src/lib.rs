@@ -31,6 +31,7 @@ mod telegram;
 pub mod text;
 mod translate;
 pub mod unseen;
+mod vault_programs;
 mod vaults;
 mod wall;
 mod whatsapp;

@@ -38,18 +38,15 @@ const guides: Guides = {
   onepassword: [
     'No 1Password, crie um cofre só para os bots e ponha nele os logins, cada um com o endereço do site.',
     'Crie uma conta de serviço que só lê esse cofre e copie o token dela.',
-    'Instale {here} o programa op, na versão 2.18 ou mais nova.',
   ],
   bitwarden: [
     'No Bitwarden, crie uma organização gratuita e uma coleção só para os bots, e ponha nela os logins com o endereço do site.',
     'Em Configurações, Segurança, Chaves, veja a sua chave de API: client_id e client_secret.',
-    'Instale {here} o programa bw e cole aqui o client_id, o client_secret e a sua senha mestra.',
+    'Cole aqui embaixo o client_id, o client_secret e a sua senha mestra.',
   ],
   protonpass: [
     'No Proton Pass, crie um cofre só para os bots e ponha nele os logins com o endereço do site. O acesso para programas é dos planos pagos.',
-    'Instale {here} o programa pass-cli.',
-    'Crie um token que vence em um ano. Ele aparece uma vez só.',
-    'Dê a ele acesso só de leitura ao cofre dos bots, trocando NOME pelo nome do cofre.',
+    'Escreva o nome desse cofre, salve e entre na sua conta na página do Proton. O acesso, só de leitura e válido por um ano, é criado sozinho.',
   ],
 }
 
@@ -58,9 +55,13 @@ export default {
   ofHouse: 'Quem cuida da casa precisa fazer o cadastro antes.',
   steps: 'O cadastro, passo a passo',
   open: 'Abrir',
-  vaultName: 'NOME',
-  copy: { redirect: 'Copiar o endereço de retorno', manifest: 'Copiar o manifesto', origin: 'Copiar o endereço', commands: 'Copiar o comando' },
+  enterProton: 'Entrar no Proton',
+  protonWaits: 'Entre na página do Proton. O cofre é ligado sozinho depois.',
+  preparing: 'Preparando o programa do cofre.',
+  copy: { redirect: 'Copiar o endereço de retorno', manifest: 'Copiar o manifesto', origin: 'Copiar o endereço' },
   fields: {
+    vaultName: 'Nome do cofre dos bots',
+    extraPassword: 'Senha extra do Pass (só se você criou uma)',
     clientId: 'ID do cliente',
     clientSecret: 'Chave secreta do cliente',
     botToken: 'Token do bot',

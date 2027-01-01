@@ -34,18 +34,15 @@ const guides: Guides = {
   onepassword: [
     'En 1Password, crea una bóveda solo para los bots y pon en ella los accesos, cada uno con la dirección de su sitio.',
     'Crea una cuenta de servicio que solo lea esa bóveda y copia su token.',
-    'Instala el programa op {here}, versión 2.18 o posterior.',
   ],
   bitwarden: [
     'En Bitwarden, crea una organización gratuita y una colección solo para los bots, y pon en ella los accesos con la dirección del sitio.',
     'En Settings, Security, Keys, mira tu clave de API: client_id y client_secret.',
-    'Instala el programa bw {here} y pega aquí el client_id, el client_secret y tu contraseña maestra.',
+    'Pega abajo el client_id, el client_secret y tu contraseña maestra.',
   ],
   protonpass: [
-    'En Proton Pass, crea una bóveda solo para los bots y pon en ella los accesos con la dirección del sitio. El acceso para programas es parte de los planes de pago.',
-    'Instala el programa pass-cli {here}.',
-    'Crea un token que venza en un año. Se muestra una sola vez.',
-    'Dale acceso de solo lectura a la bóveda de los bots, cambiando NOMBRE por el nombre de la bóveda.',
+    'En Proton Pass, crea una bóveda solo para los bots y pon en ella los accesos con la dirección del sitio. El acceso para programas es de los planes de pago.',
+    'Escribe el nombre de esa bóveda, guarda y entra en tu cuenta en la página de Proton. El acceso, de solo lectura y válido por un año, se crea solo.',
   ],
 }
 
@@ -54,9 +51,13 @@ const words: RegistrationWords = {
   ofHouse: 'Quien administra la casa tiene que registrarlo primero.',
   steps: 'El registro, paso a paso',
   open: 'Abrir',
-  vaultName: 'NOMBRE',
-  copy: { redirect: 'Copiar la dirección de retorno', manifest: 'Copiar el manifiesto', origin: 'Copiar la dirección', commands: 'Copiar el comando' },
+  enterProton: 'Entrar en Proton',
+  protonWaits: 'Entra en la página de Proton. La bóveda se conecta sola después.',
+  preparing: 'Preparando el programa de la bóveda.',
+  copy: { redirect: 'Copiar la dirección de retorno', manifest: 'Copiar el manifiesto', origin: 'Copiar la dirección' },
   fields: {
+    vaultName: 'Nombre de la bóveda de los bots',
+    extraPassword: 'Contraseña extra de Pass (solo si creaste una)',
     clientId: 'Client ID',
     clientSecret: 'Client secret',
     botToken: 'Token del bot',

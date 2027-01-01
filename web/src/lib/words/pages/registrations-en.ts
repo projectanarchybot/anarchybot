@@ -34,18 +34,15 @@ const guides: Guides = {
   onepassword: [
     'In 1Password, create a vault only for the bots and put the logins in it, each with the address of its site.',
     'Create a service account that only reads that vault and copy its token.',
-    'Install the op program {here}, version 2.18 or later.',
   ],
   bitwarden: [
     'In Bitwarden, create a free organization and a collection only for the bots, and put the logins in it with the address of the site.',
     'Under Settings, Security, Keys, view your API key: client_id and client_secret.',
-    'Install the bw program {here} and paste here the client_id, the client_secret and your master password.',
+    'Paste below the client_id, the client_secret and your master password.',
   ],
   protonpass: [
-    'In Proton Pass, create a vault only for the bots and put the logins in it with the address of the site. Access for programs is part of the paid plans.',
-    'Install the pass-cli program {here}.',
-    'Create a token that expires in a year. It is shown only once.',
-    'Give it read-only access to the vault of the bots, with NAME replaced by the name of the vault.',
+    'In Proton Pass, make a vault only for the bots and put there the logins with the address of the site. Access for programs is of the paid plans.',
+    'Write the name of that vault, save and sign in to your account on Proton’s page. The access, read-only and good for a year, is made by itself.',
   ],
 }
 
@@ -54,9 +51,13 @@ const words: RegistrationWords = {
   ofHouse: 'Whoever runs the house has to register it first.',
   steps: 'The registration, step by step',
   open: 'Open',
-  vaultName: 'NAME',
-  copy: { redirect: 'Copy the return address', manifest: 'Copy the manifest', origin: 'Copy the address', commands: 'Copy the command' },
+  enterProton: 'Sign in to Proton',
+  protonWaits: 'Sign in on Proton’s page. The vault is connected by itself afterwards.',
+  preparing: 'Getting the program of the vault ready.',
+  copy: { redirect: 'Copy the return address', manifest: 'Copy the manifest', origin: 'Copy the address' },
   fields: {
+    vaultName: 'Name of the vault of the bots',
+    extraPassword: 'Extra password of Pass (only if you made one)',
     clientId: 'Client ID',
     clientSecret: 'Client secret',
     botToken: 'Bot token',

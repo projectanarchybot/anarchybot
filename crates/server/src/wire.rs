@@ -2537,6 +2537,9 @@ pub(crate) struct Folder {
 pub(crate) struct Settings {
     /// What of the store is registered, as whoever asks may see it.
     pub(crate) registrations: Vec<RegistrationStatus>,
+    /// The page where whoever asks is entering a password vault right now.
+    #[serde(rename = "vaultPage", skip_serializing_if = "Option::is_none")]
+    pub(crate) vault_page: Option<String>,
     /// What of Google the apps of whoever asks use.
     pub(crate) google: GoogleApps,
     pub(crate) engines: Vec<EngineInfo>,
