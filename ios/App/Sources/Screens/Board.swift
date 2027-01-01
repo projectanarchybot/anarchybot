@@ -63,7 +63,7 @@ struct BoardScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 Offline(graph: graph)
                 Failure(
-                    text: repeats ? words.board_repeats : team.denied.map { words.refusal[$0] ?? $0 } ?? "")
+                    text: repeats ? words.board_repeats : words.refused(team.denied))
                 counters(columns, stage)
                 Text(words.board_hints[stage] ?? "").letters().foregroundStyle(Tint.muted)
             }

@@ -26,7 +26,7 @@ struct Listing<Content: View>: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: spacing) {
                 Offline(graph: graph)
-                Failure(text: failed.isEmpty ? graph.team.denied.map { words.refusal[$0] ?? $0 } ?? "" : failed)
+                Failure(text: failed.isEmpty ? words.refused(graph.team.denied) : failed)
                 content
             }
             .padding(.horizontal, 16)

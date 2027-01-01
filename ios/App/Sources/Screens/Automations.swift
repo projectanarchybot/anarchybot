@@ -100,39 +100,24 @@ struct AutomationsScreen: View {
 
 struct AutomationScreen: View {
     @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
     let graph: Graph
     let way: Way
     /// The automation, or `new`, or `new:` with the place of a ready one.
     let arg: String
-    @State private var opened: Automation?
 
     var body: some View {
         let automations = graph.team.automations
-        Group {
-            if let automations, let opened {
-                AutomationFields(graph: graph, way: way, automations: automations, opened: opened)
-            } else {
-                VStack {
-                    Header(title: "")
-                    ProgressView()
-                    Spacer()
-                }
-            }
+        OnePage(from: automations, ask: { graph.tell { $0.read(Questions.automations) } }, begin: begin) {
+            AutomationFields(graph: graph, way: way, automations: $0, opened: $1)
         }
-        .task(id: automations != nil) {
-            guard opened == nil else { return }
-            let parts = arg.split(separator: ":").map(String.init)
-            if parts.first == "new" {
-                opened = newAutomation(newId(), ready: parts.count > 1 ? Int(parts[1]) : nil, pages)
-            } else if let found = automations?.list.first(where: { $0.id == arg }) {
-                opened = found
-            } else if automations != nil {
-                // Removed here or elsewhere.
-                dismiss()
-            }
-            if automations == nil { graph.tell { $0.read(Questions.automations) } }
+    }
+
+    private func begin() -> Automation? {
+        let parts = arg.split(separator: ":").map(String.init)
+        if parts.first == "new" {
+            return newAutomation(newId(), ready: parts.count > 1 ? Int(parts[1]) : nil, pages)
         }
+        return graph.team.automations?.list.first { $0.id == arg }
     }
 }
 
@@ -179,7 +164,7 @@ private struct AutomationFields: View {
     var body: some View {
         SideForm(
             way: way, nameLabel: pages.automations_name, name: $draft.name, dirty: dirty, blocked: !complete,
-            failure: failure.isEmpty ? graph.team.denied.map { words.refusal[$0] ?? $0 } ?? "" : failure,
+            failure: failure.isEmpty ? words.refused(graph.team.denied) : failure,
             takesPart: !graph.team.watches, save: save,
             removal: automation.map { one in
                 Removal(name: one.name, text: pages.automations_removeText, confirmed: remove)
@@ -320,13 +305,7 @@ private struct AutomationFields: View {
     }
 
     private func makeAddress() {
-        guard let session = graph.session else { return }
-        let id = draft.id
-        Task {
-            let (made, reason) = await session.callAddress(id)
-            address = made
-            failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
-        }
+        Task { (address, failure) = await graph.newAddress(draft.id, words) }
     }
 
     /// What a sentence made an automation of, as it is read before being used.

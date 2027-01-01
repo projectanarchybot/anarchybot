@@ -9,36 +9,15 @@ private let lookForMost = 120
 
 struct RoutineScreen: View {
     @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
     let graph: Graph
     let way: Way
     /// The routine, or `new`, `new:` with the key of a ready one, or `watch`.
     let arg: String
-    @State private var opened: Routine?
 
     var body: some View {
         let routines = graph.team.routines
-        Group {
-            if let routines, let opened {
-                RoutineFields(graph: graph, way: way, routines: routines, opened: opened)
-            } else {
-                VStack {
-                    Header(title: "")
-                    ProgressView()
-                    Spacer()
-                }
-            }
-        }
-        .task(id: routines != nil) {
-            guard opened == nil else { return }
-            if let found = begin(routines) {
-                opened = found
-            } else if routines != nil {
-                // Removed here or elsewhere.
-                dismiss()
-            } else {
-                graph.tell { $0.read(Questions.routines) }
-            }
+        OnePage(from: routines, ask: { graph.tell { $0.read(Questions.routines) } }, begin: { begin(routines) }) {
+            RoutineFields(graph: graph, way: way, routines: $0, opened: $1)
         }
     }
 
@@ -94,7 +73,7 @@ private struct RoutineFields: View {
     var body: some View {
         SideForm(
             way: way, nameLabel: pages.routinesPage_name, name: $draft.name, dirty: dirty, blocked: !complete,
-            failure: failure.isEmpty ? graph.team.denied.map { words.refusal[$0] ?? $0 } ?? "" : failure,
+            failure: failure.isEmpty ? words.refused(graph.team.denied) : failure,
             takesPart: !graph.team.watches, save: { save() },
             run: routine == nil ? nil : (pages.routinesPage_runNow, runNow),
             removal: routine.map { one in
@@ -152,13 +131,7 @@ private struct RoutineFields: View {
     }
 
     private func makeAddress() {
-        guard let session = graph.session else { return }
-        let id = draft.id
-        Task {
-            let (made, reason) = await session.callAddress(id)
-            address = made
-            failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
-        }
+        Task { (address, failure) = await graph.newAddress(draft.id, words) }
     }
 
     private func told(_ form: Value) -> Told? {

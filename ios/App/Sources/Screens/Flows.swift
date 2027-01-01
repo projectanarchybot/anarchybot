@@ -126,39 +126,24 @@ struct FlowsScreen: View {
 
 struct FlowScreen: View {
     @Environment(\.pages) private var pages
-    @Environment(\.dismiss) private var dismiss
     let graph: Graph
     let way: Way
     /// The flow, or `new`, or `new:` with the place of a ready one.
     let arg: String
-    @State private var opened: SavedFlow?
 
     var body: some View {
         let flows = graph.team.flows
-        Group {
-            if let flows, let opened {
-                FlowFields(graph: graph, way: way, flows: flows, opened: opened)
-            } else {
-                VStack {
-                    Header(title: "")
-                    ProgressView()
-                    Spacer()
-                }
-            }
+        OnePage(from: flows, ask: { graph.tell { $0.read(Questions.flows) } }, begin: begin) {
+            FlowFields(graph: graph, way: way, flows: $0, opened: $1)
         }
-        .task(id: flows != nil) {
-            guard opened == nil else { return }
-            let parts = arg.split(separator: ":").map(String.init)
-            if parts.first == "new" {
-                opened = newFlow(newId(), ready: parts.count > 1 ? Int(parts[1]) : nil, pages)
-            } else if let found = flows?.first(where: { $0.id == arg }) {
-                opened = found
-            } else if flows != nil {
-                // Removed here or elsewhere.
-                dismiss()
-            }
-            if flows == nil { graph.tell { $0.read(Questions.flows) } }
+    }
+
+    private func begin() -> SavedFlow? {
+        let parts = arg.split(separator: ":").map(String.init)
+        if parts.first == "new" {
+            return newFlow(newId(), ready: parts.count > 1 ? Int(parts[1]) : nil, pages)
         }
+        return graph.team.flows?.first { $0.id == arg }
     }
 }
 
@@ -221,7 +206,7 @@ private struct FlowFields: View {
     var body: some View {
         SideForm(
             way: way, nameLabel: pages.flows_name, name: $draft.name, dirty: dirty, blocked: !ready,
-            failure: graph.team.denied.map { words.refusal[$0] ?? $0 } ?? "", takesPart: changes, save: save,
+            failure: words.refused(graph.team.denied), takesPart: changes, save: save,
             run: ready ? (pages.flows_runNow, runNow) : nil,
             removal: kept.map { one in
                 Removal(name: one.name, text: pages.flows_removeText, confirmed: remove)

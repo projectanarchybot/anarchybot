@@ -313,7 +313,7 @@ struct WriteCard: View {
             let (form, reason) = await session.filled(what, from: asked)
             busy = false
             filled = form
-            failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
+            failure = words.refused(reason)
         }
     }
 }
@@ -367,6 +367,56 @@ struct CallAddressPart: View {
             Text(text).letters(Letters.s13, mono: true).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
             IconButton(art: Icons.copy, label: "\(words.copy): \(label)", size: 44) {
                 UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
+            }
+        }
+    }
+}
+
+extension Words {
+    /// What is said of a refusal of the server, nothing when there was none.
+    func refused(_ reason: String?) -> String {
+        reason.map { refusal[$0] ?? $0 } ?? ""
+    }
+}
+
+extension Graph {
+    /// A new address to call a routine or an automation at, or why there is none.
+    func newAddress(_ id: String, _ words: any Words) async -> (CallAddress?, String) {
+        guard let session else { return (nil, "") }
+        let (made, reason) = await session.callAddress(id)
+        return (made, words.refused(reason))
+    }
+}
+
+/// The page of one thing, drawn once what it is opened from is known and what it begins with was found; it
+/// leaves when that was removed here or elsewhere.
+struct OnePage<From, Opened, Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let from: From?
+    let ask: () -> Void
+    let begin: () -> Opened?
+    @ViewBuilder let content: (From, Opened) -> Content
+    @State private var opened: Opened?
+
+    var body: some View {
+        Group {
+            if let from, let opened {
+                content(from, opened)
+            } else {
+                VStack {
+                    Header(title: "")
+                    ProgressView()
+                    Spacer()
+                }
+            }
+        }
+        .task(id: from != nil) {
+            if from == nil { ask() }
+            guard opened == nil else { return }
+            if let found = begin() {
+                opened = found
+            } else if from != nil {
+                dismiss()
             }
         }
     }

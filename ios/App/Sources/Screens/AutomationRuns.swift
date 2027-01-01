@@ -66,7 +66,7 @@ struct RunsSheet: View {
         guard let session = graph.session else { return }
         let (told, reason) = await session.runsBack(automation.id)
         if let told { done = told }
-        failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
+        failure = words.refused(reason)
     }
 
     @ViewBuilder
@@ -160,7 +160,7 @@ private struct UndoSheet: View {
             let (left, reason) = await session.undo(automationId, run: back.seq)
             busy = false
             guard let left else {
-                failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
+                failure = words.refused(reason)
                 return
             }
             done(left)
@@ -206,7 +206,7 @@ struct PastSheet: View {
             guard let session = graph.session else { return }
             let (told, reason) = await session.past(plan)
             past = told
-            failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
+            failure = words.refused(reason)
         }
     }
 

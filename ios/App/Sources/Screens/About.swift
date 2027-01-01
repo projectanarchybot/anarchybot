@@ -575,7 +575,7 @@ private struct ImportSheet: View {
             let (count, reason) = await session.bring(text)
             reading = false
             nothing = count == 0
-            failure = reason.map { words.refusal[$0] ?? $0 } ?? ""
+            failure = words.refused(reason)
             graph.tell { $0.read(Questions.memory) }
         }
     }
