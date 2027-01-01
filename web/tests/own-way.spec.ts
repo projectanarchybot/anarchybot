@@ -126,11 +126,11 @@ test('the sounds are off until turned on, and one is heard then', async ({ page 
       createGain = () => ({ gain, connect: (to: unknown) => to })
     } as unknown as typeof AudioContext
   })
-  await page.goto('/?scene=still#/configuracoes/aparencia')
-  const sounds = card(page).getByRole('switch', { name: 'Sons curtos' })
-  await expect(sounds).not.toBeChecked()
-  await sounds.click()
-  await expect(sounds).toBeChecked()
+  await page.goto('/?scene=still#/configuracoes/avisos')
+  const sounds = page.getByRole('region', { name: 'Som de conclusão' })
+  await expect(sounds.getByRole('radio', { name: 'Nenhum' })).toBeChecked()
+  await sounds.getByRole('radio', { name: 'Sino' }).click()
+  await expect(sounds.getByRole('radio', { name: 'Sino' })).toBeChecked()
   await expect.poll(() => page.evaluate(() => (window as unknown as { notes: number }).notes)).toBe(2)
 })
 

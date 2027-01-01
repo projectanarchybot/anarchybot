@@ -8,7 +8,7 @@ export const tile = (page: Page, name: string) => page.getByRole('main').getByRo
 
 /** Disconnects the bot the demo comes with, and returns its dialog, left open. */
 export async function disconnectTelegram(page: Page) {
-  await card(page, 'Onde avisar').getByRole('button', { name: /^Telegram/ }).click()
+  await card(page, 'Canais de aviso').getByRole('button', { name: /^Telegram/ }).click()
   const form = dialog(page, 'Telegram')
   await form.getByRole('button', { name: 'Desconectar' }).click()
   await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
@@ -17,7 +17,7 @@ export async function disconnectTelegram(page: Page) {
 
 /** Ties a number of WhatsApp with what its page asks for, and returns its dialog, left open. */
 export async function tieWhatsapp(page: Page) {
-  await card(page, 'Onde avisar').getByRole('button', { name: /^WhatsApp/ }).click()
+  await card(page, 'Canais de aviso').getByRole('button', { name: /^WhatsApp/ }).click()
   const form = dialog(page, 'WhatsApp')
   await form.getByLabel('Identificação do número').fill('100000000000001')
   await form.getByLabel('Chave de acesso').fill('test-key')
@@ -53,7 +53,7 @@ export async function linkingDiscord(page: Page) {
 
 /** From where notices go, in the settings: the store offers this bot once the service is registered. */
 export async function linkingSlack(page: Page) {
-  await card(page, 'Onde avisar')
+  await card(page, 'Canais de aviso')
     .getByRole('button', { name: /^Slack/ })
     .click()
   return registerChat(page, 'Slack', ['Token do bot', 'Token do app'])

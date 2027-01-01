@@ -29,6 +29,8 @@ describe('the search of the settings', () => {
 
   it('finds by the words people use, with or without accents and capitals', () => {
     expect(findCards(person({}), 'som')).toContain('voz')
+    expect(findCards(person({}), 'som')).toContain('som')
+    expect(findCards(person({}), 'som')).toContain('silencio')
     expect(findCards(person({}), 'GASTAR')).toContain('limite')
     expect(findCards(person({}), 'celular')).toContain('instalar')
     expect(findCards(person({}), 'preco')).toContain('limite')

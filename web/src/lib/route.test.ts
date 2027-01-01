@@ -24,6 +24,8 @@ describe('addresses', () => {
     [`${SETTINGS}/nada`, { page: 'settings' }],
     [settingsHref('perfil'), { page: 'settings', section: 'perfil' }],
     [settingsHref('avisos'), { page: 'settings', group: 'avisos' }],
+    // Where a notice of the server leads.
+    [settingsHref('espaco'), { page: 'settings', card: 'espaco' }],
   ])('%s is read back', (hash, route) => expect(readRoute(hash)).toEqual(route))
 })
 

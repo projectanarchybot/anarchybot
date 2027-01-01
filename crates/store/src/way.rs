@@ -8,6 +8,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::{PersonId, Store, StoreError};
 
+/// The sound heard when a bot finishes. Which notes each one is, only the screen knows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Chime {
+    #[default]
+    Bell,
+    Drop,
+    Ring,
+}
+
+impl Chime {
+    fn is_default(&self) -> bool {
+        *self == Self::Bell
+    }
+}
+
 /// The server knows neither the pages nor the keys, so it only holds them to a size.
 const LONGEST_WORD: usize = 40;
 const MOST_KEYS: usize = 20;
@@ -39,6 +55,9 @@ pub struct OwnWay {
     pub keys: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sounds: bool,
+    /// Kept while the sounds are off, so that turning them on brings back the one chosen.
+    #[serde(skip_serializing_if = "Chime::is_default")]
+    pub sound: Chime,
     #[serde(skip_serializing_if = "HomeWay::is_default")]
     pub home: HomeWay,
 }
@@ -53,6 +72,7 @@ pub struct OwnWayChange {
     /// Without a combination, the key goes back to how it comes.
     pub keys: BTreeMap<String, Option<String>>,
     pub sounds: Option<bool>,
+    pub sound: Option<Chime>,
     pub home: Option<HomeWay>,
 }
 
@@ -66,6 +86,7 @@ impl OwnWay {
             opens,
             keys,
             sounds,
+            sound,
             home,
         } = change;
         if let Some(opens) = opens {
@@ -82,6 +103,7 @@ impl OwnWay {
             };
         }
         self.sounds = sounds.unwrap_or(self.sounds);
+        self.sound = sound.unwrap_or(self.sound);
         self.home = home.unwrap_or(self.home);
         self.checked()
     }
@@ -176,6 +198,29 @@ mod tests {
 
         assert!(way.sounds);
         assert_eq!(way.keys.len(), 2);
+        Ok(())
+    }
+
+    /// Catches the chosen sound being lost between two devices, or by who only turns the
+    /// sounds off and on, as the phone does.
+    #[test]
+    fn the_chosen_sound_is_kept_through_off_and_on() -> Result<()> {
+        let turned = |on| OwnWayChange {
+            sounds: Some(on),
+            ..OwnWayChange::default()
+        };
+        let chosen = OwnWayChange {
+            sound: Some(Chime::Drop),
+            ..turned(true)
+        };
+
+        let way = OwnWay::default()
+            .with(chosen)?
+            .with(turned(false))?
+            .with(turned(true))?;
+        let read: OwnWay = serde_json::from_str(&serde_json::to_string(&way)?)?;
+
+        assert_eq!((read.sounds, read.sound), (true, Chime::Drop));
         Ok(())
     }
 

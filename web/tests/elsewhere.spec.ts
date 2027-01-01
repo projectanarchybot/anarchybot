@@ -6,12 +6,13 @@ import { composer } from './steer'
 
 async function open(page: Page, state = '') {
   await atCareHour(page)
-  await page.goto(`/?scene=still${state}#/configuracoes/servidor`)
+  await page.goto(`/?scene=still${state}#/configuracoes/fora`)
   await expect(card(page, 'Backup externo')).toBeVisible()
 }
 
 const copies = (page: Page) => card(page, 'Backup externo')
-const place = (page: Page) => dialog(page, 'Backup externo')
+// The card is in a window of the same name: the one asked for here is the window without the card.
+const place = (page: Page) => dialog(page, 'Backup externo').filter({ hasNot: page.getByRole('region') })
 
 test('a first server is chosen by its name, with nothing typed', async ({ page }) => {
   const problems = problemsOf(page)
@@ -82,7 +83,7 @@ test('a server that was reinstalled is used only once its owner confirms it', as
 })
 
 test('when the spare one comes in is chosen with it', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes/servidor')
+  await page.goto('/?scene=still#/configuracoes/limite')
   await page.getByRole('button', { name: 'Mudar a reserva' }).click()
   const spare = dialog(page, 'Reserva')
   await spare.getByRole('radio', { name: '10%' }).check()

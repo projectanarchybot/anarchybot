@@ -917,6 +917,7 @@ export class DemoServer implements Connection {
       case 'keepApart':
       case 'botRules':
       case 'setBotFolders':
+      case 'noticeChoices':
       case 'setNoticeChoice':
       case 'tables':
       case 'table':

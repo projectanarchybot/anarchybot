@@ -50,6 +50,17 @@ pub enum About {
     Nothing,
 }
 
+/// A bot a person chose to be told of in its own way, whatever the channels say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticeChoice {
+    pub agent_id: AgentId,
+    pub about: About,
+    /// When it ends by itself. Absent when it does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Shelved {
     pub id: AgentId,
@@ -112,7 +123,8 @@ impl Store {
             }
             let sql = "INSERT INTO mutes (person, id, kind, until, routines)
                 VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (person, id)
-                DO UPDATE SET until = excluded.until, waiting = 0, routines = excluded.routines";
+                DO UPDATE SET until = excluded.until, waiting = 0, everything = 0,
+                    routines = excluded.routines";
             let values = params![person, id, kind.as_str(), until, routines];
             connection.execute(sql, values)?;
             Ok(true)
@@ -153,7 +165,8 @@ impl Store {
     ) -> Result<About, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT waiting FROM mutes
-                WHERE person = ?1 AND id = ?2 AND (until IS NULL OR until > ?3) AND NOT routines";
+                WHERE person = ?1 AND id = ?2 AND (until IS NULL OR until > ?3)
+                    AND NOT routines AND NOT everything";
             let waiting: Option<bool> = connection
                 .prepare_cached(sql)?
                 .query_row(params![person, agent_id, now], |row| row.get(0))
@@ -167,8 +180,44 @@ impl Store {
         .await
     }
 
-    /// Keeps that choice as a muted bot, so that there is one place for what is turned off. Says
-    /// whether something changed. A bot the person does not use changes nothing.
+    /// Every bot a person chose to be told of in its own way, as it holds at `now`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn notice_choices(
+        &self,
+        person: PersonId,
+        now: i64,
+    ) -> Result<Vec<NoticeChoice>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT id, waiting, everything, until FROM mutes
+                WHERE person = ?1 AND kind = 'bot' AND (until IS NULL OR until > ?2)
+                    AND NOT routines ORDER BY id";
+            let mut query = connection.prepare_cached(sql)?;
+            let chosen = query.query_map(params![person, now], |row| {
+                let about = if row.get(2)? {
+                    About::All
+                } else if row.get(1)? {
+                    About::Waiting
+                } else {
+                    About::Nothing
+                };
+                Ok(NoticeChoice {
+                    agent_id: row.get(0)?,
+                    about,
+                    until: row.get(3)?,
+                })
+            })?;
+            Ok(chosen.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// Keeps that choice as a muted bot, so that there is one place for what is turned off.
+    /// [`About::All`] follows the channels again, unless `exception` says that everything of
+    /// this bot is to be told whatever they say. Says whether something changed. A bot that is
+    /// gone changes nothing.
     ///
     /// # Errors
     ///
@@ -178,21 +227,46 @@ impl Store {
         person: PersonId,
         agent_id: AgentId,
         about: About,
+        exception: bool,
     ) -> Result<bool, StoreError> {
-        if about == About::All {
+        if about == About::All && !exception {
             return self
                 .mute(person, MutedKind::Bot, agent_id.to_string(), None)
                 .await;
         }
         let change = move |connection: &Connection| {
-            let sql = "INSERT INTO mutes (person, id, kind, waiting)
-                SELECT ?1, a.id, 'bot', ?3 FROM agents a WHERE a.id = ?2 AND a.removed_at IS NULL
-                ON CONFLICT (person, id)
-                DO UPDATE SET until = NULL, waiting = excluded.waiting, routines = 0";
-            let values = params![person, agent_id, about == About::Waiting];
+            let sql = "INSERT INTO mutes (person, id, kind, waiting, everything)
+                SELECT ?1, a.id, 'bot', ?3, ?4 FROM agents a
+                    WHERE a.id = ?2 AND a.removed_at IS NULL
+                ON CONFLICT (person, id) DO UPDATE SET until = NULL, routines = 0,
+                    waiting = excluded.waiting, everything = excluded.everything";
+            let values = params![
+                person,
+                agent_id,
+                about == About::Waiting,
+                about == About::All
+            ];
             Ok(connection.execute(sql, values)? > 0)
         };
         self.writer.write(change).await
+    }
+
+    /// Whether the person is told everything of the bot that did something, whatever the
+    /// channels say.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn told_in_full(
+        &self,
+        person: PersonId,
+        agent_id: Option<AgentId>,
+        conversation_id: Option<ConversationId>,
+        now: i64,
+    ) -> Result<bool, StoreError> {
+        let condition = format!("m.everything = ?5 AND ({OF_THE_TALK})");
+        let of = (person, agent_id, conversation_id);
+        self.mute_holds(condition, of, now, true).await
     }
 
     /// Whether a person turned off the notices of what happened at `now`: by the bot that did it,
@@ -211,7 +285,9 @@ impl Store {
         answered: bool,
         now: i64,
     ) -> Result<bool, StoreError> {
-        let condition = format!("(?5 OR NOT m.waiting) AND NOT m.routines AND ({OF_THE_TALK})");
+        let condition = format!(
+            "(?5 OR NOT m.waiting) AND NOT m.everything AND NOT m.routines AND ({OF_THE_TALK})"
+        );
         let of = (person, agent_id, conversation_id);
         self.mute_holds(condition, of, now, answered).await
     }
@@ -292,7 +368,8 @@ fn is_bot(connection: &Connection, person: &PersonId, id: &str) -> rusqlite::Res
 
 pub(crate) fn muted(connection: &Connection, person: &PersonId) -> rusqlite::Result<Vec<Muted>> {
     // Who is still told what waits for them is not shown as muted.
-    let sql = "SELECT id, until FROM mutes WHERE person = ?1 AND NOT waiting ORDER BY id";
+    let sql = "SELECT id, until FROM mutes
+        WHERE person = ?1 AND NOT waiting AND NOT everything ORDER BY id";
     let mut query = connection.prepare_cached(sql)?;
     let muted = query.query_map([person], |row| {
         Ok(Muted {

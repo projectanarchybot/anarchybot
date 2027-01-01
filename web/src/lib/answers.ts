@@ -12,6 +12,7 @@ export const ANSWERED_IN = {
   subjectNotes: 'subjectNotes',
   askApart: 'aside',
   botRules: 'botRules',
+  noticeChoices: 'noticeChoices',
   siteDesk: 'desk',
   putSiteDesk: 'desk',
   siteVisitors: 'visitors',

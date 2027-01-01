@@ -12,7 +12,7 @@
   const asking = new Asking()
 </script>
 
-<section class="card flex-none gap-2!">
+<div class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
   <SwitchLine
     name={t.conversing.cards}
     help={t.conversing.cardsNote}
@@ -21,4 +21,4 @@
     set={(next) => void asking.inTurn(next, () => app.change({ type: 'setLinkCards', on: next }))}
   />
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-</section>
+</div>

@@ -103,19 +103,19 @@ function careScreens(): Screen[] {
     await expect(card).toContainText(text)
     await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(card)
-    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+    if (open) await expect(page.getByRole('dialog').last()).toBeVisible()
   }
   const pressed = (name: string | RegExp) => async (card: Locator) => card.getByRole('button', { name }).first().click()
   const views = [
-    { name: 'config-espaco', group: 'servidor', prepare: shown('Espaço', '38 de 120 GB') },
+    { name: 'config-espaco', group: 'espaco', prepare: shown('Espaço', '38 de 120 GB') },
     { name: 'config-ferramentas-em-dia', group: 'modelos', prepare: shown('Ferramentas em dia', 'Codex 0.148') },
-    { name: 'config-tudo-certo', group: 'servidor', prepare: shown('Tudo certo?', '11 coisas em ordem') },
-    { name: 'config-outros-apps', group: 'servidor', prepare: shown('Outros apps', 'Servidor de casa') },
+    { name: 'config-tudo-certo', group: 'certo', prepare: shown('Tudo certo?', '11 coisas em ordem') },
+    { name: 'config-outros-apps', group: 'outrosApps', prepare: shown('Outros apps', 'Servidor de casa') },
     { name: 'config-ligacao', group: 'dispositivos', prepare: shown('Ligação com o servidor', '38 ms') },
     { name: 'config-voltar', group: 'servidor', prepare: shown('Backup', 'seguidos', pressed('Restaurar no tempo')) },
-    { name: 'config-conserto', group: 'servidor', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
-    { name: 'config-app-pediu', group: 'servidor', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
-    { name: 'config-app-novo', group: 'servidor', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
+    { name: 'config-conserto', group: 'certo', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
+    { name: 'config-app-pediu', group: 'outrosApps', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
+    { name: 'config-app-novo', group: 'outrosApps', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
   ]
   return views.flatMap(({ name, group, prepare }) => {
     const path = `/?scene=still#/configuracoes/${group}`
@@ -130,7 +130,7 @@ function careScreens(): Screen[] {
 
 /** Everything of the server in one place, what it opens and what it says of a restart (748 to 753, 556 and 557). */
 function serverScreens(): Screen[] {
-  const settings = '/?scene=still&called=Casa#/configuracoes/servidor'
+  const settings = '/?scene=still&called=Casa#/configuracoes/tudo'
   const server = async (page: Page) => {
     const card = page.getByRole('region', { name: 'Casa' })
     await expect(card).toContainText('82 GB livres')
@@ -139,7 +139,7 @@ function serverScreens(): Screen[] {
   }
   const opened = (button: string, shows: string) => async (page: Page) => {
     await (await server(page)).getByRole('button', { name: button }).click()
-    await expect(page.getByRole('dialog')).toContainText(shows)
+    await expect(page.getByRole('dialog').last()).toContainText(shows)
   }
   const removing = async (page: Page) => {
     await opened('Remover o servidor', 'Não é possível desfazer')(page)
@@ -171,12 +171,13 @@ function serverScreens(): Screen[] {
 /** The card of the addresses in each state, and what it opens. */
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
+  const theirs = (places: string) => `/?scene=still${places}#/configuracoes/servidores`
   const card = (page: Page) => page.getByRole('region', { name: 'Acesso de qualquer lugar' })
   const says = (text: string) => (page: Page) => expect(card(page)).toContainText(text)
   const loaded = says('Neste computador')
   const press = (name: string) => async (page: Page) => {
     await card(page).getByRole('button', { name, exact: true }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByRole('dialog').last()).toBeVisible()
   }
   // The one kept from before is on the card of the servers.
   const kept = (page: Page) => expect(page.getByRole('region', { name: 'Seus servidores' })).toContainText('Loja')
@@ -194,7 +195,7 @@ function anywhereScreens(): Screen[] {
   const opens = (button: string, shows: string) => async (page: Page) => {
     await listed(page)
     await servers(page).getByRole('button', { name: button, exact: true }).click()
-    await expect(page.getByRole('dialog')).toContainText(shows)
+    await expect(page.getByRole('dialog').last()).toContainText(shows)
   }
   const moved = async (page: Page) => {
     await opens('Mudar de máquina', 'Vazio, com')(page)
@@ -203,14 +204,14 @@ function anywhereScreens(): Screen[] {
   }
   const sent = '/?scene=still#/agentes/dora'
   return [
-    { name: 'config-servidores', path: at('&places=linked'), prepare: kept },
-    { name: 'celular-config-servidores', path: at('&places=linked'), size: phone, prepare: kept },
+    { name: 'config-servidores', path: theirs('&places=linked'), prepare: kept },
+    { name: 'celular-config-servidores', path: theirs('&places=linked'), size: phone, prepare: kept },
     ...[
       { name: 'f756-servidores', prepare: listed },
       { name: 'f754-mudar', prepare: opens('Mudar de máquina', 'Vazio, com') },
       { name: 'f754-mudado', prepare: moved },
       { name: 'f554-linha', prepare: opens('Colocar num servidor novo', 'Vale uma vez') },
-    ].map((screen) => ({ ...screen, path: at('&places=several') })).flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
+    ].map((screen) => ({ ...screen, path: theirs('&places=several') })).flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
     { name: 'mandar-time', path: sent, prepare: team },
     { name: 'celular-mandar-time', path: sent, size: phone, prepare: team },
     { name: 'config-lugar', path: at(''), prepare: loaded },
@@ -886,14 +887,14 @@ function bookingScreens(): Screen[] {
 
 /** The copy kept elsewhere, the windows it opens and the other new pieces, on a computer and a phone. */
 function elsewhereScreens(): Screen[] {
-  const at = (state: string) => `/?scene=still${state}#/configuracoes/servidor`
+  const at = (state: string) => `/?scene=still${state}#/configuracoes/fora`
   const card = (page: Page) => page.getByRole('region', { name: 'Backup externo' })
   // `over`: the window on top, where what is opened leaves more than one.
   const shown = (text: string, open?: (page: Page) => Promise<void>, over?: string) => async (page: Page) => {
     await expect(card(page)).toContainText(text)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(page)
-    if (open) await expect(page.getByRole('dialog', { name: over })).toBeVisible()
+    if (open) await expect(page.getByRole('dialog', { name: over }).last()).toBeVisible()
   }
   const turnOn = (page: Page) => card(page).getByRole('switch').click()
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
@@ -1492,7 +1493,7 @@ const screens: Screen[] = [
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },
-    { name: 'oferecer-config', path: '/?scene=offers#/configuracoes/sugestoes', prepare: showing('Oferecer ajuda') },
+    { name: 'oferecer-config', path: '/?scene=offers#/configuracoes/sugestoes', prepare: showing('Temas') },
   ].flatMap(atEverySize),
   // The day of the drawings, to be compared with them.
   ...[
@@ -2242,7 +2243,7 @@ const botDetails = async (page: Page) => {
   const phoneSized = page.viewportSize()!.width < 820
   await nameMenu(page)
   await press(page, phoneSized ? 'Detalhes' : 'Detalhes de Nina')
-  await expect(page.getByRole('button', { name: 'Avisar sobre O que me espera' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Avisar sobre Somente aprovações' })).toBeVisible()
 }
 
 screens.push(
@@ -2278,7 +2279,7 @@ const whyAsked = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Não avise de Contas da semana' })).toBeVisible()
 }
 const noticeTried = async (page: Page) => {
-  await press(page, 'Enviar um aviso de teste')
+  await press(page, 'Testar')
   const arrived = page.getByText('Chegou: este navegador.')
   await arrived.scrollIntoViewIfNeeded()
   await expect(arrived).toBeVisible()

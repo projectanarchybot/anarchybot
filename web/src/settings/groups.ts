@@ -7,7 +7,7 @@ import { more } from '../ui/moreIcons'
 import { sought } from './finding.svelte'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
-export type CardName = SettingsGroup | 'sistema' | 'notas' | 'servidores' | 'aperto' | 'antigas' | 'fora' | 'tema' | 'fundo' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'logins' | 'extensao' | 'oferecer' | 'denuncias' | 'conta' | 'registro' | 'nome' | 'terminal' | CareCard | GeneralCard
+export type CardName = SettingsGroup | 'sistema' | 'notas' | 'servidores' | 'aperto' | 'antigas' | 'fora' | 'excecoes' | 'silencio' | 'som' | 'temas' | 'tema' | 'fundo' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'logins' | 'extensao' | 'oferecer' | 'denuncias' | 'conta' | 'registro' | 'nome' | 'terminal' | CareCard | GeneralCard
 
 /** The cards about keeping the server well. */
 type CareCard = 'tudo' | 'sozinho' | 'espaco' | 'outrosApps' | 'certo' | 'ligacao'
@@ -69,6 +69,10 @@ export const groupLooks: Record<CardName, Look> = {
   registro: { icon: 'shield', tone: 'green' },
   nome: { icon: more.server, tone: 'orange' },
   onde: { icon: 'send', tone: 'blue' },
+  excecoes: { icon: 'users', tone: 'violet' },
+  silencio: { icon: 'calendarClock', tone: 'violet' },
+  som: { icon: 'bell', tone: 'blue' },
+  temas: { icon: 'sparkle', tone: 'violet' },
   sistema: { icon: 'send', tone: 'violet' },
   notas: { icon: more.archive, tone: 'violet' },
   instalar: { icon: more.smartphone, tone: 'green' },

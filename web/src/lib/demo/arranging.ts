@@ -44,12 +44,13 @@ export function arranged(order: Arrangement, workspace: Workspace, { kind, id, p
   return { ...order, [key]: list.map((one) => one.id) }
 }
 
-export function changedWay(way: OwnWay = {}, { opens, keys = {}, sounds, home }: OwnWayChange): OwnWay {
+export function changedWay(way: OwnWay = {}, { opens, keys = {}, sounds, sound, home }: OwnWayChange): OwnWay {
   const kept = Object.entries({ ...way.keys, ...keys }).flatMap(([action, combo]) => (combo ? [[action, combo]] : []))
   return {
     opens: opens === 'inicio' ? undefined : (opens ?? way.opens),
     keys: Object.fromEntries(kept),
     sounds: sounds ?? way.sounds,
+    sound: sound ?? way.sound,
     home: home ?? way.home,
   }
 }

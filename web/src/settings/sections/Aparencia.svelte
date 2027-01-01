@@ -27,10 +27,18 @@
     <p class="rounded-[18px] border border-line bg-panel px-3.5 py-2.5">{words.sampleAnswer}</p>
   </div>
 </div>
-<ThemeCard />
-<BackgroundCard />
-<LanguageCard />
-<VoiceCard />
-{#if app.owns}<LinkCardsCard on={settings.linkCards} />{/if}
+<div class="card flex-none gap-0! divide-y divide-line rounded-3xl! p-5!">
+  <ThemeCard />
+  <BackgroundCard />
+  <LanguageCard />
+</div>
+<!-- With no voice on the server and for who does not own it, there is nothing of a conversation to choose. -->
+{#if app.voice || app.owns}
+  <div class="card flex-none gap-0! divide-y divide-line rounded-3xl! p-5!">
+    <p class="pb-3 text-16 font-semibold">{words.conversation}</p>
+    <VoiceCard />
+    {#if app.owns}<LinkCardsCard on={settings.linkCards} />{/if}
+  </div>
+{/if}
 <WayCard />
 <ModeCard />

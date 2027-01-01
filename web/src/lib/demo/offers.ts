@@ -7,7 +7,7 @@ export class DemoOffers {
   #shown: Pick<Home, 'help' | 'stopped' | 'week'>
 
   constructor(shown: boolean) {
-    this.#offering = { on: shown, reach: 'normal' }
+    this.#offering = { on: shown, reach: 'normal', topics: ['deadlines', 'replies', 'next'] }
     this.#shown = shown
       ? {
           help: {
@@ -34,7 +34,7 @@ export class DemoOffers {
   respond(question: Extract<Question, { type: 'offering' | 'answerOffer' | 'quiet' }>): Offering | Quiet | null | undefined {
     switch (question.type) {
       case 'offering':
-        this.#offering = question.set ?? this.#offering
+        this.#offering = { ...this.#offering, ...question.set }
         return this.#offering
       case 'quiet':
         // No day at all is no quiet hours, as the server keeps it.

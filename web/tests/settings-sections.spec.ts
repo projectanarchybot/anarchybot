@@ -8,7 +8,7 @@ const OLD = [
   ['servicos', 'Provedores de IA', 'Outros modelos'],
   ['ferramentas', 'Provedores de IA', 'Outras ferramentas'],
   ['limite', 'Provedores de IA', 'Limite de todos'],
-  ['avisos', 'Avisos e sons', 'Avisos'],
+  ['avisos', 'Avisos e sons', 'Notificar sobre'],
   ['cofre', 'Seus dados', 'Cofre'],
   ['senhas', 'Seus dados', 'Senhas dos sites'],
   ['dados', 'Seus dados', 'Seus dados'],

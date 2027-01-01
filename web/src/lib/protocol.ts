@@ -844,7 +844,15 @@ export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; 
 export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
 /** How much the main bot looks for the person. */
 export type Often = 'calm' | 'normal' | 'active'
-export type Offering = { on: boolean; reach: Often; /** The last ones were ignored, so half as many are made. */ halved?: boolean }
+export type OfferTopic = 'deadlines' | 'replies' | 'next' | 'ideas'
+export type Offering = {
+  on: boolean
+  reach: Often
+  /** The subjects accepted. Absent leaves them as they were. */
+  topics?: OfferTopic[]
+  /** The last ones were ignored, so half as many are made. */
+  halved?: boolean
+}
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {
@@ -3351,11 +3359,15 @@ export type OwnWay = {
   keys?: Partial<Record<string, string>>
   /** The short sounds. */
   sounds?: boolean
+  /** The one heard when a bot finishes; the bell without one. */
+  sound?: Chime
   home?: HomeWay
 }
 
 /** Only what is named changes. A key given as `null` goes back to how it comes. */
-export type OwnWayChange = { opens?: string; keys?: Record<string, string | null>; sounds?: boolean; home?: HomeWay }
+export type OwnWayChange = { opens?: string; keys?: Record<string, string | null>; sounds?: boolean; sound?: Chime; home?: HomeWay }
+
+export type Chime = 'bell' | 'drop' | 'ring'
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
 /** Another tab of this person looked at a conversation. */
@@ -3909,7 +3921,9 @@ export type InsideQuestion =
   | { type: 'keepApart'; id: string }
   | { type: 'botRules'; agentId: string }
   | { type: 'setBotFolders'; agentId: string; folders: string[] }
-  | { type: 'setNoticeChoice'; agentId: string; about: NoticeAbout }
+  | { type: 'noticeChoices' }
+  /** `exception` keeps `all` as a choice of its own, which holds whatever the channels say. */
+  | { type: 'setNoticeChoice'; agentId: string; about: NoticeAbout; exception?: boolean }
   | { type: 'tables'; agentId: string }
   | { type: 'table' | 'removeTable'; id: string }
   | { type: 'putTable'; id: string; agentId: string; name: string; columns: Column[] }
@@ -3932,6 +3946,8 @@ export type Pin = { messageId: string; agentId?: string; by?: string; at: number
 export type NoticeAbout = 'all' | 'waiting' | 'nothing'
 /** `folders` is empty when the bot sees every one. */
 export type BotRules = { folders: string[]; about: NoticeAbout }
+/** A bot told of in its own way. `until` is when it ends by itself. */
+export type NoticeChoice = { agentId: string; about: NoticeAbout; until?: number }
 export type ColumnKind = 'text' | 'number' | 'money' | 'date' | 'yesno'
 export type Column = { name: string; kind: ColumnKind; currency?: string }
 /** Money in whole cents, a date as `YYYY-MM-DD`. */
@@ -4786,6 +4802,7 @@ type ReplyData = {
   subjectNotes: string
   aside: { agentId: string; text: string }
   botRules: BotRules
+  noticeChoices: NoticeChoice[]
   desk: SiteDesk
   visitors: Visiting[]
   visit: SiteLine[]

@@ -46,6 +46,7 @@ test('the devices that came in through the account are listed, and each one leav
   await expect(card(page)).not.toContainText('Chrome · Android')
   await expect(card(page)).toContainText('Chrome · Windows')
   // No other device is brought in by a code, nor a server by what is typed.
+  await page.evaluate(() => (location.hash = '#/configuracoes/servidores'))
   await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Adicionar um servidor' })).toHaveCount(0)
   await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Abrir o site' })).toBeVisible()
   await page.evaluate(() => (location.hash = '#/configuracoes/dispositivos'))

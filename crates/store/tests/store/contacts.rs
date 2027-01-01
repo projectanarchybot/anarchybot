@@ -1,6 +1,6 @@
 //! The notices a person turns off and the folders they keep their bots in.
 
-use anarchy_store::{About, ConversationFolder, FolderId, MutedKind, Persona};
+use anarchy_store::{About, ConversationFolder, FolderId, MutedKind, NoticeChoice, Persona};
 
 use super::*;
 
@@ -55,6 +55,45 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
     Ok(())
 }
 
+/// An exception that asks for everything must be kept, and must never count as the bot muted.
+#[tokio::test]
+async fn a_bot_told_of_in_full_is_an_exception_and_not_a_mute() -> Result<()> {
+    let Fixture {
+        ref store,
+        ref nina,
+        ..
+    } = Fixture::new().await?;
+    let owner = PersonId::owner();
+    let choose =
+        |about: About, kept| store.set_notice_choice(owner.clone(), nina.clone(), about, kept);
+    let exceptions = || store.notice_choices(owner.clone(), NOW);
+    let in_full = || store.told_in_full(owner.clone(), Some(nina.clone()), None, NOW);
+    let of_nina = |about| NoticeChoice {
+        agent_id: nina.clone(),
+        about,
+        until: None,
+    };
+
+    assert!(exceptions().await?.is_empty());
+    assert!(!in_full().await?);
+
+    assert!(choose(About::All, true).await?);
+    assert_eq!(exceptions().await?, [of_nina(About::All)]);
+    assert!(in_full().await?);
+    let muted = store.is_muted(owner.clone(), Some(nina.clone()), None, false, NOW);
+    assert!(!muted.await?);
+    assert!(store.arrangement(owner.clone()).await?.muted.is_empty());
+
+    assert!(choose(About::Nothing, true).await?);
+    assert_eq!(exceptions().await?, [of_nina(About::Nothing)]);
+    assert!(!in_full().await?);
+
+    // Following the channels again leaves no exception.
+    assert!(choose(About::All, false).await?);
+    assert!(exceptions().await?.is_empty());
+    Ok(())
+}
+
 #[tokio::test]
 async fn what_waits_for_the_person_is_told_of_a_bot_that_tells_nothing_else() -> Result<()> {
     let Fixture {
@@ -65,7 +104,7 @@ async fn what_waits_for_the_person_is_told_of_a_bot_that_tells_nothing_else() ->
     let owner = PersonId::owner();
     let muted =
         |answered: bool| store.is_muted(owner.clone(), Some(nina.clone()), None, answered, NOW);
-    let choose = |about: About| store.set_notice_choice(owner.clone(), nina.clone(), about);
+    let choose = |about: About| store.set_notice_choice(owner.clone(), nina.clone(), about, false);
     let chosen = || store.notice_choice(owner.clone(), nina.clone(), NOW);
 
     assert_eq!(chosen().await?, About::All);

@@ -245,7 +245,7 @@ pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumb
 pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
 pub use connectors::{BotApp, Connector};
-pub use contacts::{About, Muted, MutedKind, Shelved};
+pub use contacts::{About, Muted, MutedKind, NoticeChoice, Shelved};
 pub use conversations::{LONGEST_TITLE, Removed, Sent, title_of};
 pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
 pub use day::{Around, DayKept};
@@ -408,14 +408,14 @@ pub use types::{
     Interrupted, InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line,
     Listing, LivePageId, MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId,
     MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason,
-    OfferedWidget, Often, Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority,
-    Profile, ProfileId, Project, ProjectId, Proof, ProposalId, Proposed, ProviderId, ReadyText,
-    ReadyToStart, Receipt, Recorded, Removal, ReportReason, RequestOrigin, Role, RoleId, RoutineId,
-    RunState, Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId,
-    SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand,
-    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
-    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Versions, Voice, VoiceWait,
-    VoteId, WaitId, WaitingId, Weight, Why, WidgetKind,
+    OfferTopic, OfferedWidget, Often, Page, PageId, PersonId, Persona, Place, PlaceId, PointKind,
+    Priority, Profile, ProfileId, Project, ProjectId, Proof, ProposalId, Proposed, ProviderId,
+    ReadyText, ReadyToStart, Receipt, Recorded, Removal, ReportReason, RequestOrigin, Role, RoleId,
+    RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site,
+    SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind,
+    Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId,
+    Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Versions, Voice,
+    VoiceWait, VoteId, WaitId, WaitingId, Weight, Why, WidgetKind,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;
@@ -426,7 +426,7 @@ pub use usual::{LastSaid, SaidBefore};
 pub use visits::{Visit, VisitorMessage};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState, Watched};
-pub use way::{HomeWay, OwnWay, OwnWayChange};
+pub use way::{Chime, HomeWay, OwnWay, OwnWayChange};
 
 use readers::Readers;
 use writer::Writer;

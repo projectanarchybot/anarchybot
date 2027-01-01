@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { AppChat, ChatBot, Notices, NoticeWay, Session } from '../lib/protocol'
+  import type { AppChat, ChatBot, Notices, NoticeWay, Trial } from '../lib/protocol'
   import { pushSupport, subscribePush, unsubscribePush } from '../lib/push'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
@@ -10,17 +10,31 @@
   import Button from '../ui/Button.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Switch from '../ui/Switch.svelte'
+  import SwitchLine from '../ui/SwitchLine.svelte'
   import Tag from '../ui/Tag.svelte'
   import ChatBotDialog from './ChatBotDialog.svelte'
   import { botOf, chatNames } from './chats'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import TelegramDialog from './TelegramDialog.svelte'
-  import TestNotice from './TestNotice.svelte'
   import WhatsappDialog from './WhatsappDialog.svelte'
 
-  type Props = { notices: Notices; sessions: Session[] }
-  let { notices, sessions }: Props = $props()
+  let { notices }: { notices: Notices } = $props()
+
+  /** A notice to try the channels with: it says where it arrived and, where it did not, why. */
+  let trials = $state.raw<Trial[]>([])
+  let sending = $state(false)
+  const placeOf = ({ way, here }: Trial) => t.notices.places[way === 'push' ? (here ? 'here' : 'other') : way]
+
+  async function test() {
+    sending = true
+    trials = []
+    await asking.run(async () => (trials = await app.ask({ type: 'testNotices', language: window.language })))
+    sending = false
+  }
+
+  const turnText = (on: boolean) => void asking.inTurn(['text', on], () => app.change({ type: 'setNoticeText', on }))
+  const turnRemind = (on: boolean) => void asking.inTurn(['remind', on], () => app.change({ type: 'setRemindUnread', on }))
 
   const app = useApp()
   const asking = new Asking()
@@ -29,7 +43,6 @@
   type Chat = Exclude<NoticeWay, 'push'>
   let connecting = $state<Chat>()
 
-  const here = $derived(sessions.find((session) => session.current)?.name ?? '')
   const bot = $derived(notices.bot)
   const botDetail = $derived(
     !bot ? t.notices.notConnected : bot.error ? t.notices.errors[bot.error] : bot.tied ? t.notices.chatWith(bot.name) : t.notices.waitingChat,
@@ -77,9 +90,12 @@
 {/snippet}
 
 <SettingsCard group="onde">
+  {#snippet action()}
+    <Button class="h-10 flex-none px-4 max-mid:h-11" inert={sending} onclick={() => void test()}>{sending ? t.notices.testing : t.notices.test}</Button>
+  {/snippet}
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
-    <ItemRow title={t.notices.browser} detail={support === 'ready' ? here : t.notices[support]}>
+    <ItemRow title={t.notices.browser} detail={support === 'ready' ? t.notices.closedTab : t.notices[support]}>
       {#snippet start()}<IconTile icon="appWindow" tone="violet" />{/snippet}
       {#snippet end()}
         <Switch
@@ -103,8 +119,20 @@
       {/if}
     {/each}
   </ul>
-  {#if app.owns}<p class="text-13 text-muted">{t.notices.answerThere}</p>{/if}
-  <TestNotice />
+  <!-- What goes in a notice is of the whole server. -->
+  {#if app.owns}
+    <SwitchLine name={t.notices.withText} help={t.notices.withTextNote} get={() => notices.withText} set={turnText} />
+    {#if notices.bot?.tied}
+      <SwitchLine name={t.notices.remind} help={t.notices.remindNote} get={() => notices.remindUnread} set={turnRemind} />
+    {/if}
+    <p class="text-13 text-muted">{t.notices.answerThere}</p>
+  {/if}
+  <!-- There before the answer, so that a screen reader hears it arrive. -->
+  <div class="flex flex-col gap-1 text-13 empty:hidden" role="status">
+    {#each trials as trial (trial)}
+      <p class={trial.why ? 'text-red-ink' : 'text-muted'}>{trial.why ? t.notices.missed(placeOf(trial), t.notices.missedWhy[trial.why]) : t.notices.arrived(placeOf(trial))}</p>
+    {/each}
+  </div>
 </SettingsCard>
 
 {#if connecting === 'telegram'}

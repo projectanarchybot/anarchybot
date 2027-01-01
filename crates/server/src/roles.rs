@@ -617,6 +617,7 @@ fn inside(command: &InsideCommand) -> Role {
         | InsideCommand::ConversationSummary { .. }
         | InsideCommand::SubjectNotes { .. }
         | InsideCommand::BotRules { .. }
+        | InsideCommand::NoticeChoices {}
         | InsideCommand::SetNoticeChoice { .. }
         | InsideCommand::Tables { .. }
         | InsideCommand::Table { .. }
@@ -693,7 +694,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 630);
+        assert_eq!(kinds.len(), 631);
         Ok(())
     }
 

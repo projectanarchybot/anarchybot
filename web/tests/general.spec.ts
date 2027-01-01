@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { card, dialog } from './regions'
 
 
-async function openSettings(page: Page, section: 'servidor' | 'bots' | 'provedores' = 'servidor') {
+async function openSettings(page: Page, section: 'servidor' | 'horario' | 'bots' | 'provedores' = 'servidor') {
   await open(page, section)
 }
 
@@ -54,7 +54,7 @@ test('the pace of the bots and the time zone are picked', async ({ page }) => {
   await plan.uncheck()
   await expect(plan).not.toBeChecked()
 
-  await openSettings(page)
+  await openSettings(page, 'horario')
   const zone = card(page, 'Horário').getByRole('combobox', { name: 'Fuso' })
   await zone.selectOption('Asia/Tokyo')
   await expect(zone).toHaveValue('Asia/Tokyo')

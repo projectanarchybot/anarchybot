@@ -244,18 +244,20 @@ test('on the phone, a list of groups and one screen for each', async ({ page }) 
 
 test('notices are chosen for each way, and Telegram is connected by a code', async ({ page }) => {
   await openSettings(page, 'avisos')
-  const notices = card(page, 'Avisos')
-  const answers = notices.getByRole('switch', { name: 'Resposta pronta' })
+  const notices = card(page, 'Notificar sobre')
+  await expect(notices.getByRole('radio', { name: /^Tudo/ })).toBeChecked()
+  await notices.getByRole('radio', { name: /^Personalizado/ }).check()
+  const answers = notices.getByRole('switch', { name: /^Resposta pronta/ })
   await answers.uncheck()
   await expect(answers).not.toBeChecked()
   await notices.getByRole('radio', { name: 'Telegram' }).check()
   await expect(answers).toBeChecked()
-  const text = notices.getByRole('switch', { name: 'Mostrar o começo' })
+  const places = card(page, 'Canais de aviso')
+  const text = places.getByRole('switch', { name: /^Exibir prévia/ })
   await expect(text).not.toBeChecked()
   await text.check()
   await expect(text).toBeChecked()
 
-  const places = card(page, 'Onde avisar')
   await expect(places).toContainText('Conversa com @seu_time_bot')
   const form = await disconnectTelegram(page)
   const token = form.getByLabel('Token do bot')
@@ -276,9 +278,10 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
 
 test('the owner links a number of WhatsApp, which then has notices of its own', async ({ page }) => {
   await openSettings(page, 'avisos')
-  const notices = card(page, 'Avisos')
+  const notices = card(page, 'Notificar sobre')
+  await notices.getByRole('radio', { name: /^Personalizado/ }).check()
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
-  const places = card(page, 'Onde avisar')
+  const places = card(page, 'Canais de aviso')
   const form = await tieWhatsapp(page)
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5511900000000?text=H3NP8RTA')
   await expect(form).not.toContainText('H3NP8RTA')
@@ -293,6 +296,23 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   const telegram = await disconnectTelegram(page)
   await telegram.getByRole('button', { name: 'Fechar' }).first().click()
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toBeVisible()
+})
+
+// Catches a level that does not reach every channel, and an exception kept nowhere.
+test('one level is chosen for every channel, and a bot may have its own', async ({ page }) => {
+  await openSettings(page, 'avisos')
+  const level = card(page, 'Notificar sobre')
+  await level.getByRole('radio', { name: /^Somente o que depende de mim/ }).check()
+  await expect(level.getByRole('radio', { name: /^Somente o que depende de mim/ })).toBeChecked()
+  const exceptions = card(page, 'Exceções')
+  await exceptions.getByRole('button', { name: 'Selecionar: Adicionar exceção' }).click()
+  const added = dialog(page, 'Avisar sobre')
+  await added.getByRole('radio', { name: 'Tudo' }).check()
+  await added.getByRole('button', { name: 'Salvar' }).click()
+  await expect(exceptions.getByRole('listitem').first()).toContainText('Tudo')
+  await exceptions.getByRole('button', { name: /^Alterar: / }).click()
+  await dialog(page, 'Avisar sobre').getByRole('button', { name: 'Tirar exceção' }).click()
+  await expect(exceptions.getByRole('button', { name: /^Alterar: / })).toHaveCount(0)
 })
 
 test('what goes to another place is told before it is downloaded', async ({ page }) => {

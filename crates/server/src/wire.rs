@@ -39,8 +39,8 @@ use anarchy_store::{
     ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
     MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview,
     MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, MyYear,
-    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, OwnMonth,
-    OwnWayChange, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
+    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, OfferTopic, Often, OnFail,
+    OwnMonth, OwnWayChange, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
     PersonName, PersonUse, Persona, PersonalData, PhoneNotice, Picked, PlaceId, Profile, ProfileId,
     ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction, ReportReason, Role,
     RoleId, Routine, RoutineCall, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled,
@@ -74,10 +74,13 @@ use crate::{
 };
 
 /// What `offering` sets.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct OfferingSet {
     pub(crate) on: bool,
     pub(crate) reach: Often,
+    /// Absent leaves the topics as they were, which an older phone does.
+    #[serde(default)]
+    pub(crate) topics: Option<Vec<OfferTopic>>,
 }
 
 /// From a tab.

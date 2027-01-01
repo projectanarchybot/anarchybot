@@ -48,6 +48,7 @@
     {"type": "conversationSummary", "conversationId": "a"},
     {"type": "subjectNotes", "conversationId": "a"},
     {"type": "botRules", "agentId": "a"},
+    {"type": "noticeChoices"},
     {"type": "setNoticeChoice", "agentId": "a", "about": "waiting"},
     {"type": "tables", "agentId": "a"},
     {"type": "table", "id": "a"},

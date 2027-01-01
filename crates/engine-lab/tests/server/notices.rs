@@ -276,6 +276,43 @@ async fn a_muted_bot_tells_nothing_but_what_it_asks() -> Result<()> {
     Ok(())
 }
 
+/// Channels told of nothing must still tell everything of a bot kept as an exception, each of
+/// them, and the quiet hours must still hold it.
+#[tokio::test]
+async fn a_bot_asked_for_in_full_is_told_where_the_channels_tell_nothing() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    team.tab.done(subscribe(&fake.endpoint("ok"))).await?;
+    let nothing = json!({
+        "requests": false, "answers": false, "routines": false,
+        "limit": false, "reminders": false,
+    });
+    for way in ["push", "telegram"] {
+        let off = json!({"type": "setNotices", "way": way, "kinds": nothing});
+        team.tab.done(off).await?;
+    }
+    team.answered("echo calado").await?;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(fake.calls("sendMessage").len(), 1);
+    assert!(fake.pushed("ok").is_empty());
+
+    let in_full = json!({
+        "type": "setNoticeChoice", "agentId": team.nina, "about": "all", "exception": true,
+    });
+    team.tab.done(in_full).await?;
+    team.answered("echo contado").await?;
+    let told = fake.called("sendMessage", 2).await?;
+    assert_eq!(told["text"], "Nina: Respondeu");
+    fake.first_push("ok").await?;
+
+    keep_quiet(&mut team).await?;
+    team.answered("echo segurado").await?;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(fake.calls("sendMessage").len(), 2);
+    assert_eq!(fake.pushed("ok").len(), 1);
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn nothing_is_sent_about_what_a_tab_shows() -> Result<()> {
     let (fake, mut team) = away_and_tied().await?;
@@ -415,13 +452,19 @@ pub(super) fn quiet_across_midnight(days: &[u8]) -> Result<Value> {
     Ok(json!({"from": "23:00", "to": "02:00", "zone": zone, "days": days}))
 }
 
-/// A team in quiet hours, with two answers ended meanwhile.
-async fn two_held() -> Result<(FakeAway, Team)> {
-    let (fake, mut team) = away_and_tied().await?;
+/// Quiet hours on every day, holding now.
+async fn keep_quiet(team: &mut Team) -> Result<()> {
     let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
     team.tab
         .done(json!({"type": "quiet", "set": quiet}))
         .await?;
+    Ok(())
+}
+
+/// A team in quiet hours, with two answers ended meanwhile.
+async fn two_held() -> Result<(FakeAway, Team)> {
+    let (fake, mut team) = away_and_tied().await?;
+    keep_quiet(&mut team).await?;
     team.answered("echo um").await?;
     team.answered("echo dois").await?;
     Ok((fake, team))

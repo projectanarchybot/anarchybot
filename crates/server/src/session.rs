@@ -1830,7 +1830,10 @@ impl Session {
             Command::Offering { set } => {
                 let person = self.who.person.clone();
                 let state = match set {
-                    Some(OfferingSet { on, reach }) => {
+                    Some(OfferingSet { on, reach, topics }) => {
+                        if let Some(topics) = topics {
+                            core.set_offer_topics(person.clone(), topics).await?;
+                        }
                         core.set_offering(person, self.project()?, on, reach)
                             .await?
                     }

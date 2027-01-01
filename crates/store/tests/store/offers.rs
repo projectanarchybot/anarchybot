@@ -1,7 +1,8 @@
 //! What was offered to a person, what they said no to and the apps that stopped.
 
 use anarchy_store::{
-    HelpKept, MailAccount, MailAccountId, MailLook, MailServer, NewHelpOffer, Sealed, SourceError,
+    HelpKept, MailAccount, MailAccountId, MailLook, MailServer, NewHelpOffer, OfferTopic, Sealed,
+    SourceError,
 };
 
 use super::*;
@@ -21,6 +22,14 @@ fn offer(agent: &AgentId, subject: &str, at: i64) -> NewHelpOffer {
         ends_at: at + DAY,
         day: (at / DAY).to_string(),
         at,
+        topic: OfferTopic::Next,
+    }
+}
+
+fn about(agent: &AgentId, subject: &str, topic: OfferTopic, at: i64) -> NewHelpOffer {
+    NewHelpOffer {
+        topic,
+        ..offer(agent, subject, at)
     }
 }
 
@@ -72,6 +81,54 @@ async fn what_was_refused_stays_quiet_longer_each_time_and_is_of_the_person_alon
     assert_eq!(ask(NOW + 11 * DAY).await?, HelpKept::Kept);
     refuse(NOW + 11 * DAY).await?;
     assert_eq!(ask(NOW + 40 * DAY).await?, HelpKept::Refused);
+    Ok(())
+}
+
+/// A subject turned off must not be offered, ideas are off until asked for, and what one person
+/// turns off is not off for another.
+#[tokio::test]
+async fn a_topic_turned_off_generates_no_offer() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let (store, nina) = (&fixture.store, &fixture.nina);
+    let of = |subject: &str, topic| about(nina, subject, topic, NOW);
+    let me = PersonId::owner();
+
+    let idea = store.add_offer(of("ideia", OfferTopic::Ideas), 9).await?;
+    assert_eq!(idea, HelpKept::Off);
+    store
+        .set_offer_topics(me.clone(), vec![OfferTopic::Ideas])
+        .await?;
+    assert_eq!(store.offering(me).await?.topics, [OfferTopic::Ideas]);
+    let idea = store.add_offer(of("ideia", OfferTopic::Ideas), 9).await?;
+    assert_eq!(idea, HelpKept::Kept);
+    let bill = store.add_offer(of("luz", OfferTopic::Deadlines), 9).await?;
+    assert_eq!(bill, HelpKept::Off);
+    Ok(())
+}
+
+/// Saying no to one offer makes the whole topic quieter, not only its subject.
+#[tokio::test]
+async fn a_no_rests_the_topic_for_a_while() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let (store, nina) = (&fixture.store, &fixture.nina);
+    let of = |subject: &str, topic, at| about(nina, subject, topic, at);
+
+    store
+        .add_offer(of("relatorio", OfferTopic::Next, NOW), 9)
+        .await?;
+    answer_shown(store, false, NOW).await?;
+
+    let same = of("viagem", OfferTopic::Next, NOW);
+    assert_eq!(store.add_offer(same, 9).await?, HelpKept::Refused);
+    let other = of("luz", OfferTopic::Deadlines, NOW);
+    assert_eq!(store.add_offer(other, 9).await?, HelpKept::Kept);
+    let later = of("viagem", OfferTopic::Next, NOW + 2 * DAY);
+    assert_eq!(store.add_offer(later, 9).await?, HelpKept::Kept);
+    let told = store.offered_subjects(PersonId::owner(), NOW).await?;
+    assert!(
+        !told.iter().any(|one| one.starts_with("topic:")),
+        "{told:?}"
+    );
     Ok(())
 }
 

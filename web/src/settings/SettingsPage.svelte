@@ -36,7 +36,7 @@
   import Button from '../ui/Button.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import { CARDS, hasSection, sectionOf } from './findable'
-  import { sought } from './finding.svelte'
+  import { sought, type Findable } from './finding.svelte'
   import { GeneralSettings } from './general/general.svelte'
   import SectionList from './SectionList.svelte'
   import SectionNav from './SectionNav.svelte'
@@ -64,12 +64,26 @@
   const settings = $derived(app.settings)
   /** The card the address asks for, and the section it is in. */
   const wanted = $derived(app.route.page === 'settings' ? app.route.group : undefined)
-  const section = $derived(app.route.page === 'settings' ? (app.route.section ?? (wanted && sectionOf(wanted, app))) : undefined)
+  const card = $derived(app.route.page === 'settings' ? app.route.card : undefined)
+  const section = $derived(app.route.page === 'settings' ? (app.route.section ?? sectionOfCard(wanted ?? card)) : undefined)
+  // The address of a card of the server is looked for as the search looks for one.
+  $effect(() => {
+    const asked = card
+    if (!asked) return
+    sought.name = asked
+    // Going back from the address takes what it opened with it.
+    return () => {
+      if (sought.name === asked) sought.name = undefined
+    }
+  })
   const words = $derived(t.settingsSections)
+  function sectionOfCard(name: Findable | undefined) {
+    return name && sectionOf(name, app)
+  }
 
   /** A screen reader is told the section it changed to, unless the focus goes to a card in it. */
   const arrive = (title: HTMLElement) => {
-    if (!untrack(() => sought.name || (wanted && (CARDS[wanted].has?.(app) ?? true)))) title.focus({ preventScroll: true })
+    if (!untrack(() => sought.name || card || (wanted && (CARDS[wanted].has?.(app) ?? true)))) title.focus({ preventScroll: true })
   }
 </script>
 

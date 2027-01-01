@@ -3,7 +3,7 @@
 //! read, so nothing hidden is ever asked in their name.
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::HelpKept;
+use anarchy_store::{HelpKept, OfferTopic};
 use jiff::civil;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,7 +23,7 @@ const LONGEST_TITLE: usize = 80;
 const LONGEST_DETAIL: usize = 200;
 const LONGEST_BUTTON: usize = 20;
 
-fn said_properties() -> [(&'static str, Value); 4] {
+fn said_properties() -> [(&'static str, Value); 5] {
     [
         (
             "subject",
@@ -35,6 +35,10 @@ fn said_properties() -> [(&'static str, Value); 4] {
             text_property("One or two sentences ending in what you would do, as a question"),
         ),
         ("button", text_property("One verb")),
+        (
+            "topic",
+            json!({"type": "string", "enum": ["deadlines", "replies", "next", "ideas"]}),
+        ),
     ]
 }
 
@@ -45,13 +49,13 @@ pub(crate) fn help_tool() -> OfferedTool {
         "Offers the person one help, on their home screen. Never acts: they press the button or \
          not. Then end without writing.",
         &said_properties(),
-        &["subject", "title", "detail", "button"],
+        &["subject", "title", "detail", "button", "topic"],
     )
 }
 
 /// The turns of the main bot with a person who turned the offering on.
 pub(crate) fn later_tool() -> OfferedTool {
-    let [subject, title, detail, button] = said_properties();
+    let [subject, title, detail, button, topic] = said_properties();
     OfferedTool::new(
         LATER,
         "For a date the person themself said (\"I deliver on Friday\"): offers them help the day \
@@ -62,8 +66,9 @@ pub(crate) fn later_tool() -> OfferedTool {
             title,
             detail,
             button,
+            topic,
         ],
-        &["date", "subject", "title", "detail", "button"],
+        &["date", "subject", "title", "detail", "button", "topic"],
     )
 }
 
@@ -98,6 +103,8 @@ pub(crate) struct SaidInput {
     title: String,
     detail: String,
     button: String,
+    #[serde(default)]
+    topic: OfferTopic,
 }
 
 #[derive(Debug, Deserialize)]
@@ -142,6 +149,7 @@ fn said(input: SaidInput) -> Result<Said, CoreError> {
         title: plain(&input.title, LONGEST_TITLE)?,
         detail: plain(&input.detail, LONGEST_DETAIL)?,
         button: plain(&input.button, LONGEST_BUTTON)?,
+        topic: input.topic,
     })
 }
 
@@ -177,6 +185,7 @@ impl OneTurn {
             HelpKept::Refused => "They said no to this not long ago. Do not offer it.",
             HelpKept::Again => "This was offered already. Do not offer it again.",
             HelpKept::Full => "Enough was offered for that day. Do not offer more.",
+            HelpKept::Off => "The person turned this topic off. Do not offer it.",
         }
         .to_owned())
     }

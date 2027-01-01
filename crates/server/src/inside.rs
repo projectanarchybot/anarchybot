@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use anarchy_core::{Aside, CoreError, Offered};
 use anarchy_store::{
     About, AgentId, BotRow, BotTable, BotTableId, Column, ConversationId, Engine, Language,
-    MessageId, Pin, Room, RowChange, Summary, VoteId, VoteRules, VoteTally,
+    MessageId, NoticeChoice, Pin, Room, RowChange, Summary, VoteId, VoteRules, VoteTally,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -96,9 +96,14 @@ pub(crate) enum InsideCommand {
         agent_id: AgentId,
         folders: Vec<String>,
     },
+    /// The bots this person is told of in their own way, whatever the channels say.
+    NoticeChoices {},
     SetNoticeChoice {
         agent_id: AgentId,
         about: About,
+        /// `all` kept as an exception, and not as following the channels again.
+        #[serde(default)]
+        exception: bool,
     },
     Tables {
         agent_id: AgentId,
@@ -221,6 +226,7 @@ pub(crate) enum Inside {
     SubjectNotes(String),
     Aside(AsideView),
     BotRules(BotRulesView),
+    NoticeChoices(Vec<NoticeChoice>),
     Tables(Vec<BotTable>),
     Table(TableView),
     Csv(CsvFile),
@@ -362,8 +368,16 @@ impl Session {
                 core.set_seen_folders(agent_id, folders).await?;
                 return Ok(None);
             }
-            InsideCommand::SetNoticeChoice { agent_id, about } => {
-                core.set_notice_choice(person, agent_id, about).await?;
+            InsideCommand::NoticeChoices {} => {
+                Inside::NoticeChoices(core.notice_choices(person).await?)
+            }
+            InsideCommand::SetNoticeChoice {
+                agent_id,
+                about,
+                exception,
+            } => {
+                core.set_notice_choice(person, agent_id, about, exception)
+                    .await?;
                 return Ok(None);
             }
             InsideCommand::PutTable {
