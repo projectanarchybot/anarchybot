@@ -183,6 +183,7 @@ struct Follower {
     owed: Option<Owed>,
 }
 
+#[derive(Debug)]
 struct Owed {
     parts: Arc<[Utf8Bytes]>,
     told: usize,

@@ -83,6 +83,7 @@
 
   /** A screen reader is told the section it changed to, unless the focus goes to a card in it. */
   const arrive = (title: HTMLElement) => {
+    title.tabIndex = -1
     if (!untrack(() => sought.name || card || (wanted && (CARDS[wanted].has?.(app) ?? true)))) title.focus({ preventScroll: true })
   }
 </script>
@@ -134,7 +135,7 @@
       {#if section && section !== 'pessoas'}
         {#key section}
           <header>
-            <h1 class="text-28 font-semibold outline-none" tabindex="-1" {@attach arrive}>{words.names[section]}</h1>
+            <h1 class="text-28 font-semibold outline-none" {@attach arrive}>{words.names[section]}</h1>
             <p class="text-15 text-muted">{words.about[section]}</p>
           </header>
           {@render part(section)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Component, Snippet } from 'svelte'
+  import type { Snippet } from 'svelte'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'

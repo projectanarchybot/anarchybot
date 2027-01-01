@@ -3,7 +3,7 @@
   import { now } from '../../lib/clock.svelte'
   import { latest } from '../../lib/latest.svelte'
   import { t } from '../../lib/page-texts'
-  import { toolNames } from '../../lib/texts'
+  import { engineName } from '../../lib/texts'
   import Alert from '../../ui/Alert.svelte'
   import Bot from '../../ui/Bot.svelte'
   import Button from '../../ui/Button.svelte'
@@ -96,7 +96,7 @@
         <dl>
           {#if top}{@render highlight(words.topBot, top.agent.name)}{/if}
           {#if busiest}{@render highlight(words.busiestDay, busiest)}{/if}
-          {#if top}{@render highlight(words.provider, toolNames[top.agent.engine])}{/if}
+          {#if top}{@render highlight(words.provider, engineName(top.agent, app.workspace))}{/if}
         </dl>
       </section>
       <section class="card gap-1.5! rounded-3xl!" aria-label={words.perBot}>

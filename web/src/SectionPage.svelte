@@ -40,7 +40,7 @@
       <!-- A section reached from another, with the way back, has the smaller title on a phone. -->
       {#if app}<span class="mr-2 flex max-mid:hidden"><AppIcon app={appOf(app)} /></span>{/if}
       <div class="min-w-0 flex-1">
-        <h1 class={['text-28 font-semibold outline-none', back && 'max-mid:text-22']} tabindex={arrive ? -1 : undefined} {@attach arrive}>{name}</h1>
+        <h1 class={['text-28 font-semibold outline-none', back && 'max-mid:text-22']} {@attach arrive}>{name}</h1>
         {#if said && !narrow.current}<p class={app ? 'text-15 text-muted' : 'text-muted'}>{said}</p>{/if}
       </div>
       {@render aside?.()}

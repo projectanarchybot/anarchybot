@@ -1,6 +1,10 @@
 <script lang="ts">
   import { useApp } from '../../lib/app.svelte'
   import OfferCard from '../OfferCard.svelte'
+  import type { Part } from './part'
+
+  // Every section is given the same, and this one needs none of it.
+  let {}: Part = $props()
 
   const app = useApp()
 </script>
