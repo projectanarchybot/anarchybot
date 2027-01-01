@@ -100,6 +100,8 @@ mod sites;
 mod skills;
 #[path = "server/team.rs"]
 mod team;
+#[path = "server/teamwork.rs"]
+mod teamwork;
 #[path = "server/terminal.rs"]
 mod terminal;
 #[path = "server/ties.rs"]

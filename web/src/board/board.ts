@@ -1,13 +1,16 @@
 /** What the board decides without the screen: where a card may go, and what it says of its time. */
 import { daysBetween, timeOfDay } from '../lib/format'
 import { dateOf, shortDay, weekdayName } from '../lib/page-format'
-import type { Item, Priority, Stage } from '../lib/protocol'
+import type { Agent, Item, Priority, Stage, TaskPerson } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 
 /** The element that says how the keyboard moves a card, which every card points to. */
 export const KEYS_HINT = 'board-keys'
 
 export const STAGES: readonly Stage[] = ['todo', 'doing', 'waiting', 'done']
+
+/** The name of one on a task: a bot's as it is now, and the owner who wrote none is still named. */
+export const onTaskName = (one: Pick<TaskPerson, 'who' | 'name' | 'bot'>, bot: Agent | undefined): string => (one.bot ? (bot?.name ?? one.name) : one.name || t.owner)
 
 /** A bot is on it: taking it out of there stops the bot. */
 export const withBot = (item: Pick<Item, 'stage'>): boolean => item.stage === 'doing' || item.stage === 'waiting'

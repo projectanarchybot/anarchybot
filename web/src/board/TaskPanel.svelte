@@ -3,10 +3,12 @@
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
+  import { latest } from '../lib/latest.svelte'
   import type { Agent, Item, ItemInput, Priority, Workspace } from '../lib/protocol'
   import { BOARD, conversationHref } from '../lib/route'
   import { STATE_TINTS, type BotState } from '../lib/state'
   import { t } from '../lib/page-texts'
+  import Initial from '../people/Initial.svelte'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -15,7 +17,7 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Segments from '../ui/Segments.svelte'
-  import { partState } from './board'
+  import { onTaskName, partState } from './board'
   import PartDialog from './PartDialog.svelte'
   import TaskTeam from './TaskTeam.svelte'
 
@@ -30,6 +32,24 @@
   const helper = $derived(bots.find((bot) => bot.id === app.assistantId) ?? bots[0])
   const chosen = $derived(bots.find((bot) => bot.id === item.agentId))
   let adding = $state(false)
+
+  // Asked again whenever any task changes.
+  const asked = latest(() => {
+    void workspace.itemsRev
+    const id = item.id
+    return () => app.ask({ type: 'taskTeam', id })
+  })
+  const team = $derived(asked.value)
+  /** With more than one on the task, "Quem faz" is who answers for it. */
+  const lead = $derived(team?.people.find((one) => one.leads))
+  const answering = $derived(lead ? (lead.bot ? app.agent(lead.who) : undefined) : chosen)
+  const answeringName = $derived(lead ? onTaskName(lead, answering) : (chosen?.name ?? t.board.free))
+  const answeringNote = $derived(answering?.role ?? (lead ? t.board.team.lead : t.board.freeNote))
+
+  function choose(value: string) {
+    if (lead) void doing.run(() => app.ask({ type: 'leadTask', id: item.id, who: value }))
+    else void change(item, { agent: bots.find((one) => one.id === value)?.name ?? 'none' })
+  }
 
   const change = (one: Item, written: ItemInput) =>
     doing.run(() => app.ask({ type: 'saveItem', item: { id: one.id, version: one.version, ...written } }))
@@ -87,30 +107,40 @@
   <div class="flex flex-none flex-col gap-2">
     <p class="font-medium">{t.board.who}</p>
     <div class="relative flex h-15 items-center gap-3 rounded-[18px] border border-outline bg-field px-3 focus-within:outline-2 focus-within:outline-blue">
-      {#if chosen}<Bot agent={chosen} size={32} state={app.stateOf(chosen.id)} />{:else}<Icon name="users" size={20} class="text-muted" />{/if}
+      {#if answering}
+        <Bot agent={answering} size={32} state={app.stateOf(answering.id)} />
+      {:else if lead && !lead.bot}
+        <Initial name={answeringName} tone={0} person={lead.who} />
+      {:else}
+        <Icon name="users" size={20} class="text-muted" />
+      {/if}
       <span class="min-w-0 flex-1">
-        <span class="block truncate font-semibold">{chosen?.name ?? t.board.free}</span>
-        <span class="block truncate text-13 text-muted">{chosen ? chosen.role : t.board.freeNote}</span>
+        <span class="block truncate font-semibold">{answeringName}</span>
+        <span class="block truncate text-13 text-muted">{answeringNote}</span>
       </span>
       <Icon name="chevronDown" size={18} class="text-muted" />
       <select
         class="absolute inset-0 cursor-pointer opacity-0"
         aria-label={t.board.who}
-        value={item.agentId ?? ''}
-        disabled={item.stage === 'doing' || item.stage === 'waiting'}
+        value={lead?.who ?? item.agentId ?? ''}
+        disabled={lead ? !team?.manages : item.stage === 'doing' || item.stage === 'waiting'}
         onchange={(event) => {
-          const bot = bots.find((one) => one.id === event.currentTarget.value)
-          event.currentTarget.value = item.agentId ?? ''
-          void change(item, { agent: bot?.name ?? 'none' })
+          const value = event.currentTarget.value
+          event.currentTarget.value = lead?.who ?? item.agentId ?? ''
+          choose(value)
         }}
       >
-        <option value="">{t.board.free}</option>
-        {#each bots as bot (bot.id)}<option value={bot.id}>{bot.name}</option>{/each}
+        {#if lead}
+          {#each team?.people ?? [] as one (one.who)}<option value={one.who}>{onTaskName(one, app.agent(one.who))}</option>{/each}
+        {:else}
+          <option value="">{t.board.free}</option>
+          {#each bots as bot (bot.id)}<option value={bot.id}>{bot.name}</option>{/each}
+        {/if}
       </select>
     </div>
   </div>
 
-  <TaskTeam {item} rev={workspace.itemsRev} />
+  <TaskTeam {item} {team} failure={asked.failure} />
 
   <section class="flex flex-none flex-col gap-0.5" aria-label={t.board.parts}>
     <header class="flex min-h-8 items-center gap-2">

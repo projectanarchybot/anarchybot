@@ -17,6 +17,17 @@ export const partyCard: Item = thing('festa', 'Festa do Théo', { stage: 'doing'
 
 const one = (who: string, name: string, more: Partial<TaskPerson> = {}): TaskPerson => ({ who, name, bot: false, leads: false, done: false, returned: 0, ...more })
 
+/** A task Bia asked for, where the owner has a part to hand in. */
+export const fairCard: Item = thing('feira', 'Feira de ciências', { stage: 'todo' })
+
+const ASKED_OF_ME: TaskTeam = {
+  people: [one('bia', 'Bia', { leads: true }), one('owner', 'Marina')],
+  deliveries: [],
+  others: [],
+  manages: false,
+  checks: false,
+}
+
 const NOBODY: TaskTeam = { people: [], deliveries: [], others: [], manages: false, checks: false }
 
 export class DemoCrew {
@@ -26,6 +37,7 @@ export class DemoCrew {
       {
         id: 'convidados',
         who: 'bia',
+        name: 'Bia',
         bot: false,
         text: 'Lista de convidados, 34 nomes',
         files: [{ id: 'convidados', name: 'convidados.xlsx', bytes: 18_400, attachment: false }],
@@ -52,7 +64,9 @@ export class DemoCrew {
     const team = this.#team
     switch (question.type) {
       case 'taskTeam':
-        return this.#drawn && question.id === partyCard.id ? team : NOBODY
+        if (!this.#drawn) return NOBODY
+        if (question.id === fairCard.id) return ASKED_OF_ME
+        return question.id === partyCard.id ? team : NOBODY
       case 'peopleUse':
         return this.#drawn ? this.#use : []
       case 'setPersonLimit':

@@ -75,13 +75,10 @@ const LEFT_HERE: &str = "
     DELETE FROM sessions;
     DELETE FROM transcripts;
     DELETE FROM browsers;
-<<<<<<< HEAD
-    DELETE FROM join_requests;
-=======
     -- The folders of the browser stay, and with them what they are signed in to and opened.
     DELETE FROM browser_logins;
     DELETE FROM browser_visits;
->>>>>>> 9b5dbab3ac7b41a5d0a996f5d4b74a0d84999c2b
+    DELETE FROM join_requests;
     DELETE FROM invitations;
     DELETE FROM app_keys;
     UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,

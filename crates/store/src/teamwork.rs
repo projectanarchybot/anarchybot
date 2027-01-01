@@ -50,6 +50,8 @@ pub struct DeliveredFile {
 pub struct Delivery {
     pub id: String,
     pub who: String,
+    /// Of who handed it in, who may be on the task no more.
+    pub name: String,
     pub bot: bool,
     pub text: String,
     pub files: Vec<DeliveredFile>,
@@ -120,6 +122,7 @@ impl Store {
                 mask.hide(&mut one.name);
             }
             for one in &mut deliveries {
+                mask.hide(&mut one.name);
                 mask.hide(&mut one.text);
                 mask.hide(&mut one.why);
             }
@@ -222,6 +225,10 @@ impl Store {
                 return Err(StoreError::NotFound("person"));
             }
             let sql = "UPDATE item_people SET leads = (who = ?2) WHERE item = ?1";
+            connection.execute(sql, params![id, who])?;
+            // A bot that answers for it is also the one it starts with.
+            let sql = "UPDATE items SET agent_id = ?2 WHERE id = ?1 AND NOT working
+                AND EXISTS (SELECT 1 FROM item_people WHERE item = ?1 AND who = ?2 AND bot)";
             connection.execute(sql, params![id, who])?;
             touched(connection, &id, at)
         };
@@ -427,7 +434,10 @@ fn again_to_bot(
     let Some(conversation) = conversation else {
         return Ok(None);
     };
-    if may_bot(connection, person, &agent)? == May::Nothing {
+    let sql = "SELECT EXISTS (SELECT 1 FROM agents
+        WHERE id = ?1 AND removed_at IS NULL AND retired_at IS NULL)";
+    let at_work: bool = connection.query_row(sql, [&agent], |row| row.get(0))?;
+    if !at_work || may_bot(connection, person, &agent)? == May::Nothing {
         return Ok(None);
     }
     board::shift(connection, item, Stage::Doing, None, message.at)?;
@@ -453,6 +463,35 @@ pub(crate) fn settle_teams(connection: &Connection) -> rusqlite::Result<()> {
                     ORDER BY p.bot, p.at, p.rowid LIMIT 1)
             FROM item_people t GROUP BY t.item HAVING max(t.leads) = 0);",
     )
+}
+
+/// A bot that stops working leaves every task it was on, and what it handed in stays. Where it
+/// answered for one, who asked for the task does from now on.
+pub(crate) fn bot_left(
+    connection: &Connection,
+    agent: &AgentId,
+    at: i64,
+) -> Result<(), StoreError> {
+    let sql = "SELECT item FROM item_people WHERE who = ?1 AND bot";
+    let tasks = connection
+        .prepare_cached(sql)?
+        .query_map([agent], |row| row.get::<_, ItemId>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let sql = "INSERT INTO item_people (item, who, bot, leads, at)
+        SELECT i.id, p.id, 0, 1, ?2 FROM item_people t
+        JOIN items i ON i.id = t.item
+        JOIN people p ON p.id = coalesce(i.author, i.owner) AND p.removed_at IS NULL
+        WHERE t.who = ?1 AND t.leads
+        ON CONFLICT (item, who) DO UPDATE SET leads = 1";
+    connection.execute(sql, params![agent, at])?;
+    let sql = "DELETE FROM item_people WHERE who = ?1 AND bot";
+    connection.execute(sql, [agent])?;
+    settle_teams(connection)?;
+    for id in tasks {
+        touched(connection, &id, at)?;
+        close_when_done(connection, &id, at)?;
+    }
+    Ok(())
 }
 
 /// The task as who may change it sees it.
@@ -576,7 +615,7 @@ fn others(
                 AND id NOT IN (SELECT who FROM item_people WHERE item = ?1)
         UNION ALL
         SELECT id, name, 1, 0, 0, 0 FROM agents
-            WHERE removed_at IS NULL AND id NOT IN (SELECT who FROM item_people WHERE item = ?1)";
+            WHERE removed_at IS NULL AND retired_at IS NULL AND id NOT IN (SELECT who FROM item_people WHERE item = ?1)";
     let found = connection
         .prepare_cached(sql)?
         .query_map(params![id, person], read_person)?
@@ -604,8 +643,12 @@ fn delivered(
         "SELECT EXISTS (SELECT 1 FROM items i JOIN conversations c ON c.id = i.conversation_id
         WHERE i.id = ?1 AND (c.owner IS NULL OR c.owner = ?2))";
     let reads: bool = connection.query_row(sql, params![id, person], |row| row.get(0))?;
-    let sql = "SELECT id, who, bot, text, files, at, approved, why FROM deliveries
-        WHERE item = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2";
+    let sql = "SELECT d.id, d.who, d.bot, d.text, d.files, d.at, d.approved, d.why,
+            coalesce(p.name, a.name, '')
+        FROM deliveries d
+        LEFT JOIN people p ON p.id = d.who AND NOT d.bot
+        LEFT JOIN agents a ON a.id = d.who AND d.bot
+        WHERE d.item = ?1 ORDER BY d.at DESC, d.rowid DESC LIMIT ?2";
     let mut found = connection
         .prepare_cached(sql)?
         .query_map(params![id, SHOWN], |row| {
@@ -613,6 +656,7 @@ fn delivered(
             Ok(Delivery {
                 id: row.get(0)?,
                 who: row.get(1)?,
+                name: row.get(8)?,
                 bot: row.get(2)?,
                 text: row.get(3)?,
                 files: serde_json::from_str(&files).unwrap_or_default(),

@@ -222,6 +222,24 @@ async fn two_listed_at_once_are_both_kept_and_one_left_alone_is_as_before() -> R
 }
 
 #[tokio::test]
+async fn the_bot_put_to_answer_for_a_task_is_the_one_it_starts_with() -> Result<()> {
+    let (fixture, bia, id) = shared_with_bia().await?;
+    let owner = PersonId::owner();
+    let nina = fixture.nina.to_string();
+    joins(&fixture, &id, &nina, true).await?;
+    let agent = || fixture.store.item(Some(owner.clone()), id.clone());
+    for who in [nina, bia.as_str().to_owned()] {
+        fixture
+            .store
+            .lead_task(owner.clone(), id.clone(), who, AT)
+            .await?;
+        // A person who answers for it leaves the bot that works on it where it was.
+        assert_eq!(agent().await?.agent_id, Some(fixture.nina.clone()));
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn only_who_asked_approves_and_the_task_ends_with_the_last_part() -> Result<()> {
     let (fixture, bia, id) = shared_with_bia().await?;
     let owner = PersonId::owner();
@@ -277,41 +295,23 @@ async fn only_who_asked_approves_and_the_task_ends_with_the_last_part() -> Resul
 
 #[tokio::test]
 async fn a_bot_hands_in_and_never_closes_a_task_of_several() -> Result<()> {
-    let fixture = quiet().await?;
-    let bia = person(&fixture, 1, "Bia", None).await?;
-    let id = task(&fixture, Some(fixture.nina.clone())).await?;
-    joins(&fixture, &id, bia.as_str(), false).await?;
+    let (fixture, _, id) = nina_with_bia().await?;
 
     // A bot that would mark it done is refused.
     let owner = Some(PersonId::owner());
     let closed = fixture
         .store
-        .change_items(
-            owner.clone(),
-            vec![id.clone()],
-            author(),
-            AT,
-            |_, before| {
-                Ok(before.map(|card| Item {
-                    done_at: Some(AT),
-                    stage: Some(Stage::Done),
-                    ..card
-                }))
-            },
-        )
+        .change_items(owner, vec![id.clone()], author(), AT, |_, before| {
+            Ok(before.map(|card| Item {
+                done_at: Some(AT),
+                stage: Some(Stage::Done),
+                ..card
+            }))
+        })
         .await;
     assert!(closed.is_err(), "{closed:?}");
 
-    let start = Start {
-        id: id.clone(),
-        project_id: fixture.conversation.project_id.clone(),
-        conversation_id: ConversationId::random(),
-        title: "Festa".to_owned(),
-        message: message("Festa"),
-    };
-    fixture.store.start_item(owner, start).await?;
-    let turn = fixture.started().await?;
-    fixture.finish(&turn, done("feito")).await?;
+    worked(&fixture, &id).await?;
 
     assert_eq!(stage_of(&fixture, &id).await?, Some(Stage::Waiting));
     let team = fixture
@@ -321,6 +321,109 @@ async fn a_bot_hands_in_and_never_closes_a_task_of_several() -> Result<()> {
     let delivery = team.deliveries.first().context("the bot handed in")?;
     assert!(delivery.bot);
     assert_eq!(delivery.approved, None);
+    Ok(())
+}
+
+/// The owner starts the task, and its bot ends the turn well.
+async fn worked(fixture: &Fixture, id: &ItemId) -> Result<()> {
+    let start = Start {
+        id: id.clone(),
+        project_id: fixture.conversation.project_id.clone(),
+        conversation_id: ConversationId::random(),
+        title: "Festa".to_owned(),
+        message: message("Festa"),
+    };
+    let owner = Some(PersonId::owner());
+    fixture.store.start_item(owner, start).await?;
+    let turn = fixture.started().await?;
+    fixture.finish(&turn, done("feito")).await?;
+    Ok(())
+}
+
+/// A task of Nina with Bia on it.
+async fn nina_with_bia() -> Result<(Fixture, PersonId, ItemId)> {
+    let fixture = quiet().await?;
+    let bia = person(&fixture, 1, "Bia", None).await?;
+    let id = task(&fixture, Some(fixture.nina.clone())).await?;
+    joins(&fixture, &id, bia.as_str(), false).await?;
+    Ok((fixture, bia, id))
+}
+
+/// A task of Nina with Bia on it, where Nina answers for it and has handed in.
+async fn handed_in_by_nina() -> Result<(Fixture, PersonId, ItemId)> {
+    let (fixture, bia, id) = nina_with_bia().await?;
+    let owner = PersonId::owner();
+    let nina = fixture.nina.to_string();
+    fixture
+        .store
+        .lead_task(owner.clone(), id.clone(), nina, AT)
+        .await?;
+    worked(&fixture, &id).await?;
+    Ok((fixture, bia, id))
+}
+
+#[tokio::test]
+async fn a_bot_removed_leaves_the_task_and_who_asked_answers_for_it() -> Result<()> {
+    let (fixture, bia, id) = handed_in_by_nina().await?;
+    let owner = PersonId::owner();
+    let removed = fixture.nina.clone();
+    fixture
+        .store
+        .remove_agent(removed.clone(), owner.clone(), 3_000)
+        .await?;
+
+    let team = fixture.store.task_team(owner.clone(), id.clone()).await?;
+    let on_it: Vec<&str> = team.people.iter().map(|one| one.who.as_str()).collect();
+    assert_eq!(on_it, [owner.as_str(), bia.as_str()]);
+    assert!(team.people.first().is_some_and(|one| one.leads));
+    assert!(
+        !team.others.iter().any(|one| one.who == removed.as_str()),
+        "and it is not offered again"
+    );
+    // What it handed in stays, with its name.
+    let delivery = team.deliveries.first().context("the delivery stays")?;
+    assert_eq!(delivery.name, "Nina");
+    // Asking it for changes gives nobody work.
+    let judged = fixture
+        .store
+        .judge(
+            owner,
+            delivery.id.clone(),
+            false,
+            "Falta".to_owned(),
+            message("Falta"),
+        )
+        .await?;
+    assert_eq!(judged.asked_again, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_task_left_with_one_when_a_bot_retires_still_shows_what_it_handed_in() -> Result<()> {
+    let (fixture, bia, id) = handed_in_by_nina().await?;
+    let owner = PersonId::owner();
+    fixture
+        .store
+        .leave_task(owner.clone(), id.clone(), bia.as_str().to_owned(), AT)
+        .await?;
+    fixture
+        .store
+        .retire(fixture.nina.clone(), None, 3_000)
+        .await?;
+
+    let team = fixture.store.task_team(owner.clone(), id.clone()).await?;
+    assert!(team.people.is_empty(), "one alone is no team");
+    assert_eq!(
+        team.deliveries.first().map(|one| one.name.as_str()),
+        Some("Nina")
+    );
+    assert!(
+        !team
+            .others
+            .iter()
+            .any(|one| one.who == fixture.nina.as_str()),
+        "a retired bot is not offered"
+    );
     Ok(())
 }
 

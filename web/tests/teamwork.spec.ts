@@ -16,17 +16,28 @@ test('who asked for a task sends a delivery back and lists one more', async ({ p
   await asking.getByRole('button', { name: 'Pedir ajuste' }).click()
   await expect(delivered).toBeHidden()
 
-  await team(page).getByRole('button', { name: 'Juntar', exact: true }).click()
+  await team(page).getByRole('button', { name: 'Adicionar', exact: true }).click()
   await page.getByRole('button', { name: 'Théo', exact: true }).click()
   await expect(team(page).getByText('Marina, Bia, Dora e Théo')).toBeVisible()
   await faultless(page, problems)
 })
 
-test('who opened a link that asks is let in or turned away', async ({ page }) => {
+test('with more than one on a task, "Quem faz" is who answers for it', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=crew#/quadro/festa/partes')
+  const who = page.getByRole('combobox', { name: 'Quem faz' })
+  await expect(who).toHaveValue('owner')
+  await who.selectOption({ label: 'Bia' })
+  await expect(who).toHaveValue('bia')
+  await expect(team(page).getByRole('button', { name: 'Bia, responde por ela' })).toBeVisible()
+  await faultless(page, problems)
+})
+
+test('who opened a link that asks is let in', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=crew#/configuracoes/pessoas')
-  const request = page.getByRole('region', { name: 'Carla quer entrar' })
-  await request.getByRole('button', { name: 'Deixar entrar' }).click()
+  const request = page.getByRole('region', { name: 'Carla solicita acesso' })
+  await request.getByRole('button', { name: 'Liberar acesso' }).click()
   await expect(request).toBeHidden()
   await faultless(page, problems)
 })
@@ -48,4 +59,11 @@ test('who waits for a yes is shown only that it waits', async ({ page }) => {
   await page.goto('/?scene=waiting#/')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByRole('navigation')).toHaveCount(0)
+})
+
+test('a no, or no answer in time, is said on the screen that waited', async ({ page }) => {
+  await page.route('**/session', (route) => route.fulfill({ status: 401 }))
+  await page.goto('/?scene=waiting#/')
+  // The page asks every few seconds whether somebody answered.
+  await expect(page.getByRole('heading', { name: 'A solicitação foi encerrada' })).toBeVisible({ timeout: 15_000 })
 })

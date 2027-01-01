@@ -625,11 +625,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-<<<<<<< HEAD
-        assert_eq!(kinds.len(), 535);
-=======
-        assert_eq!(kinds.len(), 536);
->>>>>>> 9b5dbab3ac7b41a5d0a996f5d4b74a0d84999c2b
+        assert_eq!(kinds.len(), 546);
         Ok(())
     }
 

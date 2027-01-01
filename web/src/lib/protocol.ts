@@ -260,7 +260,7 @@ export type TaskPerson = { who: string; name: string; bot: boolean; leads: boole
 export type DeliveredFile = { id: string; name: string; bytes: number; attachment: boolean }
 
 /** `approved` is absent while it waits. */
-export type Delivery = { id: string; who: string; bot: boolean; text: string; files: DeliveredFile[]; at: number; approved?: boolean; why: string }
+export type Delivery = { id: string; who: string; name: string; bot: boolean; text: string; files: DeliveredFile[]; at: number; approved?: boolean; why: string }
 
 export type TaskTeam = {
   people: TaskPerson[]

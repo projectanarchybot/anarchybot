@@ -98,7 +98,7 @@ import { DemoMeetings, meetingCall, meetingConversations, meetingWorkspace } fro
 import { DemoNoting } from './noting'
 import { DemoMemory } from './memory'
 import { asHouse, asViewer, DemoPeople } from './people'
-import { crewWorkspace, DemoCrew, partyCard } from './crew'
+import { crewWorkspace, DemoCrew, fairCard, partyCard } from './crew'
 import { asProving, provingConversations } from './proof'
 import { DemoMore, moreConversations, moreWorkspace } from './more'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
@@ -333,7 +333,7 @@ export class DemoServer implements Connection {
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     this.#serviceOffer = new DemoServiceOffer(this.#conversations, (event) => this.#emit(event))
     const isNew = scene === 'first' || scene === 'keys' || scene === 'nobody'
-    this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : scene === 'parts' ? partsItems : scene === 'crew' ? [...boardItems, partyCard] : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
+    this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : scene === 'parts' ? partsItems : scene === 'crew' ? [...boardItems, partyCard, fairCard] : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
     // The drawings of the passwords, and of a text ready to be sent, have a mailbox connected.
     if (scene === 'sites' || scene === 'more') this.#life.accounts = ACCOUNTS

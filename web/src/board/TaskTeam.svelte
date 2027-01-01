@@ -8,9 +8,8 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import { latest } from '../lib/latest.svelte'
   import { fileSize } from '../lib/page-format'
-  import type { Delivery, Item, TaskPerson, TeamworkQuestion } from '../lib/protocol'
+  import type { Delivery, Item, TaskPerson, TaskTeam, TeamworkQuestion } from '../lib/protocol'
   import { list } from '../lib/format'
   import { t } from '../lib/page-texts'
   import Initial from '../people/Initial.svelte'
@@ -21,20 +20,15 @@
   import { more } from '../ui/moreIcons'
   import RowMenu from '../ui/RowMenu.svelte'
   import Tag from '../ui/Tag.svelte'
+  import { onTaskName } from './board'
 
-  /** `rev` changes when any task did, so that the team is asked again. */
-  type Props = { item: Item; rev: number | undefined }
-  let { item, rev }: Props = $props()
+  /** `team` is asked by the panel, which shows who answers for the task in its own field. */
+  type Props = { item: Item; team: TaskTeam | undefined; failure: string | undefined }
+  let { item, team, failure }: Props = $props()
 
   const app = useApp()
   const doing = new Asking()
 
-  const asked = latest(() => {
-    void rev
-    const id = item.id
-    return () => app.ask({ type: 'taskTeam', id })
-  })
-  const team = $derived(asked.value)
   const people = $derived(team?.people ?? [])
   const waiting = $derived(team?.deliveries.filter((one) => one.approved === undefined) ?? [])
   const mine = $derived(people.find((one) => !one.bot && one.who === app.person))
@@ -48,11 +42,7 @@
   const send = (question: TeamworkQuestion) => doing.run(() => app.ask(question))
   const id = $derived(item.id)
 
-  const named = (one: TaskPerson) => (one.bot ? (app.agent(one.who)?.name ?? one.name) : one.name || t.owner)
-  const nameOf = (who: string) => {
-    const found = people.find((one) => one.who === who)
-    return found ? named(found) : ''
-  }
+  const named = (one: Pick<TaskPerson, 'who' | 'name' | 'bot'>) => onTaskName(one, app.agent(one.who))
 
   const actions = (one: TaskPerson) =>
     [
@@ -66,7 +56,7 @@
   const hrefOf = (file: Delivery['files'][number]) => `/${file.attachment ? 'attachments' : 'documents'}/${file.id}`
 </script>
 
-{#snippet face(one: TaskPerson, tone: number)}
+{#snippet face(one: Pick<TaskPerson, 'who' | 'name' | 'bot'> & { leads?: boolean }, tone: number)}
   {#if one.bot}
     <Bot agent={app.agent(one.who)} size={36} />
   {:else if one.leads}
@@ -76,7 +66,7 @@
   {/if}
 {/snippet}
 
-{#if doing.failure || asked.failure}<Alert>{doing.failure ?? asked.failure}</Alert>{/if}
+{#if doing.failure || failure}<Alert>{doing.failure ?? failure}</Alert>{/if}
 
 {#if team && people.length > 0}
   <section class="flex flex-none flex-col gap-3" aria-label={t.board.team.label}>
@@ -96,44 +86,6 @@
     </div>
     <p class="text-13 text-muted">{t.board.team.whenAll} {t.board.team.sees}</p>
   </section>
-
-  {#each waiting as delivery (delivery.id)}
-    {const who = $derived(people.find((one) => one.who === delivery.who))}
-    <section class="flex flex-none flex-col gap-3 rounded-[18px] bg-field p-3" aria-label={t.board.team.delivered(nameOf(delivery.who))}>
-      <div class="flex items-center gap-3">
-        {#if who}{@render face(who, 1)}{/if}
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="font-semibold">{t.board.team.delivered(nameOf(delivery.who))}</span>
-          <span class="text-13 break-words text-muted">{delivery.text}</span>
-        </span>
-        <Tag tone="orange">{t.board.team.check}</Tag>
-      </div>
-      {#each delivery.files as file (file.id)}
-        <div class="flex items-center gap-3">
-          <Icon name={more.fileText} size={24} />
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-medium">{file.name}</span>
-            <span class="text-13 text-muted">{fileSize(file.bytes)}</span>
-          </span>
-          <a class="flex h-9 flex-none items-center rounded-full font-medium surface px-4.5" href={hrefOf(file)} target="_blank" rel="noreferrer">{t.board.team.openFile}</a>
-        </div>
-      {/each}
-      {#if who && who.returned > 0}<p class="text-13 text-muted">{t.board.team.returned(who.returned)}</p>{/if}
-      {#if team.checks}
-        <div class="flex flex-wrap gap-2">
-          <Button look="strong" class="h-11 px-4.5" onclick={() => void send({ type: 'judge', delivery: delivery.id, approved: true, why: '' })}>{t.board.team.approve}</Button>
-          <Button class="h-11 px-4.5" onclick={() => (adjusting = delivery)}>{t.board.team.adjust}</Button>
-        </div>
-      {:else}
-        <p class="text-13 text-muted">{t.board.team.awaiting}</p>
-      {/if}
-    </section>
-  {/each}
-
-  {#if sentBack}<p class="text-13 text-orange-ink">{t.board.team.asked(sentBack.why)}</p>{/if}
-  {#if mayDeliver}
-    <Button look="strong" class="h-11 flex-none self-start px-4.5" onclick={() => (delivering = true)}>{t.board.team.deliver}</Button>
-  {/if}
 {:else if others.length > 0}
   <RowMenu label={t.board.team.addSomeone} items={others}>
     {#snippet trigger(popover: string)}
@@ -142,6 +94,46 @@
       </button>
     {/snippet}
   </RowMenu>
+{/if}
+
+{#each waiting as delivery (delivery.id)}
+  <!-- Whoever handed it in may be on the task no more: the delivery says who it was. -->
+  {const who = $derived(people.find((one) => one.who === delivery.who))}
+  {const said = $derived(t.board.team.delivered(named(delivery)))}
+  <section class="flex flex-none flex-col gap-3 rounded-[18px] bg-field p-3" aria-label={said}>
+    <div class="flex items-center gap-3">
+      {@render face(delivery, 1)}
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="font-semibold">{said}</span>
+        <span class="text-13 break-words text-muted">{delivery.text}</span>
+      </span>
+      <Tag tone="orange">{t.board.team.check}</Tag>
+    </div>
+    {#each delivery.files as file (file.id)}
+      <div class="flex items-center gap-3">
+        <Icon name={more.fileText} size={24} />
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate font-medium">{file.name}</span>
+          <span class="text-13 text-muted">{fileSize(file.bytes)}</span>
+        </span>
+        <a class="flex h-9 flex-none items-center rounded-full font-medium surface px-4.5" href={hrefOf(file)} target="_blank" rel="noreferrer">{t.board.team.openFile}</a>
+      </div>
+    {/each}
+    {#if who && who.returned > 0}<p class="text-13 text-muted">{t.board.team.returned(who.returned)}</p>{/if}
+    {#if team?.checks}
+      <div class="flex flex-wrap gap-2">
+        <Button look="strong" class="h-11 px-4.5" onclick={() => void send({ type: 'judge', delivery: delivery.id, approved: true, why: '' })}>{t.board.team.approve}</Button>
+        <Button class="h-11 px-4.5" onclick={() => (adjusting = delivery)}>{t.board.team.adjust}</Button>
+      </div>
+    {:else}
+      <p class="text-13 text-muted">{t.board.team.awaiting}</p>
+    {/if}
+  </section>
+{/each}
+
+{#if sentBack}<p class="text-13 text-orange-ink">{t.board.team.asked(sentBack.why)}</p>{/if}
+{#if mayDeliver}
+  <Button look="strong" class="h-11 flex-none self-start px-4.5" onclick={() => (delivering = true)}>{t.board.team.deliver}</Button>
 {/if}
 
 {#if delivering}
