@@ -815,6 +815,17 @@ async fn a_link_that_asks_shows_nothing_of_the_house_until_a_yes() -> Result<()>
     assert_eq!(session.status, 204);
     let (_tab, me) = running.greeted(&cookie).await?;
     assert_eq!(me["role"], "member");
+    // It is in the record as any other who came by a link, and can be sent away from there.
+    let lines = owner
+        .reply_to(json!({"type": "entries"}), "entries")
+        .await?;
+    let came = lines
+        .as_array()
+        .context("no lines")?
+        .iter()
+        .find(|line| line["personId"] == me["id"] && line["kind"] == "invited")
+        .context("coming in was not kept")?;
+    assert_eq!(came["open"], true);
     running.server.shutdown().await;
     Ok(())
 }

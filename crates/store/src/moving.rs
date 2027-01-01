@@ -73,6 +73,8 @@ const LEFT_HERE: &str = "
     DELETE FROM connectors WHERE program IS NOT NULL;
     DELETE FROM changes;
     DELETE FROM sessions;
+    -- Who entered here, by browsers that stay.
+    DELETE FROM entries;
     DELETE FROM transcripts;
     DELETE FROM browsers;
     -- The folders of the browser stay, and with them what they are signed in to and opened.

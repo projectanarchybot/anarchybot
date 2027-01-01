@@ -23,6 +23,7 @@ use crate::{
     mail,
     moving::{self, EXPORT},
     noting, oauth,
+    own_data::{self, MY_DATA},
     preview::Preview,
     public::{self, PUBLIC},
     relocating, settings,
@@ -199,6 +200,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .layer(DefaultBodyLimit::max(elsewhere::LARGEST_PART)),
         )
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
+        .route(&format!("{MY_DATA}/{{secret}}"), get(own_data::download))
         .route(CARRIED, post(carrying::bring))
         .route(&format!("{CARRIED}/{{secret}}"), get(carrying::download))
         .route(relocating::HELLO, post(relocating::hello))
@@ -371,6 +373,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || path.starts_with(LISTEN)
         || path.starts_with(EXPORT)
         || path.starts_with(CARRIED)
+        || path.starts_with(MY_DATA)
         || path == oauth::GO
         || path.starts_with(form_page::PREVIEW);
     let headers = request.headers();

@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { longDay } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import type { Leaving, Question } from '../lib/protocol'
+  import type { Leaving, OwnState, Question } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
@@ -33,7 +33,19 @@
   const ask = (question: Extract<Question, { type: 'leaving' | 'leaveOld' | 'keepOld' }>) =>
     asking.run(async () => (leaving = await app.ask(question)))
 
-  onMount(() => void ask({ type: 'leaving' }))
+  /** After how long the sound of what this person recorded goes. */
+  let own = $state.raw<OwnState>()
+  // Apart from the one above, for neither to hold the other.
+  const recording = new Asking()
+  const audio = (question: Extract<Question, { type: 'ownData' | 'setAudioDays' }>) => recording.inTurn(question, async () => (own = await app.ask(question)))
+
+  /** What turning it on begins with. */
+  const FIRST_DAYS = 90
+
+  onMount(() => {
+    void ask({ type: 'leaving' })
+    void audio({ type: 'ownData' })
+  })
 
   /** The day the next ones leave, and how many go on it: the others have their own day in the list. */
   const next = $derived.by(() => {
@@ -45,7 +57,7 @@
 </script>
 
 <SettingsCard group="antigas" {wanted}>
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+  {#if asking.failure || recording.failure}<Alert>{asking.failure ?? recording.failure}</Alert>{/if}
   {#if leaving}
     <ul>
       <!-- A year is what it begins with. -->
@@ -69,6 +81,22 @@
         </div>
         {#if next}<Button class="h-11 px-4" onclick={() => (listing = true)}>{t.leaving.see}</Button>{/if}
       </div>
+    {/if}
+  {/if}
+  {#if own}
+    <ul>
+      <SwitchRow title={t.leaving.audio} help={t.leaving.audioNote} on={own.audioDays !== undefined} set={(on) => void audio({ type: 'setAudioDays', days: on ? FIRST_DAYS : undefined })} />
+    </ul>
+    {#if own.audioDays !== undefined}
+      <Field label={t.leaving.after}>
+        {#snippet children(field)}
+          <Select class="w-full" value={String(own!.audioDays)} onchoose={(days) => void audio({ type: 'setAudioDays', days: Number(days) })} {...field}>
+            {#each Object.entries(t.leaving.audioDays) as [days, name] (days)}
+              <option value={days}>{name}</option>
+            {/each}
+          </Select>
+        {/snippet}
+      </Field>
     {/if}
   {/if}
   {#if bin}

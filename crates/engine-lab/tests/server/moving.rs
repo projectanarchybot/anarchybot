@@ -135,9 +135,18 @@ async fn lived_in() -> Result<(Running, Tab)> {
 
 /// The bytes of a download. Asked in HTTP/1.0, they come as they are, to the end.
 pub(super) async fn download(running: &Running, path: &str) -> Result<(u16, String, Vec<u8>)> {
+    download_as(running, path, &running.cookie).await
+}
+
+/// [`download`], for another browser.
+pub(super) async fn download_as(
+    running: &Running,
+    path: &str,
+    cookie: &str,
+) -> Result<(u16, String, Vec<u8>)> {
     let request = format!(
-        "GET {path} HTTP/1.0\r\nHost: {}\r\nCookie: {}\r\n\r\n",
-        running.host, running.cookie
+        "GET {path} HTTP/1.0\r\nHost: {}\r\nCookie: {cookie}\r\n\r\n",
+        running.host
     );
     let mut socket = TcpStream::connect(&running.host).await?;
     socket.write_all(request.as_bytes()).await?;

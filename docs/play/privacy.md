@@ -66,7 +66,9 @@ What is on the server stays until somebody of the server removes it.
 
 **Without the app:** open your server in a browser and use the settings, or ask whoever takes care of it to remove you (**People**).
 
-Erasing takes you out of the server on every device, and removes your devices, notices, calendars, e-mail and linked services, passwords, card, automations and photos; your routines are turned off. What stays, with whoever takes care of the server: what you said in conversations, with your name, what you asked the bots to keep and what you saved there, and the reports you made.
+Before erasing, **Download my data** gives you a file with what is yours, which opens without the program. The account is erased 7 days after you ask; until then you only read, your routines and automations stand still and you can change your mind. Your devices, notices, calendars, e-mail and linked services, passwords, card, conversations that are only yours, memory, files and photos go. What you said in conversations with other people stays, without your name, and the folders you shared pass to whoever takes care of the server. An old backup keeps the data until it goes itself; going back to one erases again what was erased.
+
+The record of who entered (the device, whether it was at home or from outside, and what was refused) is kept for 90 days. No network address is kept in it.
 
 Whoever takes care of a server deletes everything by deleting its data folder.
 

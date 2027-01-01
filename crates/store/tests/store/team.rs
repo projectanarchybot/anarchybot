@@ -33,6 +33,7 @@ impl Fixture {
                     chain: vec![from.agent.id.clone()],
                     depth: 3,
                     root: from.id,
+                    fed: false,
                 },
                 at: 16,
                 beside: false,

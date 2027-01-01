@@ -1,5 +1,7 @@
 {
   "may": [
+    "entries",
+    "ownData",
     "start",
     "settings",
     "general",
@@ -85,6 +87,7 @@
     "boardLine",
     "castVote",
     "closeFirstSteps",
+    "disownEntry",
     "conversationSummary",
     "month",
     "hideModel",
@@ -236,7 +239,9 @@
     "mailReplies",
     "mailRules",
     "payAlone",
+    "setAudioDays",
     "standing",
+    "stay",
     "subjectNotes",
     "takeBack",
     "requestWaits",
@@ -294,6 +299,7 @@
     "setFileAccess",
     "fileLink",
     "linkFile",
+    "takeOwnData",
     "telegramGroups",
     "tell",
     "tellGroup",

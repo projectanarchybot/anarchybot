@@ -517,6 +517,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::KeepRoutines { .. }
         | Command::LeaveOld { .. }
         | Command::Leaving
+        | Command::Entries
+        | Command::DisownEntry { .. }
+        | Command::OwnData
+        | Command::SetAudioDays { .. }
+        | Command::Stay
+        | Command::TakeOwnData
         | Command::LinkPage { .. }
         | Command::LivePage { .. }
         | Command::LivePages
@@ -979,6 +985,8 @@ mod tests {
     const ELSEWHERE: &[&str] = &[
         // Of whoever asks, and of nothing anyone else has.
         "linkExtension",
+        // A line of the record, which the store finds among those the asker may act on.
+        "disownEntry",
         // A notice and a connector of whoever asks, looked for among that person's.
         "sendTellAgain",
         "whyNotConnected",

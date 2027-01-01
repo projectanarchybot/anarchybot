@@ -42,6 +42,8 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 // Their own lists, which are empty, and which the page of settings asks for.
                 | Command::Rules
                 | Command::KeptServers
+                | Command::Entries
+                | Command::OwnData
                 | Command::Watching { .. }
                 | Command::EndVisit
         ),
@@ -177,6 +179,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ReportAnswer { .. }
         | Command::ReportsOnward
         | Command::EraseAccount
+        | Command::Entries
+        | Command::DisownEntry { .. }
+        | Command::OwnData
+        | Command::SetAudioDays { .. }
+        | Command::Stay
+        | Command::TakeOwnData
         // Of each person's own: what comes back is checked by what it is.
         | Command::Bin
         | Command::BinBack { .. }
@@ -669,7 +677,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 599);
+        assert_eq!(kinds.len(), 605);
         Ok(())
     }
 

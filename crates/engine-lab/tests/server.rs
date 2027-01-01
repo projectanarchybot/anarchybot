@@ -76,6 +76,8 @@ mod pages;
 mod people;
 #[path = "server/permissions.rs"]
 mod permissions;
+#[path = "server/person_data.rs"]
+mod person_data;
 #[path = "server/places.rs"]
 mod places;
 #[path = "server/preparing.rs"]
@@ -444,6 +446,16 @@ async fn with_nina() -> Result<(Running, Tab, String)> {
     let mut tab = running.tab().await?;
     let nina = tab.new_agent("Nina").await?;
     Ok((running, tab, nina))
+}
+
+/// A server with the owner in a tab of it and Bia, of the house, in another: with the cookie of
+/// Bia and what the server said of them.
+async fn with_bia() -> Result<(Running, Tab, String, Tab, Value)> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let cookie = running.joined(&mut owner, "Bia", "member").await?;
+    let (bia, me) = running.greeted(&cookie).await?;
+    Ok((running, owner, cookie, bia, me))
 }
 
 /// A server with the imitated voice, on, and a tab of it.

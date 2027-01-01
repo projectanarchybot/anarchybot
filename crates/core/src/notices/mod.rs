@@ -99,6 +99,8 @@ pub(crate) enum Happened {
     PersonAtLimit { name: String },
     /// Somebody going away asks this person to answer their requests.
     AskedToStandIn { person: PersonId, name: String },
+    /// Somebody of the house asked for their account to be erased.
+    PersonLeaving { person: PersonId, name: String },
     /// A request of somebody away waits for who answers for them.
     StandingFor { person: PersonId, name: String },
     /// A request was made, or stands otherwise now.
@@ -311,6 +313,8 @@ enum Kind {
     StandAsked,
     /// A request of somebody away waits for this person.
     Standing,
+    /// Somebody of the house will erase their account.
+    PersonLeaving,
     AsksToJoin,
     CameIn,
     HandedIn,
@@ -347,6 +351,7 @@ impl Kind {
             | Self::VisitorWaits
             | Self::StandAsked
             | Self::Standing
+            | Self::PersonLeaving
             | Self::AsksToJoin
             | Self::HandedIn => kinds.requests,
             Self::Answered | Self::Failed | Self::OutOfUsual | Self::ToldApart | Self::CameIn => {
@@ -553,6 +558,7 @@ impl Notice {
                 ("store".to_owned(), "#/prontos".to_owned())
             }
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
+            (None, Kind::PersonLeaving) => ("person-leaving".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::AsksToJoin | Kind::CameIn) => {
                 ("join".to_owned(), "#/configuracoes/pessoas".to_owned())
@@ -971,6 +977,10 @@ impl Inner {
             Happened::AskedToStandIn { person, name } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::StandAsked, name)
+            },
+            Happened::PersonLeaving { person, name } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::PersonLeaving, name)
             },
             Happened::StandingFor { person, name } => Notice {
                 person: Some(person),
@@ -1679,6 +1689,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::ToldApart => words.told_apart,
         Kind::StandAsked => words.stand_asked,
         Kind::Standing => words.standing,
+        Kind::PersonLeaving => words.person_leaving,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,

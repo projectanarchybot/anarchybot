@@ -3,13 +3,13 @@
 use std::{future::ready, path::Path, time::Instant};
 
 use anarchy_core::CoreError;
-use anarchy_store::StoreError;
+use anarchy_store::{EntryKind, StoreError};
 use anarchy_tools::listening;
 
 use crate::{
     access::Attempt,
     anywhere::Sensitive,
-    preview::{Unshown, names},
+    preview::{Unshown, names, record},
     session::{Session, refused, reply},
     terminal::Unopened,
     wire::{Command, Payload, PreviewPorts, Reason, TerminalList},
@@ -112,6 +112,8 @@ impl Session {
             Attempt::Wrong => (Reason::WrongCode, "wrong code"),
             Attempt::Locked(_) => (Reason::TooManyTries, "too many tries"),
         };
+        let place = record::place(&self.at);
+        record::turned_away_later(&self.app, EntryKind::WrongCode, String::new(), place);
         Err(Refused::As(reason, why))
     }
 

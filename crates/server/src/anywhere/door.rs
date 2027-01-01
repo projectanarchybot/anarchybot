@@ -186,6 +186,14 @@ impl Door {
         arrivals.any(|one| one.arriving.key == *key && one.let_in.is_none())
     }
 
+    /// The browser and system of who waits under `id`.
+    pub(crate) fn device(&self, id: &str, now: Instant) -> Option<String> {
+        let waiting = self.waiting(now);
+        let mut arrivals = waiting.arrivals.iter();
+        let found = arrivals.find(|one| one.arriving.id == id);
+        found.map(|one| one.arriving.device.clone())
+    }
+
     /// What the person said of who waits. `false` when it is no longer waiting.
     pub(crate) fn answer(&self, id: &str, let_in: bool, now: Instant) -> bool {
         let mut waiting = self.waiting(now);

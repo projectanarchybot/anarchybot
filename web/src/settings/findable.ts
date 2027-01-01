@@ -50,6 +50,7 @@ export const CARDS: Record<Findable, Card> = {
   extensao: { screen: 'acesso', has: (app) => extensionStore(app) !== undefined },
   ligacao: { screen: 'acesso' },
   outrosApps: owner('acesso'),
+  registro: { screen: 'acesso' },
   conta: { screen: 'acesso', has: (app) => !app.owns },
   lugar: owner('lugar'),
   servidores: { screen: 'lugar' },

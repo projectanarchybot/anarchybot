@@ -39,6 +39,8 @@ pub enum Asked {
 pub struct CameIn {
     pub person: PersonId,
     pub name: String,
+    pub browser: BrowserId,
+    pub device: String,
     pub tell: PersonId,
 }
 
@@ -241,6 +243,8 @@ impl Store {
             Ok(Some(CameIn {
                 person,
                 name,
+                browser: browser.id,
+                device: browser.name,
                 tell: made_by.unwrap_or_else(PersonId::owner),
             }))
         };

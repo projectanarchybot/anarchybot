@@ -66,7 +66,9 @@ O que está no servidor fica até alguém do servidor remover.
 
 **Sem o app:** abra o seu servidor num navegador e use as configurações, ou peça a quem cuida dele para remover você (**Pessoas**).
 
-Apagar tira você do servidor em todos os aparelhos e remove os seus aparelhos, avisos, agendas, e-mail e serviços ligados, senhas, cartão, automações e fotos; as suas rotinas são desligadas. Ficam, com quem cuida do servidor: o que você disse nas conversas, com o seu nome, o que você pediu para os bots guardarem, o que salvou lá e as denúncias que fez.
+Antes de apagar, **Baixar meus dados** entrega um arquivo com o que é seu, que abre sem o programa. A conta é apagada 7 dias depois do pedido; até lá você só lê, as suas rotinas e automações ficam paradas e dá para voltar atrás. Somem os seus aparelhos, avisos, agendas, e-mail e serviços ligados, senhas, cartão, conversas só suas, memória, arquivos e fotos. O que você disse em conversas com outras pessoas fica, sem o seu nome, e as pastas que dividiu passam a quem cuida do servidor. Uma cópia de segurança antiga guarda os dados até ela mesma sair; ao voltar a uma cópia, o que foi apagado é apagado de novo.
+
+O registro de quem entrou (aparelho, se foi em casa ou de fora, e o que foi recusado) fica 90 dias. Nenhum endereço de rede é guardado nele.
 
 Quem cuida de um servidor apaga tudo apagando a pasta de dados dele.
 

@@ -86,7 +86,8 @@ impl Store {
     ) -> Result<Option<(Browser, Role, bool)>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, b.extension, b.anywhere,
-                    iif(p.guest_of IS NULL, p.role, 'guest'), p.answers
+                    iif(p.guest_of IS NOT NULL, 'guest', iif(p.leaves_at IS NULL, p.role, 'viewer')),
+                    p.answers
                 FROM browsers b JOIN people p ON p.id = b.person_id
                 WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND b.extension = ?3
                     AND p.removed_at IS NULL";

@@ -983,7 +983,7 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn delete_item(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
+pub(crate) fn delete_item(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
     documents::set_aside(connection, id)?;
     let sql = "DELETE FROM items WHERE id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;

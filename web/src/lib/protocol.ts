@@ -3351,8 +3351,42 @@ export type SaidQuestion =
   | { type: 'reportsOnward' }
   | { type: 'answerReports' }
   | { type: 'closeAnswerReport'; id: number }
-  /** Takes the person asking out of the server, which the owner cannot be. */
+
+/** What is a person's own of the server, and the account they erase. */
+export type OwnQuestion =
+  /**
+   * A guest goes at once and the connection ends with no answer. Anyone else of the house has some
+   * days to come back, only reading meanwhile. The owner cannot.
+   */
   | { type: 'eraseAccount' }
+  | { type: 'stay' }
+  | { type: 'ownData' }
+  /** `days` absent keeps every recording. */
+  | { type: 'setAudioDays'; days?: number }
+  /** Answers with an address that downloads, once, what is the person's. */
+  | { type: 'takeOwnData' }
+  | { type: 'entries' }
+  /** "It was not me": ends what the line let in. */
+  | { type: 'disownEntry'; id: number }
+
+/** What a person is told of their own account. */
+export type OwnState = { leavesAt?: number; audioDays?: number }
+
+export type EntryKind = 'entered' | 'invited' | 'wrongCode' | 'refused' | 'codeChanged' | 'role' | 'leaving' | 'staying' | 'sentAway'
+
+/** One line of who entered and what was refused. `open` when the browser it let in is still in. */
+export type Entry = {
+  id: number
+  at: number
+  personId: string
+  by?: string
+  kind: EntryKind
+  /** The browser and system, empty when there is none to say. */
+  device: string
+  place: 'here' | 'home' | 'away' | ''
+  times: number
+  open: boolean
+}
 
 export type ReportReason = 'offensive' | 'dangerous' | 'wrong' | 'other'
 
@@ -3418,6 +3452,7 @@ export type Question =
   | BinQuestion
   | PreparedQuestion
   | SaidQuestion
+  | OwnQuestion
   | ConversationQuestion
   | NotingQuestion
   /** A piece of an answer goes to a side subject, a new conversation. */
@@ -4737,6 +4772,8 @@ type ReplyData = {
   linkCard: LinkCard | null
   linked: LinkedNext
   leaving: Leaving
+  entries: Entry[]
+  ownData: OwnState
   answerReports: AnswerReport[]
   reportsOnward: boolean
   bin: BinEntry[]

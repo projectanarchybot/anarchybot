@@ -1,10 +1,12 @@
 //! What the owner asks about the people.
 
 use anarchy_core::{CoreError, Several};
-use anarchy_store::{BrowserId, PersonId, Role};
+use anarchy_store::{BrowserId, EntryKind, NewEntry, PersonId, Role};
 
 use crate::{
-    App, access, named,
+    App, access,
+    hub::Tab,
+    named, own_data,
     session::Session,
     wire::{Command, InvitationInfo, Payload, PeopleReport, PersonInfo},
 };
@@ -46,12 +48,14 @@ impl Session {
             Command::AnswerJoin { id, yes } => core.answer_join(id, yes).await?,
             Command::SetRole { id, role, role_id } => {
                 let (held, browsers) = core.set_role(id.clone(), role, role_id).await?;
-                held_anew(app, &id, held, &browsers);
+                held_anew(app, &id, held, &browsers, None);
+                self.note_role(id).await;
             }
             Command::PutRole { named } => {
                 let role = named.role;
                 for (person, browsers) in core.put_named_role(named).await? {
-                    held_anew(app, &person, role, &browsers);
+                    held_anew(app, &person, role, &browsers, None);
+                    self.note_role(person).await;
                 }
             }
             Command::RemoveRole { id } => core.remove_named_role(id).await?,
@@ -81,13 +85,13 @@ impl Session {
                 return Ok(Some(Payload::Shares(shares)));
             }
             Command::RemovePerson { id } => {
-                let browsers = core.remove_person(id).await?;
-                app.hub.expel(&browsers);
-                for browser in &browsers {
-                    app.terminals.end_browser(browser);
-                    app.viewers.end_browser(browser);
-                    app.preview.end_browser(browser);
-                }
+                let browsers = core.remove_person(id.clone()).await?;
+                own_data::expel(app, &browsers);
+                let entry = NewEntry {
+                    by: Some(self.who.person.clone()),
+                    ..NewEntry::of(id, EntryKind::SentAway)
+                };
+                core.note_entry(entry).await;
             }
             Command::Rename { name } => {
                 core.rename_person(self.who.person.clone(), &name).await?;
@@ -148,12 +152,29 @@ impl Session {
 }
 
 /// Has every browser of a person open again, held to what their role is now.
-fn held_anew(app: &App, person: &PersonId, role: Role, browsers: &[BrowserId]) {
+pub(crate) fn held_anew(
+    app: &App,
+    person: &PersonId,
+    role: Role,
+    browsers: &[BrowserId],
+    spare: Option<&Tab>,
+) {
     for browser in browsers {
         app.viewers.end_browser(browser);
         if role < Role::Member {
             app.preview.revoke(browser);
         }
     }
-    app.hub.change_role(person, role);
+    app.hub.change_role(person, role, spare);
+}
+
+impl Session {
+    /// Keeps in the record that who asks changed what `person` may do.
+    async fn note_role(&self, person: PersonId) {
+        let entry = NewEntry {
+            by: Some(self.who.person.clone()),
+            ..NewEntry::of(person, EntryKind::Role)
+        };
+        self.app.core.note_entry(entry).await;
+    }
 }

@@ -29,11 +29,11 @@ use anarchy_store::{
     AttachmentId, Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice,
     Batch, BatchId, BinEntry, BinId, BotLimits, BotUsers, BroughtBack, BrowserId, BrowserProfile,
     CalendarId, Call, CallId, Card, CertificateId, Chosen, Color, ConnectorError, ConnectorId,
-    ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject,
-    FileId, FileList, FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId,
-    FlowVersion, FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, GroupPage,
-    Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, JoinRequest, KeptServer,
-    KindCount, Language, Leaving, Linked, ListChange, ListFolder, LivePage, LivePageId,
+    ConversationFolder, ConversationId, Deed, Document, Engine, Entry, ExampleId, Face, Fact,
+    FactSubject, FileId, FileList, FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun,
+    FlowRunId, FlowVersion, FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId,
+    GroupPage, Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, JoinRequest,
+    KeptServer, KindCount, Language, Leaving, Linked, ListChange, ListFolder, LivePage, LivePageId,
     LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId,
     MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
     MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
@@ -61,6 +61,7 @@ use crate::{
     contract::{self, Numbers},
     flow_forms::ShownForm,
     help::HelpCommand,
+    own_data::OwnState,
     places::{Pairing, Places},
     relocating::{Machines, MachinesCommand},
     setup::{Computer, Upkeep},
@@ -1800,6 +1801,22 @@ pub(crate) enum Command {
     },
     /// Takes the person asking out of this server, with what was theirs.
     EraseAccount,
+    /// Who entered, from where, and what was refused.
+    Entries,
+    /// "It was not me": ends what a line of the record let in.
+    DisownEntry {
+        id: i64,
+    },
+    /// What the person asking is told of their own account.
+    OwnData,
+    /// After how many days their recordings go. Absent keeps them.
+    SetAudioDays {
+        days: Option<u32>,
+    },
+    /// Keeps the account that was to be erased.
+    Stay,
+    /// An address that downloads, once, what is the person's.
+    TakeOwnData,
     /// What the person asking is called.
     Rename {
         name: String,
@@ -2529,6 +2546,8 @@ pub(crate) enum Payload {
     ReadyServices(&'static [ReadyService]),
     People(PeopleReport),
     Link(String),
+    Entries(Vec<Entry>),
+    OwnData(OwnState),
     ExportPlan(Plan),
     Places(Places),
     Pairing(Pairing),

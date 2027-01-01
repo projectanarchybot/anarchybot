@@ -868,6 +868,7 @@ impl<'a> Draft<'a> {
                     if written || wanted.calls.is_some() {
                         return Ok(None);
                     }
+                    let standing = toolbox.asked().leaves_hold(doing.risky());
                     self.inner
                         .store
                         .allowed(
@@ -875,6 +876,7 @@ impl<'a> Draft<'a> {
                             self.turn.agent.id.clone(),
                             exact.clone(),
                             each_time,
+                            standing && !toolbox.asked().fed(),
                             Some(self.turn.id),
                         )
                         .await
@@ -957,6 +959,23 @@ impl<'a> Draft<'a> {
         } else {
             let verdict = judge(autonomy, &tools, self.folder(), &attached, doing.action);
             let verdict = trusted_by_all(verdict, autonomy, &trusts, doing);
+            let asked = toolbox.asked();
+            // Without what was let go, only what the bot does at "asks first" goes on.
+            let verdict = if verdict == Verdict::Allow
+                && !asked.leaves_hold(doing.risky())
+                && judge(
+                    autonomy.min(Autonomy::Ask),
+                    &tools,
+                    self.folder(),
+                    &attached,
+                    doing.action,
+                ) != Verdict::Allow
+                || verdict == Verdict::Allow && asked.fed() && doing.changes()
+            {
+                Verdict::Ask
+            } else {
+                verdict
+            };
             seen.iter().fold(verdict, |verdict, folders| {
                 within_seen(folders, self.folder(), &attached, doing.action, verdict)
             })

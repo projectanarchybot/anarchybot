@@ -3,9 +3,9 @@
 use std::sync::{Arc, PoisonError};
 
 use anarchy_store::{
-    AgentId, Audience, BotUsers, Browser, BrowserId, CameIn, ConversationId, Invitation,
-    InvitationId, JoinAsked, JoinRequest, NamedRole, Person, PersonId, PersonName, Role, RoleId,
-    Share, UsesBot,
+    AgentId, Audience, BotUsers, Browser, BrowserId, ConversationId, EntryKind, Invitation,
+    InvitationId, JoinAsked, JoinRequest, NamedRole, NewEntry, Person, PersonId, PersonName, Role,
+    RoleId, Share, UsesBot,
 };
 
 use crate::{
@@ -295,8 +295,15 @@ impl Core {
             .inner
             .store
             .answer_join(id, yes, now(), now() - IDLE_END);
-        if let Some(CameIn { name, tell, .. }) = answered.await? {
-            self.somebody_came(tell, name).await?;
+        if let Some(came) = answered.await? {
+            // From where they asked is no longer known: only the browser waits.
+            let entry = NewEntry {
+                device: came.device,
+                browser_id: Some(came.browser),
+                ..NewEntry::of(came.person, EntryKind::Invited)
+            };
+            self.note_entry(entry).await;
+            self.somebody_came(came.tell, came.name).await?;
         }
         self.inner.tell(Event::Workspace);
         Ok(())
@@ -447,7 +454,7 @@ impl Core {
 impl Inner {
     /// Stops at once what bots do for who may no longer have them do it: the answers, the
     /// calls and the browsers.
-    async fn stop_barred(&self) -> Result<(), CoreError> {
+    pub(crate) async fn stop_barred(&self) -> Result<(), CoreError> {
         for turn in self.store.barred_turns().await? {
             self.stop_agent(turn.barred.conversation_id.clone(), turn.agent_id)
                 .await?;

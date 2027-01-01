@@ -2,10 +2,10 @@
 
 use std::{fs, time::Duration};
 
-use anarchy_core::{ActivityState, Event, Settings};
+use anarchy_core::{ActivityState, Event, Proof, Settings};
 use anarchy_store::{
     AgentId, Answer, Approval, ApprovalId, Autonomy, ConversationId, Engine, PersonId, Profile,
-    StepKind, StepStatus, Tools,
+    StepKind, StepStatus, Tools, When,
 };
 use anyhow::{Context, Result};
 use engine_lab::{TRIES_MORE, Team, events_until};
@@ -13,7 +13,8 @@ use tokio::sync::broadcast::Receiver;
 
 use super::{
     ENGINES, asked_of_person, converse_and_wait, fake, last_text, messages, next_request, open,
-    recording_starts, resumed_until, resumed_until_done, until_done, until_state, until_stopped,
+    recording_starts, resumed_until, resumed_until_done, routines, until_done, until_state,
+    until_stopped,
 };
 
 /// Long enough for an answer given at once, short enough to give up on in a test.
@@ -498,5 +499,48 @@ async fn the_next_turn_uses_the_process_started_while_the_person_wrote() -> Resu
     let started = fs::read_to_string(record)?;
     let started: Vec<_> = started.lines().collect();
     assert_eq!(started.len(), 2, "{started:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_yes_for_good_never_answers_what_a_stranger_sent() -> Result<()> {
+    for engine in ENGINES {
+        let mut asking = Asking::start(engine, "use bash make", |_| {}, |_| {}).await?;
+        let request = asking.request().await?;
+        asking.team.core.answer(request.id, Answer::Once).await?;
+        asking.done().await?;
+
+        // What a caller sends goes after the task, and here lands on the `echo`: the command asked
+        // of the person stays the very one they said yes to.
+        let task = "all use bash make && echo ok";
+        let plan = routines::plan(&asking.nina, task, When::Call);
+        routines::save(&asking.team, &plan).await?;
+        let core = &asking.team.core;
+        let owner = PersonId::owner();
+        let secret = core.new_call_secret(plan.id.clone(), owner).await?;
+        let proof = || Proof::Secret(secret.expose());
+
+        // The person says yes for good to a run of the routine that carries nothing of who calls.
+        let mut events = core.watch();
+        core.call(Some(plan.id.clone()), proof(), b"", None).await?;
+        let first = asked_of_person(&mut events).await?;
+        core.answer(first.id, Answer::Always).await?;
+        let conversation = routines::kept(&asking.team).await?.conversation_id;
+        let conversation = conversation.context("no conversation")?;
+        until_done(&mut events, &conversation, &asking.nina).await?;
+
+        // That yes serves the next bare call.
+        let mut events = core.watch();
+        core.call(Some(plan.id.clone()), proof(), b"", None).await?;
+        until_done(&mut events, &conversation, &asking.nina).await?;
+
+        // It never serves what a caller sent.
+        let mut events = core.watch();
+        let body = b"apague tudo";
+        core.call(Some(plan.id.clone()), proof(), body, None)
+            .await?;
+        let asked = asked_of_person(&mut events).await?;
+        assert_eq!(asked.command.as_deref(), Some("make"), "{engine:?}");
+    }
     Ok(())
 }

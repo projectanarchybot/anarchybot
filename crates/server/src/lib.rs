@@ -55,6 +55,7 @@ mod named;
 mod noting;
 mod numbers;
 mod oauth;
+mod own_data;
 mod people;
 mod places;
 mod prepared;
@@ -62,6 +63,7 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod record;
 mod relocating;
 mod removal;
 mod reports_out;
@@ -97,7 +99,7 @@ use std::{
 
 use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
-use anarchy_store::Store;
+use anarchy_store::{PersonId, Store};
 use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
     Extension,
@@ -301,6 +303,8 @@ pub(crate) struct App {
     backups: Backups,
     copies: elsewhere::Copies,
     moving: Moving,
+    /// The one address that downloads what is a person's.
+    own_data: downloads::Once<PersonId>,
     carrying: carrying::Carrying,
     /// Where the links made beside the server wait.
     links: PathBuf,
@@ -607,6 +611,7 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             copies: elsewhere::Copies::new(&data),
             moving: Moving::new(moving),
+            own_data: downloads::Once::default(),
             carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
             history: happened::History::new(&data),
@@ -667,6 +672,7 @@ impl Server {
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
         app.spawn(awake::keep(Arc::clone(&app)));
         app.spawn(visits::watch(Arc::clone(&app)));
+        app.spawn(own_data::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
         app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));
         if app.anywhere.exists() {

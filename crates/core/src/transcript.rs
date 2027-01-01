@@ -18,6 +18,8 @@ pub struct Transcript {
     /// The names of the files that came with each message.
     files: HashMap<MessageId, Vec<String>>,
     after: i64,
+    /// Only what who asks wrote, without what of others it quotes.
+    only_mine: bool,
     /// What goes before the first message, until it went.
     head: String,
     /// What the conversation is called, for the name of the file.
@@ -34,7 +36,19 @@ impl Core {
         conversation_id: ConversationId,
     ) -> Result<Transcript, CoreError> {
         self.reach(&person, &conversation_id).await?;
-        let inner = &self.inner;
+        self.inner.transcript(person, conversation_id, false).await
+    }
+}
+
+impl Inner {
+    /// [`Core::transcript`] for who is already known to have a claim to it.
+    pub(crate) async fn transcript(
+        self: &Arc<Self>,
+        person: PersonId,
+        conversation_id: ConversationId,
+        only_mine: bool,
+    ) -> Result<Transcript, CoreError> {
+        let inner = self;
         let conversation = inner.store.conversation(conversation_id.clone()).await?;
         let language = inner.language_of(person.clone()).await?;
         let (zone, _) = inner.zone_of(Some(person.clone())).await?;
@@ -59,6 +73,7 @@ impl Core {
             zone,
             files,
             after: 0,
+            only_mine,
             head: format!("# {title}\n\n"),
             title,
         })
@@ -99,7 +114,8 @@ impl Transcript {
 
     fn write(&self, into: &mut String, message: &Written) {
         let files = self.files.get(&message.id);
-        if message.text.trim().is_empty() && files.is_none() {
+        let another = self.only_mine && !message.mine;
+        if another || message.text.trim().is_empty() && files.is_none() {
             return;
         }
         let (you, unnamed, attached, date) = self.language.pick(
@@ -117,7 +133,7 @@ impl Transcript {
             .unwrap_or_default();
         // Writing to a string never fails.
         let _ = write!(into, "**{author}**, {at}\n\n");
-        for piece in &message.quoted {
+        for piece in message.quoted.iter().filter(|_| !self.only_mine) {
             let _ = writeln!(into, "> {}\n", piece.replace('\n', "\n> "));
         }
         if !message.text.trim().is_empty() {
