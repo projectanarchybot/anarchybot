@@ -2078,7 +2078,7 @@ const pt = {
     readyPackaged: (version: string) => `A versão ${version} está pronta. Atualizar abre o instalador do sistema`,
     look: 'Procurar',
     update: 'Atualizar',
-    outside: 'Quem cuida do servidor atualiza o programa',
+    outside: 'Quem administra o servidor atualiza o programa',
     updates: {
       row: 'Horário e tipo de versão',
       change: 'Mudar horário e tipo de versão',
@@ -2102,7 +2102,7 @@ const pt = {
       checksum: 'O arquivo não confere com o publicado. Nada mudou',
       start: 'A versão nova não abriu. A de antes continua',
       write: 'Não deu para gravar a versão nova. A de antes continua',
-      installer: 'Não deu para abrir o instalador do sistema. Atualizar tenta de novo',
+      installer: 'Não foi possível abrir o instalador do sistema. Atualizar tenta novamente',
     },
     restart: 'Reiniciar',
     restartHelp: 'Espera os bots terminarem',

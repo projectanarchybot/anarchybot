@@ -2064,7 +2064,7 @@ const en: PageWords = {
     readyPackaged: (version: string) => `Version ${version} is ready. Update opens the installer of the system`,
     look: 'Look',
     update: 'Update',
-    outside: 'Who takes care of the server updates the program',
+    outside: 'The server administrator updates the program',
     updates: {
       row: 'Time and kind of version',
       change: 'Change the time and kind of version',
@@ -2088,7 +2088,7 @@ const en: PageWords = {
       checksum: 'The file does not match the published one. Nothing changed',
       start: 'The new version did not open. The one before goes on',
       write: 'Could not write the new version. The one before goes on',
-      installer: 'Could not open the installer of the system. Update tries again',
+      installer: 'The system installer could not be opened. Update tries again',
     },
     restart: 'Restart',
     restartHelp: 'Waits for the bots to finish',

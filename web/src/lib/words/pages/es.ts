@@ -2064,7 +2064,7 @@ const es: PageWords = {
     readyPackaged: (version: string) => `La versión ${version} está lista. Actualizar abre el instalador del sistema`,
     look: 'Buscar',
     update: 'Actualizar',
-    outside: 'Quien cuida el servidor actualiza el programa',
+    outside: 'Quien administra el servidor actualiza el programa',
     updates: {
       row: 'Hora y tipo de versión',
       change: 'Cambiar la hora y el tipo de versión',
@@ -2088,7 +2088,7 @@ const es: PageWords = {
       checksum: 'El archivo no coincide con el publicado. No cambió nada',
       start: 'La versión nueva no abrió. Sigue la anterior',
       write: 'No se pudo escribir la versión nueva. Sigue la anterior',
-      installer: 'No se pudo abrir el instalador del sistema. Actualizar lo intenta otra vez',
+      installer: 'No fue posible abrir el instalador del sistema. Actualizar lo intenta de nuevo',
     },
     restart: 'Reiniciar',
     restartHelp: 'Espera a que terminen los bots',
