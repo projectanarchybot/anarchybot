@@ -716,6 +716,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Care(
             CareCommand::Space
             | CareCommand::CleanSpace
+            | CareCommand::Happened
+            | CareCommand::Fix
+            | CareCommand::Fixing
+            | CareCommand::RemoveServer { .. }
+            | CareCommand::GiveUpRemoval
             | CareCommand::Moments
             | CareCommand::GoBack { .. }
             | CareCommand::Ahead { .. }
@@ -750,7 +755,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::SetUpdates { .. }
             | GeneralCommand::SetUsageMap { .. }
             | GeneralCommand::SetServerName { .. }
+            | GeneralCommand::SetBotsPaused { .. }
             | GeneralCommand::Restart { .. }
+            | GeneralCommand::PostponeRestart
             | GeneralCommand::StopProgram { .. }
             | GeneralCommand::UndoBotDefault,
         ) => Vec::new(),

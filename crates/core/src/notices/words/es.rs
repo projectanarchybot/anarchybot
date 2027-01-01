@@ -18,6 +18,7 @@ pub(super) const ES: Words = Words {
     visitor_waits: "Un visitante del sitio quiere hablar con una persona.",
     sign_in_ended: "Cerró tu sesión. Entra otra vez desde la Tienda.",
     open_there: "Abre la Tienda en el computador del servidor y conecta este servicio.",
+    bots_paused: "Los bots están en pausa. Tu mensaje queda guardado y se responde cuando vuelvan.",
     flow: [
         "Un paso se atrasó",
         "El primer elemento está listo para que lo veas",
@@ -35,6 +36,13 @@ pub(super) const ES: Words = Words {
     update_waiting: "Una versión nueva espera hace 7 noches, porque el servidor estaba en uso. \
         Actualiza en Ajustes cuando puedas.",
     away_from_to: ["El servidor estuvo fuera de", "a"],
+    why_out: [
+        "Se apagó.",
+        "Se reinició.",
+        "Faltó memoria.",
+        "Se quedó sin energía.",
+        "El programa se detuvo sin aviso.",
+    ],
     memory_filling: [
         "La memoria está casi llena. Lo que más ocupa: los bots trabajando.",
         "La memoria está casi llena. Lo que más ocupa: el navegador de los bots.",

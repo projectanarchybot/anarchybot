@@ -7,6 +7,7 @@ import anarchy.shared.link.Door
 import anarchy.shared.link.Said
 import anarchy.shared.link.Server
 import anarchy.shared.link.Why
+import anarchy.shared.link.askedOf
 import anarchy.shared.state.Pauses
 import anarchy.shared.state.Problem
 import anarchy.shared.state.SigningIn
@@ -247,5 +248,22 @@ class SigningInTest {
         val listing = Site { _, _ -> 200 to """{"computers":[{"id":1,"label":"Casa","address":"http://casa.test"}]}""" }
         val said = Account("https://site.test", null, "Android test", client = listing.client).computers("t")
         assertTrue((said as Said.Got).value.isEmpty())
+    }
+
+    @Test
+    fun whoIsInSaysThePasswordAgainForOneThingTheHomeAsked() {
+        val asked = askedOf("https://site.test:4443/confirm#mark.secret-1.casa.anarchy.test:4443")
+        assertEquals("secret-1", asked)
+        val answering =
+            Site { request, _ ->
+                200 to
+                    if (request.url.encodedPath == "/api/app/confirm") """{"confirmation":"a.b"}""" else """{"computers":[]}"""
+            }
+        val said = Account("https://site.test", null, "Android test", client = answering.client).confirm("t", 7, "certa", "secret-1")
+        assertEquals("a.b", (said as Said.Got).value)
+        assertTrue(answering.asked.last().second.contains(""""of":"secret-1""""))
+        assertTrue(answering.asked.last().second.contains(""""id":7"""))
+        // What is not a page of confirming asks nothing of the site.
+        assertNull(askedOf("https://site.test/sure#mark"))
     }
 }

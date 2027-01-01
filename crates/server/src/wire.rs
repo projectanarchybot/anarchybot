@@ -11,6 +11,7 @@ use anarchy_core::{
 use crate::programs::ProgramsPlace;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
+use crate::{pulse, removal, updating};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
@@ -1911,6 +1912,21 @@ pub(crate) enum AccountCommand {
 pub(crate) enum CareCommand {
     Space,
     CleanSpace,
+    /// What happened to the server in the last 90 days, in its own marks.
+    Happened,
+    /// Looks at everything and puts right what loses nothing.
+    Fix,
+    /// How far that went.
+    Fixing,
+    /// Erases everything the server kept, after the time to give up, and after a copy unless
+    /// told not to. `name` is the one of the server, typed by the person.
+    RemoveServer {
+        name: String,
+        copy: bool,
+        code: Option<String>,
+    },
+    /// Gives up a removal that did not start erasing.
+    GiveUpRemoval,
     Moments,
     /// Puts everything back as it was at `at`, and starts again.
     GoBack {
@@ -2013,10 +2029,16 @@ pub(crate) enum GeneralCommand {
     SetUsageMap {
         on: bool,
     },
-    /// Once no bot is at work, unless `atOnce`.
+    /// Pauses every bot at once, or lets them work again.
+    SetBotsPaused {
+        paused: bool,
+    },
+    /// Once no bot is at work, unless `atOnce`. Others who are there are warned first.
     Restart {
         at_once: bool,
     },
+    /// Ten minutes more before a restart that was warned about, asked by anyone who is there.
+    PostponeRestart,
     StopProgram {
         pid: u32,
     },
@@ -2196,6 +2218,10 @@ pub(crate) enum Reason {
     Offline,
     Invalid,
     Busy,
+    /// Every bot is paused.
+    Paused,
+    /// The copy before removing the server was not kept.
+    NotCopied,
     Limit,
     Changed,
     NoRoom,
@@ -3006,6 +3032,18 @@ pub(crate) struct Workspace<'a> {
     /// The name is one a person chose.
     #[serde(rename = "serverNamed", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) server_named: bool,
+    /// Every bot is paused: what is sent waits.
+    #[serde(rename = "botsPaused", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) bots_paused: bool,
+    /// The program is about to start again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) restarting: Option<Box<updating::Restarting>>,
+    /// The server was out for a while before this start.
+    #[serde(rename = "wasOut", skip_serializing_if = "Option::is_none")]
+    pub(crate) was_out: Option<Box<pulse::WasOut>>,
+    /// The server is being removed, which only owners see.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) removal: Option<Box<removal::Shown>>,
     /// What one file may weigh.
     #[serde(rename = "largestFile")]
     pub(crate) largest_file: u64,

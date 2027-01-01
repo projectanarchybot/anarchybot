@@ -26,6 +26,7 @@ val COMMANDS_SENT =
         "answerSaid",
         "shareLocation",
         "answerArrival",
+        "confirmPerson",
         "payAlone",
         "alarmDone",
         "listening",
@@ -63,7 +64,7 @@ val COMMANDS_SENT =
         "undoAdjustment",
         "pair",
         "setDevice",
-    ) + CALL_COMMANDS + PAGE_COMMANDS + REPORT_COMMANDS
+    ) + CALL_COMMANDS + PAGE_COMMANDS + REPORT_COMMANDS + CARE_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(
@@ -206,6 +207,9 @@ object Commands {
         put("id", id)
         put("yes", yes)
     }
+
+    /** Answered with the page of the site where the person says it is them, for `action`. */
+    fun confirmPerson(action: String) = plain("confirmPerson") { put("action", action) }
 
     fun payAlone(agentId: String) = plain("payAlone") { put("agentId", agentId) }
 

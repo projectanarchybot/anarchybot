@@ -85,6 +85,7 @@ async fn unsigned(contained: bool) -> Result<Running> {
         contained,
         managed: false,
         packaged: None,
+        warning: None,
     };
     Running::configured(folders, config).await
 }

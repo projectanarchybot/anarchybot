@@ -7,6 +7,7 @@ mod acp_tools;
 mod adjusting;
 mod agent_browser;
 mod alarms;
+mod all_paused;
 mod answer_reports;
 mod apart;
 mod apart_answers;
@@ -220,7 +221,7 @@ pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
-    Status as VoiceStatus,
+    State as VoiceState, Status as VoiceStatus,
 };
 pub use apart::Aside;
 pub use apps::AskedForApp;
@@ -272,7 +273,7 @@ pub use models::{Models, Offers};
 pub use notes::NotesFolder;
 pub use notices::{
     BotStatus, Most, NoticeStatus, NumberProblem, NumberState, Trial, TrialWhy, WhatsappStatus,
-    WhyNotice,
+    WhyNotice, WhyOut,
 };
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
@@ -619,6 +620,7 @@ struct Inner {
     rescheduled: Notify,
     /// Up to when the automations set off by time were looked at.
     noted_through: AtomicI64,
+    pause: all_paused::Pause,
     /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
     /// creates the entry.
     signals: Mutex<HashMap<TurnId, Signals>>,
@@ -700,6 +702,7 @@ impl Core {
         let server_id = store.server_id().await?;
         let people = sync::RwLock::new(store.person_names().await?.into());
         let faces = sync::RwLock::new(store.faces().await?.into());
+        let paused_at = store.bots_paused_at().await?;
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let public_only = Http::public().map_err(|_| CoreError::Crypto)?;
@@ -784,6 +787,7 @@ impl Core {
             handsets: alarms::Handsets::default(),
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
+            pause: all_paused::Pause::new(paused_at.is_some()),
             signals: Mutex::default(),
             turns_at_once: AtomicUsize::new(settings.turns_at_once.max(1)),
             automatic_at_once: settings.turns_at_once.max(1),

@@ -156,6 +156,21 @@ data class ServerSettings(
     val connectors: List<Connector> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val engines: List<Program> = emptyList(),
+    val backup: LastCopy? = null,
+    val terminal: TerminalState? = null,
+)
+
+/** The part of the copies the card of the server shows. */
+@Serializable
+data class LastCopy(
+    val at: Long? = null,
+    val failed: Boolean = false,
+)
+
+/** `needsCode`: what turns it on, and what removes the server, takes the code of the program. */
+@Serializable
+data class TerminalState(
+    val needsCode: Boolean = false,
 )
 
 /** With `places` over one it is a link for several, `used` of which came in. */

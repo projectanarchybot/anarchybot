@@ -486,6 +486,14 @@ export type Workspace = {
   serverName?: string
   /** The name is one a person chose. */
   serverNamed?: true
+  /** Every bot is paused: what is sent waits until they are back. */
+  botsPaused?: true
+  /** For owners: the server is being removed. */
+  removal?: Removal
+  /** The program is about to start again, at `at`; `update`: as a newer version. */
+  restarting?: { at: number; update?: true }
+  /** The server was out from `from` to `at`. Without `why` it came back as another version. */
+  wasOut?: { from: number; at: number; why?: WhyOut }
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -2142,7 +2150,7 @@ export type Link =
   | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'paused' | 'notCopied' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -2424,6 +2432,9 @@ export type BrowserState = {
   height: number
   /** Where the agent last acted. */
   mark: { x: number; y: number; width: number; height: number } | null
+  /** The box of the proof the person was called to do, while they have the browser. `framed`: it is
+   * the frame of the service that asks, whose own box is smaller. */
+  proof?: { x: number; y: number; width: number; height: number; framed: boolean }
   log: { deed: BrowserDeed; on: string; ok: boolean | null; afterMs: number }[]
   tabs: BrowserTab[]
   /** Everything is fetched at the site shown, advertising included. */
@@ -2573,6 +2584,7 @@ export type Sensitive =
   | 'setAwake'
   | 'export'
   | 'setAccountSure'
+  | 'removeServer'
 
 export type PlacesQuestion =
   | { type: 'places' }
@@ -2716,10 +2728,51 @@ export type Copies = {
   takes: boolean
 }
 
+/** Why the server was out: by its own marks and what the system says, never a guess. */
+export type WhyOut = 'off' | 'restarted' | 'memory' | 'power' | 'stopped'
+
+/** What "Consertar" looks at, in the order it does. */
+export type FixPart = 'disk' | 'database' | 'internet' | 'clock' | 'certificate' | 'claude' | 'codex' | 'browser' | 'voice' | 'copy'
+
+/** What is missing that only a person gives. */
+export type FixWhy = 'full' | 'damaged' | 'offline' | 'unreached' | 'wrongTime' | 'noCertificate' | 'notThere' | 'signedOut' | 'notCopied' | 'unknown'
+
+/** `fixed` was not right and was put right. */
+export type FixFound = { part: FixPart } & ({ state: 'fine' | 'fixed' } | { state: 'needs'; why: FixWhy })
+
+/** The looking that goes on, or how the last one ended. */
+export type Fixing = { running: boolean; now?: FixPart; found: FixFound[]; tookMs?: number }
+
+/** One thing that happened to the server. */
+export type Mark = { at: number } & (
+  | { what: 'out'; from: number; why: WhyOut }
+  | { what: 'version'; from: number; version: string; newer: boolean }
+  | { what: 'wentBack'; to: number }
+  | { what: 'notWentBack' }
+  | { what: 'copied'; bytes: number }
+  | { what: 'notCopied' }
+  | { what: 'repaired'; part: FixPart }
+  | { what: 'diskShort' }
+)
+
+/**
+ * How a removal of the server goes. `at`: when the erasing starts, absent while the copy is made.
+ * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too;
+ * `command` takes it away where the server may not.
+ */
+export type Removal = { at?: number; download?: true; erasing?: true; programGoes?: true }
+
 /** What each question about keeping the server well is answered with, all under `care`. */
 type CareAnswers = {
   space: Space
   cleanSpace: Space
+  /** The newest first, of the last 90 days. */
+  happened: { marks: Mark[] }
+  /** Starts to look at everything, unless that is going on. */
+  fix: Fixing
+  fixing: Fixing
+  removeServer: { removal?: Removal }
+  giveUpRemoval: { removal?: Removal }
   moments: Moments
   goBack: Moments
   ahead: Ahead
@@ -2753,6 +2806,15 @@ type CareAnswers = {
 export type CareQuestion =
   | { type: 'space' }
   | { type: 'cleanSpace' }
+  | { type: 'happened' }
+  | { type: 'fix' }
+  | { type: 'fixing' }
+  /**
+   * Answered once the copy is out. `code`: as `setAwake` takes it, or a confirmation of the site.
+   * Nothing is erased for five minutes, in which `giveUpRemoval` stops it.
+   */
+  | { type: 'removeServer'; name: string; copy: boolean; code?: string }
+  | { type: 'giveUpRemoval' }
   | { type: 'moments' }
   /** Starts the server again, as it was then. */
   | { type: 'goBack'; at: number }
@@ -3841,11 +3903,14 @@ export type GeneralQuestion =
   | { type: 'setTimeZone'; zone: string | null }
   | { type: 'lookProgram' }
   | { type: 'updateProgram' }
+  /** Ten minutes more before a restart that was warned about, asked by anyone who is there. */
+  | { type: 'postponeRestart' }
   | { type: 'setSelfUpdate'; on: boolean }
   | { type: 'setUpdates'; atNight: boolean; test: boolean }
   | { type: 'setUsageMap'; on: boolean }
   /** With nothing written, the server goes back to the name of its computer. */
   | { type: 'setServerName'; name: string }
+  | { type: 'setBotsPaused'; paused: boolean }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }
   | ({ type: 'setBotDefault'; agents: string[] } & BotWay)

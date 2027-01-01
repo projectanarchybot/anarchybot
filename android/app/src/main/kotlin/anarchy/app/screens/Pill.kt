@@ -15,6 +15,7 @@ import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.Session
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
@@ -171,7 +172,17 @@ fun Line(
         Arrangement.spacedBy(8.dp),
         Alignment.CenterVertically,
     ) {
-        Say(w.pill_offline, Modifier.weight(1f), LetterSizes.s13, colors.orangeInk)
-        if (retry != null) Button(w.pill_retry, retry, height = 36.dp)
+        // Out because it is starting again: said as it is, and not as a fault.
+        val coming = state.workspace?.restarting
+        val pages = if (coming == null) null else pageWords()
+        val said =
+            if (coming == null || pages == null) {
+                w.pill_offline
+            } else {
+                val what = if (coming.update) pages.care_restart_updating else pages.care_restart_restarting
+                "$what. ${pages.care_restart_usually}"
+            }
+        Say(said, Modifier.weight(1f), LetterSizes.s13, colors.orangeInk)
+        if (retry != null) Button(pages?.care_restart_tryNow ?: w.pill_retry, retry, height = 36.dp)
     }
 }
