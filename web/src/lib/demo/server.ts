@@ -568,6 +568,11 @@ export class DemoServer implements Connection {
   /** What each question gets back. Refusals are thrown, in the words of the server. */
   #respond(question: Question): unknown {
     switch (question.type) {
+      // A browser has no notices of a phone to tell of.
+      case 'phoneNotices':
+        return []
+      case 'takePhoneNotices':
+        return
       case 'places':
       case 'confirmPerson':
       case 'setAccountSure':

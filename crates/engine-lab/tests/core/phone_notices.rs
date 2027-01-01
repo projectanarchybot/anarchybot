@@ -158,7 +158,7 @@ async fn an_automation_of_the_person_begins_with_the_notice_of_the_app_and_its_w
 {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let owner = PersonId::owner();
-    let waiting = plan("notice_arrived", vec![step(&nina, "avise", false)]);
+    let waiting = plan("notice_arrived", vec![step(&nina, "avise")]);
     let waiting = with(with(waiting, "app", "escola"), "words", "reunião pais");
     save(&team, &waiting).await?;
     let mut events = team.core.watch();
@@ -190,7 +190,7 @@ async fn an_automation_of_the_person_begins_with_the_notice_of_the_app_and_its_w
 async fn what_one_phone_announces_is_not_seen_by_another_person() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let (owner, bia) = (PersonId::owner(), joined(&team, "Bia").await?);
-    let mine = plan("notice_arrived", vec![step(&nina, "avise", false)]);
+    let mine = plan("notice_arrived", vec![step(&nina, "avise")]);
     save(&team, &mine).await?;
 
     take(&team, &bia, vec![notice("a", BANK, "Compra", BOUGHT)?]).await?;

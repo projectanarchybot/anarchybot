@@ -2557,11 +2557,11 @@ export type Sensitive =
   | 'export'
   | 'setAccountSure'
 
+/** What the phone announced, of the apps its person picked, and what they see of it. */
+export type PhoneNoticeQuestion = { type: 'takePhoneNotices'; notices: PhoneNotice[] } | { type: 'phoneNotices' }
+
 export type PlacesQuestion =
   | { type: 'places' }
-  /** What the phone announced, of the apps its person picked, and what they see of it. */
-  | { type: 'takePhoneNotices'; notices: PhoneNotice[] }
-  | { type: 'phoneNotices' }
   /**
    * Where the computer is open to others besides, `joinAccount` takes the code of the program.
    * Away from it, `leaveAccount` and `setAccountSure` take that code or a confirmation of the site.
@@ -3231,6 +3231,7 @@ export type Question =
   | SettingsQuestion
   | EntryQuestion
   | PlacesQuestion
+  | PhoneNoticeQuestion
   | PreparingQuestion
   | CareQuestion
   | ToolQuestion

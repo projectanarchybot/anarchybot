@@ -159,11 +159,11 @@ class HeardTest : Walking("heard") {
         tag: String,
         title: String,
         text: String,
-    ) {
+    ): String {
         val (out, into) = instrumentation.uiAutomation.executeShellCommandRw("sh")
         ParcelFileDescriptor.AutoCloseOutputStream(into).use {
             it.write("cmd notification post -t '$title' $tag '$text'\n".toByteArray())
         }
-        ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
+        return ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes().decodeToString() }
     }
 }
