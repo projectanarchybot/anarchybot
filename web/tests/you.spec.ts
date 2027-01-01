@@ -101,9 +101,9 @@ test('long names and emoji stay inside, on a phone too', async ({ page }) => {
   const problems = problemsOf(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still#/configuracoes/perfil')
-  // Above the switch of the advanced way, as drawn.
-  const [top, mode] = await Promise.all([you(page).boundingBox(), page.getByRole('switch', { name: /Modo avançado/ }).boundingBox()])
-  expect(top!.y).toBeLessThan(mode!.y)
+  // Above what else the profile holds, as drawn.
+  const [top, away] = await Promise.all([you(page).boundingBox(), card(page, 'Estou fora').boundingBox()])
+  expect(top!.y).toBeLessThan(away!.y)
   await you(page).getByRole('button', { name: 'Dizer' }).click()
   await written(page).getByRole('textbox', { name: 'Seu nome' }).fill('🌻abcdefghijklmnopqrstuvwxyzabcdefghij')
   await written(page).getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Maria Aparecida dos Santos Albuquerque')
@@ -118,7 +118,7 @@ test('who has a photo is drawn by it among the people', async ({ page }) => {
   await givePhoto(page, 'black')
   await dialog(page, 'Ajustar foto').getByRole('button', { name: 'Usar foto' }).click()
   await written(page).getByRole('button', { name: 'Salvar' }).click()
-  await page.getByRole('main').getByRole('link', { name: /^Pessoas/ }).click()
+  await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
   await expect(page.getByRole('listitem').filter({ hasText: 'Rafa' }).locator('img')).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Bia' }).locator('img')).toHaveCount(0)
 })

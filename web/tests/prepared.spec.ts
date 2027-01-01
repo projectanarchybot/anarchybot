@@ -145,7 +145,7 @@ test('a memory changed by another waits for who wrote it', async ({ page }) => {
 
 test('what the group knows is added, changed and removed without closing the group', async ({ page }) => {
   const group = await groupFacts(page)
-  await group.getByRole('button', { name: 'Adicionar' }).click()
+  await group.getByRole('button', { name: 'Adicionar', exact: true }).click()
   const fact = group.getByRole('textbox', { name: 'O que o grupo deve saber' })
   await fact.fill('O lixo passa na terça')
   await fact.press('Enter')

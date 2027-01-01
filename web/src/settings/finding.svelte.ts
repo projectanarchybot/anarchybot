@@ -5,17 +5,42 @@ export type Findable = CardName | 'voce' | 'ausente' | 'modo' | 'regras' | 'feit
 
 export const sought = $state<{ name?: Findable }>({})
 
+/**
+ * Brings a card into view with the focus on it, and keeps it there while what is above it arrives,
+ * until the person moves.
+ */
+export function bringIntoView(card: HTMLElement): () => void {
+  const bring = () => card.scrollIntoView({ block: 'nearest' })
+  bring()
+  card.focus({ preventScroll: true })
+  const grown = new ResizeObserver(bring)
+  const moved = new AbortController()
+  const stop = () => {
+    grown.disconnect()
+    moved.abort()
+  }
+  for (const type of ['wheel', 'pointerdown', 'keydown'] as const) addEventListener(type, stop, { capture: true, passive: true, signal: moved.signal })
+  if (card.parentElement) grown.observe(card.parentElement)
+  return stop
+}
+
 /** Brings the card that was looked for into view and marks it, until the person moves on from it. */
 export const marked = (name: Findable) => (card: HTMLElement) => {
   if (sought.name !== name) return
-  card.scrollIntoView({ block: 'nearest' })
-  card.focus({ preventScroll: true })
+  const stop = bringIntoView(card)
   card.style.outline = '2px solid var(--blue)'
   card.style.outlineOffset = '2px'
   const unmark = () => {
     card.style.outline = card.style.outlineOffset = ''
-    sought.name = undefined
+    // The focus is also lost when what holds it leaves the screen, in the middle of an update,
+    // where no state may be written.
+    queueMicrotask(() => {
+      if (sought.name === name) sought.name = undefined
+    })
   }
   card.addEventListener('focusout', unmark, { once: true })
-  return () => card.removeEventListener('focusout', unmark)
+  return () => {
+    stop()
+    card.removeEventListener('focusout', unmark)
+  }
 }

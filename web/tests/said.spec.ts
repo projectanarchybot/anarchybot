@@ -144,10 +144,10 @@ test('a request not understood is said again above it, twice at most, and goes o
   await expect(page.getByRole('button', { name: 'Autorizar', exact: true })).toBeVisible()
 })
 
-/** The settings of backup, with the old conversations as the server has them. */
-async function openBackup(page: Page, shown: Workspace = workspace): Promise<Server> {
+/** The card of the old conversations, or that of backup where who is not the owner has them. */
+async function openBackup(page: Page, shown: Workspace = workspace, part: 'antigas' | 'backup' = 'antigas'): Promise<Server> {
   const server = await Server.on(page)
-  await page.goto('/#/configuracoes/backup')
+  await page.goto(`/#/configuracoes/${part}`)
   await server.welcome(shown)
   await server.reply('settings', { settings: emptySettings })
   return server
@@ -182,7 +182,7 @@ test('old conversations leave only when turned on, and one can be kept', async (
 })
 
 test('who is not the owner has only their old conversations where the backup is', async ({ page }) => {
-  const server = await openBackup(page, { ...workspace, me: { id: 'bia', role: 'member' } })
+  const server = await openBackup(page, { ...workspace, me: { id: 'bia', role: 'member' } }, 'backup')
   await server.reply('leaving', { leaving: { conversations: [] } })
   await expect(page.getByRole('switch', { name: 'Apagar conversas paradas' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Restaurar no tempo' })).toHaveCount(0)

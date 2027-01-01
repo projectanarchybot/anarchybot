@@ -20,7 +20,7 @@ const entries: Entry[] = [
   line(1, { kind: 'wrongCode', times: 3, place: 'home' }),
 ]
 
-async function openSettings(page: Page, part: 'acesso' | 'backup' | 'perfil'): Promise<Server> {
+async function openSettings(page: Page, part: 'acesso' | 'antigas' | 'backup' | 'perfil'): Promise<Server> {
   const server = await Server.on(page)
   await page.goto(`/#/configuracoes/${part}`)
   await server.welcome(house)
@@ -71,7 +71,7 @@ async function answerSound(page: Page, server: Server, audioDays?: number): Prom
 }
 
 test('old recordings are kept until the person turns it on', async ({ page }) => {
-  const server = await openSettings(page, 'backup')
+  const server = await openSettings(page, 'antigas')
   await answerSound(page, server)
   const on = page.getByRole('switch', { name: 'Apagar áudios antigos' })
   await expect(on).not.toBeChecked()
@@ -107,7 +107,7 @@ for (const theme of ['light', 'dark'] as const) {
       const problems = problemsOf(page)
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       await page.setViewportSize({ width, height })
-      const server = await openSettings(page, 'backup')
+      const server = await openSettings(page, 'antigas')
       await answerSound(page, server, 90)
       await expect(page.locator('#opening')).toHaveCount(0)
       await page.getByRole('switch', { name: 'Apagar áudios antigos' }).scrollIntoViewIfNeeded()

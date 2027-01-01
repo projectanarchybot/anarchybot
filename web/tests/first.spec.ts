@@ -171,7 +171,7 @@ test('a computer reached from another is called by the name of the server', asyn
   const away = new URL(baseURL!)
   away.hostname = 'casa.localhost'
   await page.goto(`${away.origin}/?scene=first&called=Casa`)
-  await expect(main(page)).toContainText('Só no computador “Casa”, cópia por dia')
+  await expect(main(page)).toContainText('Só no computador “Casa”, um backup por dia')
   await expect(main(page)).not.toContainText('neste computador')
 })
 

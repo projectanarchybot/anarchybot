@@ -18,7 +18,8 @@
     [t.move.items, again.items],
     [t.move.bot, again.bot ? [again.bot] : []],
     [t.move.number, again.number ? [again.number] : []],
-    [t.elsewhere.title, again.elsewhere ? [again.elsewhere] : []],
+    // Where it is kept is an address, which no screen shows: its name says enough.
+    [t.elsewhere.title, again.elsewhere ? [''] : []],
   ] satisfies Group[]).filter(([, names]) => names.length > 0))
 </script>
 
@@ -26,7 +27,7 @@
   <div class="flex flex-col gap-1">
     <h3 class="font-semibold">{t.move.typeAgain}</h3>
     {#each groups as [what, names] (what)}
-      <p class="[overflow-wrap:anywhere]">{what}: {list(names)}</p>
+      <p class="[overflow-wrap:anywhere]">{what}{#if names.some(Boolean)}: {list(names)}{/if}</p>
     {/each}
   </div>
 {/if}

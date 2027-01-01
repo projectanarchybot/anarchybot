@@ -14,7 +14,7 @@ const OLD = [
   ['dados', 'Seus dados', 'Seus dados'],
   ['backup', 'Servidor', 'Backup'],
   ['acesso', 'Dispositivos', 'Acesso'],
-  ['confianca', 'Permissões', 'Confiança'],
+  ['confianca', 'Permissões', 'Sempre permitido'],
   ['lugar', 'Servidor', 'Acesso de qualquer lugar'],
 ] as const
 
@@ -36,14 +36,15 @@ for (const width of [1440, 390]) {
       await openSettings(page, 'pessoas')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pessoas')
       await openSettings(page, 'conectores')
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Loja')
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Serviços')
     })
   })
 }
 
 // Catches a section that is in the list and does not open, or whose name differs from its title.
 test('each section of the list opens under its own name', async ({ page }) => {
-  await openSettings(page)
+  // The scene with a main bot, without which there is nobody to suggest anything.
+  await openSettings(page, '', 'scene=day')
   const names = ['Perfil', 'Aparência e conversa', 'Avisos e sons', 'Sugestões', 'Permissões', 'Seus dados', 'Dispositivos', 'Provedores de IA', 'Bots', 'Pessoas', 'Servidor']
   for (const name of names) {
     await page.getByRole('main').getByRole('link', { name: new RegExp(`^${name}`) }).click()
@@ -56,7 +57,7 @@ test('each section of the list opens under its own name', async ({ page }) => {
 
 // Catches a result of the search that does not say where it is, or does not take the person there.
 test('the search says which section each card is in', async ({ page }) => {
-  await openSettings(page)
+  await openSettings(page, '', 'scene=still&voice=on')
   await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('som')
   const result = page.getByRole('button', { name: /^Voz/ })
   await expect(result).toContainText('Aparência e conversa')

@@ -71,7 +71,7 @@ test('folders are made, a file is moved and found, and a text is written', async
   await press(page, 'Enviar')
   await expect(page.getByText('Enviado.')).toBeVisible()
 
-  await press(page, 'Google Drive Ligar')
+  await press(page, 'Google Drive Conectar')
   await expect(dialog(page, 'Conectar o Google Drive')).toContainText('Nada é enviado para fora.')
   await dialog(page, 'Conectar o Google Drive').getByRole('button', { name: 'Fechar' }).click()
   expect(problems).toEqual([])

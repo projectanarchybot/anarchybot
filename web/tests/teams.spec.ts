@@ -120,7 +120,7 @@ test('a system is linked by its address and a key that goes to the vault', async
   await dialog.getByRole('button', { name: 'Conectar' }).click()
 
   await expect(dialog).toHaveCount(0)
-  const said = page.locator('article').filter({ hasText: 'Liguei Portal' })
+  const said = page.locator('article').filter({ hasText: 'Conectei Portal' })
   await expect(said).toContainText('https://portal.exemplo.com.br')
   await expect(said).not.toContainText('chave-de-exemplo')
   expect(problems).toEqual([])

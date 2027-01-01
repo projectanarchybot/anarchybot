@@ -71,7 +71,7 @@ test('a version that passed ill, or was stopped, is said on its row', async ({ p
   await expect(program.getByRole('button', { name: 'Procurar' })).toBeVisible()
 
   program = await openSettings(page, 'apart')
-  await expect(program).toContainText('O que foi escrito desde hoje, 9:12 ficou guardado à parte')
+  await expect(program).toContainText('O que foi escrito desde hoje, 9:12 ficou salvo à parte')
 
   program = await openSettings(page, 'stopped')
   await expect(program).toContainText('A 1.5 foi interrompida para correção. A próxima chega sozinha')

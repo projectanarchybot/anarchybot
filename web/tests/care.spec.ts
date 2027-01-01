@@ -117,7 +117,7 @@ test('another program gets a key, is told what it asked and loses the access', a
   await clean(page)
   await giving.getByRole('button', { name: 'Criar chave' }).click()
   const made = dialog(page, 'Meu editor')
-  await expect(made).toContainText('a chave não aparece de novo')
+  await expect(made).toContainText('a chave não aparece novamente')
   await made.getByRole('button', { name: 'Copiar a chave' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^anb-/)
   await made.getByRole('button', { name: 'Fechar' }).click()

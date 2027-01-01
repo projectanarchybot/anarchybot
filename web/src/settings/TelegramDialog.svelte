@@ -112,7 +112,6 @@
         way="telegram"
         tied={bot.tied}
         code={bot.code}
-        open={bot.phone && { href: bot.phone.open, label: t.chatPicture.open }}
         chatting={t.notices.chatWith(bot.name)}
         {change}
       />

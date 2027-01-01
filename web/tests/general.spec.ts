@@ -73,8 +73,9 @@ test('doing the simplest requests without a bot is turned off and on', async ({ 
 })
 
 test('a default is changed for the followers, who has its own way is matched, and it is undone', async ({ page }) => {
-  await openSettings(page, 'provedores')
+  await open(page, 'aparencia')
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
+  await openSettings(page, 'provedores')
   const defaults = card(page, 'Padrão dos bots')
   await expect(defaults).toContainText('Seguido por 9 de 11')
   await expect(defaults).toContainText('Seguido por 11 de 11')

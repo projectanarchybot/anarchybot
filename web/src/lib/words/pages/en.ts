@@ -4422,7 +4422,7 @@ const en: PageWords = {
     openIt: 'Open',
     mentionedIn: 'Mentioned in',
     proposed: 'There is a proposal',
-    wantsToKeep: (name) => `${name} wants to keep`,
+    wantsToKeep: (name) => `${name} asks to keep`,
     wantsNote: 'A note for itself',
     keep: 'Keep',
     discard: 'Discard',

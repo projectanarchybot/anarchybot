@@ -29,6 +29,8 @@ test('after only a greeting, one touch sends what is usually asked', async ({ pa
   greeted(server)
   await server.reply('usual', { usual: REQUESTS })
   await expect(chips(page)).toHaveCount(3)
+  // By its own address, so that a phone shows the conversation and not the list.
+  await page.evaluate(() => (location.hash = '#/conversa/c1'))
 
   for (const scheme of ['light', 'dark'] as const) {
     for (const [size, viewport] of [['wide', { width: 1280, height: 800 }], ['phone', { width: 390, height: 780 }]] as const) {
