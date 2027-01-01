@@ -1437,8 +1437,13 @@ impl Inner {
     }
 
     /// What a turn is told of the group it is in.
-    async fn group_of(&self, id: &ConversationId, turn: Option<TurnId>) -> GroupTurn {
-        let group = self.store.group_turn(id.clone(), turn).await;
+    async fn group_of(
+        &self,
+        id: &ConversationId,
+        turn: Option<TurnId>,
+        agent: &AgentId,
+    ) -> GroupTurn {
+        let group = self.store.group_turn(id.clone(), turn, agent.clone()).await;
         group.unwrap_or_else(|error| {
             log("could not read the group of a conversation", &error);
             GroupTurn::default()
@@ -1495,7 +1500,7 @@ impl Inner {
         brief.push_str(&self.pays_brief(agent, sight.clone()).await);
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
-        let group = self.group_of(conversation_id, turn_id).await;
+        let group = self.group_of(conversation_id, turn_id, &agent.id).await;
         if !group.told.is_empty() {
             brief.push_str("\n\nThe people of this group tell every bot in it:\n");
             brief.push_str(&group.told);
@@ -1575,10 +1580,15 @@ impl Inner {
             offered.push(card_tool());
         }
         let kept = !self.unkept.has(conversation_id);
+        // Nothing to read, no tool: the first note is the person's.
         if kept {
-            offered.push(notes_tool());
+            match self.store.subject_notes(conversation_id.clone()).await {
+                Ok(notes) if !notes.is_empty() => offered.push(notes_tool()),
+                Ok(_) => {}
+                Err(error) => log("could not read the notes of a subject", &error),
+            }
         }
-        if kept && attended && group.several {
+        if kept && attended && group.with_others {
             offered.push(vote_tool());
         }
         let in_conversation = Arc::new(InConversation {

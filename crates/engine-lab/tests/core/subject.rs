@@ -32,11 +32,12 @@ async fn a_bot_opens_a_vote_reads_it_and_adds_to_the_notes() -> Result<()> {
         .cast_vote(id.clone(), vote, owner, vec![1])
         .await?;
 
-    let told = ask(&team, &id, &lia, "@Lia tool group_vote {}").await?;
+    // Lia was the last asked, so no name is needed, and the command has to come first.
+    let told = ask(&team, &id, &lia, "tool group_vote {}").await?;
     ensure!(told.contains("9:00: 1"), "{told}");
 
     let add = json!({"add": ["Levar agua"]});
-    ask(&team, &id, &lia, &format!("@Lia tool subject_notes {add}")).await?;
+    ask(&team, &id, &lia, &format!("tool subject_notes {add}")).await?;
     let notes = team.core.subject_notes(id).await?;
     ensure!(notes == "Levar agua", "{notes}");
     Ok(())
