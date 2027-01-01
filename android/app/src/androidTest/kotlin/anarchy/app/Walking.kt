@@ -60,6 +60,12 @@ abstract class Walking(
         }
     }
 
+    /** As on a keyboard: the field of the lock takes keys, not text put in it. */
+    protected fun typePin() {
+        shell("input text $PIN")
+        shell("input keyevent KEYCODE_ENTER")
+    }
+
     /** A cookie of the real server, as who types its code in a browser gets one. */
     protected fun cameByCode(): Server = (graph.door().enter(address, argument("code")) as Entry.In).server
 

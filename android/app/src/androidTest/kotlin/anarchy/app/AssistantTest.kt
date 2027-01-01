@@ -136,9 +136,7 @@ class AssistantTest : Walking("assist") {
         assertFalse(device.hasObject(By.pkg(app)))
         // The screen is the one of the system: there is nothing of ours to take a picture of.
         keep("assistente-bloqueado", instrumentation.uiAutomation.takeScreenshot())
-        // The field of the lock takes keys, not text put in it.
-        shell("input text $PIN")
-        shell("input keyevent KEYCODE_ENTER")
+        typePin()
         arrives(tag("recorder"))
         device.pressBack()
         awaitGone(tag("recorder"))

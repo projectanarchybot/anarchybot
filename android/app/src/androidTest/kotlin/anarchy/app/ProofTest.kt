@@ -191,8 +191,8 @@ class ProofTest : Walking("proof") {
         device.wakeUp()
         shell("wm dismiss-keyguard")
         val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
-        requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the phone did not ask who it is" }.text = PIN
-        device.pressEnter()
+        assertTrue("the phone did not ask who it is", device.wait(Until.hasObject(pin), SHOWN_MS))
+        typePin()
         enlarged()
         passes()
         shell("locksettings clear --old $PIN")
