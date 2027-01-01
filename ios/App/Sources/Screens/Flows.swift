@@ -114,13 +114,7 @@ struct FlowsScreen: View {
     @ViewBuilder
     private var examples: some View {
         Title(pages.flows_examplesTitle, size: Letters.s16).padding(.top, 6)
-        Examples(
-            examples: flowExamples.indices.map { at in
-                Example(
-                    id: String(at), name: sampleWords(pages, at).name,
-                    detail: pages.flows_steps(flowExamples[at].bots.count), color: flowExamples[at].color)
-            }
-        ) { open("new:\($0)") }
+        Examples(examples: flowChoices(pages)) { open("new:\($0)") }
     }
 }
 

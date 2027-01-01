@@ -36,10 +36,10 @@ struct Home: View {
         let asksAway = away != nil && main.map { !waits($0) } == true
         let waiting = busy.filter(waits).count + (asksAway ? 1 : 0)
         let working = busy.filter { !waits($0) && !(asksAway && $0.id == main?.id) }.count
-        let going = (team.workspace?.runs ?? []).filter { $0.state == "running" }
         let today = Days.text(Date())
         let due = team.things([Questions.today(today)]).dueToday(today)
-        let quiet = busy.isEmpty && requests.isEmpty && going.isEmpty && away == nil
+        let quiet = busy.isEmpty && requests.isEmpty && team.going.isEmpty && away == nil
+        let onAStep = team.onAStep
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
@@ -54,8 +54,8 @@ struct Home: View {
                         AwayCard(graph: graph, main: main, away: away, first: requests.isEmpty)
                     }
                     RequestCards(graph: graph, way: way)
-                    ForEach(going) { RunCard(way: way, run: $0) }
-                    ForEach(busy) { work($0, team) }
+                    RunCards(graph: graph, way: way)
+                    ForEach(busy.filter { !onAStep.contains($0.id) || waits($0) }) { work($0, team) }
                     if !due.isEmpty { DueToday(due: due) }
                     ready(team)
                     coming(team)

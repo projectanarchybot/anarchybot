@@ -103,7 +103,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   // The settings, a section for each subject.
   'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'rules.help', 'standing.note', 'vault.note',
   'sites.listNote', 'sites.dataNote', 'ties.notes.help', 'ties.tell.help', 'places.note']
-/** What only the store of the Android app says so far: the words of the other systems stay as they were. */
+/** What only the stores of the apps say: the words the web reads with its first screens stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',
   'laterBots.bots', 'connectors.add', 'connectors.errors', 'connectors.atTheComputer', 'connectors.tellComputer', 'connectors.told',

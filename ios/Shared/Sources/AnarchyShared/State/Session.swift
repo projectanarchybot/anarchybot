@@ -23,7 +23,7 @@ public func now() -> Int64 {
 
 @TeamActor
 public final class Session: Listener {
-    private let door: Door
+    let door: Door
     public nonisolated let server: Server
     private let store: any Store
     private let link: Link
@@ -479,6 +479,8 @@ public final class Session: Listener {
         case .teams(let workspace):
             state.workspace = workspace
             keepSoon()
+        case .change(_, _, .serviceOffers(_, let person)) where person != state.me:
+            break
         case .change(_, let conversationId, let event):
             take(event, of: conversationId)
         case .look(let setting, let value):

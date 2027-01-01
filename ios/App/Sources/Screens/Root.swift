@@ -136,6 +136,7 @@ private struct Inside: View {
                 .modifier(ServerNews(graph: graph))
         }
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
+        .modifier(ServiceOpened(graph: graph, way: way))
         .sheet(isPresented: unshared) {
             SheetBox {
                 Failure(text: graph.unshared ?? "")
@@ -154,8 +155,6 @@ private struct Inside: View {
         }
         switch place.split(separator: "/").dropFirst().first {
         case "quadro": return (.board, [])
-        // The ready ones have no screen here: the apps are where they lead.
-        case "prontos": return (.apps, [])
         default: return (.home, screen(place).map { [$0] } ?? [])
         }
     }
@@ -283,6 +282,7 @@ private struct Page: View {
         case "limites": LimitsScreen(graph: graph)
         case "pessoas": PeopleScreen(graph: graph)
         case "arquivos": FilesScreen(graph: graph)
+        case "prontos": ShopScreen(graph: graph, way: way)
         case "email": MailScreen(graph: graph, way: way)
         default: EmptyView()
         }

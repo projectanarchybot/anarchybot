@@ -29,6 +29,8 @@ public struct Arrangement: Codable, Sendable, Equatable {
     @Lenient public var muted: [Muted] = []
     @Lenient public var shelved: [Shelved] = []
     @Lenient public var made: [String] = []
+    /// The apps of the menu; empty until the person chooses.
+    @Lenient public var apps: [String] = []
     public var way: OwnWay?
 }
 

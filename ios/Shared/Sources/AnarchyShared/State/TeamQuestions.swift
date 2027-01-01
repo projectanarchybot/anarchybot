@@ -36,3 +36,16 @@ extension Questions {
         Question("skills", field: "skills") { _ in .skills() }
     }
 }
+
+extension Questions {
+    public static var storeSettings: Question<StoreSettings> {
+        Question(
+            "storeSettings", field: "settings",
+            shows: ["finishSignIn", "linkService", "setServiceLevels", "unlinkService"]
+        ) { _ in .settings() }
+    }
+
+    public static var readyBots: Question<[ReadyBot]> {
+        Question("readyBots", field: "readyBots") { _ in .readyBots() }
+    }
+}

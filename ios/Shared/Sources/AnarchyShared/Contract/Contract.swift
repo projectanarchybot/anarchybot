@@ -144,6 +144,10 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var memoryRev: Int64 = 0
     /// Another one means an automation changed or ran.
     @Lenient public var automationsRev: Int64 = 0
+    /// Another one means a linked service changed.
+    @Lenient public var connectorsRev: Int64 = 0
+    /// Another one means a skill changed.
+    @Lenient public var skillsRev: Int64 = 0
     /// Another one means a flow changed.
     @Lenient public var flowsRev: Int64 = 0
     @Lenient public var calendarRev: Int64 = 0
@@ -239,6 +243,7 @@ public struct Conversation: Codable, Sendable, Equatable, Identifiable {
     @Lenient public var hasOlder: Bool = false
     @Lenient public var activities: [Activity] = []
     @Lenient public var attachments: [Attachment] = []
+    @Lenient public var serviceOffers: [ServiceOffer] = []
 }
 
 public struct Older: Codable, Sendable, Equatable {

@@ -36,24 +36,6 @@ struct AwayCard: View {
     }
 }
 
-/// A flow going on: its name and the way to its conversation.
-struct RunCard: View {
-    @Environment(\.words) var words
-    let way: Way
-    let run: FlowRun
-
-    var body: some View {
-        Card {
-            HStack(spacing: 8) {
-                Title(run.name, size: Letters.s16).frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(art: Icons.chevronRight, label: words.homePage_open, size: 44) {
-                    way.go(.chat(run.conversationId, []))
-                }
-            }
-        }
-    }
-}
-
 /// Appointments, reminders, bills and the rest of today.
 struct DueToday: View {
     @Environment(\.words) var words

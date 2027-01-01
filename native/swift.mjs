@@ -1,7 +1,7 @@
 // Writes what the iPhone reads, out of the neutral shape of `read-web.mjs`: the words and drawings for
 // the package that also builds without Apple, and the colours and the reasons of the permissions for the app.
 
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import { translate } from './formula.mjs'
@@ -150,8 +150,11 @@ ${logo.map(dot).join('\n')}
 ]
 
 public let appLooks: [String: AppLook] = [
-${apps.map(({ key, icon, color, group }) => `  ${text(key)}: AppLook(icon: Icons.${id(icon)}, color: ${text(color)}, group: ${text(group ?? '')}),`).join('\n')}
+${apps.map(appLook).join('\n')}
 ]
+
+/** The apps in the order of the web, which the menu keeps. */
+public let appOrder: [String] = ${list(apps.map((one) => one.key))}
 
 /** The kinds of things: what draws each and what its form asks. */
 public let thingKinds: [String: KindLook] = [
@@ -163,6 +166,21 @@ public let readyKinds: [String] = ${list(ready)}
 
 public let categoryLooks: [CategoryLook] = [
 ${categories.map((one) => `  CategoryLook(key: ${text(one.key)}, icon: Icons.${id(one.icon)}, tone: ${text(one.tone)}),`).join('\n')}
+]
+`
+}
+
+function appLook({ key, icon, color, group, starts, advanced }) {
+  const look = `icon: Icons.${id(icon)}, color: ${text(color)}, group: ${text(group ?? '')}`
+  return `  ${text(key)}: AppLook(${look}, starts: ${starts}, advanced: ${advanced}),`
+}
+
+function looks(held) {
+  const one = ({ key, icon, tone, mark }) =>
+    `  ${text(key)}: SkillLook(icon: Icons.${id(icon)}, tone: ${text(tone)}, mark: ${text(mark)}),`
+  return `${HEADER}/** How each skill of our own is drawn in the store, by its key. */
+public let skillLooks: [String: SkillLook] = [
+${held.map(one).join('\n')}
 ]
 `
 }
@@ -350,11 +368,16 @@ public enum PhotoLimits {
 const shapesOf = ({ list: drawn }) =>
   JSON.stringify(Object.fromEntries(drawn.map(({ key, shapes, bare, given }) => [key, { shapes, bare, given }])))
 
-export function writeApple(out, said, pages, held) {
+export function writeApple(out, said, pages, held, store) {
+  const all = (language) => ({ ...pages[language], ...store.words[language] })
   const files = [
     ['shared/Words.swift', words('Words', said, HELPERS)],
     // Apart from those of the first screen, as on the web: they are of what opens later.
-    ['shared/PageWords.swift', words('PageWords', pages)],
+    ['shared/PageWords.swift', words('PageWords', { pt: all('pt'), en: all('en') })],
+    ['shared/Store.swift', looks(store.looks)],
+    // Bundled, and read only when the store opens.
+    ['app/store_table.json', JSON.stringify(store.table)],
+    ...Object.entries(store.said).map(([language, held]) => [`app/store_${language}.json`, JSON.stringify(held)]),
     ['shared/Tokens.swift', tokens(held)],
     ['app/Tint.swift', tints(held)],
     ['app/Assets.xcassets/Contents.json', JSON.stringify(catalog)],
@@ -378,5 +401,10 @@ export function writeApple(out, said, pages, held) {
   mkdirSync(join(out, 'apple/app/Brands'), { recursive: true })
   for (const name of held.brands.names) {
     copyFileSync(new URL(`../web/src/brands/${name}.webp`, import.meta.url), join(out, `apple/app/Brands/brand_${name}.webp`))
+  }
+  // Those of the services of the store, named apart from those of the programs.
+  const ofTheStore = new URL('../web/src/brands/store/', import.meta.url)
+  for (const file of readdirSync(ofTheStore).filter((one) => one.endsWith('.webp'))) {
+    copyFileSync(new URL(file, ofTheStore), join(out, `apple/app/Brands/brand_store-${file}`))
   }
 }

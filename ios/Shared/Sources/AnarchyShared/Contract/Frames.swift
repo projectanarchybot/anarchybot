@@ -20,7 +20,8 @@ public enum Frame: Sendable, Equatable {
     case call(CallNews)
     /// How the calls of whoever this is stand.
     case phone(Phone)
-    /// The order of this person and the way they have the program: said as the app connects and when it changes.
+    /// The order of this person, the apps of their menu and the way they have the program: said as the app
+    /// connects and when they change.
     case arranged(Arrangement)
     /// The background of the menu of whoever this is: said as the app connects and when it changes.
     case background(Background)
@@ -54,6 +55,8 @@ public enum Event: Sendable, Equatable {
     case marked(messageId: String, readBy: String?)
     case activities([Activity])
     case attachments([Attachment])
+    /// Those waiting for one person, who alone is to see them.
+    case serviceOffers([ServiceOffer], of: String)
     /// Something this app does not show. It still counts where the next connection goes on.
     case other
 }
@@ -63,7 +66,7 @@ let eventsRead = [
     "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
     "text",
     "step", "approval", "closed", "marked", "activities", "attachments", "call", "phone",
-    "arranged", "background",
+    "arranged", "background", "serviceOffers",
 ]
 
 private struct Head: Decodable {
@@ -162,6 +165,7 @@ private func event(_ type: String, _ data: Data) throws -> Event {
     case "marked": return .marked(messageId: try messageId(), readBy: try? field(data, "readBy"))
     case "activities": return .activities(try field(data, "activities"))
     case "attachments": return .attachments(try field(data, "attachments"))
+    case "serviceOffers": return .serviceOffers(try field(data, "offers"), of: try field(data, "personId"))
     default: return .other
     }
 }
