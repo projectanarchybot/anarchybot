@@ -74,7 +74,7 @@ private func joined(_ server: Server) async throws -> Session {
 
     #expect(await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange") == nil)
     let withBot = try await until(session, "with a bot") { $0.bots.contains { $0.name == "Nina" } }
-    let bot = try #require(withBot.bots.first)
+    let bot = try #require(withBot.bots.first { $0.name == "Nina" })
 
     let talk = newId()
     await session.create([bot.id], "echo bom dia", conversationId: talk)
@@ -270,12 +270,10 @@ private func speaking(_ numbers: Numbers) async throws -> Session {
 /// What was shared goes whole, once, whether to a bot or to the files.
 @Test func whatWasSharedGoesOnceToABotAndToTheFiles() async throws {
     let session = try await joined(owner())
-    let state = try await until(session, "with a bot") { _ in true }
-    // Another test of the same server may make hers meanwhile, and then this one is refused: any bot serves.
-    if state.bots.isEmpty {
-        _ = await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange")
-    }
-    let bot = try #require(try await until(session, "bot") { !$0.bots.isEmpty }.bots.first)
+    // By a name of its own: the other tests make theirs in the same server at the same time.
+    #expect(await session.addBot(name: "Ivo", does: "Guarda arquivos", shape: "arch", color: "orange") == nil)
+    let had = try await until(session, "with Ivo") { $0.bots.contains { $0.name == "Ivo" } }
+    let bot = try #require(had.bots.first { $0.name == "Ivo" })
     let folder = FileManager.default.temporaryDirectory.appending(path: newId())
     defer { try? FileManager.default.removeItem(at: folder) }
     let shelf = Shelf(folder: folder)
