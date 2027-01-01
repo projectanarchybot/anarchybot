@@ -1963,8 +1963,8 @@ const es: PageWords = {
     stop: 'Parar solo esta',
     give: 'Dar a otro bot',
     retry: 'Intentar de nuevo',
-    stopped: 'Se paró',
-    failed: 'No salió bien',
+    stopped: 'Interrumpido',
+    failed: 'No se pudo concluir',
   },
   once: {
     answered: 'Respondió una vez. No está en el grupo.',

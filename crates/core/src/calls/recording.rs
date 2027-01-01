@@ -194,9 +194,8 @@ async fn keep_written(inner: &Inner, id: AttachmentId) -> Result<(), CoreError> 
 pub(crate) async fn recover(inner: &Inner) -> io::Result<()> {
     let incoming = inner.incoming_folder();
     let mut entries = match fs::read_dir(incoming).await {
-        Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
+        read => read?,
     };
     while let Some(entry) = entries.next_entry().await? {
         let path = entry.path();

@@ -4,7 +4,7 @@
 use std::{fs, time::Duration};
 
 use anarchy_core::{
-    CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ringing, Settings,
+    CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Core, Ringing, Settings,
 };
 use anarchy_store::{Attachment, AttachmentId, Audience, BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
@@ -1092,6 +1092,13 @@ async fn a_recording_keeps_both_sides_and_what_was_said() -> Result<()> {
     call.hang_up().await
 }
 
+/// Brings back what was removed last.
+async fn restore_last(core: &Core, owner: PersonId) -> Result<()> {
+    let entry = core.bin(owner.clone()).await?.pop().context("not binned")?;
+    core.restore_from_bin(owner, entry.id).await?;
+    Ok(())
+}
+
 /// Catches a recording lost because the call ended before it was stopped, and one that does
 /// not come back from the bin as the recording it was.
 #[tokio::test]
@@ -1111,8 +1118,7 @@ async fn a_recording_is_kept_when_the_call_ends_and_comes_back_from_the_bin() ->
             .attachments
             .is_empty()
     );
-    let entry = core.bin(owner.clone()).await?.pop().context("not binned")?;
-    core.restore_from_bin(owner, entry.id).await?;
+    restore_last(core, owner).await?;
 
     assert_eq!(call.recorded().await?.recorded, file.recorded);
     Ok(())
@@ -1244,8 +1250,7 @@ async fn a_recording_goes_and_comes_back_with_its_whole_conversation() -> Result
             .await
             .is_err()
     );
-    let entry = core.bin(owner.clone()).await?.pop().context("not binned")?;
-    core.restore_from_bin(owner.clone(), entry.id).await?;
+    restore_last(core, owner.clone()).await?;
     assert_eq!(call.recorded().await?.recorded, file.recorded);
 
     core.remove_conversation(call.conversation.clone(), owner.clone())

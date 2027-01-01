@@ -969,7 +969,6 @@ fn action(tool: &str, input: &Value) -> Action {
     known.unwrap_or(Action::Other)
 }
 
-/// Lines added and removed by an edit, or by a file written anew.
 /// The words of what a tool gave back: a text, or the text parts of a list.
 fn words_of(content: &Value) -> Option<String> {
     match content {
@@ -985,6 +984,7 @@ fn words_of(content: &Value) -> Option<String> {
     }
 }
 
+/// Lines added and removed by an edit, or by a file written anew.
 fn changes_of(result: &Value) -> Option<LineChanges> {
     let hunks = result.get("structuredPatch")?.as_array()?;
     let mut changes = LineChanges::default();

@@ -12,7 +12,8 @@ use super::{guests::invited, items::tool, *};
 
 async fn answer(team: &Team, id: &ConversationId) -> Result<(MessageId, Card)> {
     let last = messages(team, id).await?.pop().context("no answer")?;
-    Ok((last.id, last.card.context("no card under the answer")?))
+    let card = last.card.context("no card under the answer")?;
+    Ok((last.id, *card))
 }
 
 #[tokio::test]

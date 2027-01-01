@@ -20,7 +20,7 @@ pub struct Visit {
 
 /// A message to be answered by a bot that is not in the conversation.
 #[derive(Debug, Clone)]
-pub struct Visiting {
+pub struct VisitorMessage {
     pub conversation_id: ConversationId,
     pub agent_id: AgentId,
     pub message: NewMessage,
@@ -38,9 +38,12 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such conversation, or the person may not write in it.
-    pub async fn send_to_visitor(&self, visiting: Visiting) -> Result<Option<()>, StoreError> {
+    pub async fn send_to_visitor(
+        &self,
+        visiting: VisitorMessage,
+    ) -> Result<Option<()>, StoreError> {
         let change = move |connection: &Connection| {
-            let Visiting {
+            let VisitorMessage {
                 conversation_id,
                 agent_id,
                 message,

@@ -616,7 +616,8 @@ impl Inner {
         let claimed = draft.toolbox.take_claimed();
         // Said under the answer of one who is not in the group.
         if turn.visit.is_some_and(|visit| visit.once) {
-            self.mark_once(&turn).await;
+            let put = self.store.put_card_part(turn.id, "once", &true).await;
+            self.tell_card(put, "could not note who answered once");
         }
         let seen = draft.seen;
 
@@ -961,18 +962,6 @@ impl Inner {
             draft.open_page(None).await;
         }
         Some(next)
-    }
-
-    async fn mark_once(&self, turn: &StartedTurn) {
-        match self.store.put_card_part(turn.id, "once", &true).await {
-            Ok(Some((conversation_id, message_id, card))) => self.tell(Event::Carded {
-                conversation_id,
-                message_id,
-                card: Box::new(card),
-            }),
-            Ok(None) => {}
-            Err(error) => log("could not note who answered once", &error),
-        }
     }
 
     /// Notes what the checks find in an answer to the person, and says whether it says something

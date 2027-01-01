@@ -16,12 +16,11 @@ pub struct LookAgain {
 fn carded(
     connection: &Connection,
     sql: &str,
-    turn: TurnId,
-    json: &str,
+    values: impl rusqlite::Params,
 ) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
     Ok(connection
         .prepare_cached(sql)?
-        .query_row(params![turn.0, json], |row| {
+        .query_row(values, |row| {
             let card = items::json::<Card>(row, 2)?.unwrap_or_default();
             Ok((row.get(0)?, row.get(1)?, card))
         })
@@ -48,7 +47,7 @@ impl Store {
                     json_object('paid', card -> '$.paid', 'split', card -> '$.split'))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1 AND state = 'running')
                 RETURNING conversation_id, id, card";
-            carded(connection, sql, turn, &card)
+            carded(connection, sql, params![turn.0, card])
         };
         self.writer.write(change).await
     }
@@ -71,13 +70,7 @@ impl Store {
                     json(?2))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1)
                 RETURNING conversation_id, id, card";
-            Ok(connection
-                .prepare_cached(sql)?
-                .query_row(params![turn.0, value, part], |row| {
-                    let card = items::json::<Card>(row, 2)?.unwrap_or_default();
-                    Ok((row.get(0)?, row.get(1)?, card))
-                })
-                .optional()?)
+            carded(connection, sql, params![turn.0, value, part])
         };
         self.writer.write(change).await
     }
@@ -88,7 +81,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn look_again(
+    pub async fn mark_look_again(
         &self,
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -128,7 +121,7 @@ impl Store {
                     json_insert(ifnull(card -> '$.paid', json('[]')), '$[#]', json(?2)))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1)
                 RETURNING conversation_id, id, card";
-            carded(connection, sql, turn, &receipt)
+            carded(connection, sql, params![turn.0, receipt])
         };
         self.writer.write(change).await
     }

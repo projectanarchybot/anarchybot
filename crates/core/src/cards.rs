@@ -2,15 +2,16 @@
 //! the person ticks, or a text ready to be sent. Nothing is ever guessed from what it writes.
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{Card, ReadyText};
+use anarchy_store::{Card, ConversationId, MessageId, ReadyText, StoreError};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::PoisonError;
 
 use crate::{
-    Event,
+    Event, Inner,
     delivery_proof::{Claimed, MOST_CHECKS, Shows},
     log,
+    prompt::cut_line,
     toolbox::OneTurn,
 };
 
@@ -112,6 +113,25 @@ impl Asked {
     }
 }
 
+impl Inner {
+    /// Tells every tab of the card under an answer, as it stands after a change. `failed` says
+    /// what could not be done, for the log.
+    pub(crate) fn tell_card(&self, put: Result<PutCard, StoreError>, failed: &str) {
+        match put {
+            Ok(Some((conversation_id, message_id, card))) => self.tell(Event::Carded {
+                conversation_id,
+                message_id,
+                card: Box::new(card),
+            }),
+            Ok(None) => {}
+            Err(error) => log(failed, &error),
+        }
+    }
+}
+
+/// Where a card was put and how it stands, when there was where.
+type PutCard = Option<(ConversationId, MessageId, Card)>;
+
 impl OneTurn {
     pub(crate) async fn show_card(&self, request: CardRequest) -> ToolReply {
         let CardRequest::Card(asked) = request;
@@ -138,18 +158,15 @@ impl OneTurn {
             return ToolReply::done("Kept, and shown under your answer. Finish it.");
         }
         match self.inner.store.put_message_card(turn, &card).await {
-            Ok(Some((conversation_id, message_id, card))) => {
-                self.inner.tell(Event::Carded {
-                    conversation_id,
-                    message_id,
-                    card: Box::new(card),
-                });
-                ToolReply::done("Shown under your answer. End it and wait, without repeating it.")
-            }
             Ok(None) => ToolReply::failed("Nothing is shown here."),
             Err(error) => {
                 log("could not put a card under an answer", &error);
                 ToolReply::failed("It could not be shown.")
+            }
+            put => {
+                self.inner
+                    .tell_card(put, "could not put a card under an answer");
+                ToolReply::done("Shown under your answer. End it and wait, without repeating it.")
             }
         }
     }

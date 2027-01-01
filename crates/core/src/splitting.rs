@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    Core, CoreError, Event, Inner,
+    Core, CoreError, Inner,
     prompt::cut_line,
     team::Mates,
     toolbox::{OneTurn, asker_of, own_reply},
@@ -165,14 +165,8 @@ impl OneTurn {
                     .await?;
             }
         }
-        let put = inner.store.put_card_part(turn, "split", &true).await?;
-        if let Some((conversation_id, message_id, card)) = put {
-            inner.tell(Event::Carded {
-                conversation_id,
-                message_id,
-                card: Box::new(card),
-            });
-        }
+        let put = inner.store.put_card_part(turn, "split", &true).await;
+        inner.tell_card(put, "could not show the rows under an answer");
         Ok(
             "The rows are under your answer. Say in one line that you split it, and stop."
                 .to_owned(),

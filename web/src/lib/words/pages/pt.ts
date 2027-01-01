@@ -1977,8 +1977,8 @@ const pt = {
     stop: 'Parar só esta',
     give: 'Dar a outro bot',
     retry: 'Tentar de novo',
-    stopped: 'Parou',
-    failed: 'Não deu certo',
+    stopped: 'Interrompido',
+    failed: 'Não foi possível concluir',
   },
   once: {
     answered: 'Respondeu uma vez. Não está no grupo.',

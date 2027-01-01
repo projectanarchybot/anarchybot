@@ -1964,7 +1964,7 @@ const en: PageWords = {
     give: 'Give to another bot',
     retry: 'Try again',
     stopped: 'Stopped',
-    failed: 'It did not work',
+    failed: 'Could not finish',
   },
   once: {
     answered: 'Answered once. Not in the group.',

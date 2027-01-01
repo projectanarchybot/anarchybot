@@ -6,12 +6,11 @@ use std::sync::Arc;
 
 use anarchy_engine::Action;
 use anarchy_store::{
-    AttachmentId, ConversationId, MessageId, PersonId, Place, ProjectId, Proof, RoutineId,
-    RoutinePlan, Rules, StartedTurn, When,
+    AttachmentId, ConversationId, Language, MessageId, PersonId, Place, ProjectId, Proof,
+    RoutineId, RoutinePlan, Rules, StartedTurn, When,
 };
-use anarchy_voice::Language;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use jiff::{Timestamp, ToSpan, tz::TimeZone};
+use jiff::{Timestamp, ToSpan};
 use serde::Deserialize;
 
 use crate::{
@@ -75,20 +74,20 @@ pub(crate) fn reads(tool: &str, action: &Action) -> bool {
 
 /// The name and the request of looking again, in the language of the person.
 fn looking_words(language: Language, said: &str) -> (&'static str, String) {
-    let (name, ask) = match language {
-        Language::Pt => (
+    let (name, ask) = language.pick(
+        (
             "Olhar de novo",
             "Olhe de novo e confira se isto foi feito. Você disse:",
         ),
-        Language::Es => (
+        (
             "Mirar otra vez",
             "Mira otra vez y comprueba si esto se hizo. Dijiste:",
         ),
-        Language::En => (
+        (
             "Look again",
             "Look again and check whether this was done. You said:",
         ),
-    };
+    );
     (name, format!("{ask}\n{}", cut_line(said, LONGEST_SAID)))
 }
 
@@ -167,23 +166,17 @@ impl Core {
         let found = self
             .inner
             .store
-            .look_again(conversation_id.clone(), message_id.clone())
+            .mark_look_again(conversation_id.clone(), message_id.clone())
             .await?
             .ok_or(CoreError::Invalid(
                 "it is already set to be looked at again",
             ))?;
         let language = self.inner.language_of(by.clone()).await?;
-        let (_, zone) = self.inner.zone_of(Some(by.clone())).await?;
-        let day = TimeZone::get(&zone)
-            .ok()
-            .and_then(|zone| {
-                Timestamp::now()
-                    .to_zoned(zone)
-                    .date()
-                    .checked_add(1.day())
-                    .ok()
-            })
-            .ok_or(CoreError::Invalid("the day of tomorrow cannot be told"))?;
+        let (clock, zone) = self.inner.zone_of(Some(by.clone())).await?;
+        let today = Timestamp::now().to_zoned(clock).date();
+        let day = today
+            .checked_add(1.day())
+            .map_err(|_| CoreError::Invalid("the day of tomorrow cannot be told"))?;
         let (name, task) = looking_words(language, &found.said);
         let plan = RoutinePlan {
             id: RoutineId::random(),
@@ -266,14 +259,8 @@ impl Inner {
             None => {}
         }
         proof.unchecked = proof.checks.is_empty() && proof.paper.is_none() && proof.after.is_none();
-        let put = self.store.put_card_part(turn.id, "proof", &proof).await?;
-        if let Some((conversation_id, message_id, card)) = put {
-            self.tell(Event::Carded {
-                conversation_id,
-                message_id,
-                card: Box::new(card),
-            });
-        }
+        let put = self.store.put_card_part(turn.id, "proof", &proof).await;
+        self.tell_card(put, "could not put the proof under an answer");
         Ok(())
     }
 

@@ -2,7 +2,8 @@
 //! out, with nothing of what was said before, now or later.
 
 use anarchy_store::{
-    AgentId, ConversationId, May, MessageId, Named, NewMessage, PersonId, StoreError, Visiting,
+    AgentId, ConversationId, May, MessageId, Named, NewMessage, PersonId, StoreError,
+    VisitorMessage,
 };
 
 use crate::{Core, CoreError, Inner, Request, accepted, now};
@@ -21,7 +22,7 @@ impl Inner {
         let order = self.order.lock().await;
         let sent = self
             .store
-            .send_to_visitor(Visiting {
+            .send_to_visitor(VisitorMessage {
                 conversation_id: conversation_id.clone(),
                 agent_id,
                 message: message.clone(),
