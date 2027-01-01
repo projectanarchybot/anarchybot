@@ -75,7 +75,7 @@ public struct Looks {
             if await deliver(one) { settled.append(one) }
         }
         let fetched = await read(shown, me)
-        if let fetched { shelf.keep(fetched) }
+        if let fetched { shelf.keep(shelf.fetched.refreshed(with: fetched)) }
         // Let go only now, so that what was pressed does not flicker back.
         if fetched != nil { shelf.settle(settled) }
         if let workspace = session.state.workspace, let language = shelf.snapshot?.language {

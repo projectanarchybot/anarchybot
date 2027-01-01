@@ -5,6 +5,7 @@ import Foundation
 import Network
 import Observation
 import UIKit
+import WidgetKit
 
 /// Between two askings of where a computer of the account is, while it is not reached.
 private let soughtEvery: TimeInterval = 30
@@ -54,15 +55,13 @@ private final class Grace {
 final class Graph {
     static let shared = Graph()
 
-    /// The server lists this device by it (crates/server/src/access.rs).
-    static var device: String { "anarchy-ios (\(UIDevice.current.model); iOS \(UIDevice.current.systemVersion))" }
-
     let choices = Choices()
     private(set) var session: Session?
     private(set) var team = TeamState()
     /// Whether what was kept has been looked at.
     private(set) var ready = false
-    /// What a notice asked to see, until a screen takes it: a conversation, or nothing for the first screen.
+    /// What a notice or a widget asked to see, until a screen takes it: a place of the app as an address of
+    /// the web, or nothing for the first screen.
     var asked: String??
 
     /// The call this device is on, or that rings for it.
@@ -77,7 +76,7 @@ final class Graph {
         site: site, before: UserDefaults.standard.string(forKey: foundSite), device: UIDevice.current.model,
         found: { UserDefaults.standard.set($0, forKey: foundSite) })
     @ObservationIgnored private(set) lazy var signingIn = SigningIn(
-        account: account, vault: Keeper.Safe(), door: { _ in Door(device: Graph.device) },
+        account: account, vault: Keeper.Safe(), door: { _ in Door(device: deviceName) },
         enter: { [unowned self] server in await enter(server) })
     private var soughtAt = Date.distantPast
 
@@ -85,6 +84,8 @@ final class Graph {
     private var beginning: Task<Void, Never>?
     private var following: Task<Void, Never>?
     private var holds = 0
+    /// The widgets are drawn once for the changes that come in a burst.
+    private var redrawing: Task<Void, Never>?
     private var seen: (() -> Void)?
     private let network = NWPathMonitor()
     /// Made at the first call: the system takes its time, which the opening of the app is spared.
@@ -137,7 +138,7 @@ final class Graph {
     private func open(_ server: Server) async {
         guard let store = await opened() else { return }
         let made = await Session(
-            door: Door(device: Self.device), server: server, store: store,
+            door: Door(device: deviceName), server: server, store: store,
             zone: TimeZone.current.identifier)
         await made.whenLooked { setting, value in
             Task { @MainActor in Graph.shared.choices.take(setting, value) }
@@ -156,11 +157,47 @@ final class Graph {
         team = state
         if !visible && choices.notices { Notices.tell(before, state, words) }
         if case .offline = state.link { seek() }
+        if state.link == .signedOut { emptyWidgets() } else { tellWidgets(before, state) }
         call?.follow(state.phone)
         if call == nil, let ringing = state.phone.ringing, ringing.id != rung {
             rung = ringing.id
             make(ringing.conversationId, ringing.agentId, .ring(ringing.id))
         }
+    }
+
+    /// What of the team a widget shows; the words of an answer being written are not of it.
+    private func tellWidgets(_ before: TeamState, _ state: TeamState) {
+        guard let server = session?.server.key, let workspace = state.workspace else { return }
+        let old = before.workspace
+        if old?.agents == workspace.agents && old?.requests == workspace.requests && old?.live == workspace.live
+            && old?.runs == workspace.runs && old?.conversations == workspace.conversations
+            && old?.itemsRev == workspace.itemsRev
+        {
+            return
+        }
+        shelf?.keep(Snapshot(server: server, workspace: workspace, language: choices.language))
+        redrawing?.cancel()
+        redrawing = Task {
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    /// Leaving the server, or no longer being let in, empties every widget.
+    private func emptyWidgets() {
+        redrawing?.cancel()
+        shelf?.forget()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// A place a widget asked to open, as an address of the web.
+    func go(_ url: URL) {
+        guard url.scheme == "anarchy",
+            let place = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value,
+            // A call is asked only by a button of a widget of the app, never by an address.
+            !place.hasSuffix("/ligar")
+        else { return }
+        asked = .some(place)
     }
 
     /// A computer of the account that is not reached may answer elsewhere now, at another port.
@@ -250,6 +287,10 @@ final class Graph {
 
     func appeared() {
         visible = true
+        if let bot = UserDefaults.standard.string(forKey: callAsked) {
+            UserDefaults.standard.removeObject(forKey: callAsked)
+            asked = .some("#/nova/\(bot)/ligar")
+        }
         seen = seen ?? hold()
         tell { $0.retryNow() }
     }
@@ -310,6 +351,7 @@ final class Graph {
         signingIn.forget()
         Keeper.forget()
         Notices.forget()
+        emptyWidgets()
         Task { @TeamActor [account] in
             before.stop()
             store.erase()

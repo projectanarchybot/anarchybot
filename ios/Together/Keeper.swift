@@ -1,11 +1,14 @@
 // The server the app is in with the cookie of the entry, and the token of the account, in the keychain: only on
-// this device, and only once it has been unlocked after starting.
+// this device, only once it has been unlocked after starting, and shared with the widgets.
 import AnarchyShared
 import Foundation
 import Security
 
 private func item(_ service: String) -> [String: Any] {
-    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+    [
+        kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+        kSecAttrAccessGroup as String: appGroup,
+    ]
 }
 
 private let entry = "anarchy-entry"
@@ -21,6 +24,9 @@ enum Keeper {
         }
         return read(entry)
     }
+
+    /// As it is, for the widgets: only the app knows whether it was just installed.
+    static func kept() -> Server? { read(entry) }
 
     static func keep(_ server: Server) {
         write(server, entry)

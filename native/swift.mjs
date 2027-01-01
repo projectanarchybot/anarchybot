@@ -239,6 +239,16 @@ function reasons({ pt, en }) {
   ]
 }
 
+/** The titles the system shows of the widgets and of what they ask, which it takes from files of its own. */
+function titles(languages) {
+  return Object.entries(languages).map(([language, said]) => {
+    const lines = Object.entries(said)
+      .filter(([name, word]) => /^(app_|call_phone$)/.test(name) && word.kind === 'text')
+      .map(([name, word]) => `${text(name)} = ${text(word.value)};`)
+    return [`app/${language}.lproj/Localizable.strings`, lines.join('\n') + '\n']
+  })
+}
+
 export function writeApple(out, said, pages, held) {
   const files = [
     ['shared/Words.swift', words('Words', said, HELPERS)],
@@ -254,6 +264,7 @@ export function writeApple(out, said, pages, held) {
     ['app/Assets.xcassets/AppIcon.appiconset/icon.png', icon(held.launcher)],
     ...colorsets(held),
     ...reasons(said),
+    ...titles(said),
   ]
   for (const [path, content] of files) {
     const to = join(out, 'apple', path)

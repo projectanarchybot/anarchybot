@@ -61,9 +61,10 @@ func day(_ input: Input, _ bot: Agent) -> Glimpse {
     // What comes next is not what already started today.
     let next = entries.first { entry in entry.day != input.today || entry.time.map { $0 >= input.time } ?? true }
         .map { entry in
-            Glimpse.Next(
+            let at = entry.time.map { " " + w.atTime(clock($0)) } ?? ""
+            return Glimpse.Next(
                 art: looks(of: entry.kind).art, time: when(input, entry), title: entry.title, place: entry.place,
-                open: .open("#/"))
+                open: .open("#/"), line: [entry.title + at, entry.place].filter { !$0.isEmpty }.joined(separator: ", "))
         }
     let moments = entries.filter { $0.day == input.today }.prefix(mostRows).map { entry in
         let look = looks(of: entry.kind)

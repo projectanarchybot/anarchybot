@@ -46,6 +46,18 @@ public struct Fetched: Codable, Sendable, Equatable {
         self.routines = routines
         self.heard = heard
     }
+
+    /// With what was read now put over it: each widget reads only its own.
+    func refreshed(with new: Fetched) -> Fetched {
+        guard server == new.server, person == new.person else { return new }
+        var whole = new
+        whole.items = items.merging(new.items) { _, fresh in fresh }
+        whole.spent = new.spent ?? spent
+        whole.week = new.week ?? week
+        whole.routines = new.routines ?? routines
+        if new.agenda == Agenda() { whole.agenda = agenda }
+        return whole
+    }
 }
 
 /// What a month spent, and the most it may, in cents.

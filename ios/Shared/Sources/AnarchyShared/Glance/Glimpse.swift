@@ -67,6 +67,9 @@ public enum Glimpse: Sendable, Equatable {
         public let tap: Tap
         public var art: Art?
         public var color = "ink"
+
+        /// Nothing to say yet, as while the system still loads a widget.
+        public static let empty = Note(title: "anarchy", note: "", tap: .open("#/"))
     }
 
     public struct Ask: Sendable, Equatable {
@@ -107,6 +110,8 @@ public enum Glimpse: Sendable, Equatable {
         public let keys: [Press]
         /// A request stands out: its line and the edge of the card are orange.
         public var waits = false
+        /// What the lock screen says of it: who waits and how many more, nothing of what is asked.
+        public var locked: [String] = []
         /// How old what is shown is, when it is old.
         public var since: String?
     }
@@ -117,6 +122,8 @@ public enum Glimpse: Sendable, Equatable {
         public let title: String
         public let place: String
         public let open: Tap
+        /// All of it in the one line of the lock screen.
+        public let line: String
     }
 
     public struct Hour: Sendable, Equatable {

@@ -291,3 +291,19 @@ private let pt = PtWords()
     // The call is no address: only the button of the widget makes it.
     #expect(ask.shortcuts.last?.tap == .call("nina"))
 }
+
+@Test func theLockScreenSaysWhoWaitsAndNothingOfWhatIsAsked() throws {
+    var state = team()
+    let approval = Approval(id: "a", kind: "press", target: "Resposta para a escola")
+    state.workspace?.requests = [Request(conversationId: "c", messageId: "m", agentId: "nina", approval: approval)]
+    let choice = Picked(server: server, person: person, bot: allBots)
+    guard case .said(let shown) = glimpse(of: .waiting, input(state, choice: choice)) else {
+        return #expect(Bool(false))
+    }
+    #expect(shown.locked == ["Nina espera você"])
+    guard case .said(let hidden) = glimpse(
+        of: .waiting, input(state, choice: Picked(server: server, person: person, bot: allBots, text: false)))
+    else { return #expect(Bool(false)) }
+    #expect(hidden.line == pt.app_unlockToRead)
+    #expect(hidden.keys.map(\.label) == [pt.app_readIt], "nothing is said yes to without being read")
+}

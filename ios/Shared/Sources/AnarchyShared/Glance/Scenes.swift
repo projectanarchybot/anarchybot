@@ -176,7 +176,9 @@ private func waiting(_ input: Input, _ bot: Agent?, showsText: Bool) -> Glimpse 
     return .said(
         Glimpse.Said(
             face: input.bot(request.agentId), title: title, line: showsText ? about : w.app_unlockToRead, open: open,
-            keys: keys, waits: true))
+            keys: keys, waits: true,
+            locked: [w.app_waitsForYou(name)] + (requests.count > 1 ? [w.app_andMoreRequests(requests.count - 1)] : [])
+        ))
 }
 
 /// The tasks of the board: those done count from Monday, as on the page.

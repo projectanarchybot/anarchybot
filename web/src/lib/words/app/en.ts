@@ -122,6 +122,7 @@ const en: AppWords = {
   openIt: 'Open',
   stopIt: 'Stop',
   waitingCount: (n: number) => (n === 1 ? '1 waits for you' : `${n} wait for you`),
+  andMoreRequests: (n: number) => (n === 1 ? 'And 1 more request' : `And ${n} more requests`),
   nothingWaits: 'Nothing waits for you',
   forToday: 'For today',
   ofTotal: (done: number, total: number) => `${done} of ${total}`,
