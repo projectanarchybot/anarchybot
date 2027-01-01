@@ -57,7 +57,7 @@ const SUM_CHANGED: &str = "Nothing was pressed: what there is to pay changed jus
 const NO_BEFORE: &str = "There is no page before this one.";
 const HAS_VIDEO: &str = " This page has a video: browser_video gives what is said in it.";
 /// How wide the picture a bot is given is: it costs the bot by its size.
-const BOT_WIDTH: f64 = 1024.0;
+pub(crate) const BOT_WIDTH: f64 = 1024.0;
 const PICTURED: &str = "The picture of the page.";
 const NO_PICTURE: &str = "No picture was taken: the person is looking at another tab. Read the \
     page instead.";

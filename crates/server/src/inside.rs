@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use anarchy_core::{Aside, CoreError, Offered};
 use anarchy_store::{
     About, AgentId, BotRow, BotTable, BotTableId, Column, ConversationId, Engine, Language,
-    MessageId, Pin, Room, RowChange, Summary, Tally, VoteId, VoteRules,
+    MessageId, Pin, Room, RowChange, Summary, VoteId, VoteRules, VoteTally,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -213,7 +213,7 @@ pub(crate) enum Inside {
     /// Absent when no engine told it.
     Room(Option<RoomView>),
     Pins(Vec<Pin>),
-    Vote(Tally),
+    Vote(VoteTally),
     /// Absent when there is none for who asks.
     PagePicture(Option<String>),
     /// The summary, absent while the conversation has none.

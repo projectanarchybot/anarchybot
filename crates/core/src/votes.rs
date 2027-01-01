@@ -1,7 +1,7 @@
 //! Votes of a conversation, opened by a person here or by a bot through its tool.
 
 use anarchy_store::{
-    Card, ConversationId, Message, MessageId, NewMessage, PersonId, Tally, VoteId, VoteRules,
+    Card, ConversationId, Message, MessageId, NewMessage, PersonId, VoteId, VoteRules, VoteTally,
 };
 
 use crate::{Core, CoreError, Event, now};
@@ -103,7 +103,7 @@ impl Core {
         conversation_id: ConversationId,
         id: VoteId,
         person: PersonId,
-    ) -> Result<Tally, CoreError> {
+    ) -> Result<VoteTally, CoreError> {
         let store = &self.inner.store;
         Ok(store.vote(conversation_id, id, Some(person), now()).await?)
     }

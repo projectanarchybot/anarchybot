@@ -1,8 +1,8 @@
 //! Votes, the summary a person corrects, the notes of a subject and the picture of a page.
 
 use anarchy_store::{
-    Browser, BrowserId, Card, Invitation, InvitationId, Notes, PersonId, Role, Tally, VoteId,
-    VoteRules,
+    Browser, BrowserId, Card, Invitation, InvitationId, Notes, PersonId, Role, VoteId, VoteRules,
+    VoteTally,
 };
 
 use super::*;
@@ -65,7 +65,7 @@ async fn cast(fixture: &Fixture, id: &VoteId, person: &PersonId, choices: &[u32]
         .await?)
 }
 
-async fn tally(fixture: &Fixture, id: &VoteId, person: Option<PersonId>) -> Result<Tally> {
+async fn tally(fixture: &Fixture, id: &VoteId, person: Option<PersonId>) -> Result<VoteTally> {
     let conversation = fixture.conversation.id.clone();
     Ok(fixture
         .store
@@ -74,7 +74,7 @@ async fn tally(fixture: &Fixture, id: &VoteId, person: Option<PersonId>) -> Resu
 }
 
 /// (votes, mine, names) of each choice.
-fn counted(tally: &Tally) -> Vec<(u32, bool, Vec<String>)> {
+fn counted(tally: &VoteTally) -> Vec<(u32, bool, Vec<String>)> {
     tally
         .choices
         .iter()

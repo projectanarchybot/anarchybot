@@ -10,7 +10,7 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, Tally};
+use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError, VoteTally};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
@@ -110,7 +110,7 @@ impl Mask {
     }
 
     /// Takes the words out of what a vote asks and offers.
-    pub fn tally(&self, tally: &mut Tally) {
+    pub fn tally(&self, tally: &mut VoteTally) {
         self.hide(&mut tally.question);
         tally
             .choices

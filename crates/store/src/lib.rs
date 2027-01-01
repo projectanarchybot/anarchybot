@@ -514,4 +514,4 @@ fn private(path: &Path) -> std::io::Result<File> {
 }
 pub use corrected_summaries::{LONGEST_SUMMARY, Summary};
 pub use subject_notes::LONGEST_NOTES;
-pub use votes::{Choice, Tally, VoteRules};
+pub use votes::{Choice, VoteRules, VoteTally};

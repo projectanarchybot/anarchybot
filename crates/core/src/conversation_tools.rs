@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use anarchy_engine::{OfferedTool, ToolReply};
-use anarchy_store::{ConversationId, Tally, TurnId, VoteId, VoteRules};
+use anarchy_store::{ConversationId, TurnId, VoteId, VoteRules, VoteTally};
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::{
-    Event, Inner, log, now,
+    CoreError, Event, Inner, log, now,
     toolbox::own_reply,
     votes::{accepted, in_hours},
 };
@@ -93,7 +93,7 @@ pub(crate) struct InConversation {
 }
 
 /// A vote as it is told to a bot.
-fn told(tally: &Tally) -> String {
+fn told(tally: &VoteTally) -> String {
     let choices = tally.choices.iter().map(|choice| {
         let names = match choice.names.is_empty() {
             true => String::new(),
@@ -184,7 +184,7 @@ impl InConversation {
                 });
             }
             let notes = store.subject_notes(self.conversation_id.clone()).await?;
-            Ok(match notes.is_empty() {
+            Ok::<_, CoreError>(match notes.is_empty() {
                 true => "Nothing is noted yet.".to_owned(),
                 false => notes,
             })

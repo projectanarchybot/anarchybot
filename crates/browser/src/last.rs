@@ -12,7 +12,7 @@ use serde_json::json;
 
 use crate::{
     BrowserError,
-    act::{picture, without_secrets},
+    act::{BOT_WIDTH, picture, without_secrets},
     bill::bill as bill_of,
     dom::Element,
     fill::{SCRIPT, WORLD},
@@ -42,7 +42,7 @@ pub(crate) struct Read {
 /// What pressing `button` would send from the page as it is now.
 pub(crate) async fn read(page: &Page, button: Element<'_>) -> Result<LastPress, BrowserError> {
     let (found, url, bill) = looked(page, button).await?;
-    let picture = picture(Surface::Own(page)).await?.picture;
+    let picture = picture(Surface::Own(page), BOT_WIDTH).await?.picture;
     let known = page.known();
     Ok(last_press(
         found,
@@ -102,7 +102,7 @@ pub(crate) async fn of_tab(tab: &Arc<Tab>, button: Element<'_>) -> Result<LastPr
     let node = button.backend();
     let found = tab.ask(Wanted::Last { node }).await?;
     let found = serde_json::from_value(found).unwrap_or_default();
-    let picture = picture(Surface::Given(tab)).await?.picture;
+    let picture = picture(Surface::Given(tab), BOT_WIDTH).await?.picture;
     // A tab the person gave is theirs to pay on: no bill is read of it.
     let (url, label) = (tab.url(), button.label());
     Ok(last_press(found, &url, &label, &tab.known(), picture, None))

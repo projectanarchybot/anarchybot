@@ -34,7 +34,7 @@ pub struct Choice {
 /// A vote as one person is told it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Tally {
+pub struct VoteTally {
     pub id: VoteId,
     pub question: String,
     pub choices: Vec<Choice>,
@@ -126,7 +126,7 @@ impl Store {
         id: VoteId,
         person: Option<PersonId>,
         at: i64,
-    ) -> Result<Tally, StoreError> {
+    ) -> Result<VoteTally, StoreError> {
         let mask = self.mask();
         let mut tally = self
             .read(move |connection| tally(connection, &conversation_id, &id, person.as_ref(), at))
@@ -144,7 +144,7 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         at: i64,
-    ) -> Result<Vec<Tally>, StoreError> {
+    ) -> Result<Vec<VoteTally>, StoreError> {
         let mask = self.mask();
         let mut tallies = self
             .read(move |connection| {
@@ -236,7 +236,7 @@ fn tally(
     id: &VoteId,
     person: Option<&PersonId>,
     at: i64,
-) -> Result<Tally, StoreError> {
+) -> Result<VoteTally, StoreError> {
     let sql = "SELECT question, options, several, secret, ends_at FROM votes
         WHERE id = ?1 AND conversation_id = ?2";
     let found: Option<(String, Vec<String>, bool, bool, i64)> = connection
@@ -268,8 +268,8 @@ fn tally(
     let mut query = connection.prepare_cached(sql)?;
     let mut rows = query.query(params![id, secret])?;
     while let Some(row) = rows.next()? {
-        let choice: usize = row.get(0)?;
-        let Some(found) = choices.get_mut(choice) else {
+        let choice: u32 = row.get(0)?;
+        let Some(found) = choices.get_mut(choice as usize) else {
             continue;
         };
         found.votes += 1;
@@ -282,7 +282,7 @@ fn tally(
             found.names.push(name);
         }
     }
-    Ok(Tally {
+    Ok(VoteTally {
         id: id.clone(),
         question,
         choices,
