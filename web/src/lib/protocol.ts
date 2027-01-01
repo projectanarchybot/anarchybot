@@ -2113,7 +2113,7 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
-export type Door = {
+export type AccountStanding = {
   door: 'account'
   arrival: 'none' | 'waiting' | 'refused'
   computer: string
@@ -2122,7 +2122,20 @@ export type Door = {
   sure?: string
 }
 
-/** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
+/** The same at an address of the server itself. */
+export type HomeStanding = {
+  door: 'home'
+  /** The server is in an account. */
+  joined: boolean
+  /** This browser is on the computer of the server. */
+  here: boolean
+  /** Where that account is entered, once the site has answered the server. */
+  site?: string
+}
+
+export type Door = AccountStanding | HomeStanding
+
+/** `expired` says this browser was in before. */
 export type Link =
   /** `renew`: the server is another one than this page came from, of this version when it says it. */
   | { state: 'online'; renew?: string }

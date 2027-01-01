@@ -32,6 +32,14 @@ impl Running {
         answer.cookie()
     }
 
+    /// Follows a link of the server, which is to let a browser in.
+    pub(super) async fn opens(&self, link: &str) -> Result<()> {
+        let entered = self.get(link, &[]).await?;
+        ensure!(entered.status == 303, "{link}: {}", entered.status);
+        assert_eq!(self.status(&entered.cookie()?).await?, 204);
+        Ok(())
+    }
+
     pub(super) async fn status(&self, cookie: &str) -> Result<u16> {
         Ok(self.get("/session", &[("Cookie", cookie)]).await?.status)
     }
@@ -130,6 +138,54 @@ async fn a_new_code_ends_the_old_one() -> Result<()> {
     }
     assert_eq!(running.type_code(&new, &[]).await?.status, 204);
     assert_eq!(running.get(&running.enter, &[]).await?.status, 401);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_door_at_home_says_how_it_stands_and_lets_nobody_in() -> Result<()> {
+    let running = Running::start().await?;
+    let passed_on: &[(&str, &str)] = &[("X-Forwarded-For", "203.0.113.7")];
+    for (headers, here) in [(&[][..], true), (passed_on, false)] {
+        let answer = running.get("/session", headers).await?;
+
+        assert_eq!(answer.status, 401);
+        assert!(!answer.head.contains("set-cookie"), "{}", answer.head);
+        let door: Value = serde_json::from_str(&answer.body)?;
+        assert_eq!(door, json!({"door": "home", "joined": false, "here": here}));
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+// With no code to type on the screen, these two are how nobody is left outside.
+#[tokio::test]
+async fn a_server_in_no_account_still_opens_at_its_own_computer() -> Result<()> {
+    let running = Running::start().await?;
+    let data = running.folders.root.path().join("data");
+    let address = format!("http://{}", running.host);
+    let shortcut = anarchy_server::link(&data, &address)?;
+    let shortcut = shortcut.strip_prefix(&address).context("another address")?;
+
+    for link in [running.enter.as_str(), shortcut] {
+        running.opens(link).await?;
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn whoever_was_in_stays_in_when_it_starts_again() -> Result<()> {
+    let running = Running::start().await?;
+    let cookie = running.another_browser().await?;
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+
+    let running = Running::over(folders, PING_EVERY).await?;
+
+    assert_eq!(running.status(&cookie).await?, 204);
     running.server.shutdown().await;
     Ok(())
 }

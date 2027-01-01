@@ -19,15 +19,14 @@ const noBrowser = (where: string) => `Instala Chrome, Chromium o Edge ${where}`
 const es: PageWords = {
   enter: {
     title: 'Entrar en anarchy',
-    ask: 'Abre anarchy con su acceso directo en el ordenador, o entra con tu cuenta.',
     expired: 'Tu sesión venció',
     again: 'Entra de nuevo. Lo que escribiste está guardado.',
-    code: 'Código de 6 dígitos',
     button: 'Entrar',
-    wrong: 'Ese código no coincide.',
-    tooMany: (seconds) => `Demasiados intentos. Espera ${seconds} s.`,
+    create: 'Crear cuenta',
+    forgot: 'Olvidé la contraseña',
+    shortcut: 'Abre anarchy con su acceso directo en este ordenador.',
+    elsewhere: 'Este servidor aún no está en una cuenta. Entra en la cuenta desde el ordenador donde se instaló.',
     unreachable: 'No se pudo hablar con el programa. Inténtalo otra vez.',
-    link: 'El enlace que abre el programa ya entra, sin código.',
   },
   conversing: {
     signs: 'Reaccionar',

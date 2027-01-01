@@ -2,12 +2,12 @@
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
-  import type { Door } from '../lib/protocol'
+  import type { AccountStanding } from '../lib/protocol'
   import { stand } from '../lib/server'
   import Button from '../ui/Button.svelte'
   import EntryCard from './EntryCard.svelte'
 
-  let { door: found }: { door: Door } = $props()
+  let { door: found }: { door: AccountStanding } = $props()
 
   /** How often it asks whether the person answered. */
   const ASK_MS = 1500
@@ -22,7 +22,7 @@
       const at = await stand()
       if (at === 'in') app.reconnect()
       // Another object asks again, as what did not answer does.
-      door = (typeof at === 'object' && at.door) || { ...door }
+      door = typeof at === 'object' && at.door?.door === 'account' ? at.door : { ...door }
     }, ASK_MS)
     return () => clearTimeout(timer)
   })

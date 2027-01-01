@@ -141,7 +141,7 @@ test('opens another folder of the computer and changes project', async ({ page, 
   await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em site?' })).toBeVisible()
 })
 
-test('only who has the link or the code gets in', async ({ page, server }) => {
+test('only who has the link of the server gets in', async ({ page, server }) => {
   const { origin } = new URL(server.link)
   const answer = await page.request.get(`${origin}/session`)
   expect(answer.status()).toBe(401)
@@ -150,7 +150,7 @@ test('only who has the link or the code gets in', async ({ page, server }) => {
 
   await page.goto(origin)
   await expect(page.getByRole('heading', { name: 'Entrar no anarchy' })).toBeVisible()
-  await page.keyboard.type(server.code)
-  await page.keyboard.press('Enter')
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await page.goto(server.link)
   await expect(heading(page, FIRST_BOT).or(heading(page, ACCOUNT))).toBeVisible()
 })

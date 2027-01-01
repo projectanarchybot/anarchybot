@@ -72,7 +72,6 @@ const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar C
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
 
-const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
 /** The cards of the care of the server, each in view, and what they open. */
@@ -1531,10 +1530,10 @@ const screens: Screen[] = [
   ...preparingScreens(), ...mapScreens(), ...programScreens(), ...awakeScreens(),
   ...botlessScreens(),
   ...contactScreens(),
-  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
-  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  { name: 'entrar', path: '/', setup: signedOut, expected: REFUSED_SESSION },
+  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, expected: REFUSED_SESSION },
   ...(['waiting', 'none', 'refused'] as const).flatMap((arrival) => {
-    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, [], arrival), expected: REFUSED_SESSION }
+    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, arrival), expected: REFUSED_SESSION }
     return [door, { ...door, name: `celular-${door.name}`, size: phone }]
   }),
   { name: 'pessoas', path: people, prepare: peopleLoaded },

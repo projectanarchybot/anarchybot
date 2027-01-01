@@ -20,15 +20,14 @@ const noBrowser = (where: string) => `Instale o Chrome, Chromium ou Edge ${where
 const pt = {
   enter: {
     title: 'Entrar no anarchy',
-    ask: 'Abra o anarchy pelo atalho no computador, ou entre pela sua conta.',
     expired: 'Sua sessão venceu',
     again: 'Entre de novo. O que você escreveu está guardado.',
-    code: 'Código de 6 números',
     button: 'Entrar',
-    wrong: 'Esse código não confere.',
-    tooMany: (seconds: number) => `Muitas tentativas. Espere ${seconds} s.`,
+    create: 'Criar conta',
+    forgot: 'Esqueci a senha',
+    shortcut: 'Abra o anarchy pelo atalho neste computador.',
+    elsewhere: 'Este servidor ainda não está em uma conta. Entre na conta pelo computador em que ele foi instalado.',
     unreachable: 'Não consegui falar com o programa. Tente de novo.',
-    link: 'O link que o programa abre já entra sozinho, sem código.',
   },
   conversing: {
     signs: 'Reagir',

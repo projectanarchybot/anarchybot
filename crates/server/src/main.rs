@@ -201,12 +201,11 @@ pub(crate) async fn serve(words: Vec<OsString>) -> Result<Option<Again>> {
         warn_of_readers(&data);
     }
     // Whoever started it may read the link and close: that is no reason to end.
-    let _ = writeln!(
-        io::stdout(),
-        "Open {}\nor enter the code {}",
-        server.link(),
-        server.code()
-    );
+    let _ = writeln!(io::stdout(), "Open {}", server.link());
+    // The link enters by itself. The digits are for what drives the program in a test.
+    if was_set("ANARCHY_PRINT_CODE") {
+        let _ = writeln!(io::stdout(), "or enter the code {}", server.code());
+    }
     for line in server.usage_map_notice().into_iter().flatten() {
         let _ = writeln!(io::stdout(), "{line}");
     }
@@ -621,11 +620,11 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         },
         anywhere: account_service(),
         usage_map: UsageMapSetting {
-            off: asked_off("ANARCHY_NO_MAP"),
+            off: was_set("ANARCHY_NO_MAP"),
             ..UsageMapSetting::default()
         },
         reports: ReportsSetting {
-            off: asked_off("ANARCHY_NO_REPORTS"),
+            off: was_set("ANARCHY_NO_REPORTS"),
             ..ReportsSetting::default()
         },
         maker: None,
@@ -644,15 +643,15 @@ fn packaged() -> Option<Packaged> {
     })
 }
 
-/// Whether whoever installs it asked, by this variable, for something to stay off.
-fn asked_off(variable: &str) -> bool {
+/// Whether whoever started it set this variable to something but 0.
+fn was_set(variable: &str) -> bool {
     env::var_os(variable).is_some_and(|value| !value.is_empty() && value != "0")
 }
 
 /// With the service of accounts, unless `ANARCHY_NO_ACCOUNTS` keeps the server out of it.
 fn account_service() -> AnywhereSetting {
     AnywhereSetting {
-        off: asked_off("ANARCHY_NO_ACCOUNTS"),
+        off: was_set("ANARCHY_NO_ACCOUNTS"),
         ..AnywhereSetting::default()
     }
 }
