@@ -109,7 +109,7 @@ use zeroize::Zeroizing;
 use crate::elsewhere::carried::{self, Shut};
 
 pub use anarchy_core::Programs;
-pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
+pub use anywhere::{AnywhereSetting, Setup, TestService, lending::Lent, set_up};
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
@@ -601,6 +601,7 @@ impl Server {
             app.spawn(reports_out::keep_sending(Arc::clone(&app), stop.clone()));
         }
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
+        app.core.go_by_homes(anywhere::through(&app));
         app.spawn(awake::keep(Arc::clone(&app)));
         app.spawn(visits::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
@@ -667,6 +668,14 @@ impl Server {
     #[must_use]
     pub fn code(&self) -> String {
         self.app.access.code()
+    }
+
+    /// What the browsers go out by another computer of the account with, for the tests to
+    /// measure it.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn through(&self) -> anarchy_browser::Through {
+        anywhere::through(&self.app)
     }
 
     /// What to open in the browser.

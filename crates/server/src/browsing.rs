@@ -125,6 +125,9 @@ enum Told<'a> {
         tabs: &'a [TabSeen],
         whole: bool,
         replay: Option<&'a Replay>,
+        /// The computer of the account it goes out by, while that does not answer.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        home_gone: Option<&'a str>,
     },
     /// What was noted of what is being shown. None once it ends.
     Teaching {
@@ -215,6 +218,7 @@ fn state(view: &View) -> Message {
         tabs: &view.tabs,
         whole: view.whole,
         replay: view.replay.as_ref(),
+        home_gone: view.home_gone.as_deref(),
     }))
 }
 

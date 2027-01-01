@@ -6,7 +6,7 @@ use std::{
     io,
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
@@ -24,7 +24,7 @@ use crate::{
     hush::Hush,
     process::{self, Chromium},
     profile::{Profile, Proxy},
-    wall::{LocalPorts, Rule, Wall},
+    wall::{LocalPorts, Rule, Through, Wall},
     window::Window,
 };
 
@@ -156,6 +156,8 @@ pub struct Browsers {
     whole: Arc<Whole>,
     /// The tabs the people gave from their own browsers.
     given: Mutex<Vec<Arc<Tab>>>,
+    /// Connects by another computer of the account, once the server can.
+    through: OnceLock<Through>,
 }
 
 impl std::fmt::Debug for Browsers {
@@ -176,7 +178,15 @@ impl Browsers {
             hushed: Mutex::default(),
             whole: Arc::default(),
             given: Mutex::default(),
+            through: OnceLock::new(),
         })
+    }
+
+    /// What connects by another computer of the account, for the profiles that go out by one. Set
+    /// once, before any browser starts.
+    pub fn set_through(&self, through: Through) {
+        // A second one would be of the same server.
+        let _ = self.through.set(through);
     }
 
     pub(crate) fn given_tabs(&self) -> MutexGuard<'_, Vec<Arc<Tab>>> {
@@ -250,7 +260,11 @@ impl Browsers {
         let mut running = self.running.lock().await;
         if let Some(found) = running.get(&key) {
             // One whose way out changed starts over.
-            if !found.cdp.is_gone() && found.way == profile.proxy && found.only == profile.only {
+            if !found.cdp.is_gone()
+                && found.way == profile.proxy
+                && found.rule.home() == profile.home.as_ref()
+                && found.only == profile.only
+            {
                 return Ok(Arc::clone(found));
             }
             if let Some(gone) = running.remove(&key) {
@@ -282,12 +296,16 @@ impl Browsers {
         // Ids are ours, and hold nothing that leaves the folder.
         let folder = self.setup.profiles.join(key);
         private_folder(&folder).await?;
-        let rule = Arc::new(Rule::new(
+        let mut rule = Rule::new(
             self.setup.closed.clone(),
             Arc::clone(&self.setup.ports),
             Arc::clone(&self.whole),
             profile.proxy.clone(),
-        ));
+        );
+        if let Some(home) = &profile.home {
+            rule = rule.by_home(home.clone(), self.through.get().cloned());
+        }
+        let rule = Arc::new(rule);
         let wall = Wall::start(Arc::clone(&rule)).await?;
         let Driven {
             tree,

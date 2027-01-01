@@ -31,19 +31,19 @@ use anarchy_store::{
     ConversationId, Deed, Document, Engine, ExampleId, Face, Fact, FactSubject, FileId, FileList,
     FileSharing, Filters, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
     FolderChange, FolderId, FormPlan, Former, Found, Group, GroupId, GroupPage, Handoff, Home,
-    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
-    Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
-    MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
-    OwnMonth, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName,
-    Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
-    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineCall,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
-    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
-    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Standing, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot,
-    Verdict, VoiceOwn, Wait, WaitId, Watched,
+    HomeChosen, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount,
+    Language, Leaving, Linked, ListChange, ListFolder, LivePage, LivePageId, LivePageLine, Made,
+    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
+    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
+    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, Often, OnFail, OwnMonth, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
+    ReportReason, Role, RoleId, Routine, RoutineCall, RoutineId, RoutinePlan, Rule, RunBack,
+    RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Standing, Step, StepKind, Tally, Team,
+    Teamwork, TidyEvery, Trip, Trust, Unseen, UsesBot, Verdict, VoiceOwn, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -607,6 +607,8 @@ pub(crate) enum Command {
         proxy_user: Option<String>,
         /// Without one, the password stays as it is, unless the address changed.
         password: Option<Secret>,
+        /// The computer of the account to go out by, which only the owner chooses.
+        home: Option<HomeChosen>,
         agent_ids: Vec<AgentId>,
     },
     RemoveBrowserProfile {
@@ -1874,6 +1876,10 @@ pub(crate) enum AccountCommand {
         on: bool,
         /// The code in the window of the program, or a confirmation of the site.
         code: Option<String>,
+    },
+    /// Whether the other computers of the account may go out by the internet of this one.
+    SetLending {
+        on: bool,
     },
     /// What the person says of who waits at the door of the account.
     AnswerArrival {

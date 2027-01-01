@@ -1,13 +1,13 @@
 //! The line to the bridge, kept up while this computer is of an account or joining one, and what
 //! serves its name while it has one.
 
-use std::{pin::pin, sync::Arc, time::Duration};
+use std::{path::Path, pin::pin, sync::Arc, time::Duration};
 
 use anarchy_line::{
     ALPN, EXPORTER, Event, Identity, Join, Limits, Line, Message, Purpose, Stream, VERSION,
 };
 use anarchy_tools::{Http, provider};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use axum::Extension;
 use rustls::{CertificateError, ClientConfig, pki_types::ServerName};
 use tokio::{
@@ -17,7 +17,7 @@ use tokio::{
 use tokio_rustls::{TlsConnector, client::TlsStream};
 use tokio_util::sync::CancellationToken;
 
-use super::{Owes, Service, Setup, chance, kept::Linked, terminal, watch};
+use super::{Owes, Service, Setup, chance, kept::Linked, lending, terminal, watch};
 use crate::{
     App,
     access::Door,
@@ -107,7 +107,11 @@ impl Served {
             .spawn(stop.clone().run_until_cancelled_owned(watching));
         reached_at(app, Some(https.origin()));
         let router = http::router(Arc::clone(app)).layer(Extension(Door::Anywhere));
-        let visitors = Visitors::new(router, Arc::clone(&certificates), stop.clone());
+        let lent = Arc::clone(app);
+        let visitors =
+            Visitors::new(router, Arc::clone(&certificates), stop.clone()).lending(Arc::new(
+                move |stream, session| Box::pin(lending::serve(Arc::clone(&lent), stream, session)),
+            ));
         let direct = listen(app, &visitors, &service.ports, port);
         Ok(Self {
             name,
@@ -274,23 +278,34 @@ async fn connect(
 /// One port of the bridge, with a good certificate and speaking the line.
 async fn open(service: &Service, at: &str) -> Result<(TlsStream<TcpStream>, [u8; 32])> {
     let connection = TcpStream::connect(at).await?;
+    let name = format!("bridge.{}", service.domain);
+    let spoken = speak(connection, name, ALPN, service.root.as_deref()).await?;
+    spoken.context("what answers there is no bridge")
+}
+
+/// TLS 1.3 with `name` over a connection just made, and what only its session exports. `None`
+/// when what answers does not speak `protocol`.
+pub(super) async fn speak(
+    connection: TcpStream,
+    name: String,
+    protocol: &[u8],
+    root: Option<&Path>,
+) -> Result<Option<(TlsStream<TcpStream>, [u8; 32])>> {
     connection.set_nodelay(true)?;
     let mut config = ClientConfig::builder_with_provider(Arc::new(provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])?
-        .with_root_certificates(https::trusted(service.root.as_deref())?)
+        .with_root_certificates(https::trusted(root)?)
         .with_no_client_auth();
-    config.alpn_protocols = vec![ALPN.to_vec()];
-    let name = ServerName::try_from(format!("bridge.{}", service.domain))?;
+    config.alpn_protocols = vec![protocol.to_vec()];
     let connection = TlsConnector::from(Arc::new(config))
-        .connect(name, connection)
+        .connect(ServerName::try_from(name)?, connection)
         .await?;
     let tls = connection.get_ref().1;
-    ensure!(
-        tls.alpn_protocol() == Some(ALPN),
-        "what answers there is no bridge"
-    );
+    if tls.alpn_protocol() != Some(protocol) {
+        return Ok(None);
+    }
     let session = tls.export_keying_material([0; 32], EXPORTER, None)?;
-    Ok((connection, session))
+    Ok(Some((connection, session)))
 }
 
 /// One line, from its opening to its end.
@@ -380,6 +395,8 @@ impl Talk<'_> {
                 ticket_key,
                 time,
                 account,
+                homes,
+                from,
             }) => {
                 let said = Linked {
                     name,
@@ -388,12 +405,14 @@ impl Talk<'_> {
                     port,
                     account,
                     leaving: false,
+                    homes_made: 0,
                 };
                 if !anywhere.welcomed(said, time)? {
                     // What there is to ask waits for the answer to this.
                     self.line.say(&Message::Leave {});
                     return Ok(true);
                 }
+                anywhere.computers(homes.as_deref(), from)?;
             }
             Event::Said(Message::Certifying { value }) => {
                 anywhere.dns.published(&value);
@@ -496,6 +515,7 @@ impl Talk<'_> {
             house,
             house_port: served.direct.filter(|_| house.is_some()),
             internet: internet.and_then(|_| house::internet_address()),
+            lends: self.app.anywhere.lends(),
         };
         if self.reach.as_ref() != Some(&reach) {
             self.line.say(&reach);

@@ -519,6 +519,7 @@
     {"type": "joinedAccount", "grant": "g"},
     {"type": "confirmPerson", "action": "setTerminal"},
     {"type": "setAccountSure", "on": false},
+    {"type": "setLending", "on": false},
     {"type": "cancelJoin"},
     {"type": "leaveAccount"},
     {"type": "answerArrival", "id": "1", "yes": false},

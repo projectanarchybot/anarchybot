@@ -56,6 +56,8 @@ pub struct View {
     pub replay: Option<Replay>,
     /// Whether everything is fetched at the site shown, advertising included.
     pub whole: bool,
+    /// The computer of the account it goes out by, while that does not answer.
+    pub home_gone: Option<String>,
     pub log: Vec<Did>,
 }
 
@@ -452,6 +454,9 @@ impl Window {
             whole: shown.as_ref().is_some_and(|shown| {
                 site_of(&place.url).is_some_and(|site| shown.running.rule.whole.has(&site))
             }),
+            home_gone: shown
+                .as_ref()
+                .and_then(|shown| shown.running.rule.home_gone().map(str::to_owned)),
             tabs: shown.map(|shown| shown.page.tabs()).unwrap_or_default(),
             place,
         }

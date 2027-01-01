@@ -198,7 +198,7 @@ pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
 pub use backup::{Backup, back_up, backups, readable, remove_folder, restore};
 pub use binned::{BinEntry, BinMissing, BroughtBack, Filed};
 pub use board::Start;
-pub use bot_browser::{BrowserProfile, Taught};
+pub use bot_browser::{BrowserProfile, HomeChosen, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;

@@ -89,6 +89,15 @@ pub struct Use {
     pub paid: Option<Paid>,
 }
 
+/// What a bot is told when the computer its browser goes out by does not answer.
+fn home_gone(name: &str) -> String {
+    let name: String = name.chars().filter(|one| !one.is_control()).collect();
+    format!(
+        "\nThis browser goes out by the internet of the computer \"{name}\", which is not \
+         answering now. Tell the person so; do not try to reach the page any other way."
+    )
+}
+
 impl Browsers {
     /// What this use would do and take, without doing it and without starting a browser.
     pub async fn inspect(&self, using: &Use) -> Intent {
@@ -207,7 +216,16 @@ impl Browsers {
             return Done::failed(NO_PAGE);
         }
         let done = self.act_on(&window, &using, allowed, &mut held).await;
-        done.unwrap_or_else(not_done)
+        let mut done = done.unwrap_or_else(not_done);
+        // The bot tells the person, rather than trying to reach the page some other way.
+        let shown = window.shown();
+        if let Some(name) = shown
+            .as_ref()
+            .and_then(|shown| shown.running.rule.home_gone())
+        {
+            done.text.push_str(&home_gone(name));
+        }
+        done
     }
 
     async fn act_on(

@@ -234,7 +234,7 @@ export class DemoServer implements Connection {
   #files: DemoFiles
   #forPages: DemoKept
   #board: DemoBoard
-  #browser = new DemoBrowser()
+  #browser: DemoBrowser
   #general: DemoGeneral
   #memory: DemoMemory
   #inside: DemoInside
@@ -263,6 +263,7 @@ export class DemoServer implements Connection {
   #call: DemoCall | undefined
 
   constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart, copies?: CopiesStart, newMail?: boolean) {
+    this.#browser = new DemoBrowser(places === 'lending' ? 'Casa' : undefined)
     this.#scene = scene
     this.#newMail = newMail ?? false
     this.#offers = new DemoOffers(scene === 'offers')
@@ -577,7 +578,8 @@ export class DemoServer implements Connection {
       case 'cancelJoin':
       case 'joinedAccount':
       case 'leaveAccount':
-      case 'answerArrival': {
+      case 'answerArrival':
+      case 'setLending': {
         const places = this.#places.ask(question)
         this.#setWorkspace({ anywhere: this.#places.anywhere })
         return places

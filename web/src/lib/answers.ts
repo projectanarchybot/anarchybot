@@ -95,6 +95,7 @@ export const ANSWERED_IN = {
   joinAccount: 'places',
   joinedAccount: 'places',
   setAccountSure: 'places',
+  setLending: 'places',
   confirmPerson: 'link',
   cancelJoin: 'places',
   leaveAccount: 'places',

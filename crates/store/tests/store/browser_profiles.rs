@@ -16,6 +16,7 @@ fn browsing(owner: &PersonId, proxy: Option<&str>, agent: &AgentId) -> BrowserPr
         proxy_user: None,
         proxy_local: false,
         has_password: false,
+        home: None,
         agent_ids: vec![agent.clone()],
     }
 }

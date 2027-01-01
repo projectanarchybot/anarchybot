@@ -15,6 +15,7 @@
   import Tag from '../ui/Tag.svelte'
   import type { Accounting } from './accounting.svelte'
   import { tileOf } from './device'
+  import Lending from './Lending.svelte'
   import PlaceRow from './PlaceRow.svelte'
 
   type Props = {
@@ -98,6 +99,7 @@
   <p class="text-13 text-muted">
     {account.trouble && !account.strange ? t.places.keeps(capitalized(computer.in)) : account.unchecked ? t.places.uncheckedNote : t.places.useElsewhere}
   </p>
+  {#if account.lending}<Lending lending={account.lending} {accounting} />{/if}
   {#if reached}
     <Button look="quiet" class="h-11 self-end px-3" onclick={() => accounting.leave()}>{t.places.leave}</Button>
   {/if}

@@ -27,8 +27,9 @@
 
   const nameOf = ({ name }: BrowserProfile) => name || t.profiles.first
 
-  function detail({ agentIds, proxy }: BrowserProfile): string {
+  function detail({ agentIds, proxy, home }: BrowserProfile): string {
     const bots = agentIds.length === 0 ? t.profiles.nobody : list(app.agentsOf(agentIds).map((agent) => agent.name))
+    if (home) return `${bots}, ${t.profiles.byHome(home.name)}`
     return proxy ? `${bots}, ${t.profiles.otherAddress}` : bots
   }
 </script>

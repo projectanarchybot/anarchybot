@@ -221,3 +221,39 @@ The domain is of the service, so whoever took it could have an authority certify
 The home writes down the SHA-256 of the public key of every certificate it asks for, before asking, and tells its owner when one with another key is there. None of this passes by the bridge.
 
 A service therefore never has a certificate made that covers the name of a home, such as one for `*.<domain>`: a home takes any it did not ask for as someone pretending to be it.
+
+## Going out by another home
+
+A person with two homes in one account, say a server in a data centre and a computer in their house, may have the browser of a bot of the first go out by the internet of the second. The second **lends** its internet only after its owner turned that on, there. Nothing of it is typed: the homes learn of each other from the service.
+
+### What the service tells
+
+A home that lends says `"lends": true` in its `reach`, and drops the field when it no longer does. A service that knows of it puts in every `welcome` of the account:
+
+- `homes`: the list of the **other** homes of the account, written as a ticket is (`base64url(json) "." base64url(signature)`, signed with the key of `ticketKey` over `anarchy-line homes\n` followed by the bytes of the JSON), where `json` is `{"home": "<public key of who is told>", "made": <seconds since 1970>, "homes": [{"key": "<public key>", "name": "q4x7.<domain>", "port": 443, "label": "Casa", "lends": true}]}`. It is at most 14 KiB, and is sent again whenever it changes.
+- `from`: the address the bridge sees the home come from.
+
+A home takes a list only when it is signed with the key of the day it joined, is for its own key and was made no earlier than the last it took. So a bridge that was taken can neither put a home in an account nor bring one back that left it. A service that knows nothing of this leaves both fields out, and then no home offers another anything; a home that knows nothing of it ignores them.
+
+### The connection
+
+The home that asks connects to the name of the home that lends, at its port, as a visitor does: through the bridge, or straight to it. It speaks TLS 1.3 with the ALPN `anarchy-way/1` and checks the certificate of the name. The bridge passes the bytes like those of any visitor: it can neither read nor change them, nor learn where they go. A home that does not speak it refuses the greeting, or answers with another protocol, and is left alone.
+
+Inside, both sides send the frames of the line. The home that asks is the one that opens connections here. Its first message is a `hello`, whose `proof` signs `anarchy-line way\n` followed by 32 bytes that this TLS session exports with the label `EXPORTER-anarchy-line`. The home that lends answers with its own `hello`, signed over `anarchy-line lend\n` and the same bytes, so that each knows the other by the keys of the list, or with `refused`: `proof` for a key that is not in its list, `off` while it does not lend, `over` when what it lends a month is used up.
+
+Each connection opened begins with the place wanted, `host:port` and a line feed, with `host` as it is written in an address. The home answers one byte, and after `0` every byte goes both ways:
+
+| Byte | Meaning |
+| --- | --- |
+| 0 | Connected |
+| 1 | This home opens no such place |
+| 2 | The place did not answer |
+| 3 | What is lent this month is used up |
+
+The visitor of an Open frame here means nothing, and is `0.0.0.0:0`.
+
+### What a home never opens
+
+Only the home decides, and trusts nothing it is told. It resolves the name itself, once, and connects only to the addresses it checked, so that a name that changes in the middle reaches nothing. It opens ports 80 and 443 alone, and refuses a name when any address of it is not of the public internet (loopback, private, link-local, carrier, IPv6 unique local and the like), is one of its own, is in the same /64 of IPv6 as its own, or is the one the bridge sees it come from; and it refuses its own names.
+
+It bounds how many connections are open at once and how many bytes pass a month, and sends no faster than a pace that leaves the house its connection. Turning lending off cuts at once what is open. Of who used it, it keeps the computer, when and how much: never a site.

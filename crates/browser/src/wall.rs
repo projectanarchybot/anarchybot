@@ -8,7 +8,10 @@ use std::{
     future::Future,
     net::{Ipv4Addr, SocketAddr},
     pin::Pin,
-    sync::{Arc, PoisonError},
+    sync::{
+        Arc, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -34,11 +37,11 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use crate::{
     address::{Place, place},
     adverts::{Whole, unwanted},
-    profile::{Proxy, Reached},
+    profile::{HomeWay, Proxy, Reached},
 };
 
-const RESOLVE_WITHIN: Duration = Duration::from_secs(10);
-const CONNECT_WITHIN: Duration = Duration::from_secs(10);
+pub(crate) const RESOLVE_WITHIN: Duration = Duration::from_secs(10);
+pub(crate) const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 /// How long the app has to begin its answer. One being built may take long.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5 * 60);
 /// How long the ports found are believed. A page asks for many things at once.
@@ -51,6 +54,24 @@ pub(crate) const REFUSAL: &str = "anarchy does not let a page reach this address
 pub type LocalPorts =
     Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Vec<u16>> + Send>> + Send + Sync>;
 
+/// Why another computer of the account gave no connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missed {
+    /// It does not answer, or lends nothing now.
+    Gone,
+    /// It opens no such place.
+    Refused,
+    /// It answers, and the place does not.
+    Unanswered,
+}
+
+/// Connects to a host and a port by the internet of the computer of a key.
+pub type Through = Arc<
+    dyn Fn(String, String, u16) -> Pin<Box<dyn Future<Output = Result<Reached, Missed>> + Send>>
+        + Send
+        + Sync,
+>;
+
 /// What a browser may reach.
 pub(crate) struct Rule {
     /// Names never reached: those the server is known by.
@@ -62,6 +83,10 @@ pub(crate) struct Rule {
     pub(crate) whole: Arc<Whole>,
     /// The other address everything public goes out by.
     way: Option<Proxy>,
+    /// Or the computer of the account whose internet it goes out by.
+    home: Option<(HomeWay, Option<Through>)>,
+    /// It did not answer the last time it was asked.
+    home_gone: AtomicBool,
     /// The tabs now at a site where everything is fetched. While there is one, all is.
     through: std::sync::Mutex<BTreeSet<String>>,
 }
@@ -89,7 +114,25 @@ impl Rule {
             whole,
             through: std::sync::Mutex::default(),
             way,
+            home: None,
+            home_gone: AtomicBool::new(false),
         }
+    }
+
+    /// Goes out by the internet of `home`. Without what connects there, nothing does.
+    pub(crate) fn by_home(mut self, home: HomeWay, through: Option<Through>) -> Self {
+        self.home = Some((home, through));
+        self
+    }
+
+    pub(crate) fn home(&self) -> Option<&HomeWay> {
+        self.home.as_ref().map(|(home, _)| home)
+    }
+
+    /// The name of the computer it goes out by, while it does not answer.
+    pub(crate) fn home_gone(&self) -> Option<&str> {
+        let gone = self.home_gone.load(Ordering::Relaxed);
+        self.home().filter(|_| gone).map(|home| home.name.as_str())
     }
 
     fn through(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
@@ -160,6 +203,35 @@ impl Rule {
     }
 
     async fn reach(&self, host: &str, port: u16) -> Result<Reached, Unreached> {
+        let Some((home, through)) = &self.home else {
+            return self.reach_from_here(host, port).await;
+        };
+        match self.check(host, port).await {
+            // The apps of the project are on this computer, which no other way reaches.
+            Ok(found) if found.iter().any(|at| place(at.ip()) != Place::Public) => {
+                return self.reach_from_here(host, port).await;
+            }
+            // A name only the other computer may know is for it to resolve, and check.
+            Ok(_) | Err(Unreached::Unreachable) => {}
+            Err(why) => return Err(why),
+        }
+        let asked = match through {
+            Some(through) => through(home.key.clone(), host.to_owned(), port).await,
+            None => Err(Missed::Gone),
+        };
+        // Going out from here is not "nothing goes out": neither the page nor the bot is told.
+        let nothing_goes = matches!(asked, Err(Missed::Gone)) && !home.or_here;
+        self.home_gone.store(nothing_goes, Ordering::Relaxed);
+        match asked {
+            Ok(stream) => Ok(stream),
+            // Only when the person said so does it go out by the connection of this server.
+            Err(Missed::Gone) if home.or_here => self.reach_from_here(host, port).await,
+            Err(Missed::Refused) => Err(Unreached::Forbidden),
+            Err(Missed::Gone | Missed::Unanswered) => Err(Unreached::Unreachable),
+        }
+    }
+
+    async fn reach_from_here(&self, host: &str, port: u16) -> Result<Reached, Unreached> {
         for address in self.check(host, port).await? {
             // The apps of the project are on this computer, which no other address reaches.
             match &self.way {
@@ -306,8 +378,11 @@ mod tests {
         net::TcpListener,
     };
 
-    use super::{LocalPorts, Rule, Unreached};
-    use crate::{adverts::Whole, profile::Proxy};
+    use super::{LocalPorts, Missed, Rule, Through, Unreached};
+    use crate::{
+        adverts::Whole,
+        profile::{HomeWay, Proxy, Reached},
+    };
 
     /// One no page of the tests is ever connected to: only what a proxy answers is heard.
     const PUBLIC: &str = "93.184.215.14";
@@ -377,6 +452,66 @@ mod tests {
             let reached = rule(way).reach(PUBLIC, 80).await;
             ensure!(matches!(reached, Err(Unreached::Unreachable)), "{why}");
         }
+        Ok(())
+    }
+
+    /// Another computer that answers `told` to whatever is asked, and keeps what was.
+    fn through(told: Option<Missed>) -> (Through, Arc<std::sync::Mutex<Vec<String>>>) {
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = Arc::clone(&asked);
+        let through: Through = Arc::new(move |_, host, port| {
+            let kept = Arc::clone(&kept);
+            Box::pin(async move {
+                if let Ok(mut kept) = kept.lock() {
+                    kept.push(format!("{host}:{port}"));
+                }
+                match told {
+                    None => Ok(Box::new(tokio::io::duplex(64).0) as Reached),
+                    Some(missed) => Err(missed),
+                }
+            })
+        });
+        (through, asked)
+    }
+
+    fn home(or_here: bool) -> HomeWay {
+        HomeWay {
+            key: "key".to_owned(),
+            name: "Casa".to_owned(),
+            or_here,
+        }
+    }
+
+    /// Catches the server going out by its own connection when the computer at home is gone, and
+    /// a private address being handed to it.
+    #[tokio::test]
+    async fn a_browser_that_goes_out_by_home_never_goes_out_here_unasked() -> Result<()> {
+        let (reached, asked) = through(None);
+        let by_home = rule(None).by_home(home(false), Some(reached));
+        ensure!(by_home.reach("only-at-home.invalid", 443).await.is_ok());
+        ensure!(by_home.reach(PUBLIC, 443).await.is_ok());
+        for inside in ["192.168.0.1", "169.254.169.254", "10.0.0.1"] {
+            let reached = by_home.reach(inside, 80).await;
+            ensure!(matches!(reached, Err(Unreached::Forbidden)), "{inside}");
+        }
+        let told = asked.lock().map(|asked| asked.len()).unwrap_or_default();
+        ensure!(told == 2, "{told}");
+
+        let (gone, _) = through(Some(Missed::Gone));
+        for through in [Some(gone), None] {
+            let by_home = rule(None).by_home(home(false), through);
+            let reached = by_home.reach(PUBLIC, 443).await;
+            ensure!(matches!(reached, Err(Unreached::Unreachable)));
+            ensure!(by_home.home_gone() == Some("Casa"));
+        }
+        let (refused, _) = through(Some(Missed::Refused));
+        let by_home = rule(None).by_home(home(true), Some(refused));
+        let reached = by_home.reach(PUBLIC, 443).await;
+        ensure!(
+            matches!(reached, Err(Unreached::Forbidden)),
+            "no way round a no"
+        );
+        ensure!(by_home.home_gone().is_none());
         Ok(())
     }
 

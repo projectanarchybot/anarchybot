@@ -268,7 +268,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::{AnywhereSetting, TestService};
+    use crate::{AnywhereSetting, Lent, TestService};
 
     /// A home of a service that is never reached.
     fn home(data: &Path) -> Result<Anywhere> {
@@ -283,6 +283,8 @@ mod tests {
                 retry: Duration::from_secs(1),
                 log: nowhere,
                 watch: Duration::from_secs(1),
+                lent: Lent::default(),
+                names_root: None,
             }),
             ..AnywhereSetting::default()
         };
