@@ -255,6 +255,8 @@ mod tests {
         let (second, fell) = Pulse::read(folder.path());
         ensure!(fell.is_some() && second.fall == fell);
         second.beat(false);
+        // A fall is told from another by its instant.
+        std::thread::sleep(Duration::from_millis(5));
         // Falling again at once is not told again, and is the last fall all the same.
         let (third, fell) = Pulse::read(folder.path());
         ensure!(fell.is_none() && third.fall != second.fall);

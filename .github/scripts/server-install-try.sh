@@ -183,7 +183,8 @@ inside systemctl is-active --quiet anarchy-bot-guard
 inside nft list table inet anarchy_bot >/dev/null
 check 'back after the machine restarted, still closed to what is near'
 
-inside systemctl kill --signal KILL anarchy-bot
+# Only the server itself: systemd may refuse to end what it started, in a container.
+inside sh -c 'kill -KILL "$(systemctl show --property MainPID --value anarchy-bot)"'
 sleep 4
 talks
 check 'back after the server fell'
