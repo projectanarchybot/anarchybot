@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { moneyOf } from '../lib/format'
@@ -29,7 +29,7 @@
   /** Lives only while the dialog is open. */
   let key = $state('')
   /** The page of the yes; `null` while it is asked for, absent where none comes back here. */
-  let page = $state<string | null>()
+  let page = $state(untrack((): string | null | undefined => (ai.yes && !linked ? null : undefined)))
   let pasting = $state(false)
   let problem = $state<AiReport['problem']>()
   let choosing = $state(false)
@@ -37,8 +37,7 @@
   const typing = $derived(linked !== undefined || page === undefined || pasting)
 
   onMount(() => {
-    if (!ai.yes || linked) return
-    page = null
+    if (page !== null) return
     // Without the page there is still the key.
     void asking.run(async () => (page = (await app.ask({ type: 'enterAi', id: ai.id })).url)).then((done) => {
       if (!done) page = undefined
