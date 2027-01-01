@@ -370,6 +370,10 @@ const en: AppWords = {
   settingsNotLoaded: 'This part could not be loaded.',
   opensBrowser: 'Opens in the browser',
   noticesHere: 'On this phone',
+  shareKeep: 'Keep in Files',
+  shareKeepDetail: 'What came is kept in Files, without going to a bot.',
+  shareWaits: 'No connection. It will be sent when anarchy is opened.',
+  shareSignIn: 'Open anarchy and sign in before sending.',
 }
 
 export default en

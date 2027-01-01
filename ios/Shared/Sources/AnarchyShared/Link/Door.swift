@@ -186,14 +186,17 @@ public final class Door: Sendable, Arrivals {
 
     /// A file of a conversation, read as it is sent. The status, or nothing when it never got there.
     func upload(_ server: Server, conversationId: String, name: String, file: URL) async -> Int? {
-        await post(server, "/files", [("conversation", conversationId), ("name", name)], file)
+        await post(server, "/files", [("conversation", conversationId), ("name", name)], file)?.status
     }
 
-    func keepDocument(_ server: Server, name: String, file: URL) async -> Int? {
+    /// With what the server answers, which says what it was kept as.
+    func keepDocument(_ server: Server, name: String, file: URL) async -> (status: Int, body: Data)? {
         await post(server, "/documents", [("name", name)], file)
     }
 
-    private func post(_ server: Server, _ path: String, _ asked: [(String, String)], _ file: URL) async -> Int? {
+    private func post(_ server: Server, _ path: String, _ asked: [(String, String)], _ file: URL) async -> (
+        status: Int, body: Data
+    )? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+?#")
         let query = asked.compactMap { name, value in
@@ -203,8 +206,10 @@ public final class Door: Sendable, Arrivals {
             var sent = request(server.origin, "\(path)?\(query.joined(separator: "&"))", cookie: server.cookie)
         else { return nil }
         sent.httpMethod = "POST"
-        let response = try? await session.upload(for: sent, fromFile: file).1
-        return (response as? HTTPURLResponse)?.statusCode
+        guard let (body, response) = try? await session.upload(for: sent, fromFile: file),
+            let status = (response as? HTTPURLResponse)?.statusCode
+        else { return nil }
+        return (status, body)
     }
 
     func download(_ server: Server, path: String, into file: URL) async -> Bool {

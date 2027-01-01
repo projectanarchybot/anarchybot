@@ -242,9 +242,19 @@ public final class Session: Listener {
         await told(.importMemory(text), "imported")
     }
 
-    /// Keeps a document of the person. The status, or nothing when it never got there.
-    public func keepDocument(_ name: String, file: URL) async -> Int? {
-        await door.keepDocument(server, name: name, file: file)
+    /// Keeps a document of the person, in `folder` when one is given. The status, or nothing when it never got
+    /// there.
+    public func keepDocument(_ name: String, file: URL, folder: String? = nil) async -> Int? {
+        guard let (status, body) = await door.keepDocument(server, name: name, file: file) else { return nil }
+        if let folder, let id = (try? JSONDecoder().decode(Value.self, from: body))?["id"]?.string {
+            write(.moveFile(id, to: folder))
+        }
+        return status
+    }
+
+    /// A file of a conversation, which may not exist yet. The status, or nothing when it never got there.
+    func upload(_ conversationId: String, name: String, file: URL) async -> Int? {
+        await door.upload(server, conversationId: conversationId, name: name, file: file)
     }
 
     /// Brings what is at `path` of the server into `file`.
@@ -283,6 +293,20 @@ public final class Session: Listener {
     public func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
         let reply = await ask(command)
         return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)
+    }
+
+    /// The answer to a command, or nothing when none came in time.
+    func ask(_ command: Command, within patience: Duration) async -> Reply? {
+        await withCheckedContinuation { waiting in
+            let once = Once(waiting)
+            let giving = Task {
+                if (try? await Task.sleep(for: patience)) != nil { once.take(nil) }
+            }
+            tell(command) { reply in
+                giving.cancel()
+                once.take(reply)
+            }
+        }
     }
 
     /// Says a command whose answer is waited for by who asks, however long it takes.
@@ -498,5 +522,20 @@ public final class Session: Listener {
             store.keep(one)
         }
         kept = state
+    }
+}
+
+/// Resumes who waits one time only, by whichever comes first.
+@TeamActor
+private final class Once {
+    private var waiting: CheckedContinuation<Reply?, Never>?
+
+    init(_ waiting: CheckedContinuation<Reply?, Never>) {
+        self.waiting = waiting
+    }
+
+    func take(_ reply: Reply?) {
+        waiting?.resume(returning: reply)
+        waiting = nil
     }
 }

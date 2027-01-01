@@ -129,6 +129,12 @@ private struct Inside: View {
                 .modifier(CopyAsk(graph: graph))
         }
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
+        .sheet(isPresented: unshared) {
+            SheetBox {
+                Failure(text: graph.unshared ?? "")
+                Submit(text: graph.pages.shelf_close) { graph.unshared = nil }
+            }
+        }
     }
 
     /// The tab and the screens over it of a place the web addresses.
@@ -153,6 +159,7 @@ private struct Inside: View {
         switch parts.first {
         case "conversa" where parts.count == 2: return .chat(parts[1], [])
         case "novo-bot": return .newBot
+        case "email" where parts.count == 2: return .form("email", parts[1])
         case "pedidos": return .requests
         case let app? where built.contains(app) && app != "conversas" && app != "quadro": return .page(app)
         case "nova" where parts.count > 1:
@@ -172,6 +179,10 @@ private struct Inside: View {
             }
         default: return nil
         }
+    }
+
+    private var unshared: Binding<Bool> {
+        Binding(get: { graph.unshared != nil }, set: { if !$0 { graph.unshared = nil } })
     }
 
     /// A call covers the app until it is put away.
@@ -244,6 +255,8 @@ private struct Page: View {
         case "sobre": AboutScreen(graph: graph, way: way)
         case "automacoes": AutomationsScreen(graph: graph, way: way)
         case "fluxos": FlowsScreen(graph: graph, way: way)
+        case "arquivos": FilesScreen(graph: graph)
+        case "email": MailScreen(graph: graph, way: way)
         default: EmptyView()
         }
     }
@@ -262,6 +275,7 @@ private struct FormPage: View {
         case "listas": ListScreen(graph: graph, way: way, address: arg)
         case "automacoes": AutomationScreen(graph: graph, way: way, arg: arg)
         case "fluxos": FlowScreen(graph: graph, way: way, arg: arg)
+        case "email": LetterScreen(graph: graph, way: way, id: arg)
         default: EmptyView()
         }
     }

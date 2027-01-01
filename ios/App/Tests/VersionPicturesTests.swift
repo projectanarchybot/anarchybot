@@ -29,21 +29,4 @@ final class VersionPicturesTests: XCTestCase {
                 .padding(16)
         }
     }
-
-    @MainActor
-    private func draw(_ name: String, @ViewBuilder _ shown: () -> some View) throws {
-        let looks: [(String, Bool, DynamicTypeSize)] = [
-            ("claro", false, .large), ("escuro", true, .large), ("letra-maxima", false, .accessibility5),
-        ]
-        for (look, dark, letters) in looks {
-            let view = shown()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Tint.window)
-                .foregroundStyle(Tint.ink)
-                .environment(\.words, words(for: "pt"))
-                .environment(\.pages, pageWords(for: "pt"))
-                .dynamicTypeSize(letters)
-            try keep(view, CGSize(width: 390, height: 844), dark: dark, as: "\(name)-\(look)")
-        }
-    }
 }

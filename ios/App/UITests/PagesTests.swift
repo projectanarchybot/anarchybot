@@ -48,12 +48,43 @@ extension FlowsTests {
         XCTAssertEqual(nameless, [])
     }
 
+    /// Runs last, as it leaves the mail linked: the account of the mail that only pretends, one message answered.
+    func testFTheMailIsLinkedAndAnswered() throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        try startIn(port, code)
+        let pages = pageWords(for: "pt")
+        opening("email")
+        write("ana@example.com", into: element("mailAddress"))
+        write("senha-do-app", into: app.secureTextFields[pages.linking_password].firstMatch)
+        tap(button(pages.linking_link))
+        seen(element("writeMail"))
+        notSavingThePassword()
+        seen(labelled("Domingo"))
+        picture("email")
+        try everythingIsNamed()
+        tap(labelled("Domingo"))
+        tap(element("replyMail"))
+        seen(element("replyText"))
+        write("Vou sim.", into: element("replyText"))
+        picture("email-resposta")
+        try everythingIsNamed()
+        tap(element("sendMail"))
+        // It went: the list is on again.
+        seen(element("writeMail"))
+        picture("email-enviado")
+        tap(element("writeMail"))
+        seen(element("mailTo"))
+        picture("email-escrever")
+    }
+
     private func everyPage(_ look: String) {
         // The page, what says that it is drawn and, of those with a form, a field of the form its button opens.
         let pages = [
             ("rotinas", "addRoutine", "routineTask"), ("automacoes", "addAutomation", "stepTask"),
             ("fluxos", "addFlow", "stepTask"), ("listas", "createList", ""), ("dinheiro", "addMoney", ""),
-            ("saude", "addHealth", ""), ("sobre", "searchAbout", ""),
+            ("saude", "addHealth", ""), ("sobre", "searchAbout", ""), ("arquivos", "newFolder", ""),
+            ("email", "mailAddress", ""),
         ]
         for (key, ready, form) in pages {
             opening(key)

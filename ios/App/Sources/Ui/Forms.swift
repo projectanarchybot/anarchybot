@@ -102,21 +102,6 @@ struct Named: View {
     }
 }
 
-/// A note under a field.
-struct Note: View {
-    let text: String
-    var ink = Tint.muted
-
-    init(_ text: String, ink: Color = Tint.muted) {
-        self.text = text
-        self.ink = ink
-    }
-
-    var body: some View {
-        Text(text).letters(Letters.s13).foregroundStyle(ink)
-    }
-}
-
 /// The face of a bot and, beside it, what is said of something of its own.
 struct Faced<Said: View>: View {
     let bot: Agent

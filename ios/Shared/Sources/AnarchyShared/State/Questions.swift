@@ -125,6 +125,46 @@ public enum Questions {
         Question("reportsOnward", field: "reportsOnward") { _ in Commands.reportsOnward() }
     }
 
+    private static let fileWrites: Set = [
+        "putFileFolder", "removeFileFolder", "moveFile", "undoCell", "restoreText",
+    ]
+
+    public static var files: Question<FileList> {
+        Question("fileList", field: "fileList", shows: fileWrites) { _ in .files() }
+    }
+
+    public static func foundFiles(_ search: String) -> Question<FileList> {
+        Question("foundFiles", field: "fileList", shows: fileWrites) { _ in .files(search: search) }
+    }
+
+    public static func fileChanges(_ fileId: String) -> Question<[ShelfChange]> {
+        Question("fileChanges:\(fileId)", field: "fileChanges", shows: ["undoCell", "restoreText"]) { _ in
+            .fileChanges(fileId)
+        }
+    }
+
+    public static var mailAccounts: Question<[MailAccount]> {
+        Question("mailAccounts", field: "mailAccounts", shows: ["refreshMail", "removeMailAccount"]) { _ in
+            .mailAccounts()
+        }
+    }
+
+    public static var inbox: Question<MailList> {
+        Question("mail", field: "mail", shows: ["sortMail", "undoMailSort", "unsubscribeMail"]) { _ in .mailList() }
+    }
+
+    public static var mailDrafts: Question<[MailDraft]> {
+        Question("mailDrafts", field: "mailDrafts", shows: ["removeMailDraft"]) { _ in .mailDrafts() }
+    }
+
+    public static var mailAwaited: Question<[MailAwaited]> {
+        Question("mailAwaited", field: "mailAwaited") { _ in .mailAwaited() }
+    }
+
+    public static func mailMessage(_ id: String) -> Question<MailMessage> {
+        Question("mailMessage:\(id)", field: "mailMessage") { _ in .mailMessage(id) }
+    }
+
     /// The cards that begin one after the other, the next first.
     public static var line: Question<[String]> {
         Question("boardLine", field: "boardLine", shows: ["lineUp"]) { _ in .boardLine() }

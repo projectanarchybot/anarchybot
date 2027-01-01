@@ -8,21 +8,6 @@ private let agendaDays = 7
 /// When a bill put off is told of again.
 private let laterAt = "T09:00"
 
-/// An answer that comes once: from the server, or from nobody in time.
-@TeamActor
-private final class Once {
-    private var waiting: CheckedContinuation<Reply?, Never>?
-
-    init(_ waiting: CheckedContinuation<Reply?, Never>) {
-        self.waiting = waiting
-    }
-
-    func take(_ reply: Reply?) {
-        waiting?.resume(returning: reply)
-        waiting = nil
-    }
-}
-
 /// The id of a thing made by a press comes out of the press, so that sending it again makes nothing new.
 func madeId(_ seed: String) -> String {
     var halves = ""
@@ -98,14 +83,7 @@ public struct Looks {
     }
 
     private func ask(_ command: Command) async -> Reply? {
-        await withCheckedContinuation { waiting in
-            let once = Once(waiting)
-            session.tell(command) { once.take($0) }
-            Task {
-                try? await Task.sleep(for: patience)
-                once.take(nil)
-            }
-        }
+        await session.ask(command, within: patience)
     }
 
     /// True once the server has said yes or no: the widget then shows what the server holds.

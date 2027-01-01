@@ -22,12 +22,19 @@ final class Choices {
     static var lockChosen: Bool { UserDefaults.standard.bool(forKey: "lock") }
 
     var lock = Choices.lockChosen {
-        didSet { kept.set(lock, forKey: "lock") }
+        didSet {
+            kept.set(lock, forKey: "lock")
+            keepLockForShare(lock)
+        }
     }
 
     /// The calendars this device does not show.
     var unshown = Set(UserDefaults.standard.stringArray(forKey: "unshown") ?? []) {
         didSet { kept.set(unshown.sorted(), forKey: "unshown") }
+    }
+
+    init() {
+        keepLockForShare(lock)
     }
 
     var language: String { chosenLanguage ?? Locale.preferredLanguages.first ?? "en" }

@@ -22,7 +22,7 @@ targets:
       - App/Sources
       - Together
       - path: App/Generated
-        excludes: [Info.plist, Build.xcconfig, Widgets.plist]
+        excludes: [Info.plist, Build.xcconfig, Widgets.plist, Share.plist]
       # The letters of the web, the same files the Android app takes, with their licence.
       - ../android/shared/src/main/res/font/geist.ttf
       - ../android/shared/src/main/res/font/geist_mono.ttf
@@ -31,6 +31,7 @@ targets:
     dependencies:
       - package: AnarchyShared
       - target: AnarchyWidgets
+      - target: AnarchyShare
     # The group of the apps is where the keychain is shared too, with no list of its own.
     entitlements:
       path: App/Generated/Anarchy.entitlements
@@ -83,16 +84,19 @@ targets:
       - Together
       # Drawn with what the app is drawn with.
       - App/Sources/Look
-      - path: App/Generated
+      # What an extension takes of what was made from the web.
+      - &drawn
+        path: App/Generated
         excludes:
           - Info.plist
           - Build.xcconfig
           - Widgets.plist
+          - Share.plist
           - "*.entitlements"
           - Assets.xcassets/AppIcon.appiconset
           - "**/AppShortcuts.strings"
-      - ../android/shared/src/main/res/font/geist.ttf
-      - ../android/shared/src/main/res/font/geist_mono.ttf
+      - &letters ../android/shared/src/main/res/font/geist.ttf
+      - &mono ../android/shared/src/main/res/font/geist_mono.ttf
     dependencies:
       - package: AnarchyShared
     entitlements:
@@ -115,6 +119,55 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: anarchy.app.widgets
+        CURRENT_PROJECT_VERSION: 1
+        APPLICATION_EXTENSION_API_ONLY: YES
+  # What the system opens when something is shared to the app.
+  AnarchyShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Share/Sources
+      - Together
+      # The screen, drawn with what the app is drawn with.
+      - App/Sources/Share
+      - App/Sources/Look
+      - App/Sources/Ui/Pieces.swift
+      - App/Sources/Ui/Sheets.swift
+      - *drawn
+      - *letters
+      - *mono
+    dependencies:
+      - package: AnarchyShared
+    entitlements:
+      path: App/Generated/AnarchyShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.anarchy.app]
+    configFiles: *made
+    info:
+      path: App/Generated/Share.plist
+      properties:
+        CFBundleDisplayName: anarchy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, pt]
+        UIAppFonts: [geist.ttf, geist_mono.ttf]
+        NSFaceIDUsageDescription: $(WHY_FACE_ID)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: $(WHY_LOCAL_NETWORK)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 100
+              NSExtensionActivationSupportsMovieWithMaxCount: 100
+              NSExtensionActivationSupportsFileWithMaxCount: 100
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: anarchy.app.share
         CURRENT_PROJECT_VERSION: 1
         APPLICATION_EXTENSION_API_ONLY: YES
   AnarchyTests:

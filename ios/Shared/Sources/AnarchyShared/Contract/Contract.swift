@@ -108,6 +108,12 @@ public struct Workspace: Codable, Sendable, Equatable {
     /// Another one means a flow changed.
     @Lenient public var flowsRev: Int64 = 0
     @Lenient public var calendarRev: Int64 = 0
+    /// Who has an e-mail account linked.
+    @Lenient public var mailOf: [String] = []
+    /// Another one means the e-mail is to be asked for again.
+    @Lenient public var mailRev: Int64 = 0
+    /// Another one means a file or a folder changed.
+    @Lenient public var filesRev: Int64 = 0
     /// What a call needs is there.
     @Lenient public var calls: Bool = false
     /// What the other servers of the account have to do with this one.

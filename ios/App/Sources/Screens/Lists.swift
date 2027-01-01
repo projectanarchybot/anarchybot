@@ -18,8 +18,8 @@ private struct ListEntry: Identifiable {
     let everybody: Bool
 }
 
-/// A name being given to a new list, or to one there is.
-private struct NameSheet: View {
+/// A name being given to something new, as a list or a folder, or to one there is.
+struct NameSheet: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.pages) var pages
     let title: String
