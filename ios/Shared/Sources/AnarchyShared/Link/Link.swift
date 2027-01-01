@@ -298,7 +298,7 @@ final class Link {
             } else if let seq {
                 shown.updateValue(seq, forKey: conversationId)
             }
-        case .look, .call, .phone, .arranged:
+        case .look, .call, .phone, .arranged, .background:
             break
         }
         listener?.frame(frame)

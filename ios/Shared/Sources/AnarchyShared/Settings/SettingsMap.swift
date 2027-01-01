@@ -59,7 +59,9 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
     /// The app draws it itself. The others are a line that opens the web at it.
     public var native: Bool {
         switch self {
-        case .voce, .conta, .tema, .idioma, .avisos, .excecoes, .silencio, .som, .oferecer, .temas, .pessoas: true
+        case .voce, .conta, .tema, .fundo, .idioma, .avisos, .excecoes, .silencio, .som, .oferecer, .temas,
+            .pessoas:
+            true
         default: false
         }
     }

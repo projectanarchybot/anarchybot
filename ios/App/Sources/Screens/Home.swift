@@ -6,12 +6,17 @@ import SwiftUI
 /// The greeting of a phone, which web/src/home/HomePage.svelte writes apart from the sizes.
 private let greeting = LetterSize(24, 30)
 
+/// The height of the scene behind the screen, and how far down the screen starts over it.
+private let sceneHeight = 136.0
+private let sheetFrom = 112.0
+
 /// Beside each suggestion, in the order of the words.
 private let suggested = [Icons.plane, Icons.mail, Icons.receipt]
 
 struct Home: View {
     @Environment(\.words) var words
     @Environment(\.locale) var locale
+    @Environment(\.colorScheme) var scheme
     let graph: Graph
     let way: Way
     @State var draft = ""
@@ -59,6 +64,7 @@ struct Home: View {
         }
         // Anything that happens may have changed what is ready and what comes.
         .task(id: team.workspace) { graph.tell { $0.askHome() } }
+        .modifier(OverScene(graph: graph, backdrop: Backdrop(team.background, dark: scheme == .dark)))
     }
 
     private func header(_ team: TeamState, main: Agent?, waiting: Int, busy: Int) -> some View {
@@ -233,6 +239,37 @@ struct Home: View {
         return Card(radius: 24, spacing: 4) {
             Title(title, size: Letters.s16)
             lines
+        }
+    }
+}
+
+/// With the scene behind the whole first screen, the screen stands over it as a sheet.
+private struct OverScene: ViewModifier {
+    let graph: Graph
+    let backdrop: Backdrop?
+    @State private var photo: UIImage?
+
+    func body(content: Content) -> some View {
+        if let backdrop, backdrop.way == "home" {
+            GeometryReader { screen in
+                let above = screen.safeAreaInsets.top
+                let corners = UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
+                ZStack(alignment: .top) {
+                    SceneView(
+                        backdrop: backdrop, frame: backdrop.frame("head", width: screen.size.width),
+                        width: screen.size.width, height: sceneHeight, team: graph.team, photo: photo
+                    )
+                    .offset(y: -above)
+                    content
+                        .background(Tint.window, in: corners)
+                        .clipShape(corners)
+                        .padding(.top, max(8, sheetFrom - above))
+                }
+            }
+            .barInk(backdrop.skyBar)
+            .task(id: backdrop.photo?.taken) { photo = await graph.backgroundPhoto(backdrop.photo?.taken) }
+        } else {
+            content
         }
     }
 }

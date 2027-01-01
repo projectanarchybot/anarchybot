@@ -18,8 +18,7 @@ const [out, system] = process.argv.slice(2)
 if (!out) throw new Error('usage: node native/from-web.mjs <out> [apple]')
 
 const { words, pages, tokens, store } = await readWeb()
-// The iPhone draws no background yet.
-if (system !== 'apple') tokens.scenes = await readScenes(tokens.bodies.petals)
+tokens.scenes = await readScenes(tokens.bodies.petals)
 rmSync(out, { recursive: true, force: true })
 mkdirSync(join(out, 'neutral'), { recursive: true })
 writeFileSync(join(out, 'neutral/words.json'), JSON.stringify({ ...words, pages }, null, 1))

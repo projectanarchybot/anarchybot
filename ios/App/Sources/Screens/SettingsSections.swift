@@ -143,6 +143,7 @@ private struct AppearancePart: View {
                 name: words.settingsPage_groups["tema"] ?? "",
                 options: words.themes.pairs.map { (value: $0.key, text: $0.value) }, chosen: graph.choices.theme
             ) { graph.choices.theme = $0 }
+            BackgroundLine(graph: graph)
             Named(words.settingsPage_groups["idioma"] ?? "")
             Segmented(
                 name: words.settingsPage_groups["idioma"] ?? "",

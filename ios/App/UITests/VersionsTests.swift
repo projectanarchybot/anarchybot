@@ -88,7 +88,7 @@ extension FlowsTests {
         seen(element("ask"))
         picture("loja-\(one.language)-2-inicio")
         place("conversas")
-        seen(text(its.yourBots))
+        seen(text(its.apps["agentes"] ?? ""))
         picture("loja-\(one.language)-3-bots")
         place("apps")
         seen(text(its.appsPage_work))

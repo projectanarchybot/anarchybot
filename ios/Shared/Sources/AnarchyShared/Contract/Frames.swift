@@ -22,6 +22,8 @@ public enum Frame: Sendable, Equatable {
     case phone(Phone)
     /// The way this person has the program, said as the app connects and when it changes.
     case arranged(OwnWay)
+    /// The background of the menu of whoever this is: said as the app connects and when it changes.
+    case background(Background)
     /// What changes inside one conversation. `seq` is where the next connection goes on from.
     case change(seq: Int64?, conversationId: String, event: Event)
 }
@@ -61,7 +63,7 @@ let eventsRead = [
     "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
     "text",
     "step", "approval", "closed", "marked", "activities", "attachments", "call", "phone",
-    "arranged",
+    "arranged", "background",
 ]
 
 private struct Arrangement: Decodable {
@@ -136,6 +138,8 @@ public func decodeFrame(_ data: Data) -> Frame? {
         case "arranged":
             let order: Arrangement = try field(data, "order")
             return .arranged(order.way ?? OwnWay())
+        case "background":
+            return .background(try field(data, "background"))
         case "conversation":
             let conversation: Conversation = try field(data, "conversation")
             return .change(seq: head.seq, conversationId: conversation.id, event: .whole(conversation))

@@ -230,11 +230,13 @@ struct Tag: View {
 /// Orange, with how many wait for the person.
 struct Count: View {
     let number: Int
+    /// Dark over a menu of a background, as drawn.
+    var ink = Color.white
 
     var body: some View {
         Text(String(number))
             .letters(Letters.s12, .semibold)
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .padding(.horizontal, 7)
             .frame(minWidth: 20, minHeight: 20)
             .background(Tint.orange, in: Capsule())
@@ -263,15 +265,17 @@ struct SwitchLine: View {
 /// A note under a field.
 struct Note: View {
     let text: String
-    var ink = Tint.muted
+    let ink: Color
+    let weight: Font.Weight
 
-    init(_ text: String, ink: Color = Tint.muted) {
+    init(_ text: String, ink: Color = Tint.muted, weight: Font.Weight = .regular) {
         self.text = text
         self.ink = ink
+        self.weight = weight
     }
 
     var body: some View {
-        Text(text).letters(Letters.s13).foregroundStyle(ink)
+        Text(text).letters(Letters.s13, weight).foregroundStyle(ink)
     }
 }
 

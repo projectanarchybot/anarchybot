@@ -306,6 +306,49 @@ function titles(languages) {
   })
 }
 
+/**
+ * How the scenes of the background look, their frames, what the person has before choosing and what a photo is
+ * made to. Their shapes are apart, in a file of the app: there are thousands, read only when one is drawn.
+ */
+function scenes({ menu, scenes: { frames, list: drawn, start, photo } }) {
+  const look = ({ sky, menu, end, light, ink }) =>
+    `SceneLook(${rgb(sky[0])}, ${rgb(sky[1])}, menu: ${rgb(menu)}, end: ${rgb(end ?? menu)}, light: ${light === true}, ink: ${rgb(ink)})`
+  const tones = (values) => `[${Object.entries(values).map(([name, value]) => `${text(name)}: ${text(value)}`).join(', ')}]`
+  return `${HEADER}/** In the order in which they change by the day. */
+public let sceneLooks: WordTable<[SceneLook]> = [
+${drawn.map((one) => `  ${text(one.key)}: [${one.looks.map(look).join(', ')}],`).join('\n')}
+]
+
+public let sceneFrames: WordTable<SceneFrame> = [
+${Object.entries(frames)
+  .map(([name, [width, height, , sky]]) => `  ${text(name)}: SceneFrame(width: ${width}, height: ${height}, sky: ${sky}),`)
+  .join('\n')}
+]
+
+/** The colours of what is written over a background: over a dark menu, and over a light one. */
+public let darkMenuTones: [String: String] = ${tones(menu.dark)}
+public let lightMenuTones: [String: String] = ${tones({ ...menu.dark, ...menu.light })}
+
+public enum SceneStart {
+  public static let way = ${text(start.way)}
+  public static let scene = ${text(start.scene)}
+  public static let hour = ${start.hour}
+  public static let daily = ${start.daily}
+  public static let plain = ${start.plain}
+}
+
+public enum PhotoLimits {
+  public static let longest = ${photo.longest}
+  public static let most = ${photo.most}
+  public static let through = ${photo.through}
+  public static let quiet: UInt32 = 0x${photo.quiet.map((part) => part.toString(16).padStart(2, '0')).join('').toUpperCase()}
+}
+`
+}
+
+const shapesOf = ({ list: drawn }) =>
+  JSON.stringify(Object.fromEntries(drawn.map(({ key, shapes, bare, given }) => [key, { shapes, bare, given }])))
+
 export function writeApple(out, said, pages, held) {
   const files = [
     ['shared/Words.swift', words('Words', said, HELPERS)],
@@ -322,6 +365,8 @@ export function writeApple(out, said, pages, held) {
     ...colorsets(held),
     ...reasons(said, held.version),
     ...titles(said),
+    ['shared/SceneLooks.swift', scenes(held)],
+    ['app/scenes.json', shapesOf(held.scenes)],
   ]
   for (const [path, content] of files) {
     const to = join(out, 'apple', path)
