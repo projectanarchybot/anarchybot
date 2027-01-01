@@ -7,6 +7,9 @@ private let keepAfter = Duration.seconds(1)
 private let sent = 201
 private let keptAlready = 200
 private let titleLength = 60
+private let photoKept = 204
+/// The name the background is kept under on the device.
+private let keptBackgroundName = "background"
 
 public func newId() -> String {
     UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -56,6 +59,9 @@ public final class Session: Listener {
         let waiting = store.waiting()
         kept.queued = Set(waiting.compactMap(\.messageId))
         kept.writes = waiting.filter { $0.messageId == nil }.map { Write(command: $0) }
+        kept.background = store.kept(keptBackgroundName).flatMap {
+            try? JSONDecoder().decode(Background.self, from: Data($0.utf8))
+        }
         state = kept
         link.listener = self
     }
@@ -247,6 +253,20 @@ public final class Session: Listener {
         await door.keepDocument(server, name: name, file: file)
     }
 
+    /// Why the choice of background was not taken, or nothing when it was.
+    public func setBackground(_ choice: Background) async -> String? {
+        await refusal(Commands.setBackground(choice))
+    }
+
+    public func removeBackgroundPhoto() async -> String? {
+        await refusal(Commands.removeBackgroundPhoto())
+    }
+
+    /// Keeps the photo of the background, already made small and without where and when. Whether it got there.
+    public func keepBackground(_ file: URL, color: String) async -> Bool {
+        await door.keepBackground(server, color: color, file: file) == photoKept
+    }
+
     /// Brings what is at `path` of the server into `file`.
     public func download(_ path: String, into file: URL) async -> Bool {
         await door.download(server, path: path, into: file)
@@ -404,6 +424,11 @@ public final class Session: Listener {
             state.phone = phone
         case .arranged(let way):
             state.way = way
+        case .background(let background):
+            state.background = background
+            if let data = try? JSONEncoder().encode(background) {
+                store.keep(keptBackgroundName, String(decoding: data, as: UTF8.self))
+            }
         case .welcome(_, _, let server):
             state.serverVersion = server.version
         case .reply:

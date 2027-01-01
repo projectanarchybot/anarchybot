@@ -230,11 +230,13 @@ struct Tag: View {
 /// Orange, with how many wait for the person.
 struct Count: View {
     let number: Int
+    /// Dark over a menu of a background, as drawn.
+    var ink = Color.white
 
     var body: some View {
         Text(String(number))
             .letters(Letters.s12, .semibold)
-            .foregroundStyle(.white)
+            .foregroundStyle(ink)
             .padding(.horizontal, 7)
             .frame(minWidth: 20, minHeight: 20)
             .background(Tint.orange, in: Capsule())

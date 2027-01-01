@@ -39,13 +39,15 @@ struct Listing<Content: View>: View {
 /// The small word over a part of a page.
 struct Heading: View {
     let text: String
+    var ink = Tint.muted
 
-    init(_ text: String) {
+    init(_ text: String, ink: Color = Tint.muted) {
         self.text = text
+        self.ink = ink
     }
 
     var body: some View {
-        Text(text).letters(Letters.s13, .medium).foregroundStyle(Tint.muted).accessibilityAddTraits(.isHeader)
+        Text(text).letters(Letters.s13, .medium).foregroundStyle(ink).accessibilityAddTraits(.isHeader)
     }
 }
 

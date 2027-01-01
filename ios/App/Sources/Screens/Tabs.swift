@@ -8,6 +8,8 @@ private let tabs: [(key: String, tab: Tab)] = [
 
 struct Tabs: View {
     @Environment(\.words) var words
+    /// Over a background the bar is glass of the menu's colours.
+    @Environment(\.tones) var tones
     let way: Way
     let waiting: Int
 
@@ -20,7 +22,7 @@ struct Tabs: View {
         // Four side by side have no room for larger letters: as the bar of the system, a long press shows them.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(7)
-        .boxed(radius: 100)
+        .boxed(radius: 100, fill: tones.panel, edge: tones.line)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
@@ -34,15 +36,17 @@ struct Tabs: View {
         } label: {
             VStack(spacing: 2) {
                 if let look {
-                    Icon(art: look.icon, ink: current ? tone(look.color) : Tint.muted, size: 20, lit: current)
+                    Icon(art: look.icon, ink: current ? tone(look.color) : tones.muted, size: 20, lit: current)
                 }
                 Text(words.apps[key] ?? "")
                     .letters(Letters.s12, current ? .semibold : .medium)
-                    .foregroundStyle(current ? Tint.ink : Tint.muted)
+                    .foregroundStyle(current ? tones.ink : tones.muted)
                     .lineLimit(1)
+                    // The chosen one is wider in bold: it gets smaller before it is cut.
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(current ? Tint.field : Tint.panel, in: Capsule())
+            .background(current ? tones.field : tones.over ? .clear : tones.panel, in: Capsule())
             .contentShape(Capsule())
             .overlay(alignment: .top) {
                 if count > 0 { Count(number: count).offset(x: 18, y: 2) }

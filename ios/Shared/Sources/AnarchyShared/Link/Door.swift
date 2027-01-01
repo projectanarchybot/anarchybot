@@ -193,6 +193,10 @@ public final class Door: Sendable, Arrivals {
         await post(server, "/documents", [("name", name)], file)
     }
 
+    func keepBackground(_ server: Server, color: String, file: URL) async -> Int? {
+        await post(server, "/background", [("color", color)], file)
+    }
+
     private func post(_ server: Server, _ path: String, _ asked: [(String, String)], _ file: URL) async -> Int? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+?#")

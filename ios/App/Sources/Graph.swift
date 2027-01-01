@@ -384,7 +384,10 @@ final class Graph {
         Keeper.keep(server)
         if let before {
             await before.stop()
-            if before.server.key != server.key { await store?.erase() }
+            if before.server.key != server.key {
+                await store?.erase()
+                BackgroundPhotos.forget()
+            }
         }
         team = TeamState()
         await open(server)
@@ -401,6 +404,7 @@ final class Graph {
         signingIn.forget()
         Keeper.forget()
         Notices.forget()
+        BackgroundPhotos.forget()
         emptyWidgets()
         Task { @TeamActor [account] in
             before.stop()

@@ -11,6 +11,13 @@ private let signWidth = 4.4
 @MainActor
 private func path(_ data: String) -> Path {
     if let known = parsed[data] { return known }
+    let made = traced(data)
+    parsed[data] = made
+    return made
+}
+
+/// A drawing of the web as a path of the system.
+func traced(_ data: String) -> Path {
     var made = Path()
     for one in strokes(of: data) ?? [] {
         switch one {
@@ -22,7 +29,6 @@ private func path(_ data: String) -> Path {
         case .close: made.closeSubpath()
         }
     }
-    parsed[data] = made
     return made
 }
 
@@ -80,6 +86,8 @@ struct BotFace: View {
     let tone: Color
     var size = 36.0
     var state: BotState?
+    /// Its eyes say the state without moving, as on a picture.
+    var still = false
 
     var body: some View {
         ZStack {
@@ -89,7 +97,7 @@ struct BotFace: View {
                 .frame(width: 26.4 * size / grid, height: 14.4 * size / grid)
                 .position(x: (6.8 + 13.2) * size / grid, y: (12 + 7.2) * size / grid)
             if let eyes = botEyes[state?.rawValue ?? "listening"] ?? botEyes["listening"] {
-                Look(eyes: eyes, size: size, state: state)
+                Look(eyes: eyes, size: size, state: state, still: still)
             }
         }
         .frame(width: size, height: size)
@@ -113,10 +121,11 @@ struct BotBody: View {
 
 /// The eyes, which blink, or follow a line while working.
 private struct Look: View {
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let eyes: Eyes
     let size: Double
     let state: BotState?
+    let still: Bool
     @State private var lid = 1.0
     @State private var across = false
 
@@ -134,14 +143,14 @@ private struct Look: View {
             }
         }
         .scaleEffect(x: 1, y: lid, anchor: UnitPoint(x: centre.midX / grid, y: centre.midY / grid))
-        .offset(x: state == .working && !still ? (across ? 1.5 : -1.5) * size / grid : 0)
+        .offset(x: state == .working && !(still || reduced) ? (across ? 1.5 : -1.5) * size / grid : 0)
         .task(id: state) { await move() }
     }
 
     private func move() async {
         lid = 1
         across = false
-        guard let state, state != .resting, !still else { return }
+        guard let state, state != .resting, !still, !reduced else { return }
         if state == .working {
             withAnimation(.easeInOut(duration: reading).repeatForever(autoreverses: true)) { across = true }
             return
@@ -157,6 +166,7 @@ private struct Look: View {
 /// Five that work together, and nobody at the top.
 struct Mark: View {
     var size = 52.0
+    var ink = Tint.ink
 
     var body: some View {
         let unit = size / markGrid
@@ -165,7 +175,7 @@ struct Mark: View {
                 let dot = markDots[at]
                 Group {
                     if dot.stroke > 0 {
-                        Circle().stroke(Tint.ink, lineWidth: dot.stroke * unit)
+                        Circle().stroke(ink, lineWidth: dot.stroke * unit)
                     } else {
                         Circle().fill(tone(dot.color))
                     }

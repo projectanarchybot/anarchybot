@@ -14,6 +14,10 @@ settings:
 packages:
   AnarchyShared:
     path: Shared
+  # The system reads WebP and does not write it, and the server takes the photo of a background as nothing else.
+  libwebp:
+    url: https://github.com/SDWebImage/libwebp-Xcode
+    revision: 2b5256c29ff4e20f2a0d5ee863b62b1a22144434
 targets:
   Anarchy:
     type: application
@@ -28,8 +32,11 @@ targets:
       - ../android/shared/src/main/res/font/geist_mono.ttf
       - path: ../android/shared/src/main/assets/OFL-geist.txt
         buildPhase: resources
+      - path: App/libwebp-licence.txt
+        buildPhase: resources
     dependencies:
       - package: AnarchyShared
+      - package: libwebp
       - target: AnarchyWidgets
     # The group of the apps is where the keychain is shared too, with no list of its own.
     entitlements:
@@ -91,6 +98,8 @@ targets:
           - "*.entitlements"
           - Assets.xcassets/AppIcon.appiconset
           - "**/AppShortcuts.strings"
+          # Only the app draws the background.
+          - scenes.json
       - ../android/shared/src/main/res/font/geist.ttf
       - ../android/shared/src/main/res/font/geist_mono.ttf
     dependencies:

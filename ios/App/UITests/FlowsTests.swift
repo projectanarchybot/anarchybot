@@ -355,7 +355,7 @@ final class FlowsTests: XCTestCase {
         picture("inicio")
         try everythingIsNamed()
         tap(tab("conversas"))
-        seen(text(said.yourBots))
+        seen(text(said.apps["agentes"] ?? ""))
         picture("conversas")
         try everythingIsNamed()
         tap(tab("apps"))
@@ -436,7 +436,7 @@ final class FlowsTests: XCTestCase {
         seen(element("ask"))
         picture("inicio-escuro")
         tap(tab("conversas"))
-        seen(text(said.yourBots))
+        seen(text(said.apps["agentes"] ?? ""))
         picture("conversas-escuro")
         tap(contact("Nina"))
         seen(text("depois"))
@@ -455,7 +455,7 @@ final class FlowsTests: XCTestCase {
     private func eachSection(_ look: String = "") throws {
         let pages = pageWords(for: "pt")
         let there: [(section: String, has: XCUIElement)] = [
-            ("perfil", element("privacy")), ("aparencia", element("web-fundo")), ("avisos", element("addException")),
+            ("perfil", element("privacy")), ("aparencia", element("fundo")), ("avisos", element("addException")),
             ("sugestoes", app.switches[pages.offering_topics_name["deadlines"] ?? ""].firstMatch),
             ("permissoes", element("web-regras")), ("dados", element("web-senhas")),
             ("dispositivos", element("leave")), ("provedores", element("web-modelos")),
