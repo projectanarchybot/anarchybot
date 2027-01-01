@@ -14,7 +14,6 @@ import anarchy.shared.look.sceneOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,7 +94,7 @@ class SceneryTest {
         assertEquals("sea", sceneOf(daily.copy(daily = false, scene = "sea"), 3))
         val without = (0L until 30).map { sceneOf(daily, it) }
         assertTrue("photo" !in without)
-        without.zipWithNext { one, next -> assertNotEquals(one, next) }
+        assertTrue(without.zipWithNext().none { (one, next) -> one == next })
         val with = (0L until 30).map { sceneOf(daily.copy(photo = KeptPhoto("#112233", 1)), it) }
         assertTrue("photo" in with)
     }

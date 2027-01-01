@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.test.core.app.ActivityScenario
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,14 +35,16 @@ class BackgroundTest : Walking("ground") {
 
     @Test
     fun theBackgroundOfTheConversations() {
-        comeInWithABot()
-        goBack()
-        await(tag("ask"))
-        withAChannel()
-        everyScene()
-        withoutBackground()
-        fromSettings()
-        withAPhoto()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            comeInWithABot()
+            goBack()
+            await(tag("ask"))
+            withAChannel()
+            everyScene()
+            withoutBackground()
+            fromSettings()
+            withAPhoto()
+        }
     }
 
     private fun withAChannel() {

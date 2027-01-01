@@ -73,14 +73,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -102,6 +101,11 @@ private val BAND_HEIGHT = 200.dp
 private val FADE = 48.dp
 private val HEADER = 52.dp
 private const val HALF = 0.5f
+
+/** Where the menu shades to its second colour and back, as in the web. */
+private const val SHADED_FROM = 0.5f
+private const val SHADED_MOST = 0.88f
+private const val SHADED_TO = 0.95f
 
 /** What the list shows, in its order. */
 private class Contacts(
@@ -208,8 +212,9 @@ fun ChatsScreen(
         ) { way.go(if (conversation == null) Place.Chat(null, listOf(bot.id)) else Place.Chat(conversation.id)) }
     }
 
-    val behind = Modifier.menuBehind(ground, list, top, band, insets, first)
-    Box(Modifier.fillMaxSize().semantics { paneTitle = w.conversations }.then(behind)) {
+    Box(Modifier.fillMaxSize().semantics { paneTitle = w.conversations }) {
+        // A layer of its own: what moves behind the list as it scrolls draws nothing of the list again.
+        Spacer(Modifier.matchParentSize().graphicsLayer().menuBehind(ground, list, top, band, insets, first))
         CompositionLocalProvider(LocalColors provides ground.palette) {
             val colors = LocalColors.current
             Column(Modifier.fillMaxSize()) {
@@ -315,15 +320,20 @@ private fun Modifier.menuBehind(
         val right = insets.getRight(this, layoutDirection).toFloat()
         val whole = Size(size.width + left + right, size.height + above + below)
         val from = Offset(-left, -above)
-        val colors =
-            Brush.verticalGradient(
-                0.5f to ground.menu,
-                0.88f to ground.end,
-                0.95f to ground.menu,
-                startY = -above,
-                endY = size.height + below,
-            )
-        drawRect(colors, from, whole)
+        // Most menus are of one colour, which costs far less to fill than a shading.
+        if (ground.menu == ground.end) {
+            drawRect(ground.menu, from, whole)
+        } else {
+            val shading =
+                Brush.verticalGradient(
+                    SHADED_FROM to ground.menu,
+                    SHADED_MOST to ground.end,
+                    SHADED_TO to ground.menu,
+                    startY = -above,
+                    endY = size.height + below,
+                )
+            drawRect(shading, from, whole)
+        }
         val shown = list.layoutInfo.visibleItemsInfo
         if (top != null) {
             val head = shown.firstOrNull { it.index == 0 }
@@ -335,23 +345,35 @@ private fun Modifier.menuBehind(
         if (band != null && last != null && last.index == list.layoutInfo.totalItemsCount - 1) {
             val foot = list.layoutInfo.viewportEndOffset.toFloat()
             val free = minOf(foot - last.offset - last.size, band.height.toFloat())
-            if (free > 1f) faded(band, Rect(Offset(-left, foot - free), Size(whole.width, free)))
+            if (free > 1f) {
+                val place = Rect(Offset(-left, foot - free), Size(whole.width, free))
+                faded(band, place, ground.menuAt((place.top + above) / whole.height))
+            }
         }
     }
 
-/** The foot of the picture in `place`, coming out of the colour of the menu. */
+/** The colour of the menu at a share of its height. */
+private fun Ground.menuAt(share: Float): Color =
+    when {
+        share <= SHADED_FROM -> menu
+        share <= SHADED_MOST -> lerp(menu, end, (share - SHADED_FROM) / (SHADED_MOST - SHADED_FROM))
+        share <= SHADED_TO -> lerp(end, menu, (share - SHADED_MOST) / (SHADED_TO - SHADED_MOST))
+        else -> menu
+    }
+
+/**
+ * The foot of the picture in `place`, coming out of `under`, the colour of the menu there. Painted over instead of cut
+ * out of a layer, which would be drawn apart on each frame.
+ */
 private fun DrawScope.faded(
     picture: ImageBitmap,
     place: Rect,
+    under: Color,
 ) {
-    drawIntoCanvas { canvas ->
-        canvas.saveLayer(place, Paint())
-        clipRect(place.left, place.top, place.right, place.bottom) {
-            drawImage(picture, Offset(place.left, place.bottom - picture.height))
-        }
-        val over = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), place.top, place.top + FADE.toPx())
-        drawRect(over, place.topLeft, place.size, blendMode = BlendMode.DstIn)
-        canvas.restore()
+    clipRect(place.left, place.top, place.right, place.bottom) {
+        drawImage(picture, Offset(place.left, place.bottom - picture.height))
+        val over = Brush.verticalGradient(listOf(under, under.copy(alpha = 0f)), place.top, place.top + FADE.toPx())
+        drawRect(over, place.topLeft, Size(place.width, FADE.toPx()))
     }
 }
 
