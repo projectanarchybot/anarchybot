@@ -189,7 +189,9 @@
   {#if draft && preparing === 'ask'}
     <header class="flex flex-none items-center gap-2.5 max-mid:px-3 max-mid:py-2 mid:h-19 mid:px-6">
       <IconButton icon={more.arrowLeft} label={t.back} size={44} iconSize={20} onclick={() => (preparing = undefined)} />
-      <h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{t.prepared.ask}</h1>
+      <!-- A phone has no room for it beside the way out: the card says whose questions these are. -->
+      <h1 class="min-w-0 flex-1 truncate text-18 font-semibold max-mid:sr-only">{t.prepared.ask}</h1>
+      <span class="flex-1 mid:hidden"></span>
       <Button look="quiet" class="h-11 px-3" onclick={() => (preparing = undefined)}>{t.prepared.write}</Button>
     </header>
     <div class="min-h-0 flex-1 overflow-y-auto pb-7 max-mid:px-4 mid:px-8">
