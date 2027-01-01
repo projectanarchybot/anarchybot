@@ -39,7 +39,6 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 /** Where the box of the imitated page is, and its side, in the pixels of the page. */
 private const val BOX_X = 40
