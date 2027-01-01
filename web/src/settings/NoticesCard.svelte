@@ -56,7 +56,8 @@
           class="size-5.5 flex-none cursor-pointer appearance-none rounded-full border-[1.5px] border-outline checked:border-[7px] checked:border-blue checked:bg-white"
           {name}
           {value}
-          bind:group={() => level, choose}
+          checked={level === value}
+          onchange={() => choose(value)}
         />
         <span class="min-w-0">
           <span class={['block leading-5', level === value ? 'font-semibold' : 'font-medium']}>{t.notices.levels[value].name}</span>
