@@ -25,7 +25,7 @@ use std::{
 
 use anarchy_core::{Core, CoreError, now};
 use anarchy_platform::files::{create_private_folder, private_options};
-use anarchy_store::{Backup, Looking, backups};
+use anarchy_store::{Backup, Looking, PersonId, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
 use anyhow::{Context, Result, bail, ensure};
 use axum::{extract, http::StatusCode};
@@ -40,6 +40,7 @@ use kept::{Keeping, Noted};
 
 pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
 pub(crate) use back::WentBack;
+pub(crate) use channel::is_newer;
 pub(crate) use notes::WhatChanged;
 use store_list::kept as kept_store_list;
 use watch::start_guard;
@@ -67,6 +68,12 @@ const LOOK_AFTER: i64 = 24 * 60 * 60 * 1000;
 const EVERY: Duration = Duration::from_secs(60 * 60);
 /// How often it is looked whether the bots ended, for who waits to restart.
 const WAIT: Duration = Duration::from_millis(500);
+/// Those who are there when the program is to start again are told this long before.
+const WARNING: Duration = Duration::from_secs(2 * 60);
+/// What each of them may ask for on top of it.
+const MORE: i64 = 10 * 60 * 1000;
+/// For the screens to hear of a start that is not warned about.
+const TOLD: Duration = Duration::from_millis(300);
 
 /// What the package of this computer is called in a release.
 fn package() -> &'static str {
@@ -86,7 +93,7 @@ pub(crate) const PATH: &str = "/program/update";
 
 /// Asks to update, as `updateProgram` does.
 pub(crate) async fn asked(extract::State(app): extract::State<Arc<App>>) -> StatusCode {
-    match app.update_program(By::Person) {
+    match app.update_program(By::Person, None) {
         true => StatusCode::ACCEPTED,
         false => StatusCode::CONFLICT,
     }
@@ -140,6 +147,16 @@ struct State {
     newer: Option<Release>,
     busy: Option<Busy>,
     problem: Option<Problem>,
+    restarting: Option<Restarting>,
+}
+
+/// The program is about to start again, as the screens say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct Restarting {
+    at: i64,
+    /// It starts again as a newer version.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    update: bool,
 }
 
 #[derive(Debug)]
@@ -168,6 +185,8 @@ pub(crate) struct Program {
     pub(crate) restart: CancellationToken,
     /// Cancelled when who waits for the bots wants it at once.
     at_once: Mutex<CancellationToken>,
+    /// How long those who are there are warned.
+    warning: Duration,
 }
 
 /// A file of a release and what proves it, both whole. `None` when the release has no such file.
@@ -199,6 +218,7 @@ impl Program {
             list_keys,
             contained,
             managed,
+            warning,
         } = updates;
         let path = match program {
             Some(program) => program,
@@ -237,7 +257,29 @@ impl Program {
             app: apk::Kept::default(),
             restart: CancellationToken::new(),
             at_once: Mutex::new(CancellationToken::new()),
+            warning: warning.unwrap_or(WARNING),
         })
+    }
+
+    /// What a change of the program left half done or has no use for, while none is going on.
+    /// The program of before, which is the one to go back to, is not among them.
+    pub(crate) fn leftovers(&self) -> Vec<PathBuf> {
+        if self.state().busy.is_some() {
+            return Vec::new();
+        }
+        let mut left = vec![self.folder.join("try"), self.folder.join("new")];
+        let name = package();
+        if !name.is_empty() {
+            left.push(self.folder.join(name));
+            left.push(self.folder.join(format!("{name}.part")));
+        }
+        if let Ok(places) = places(&self.path) {
+            for (_, place) in places {
+                left.extend([".new", ".bad"].map(|end| with_end(&place, end)));
+            }
+        }
+        left.retain(|path| path.symlink_metadata().is_ok());
+        left
     }
 
     /// Whether the program is changed from outside, and not by itself.
@@ -247,6 +289,10 @@ impl Program {
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn restarting(&self) -> Option<Restarting> {
+        self.state().restarting
     }
 
     /// Takes the program for one thing, when it is doing none.
@@ -287,7 +333,7 @@ impl Program {
         };
         let looking = core.looking().await?;
         let kept = self.kept.get();
-        let later = |version: &String| channel::is_newer(version, VERSION);
+        let later = |version: &String| is_newer(version, VERSION);
         // Of the newer one when there is one, and otherwise of the one that runs.
         let changes = match &newer {
             Some(release) => Some((release.version.clone(), release.changes.clone())),
@@ -388,7 +434,7 @@ impl Program {
             kept.stopped = kept
                 .shown
                 .clone()
-                .filter(|shown| told.stopped.contains(shown) && channel::is_newer(shown, VERSION));
+                .filter(|shown| told.stopped.contains(shown) && is_newer(shown, VERSION));
             let release = offer.and_then(|offer| {
                 let itself = offer.share >= kept.draw(&offer.version)
                     && went.as_ref() != Some(&offer.version);
@@ -465,7 +511,7 @@ impl App {
 
     /// Changes to the newer program, in the background, and asks to be started again. Returns
     /// `false` when it cannot be asked now.
-    pub(crate) fn update_program(self: &Arc<Self>, by: By) -> bool {
+    pub(crate) fn update_program(self: &Arc<Self>, by: By, asker: Option<PersonId>) -> bool {
         if self.program.changed_outside()
             // The one that runs is still to prove itself, and is what going back would put back.
             || watch::pending(&self.program.folder, now())
@@ -480,7 +526,7 @@ impl App {
                 // The new one starts as any restart does: when no bot is at work.
                 Ok(true) => {
                     app.program.done(None);
-                    app.restart(false);
+                    app.restart_as(false, true, asker);
                 }
                 Ok(false) => app.program.done(None),
                 Err(problem) => app.program.done(Some(problem)),
@@ -543,7 +589,7 @@ impl App {
 
     /// Makes a copy of the database, kept with the others, and another in `trial`.
     async fn copy_database(&self, trial: &Path) -> Result<Backup> {
-        self.backups.make(&self.core).await;
+        self.backups.make(&self.core, &self.history).await;
         let folder = self.backups.folder().to_owned();
         let trial = trial.join(DATABASE);
         tokio::task::spawn_blocking(move || {
@@ -556,6 +602,16 @@ impl App {
 
     /// Asks for the server to be started again, once no bot is at work unless `at_once`.
     pub(crate) fn restart(self: &Arc<Self>, at_once: bool) {
+        self.restart_as(at_once, false, None);
+    }
+
+    /// As [`Self::restart`]. When somebody besides `asker` is there, they are warned first.
+    pub(crate) fn restart_as(
+        self: &Arc<Self>,
+        at_once: bool,
+        update: bool,
+        asker: Option<PersonId>,
+    ) {
         let hurried = {
             let hurried = self
                 .program
@@ -567,27 +623,79 @@ impl App {
             }
             hurried.clone()
         };
-        if at_once {
-            self.program.restart.cancel();
-        }
         if !self.program.take(Busy::Restarting) {
+            // One that waits hears of the hurry. A program busy with something else is not waited for.
+            if at_once && self.program.state().busy != Some(Busy::Restarting) {
+                self.program.restart.cancel();
+            }
             return;
         }
         let app = Arc::clone(self);
         self.spawn(async move {
-            while app
-                .core
-                .at_work(None)
-                .await
-                .is_ok_and(|bots| !bots.is_empty())
-            {
-                tokio::select! {
-                    () = hurried.cancelled() => break,
-                    () = tokio::time::sleep(WAIT) => {}
+            let waiting = async {
+                app.bots_done().await;
+                let present = app.hub.present();
+                if present.keys().any(|person| Some(person) != asker.as_ref()) {
+                    app.warn(update).await;
+                    // Bots may have started meanwhile.
+                    app.bots_done().await;
                 }
+            };
+            tokio::select! {
+                () = hurried.cancelled() => {}
+                () = waiting => {}
             }
+            app.tell_restarting(update, now());
+            tokio::time::sleep(TOLD).await;
             app.program.restart.cancel();
         });
+    }
+
+    async fn bots_done(&self) {
+        while self
+            .core
+            .at_work(None)
+            .await
+            .is_ok_and(|bots| !bots.is_empty())
+        {
+            tokio::time::sleep(WAIT).await;
+        }
+    }
+
+    /// Says on the screens that the program starts again, and waits until then. More time may be
+    /// asked meanwhile.
+    async fn warn(&self, update: bool) {
+        let warning = i64::try_from(self.program.warning.as_millis()).unwrap_or(i64::MAX);
+        self.tell_restarting(update, now().saturating_add(warning));
+        loop {
+            let at = self
+                .program
+                .restarting()
+                .map_or(0, |restarting| restarting.at);
+            let Ok(left) = u64::try_from(at - now()) else {
+                break;
+            };
+            if left == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(left).min(WAIT)).await;
+        }
+    }
+
+    fn tell_restarting(&self, update: bool, at: i64) {
+        self.program.state().restarting = Some(Restarting { at, update });
+        self.hub.mark_changed();
+    }
+
+    /// Ten minutes more before a start that was warned about.
+    pub(crate) fn postpone_restart(&self) {
+        let mut state = self.program.state();
+        let Some(restarting) = state.restarting.as_mut() else {
+            return;
+        };
+        restarting.at = restarting.at.max(now()).saturating_add(MORE);
+        drop(state);
+        self.hub.mark_changed();
     }
 }
 
@@ -642,7 +750,7 @@ impl App {
             .change(|kept| calm::turn(&mut kept.nights, at_night, unused, now(), &zone));
         match turn {
             calm::Turn::Update => {
-                self.update_program(By::Itself);
+                self.update_program(By::Itself, None);
             }
             calm::Turn::Tell => self.core.update_is_waiting(),
             calm::Turn::Wait => {}

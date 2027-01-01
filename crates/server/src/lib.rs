@@ -25,12 +25,14 @@ mod extension;
 mod faces;
 mod figures;
 mod files;
+mod fixing;
 mod flow_forms;
 mod folders;
 mod form_page;
 mod general;
 mod going_back;
 mod group;
+mod happened;
 mod health;
 mod help;
 mod home;
@@ -58,6 +60,7 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod removal;
 mod reports_out;
 mod roles;
 mod server_name;
@@ -88,7 +91,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
+use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, anyhow, ensure};
@@ -113,11 +116,13 @@ pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
+pub use fixing::{Outside, look_outside};
 pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use numbers::use_numbers;
+pub use removal::{Left, Uninstall, finish_removal, installer_run};
 pub use reports_out::ReportsSetting;
 pub use setup::{Autostart, INTERNET};
 pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over, running_since};
@@ -236,6 +241,8 @@ pub struct Config {
     pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
     pub internet: Vec<String>,
+    /// How this server is taken off the machine, when its owner asks on the screen.
+    pub uninstall: Uninstall,
 }
 
 /// Where the AI account that comes with the server answers, and the file with its token.
@@ -260,6 +267,8 @@ pub struct Updates {
     pub contained: bool,
     /// The program belongs to whoever installed it on the server, who changes it there.
     pub managed: bool,
+    /// How long those who are there are warned before it starts again. Two minutes when not said.
+    pub warning: Option<Duration>,
 }
 
 /// What the parts of a running server share.
@@ -320,6 +329,11 @@ pub(crate) struct App {
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
+    /// What happened to the server, in marks of its own.
+    history: happened::History,
+    /// "Consertar", while it looks and after.
+    fixing: std::sync::Mutex<fixing::Run>,
+    removal: removal::Removal,
     visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
@@ -497,8 +511,11 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
         let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
-        let program =
-            updating::Program::new(config.updates, data.join(updating::FOLDER), attachments)?;
+        let program = updating::Program::new(
+            config.updates,
+            data.join(updating::FOLDER),
+            attachments.clone(),
+        )?;
         program.restore_store_list(&core);
         let maker = config.maker.as_deref();
         let mut usage_map = usage_map::UsageMap::new(maker, &config.usage_map, contained)?;
@@ -552,6 +569,9 @@ impl Server {
             moving: Moving::new(moving),
             carrying: carrying::Carrying::default(),
             visits: visits::Visits::new(&data),
+            history: happened::History::new(&data),
+            fixing: std::sync::Mutex::default(),
+            removal: removal::Removal::new(config.uninstall, attachments.clone()),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
@@ -642,9 +662,22 @@ impl Server {
             }
         };
         // Only a server that got this far has something to fall from.
-        app.pulse.beat(false);
+        app.pulse.beat();
+        for what in [
+            app.went.map(going_back::Went::mark),
+            app.pulse.came_back.clone(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            app.history.note(what);
+        }
         if let Some(fall) = fell {
-            app.core.came_back(fall.from, fall.to);
+            let why = match app.pulse.came_back {
+                Some(happened::What::Out { why, .. }) => why,
+                _ => WhyOut::Stopped,
+            };
+            app.core.came_back(fall.from, fall.to, why);
         }
         Ok(Self {
             app,
@@ -726,7 +759,8 @@ impl Server {
         if timeout(GOODBYE, alone).await.is_err() {
             tracing::warn!("the data is still held, and is not closed");
         }
-        self.app.pulse.beat(true);
+        let again = self.app.program.restart.is_cancelled();
+        self.app.pulse.goodbye(again);
         if let Some(app) = Arc::into_inner(self.app) {
             app.core.shutdown().await;
         }

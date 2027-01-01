@@ -87,6 +87,10 @@ impl Core {
             return Err(CoreError::Invalid("write a shorter question"));
         }
         let inner = &self.inner;
+        // It would be a bot at work.
+        if inner.pause.on() {
+            return Err(CoreError::Paused);
+        }
         // Sent again after a connection that fell, a question is not asked anew: it takes the
         // answer already given, or waits for the one on its way.
         let held = inner.apart().answer(&person, &id);

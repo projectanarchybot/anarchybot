@@ -6,6 +6,7 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.Entry
 import anarchy.app.ui.Field
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
@@ -35,13 +36,10 @@ import anarchy.shared.state.PageQuestions
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -221,16 +219,7 @@ internal fun AccountRow(
     detail: String,
     open: (() -> Unit)?,
     end: @Composable () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        BrandMark(brand)
-        Column(Modifier.weight(1f).then(if (open == null) Modifier else Modifier.clickable(onClick = open))) {
-            Say(title, weight = FontWeight.Medium, lines = 2)
-            Say(detail, size = LetterSizes.s13, color = LocalColors.current.muted)
-        }
-        end()
-    }
-}
+) = Entry(title, detail, open, lead = { BrandMark(brand) }, end = end)
 
 /** A button at the end of a row, which TalkBack reads with whose it is. */
 @Composable
@@ -275,7 +264,7 @@ private fun AccountSheet(
 
 /** Signing one account in, on the page of its maker. */
 @Composable
-private fun EnterSheet(
+internal fun EnterSheet(
     activity: MainActivity,
     account: Account,
     onClose: () -> Unit,

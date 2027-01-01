@@ -994,6 +994,9 @@ async fn the_site_says_the_person_is_there_for_one_thing_of_one_page_once() -> R
         .refusal(json!({"type": "setAccountSure", "on": false}))
         .await?;
     assert_eq!(refused.1, "wrongCode");
+    // Nor is the server removed by a session alone, whatever name is typed.
+    let remove = json!({"type": "removeServer", "name": "anarchy", "copy": false});
+    assert_eq!(tab.refusal(remove).await?.1, "wrongCode");
     let url = tab.reply_to(ask.clone(), "link").await?;
     let url = url.as_str().context("no page")?;
     assert!(

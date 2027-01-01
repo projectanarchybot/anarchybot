@@ -16,6 +16,8 @@
     busy?: boolean
     /** While busy, the submit button also looks it. */
     dimmed?: boolean
+    /** What is submitted takes something away for good. */
+    danger?: boolean
     onback?: () => void
     onclose: () => void
     onsubmit: () => void
@@ -29,7 +31,7 @@
     width?: number
     children: Snippet
   }
-  let { title, submitLabel, cancelLabel = t.cancel, busy = false, dimmed = false, onback, onclose, onsubmit, aside, middle, actions, width, children }: Props = $props()
+  let { title, submitLabel, cancelLabel = t.cancel, busy = false, dimmed = false, danger = false, onback, onclose, onsubmit, aside, middle, actions, width, children }: Props = $props()
 
   const titleId = $props.id()
 </script>
@@ -55,7 +57,7 @@
         {/if}
         {@render middle?.()}
         {#if submitLabel !== undefined}
-          <Button look="strong" class={['h-10 px-4.5 max-mid:h-13 max-mid:flex-1 max-mid:text-16', dimmed && busy && 'opacity-60']} type="submit" aria-busy={busy} aria-disabled={dimmed && busy}>
+          <Button look={danger ? 'danger' : 'strong'} class={['h-10 px-4.5 max-mid:h-13 max-mid:flex-1 max-mid:text-16', dimmed && busy && 'opacity-60']} type="submit" aria-busy={busy} aria-disabled={dimmed && busy}>
             {submitLabel}
           </Button>
         {/if}
