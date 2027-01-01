@@ -819,6 +819,10 @@ pub(crate) enum Command {
         id: ConnectorId,
         client: Option<ClientTyped>,
     },
+    /// Finishes a sign-in begun by the app of a telephone, with what the browser handed back to it.
+    FinishSignIn {
+        address: String,
+    },
     /// A notice to who asks, to link `name` at the computer of the server.
     AskAtTheComputer {
         name: String,

@@ -117,7 +117,7 @@ impl Inner {
         let wanted = Wanted {
             address: &build.address,
             bytes: Some(build.bytes),
-            sha256: Some(&build.sha256),
+            sum: Some(&build.sha256),
         };
         download(&http, wanted, &packed, &AtomicU64::new(0), &self.stop)
             .await

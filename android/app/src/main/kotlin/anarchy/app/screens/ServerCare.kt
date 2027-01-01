@@ -89,7 +89,7 @@ private const val FIXING_MS = 700L
 /** And how the program fares, only while it is busy with itself. */
 private const val BUSY_MS = 1_000L
 
-private enum class Opened { Repair, Happened, Remove }
+private enum class CareSheet { Repair, Happened, Remove }
 
 @Composable
 internal fun ServerCareCard(
@@ -103,7 +103,7 @@ internal fun ServerCareCard(
     val checkup = remember { Answer<Checkup>() }
     val space = remember { Answer<Space>() }
     val general = remember { Answer<General>() }
-    var opened by rememberSaveable { mutableStateOf<Opened?>(null) }
+    var opened by rememberSaveable { mutableStateOf<CareSheet?>(null) }
     var failure by rememberSaveable { mutableStateOf("") }
 
     fun measure(command: Command) = space.ask(activity, w, command, "care", Space.serializer())
@@ -179,16 +179,16 @@ internal fun ServerCareCard(
         Switch(pages.care_server_bots, !paused, help) { on -> program(CareCommands.setBotsPaused(!on)) }
         Divider()
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Button(pages.care_fixing_title, { opened = Opened.Repair }, Modifier.weight(1f).testTag("repair"))
-            Button(pages.care_happened_title, { opened = Opened.Happened }, Modifier.weight(1f), Look.Quiet)
+            Button(pages.care_fixing_title, { opened = CareSheet.Repair }, Modifier.weight(1f).testTag("repair"))
+            Button(pages.care_happened_title, { opened = CareSheet.Happened }, Modifier.weight(1f), Look.Quiet)
         }
-        Button(pages.care_removing_open, { opened = Opened.Remove }, Modifier.fillMaxWidth(), Look.Quiet)
+        Button(pages.care_removing_open, { opened = CareSheet.Remove }, Modifier.fillMaxWidth(), Look.Quiet)
     }
 
     when (opened) {
-        Opened.Repair -> RepairSheet(activity, settings, { opened = null }, ::look)
-        Opened.Happened -> HappenedSheet(activity) { opened = null }
-        Opened.Remove -> RemoveSheet(activity, state, settings) { opened = null }
+        CareSheet.Repair -> RepairSheet(activity, settings, { opened = null }, ::look)
+        CareSheet.Happened -> HappenedSheet(activity) { opened = null }
+        CareSheet.Remove -> RemoveSheet(activity, state, settings) { opened = null }
         null -> {}
     }
 }

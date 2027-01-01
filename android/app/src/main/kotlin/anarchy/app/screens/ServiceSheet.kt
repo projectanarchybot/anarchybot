@@ -212,6 +212,7 @@ fun ServiceSheet(
                 Say(pages.shop_ended(service.name) + without)
             }
             if (linking.step == LinkStep.Unwelcome) Say(pages.shop_unwelcome)
+            if (linking.step == LinkStep.AtTheComputer) AtTheComputer(activity, service.name)
             if (connector != null && standing == Standing.Linked) {
                 WhoUses(pages, state.bots, connector, chosen, mayChange) { bot, level -> chosen = chosen + (bot to level) }
                 if (service.money) Note(Icons.wallet, pages.shop_moneyAsks)
@@ -318,6 +319,24 @@ fun ServiceSheet(
             Button(pages.shop_site, { about = !about }, Modifier.fillMaxWidth(), Look.Quiet)
         }
         Button(w.cancel, linking::close, Modifier.fillMaxWidth(), Look.Quiet)
+    }
+}
+
+/** [name] is linked only at the computer of the server: said so, with a notice to take along. */
+@Composable
+private fun AtTheComputer(
+    activity: MainActivity,
+    name: String,
+) {
+    val pages = pageWords()
+    var told by rememberSaveable(name) { mutableStateOf(false) }
+    var refused by remember(name) { mutableStateOf("") }
+    Say(pages.connectors_atTheComputer, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    Failure(refused)
+    if (told) {
+        Say(pages.connectors_told, size = LetterSizes.s13, color = LocalColors.current.muted)
+    } else {
+        Button(pages.connectors_tellComputer, { activity.change(StoreCommands.askAtTheComputer(name), { refused = it }) { told = true } })
     }
 }
 

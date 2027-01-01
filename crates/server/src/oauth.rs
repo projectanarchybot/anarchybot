@@ -79,6 +79,16 @@ pub(crate) fn linked(outcome: LinkOutcome) -> LinkedNext {
     }
 }
 
+/// Finishes, for the app that began it, a sign-in whose address the browser handed back.
+pub(crate) async fn finish(app: &App, browser: &BrowserId, address: &str) -> Result<(), CoreError> {
+    let returned = Returned::read(address).ok_or(CoreError::Invalid(
+        "this is not the address a sign-in ends at",
+    ))?;
+    app.core
+        .finish_sign_in(returned, Holder::Browser(browser))
+        .await
+}
+
 fn cookie_name(state: &str) -> String {
     let skipped = state.chars().count().saturating_sub(NAMED_BY);
     let named: String = state.chars().skip(skipped).collect();

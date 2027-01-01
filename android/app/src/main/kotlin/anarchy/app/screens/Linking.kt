@@ -27,7 +27,7 @@ data class Opened(
     val conversation: String = "",
 )
 
-enum class LinkStep { Idle, Busy, Waiting, Closed, Slow, Unwelcome }
+enum class LinkStep { Idle, Busy, Waiting, Closed, Slow, Unwelcome, AtTheComputer }
 
 class Linking(
     private val choices: Choices,
@@ -86,6 +86,7 @@ class Linking(
                     }
                     next.state == "visit" -> visit(activity, next.path)
                     next.state == "unwelcome" -> step = LinkStep.Unwelcome
+                    next.state == "atTheComputer" -> step = LinkStep.AtTheComputer
                     else -> step = LinkStep.Idle
                 }
                 read(PageQuestions.settings)

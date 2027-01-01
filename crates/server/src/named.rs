@@ -593,6 +593,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ReadyServices
         // Whose an account is, and which bots they use, is asked where it is done.
         | Command::AskAtTheComputer { .. }
+        | Command::FinishSignIn { .. }
         | Command::LinkService { .. }
         | Command::SetServiceLevels { .. }
         | Command::UnlinkService { .. }

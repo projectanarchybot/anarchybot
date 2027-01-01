@@ -177,9 +177,7 @@ impl Store {
 }
 
 /// A row of an id and what is sealed under it.
-pub(crate) fn id_and_sealed<T: rusqlite::types::FromSql>(
-    row: &rusqlite::Row<'_>,
-) -> rusqlite::Result<(T, Sealed)> {
+pub(crate) fn id_and_sealed<T: FromSql>(row: &rusqlite::Row<'_>) -> rusqlite::Result<(T, Sealed)> {
     let sealed = Sealed {
         nonce: row.get(1)?,
         value: row.get(2)?,

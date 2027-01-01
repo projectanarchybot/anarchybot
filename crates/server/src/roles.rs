@@ -426,7 +426,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Unregister { .. }
         | Command::SetVaultBots { .. }
         // A notice to who asks, and to nobody else.
-        | Command::AskAtTheComputer { .. } => Role::Member,
+        | Command::AskAtTheComputer { .. }
+        // Finishes only a sign-in that this very browser began.
+        | Command::FinishSignIn { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
         // As many bots as it has.
@@ -692,7 +694,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 629);
+        assert_eq!(kinds.len(), 630);
         Ok(())
     }
 

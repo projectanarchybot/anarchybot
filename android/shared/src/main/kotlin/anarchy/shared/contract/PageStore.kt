@@ -9,6 +9,7 @@ internal val STORE_COMMANDS =
     listOf(
         "linkService",
         "finishSignIn",
+        "askAtTheComputer",
         "setServiceLevels",
         "unlinkService",
         "answerServiceOffer",
@@ -85,7 +86,7 @@ data class BotLevel(
     val level: String? = null,
 )
 
-/** What linking a service came to: `ready`, `visit` (a page to sign in at) or `unwelcome`. */
+/** What linking a service came to: `ready`, `visit` (a page to sign in at), `unwelcome` or `atTheComputer`. */
 @Serializable
 data class LinkedNext(
     val state: String,
@@ -131,6 +132,9 @@ object StoreCommands {
 
     /** Finishes with the address the browser came back to. */
     fun finishSignIn(address: String) = plain("finishSignIn") { put("address", address) }
+
+    /** A notice to who asks, to link [name] at the computer of the server. */
+    fun askAtTheComputer(name: String) = plain("askAtTheComputer") { put("name", name) }
 
     fun setServiceLevels(
         id: String,
