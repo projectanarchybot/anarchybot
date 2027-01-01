@@ -366,6 +366,9 @@ const pt = {
     right: 'Certo',
     change: 'Mudar',
   },
+  settingsNotLoaded: 'Não foi possível carregar esta parte.',
+  opensBrowser: 'Abre no navegador',
+  noticesHere: 'Neste celular',
 }
 
 export type AppWords = typeof pt

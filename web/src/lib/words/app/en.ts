@@ -367,6 +367,9 @@ const en: AppWords = {
     right: 'Right',
     change: 'Change',
   },
+  settingsNotLoaded: 'This part could not be loaded.',
+  opensBrowser: 'Opens in the browser',
+  noticesHere: 'On this phone',
 }
 
 export default en

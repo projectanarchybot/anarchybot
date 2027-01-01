@@ -7,7 +7,7 @@ let commandsSent =
     [
         "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
         "reportAnswer", "reportsOnward", "eraseAccount",
-    ] + pageCommandsSent + callCommandsSent
+    ] + pageCommandsSent + callCommandsSent + settingsCommandsSent
 
 public struct Command: Sendable, Equatable {
     public var type: String

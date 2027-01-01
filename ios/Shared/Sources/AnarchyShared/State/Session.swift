@@ -279,7 +279,8 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
-    private func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
+    /// What the reply carries under `name`, or why there is none.
+    public func told<Answer: Decodable & Sendable>(_ command: Command, _ name: String) async -> (Answer?, String?) {
         let reply = await ask(command)
         return (reply.read(Answer.self, at: name), reply.error == nil ? nil : reply.reason)
     }
@@ -401,6 +402,8 @@ public final class Session: Listener {
             call?.news(news)
         case .phone(let phone):
             state.phone = phone
+        case .arranged(let way):
+            state.way = way
         case .welcome(_, _, let server):
             state.serverVersion = server.version
         case .reply:

@@ -17,6 +17,10 @@ extension Int: Absent {
     public static var absent: Int { 0 }
 }
 
+extension Double: Absent {
+    public static var absent: Double { 0 }
+}
+
 extension Int64: Absent {
     public static var absent: Int64 { 0 }
 }

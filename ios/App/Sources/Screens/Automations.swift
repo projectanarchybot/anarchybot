@@ -329,7 +329,7 @@ func reasonSaid(
     _ words: any Words, _ pages: any PageWords, _ team: TeamState, _ draft: Automation, _ reason: String?
 ) -> String {
     let bot = team.agent(draft.steps.first?.agentId ?? "")
-    let engine = ["claude": "Claude", "codex": "Codex"][bot.engine] ?? ""
+    let engine = engineNames[bot.engine] ?? ""
     return switch reason {
     case "signedOut": words.pill_failure_signedOut(engine)
     case "quotaExceeded": words.pill_failure_quotaExceeded()

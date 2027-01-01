@@ -43,6 +43,8 @@ public struct TeamState: Sendable, Equatable {
     public var refused: [String: Refusal] = [:]
     public var sending: [Sending] = []
     public var expected: [String: Expected] = [:]
+    /// The way this person has the program.
+    public var way = OwnWay()
     /// What the pages read, by the name of each question.
     var read: [String: Answered] = [:]
     /// Written by the pages, not yet shown by what was read.
@@ -64,12 +66,6 @@ public struct TeamState: Sendable, Equatable {
 
     public var me: String { workspace?.me?.id ?? owner }
 
-    /// Whether this may be who looks after the server: until the server says otherwise, it may.
-    public var owns: Bool {
-        let role = workspace?.me?.role
-        return role == nil || role == owner
-    }
-
     /// As a message written here names who wrote it: nothing for the owner.
     var author: String? { me == owner ? nil : me }
 
@@ -82,8 +78,16 @@ public struct TeamState: Sendable, Equatable {
     /// Whether the person only looks: the server takes nothing from them that changes the team.
     public var watches: Bool { workspace?.me?.role == "viewer" }
 
-    /// Nothing said of who reads is the owner of a server of one person.
+    /// Whether this may be who looks after the server: until the server says otherwise, it may, and nothing said
+    /// of who reads is the owner of a server of one person.
     public var owns: Bool { workspace?.me.map { $0.role.isEmpty || $0.role == owner } ?? true }
+
+    /// Who the settings are drawn for.
+    public var who: Who {
+        Who(
+            owns: owns, manages: owns || workspace?.me?.role == "admin", participates: !watches, advanced: advanced,
+            voice: workspace?.voice != nil, assistant: assistantId != nil, browser: workspace?.browser == true)
+    }
 
     /// Who can still be talked to, the person's assistant first.
     public var bots: [Agent] {

@@ -20,6 +20,8 @@ public enum Frame: Sendable, Equatable {
     case call(CallNews)
     /// How the calls of whoever this is stand.
     case phone(Phone)
+    /// The way this person has the program, said as the app connects and when it changes.
+    case arranged(OwnWay)
     /// What changes inside one conversation. `seq` is where the next connection goes on from.
     case change(seq: Int64?, conversationId: String, event: Event)
 }
@@ -59,7 +61,12 @@ let eventsRead = [
     "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
     "text",
     "step", "approval", "closed", "marked", "activities", "attachments", "call", "phone",
+    "arranged",
 ]
+
+private struct Arrangement: Decodable {
+    let way: OwnWay?
+}
 
 private struct Head: Decodable {
     let type: String?
@@ -126,6 +133,9 @@ public func decodeFrame(_ data: Data) -> Frame? {
             return .call(try JSONDecoder().decode(CallNews.self, from: data))
         case "phone":
             return .phone(try field(data, "phone"))
+        case "arranged":
+            let order: Arrangement = try field(data, "order")
+            return .arranged(order.way ?? OwnWay())
         case "conversation":
             let conversation: Conversation = try field(data, "conversation")
             return .change(seq: head.seq, conversationId: conversation.id, event: .whole(conversation))
