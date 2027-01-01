@@ -152,6 +152,15 @@ test('a card of the home screen is hidden, and brought back as it was', async ({
   expect(problems).toEqual([])
 })
 
+// Catches names cut short beside the arrows, which leave no telling one card from another.
+test('on a phone every card is named in full', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await home(page, 'days')
+  const { rows } = await arranging(page)
+  const cut = await rows.locator('> span:not([class*="flex-none"])').evaluateAll((names) => names.filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent))
+  expect(cut).toEqual([])
+})
+
 test('the keyboard alone puts the cards in order, and closing keeps nothing', async ({ page }) => {
   await home(page, 'days')
   let { open, rows } = await arranging(page)

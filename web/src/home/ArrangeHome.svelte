@@ -101,9 +101,10 @@
     {#each rows as card (card)}
       {const on = $derived(!hidden.has(card))}
       {const at = $derived(shown.indexOf(card))}
-      <li class="flex h-14 flex-none items-center gap-3 rounded-[18px] bg-field px-3 select-none data-held:outline-2 data-held:outline-blue" data-card={card}>
+      <li class="flex min-h-14 flex-none items-center gap-3 rounded-[18px] bg-field px-3 py-1.5 select-none data-held:outline-2 data-held:outline-blue max-mid:gap-2 max-mid:px-2.5" data-card={card}>
         <Icon name={LOOKS[card].icon} color={LOOKS[card].color} size={32} />
-        <span class="min-w-0 flex-1 truncate font-semibold">{names[card]}</span>
+        <!-- Wraps: a phone has little room beside the arrows, and a name cut short does not say which card it is. -->
+        <span class="min-w-0 flex-1 leading-5 font-semibold">{names[card]}</span>
         {#if on}
           <span class="flex flex-none">
             <IconButton icon="arrowUp" label={t.arrangeHome.up(names[card])} size={44} iconSize={16} disabled={at === 0} onclick={() => void step(card, -1)} />
