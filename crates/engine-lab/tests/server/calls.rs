@@ -326,7 +326,7 @@ async fn a_recording_comes_back_from_a_copy_and_moves_with_the_server() -> Resul
 }
 
 /// How many recordings are on the disk under `folder`.
-fn sounds_in(folder: &std::path::Path) -> Result<usize> {
+fn sounds_in(folder: &Path) -> Result<usize> {
     let sounds = files_under(folder)?.into_iter();
     Ok(sounds
         .filter(|path| path.extension().is_some_and(|one| one == "wav"))
