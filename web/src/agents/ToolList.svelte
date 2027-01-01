@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { computerSaid } from '../lib/computer'
+  import { browserSaid } from '../lib/browserSaid'
   import type { Snippet } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { Connector, Profile } from '../lib/protocol'
@@ -7,6 +7,7 @@
   import type { AgentColor } from '../lib/protocol'
   import AppIcon from '../ui/AppIcon.svelte'
   import BrandMark from '../ui/BrandMark.svelte'
+  import GetBrowser from './GetBrowser.svelte'
   import { markAt } from '../ui/brands'
   import type { IconSource } from '../ui/icons'
   import SwitchLine from '../ui/SwitchLine.svelte'
@@ -16,7 +17,6 @@
   let { tools = $bindable(), connectors }: Props = $props()
 
   const app = useApp()
-  const computer = $derived(computerSaid(app.workspace))
   type Own = 'mail' | 'calendar' | 'files' | 'commands' | 'web' | 'browser'
   const own: { key: Own; icon: IconSource; color: AgentColor | 'red' }[] = [
     { key: 'mail', icon: 'mail', color: 'blue' },
@@ -28,7 +28,8 @@
   ]
   /** Files and commands are of who works with code, and only asked about with everything shown. */
   const shown = $derived(app.advanced ? own : own.filter(({ key }) => key !== 'files' && key !== 'commands'))
-  /** Without one on the machine of the server, the line says what to install. */
+  /** Where the browser is not there to be used, the line says how it stands. */
+  const browser = $derived(browserSaid(app.workspace))
   const installed = $derived(app.workspace?.browser === true)
 
   function use(id: string, on: boolean) {
@@ -52,11 +53,12 @@
       {@render line(
         lead,
         t.form.toolNames[key],
-        missing ? t.form.noBrowserAt(computer.in) : t.form.toolHelp[key],
+        (key === 'browser' ? browser?.text : undefined) ?? t.form.toolHelp[key],
         () => (tools[key] ?? false) && !missing,
         (on) => (tools[key] = on),
         missing,
       )}
+      {#if key === 'browser' && browser}<GetBrowser said={browser} />{/if}
     {/each}
     <!-- What is connected is set up with everything shown. A bot keeps what it was given either way. -->
     {#each app.advanced ? connectors : [] as { id, name, address, on } (id)}

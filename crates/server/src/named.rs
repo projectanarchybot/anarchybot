@@ -699,6 +699,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UntieChat { .. }
         | Command::Upkeep
         | Command::Prepare { .. }
+        | Command::GetBrowser
         | Command::UpdateTool { .. }
         | Command::Usage { .. }
         | Command::UseAccount { .. }

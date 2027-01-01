@@ -99,6 +99,7 @@ mod noting;
 mod offered;
 mod offering;
 mod outside_vaults;
+mod own_browser;
 mod patience;
 mod pay_alone;
 mod people;
@@ -273,6 +274,7 @@ pub use notes::NotesFolder;
 pub use notices::{BotStatus, Most, NoticeStatus, Trial, TrialWhy, WhatsappStatus, WhyNotice};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
+pub use own_browser::{BROWSER_RELEASES, BrowserState};
 pub use patience::{Patience, Retries, Summaries};
 pub use pay_alone::{PayChoice, PutPayAlone};
 pub use people::Several;
@@ -565,6 +567,8 @@ struct Inner {
     acp: AcpTools,
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
+    /// Where one comes from on a machine with none.
+    own_browser: Option<Arc<own_browser::OwnBrowser>>,
     places: locating::Places,
     handsets: alarms::Handsets,
     notices: Notices,
@@ -707,6 +711,24 @@ impl Core {
             settings.push_service,
         );
         let fetcher = Fetcher::new(settings.public_only).map_err(|_| CoreError::Crypto)?;
+        let events = broadcast::Sender::new(EVENT_QUEUE);
+        // Only a machine with no browser of its own gets one of ours.
+        let own_browser = match (&settings.browsing.program, &settings.browsing.releases) {
+            (None, Some(releases)) => Some(own_browser::OwnBrowser::new(
+                std::path::absolute(&settings.tools)?,
+                settings.tool_runner.clone(),
+                releases.clone(),
+                settings.browsing.sandbox,
+                events.clone(),
+                stop.clone(),
+            )),
+            _ => None,
+        };
+        let browsers = settings.browsing.start(
+            own_browser
+                .clone()
+                .map(|own| own as Arc<dyn anarchy_browser::Own>),
+        )?;
         let inner = Arc::new(Inner {
             notices,
             voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
@@ -762,14 +784,15 @@ impl Core {
                 settings.connector_kept_for,
                 settings.sign_in_lasts,
             ),
-            events: broadcast::Sender::new(EVENT_QUEUE),
+            events,
             hiding: hiding::Hiding::default(),
             summing: Mutex::default(),
             order: Mutex::default(),
             arranging: Mutex::default(),
             wake: Notify::new(),
             ended: watch::Sender::new(()),
-            browsers: settings.browsing.start()?,
+            browsers,
+            own_browser,
             places: locating::Places::default(),
             handsets: alarms::Handsets::default(),
             rescheduled: Notify::new(),

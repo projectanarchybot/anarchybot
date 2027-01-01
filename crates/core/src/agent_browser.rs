@@ -12,7 +12,7 @@ use std::{
 };
 
 use anarchy_browser::{
-    Browsers, IDLE, LocalPorts, Paid, Profile, Proxy, Request, Room, Setup, Use, Viewer,
+    Browsers, IDLE, LocalPorts, Own, Paid, Profile, Proxy, Request, Room, Setup, Use, Viewer,
 };
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{
@@ -20,7 +20,7 @@ use anarchy_store::{
     StepKind, TurnId,
 };
 
-use crate::{Core, CoreError, Inner, log, pay_alone::Alone, prompt, vault::Secret};
+use crate::{BrowserState, Core, CoreError, Inner, log, pay_alone::Alone, prompt, vault::Secret};
 
 const LONGEST_PROFILE_NAME: usize = 60;
 const LONGEST_PROXY_WORD: usize = 500;
@@ -28,8 +28,12 @@ const LONGEST_PROXY_WORD: usize = 500;
 /// What the browser of the agents is run with.
 #[derive(Debug, Clone)]
 pub struct Browsing {
-    /// The Chromium of the machine. Without one, no agent gets a browser.
+    /// The Chromium of the machine. Without one, and without where to get one, no agent gets a
+    /// browser.
     pub program: Option<PathBuf>,
+    /// Where the latest release of the browser this program downloads is asked, when the machine
+    /// has none. Absent where nothing is ever downloaded.
+    pub releases: Option<String>,
     /// Holds the profile of each agent.
     pub profiles: PathBuf,
     /// Off only inside a container.
@@ -49,6 +53,7 @@ impl Browsing {
     pub(crate) fn none(data: &std::path::Path) -> Self {
         Self {
             program: None,
+            releases: None,
             profiles: data.join("browser"),
             sandbox: true,
             idle: IDLE,
@@ -58,7 +63,7 @@ impl Browsing {
         }
     }
 
-    pub(crate) fn start(self) -> std::io::Result<Arc<Browsers>> {
+    pub(crate) fn start(self, own: Option<Arc<dyn Own>>) -> std::io::Result<Arc<Browsers>> {
         let find = Arc::new(self.find.clone());
         let own: Arc<HashSet<u16>> = Arc::new(self.own_ports.into_iter().collect());
         let ports: LocalPorts = Arc::new(move |folder| {
@@ -71,6 +76,7 @@ impl Browsing {
         });
         Ok(Browsers::new(Setup {
             program: self.program,
+            own,
             profiles: std::path::absolute(self.profiles)?,
             sandbox: self.sandbox,
             find: self.find,
@@ -413,10 +419,25 @@ pub(crate) fn parse(tool: &str, input: &serde_json::Value) -> Option<Result<Requ
 }
 
 impl Core {
-    /// Whether this machine has a browser to give to agents.
+    /// Whether this machine has a browser to give to agents, here or to come.
     #[must_use]
     pub fn has_browser(&self) -> bool {
         self.inner.browsers.available()
+    }
+
+    /// How the browser this program downloads stands. None where the machine has one of its own,
+    /// or nothing is ever downloaded.
+    #[must_use]
+    pub fn own_browser(&self) -> Option<BrowserState> {
+        let own = self.inner.own_browser.as_ref()?;
+        Some(own.status()).filter(|state| *state != BrowserState::Here)
+    }
+
+    /// Gets it now, putting first what the system lacks. The person asked.
+    pub fn get_browser(&self) {
+        if let Some(own) = self.inner.own_browser.clone() {
+            self.inner.spawn(async move { own.get_now().await });
+        }
     }
 
     /// The browser of a conversation, for the person to look at and to take over.

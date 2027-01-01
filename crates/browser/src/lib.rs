@@ -41,7 +41,7 @@ pub use forbidden::{forbidden, unlearnable};
 pub use given::{Ask, Ending, Gift, Tab, Wanted};
 pub use money::money_of;
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
-pub use pool::{AT_ONCE, Browsers, IDLE, Room, Setup};
+pub use pool::{AT_ONCE, Browsers, IDLE, Launch, Own, Room, Setup};
 pub use profile::{Profile, Proxy, proxy_address};
 pub use signed::SignedIn;
 pub use sites::{allows_site, site_named};
@@ -58,6 +58,8 @@ pub use window::{Did, Replay, Replaying, Seen, View, Waiting};
 pub enum BrowserError {
     #[error("there is no browser on this machine")]
     Missing,
+    #[error("the browser is being downloaded for the first time; try again in a minute")]
+    Coming,
     #[error("the browser did not start")]
     NoStart,
     #[error("as many browsers as may run are in use")]

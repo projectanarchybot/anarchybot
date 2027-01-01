@@ -89,7 +89,7 @@ import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
 import { DemoBin } from './bin'
 import { type CopiesStart, DemoCare } from './care'
-import { COMPUTER_NAME, DemoComputer } from './computer'
+import { COMPUTER_NAME, DemoComputer, OWN_BROWSER } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
@@ -504,7 +504,7 @@ export class DemoServer implements Connection {
     const { models, modes } = workspace
     const project = { id: 'anarchy', name: 'anarchy', path: '~/anarchy-bot' }
     const empty = { project, projects: [{ ...project, conversations: 0 }], models, agents: [], conversations: [], requests: [], live: [] }
-    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
+    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME, browser: true, ownBrowser: OWN_BROWSER }
     // What the computer of a new server already has, asked in the address.
     const has = address?.get('has')
     this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' ? toollessSettings : emptySettings
@@ -597,6 +597,8 @@ export class DemoServer implements Connection {
         // One that is over stays over.
         if (this.#workspace.preparing !== undefined) this.#setWorkspace({ preparing: question.step })
         return
+      case 'getBrowser':
+        return this.#setWorkspace({ ownBrowser: { state: 'coming', done: 45, total: 100 } })
       case 'botLater': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ preparing: undefined, modes: [{ personId, advanced: false, later: true }] })

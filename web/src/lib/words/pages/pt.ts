@@ -15,7 +15,6 @@ const computerSaid = (server?: string) => {
 const onlyThere = (where: string) => `Este link só funciona ${where}. Para convidar de outro, abra o anarchy com --address e o endereço dele.`
 const onlyReaches = (computer: string) => `Só ${computer} alcança o endereço: um serviço de fora não chega até ele.`
 const trusted = (where: string) => `Quem participa dá ordens a bots que rodam ${where}. Convide só quem é de confiança.`
-const noBrowser = (where: string) => `Instale o Chrome, Chromium ou Edge ${where}`
 
 const pt = {
   enter: {
@@ -941,7 +940,6 @@ const pt = {
       internet: 'Internet',
       offline: 'Sem conexão agora',
       browser: 'Navegador dos bots',
-      noBrowser: 'Nenhum encontrado. Instale o Chrome ou o Edge',
       again: 'Conferir de novo',
       needsOne: 'Para continuar, instale o Claude Code ou o Codex.',
       chosenAlready: 'O resto já vem escolhido',
@@ -3362,6 +3360,22 @@ const pt = {
   proposalsWaiting: (n: number) => (n === 1 ? '1 proposta à espera' : `${n} propostas à espera`),
   spentIn: (amount: string, month: string) => `${amount} em ${month}`,
   cancel: 'Cancelar',
+  ownBrowser: {
+    none: 'Não há navegador feito para este computador',
+    toCome: 'Vem sozinho quando um bot precisar',
+    coming: 'Baixando o navegador',
+    comingAt: (percent: number) => `Baixando o navegador: ${percent}%`,
+    failed: {
+      network: 'Sem internet para baixar o navegador',
+      checksum: 'O que chegou não confere e foi descartado',
+      disk: 'Falta espaço para o navegador',
+      broken: 'O navegador não abriu neste computador',
+    },
+    lacks: 'Falta uma parte do sistema para o navegador',
+    lacksServer: 'Falta no sistema uma parte que o navegador usa',
+    install: 'Instalar',
+    again: 'Tentar de novo',
+  },
   form: {
     newAgent: 'Novo bot',
     talkToIt: 'Conversar',
@@ -3412,8 +3426,7 @@ const pt = {
     tools: 'Ferramentas',
     toolNames: { files: 'Mudar arquivos', commands: 'Rodar comandos', web: 'Abrir páginas da internet', browser: 'Navegador próprio', mail: 'E-mail', calendar: 'Agenda' },
     toolHelp: { files: 'Dentro da pasta do projeto', commands: 'Testes, Git e compilação', web: 'Só leitura', browser: 'Sites, com o login dele', mail: 'Lê e escreve rascunhos', calendar: 'Olha, e pergunta antes de marcar' },
-    noBrowser: noBrowser('no computador do servidor'),
-    noBrowserAt: noBrowser,
+    noBrowser: 'Não há navegador feito para este computador',
     limit: 'Limite do mês',
     serviceCost: 'O custo deste modelo não é sabido: o limite não o conta.',
     noLimit: 'Sem limite',

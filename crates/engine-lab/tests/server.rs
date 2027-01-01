@@ -229,6 +229,7 @@ impl Folders {
             vault_programs: None,
             push_service: self.away.clone(),
             browser: None,
+            browser_releases: None,
             browser_data: None,
             browser_sandbox: true,
             voice: None,

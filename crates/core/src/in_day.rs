@@ -137,6 +137,12 @@ impl Core {
                     .filter(|version| !used.starts_with(version)),
             );
         }
+        old.extend(
+            self.inner
+                .own_browser
+                .iter()
+                .flat_map(|own| own.old_versions()),
+        );
         old
     }
 
@@ -169,7 +175,14 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn keep_tools_in_day(&self) -> Result<(), CoreError> {
         let inner = &self.inner;
-        if inner.engines.run_elsewhere() || !inner.store.tools_in_day().await? {
+        if !inner.store.tools_in_day().await? {
+            return Ok(());
+        }
+        // Ours wherever the tools run: it is downloaded with the data and started by the runner.
+        if let Some(own) = &inner.own_browser {
+            own.keep_in_day().await;
+        }
+        if inner.engines.run_elsewhere() {
             return Ok(());
         }
         for engine in KEPT {

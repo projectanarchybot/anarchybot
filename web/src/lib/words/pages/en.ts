@@ -14,7 +14,6 @@ const computerSaid = (server?: string) => {
 const onlyThere = (where: string) => `This link only works ${where}. To invite from another, open anarchy with --address and its address.`
 const onlyReaches = (computer: string) => `Only ${computer} reaches the address: an outside service does not get to it.`
 const trusted = (where: string) => `Whoever takes part gives orders to bots that run ${where}. Invite only people you trust.`
-const noBrowser = (where: string) => `Install Chrome, Chromium or Edge ${where}`
 
 const en: PageWords = {
   enter: {
@@ -938,7 +937,6 @@ const en: PageWords = {
       internet: 'Internet',
       offline: 'No connection now',
       browser: 'Browser of the bots',
-      noBrowser: 'None found. Install Chrome or Edge',
       again: 'Check again',
       needsOne: 'To go on, install Claude Code or Codex.',
       chosenAlready: 'The rest is already chosen',
@@ -3347,6 +3345,22 @@ const en: PageWords = {
   proposalsWaiting: (n) => (n === 1 ? '1 proposal waiting' : `${n} proposals waiting`),
   spentIn: (amount, month) => `${amount} in ${month}`,
   cancel: 'Cancel',
+  ownBrowser: {
+    none: 'No browser is made for this computer',
+    toCome: 'Comes by itself when a bot needs it',
+    coming: 'Downloading the browser',
+    comingAt: (percent: number) => `Downloading the browser: ${percent}%`,
+    failed: {
+      network: 'No internet to download the browser',
+      checksum: 'What arrived does not match and was thrown away',
+      disk: 'Not enough room for the browser',
+      broken: 'The browser did not open on this computer',
+    },
+    lacks: 'The system lacks a part the browser needs',
+    lacksServer: 'A part of the system that the browser uses is missing',
+    install: 'Install',
+    again: 'Try again',
+  },
   form: {
     newAgent: 'New bot',
     talkToIt: 'Talk',
@@ -3397,8 +3411,7 @@ const en: PageWords = {
     tools: 'Tools',
     toolNames: { files: 'Change files', commands: 'Run commands', web: 'Open web pages', browser: 'Own browser', mail: 'E-mail', calendar: 'Calendar' },
     toolHelp: { files: 'Inside the project folder', commands: 'Tests, Git and builds', web: 'Reading only', browser: 'Sites, with its own logins', mail: 'Reads and writes drafts', calendar: 'Looks, and asks before booking' },
-    noBrowser: noBrowser('on the computer of the server'),
-    noBrowserAt: noBrowser,
+    noBrowser: 'No browser is made for this computer',
     limit: 'Monthly limit',
     serviceCost: 'The cost of this model is not known: the limit does not count it.',
     noLimit: 'No limit',

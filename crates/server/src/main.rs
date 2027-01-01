@@ -579,6 +579,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         awake,
         internet: INTERNET.map(str::to_owned).to_vec(),
         browser: found,
+        browser_releases: Some(anarchy_core::BROWSER_RELEASES.to_owned()),
         browser_data,
         browser_sandbox,
         voice: voice.or_else(voice_beside),

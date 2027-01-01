@@ -776,6 +776,8 @@ pub(crate) enum Command {
         id: BrowserId,
     },
     NewCode,
+    /// Downloads the browser of the bots now, and brings first what the system lacks for it.
+    GetBrowser,
     /// Where the server is reached from.
     Places,
     /// A code and a link that bring another device in, once.
@@ -2960,6 +2962,21 @@ pub(crate) struct LeavingMail<'a> {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct OwnBrowser {
+    /// `toCome`, `coming`, `failed`, `lacks` or `unmade`.
+    pub(crate) state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) done: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<&'static str>,
+    /// The button can bring what the system lacks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) fixable: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Workspace<'a> {
     pub(crate) project: Project,
     pub(crate) projects: Vec<ProjectListing>,
@@ -2971,6 +2988,9 @@ pub(crate) struct Workspace<'a> {
     /// Whether this machine has a browser to give to agents.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) browser: bool,
+    /// The browser the program downloads, while it is not there to be used.
+    #[serde(rename = "ownBrowser", skip_serializing_if = "Option::is_none")]
+    pub(crate) own_browser: Option<OwnBrowser>,
     /// `off` or `on`, where the server can talk and listen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) voice: Option<&'static str>,

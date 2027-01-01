@@ -450,6 +450,15 @@ export type Mode = {
   hidesReading?: true
 }
 
+/** `done` and `total` are bytes. `fixable`: the button can bring what the system lacks. */
+export type OwnBrowser = {
+  state: 'toCome' | 'coming' | 'failed' | 'lacks' | 'unmade'
+  done?: number
+  total?: number
+  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+  fixable?: boolean
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -471,6 +480,8 @@ export type Workspace = {
   models: Record<CliEngine, string[]> & { offers?: Record<CliEngine, ModelOffer[]>; providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
+  /** The browser the program downloads, while it is not there to be used. */
+  ownBrowser?: OwnBrowser
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
   voice?: 'off' | 'on'
   /** What a call needs is there. */
@@ -2608,6 +2619,8 @@ export type PreparingQuestion =
   | { type: 'setBotsFolder'; path: string }
   | { type: 'prepare'; step: number }
   | { type: 'botLater' }
+  /** Downloads the browser of the bots now, and brings first what the system lacks. */
+  | { type: 'getBrowser' }
 
 /** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
 /** `bots`: what the conversations, files and browser of each take, the most first. */

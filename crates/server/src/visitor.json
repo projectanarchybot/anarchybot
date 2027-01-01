@@ -252,6 +252,7 @@
     "newCalendarFeed",
     "newCallAddress",
     "newCode",
+    "getBrowser",
     "newFlowFormLink",
     "newChatCode",
     "newTelegramCode",

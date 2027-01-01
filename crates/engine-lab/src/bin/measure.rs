@@ -473,6 +473,7 @@ fn config(folder: &Path) -> Result<Config> {
         vault_programs: None,
         push_service: None,
         browser: None,
+        browser_releases: None,
         browser_data: None,
         browser_sandbox: true,
         voice: None,

@@ -517,6 +517,7 @@
     {"type": "exportPlan"},
     {"type": "export"},
     {"type": "newCode"},
+    {"type": "getBrowser"},
     {"type": "places"},
     {"type": "pair"},
     {"type": "joinAccount"},

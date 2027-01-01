@@ -50,7 +50,122 @@ const APPLICATIONS: [&str; 3] = [
 #[cfg(not(target_os = "macos"))]
 const APPLICATIONS: [&str; 0] = [];
 
-/// The Chromium asked for, or the first of the machine: nothing is ever downloaded.
+/// The libraries of the system the browser this program downloads is linked with.
+const BROWSER_LIBRARIES: [&str; 22] = [
+    "libglib-2.0.so.0",
+    "libnss3.so",
+    "libnssutil3.so",
+    "libnspr4.so",
+    "libdbus-1.so.3",
+    "libatk-1.0.so.0",
+    "libatk-bridge-2.0.so.0",
+    "libatspi.so.0",
+    "libcups.so.2",
+    "libcairo.so.2",
+    "libpango-1.0.so.0",
+    "libX11.so.6",
+    "libxcb.so.1",
+    "libXcomposite.so.1",
+    "libXdamage.so.1",
+    "libXext.so.6",
+    "libXfixes.so.3",
+    "libXrandr.so.2",
+    "libgbm.so.1",
+    "libexpat.so.1",
+    "libxkbcommon.so.0",
+    "libasound.so.2",
+];
+/// Where Ubuntu is told which programs may make the sandbox of a browser.
+const PROFILE: &str = "/etc/apparmor.d/anarchy-bot-browser";
+/// Run as root, once the person typed their password in the window of the system. `$1` is the
+/// folder of the browsers this program downloads.
+const PREPARE: &str = r#"set -e
+if command -v apt-get >/dev/null; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    t64=
+    ! apt-cache show libasound2t64 >/dev/null 2>&1 || t64=t64
+    apt-get install -y -qq --no-install-recommends libglib2.0-0$t64 libnss3 libnspr4 libdbus-1-3 \
+        libatk1.0-0$t64 libatk-bridge2.0-0$t64 libatspi2.0-0$t64 libcups2$t64 libcairo2 \
+        libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 \
+        libgbm1 libexpat1 libxkbcommon0 libasound2$t64 fonts-liberation
+fi
+if [ -f /etc/apparmor.d/abi/4.0 ]; then
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile anarchy-bot-browser "%s/*/brave" flags=(unconfined) {\n  userns,\n}\n' "$1" >/etc/apparmor.d/anarchy-bot-browser
+    apparmor_parser -r /etc/apparmor.d/anarchy-bot-browser
+fi
+"#;
+
+/// What the downloaded browser needs of this system and does not find: libraries by name, and
+/// `sandbox` where the system lets no program it was not told of make one.
+#[must_use]
+pub fn browser_lacks(sandbox: bool) -> Vec<String> {
+    if cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    let ldconfig = ["/sbin/ldconfig", "/usr/sbin/ldconfig"]
+        .into_iter()
+        .find(|path| Path::new(path).is_file());
+    // Where the system does not say, opening the browser once it is here does.
+    let listed = ldconfig.and_then(|path| Command::new(path).arg("-p").output().ok());
+    let mut lacks = listed.map_or_else(Vec::new, |listed| {
+        absent(&String::from_utf8_lossy(&listed.stdout))
+    });
+    let restricted = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+    if sandbox
+        && std::fs::read_to_string(restricted).is_ok_and(|value| value.trim() == "1")
+        && !Path::new(PROFILE).exists()
+    {
+        lacks.push("sandbox".to_owned());
+    }
+    lacks
+}
+
+/// The libraries `ldconfig -p` does not list.
+fn absent(listed: &str) -> Vec<String> {
+    let there: Vec<&str> = listed
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    if there.is_empty() {
+        return Vec::new();
+    }
+    BROWSER_LIBRARIES
+        .iter()
+        .filter(|library| !there.contains(library))
+        .map(|library| (*library).to_owned())
+        .collect()
+}
+
+/// Whether [`prepare_browser`] can ask for what is lacking in a window of the system.
+#[must_use]
+pub fn can_prepare_browser() -> bool {
+    cfg!(target_os = "linux") && has_screen() && find(Path::new("pkexec")).is_some()
+}
+
+/// Puts on the system what the browser of `folder` lacks. The system asks the person for the
+/// password in its own window.
+///
+/// # Errors
+///
+/// Fails when the person says no, or the system could not be changed.
+pub fn prepare_browser(folder: &Path) -> io::Result<()> {
+    // It goes between quotes into a file the system reads as root.
+    let folder = folder
+        .to_str()
+        .filter(|folder| !folder.contains(['"', '\\', '\n']))
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let done = Command::new("pkexec")
+        .args(["/bin/sh", "-c", PREPARE, "sh", folder])
+        .stdin(Stdio::null())
+        .status()?;
+    match done.success() {
+        true => Ok(()),
+        false => Err(io::Error::other("the system was not changed")),
+    }
+}
+
+/// The Chromium asked for, or the first of the machine.
 #[must_use]
 pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
     let there = |program: PathBuf| Some(program).filter(|program| program.is_file());
@@ -161,5 +276,18 @@ mod tests {
     fn a_path_is_quoted_for_the_shell() {
         assert_eq!(quoted("/data/accounts/a-1"), "/data/accounts/a-1");
         assert_eq!(quoted("/my data/it's"), r"'/my data/it'\''s'");
+    }
+
+    #[test]
+    fn only_what_the_system_does_not_list_is_lacking() {
+        let mut listed = String::from("1234 libs found in cache\n");
+        for library in BROWSER_LIBRARIES {
+            if library != "libnss3.so" {
+                listed.push_str(&format!("\t{library} (libc6,x86-64) => /lib/{library}\n"));
+            }
+        }
+        assert_eq!(absent(&listed), ["libnss3.so"]);
+        // A system that lists nothing says nothing.
+        assert!(absent("").is_empty());
     }
 }
