@@ -22,6 +22,8 @@
 
   const said = $derived.by((): Said => {
     const name = card.name ?? ''
+    // A machine is called by the first part of its name: the whole of it is an address.
+    const [machine = name] = name.split('.')
     const of = (icon: IconSource, color: AgentColor, title: string, detail: string, yes: string): Said => ({ icon, color, title, detail, yes })
     switch (card.setting.slice(card.setting.indexOf(':') + 1)) {
       case 'update':
@@ -39,9 +41,9 @@
         return of(more.package, 'blue', words.programs[key] ?? key, words.installDetail(fileSize(Number(bytes))), words.install)
       }
       case 'vps_restart':
-        return of(more.server, 'orange', words.machineRestart(name), words.machineRestartDetail, t.general.restart)
+        return of(more.server, 'orange', words.machineRestart(machine), words.machineRestartDetail, t.general.restart)
       default:
-        return of(more.server, 'orange', words.machineCopy(name), words.machineCopyDetail, words.machineCopyYes)
+        return of(more.server, 'orange', words.machineCopy(machine), words.machineCopyDetail, words.machineCopyYes)
     }
   })
 

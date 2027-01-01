@@ -4212,7 +4212,7 @@ const es: PageWords = {
       install: 'Instalar',
       installDetail: (size: string) => `${size}, queda en el servidor`,
       programs: { video: 'Conversor de video', documents: 'Conversor de documentos', downloads: 'Descargador de videos' } as Record<string, string>,
-      machineRestart: (name: string) => `Reiniciar ${name}`,
+      machineRestart: (name: string) => `Reiniciar la máquina ${name}`,
       machineRestartDetail: 'Por Hostinger. La llave vale para toda la cuenta',
       machineCopy: (name: string) => `Copiar la máquina ${name}`,
       machineCopyDetail: 'Sustituye la copia anterior de la máquina. La llave vale para toda la cuenta',

@@ -34,6 +34,8 @@ test('one touch does what the bot prepared, and "not now" leaves it', async ({ p
   await install.getByRole('button', { name: 'Agora não' }).click()
   await expect(install.getByRole('status')).toHaveText('Adiado')
   await expect(install.getByRole('button')).toHaveCount(0)
+  // No address is on the screen.
+  await expect(card(page, 'Reiniciar a máquina casa')).not.toContainText('casa.exemplo')
   expect(problems).toEqual([])
 })
 

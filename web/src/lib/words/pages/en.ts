@@ -4212,7 +4212,7 @@ const en: PageWords = {
       install: 'Install',
       installDetail: (size: string) => `${size}, stays on the server`,
       programs: { video: 'Video converter', documents: 'Document converter', downloads: 'Video downloader' } as Record<string, string>,
-      machineRestart: (name: string) => `Restart ${name}`,
+      machineRestart: (name: string) => `Restart the machine ${name}`,
       machineRestartDetail: 'Through Hostinger. The key is for the whole account',
       machineCopy: (name: string) => `Copy the machine ${name}`,
       machineCopyDetail: "Replaces the machine's previous copy. The key is for the whole account",

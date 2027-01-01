@@ -4228,7 +4228,7 @@ const pt = {
       install: 'Instalar',
       installDetail: (size: string) => `${size}, fica no servidor`,
       programs: { video: 'Conversor de vídeo', documents: 'Conversor de documentos', downloads: 'Baixador de vídeos' } as Record<string, string>,
-      machineRestart: (name: string) => `Reiniciar ${name}`,
+      machineRestart: (name: string) => `Reiniciar a máquina ${name}`,
       machineRestartDetail: 'Pela Hostinger. A chave vale para a conta inteira',
       machineCopy: (name: string) => `Copiar a máquina ${name}`,
       machineCopyDetail: 'Substitui a cópia anterior da máquina. A chave vale para a conta inteira',
