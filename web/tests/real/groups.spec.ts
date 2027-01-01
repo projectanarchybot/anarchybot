@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { begin, bringIn, composer, enterBesideMain, go, press, say, settled, test } from './server'
+import { begin, bringIn, composer, enterBesideMain, go, invitation, joined, press, say, settled, test } from './server'
 
 /** What the fake tool tells one person alone. */
 const TOLD = 'oitenta reais'
@@ -73,10 +73,14 @@ test('a group keeps to its ways, and tells one person what is theirs alone', asy
 
 test('who is out asks another to answer, who accepts first', async ({ page, server, browser }) => {
   await enterBesideMain(page, server)
-  const { bia, context } = await bringIn(page, browser)
-
+  await go(page, '#/configuracoes/pessoas')
+  const invited = await invitation(page, 'bia@exemplo.com')
+  // Defect: who came in with the card already on screen was not there to be chosen.
   await go(page, '#/configuracoes')
   const card = page.getByRole('region', { name: 'Estou fora' })
+  await expect(card.getByRole('button', { name: 'Começar' })).not.toHaveAttribute('aria-disabled', 'true')
+  const { context, page: bia } = await joined(browser, invited, 'Bia')
+
   const leaving = page.getByRole('dialog', { name: 'Estou fora' })
   const choose = async () => {
     await card.getByRole('button', { name: 'Começar' }).click()
