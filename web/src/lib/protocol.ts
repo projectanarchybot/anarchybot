@@ -2599,6 +2599,8 @@ export type BrowserState = {
   tabs: BrowserTab[]
   /** Everything is fetched at the site shown, advertising included. */
   whole: boolean
+  /** The computer of the account it goes out by, while that does not answer. */
+  homeGone?: string
   /** What is being repeated here. */
   replay: BrowserReplay | null
 }
@@ -2717,6 +2719,22 @@ export type AccountPlace = {
   unchecked?: boolean
   /** Where the accounts are, once the computer ever reached them. */
   site?: string
+  /** Lending the internet of this computer, with a service that knows of it. */
+  lending?: Lending
+  /** The computers of the account that lend theirs. */
+  computers?: AccountComputer[]
+}
+
+/** A computer of the account to go out by. */
+export type AccountComputer = { key: string; name: string }
+
+export type Lending = {
+  on: boolean
+  /** The other computers that went out by this one, the latest first, with this month's bytes. */
+  used: { name: string; bytes: number; lastAt: number }[]
+  /** This month, of all, and the most a month. */
+  bytes: number
+  limit: number
 }
 
 /** Where the server is reached from. */
@@ -2759,6 +2777,8 @@ export type PlacesQuestion =
   /** The page goes to the address answered, and the site brings back `#/confirmed/<confirmation>`. */
   | { type: 'confirmPerson'; action: Sensitive }
   | { type: 'setAccountSure'; on: boolean; code?: string }
+  /** Whether the other computers of the account go out by the internet of this one. */
+  | { type: 'setLending'; on: boolean }
   /** Whether who waits at the door is the person. */
   | { type: 'answerArrival'; id: string; yes: boolean }
   | { type: 'pair' }
@@ -4564,7 +4584,14 @@ export type BrowserProfile = {
   proxy: string | null
   proxyUser: string | null
   hasPassword: boolean
+  /** The computer of the account whose internet it goes out by, in the place of an address. */
+  home?: HomeChosen | null
   agentIds: string[]
+}
+
+export type HomeChosen = AccountComputer & {
+  /** While it does not answer, goes out by the connection of this server. */
+  orHere: boolean
 }
 
 /** A site the bots of a person are signed in to: its name and since when, never more. */
@@ -4581,7 +4608,7 @@ export type KeptAsideQuestion =
 /** Each of these is answered with the profiles of the browser after it. */
 export type BrowserQuestion =
   | { type: 'browserProfiles' }
-  | { type: 'putBrowserProfile'; id: string; name: string; color: AgentColor; private: boolean; proxy?: string; proxyUser?: string; password?: string; agentIds: string[] }
+  | { type: 'putBrowserProfile'; id: string; name: string; color: AgentColor; private: boolean; proxy?: string; proxyUser?: string; password?: string; home?: HomeChosen; agentIds: string[] }
   | { type: 'removeBrowserProfile'; id: string }
 
 /** Who could keep the routines of a bot that is retired, and how many there are. */

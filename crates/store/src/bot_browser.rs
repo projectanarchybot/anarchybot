@@ -3,7 +3,7 @@
 //! too.
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, Color, PersonId, ProfileId, Sealed, Store, StoreError, TaughtId,
@@ -27,8 +27,22 @@ pub struct BrowserProfile {
     #[serde(skip)]
     pub proxy_local: bool,
     pub has_password: bool,
+    /// The computer of the account whose internet it goes out by, in the place of an address.
+    pub home: Option<HomeChosen>,
     /// The bots that use it. The first has all that use no other.
     pub agent_ids: Vec<AgentId>,
+}
+
+/// A computer of the account chosen to go out by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeChosen {
+    /// The key the account knows it by.
+    pub key: String,
+    /// What the person called it when it was chosen.
+    pub name: String,
+    /// While it does not answer, goes out by the connection of this server.
+    pub or_here: bool,
 }
 
 /// What a person taught a bot to do, with the steps as they were written down.
@@ -41,7 +55,7 @@ pub struct Taught {
 }
 
 const PROFILE: &str = "SELECT id, name, color, owner, private, proxy, proxy_user, proxy_local,
-    value IS NOT NULL FROM browser_profiles";
+    value IS NOT NULL, home, home_name, home_or_here FROM browser_profiles";
 
 fn profile_of(row: &Row<'_>) -> rusqlite::Result<BrowserProfile> {
     Ok(BrowserProfile {
@@ -54,6 +68,14 @@ fn profile_of(row: &Row<'_>) -> rusqlite::Result<BrowserProfile> {
         proxy_user: row.get(6)?,
         proxy_local: row.get(7)?,
         has_password: row.get(8)?,
+        home: match (row.get(9)?, row.get(10)?) {
+            (Some(key), Some(name)) => Some(HomeChosen {
+                key,
+                name,
+                or_here: row.get(11)?,
+            }),
+            _ => None,
+        },
         agent_ids: Vec::new(),
     })
 }
@@ -196,6 +218,19 @@ impl Store {
                     profile.proxy_user
                 ],
             )?;
+            // Only the server's owner has its bots go out by a computer of the account.
+            if person == PersonId::owner() {
+                let sql = "UPDATE browser_profiles SET home = ?2, home_name = ?3,
+                    home_or_here = ?4 WHERE id = ?1";
+                let home = profile.home.as_ref();
+                let values = params![
+                    profile.id,
+                    home.map(|home| &home.key),
+                    home.map(|home| &home.name),
+                    home.is_some_and(|home| home.or_here)
+                ];
+                connection.execute(sql, values)?;
+            }
             if !same_address {
                 let sql = "UPDATE browser_profiles SET proxy_local = ?2 WHERE id = ?1";
                 connection.execute(sql, params![profile.id, local])?;

@@ -26,8 +26,20 @@ pub struct Profile {
     /// The one person it is of, when nobody else may see it.
     pub only: Option<String>,
     pub proxy: Option<Proxy>,
+    /// Another computer of the account whose internet it goes out by.
+    pub home: Option<HomeWay>,
     /// A certificate may be lent to it, so the wall must be able to answer for a site.
     pub certificate: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HomeWay {
+    /// The key the account knows it by.
+    pub key: String,
+    /// What the person calls it.
+    pub name: String,
+    /// When it does not answer, goes out by the connection of this server.
+    pub or_here: bool,
 }
 
 /// Another address to go out by.
@@ -51,9 +63,9 @@ impl fmt::Debug for Proxy {
 }
 
 /// What a connection is made of, whatever way it went.
-pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
+pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<S: AsyncRead + AsyncWrite + Unpin + Send> Stream for S {}
-pub(crate) type Reached = Box<dyn Stream>;
+pub type Reached = Box<dyn Stream>;
 
 /// Whether it is secured, its host and its port, when the text is the address of a proxy and no
 /// more than that.

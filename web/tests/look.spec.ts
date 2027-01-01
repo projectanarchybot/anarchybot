@@ -215,6 +215,24 @@ function anywhereScreens(): Screen[] {
         },
       },
       { name: 'config-acesso-conta-ligar-de-fora', path: at('&places=away'), prepare: press('Entrar') },
+      { name: 'config-acesso-conta-internet', path: at('&places=lending'), prepare: says('usam a internet daqui') },
+      {
+        name: 'config-acesso-conta-internet-ligada',
+        path: at('&places=lending'),
+        prepare: async (page: Page) => {
+          await card(page).getByRole('switch').click()
+          await says('Servidor')(page)
+        },
+      },
+      {
+        name: 'perfil-internet-de-casa',
+        path: '/?scene=nearby&places=lending#/configuracoes/senhas',
+        prepare: async (page: Page) => {
+          await profileOpened(page)
+          await page.getByRole('combobox', { name: 'Usar a internet de' }).selectOption('casa')
+        },
+      },
+      { name: 'navegador-casa-parada', path: '/?scene=still&places=lending#/navegador/pix', prepare: (page: Page) => expect(page.getByText('A internet de Casa não responde')).toBeVisible() },
       { name: 'primeira-conta', path: '/?scene=first&places=account#/', prepare: appears('heading', 'Entre na sua conta') },
       { name: 'primeira-conta-sem-internet', path: '/?scene=first&places=unreached#/', prepare: async (page: Page) => {
         await page.getByRole('button', { name: 'Entrar', exact: true }).click()

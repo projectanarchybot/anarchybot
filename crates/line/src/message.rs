@@ -2,7 +2,8 @@
 
 use std::{
     fmt,
-    net::{Ipv4Addr, Ipv6Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    ops::Not,
 };
 
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,9 @@ pub enum Message {
         house_port: Option<u16>,
         #[serde(skip_serializing_if = "Option::is_none")]
         internet: Option<Ipv6Addr>,
+        /// The other homes of the account may go out by the internet of this one.
+        #[serde(default, skip_serializing_if = "Not::not")]
+        lends: bool,
         /// The version of the program, told to a service that lists the servers of an account.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         program: Option<String>,
@@ -65,6 +69,14 @@ pub enum Message {
         /// The e-mail of the account with its middle left out, to be shown.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<String>,
+        /// The homes of the account, signed by the service: see [`Homes`](crate::Homes). Left out
+        /// by a service that does not know of homes that lend their internet.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        homes: Option<String>,
+        /// The address the bridge sees this home come from, which it therefore never opens for
+        /// another.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<IpAddr>,
         /// The service answers `servers`, `introduce` and `invite`. A home sends none of them to
         /// one that does not say so, which would close the line on them.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -158,4 +170,8 @@ pub enum Refusal {
     Expired,
     /// Too many of this home, or of this account.
     Busy,
+    /// This home does not lend its internet to who asks.
+    Off,
+    /// What this home lends a month is used up.
+    Over,
 }

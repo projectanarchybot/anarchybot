@@ -14,6 +14,7 @@ mod forbidden;
 mod given;
 mod hush;
 mod last;
+mod lend;
 mod money;
 mod page;
 mod pool;
@@ -44,10 +45,11 @@ pub use certificate::{
 pub use fill::{Details, Fill, Filled, Survey, Unfilled, Want, site_of_address};
 pub use forbidden::{forbidden, unlearnable};
 pub use given::{Ask, Ending, Gift, Tab, Wanted};
+pub use lend::{NotLent, Own, lend};
 pub use money::money_of;
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
 pub use pool::{AT_ONCE, Browsers, IDLE, Launch, Own, Room, Setup};
-pub use profile::{Profile, Proxy, proxy_address};
+pub use profile::{HomeWay, Profile, Proxy, Reached, Stream, proxy_address};
 pub use proof::ProofBox;
 pub use signed::SignedIn;
 pub use sites::{allows_site, site_named};
@@ -56,7 +58,7 @@ pub use tools::{Direction, Field, Request, browser_tools};
 pub use use_of::{Paid, Use};
 pub use video::{Sound, clock};
 pub use viewer::Viewer;
-pub use wall::LocalPorts;
+pub use wall::{LocalPorts, Missed, Through};
 pub use window::{Did, Replay, Replaying, Seen, View, Waiting};
 
 /// Why the browser could not do what was asked.

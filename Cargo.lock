@@ -49,6 +49,7 @@ name = "anarchy-browser"
 version = "0.1.0"
 dependencies = [
  "anarchy-engine",
+ "anarchy-line",
  "anarchy-platform",
  "anarchy-tools",
  "anarchy-voice",

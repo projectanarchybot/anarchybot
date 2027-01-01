@@ -3,7 +3,7 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { AgentColor, BrowserProfile } from '../lib/protocol'
+  import type { AccountComputer, AgentColor, BrowserProfile } from '../lib/protocol'
   import AgentToggles from '../ui/AgentToggles.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -12,6 +12,7 @@
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
+  import Select from '../ui/Select.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
 
   /** The colours a profile is told apart by. */
@@ -40,12 +41,28 @@
   let password = $state('')
   let agentIds = $state(kept?.agentIds ?? [])
   let removing = $state(false)
+  /** The key of the computer of the account to go out by, or none. */
+  let home = $state(kept?.home?.key ?? '')
+  let orHere = $state(kept?.home?.orHere ?? false)
+  /** Those that lend their internet, and the one chosen before even while it does not. */
+  let computers = $state.raw<AccountComputer[]>(kept?.home ? [kept.home] : [])
+  // Only the owner chooses: it is their house whose internet it goes out by.
+  if (app.owns) {
+    void app.ask({ type: 'places' }).then(
+      (places) => {
+        const lend = places.account?.computers ?? []
+        computers = [...lend, ...computers.filter((one) => !lend.some((other) => other.key === one.key))]
+      },
+      () => {},
+    )
+  }
+  const chosen = $derived(computers.find((one) => one.key === home))
 
   const title = $derived(kept ? kept.name || t.profiles.first : t.profiles.new)
 
   async function save() {
     await asking.run(async () => {
-      const address = proxy.trim()
+      const address = chosen ? '' : proxy.trim()
       onchange(
         await app.ask({
           type: 'putBrowserProfile',
@@ -56,6 +73,7 @@
           proxy: address || undefined,
           proxyUser: (address && user.trim()) || undefined,
           password: (address && password) || undefined,
+          home: chosen && { key: chosen.key, name: chosen.name, orHere },
           agentIds: first ? [] : agentIds,
         }),
       )
@@ -88,7 +106,22 @@
       <span class="font-medium" aria-hidden="true">{t.form.color}</span>
       <ColorPicker bind:color colors={COLORS} />
     </div>
-    <div class="flex flex-col gap-2">
+    {#if computers.length > 0}
+      <Field label={t.profiles.home}>
+        {#snippet children(field)}
+          <Select class="w-full" value={home} onchoose={(key) => (home = key)} {...field}>
+            <option value="">{t.profiles.homeHere}</option>
+            {#each computers as computer (computer.key)}
+              <option value={computer.key}>{computer.name}</option>
+            {/each}
+          </Select>
+        {/snippet}
+      </Field>
+    {/if}
+    {#if chosen}
+      <SwitchLine name={t.profiles.homeOrHere(chosen.name)} help={t.profiles.homeOrHereHelp} largerHelp get={() => orHere} set={(on) => (orHere = on)} />
+    {/if}
+    <div class={['flex flex-col gap-2', chosen && 'hidden']}>
       <Field label={t.profiles.proxy}>
         {#snippet children(field)}
           <input class="control h-12 text-13 max-mid:text-16" type="url" autocomplete="off" spellcheck="false" maxlength="500" {...field} bind:value={proxy} />
@@ -96,7 +129,7 @@
       </Field>
       <p class="text-13 text-muted">{t.profiles.proxyHelp}</p>
     </div>
-    {#if proxy.trim()}
+    {#if proxy.trim() && !chosen}
       <Field label={t.profiles.user}>
         {#snippet children(field)}
           <input class="control h-12 max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" {...field} bind:value={user} />

@@ -2,11 +2,14 @@
 //! this computer (Pebble, named by `PEBBLE`) which checks the names through the bridge, and a
 //! browser that comes by the name.
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
 use anarchy_line::{Identity, Join, Message as Said, ServerPass};
-use anarchy_server::{CertificateSource, CopyFrom, Setup, TestService, restore_elsewhere, set_up};
+use anarchy_server::{
+    CertificateSource, CopyFrom, Lent, Setup, TestService, restore_elsewhere, set_up,
+};
 use anarchy_tools::provider;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use engine_lab::{
     FakeAway, FakeLog,
     bridge::{ACCOUNT, Bridge},
@@ -36,6 +39,8 @@ use super::{
     notices::subscribe,
     *,
 };
+
+mod lending;
 
 const DOMAIN: &str = "lab.test";
 const COMPUTER: &str = "Casa";
@@ -124,8 +129,21 @@ impl World {
             retry: Duration::from_millis(100),
             log: self.log.address()?,
             watch: WATCH,
+            lent: Lent::default(),
+            names_root: Some(self.names_root(folders)?),
         });
         Ok(config)
+    }
+
+    /// What signs the certificates of the names, written where a home reads it.
+    fn names_root(&self, folders: &Folders) -> Result<PathBuf> {
+        let file = folders.root.path().join("names.pem");
+        let pem = format!(
+            "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+            STANDARD.encode(&self.root)
+        );
+        fs::write(&file, pem)?;
+        Ok(file)
     }
 
     /// Shuts the home down, does `between` on its data and starts it over the same things.

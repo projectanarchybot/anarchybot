@@ -43,15 +43,20 @@ pub struct Confirmation {
 }
 
 /// As it goes in an address: the JSON, and the signature of it.
-fn signed(value: &impl Serialize, purpose: Purpose, key: &Identity) -> String {
+pub(crate) fn signed(value: &impl Serialize, purpose: Purpose, key: &Identity) -> String {
     let written = serde_json::to_vec(value).unwrap_or_default();
     let signature = key.sign(purpose, &written);
     format!("{}.{signature}", URL_SAFE_NO_PAD.encode(written))
 }
 
 /// What the holder of `key` signed for `purpose`.
-fn opened<T: DeserializeOwned>(written: &str, purpose: Purpose, key: &str) -> Option<T> {
-    if written.len() > LARGEST {
+pub(crate) fn opened<T: DeserializeOwned>(
+    written: &str,
+    purpose: Purpose,
+    key: &str,
+    largest: usize,
+) -> Option<T> {
+    if written.len() > largest {
         return None;
     }
     let (body, signature) = written.split_once('.')?;
@@ -75,7 +80,7 @@ impl Ticket {
     /// The ticket of `home` signed by the holder of `key`, still good at `now`.
     #[must_use]
     pub fn read(written: &str, key: &str, home: &str, now: i64) -> Option<Self> {
-        let ticket: Self = opened(written, Purpose::Ticket, key)?;
+        let ticket: Self = opened(written, Purpose::Ticket, key, LARGEST)?;
         (in_time(ticket.until, now) && ticket.home == home).then_some(ticket)
     }
 }
@@ -90,7 +95,7 @@ impl Confirmation {
     /// of is for the home to compare with what it asked.
     #[must_use]
     pub fn read(written: &str, key: &str, home: &str, now: i64) -> Option<Self> {
-        let confirmation: Self = opened(written, Purpose::Confirm, key)?;
+        let confirmation: Self = opened(written, Purpose::Confirm, key, LARGEST)?;
         let good = in_time(confirmation.until, now);
         (good && confirmation.home == home).then_some(confirmation)
     }

@@ -9,7 +9,8 @@ use anarchy_tools::listening;
 use crate::{
     access::Attempt,
     anywhere::Sensitive,
-    preview::{Unshown, names, record},
+    preview::{Unshown, names},
+    record,
     session::{Session, refused, reply},
     terminal::Unopened,
     wire::{Command, Payload, PreviewPorts, Reason, TerminalList},

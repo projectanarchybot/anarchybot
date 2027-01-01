@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { problemsOf } from './problems'
+import { faultless, problemsOf } from './problems'
 
 const card = (page: Page, name = 'Acesso de qualquer lugar') => page.getByRole('region', { name })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
@@ -181,6 +181,41 @@ test('who may pretend to be the computer is said with what to do, and records un
   await expect(card(page).getByRole('alert')).toHaveCount(0)
   await expect(card(page)).toContainText('Ligado')
   expect(problems).toEqual([])
+})
+
+test('the internet of this computer is lent only once turned on', async ({ page }) => {
+  const problems = problemsOf(page)
+  await openAccount(page, 'lending')
+  const lent = card(page).getByRole('switch')
+  await expect(lent).not.toBeChecked()
+  await expect(card(page)).toContainText('Só os servidores da sua conta')
+  await lent.click()
+  await expect(lent).toBeChecked()
+  await expect(card(page)).toContainText('318 MB de 20 GB neste mês')
+  await expect(card(page)).toContainText('Servidor')
+  await lent.click()
+  await expect(lent).not.toBeChecked()
+  await faultless(page, problems)
+})
+
+test('a profile of the browser goes out by the internet of another computer', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=nearby&places=lending#/configuracoes/senhas')
+  const row = page.getByRole('region', { name: 'Navegador dos bots' }).getByRole('button', { name: /Trabalho/ })
+  await row.click()
+  const opened = dialog(page, 'Trabalho')
+  await opened.getByRole('combobox', { name: 'Usar a internet de' }).selectOption({ label: 'Casa' })
+  await expect(opened.getByRole('textbox', { name: 'Sair por outro endereço' })).toBeHidden()
+  const otherwise = opened.getByRole('switch', { name: /Usar a daqui quando a de Casa cair/ })
+  await expect(otherwise).not.toBeChecked()
+  await opened.getByRole('button', { name: 'Salvar' }).click()
+  await expect(row).toContainText('sai pela internet de Casa')
+  await faultless(page, problems)
+})
+
+test('the page of the browser says that the computer it goes out by does not answer', async ({ page }) => {
+  await page.goto('/?scene=still&places=lending#/navegador/pix')
+  await expect(page.getByRole('alert')).toContainText('A internet de Casa não responde')
 })
 
 test('someone at the door is asked about, and no key answers by accident', async ({ page }) => {

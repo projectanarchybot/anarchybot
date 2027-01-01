@@ -241,7 +241,8 @@ INSERT INTO main.browser_visits SELECT * FROM today.browser_visits;
 -- The profiles of the browser: whose they are, who is private and where each goes out by.
 DELETE FROM main.browser_profiles WHERE id NOT IN (SELECT id FROM today.browser_profiles);
 UPDATE main.browser_profiles SET owner = n.owner, private = n.private, proxy = n.proxy,
-    proxy_user = n.proxy_user, proxy_local = n.proxy_local, nonce = n.nonce, value = n.value
+    proxy_user = n.proxy_user, proxy_local = n.proxy_local, nonce = n.nonce, value = n.value,
+    home = n.home, home_name = n.home_name, home_or_here = n.home_or_here
     FROM today.browser_profiles n WHERE n.id = main.browser_profiles.id;
 DELETE FROM main.browser_profile_agents;
 INSERT INTO main.browser_profile_agents SELECT * FROM today.browser_profile_agents

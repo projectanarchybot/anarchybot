@@ -32,6 +32,9 @@ pub(super) struct Linked {
     /// Asked to be taken out, and the bridge not told yet.
     #[serde(default)]
     pub(super) leaving: bool,
+    /// When the last list of computers taken was made, so that an older one is not taken again.
+    #[serde(default)]
+    pub(super) homes_made: i64,
 }
 
 fn first_port() -> u16 {

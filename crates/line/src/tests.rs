@@ -357,12 +357,31 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
         ticket_key: text("k"),
         time: 1,
         account,
+        homes: None,
+        from: None,
         servers: false,
     };
     let reach = Message::Reach {
         house: Some([192, 168, 0, 10].into()),
         house_port: Some(4318),
         internet: None,
+        lends: false,
+    };
+    let lending = Message::Reach {
+        house: None,
+        house_port: None,
+        internet: None,
+        lends: true,
+    };
+    let listed = Message::Welcome {
+        name: text("q4x7.example.org"),
+        label: text("Home"),
+        port: 443,
+        ticket_key: text("k"),
+        time: 1,
+        account: None,
+        homes: Some(text("l.s")),
+        from: Some([203, 0, 113, 7].into()),
         program: None,
     };
     for (message, written) in [
@@ -382,6 +401,11 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
         (
             reach,
             r#"{"type":"reach","house":"192.168.0.10","housePort":4318}"#,
+        ),
+        (lending, r#"{"type":"reach","lends":true}"#),
+        (
+            listed,
+            r#"{"type":"welcome","name":"q4x7.example.org","label":"Home","port":443,"ticketKey":"k","time":1,"homes":"l.s","from":"203.0.113.7"}"#,
         ),
         (
             Message::Certify {

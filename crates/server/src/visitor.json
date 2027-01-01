@@ -208,6 +208,7 @@
     "sendTellAgain",
     "readers",
     "setAccountSure",
+    "setLending",
     "joinSkills",
     "keepApart",
     "keepDocument",

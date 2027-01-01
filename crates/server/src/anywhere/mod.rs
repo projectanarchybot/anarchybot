@@ -2,30 +2,33 @@
 //! name and a certificate of its own, and a door where the home says who gets in. Nothing of it
 //! is reached until a person asks to join, and a server started without accounts has none of it.
 
+mod borrowing;
 mod confirming;
 mod door;
 pub(crate) mod entering;
 mod joining;
 mod kept;
+pub(crate) mod lending;
 mod line;
 mod peers;
 mod terminal;
 mod watch;
 
 use std::{
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
 use anarchy_core::now;
-use anarchy_line::{Identity, Join, Message, PORTS, Refusal, Ticket};
+use anarchy_line::{Homes, Identity, Join, Message, PORTS, Peer, Refusal, Ticket};
 use anarchy_store::BrowserId;
 use anyhow::{Result, ensure};
 use serde::Serialize;
 use tokio::sync::{Notify, broadcast};
 
+pub(crate) use borrowing::through;
 pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
 pub(crate) use peers::{Brought, Dialled, Link, plain_label};
@@ -39,6 +42,7 @@ use confirming::Questions;
 use door::{ArrivalShown, Arriving, Door, Waits};
 use joining::Joining;
 use kept::Linked;
+use lending::{Lending, LendingShown, Lent};
 
 /// The domain of the service.
 const DOMAIN: &str = "anarchybot.click";
@@ -88,6 +92,10 @@ pub struct TestService {
     pub log: SocketAddr,
     /// Between two reads of them.
     pub watch: Duration,
+    /// How this home lends its internet.
+    pub lent: Lent,
+    /// What signs the certificates of the names, which another home checks as it visits one.
+    pub names_root: Option<PathBuf>,
 }
 
 /// Where the line may be opened to. The site of the accounts answers on the same port.
@@ -110,6 +118,8 @@ struct Service {
     settle: Duration,
     log: String,
     watch: Duration,
+    /// With a service to test with alone: what signs the certificates of the names.
+    names_root: Option<PathBuf>,
 }
 
 /// What keeps the account from working, which the screen has words for.
@@ -170,6 +180,19 @@ pub(crate) struct AccountPlace {
     /// Where the accounts are, once the bridge ever answered.
     #[serde(skip_serializing_if = "Option::is_none")]
     site: Option<String>,
+    /// Lending the internet of this computer, with a service that knows of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lending: Option<LendingShown>,
+    /// The computers of the account that lend theirs.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    computers: Vec<Computer>,
+}
+
+/// A computer of the account to go out by.
+#[derive(Debug, Serialize)]
+struct Computer {
+    key: String,
+    name: String,
 }
 
 /// Where the page that asked to join goes.
@@ -231,6 +254,12 @@ struct State {
     watched: (String, Watched),
     /// How far the clock of the service is ahead of this one, in seconds.
     ahead: i64,
+    /// The other computers of the account, from a service that lists them.
+    homes: Option<Vec<Peer>>,
+    /// Grows with each list taken: what failed before one may work after it.
+    heard: u32,
+    /// The address the bridge sees this computer come from.
+    from: Option<IpAddr>,
     rev: u32,
     /// The service of this line lists the computers of the account.
     lists: bool,
@@ -250,6 +279,8 @@ pub(crate) struct Anywhere {
     questions: Questions,
     /// The checks of the name by the DNS, on their way.
     dns: Dns,
+    /// The internet of this computer, lent to the others of its account.
+    pub(crate) lending: Lending,
     /// What the service answered of what was asked.
     answers: broadcast::Sender<Message>,
 }
@@ -276,6 +307,7 @@ impl Anywhere {
                 settle: SETTLE,
                 log: LOG.to_owned(),
                 watch: WATCH,
+                names_root: None,
             }),
             Some(test) => {
                 let bridges = test.bridges.iter();
@@ -299,6 +331,7 @@ impl Anywhere {
                     settle: Duration::ZERO,
                     log: format!("http://{}/v1/issuances", test.log),
                     watch: test.watch,
+                    names_root: test.names_root.clone(),
                 })
             }
         };
@@ -306,6 +339,8 @@ impl Anywhere {
         let linked = service.as_ref().and_then(|_| kept::linked(&folder));
         let sure = kept::sure(&folder);
         let port = service.as_ref().and_then(|_| kept::port(&folder));
+        let lent = setting.test.as_ref().map(|test| test.lent.clone());
+        let lending = Lending::new(&folder, lent.unwrap_or_default());
         Ok(Self {
             service,
             folder,
@@ -320,6 +355,7 @@ impl Anywhere {
             door: Door::default(),
             questions: Questions::default(),
             dns: Dns::default(),
+            lending,
             answers: broadcast::Sender::new(8),
         })
     }
@@ -345,6 +381,95 @@ impl Anywhere {
     /// The name of this computer in the account, while it is of one.
     pub(crate) fn name(&self) -> Option<String> {
         self.account().map(|linked| linked.name)
+    }
+
+    /// The computer of the account that has this key.
+    fn peer(&self, key: &str) -> Option<Peer> {
+        let state = self.state();
+        let homes = state.homes.iter().flatten();
+        homes.into_iter().find(|peer| peer.key == key).cloned()
+    }
+
+    fn heard(&self) -> u32 {
+        self.state().heard
+    }
+
+    /// Whether this computer says it lends its internet, which a service that does not list
+    /// computers could tell nobody.
+    fn lends(&self) -> bool {
+        self.lending.on() && self.state().homes.is_some()
+    }
+
+    fn seen_from(&self) -> Option<IpAddr> {
+        self.state().from
+    }
+
+    /// Where another computer of the account is visited in the place of its name, with a service
+    /// to test with, and what signs its certificate then.
+    fn visiting(&self) -> Option<(Option<SocketAddr>, Option<PathBuf>)> {
+        let service = self.service.as_ref()?;
+        let at = service
+            .names_root
+            .as_ref()
+            .and_then(|_| service.bridges.first());
+        let at = at.and_then(|bridge| bridge.at.parse().ok());
+        Some((at, service.names_root.clone()))
+    }
+
+    /// Turns lending on or off, and has the bridge told.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the choice cannot be kept.
+    pub(crate) fn set_lending(&self, on: bool) -> Result<()> {
+        self.lending.set(on)?;
+        self.asked.notify_one();
+        Ok(())
+    }
+
+    /// Nothing of the account left is lent or borrowed, and the next is asked again.
+    fn forget_computers(&self) {
+        let mut state = self.state();
+        (state.homes, state.from) = (None, None);
+        drop(state);
+        if let Err(error) = self.lending.set(false) {
+            tracing::warn!(error = %format!("{error:#}"), "lending was not turned off");
+        }
+    }
+
+    /// Takes the list of computers of the account, when the service signed it for this one and it
+    /// is no older than the last.
+    fn computers(&self, written: Option<&str>, from: Option<IpAddr>) -> Result<()> {
+        let home = self.identity()?.public();
+        let mut state = self.state();
+        state.from = from;
+        let Some(linked) = &mut state.linked else {
+            return Ok(());
+        };
+        let list = written
+            .and_then(|written| Homes::read(written, &linked.ticket_key, &home, linked.homes_made));
+        if let Some(list) = &list
+            && list.made != linked.homes_made
+        {
+            linked.homes_made = list.made;
+            kept::keep_linked(&self.folder, Some(linked))?;
+        }
+        // One that is not good leaves the last as it was.
+        if written.is_some() && list.is_none() {
+            return Ok(());
+        }
+        state.homes = list.map(|list| list.homes);
+        state.heard = state.heard.wrapping_add(1);
+        let keys: Vec<String> = state
+            .homes
+            .iter()
+            .flatten()
+            .map(|peer| peer.key.clone())
+            .collect();
+        drop(state);
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        self.lending.keep_only(&keys);
+        Ok(())
     }
 
     /// What the person calls this computer, and where the accounts are.
@@ -428,6 +553,17 @@ impl Anywhere {
         };
         let joining = state.joining.as_ref();
         let joining = joining.and_then(|joining| joining.page_for(browser));
+        let offering = state.homes.as_ref().filter(|_| linked.is_some());
+        let lends = offering.is_some();
+        let computers = offering
+            .into_iter()
+            .flatten()
+            .filter(|peer| peer.lends)
+            .map(|peer| Computer {
+                key: peer.key.clone(),
+                name: peer.label.clone(),
+            })
+            .collect();
         Some(AccountPlace {
             preparing: name.is_some() && !state.certified,
             name,
@@ -440,6 +576,8 @@ impl Anywhere {
             strange: said.strange,
             unchecked: said.unchecked,
             site,
+            lending: lends.then(|| self.lending.shown()),
+            computers,
         })
     }
 
@@ -533,6 +671,7 @@ impl Anywhere {
             }
             None => {}
         }
+        said.homes_made = state.linked.as_ref().map_or(0, |linked| linked.homes_made);
         kept::keep_linked(&self.folder, Some(&said))?;
         state.linked = Some(said);
         state.joining = None;
@@ -553,6 +692,7 @@ impl Anywhere {
     fn unlinked(&self, time: i64) -> Result<()> {
         kept::keep_linked(&self.folder, None)?;
         self.forget_visitors();
+        self.forget_computers();
         let mut state = self.state();
         state.linked = None;
         state.certified = false;
@@ -571,7 +711,7 @@ impl Anywhere {
         let mut state = self.state();
         match reason {
             Refusal::Expired => state.joining = None,
-            Refusal::Version | Refusal::Proof | Refusal::Busy => {
+            Refusal::Version | Refusal::Proof | Refusal::Busy | Refusal::Off | Refusal::Over => {
                 state.trouble = Some(Trouble::Refused);
             }
         }
@@ -642,6 +782,7 @@ impl Anywhere {
         state.joining = None;
         drop(state);
         self.forget_visitors();
+        self.forget_computers();
         self.asked.notify_one();
         Ok(())
     }

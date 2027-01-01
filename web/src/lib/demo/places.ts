@@ -8,10 +8,10 @@ import { Refusal, type Arrival, type Places, type PlacesQuestion, type ReplyTo, 
  * `several` in one whose service says which other servers it has, `remote` the same seen from another
  * device, `offline` with the line down, `arrival` with someone at the door, `entered` with someone
  * who just got in, `pretender` with a certificate of the name it did not ask for, and `unchecked`
- * with the public records unread for days,
+ * with the public records unread for days, and `lending` one whose account has another computer,
  * and `unsure` taking nobody by what was said in the e-mail.
  */
-export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked', 'unsure'] as const
+export const PLACES_STARTS = ['failing', 'account', 'away', 'unreached', 'linked', 'several', 'remote', 'offline', 'arrival', 'entered', 'pretender', 'unchecked', 'lending', 'unsure'] as const
 export type PlacesStart = (typeof PLACES_STARTS)[number]
 
 /** The code of the window of the made-up program. */
@@ -23,6 +23,10 @@ const ASKED = 'Zmh6rfhivXdsj8GL.Zf3kq9Lm.localhost:4317'
 
 const account = { preparing: false, site: SITE }
 const linked = { ...account, name: ADDRESS, account: 'ma…a@exemplo.com' }
+
+const lending = { on: false, used: [], bytes: 0, limit: 20_000_000_000 }
+/** What was used of this computer, once it lends. */
+const used = [{ name: 'Servidor', bytes: 318_000_000, lastAt: Date.now() }]
 
 const starts: Record<PlacesStart, Partial<Places>> = {
   failing: { own: 'time.exemplo.com', certificate: { days: 6, problem: 'port' } },
@@ -37,6 +41,7 @@ const starts: Record<PlacesStart, Partial<Places>> = {
   entered: { account: linked },
   pretender: { account: { ...linked, strange: true } },
   unchecked: { account: { ...linked, unchecked: true } },
+  lending: { account: { ...linked, lending, computers: [{ key: 'casa', name: 'Casa' }] } },
   unsure: { account: { ...linked, sure: false } },
 }
 
@@ -85,6 +90,10 @@ export class DemoPlaces {
     } else if (question.type === 'leaveAccount') {
       this.#prove(question.code)
       this.#places = { ...this.#places, account }
+      this.#rev++
+    } else if (question.type === 'setLending') {
+      const now = question.on ? { ...lending, on: true, used, bytes: used[0]!.bytes } : lending
+      this.#places = { ...this.#places, account: { ...this.#places.account!, lending: now } }
       this.#rev++
     } else if (question.type === 'setAccountSure') {
       this.#prove(question.code)

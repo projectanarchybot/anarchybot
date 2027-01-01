@@ -13,7 +13,7 @@ use std::{
 };
 
 use anarchy_line::{
-    ALPN, Confirmation, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Peer,
+    ALPN, Confirmation, EXPORTER, Event, Homes, Identity, Join, Limits, Line, Message, PORTS, Peer,
     Purpose, Refusal, ServerPass, SiteAsk, Ticket, VERSION, challenge, is_challenge_value,
     is_this_computer, mark, verify, verify_certify,
 };
@@ -61,6 +61,10 @@ struct Home {
     code: Option<String>,
     /// It said which account it has at the authority, without which no name is certified.
     issuer: bool,
+    /// It said it lends its internet.
+    lends: bool,
+    /// Which account it is of, when not the one of the others.
+    account: u32,
     /// The version of the program, as it last said.
     program: Option<String>,
 }
@@ -100,6 +104,8 @@ struct Shared {
     forged: Mutex<Option<String>>,
     /// The service is given a key of the bridge for every code, as if it were the home's.
     impostor: AtomicBool,
+    /// The service knows nothing of homes that lend their internet, as one of before.
+    lists_nobody: AtomicBool,
 }
 
 impl Shared {
@@ -152,7 +158,42 @@ impl Shared {
             ticket_key: forged.clone().unwrap_or_else(|| self.tickets.public()),
             time: self.time(),
             account: Some(ACCOUNT.to_owned()),
+            homes: (!self.lists_nobody.load(Ordering::Relaxed)).then(|| {
+                let others = homes.iter().filter(|(other, one)| {
+                    *other != key && one.account == home.account && one.name.is_some()
+                });
+                Homes {
+                    home: key.to_owned(),
+                    made: self.time(),
+                    homes: others
+                        .filter_map(|(key, one)| {
+                            Some(Peer {
+                                key: key.clone(),
+                                name: one.name.clone()?,
+                                port: self.visitors_at.load(Ordering::Relaxed),
+                                label: one.label.clone(),
+                                lends: one.lends,
+                            })
+                        })
+                        .collect(),
+                }
+                .sign(&self.tickets)
+            }),
+            from: None,
             servers: true,
+        }
+    }
+
+    /// Tells every home with a line how its account stands.
+    fn tell_all(&self) {
+        let lines: Vec<_> = self
+            .homes()
+            .iter()
+            .filter_map(|(key, home)| Some((key.clone(), home.line.clone()?)))
+            .collect();
+        for (key, line) in lines {
+            // One that fell hears of it when it comes back.
+            let _ = line.say(&self.answer(&key));
         }
     }
 
@@ -246,6 +287,7 @@ impl Bridge {
             lie: Mutex::default(),
             forged: Mutex::default(),
             impostor: AtomicBool::new(false),
+            lists_nobody: AtomicBool::new(false),
         });
         let mut bridge = Self {
             port: 0,
@@ -342,6 +384,7 @@ impl Bridge {
         );
         let name = self.shared.join(&key, label);
         self.shared.tell(&key)?;
+        self.shared.tell_all();
         Ok(name)
     }
 
@@ -445,7 +488,29 @@ impl Bridge {
         if let Some(home) = self.shared.homes().get_mut(&key) {
             home.name = None;
         }
-        self.shared.tell(&key)
+        self.shared.tell(&key)?;
+        self.shared.tell_all();
+        Ok(())
+    }
+
+    /// Moves the home of this name to another account.
+    ///
+    /// # Errors
+    ///
+    /// Fails when no home has this name.
+    pub fn move_account(&self, name: &str, account: u32) -> Result<()> {
+        let key = self.key_of(name)?;
+        if let Some(home) = self.shared.homes().get_mut(&key) {
+            home.account = account;
+        }
+        self.shared.tell_all();
+        Ok(())
+    }
+
+    /// Is a service of before homes lent their internet, from now on, or no longer.
+    pub fn set_lists_nobody(&self, on: bool) {
+        self.shared.lists_nobody.store(on, Ordering::Relaxed);
+        self.shared.tell_all();
     }
 
     fn key_of(&self, name: &str) -> Result<String> {
@@ -708,11 +773,7 @@ async fn hear(
                 };
                 shared.join(&key, &label);
                 line.say(&shared.answer(&key));
-            }
-            Message::Reach { program, .. } => {
-                if let Some(home) = shared.homes().get_mut(&key) {
-                    home.program = program;
-                }
+                shared.tell_all();
             }
             Message::Servers {} => {
                 let list = shared.peers(&key);
@@ -732,6 +793,15 @@ async fn hear(
                     home.name = None;
                 }
                 line.say(&shared.answer(&key));
+            }
+            Message::Reach { program, lends, .. } => {
+                let news = shared.homes().get_mut(&key).is_some_and(|home| {
+                    home.program = program;
+                    std::mem::replace(&mut home.lends, lends) != lends
+                });
+                if news {
+                    shared.tell_all();
+                }
             }
             Message::Issuer { account, proof } => {
                 ensure!(

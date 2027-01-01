@@ -12,7 +12,8 @@ use std::{
 };
 
 use anarchy_browser::{
-    Browsers, IDLE, LocalPorts, Own, Paid, Profile, Proxy, Request, Room, Setup, Use, Viewer,
+    Browsers, HomeWay, IDLE, LocalPorts, Own, Paid, Profile, Proxy, Request, Room, Setup, Through,
+    Use, Viewer,
 };
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{
@@ -480,6 +481,11 @@ pub(crate) fn parse(tool: &str, input: &serde_json::Value) -> Option<Result<Requ
 }
 
 impl Core {
+    /// What connects the browsers by another computer of the account.
+    pub fn go_by_homes(&self, through: Through) {
+        self.inner.browsers.set_through(through);
+    }
+
     /// Whether this machine has a browser to give to agents, here or to come.
     #[must_use]
     pub fn has_browser(&self) -> bool {
@@ -579,6 +585,15 @@ impl Core {
         profile.proxy = kept(profile.proxy).filter(|one| !one.is_empty());
         profile.proxy_user =
             kept(profile.proxy_user).filter(|one| !one.is_empty() && profile.proxy.is_some());
+        // Of the owner alone: it is their house whose internet this goes out by. It takes the
+        // place of an address.
+        profile.home = profile.home.filter(|_| person == PersonId::owner());
+        if let Some(home) = &profile.home {
+            if !word(&home.name, LONGEST_PROFILE_NAME) || !word(&home.key, LONGEST_PROXY_WORD) {
+                return Err(CoreError::Invalid("this cannot be kept"));
+            }
+            (profile.proxy, profile.proxy_user) = (None, None);
+        }
         let password = password.filter(|_| profile.proxy_user.is_some());
         let words = [
             profile.proxy_user.as_deref(),
@@ -707,6 +722,11 @@ impl Inner {
             shared,
             only: kept.private.then(|| kept.owner.to_string()),
             proxy,
+            home: kept.home.map(|home| HomeWay {
+                key: home.key,
+                name: home.name,
+                or_here: home.or_here,
+            }),
             certificate,
         };
         Ok((name, profile))

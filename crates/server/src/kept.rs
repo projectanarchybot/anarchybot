@@ -131,6 +131,7 @@ impl Session {
                 proxy,
                 proxy_user,
                 password,
+                home,
                 agent_ids,
             } => {
                 let profile = BrowserProfile {
@@ -143,6 +144,7 @@ impl Session {
                     proxy_user,
                     proxy_local: false,
                     has_password: false,
+                    home,
                     agent_ids,
                 };
                 core.put_browser_profile(person.clone(), profile, password)

@@ -11,6 +11,10 @@ use std::{
     time::Duration,
 };
 
+use std::pin::Pin;
+
+use anarchy_browser::Reached;
+use anarchy_line::{EXPORTER, WAY_ALPN};
 use anarchy_platform::machine::V6_TAKES_V4;
 use axum::{
     Extension, Router,
@@ -144,6 +148,17 @@ impl Ports {
     }
 }
 
+/// What takes a visitor who came for the internet of this computer, with what only its session of
+/// TLS exports.
+pub(crate) type Borrowed =
+    Arc<dyn Fn(Reached, [u8; 32]) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
+/// What a greeting was for.
+enum Greeted<I> {
+    Page(TlsStream<I>),
+    Way(TlsStream<I>, Borrowed),
+}
+
 /// What serves the visitors of one name over HTTPS, whatever brings their bytes: the limits of a
 /// stranger, the certificate and the routes.
 #[derive(Clone)]
@@ -152,6 +167,7 @@ pub(crate) struct Visitors {
     certificates: Arc<Certificates>,
     door: Arc<Door>,
     stop: CancellationToken,
+    lending: Option<Borrowed>,
 }
 
 impl Visitors {
@@ -165,7 +181,14 @@ impl Visitors {
             certificates,
             door: Arc::new(Door::new()),
             stop,
+            lending: None,
         }
+    }
+
+    /// Takes who comes for the internet of this computer too.
+    pub(crate) fn lending(mut self, lending: Borrowed) -> Self {
+        self.lending = Some(lending);
+        self
     }
 
     /// Takes the connections of a port until stopped.
@@ -188,12 +211,26 @@ impl Visitors {
         I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
         let Admitted { room, greeting } = place;
-        let greeted = timeout(GREETING, greet(stream, &self.certificates)).await;
+        let lending = self.lending.as_ref();
+        let greeted = timeout(GREETING, greet(stream, &self.certificates, lending)).await;
         drop(greeting);
-        if let Ok(Some(stream)) = greeted {
-            // Who sends a form is counted by where they send from.
-            let router = self.router.layer(Extension(ConnectInfo(peer)));
-            converse(stream, TowerToHyperService::new(router), self.stop).await;
+        match greeted {
+            Ok(Some(Greeted::Page(stream))) => {
+                // Who sends a form is counted by where they send from.
+                let router = self.router.layer(Extension(ConnectInfo(peer)));
+                converse(stream, TowerToHyperService::new(router), self.stop).await;
+            }
+            Ok(Some(Greeted::Way(stream, lent))) => {
+                let exported = stream
+                    .get_ref()
+                    .1
+                    .export_keying_material([0; 32], EXPORTER, None);
+                if let Ok(session) = exported {
+                    let lending = lent(Box::new(stream), session);
+                    self.stop.run_until_cancelled(lending).await;
+                }
+            }
+            _ => {}
         }
         drop(room);
     }
@@ -309,7 +346,11 @@ where
 
 /// The greeting of TLS with whoever asks for our name. `None` for another name, for the check of
 /// the authority, which ends with the greeting, and for what is not TLS.
-async fn greet<I>(stream: I, certificates: &Certificates) -> Option<TlsStream<I>>
+async fn greet<I>(
+    stream: I,
+    certificates: &Certificates,
+    lending: Option<&Borrowed>,
+) -> Option<Greeted<I>>
 where
     I: AsyncRead + AsyncWrite + Unpin,
 {
@@ -323,8 +364,16 @@ where
     if !certificates.answers(hello.server_name(), proving) {
         return None;
     }
+    let way = hello
+        .alpn()
+        .is_some_and(|mut protocols| protocols.any(|protocol| protocol == WAY_ALPN));
+    let lent = lending.filter(|_| way && !proving);
     let config = if proving {
         certificates.proving()?
+    } else if lent.is_some() {
+        let mut config = (*certificates.serving()?).clone();
+        config.alpn_protocols = vec![WAY_ALPN.to_vec()];
+        Arc::new(config)
     } else {
         certificates.serving()?
     };
@@ -333,7 +382,10 @@ where
         let _ = stream.shutdown().await;
         return None;
     }
-    Some(stream)
+    Some(match lent {
+        Some(lent) => Greeted::Way(stream, Arc::clone(lent)),
+        None => Greeted::Page(stream),
+    })
 }
 
 /// HTTP/1.1 on a connection, ended in order when the server stops.

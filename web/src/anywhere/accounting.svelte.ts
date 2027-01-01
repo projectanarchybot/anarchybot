@@ -3,9 +3,10 @@ import { Asking } from '../lib/asking.svelte'
 import type { Places, PlacesQuestion } from '../lib/protocol'
 
 type Kept = { app: App; places: () => Places | undefined; keep: (places: Places) => void }
-type Asked = Extract<PlacesQuestion, { type: 'joinAccount' | 'leaveAccount' | 'cancelJoin' }>
+type Asked = Extract<PlacesQuestion, { type: 'joinAccount' | 'leaveAccount' | 'cancelJoin' | 'setLending' }>
 
-/** Putting this computer in the account and taking it out, with what is asked before. Shown by `AccountDialogs`. */
+/** What the card asks of the account: in and out, with what is asked before, which `AccountDialogs`
+ * shows, and lending. */
 export class Accounting {
   asking = new Asking()
   open = $state<'join' | 'leave'>()

@@ -99,6 +99,14 @@ impl Session {
                 });
                 self.account_done(request, done);
             }
+            AccountCommand::SetLending { on } => {
+                let done = self.app.anywhere.set_lending(on).map_err(|error| {
+                    tracing::warn!(error = %format!("{error:#}"), "the choice was not kept");
+                    Refused::As(Reason::Server, "the choice was not kept")
+                });
+                anywhere::changed(&self.app);
+                self.account_done(request, done);
+            }
             AccountCommand::AnswerArrival { id, yes } => {
                 // Already gone is as good as answered.
                 let device = self.app.anywhere.door.device(&id, Instant::now());

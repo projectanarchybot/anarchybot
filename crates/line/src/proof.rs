@@ -24,6 +24,12 @@ pub enum Purpose {
     Ticket,
     /// Of the person having typed the password of the account again.
     Confirm,
+    /// Of the homes of an account, as the service lists them.
+    Homes,
+    /// Of a home that asks to go out by another, over what their TLS session exports.
+    Way,
+    /// Of the home that lets it, over the same.
+    Lend,
     /// Of what lets one home of an account come to another of it.
     Pass,
     /// Of the home that brings a pass being the one it was given to.
@@ -40,6 +46,9 @@ impl Purpose {
             Self::Certify => b"anarchy-line certify\n",
             Self::Ticket => b"anarchy-line ticket\n",
             Self::Confirm => b"anarchy-line confirm\n",
+            Self::Homes => b"anarchy-line homes\n",
+            Self::Way => b"anarchy-line way\n",
+            Self::Lend => b"anarchy-line lend\n",
             Self::Pass => b"anarchy-line pass\n",
             Self::Bearer => b"anarchy-line bearer\n",
             Self::Keeper => b"anarchy-line keeper\n",

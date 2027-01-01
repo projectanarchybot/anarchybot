@@ -54,15 +54,18 @@ export function changedProfiles(profiles: BrowserProfile[], question: BrowserQue
     case 'removeBrowserProfile':
       return without(profiles, question.id)
     case 'putBrowserProfile': {
-      const { id, name, color, private: own, proxy, proxyUser, password, agentIds } = question
+      const { id, name, color, private: own, proxy, proxyUser, password, home, agentIds } = question
       const before = profiles.find((one) => one.id === id)
       const hasPassword = password !== undefined || (before?.hasPassword === true && before.proxy === proxy)
-      return replaced(profiles, { id, name, color, owner: 'owner', private: own, proxy: proxy ?? null, proxyUser: proxyUser ?? null, hasPassword, agentIds })
+      return replaced(profiles, { id, name, color, owner: 'owner', private: own, proxy: proxy ?? null, proxyUser: proxyUser ?? null, hasPassword, home, agentIds })
     }
   }
 }
 
 export class DemoBrowser {
+  /** The computer of the account it goes out by, while that does not answer. */
+  constructor(private readonly homeGone?: string) {}
+
   #held = false
   #tabs = TABS
   #shown = TABS[0]!.id
@@ -157,6 +160,7 @@ export class DemoBrowser {
     const row = { x: ROW.left, y: ROW.top + WATCHED * ROW.step, width: width - 2 * ROW.left, height: ROW.height }
     return {
       type: 'state',
+      homeGone: this.homeGone,
       agentId,
       url: this.#tabs.find((tab) => tab.id === this.#shown)!.url,
       title: this.#tabs.find((tab) => tab.id === this.#shown)!.title,
