@@ -2490,6 +2490,9 @@ pub(crate) struct TerminalList {
 pub(crate) struct PreviewPorts {
     pub(crate) on: bool,
     pub(crate) ports: Vec<u16>,
+    /// What those that have one call themselves.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) names: BTreeMap<u16, String>,
 }
 
 #[derive(Debug, Serialize)]

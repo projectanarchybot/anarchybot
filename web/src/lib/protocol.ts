@@ -2388,7 +2388,7 @@ export type Notices = {
 export type Terminals = { on: boolean; list: string[]; opened?: string }
 
 /** `ports`: what the apps running in the folder of the project listen on. */
-export type PreviewPorts = { on: boolean; ports: number[] }
+export type PreviewPorts = { on: boolean; ports: number[]; names?: Record<number, string> }
 
 /** What the agent did in the browser. */
 export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver' | 'locate'

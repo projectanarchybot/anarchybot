@@ -22,7 +22,9 @@ pub(super) fn walk(file: File, visit: Visit<'_>) -> io::Result<()> {
         } else if entry.is_symlink() {
             // A link of a zip is a file whose content is what it names.
             let mut target = String::new();
-            (&mut entry).take(LONGEST_TARGET).read_to_string(&mut target)?;
+            (&mut entry)
+                .take(LONGEST_TARGET)
+                .read_to_string(&mut target)?;
             Kind::Link(PathBuf::from(target))
         } else if entry.is_file() {
             Kind::File {

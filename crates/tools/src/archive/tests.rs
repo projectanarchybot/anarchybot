@@ -138,7 +138,10 @@ fn a_link_of_a_zip_is_made_by_the_same_rule() -> Result<()> {
         zip.finish()?;
         Ok(())
     };
-    let (good, bad) = (folder.path().join("good.zip"), folder.path().join("bad.zip"));
+    let (good, bad) = (
+        folder.path().join("good.zip"),
+        folder.path().join("bad.zip"),
+    );
     linked("1", &good)?;
     linked("../../out", &bad)?;
 

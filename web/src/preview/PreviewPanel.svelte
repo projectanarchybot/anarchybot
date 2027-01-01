@@ -1,75 +1,83 @@
 <script lang="ts">
-  import { computerSaid } from '../lib/computer'
   import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { remembered } from '../lib/storage'
+  import type { PreviewPorts } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import { readAddress, writeAddress, type AppAddress } from './address'
   import { more } from '../ui/moreIcons'
 
   const app = useApp()
-  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
-  // Apart, so that an address typed while the ports are looked for is not dropped.
+  // Apart, so that an app chosen while they are looked for is not dropped.
   const looking = new Asking()
 
   let on = $state(true)
-  let ports = $state.raw<number[]>([])
+  /** The apps of the project that are open, and what those with a title call themselves. */
+  let found = $state.raw<PreviewPorts>({ on: true, ports: [] })
   /** What is in the frame, and the address that showed it, which is good once. */
-  let shown = $state.raw<AppAddress & { url: string }>()
-  let written = $state('')
-  let wrong = $state(false)
+  let shown = $state.raw<{ port: number; url: string }>()
   let phone = $state(false)
+  /** What was open at the last look: one that is not among them was just started. */
+  let known: number[] | undefined
+
+  /** How long between two looks while the panel is in sight. */
+  const LOOK_EVERY = 3000
 
   const projectId = $derived(app.workspace?.project?.id)
   const keptKey = $derived(`preview:${projectId}`)
+  const nameOf = (port: number) => found.names?.[port] ?? t.preview.unnamed(found.ports.indexOf(port) + 1)
 
-  async function show(address: AppAddress) {
-    wrong = false
-    written = writeAddress(address)
+  async function show(port: number) {
     shown = undefined
     const done = await asking.run(async () => {
-      const url = await app.ask({ type: 'openPreview', ...address })
-      shown = { ...address, url }
+      const url = await app.ask({ type: 'openPreview', port, path: '/' })
+      shown = { port, url }
     })
-    if (done) remembered.write(keptKey, written)
+    if (done) remembered.write(keptKey, String(port))
   }
 
-  async function arrive() {
+  async function look() {
+    let started: number | undefined
     await looking.run(async () => {
-      const found = await app.ask({ type: 'previewPorts' })
-      on = found.on
-      ports = found.ports
+      found = await app.ask({ type: 'previewPorts' })
+      started = known && found.ports.find((port) => !known?.includes(port))
+      known = found.ports
     })
-    const kept = readAddress(remembered.read(keptKey) ?? '')
-    if (on && kept && !written) await show(kept)
+    if (!found.on) return
+    const kept = Number(remembered.read(keptKey))
+    if (started !== undefined) await show(started)
+    else if (!shown && !asking.busy && found.ports.includes(kept)) await show(kept)
   }
 
   $effect(() => {
     if (projectId === undefined) return
     untrack(() => {
       shown = undefined
-      written = ''
-      void arrive()
+      known = undefined
+      void look()
     })
+    const again = setInterval(() => {
+      if (document.visibilityState === 'visible' && !looking.busy) void look()
+    }, LOOK_EVERY)
+    return () => clearInterval(again)
   })
 
-  function submit() {
-    const address = readAddress(written)
-    if (address) void show(address)
-    else wrong = true
+  /** The list again, and what was being shown is no longer opened by itself. */
+  function choose() {
+    remembered.write(keptKey, '')
+    shown = undefined
   }
 
   /** The window is opened by the press itself, or the browser would hold it back. */
-  async function openApart({ port, path }: AppAddress) {
+  async function openApart(port: number) {
     const apart = window.open('about:blank', '_blank')
     if (!apart) return
     apart.opener = null
-    const done = await asking.run(async () => apart.location.replace(await app.ask({ type: 'openPreview', port, path })))
+    const done = await asking.run(async () => apart.location.replace(await app.ask({ type: 'openPreview', port, path: '/' })))
     if (!done) apart.close()
   }
 </script>
@@ -80,39 +88,28 @@
 >
   <header class="flex flex-none items-center gap-1.5 px-2.5 py-3">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} onclick={() => app.leavePanel('preview')} />{/if}
-    <IconButton icon="retry" label={t.preview.reload} size={36} disabled={!shown} onclick={() => shown && void show(shown)} />
-    <form
-      class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-3.5 max-mid:h-11"
-      onsubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
+    <IconButton icon="retry" label={t.preview.reload} size={36} disabled={!shown} onclick={() => shown && void show(shown.port)} />
+    <button
+      type="button"
+      class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-3.5 text-left max-mid:h-11"
+      disabled={!shown}
+      onclick={choose}
     >
       <span class={['size-2 flex-none rounded-full', shown ? 'bg-green' : 'bg-outline']} aria-hidden="true"></span>
-      <input
-        class="min-w-0 flex-1 bg-transparent text-13 max-mid:text-16"
-        aria-label={t.preview.address}
-        aria-invalid={wrong}
-        placeholder={t.preview.placeholder}
-        autocapitalize="off"
-        spellcheck="false"
-        disabled={!on}
-        bind:value={written}
-      />
-    </form>
+      <span class="truncate text-13 max-mid:text-16">{shown ? nameOf(shown.port) : t.preview.apps}</span>
+    </button>
     <span class={['flex rounded-full', phone && 'bg-field']}>
       <IconButton icon={more.smartphone} label={t.preview.phone} size={36} pressed={phone} onclick={() => (phone = !phone)} />
     </span>
-    <IconButton icon={more.externalLink} label={t.preview.apart} size={36} disabled={!shown} onclick={() => shown && void openApart(shown)} />
+    <IconButton icon={more.externalLink} label={t.preview.apart} size={36} disabled={!shown} onclick={() => shown && void openApart(shown.port)} />
     {#if !narrow.current}
       <IconButton icon="x" label={t.preview.close} size={36} onclick={() => app.leavePanel('preview')} />
     {/if}
   </header>
 
   <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-field">
-    {#if wrong}<Alert class="mx-4">{t.preview.wrong(computer.of)}</Alert>{/if}
     {#if asking.failure ?? looking.failure}<Alert class="mx-4">{asking.failure ?? looking.failure}</Alert>{/if}
-    {#if !on}
+    {#if !found.on}
       <p class="max-w-80 px-6 text-center text-muted">{t.preview.off}</p>
     {:else if shown}
       <!-- Scripts, forms and its own storage: what an app needs, and nothing that reaches out of its frame. -->
@@ -126,12 +123,12 @@
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerpolicy="no-referrer"
       ></iframe>
-    {:else if !asking.busy && !looking.busy}
-      {#if ports.length > 0}
+    {:else if !asking.busy}
+      {#if found.ports.length > 0}
         <p class="font-medium">{t.preview.pick}</p>
         <ul class="flex flex-wrap justify-center gap-2 px-6">
-          {#each ports as port (port)}
-            <li><Button onclick={() => void show({ port, path: '/' })}>localhost:{port}</Button></li>
+          {#each found.ports as port (port)}
+            <li><Button onclick={() => void show(port)}>{nameOf(port)}</Button></li>
           {/each}
         </ul>
       {:else}

@@ -490,7 +490,7 @@ const terminal = async (page: Page) => {
 
 const preview = async (page: Page) => {
   await openPanel(page, 'Prévia do app')
-  await page.getByRole('button', { name: 'localhost:5173' }).click()
+  await page.getByRole('button', { name: 'Agenda Fácil' }).click()
   await expect(page.locator('iframe').contentFrame().getByRole('heading')).toBeVisible()
 }
 
