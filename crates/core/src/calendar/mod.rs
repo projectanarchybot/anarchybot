@@ -469,7 +469,7 @@ impl Core {
             Some(rest) => format!("https://{rest}"),
             None => typed.to_owned(),
         };
-        if new.kind == CalendarKind::CalDav && typed.is_empty() {
+        if new.kind == CalendarKind::Caldav && typed.is_empty() {
             return inner.find_calendar(person, new).await;
         }
         let address = Address::parse(&typed)
