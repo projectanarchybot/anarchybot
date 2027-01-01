@@ -67,7 +67,7 @@ struct Release {
     sha256: String,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct State {
     /// How much of the one arriving came, and of how much.
     coming: Option<(Arc<AtomicU64>, Option<u64>)>,
@@ -78,6 +78,7 @@ struct State {
     lacks: Option<Vec<String>>,
 }
 
+#[derive(Debug)]
 pub(crate) struct OwnBrowser {
     /// The folder of the tools, which whoever runs them reads.
     tools: PathBuf,

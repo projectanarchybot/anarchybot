@@ -115,7 +115,7 @@ fn ports_below(
         .filter_map(|(_, name)| {
             let (address, port) = name.rsplit_once(':')?;
             let local = ["*", "127.0.0.1", "[::1]"].contains(&address);
-            local.then(|| port.parse().ok())?
+            local.then(|| port.parse::<u16>().ok())?
         })
         .collect();
     ports.into_iter().collect()

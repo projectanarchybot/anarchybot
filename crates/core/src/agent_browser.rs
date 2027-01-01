@@ -65,12 +65,12 @@ impl Browsing {
 
     pub(crate) fn start(self, own: Option<Arc<dyn Own>>) -> std::io::Result<Arc<Browsers>> {
         let find = Arc::new(self.find.clone());
-        let own: Arc<HashSet<u16>> = Arc::new(self.own_ports.into_iter().collect());
+        let own_ports: Arc<HashSet<u16>> = Arc::new(self.own_ports.into_iter().collect());
         let ports: LocalPorts = Arc::new(move |folder| {
-            let (find, own) = (Arc::clone(&find), Arc::clone(&own));
+            let (find, own_ports) = (Arc::clone(&find), Arc::clone(&own_ports));
             Box::pin(async move {
                 let mut ports = anarchy_tools::listening(&find, folder.as_ref()).await;
-                ports.retain(|port| !own.contains(port));
+                ports.retain(|port| !own_ports.contains(port));
                 ports
             })
         });
