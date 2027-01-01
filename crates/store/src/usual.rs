@@ -25,7 +25,7 @@ macro_rules! answerer {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
+pub struct SaidBefore {
     pub text: String,
     pub at: i64,
 }
@@ -87,7 +87,7 @@ impl Store {
         person: PersonId,
         since: i64,
         before: i64,
-    ) -> Result<Vec<Said>, StoreError> {
+    ) -> Result<Vec<SaidBefore>, StoreError> {
         self.read(move |connection| {
             let sql = concat!(
                 "SELECT m.text, m.at FROM messages m
@@ -103,7 +103,7 @@ impl Store {
             let said = query.query_map(
                 params![person, agent_id, since, before, LOOKED_THROUGH],
                 |row| {
-                    Ok(Said {
+                    Ok(SaidBefore {
                         text: row.get(0)?,
                         at: row.get(1)?,
                     })

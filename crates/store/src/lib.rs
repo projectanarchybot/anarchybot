@@ -371,7 +371,7 @@ pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use usage_map::{MapNote, choose_usage_map};
 pub use usage_numbers::{SentMoments, sent_by_people};
-pub use usual::{LastSaid, Said};
+pub use usual::{LastSaid, SaidBefore};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState, Watched};
 

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use anarchy_store::{ConversationId, Mask, PersonId, Said, plain};
+use anarchy_store::{ConversationId, Mask, PersonId, SaidBefore, plain};
 use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{Core, CoreError, now};
@@ -123,7 +123,9 @@ fn offerable(text: &str, mask: &Mask) -> bool {
 
 /// Minutes since midnight and the day of the week.
 fn moment(at: i64, zone: &TimeZone) -> Option<(jiff::civil::Date, i32, i8)> {
-    let zoned = Timestamp::from_millisecond(at).ok()?.to_zoned(zone.clone());
+    let zoned = Timestamp::from_millisecond(at)
+        .ok()?
+        .to_zoned_datetime(zone.clone());
     let minutes = i32::from(zoned.hour()) * 60 + i32::from(zoned.minute());
     let weekday = zoned.weekday().to_monday_one_offset();
     Some((zoned.date(), minutes, weekday))
@@ -132,7 +134,13 @@ fn moment(at: i64, zone: &TimeZone) -> Option<(jiff::civil::Date, i32, i8)> {
 /// The requests asked on more than one day, the most usual first: each day counts once, and once
 /// more when it was near this hour or on this day of the week. `said` is newest first, to the bot
 /// of this name. All of them come, for whoever counts them for something else.
-fn repeated(said: &[Said], name: &str, now: i64, zone: &TimeZone, mask: &Mask) -> Vec<String> {
+fn repeated(
+    said: &[SaidBefore],
+    name: &str,
+    now: i64,
+    zone: &TimeZone,
+    mask: &Mask,
+) -> Vec<String> {
     let Some((_, minutes, weekday)) = moment(now, zone) else {
         return Vec::new();
     };
@@ -231,8 +239,8 @@ mod tests {
     const NOW: i64 = 1_798_718_400_000;
     const DAY: i64 = 24 * HOUR;
 
-    fn said(text: &str, days_ago: i64) -> Said {
-        Said {
+    fn said(text: &str, days_ago: i64) -> SaidBefore {
+        SaidBefore {
             text: text.to_owned(),
             at: NOW - days_ago * DAY,
         }
