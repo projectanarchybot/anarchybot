@@ -329,7 +329,7 @@ fn resting(
     let part = if late.is_some() { NEAR_LIMIT } else { 1.0 };
     let held = !apart
         && (spending::reached(connection, Some(&agent_id), at, part)?.is_some()
-            || limits::held(connection, &conversation_id, &agent_id, at)?.is_some());
+            || limits::held(connection, &conversation_id, &agent_id, at, None)?.is_some());
     if !fits || held {
         return Ok(None);
     }

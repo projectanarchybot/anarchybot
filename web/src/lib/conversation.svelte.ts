@@ -8,8 +8,18 @@ import type { Activity, Adjustment, AnswerTimes, ApartAnswer, Approval, Attachme
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
 
-/** Messages to a group of the thread, which the browser skips whole when it is out of sight. */
-const GROUP = 100
+/**
+ * Messages to a group of the thread, which the browser skips whole when it is out of sight. Few, so
+ * that it can be all the browser watches: watching each message costs every frame of a long one. Not
+ * fewer: scrolling up then stops the page for longer than 50 ms more often.
+ */
+export const GROUP = 50
+
+/** The group of what comes after these: the last one until it is full. */
+const groupAfter = (messages: { group: number }[]): number => {
+  const last = messages.at(-1)?.group ?? 0
+  return messages.at(-GROUP)?.group === last ? last + 1 : last
+}
 
 const DONE_STAYS_MS = 4000
 /** For how long a piece of the answer is still coming into sight. */
@@ -280,12 +290,12 @@ export class ConversationView {
   replace(conversation: Conversation): void {
     this.title = conversation.title
     this.agentIds = conversation.agentIds
-    // What a server sends is one group, and what was here stays in the one it was.
+    // What was here stays in the group it was.
     const before = new Map(this.messages.map((message) => [message.id, message.group]))
     const messages: MessageView[] = []
     for (const one of conversation.messages) {
       const message = new MessageView(one)
-      message.group = before.get(one.id) ?? messages.at(-1)?.group ?? 0
+      message.group = before.get(one.id) ?? groupAfter(messages)
       messages.push(message)
     }
     this.messages = messages
@@ -337,10 +347,8 @@ export class ConversationView {
       if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
       // Who writes again has seen what they missed.
       if (written) this.missed = undefined
-      // In the last group until it is full.
       const added = new MessageView(message)
-      const last = this.messages.at(-1)?.group ?? 0
-      added.group = this.messages.at(-GROUP)?.group === last ? last + 1 : last
+      added.group = groupAfter(this.messages)
       this.messages = [...this.messages, added]
     } else if (message.answered) known.answered = message.answered
   }
@@ -390,9 +398,9 @@ export class ConversationView {
   }
 
   addOlder(messages: Message[], hasOlder: boolean): void {
-    // A group of their own, so that no other changes under who reads.
-    const group = (this.messages[0]?.group ?? 0) - 1
-    const older = messages.map((message) => Object.assign(new MessageView(message), { group }))
+    // Groups of their own, so that no other changes under who reads.
+    const first = this.messages[0]?.group ?? 0
+    const older = messages.map((message, at) => Object.assign(new MessageView(message), { group: first - Math.ceil((messages.length - at) / GROUP) }))
     this.messages = [...older, ...this.messages]
     this.hasOlder = hasOlder
   }

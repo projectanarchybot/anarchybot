@@ -662,7 +662,7 @@ export class LiveServer implements Connection {
 }
 
 /** What of a message of the person goes to the server. */
-const written = ({ id, text, quotes }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }) })
+const written = ({ id, text, quotes, uses }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }), ...(uses?.length && { uses }) })
 
 /** Loaded with the first recording: nothing of it is in the first screen. */
 const light = async (sound: Blob) => (await import('../voice/light')).light(sound)
