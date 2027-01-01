@@ -82,7 +82,7 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
 export const SETTINGS_SECTIONS = ['perfil', 'aparencia', 'sugestoes', 'permissoes', 'dispositivos', 'provedores', 'bots', 'servidor'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number] | 'avisos' | 'dados' | 'pessoas'
 /** The cards of the server with an address of their own, which its notices lead to. */
-export const SETTINGS_CARDS = ['tudo', 'programa', 'certo', 'sozinho', 'espaco', 'horario', 'fora', 'denuncias', 'outrosApps', 'servidores', 'terminal'] as const
+export const SETTINGS_CARDS = ['tudo', 'programa', 'certo', 'sozinho', 'espaco', 'horario', 'fora', 'antigas', 'denuncias', 'outrosApps', 'servidores', 'terminal'] as const
 export type SettingsCardName = (typeof SETTINGS_CARDS)[number]
 
 export const NEW_CONVERSATION = '#/nova'

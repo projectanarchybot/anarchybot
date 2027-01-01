@@ -112,7 +112,7 @@ test('an entry that ended says so and is entered again', async ({ page }) => {
   await expect(todoist).toContainText('O Todoist encerrou o seu acesso.')
   await dialogAccessible(page)
   await todoist.getByRole('button', { name: 'Entrar novamente' }).click()
-  await expect(todoist).toContainText('Termine de entrar no Todoist')
+  await expect(todoist).toContainText('Conclua o acesso ao Todoist')
 })
 
 test('a service that only takes programs it knows says so and can be added by hand', async ({ page }) => {
@@ -193,7 +193,7 @@ test('a wrong number is said, and the window waits for another', async ({ page }
   await open(page, '/servicos', 'store')
   const discord = await linkingDiscord(page)
   await discord.getByRole('button', { name: '23', exact: true }).click()
-  await expect(discord.getByRole('alert')).toContainText('O número não confere')
+  await expect(discord.getByRole('alert')).toContainText('O número não corresponde')
   // The focus was on a number that is gone: it goes to what says why.
   await expect(discord.locator('[tabindex="-1"]', { has: page.getByRole('alert') })).toBeFocused()
   await expect(discord).toContainText('Envie uma mensagem a @anarchy')

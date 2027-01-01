@@ -33,7 +33,7 @@ export async function refusedByFigma(page: Page) {
   await tile(page, 'Figma').click()
   const figma = dialog(page, 'Figma')
   await figma.getByRole('button', { name: 'Conectar', exact: true }).click()
-  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
+  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já reconhece')
   return figma
 }
 

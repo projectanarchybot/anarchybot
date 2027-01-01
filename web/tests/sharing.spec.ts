@@ -49,7 +49,7 @@ test('the whole team is taken in one file, without those left out', async ({ pag
   const left = all - 1
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: left === 1 ? 'Baixar 1 bot' : `Baixar ${left} bots` }).click()
-  expect((await download).suggestedFilename()).toBe('time.bot.json')
+  expect((await download).suggestedFilename()).toBe('equipe.bot.json')
   await expect(dialog).toHaveCount(0)
   expect(problems).toEqual([])
 })

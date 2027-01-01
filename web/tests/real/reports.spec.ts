@@ -14,7 +14,7 @@ test('an answer reported is seen by who takes care of the server, until it is se
   await expect(dialog.getByRole('status')).toHaveText('Denúncia enviada.')
   await dialog.getByRole('button', { name: 'Fechar' }).last().click()
 
-  await page.evaluate(() => (location.hash = '#/configuracoes/servidor'))
+  await page.evaluate(() => (location.hash = '#/configuracoes/denuncias'))
   const reports = page.getByRole('region', { name: 'Respostas denunciadas' })
   await expect(reports.getByText('Girassol.')).toBeVisible()
   await reports.getByRole('button', { name: 'Resolvido' }).click()

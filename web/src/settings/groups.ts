@@ -4,7 +4,7 @@ import type { Connector, Often } from '../lib/protocol'
 import type { SettingsGroup, SettingsSection } from '../lib/route'
 import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
-import { sought } from './finding.svelte'
+import { bringIntoView, sought } from './finding.svelte'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
 export type CardName = SettingsGroup | 'sistema' | 'notas' | 'servidores' | 'aperto' | 'antigas' | 'fora' | 'excecoes' | 'silencio' | 'som' | 'temas' | 'tema' | 'fundo' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'logins' | 'extensao' | 'oferecer' | 'denuncias' | 'conta' | 'registro' | 'nome' | 'terminal' | CareCard | GeneralCard
@@ -113,8 +113,7 @@ export const groupLooks: Record<CardName, Look> = {
 /** Brings the card the address asks for into view. The search marks the one it was after by itself. */
 export const shows = (wanted: boolean) => (card: HTMLElement) => {
   if (!wanted || sought.name) return
-  card.scrollIntoView({ block: 'nearest' })
-  card.focus({ preventScroll: true })
+  return bringIntoView(card)
 }
 
 /** How many connectors wait for something, and what their line says of them. */

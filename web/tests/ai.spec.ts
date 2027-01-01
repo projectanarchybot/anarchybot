@@ -59,7 +59,11 @@ test('MiniMax takes the key alone, with no region asked, and shows no balance', 
   await open(page)
   await enter(page, 'MiniMax')
   const linking = dialog(page, 'MiniMax')
-  await expect(linking.getByRole('textbox')).toHaveCount(0)
+  // The key is the one field: no region is picked nor typed.
+  await expect(linking.getByRole('textbox')).toHaveCount(1)
+  await expect(linking.getByLabel('Chave', { exact: true })).toBeVisible()
+  await expect(linking.getByRole('combobox')).toHaveCount(0)
+  await expect(linking.getByRole('radio')).toHaveCount(0)
   await paste(page, 'MiniMax', 'sk-exemplo-9012')
   await expect(linking).toHaveCount(0)
   await expect(row(page, 'MiniMax')).toContainText('9012')

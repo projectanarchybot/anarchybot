@@ -27,7 +27,8 @@ photographed('an installation that failed on the first screen', 'sc-primeira-fal
 photographed('the first screen once signed in', 'sc-primeira-ligado', async (page) => {
   await first('notool')(page)
   await signIn(page)
-  await expect(page.getByText('Conectado com a sua conta').first()).toBeVisible()
+  // The program is installed a step each time it is asked of, before the account is entered.
+  await expect(page.getByText('Conectado com a sua conta').first()).toBeVisible({ timeout: 15_000 })
 })
 
 photographed('the card of the accounts', 'sc-cartao-conta', async (page) => {
@@ -46,7 +47,7 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
 
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/backup')
-  await backupCard(page).getByRole('button', { name: 'Restaurar' }).click()
+  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
   await expect(dialog(page, 'Restaurar um backup')).toBeVisible()
 })
 
@@ -125,7 +126,7 @@ photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
 test('a restore that stops halfway says so, and can be tried again', async ({ page }) => {
   await page.route('**/own-copy', (route) => route.abort())
   await page.goto('/?scene=still#/configuracoes/backup')
-  await backupCard(page).getByRole('button', { name: 'Restaurar' }).click()
+  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
   const copies = dialog(page, 'Restaurar um backup')
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()

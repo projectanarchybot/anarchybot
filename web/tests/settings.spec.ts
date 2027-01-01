@@ -177,8 +177,8 @@ test('a backup can be made now, and restoring one opens the copies', async ({ pa
   await openSettings(page, 'servidor')
   const backup = backupCard(page)
   await expect(backup).toContainText('14 dias seguidos com backup')
-  await backup.getByRole('button', { name: 'Executar agora' }).click()
-  await backup.getByRole('button', { name: 'Restaurar' }).click()
+  await backup.getByRole('button', { name: 'Fazer agora' }).click()
+  await backup.getByRole('button', { name: 'Restaurar', exact: true }).click()
   const copies = dialog(page, 'Restaurar um backup')
   await expect(copies.getByRole('radio', { name: /Um arquivo meu/ })).toBeVisible()
   await expect(backup).not.toContainText('anarchy-bot')
@@ -211,8 +211,11 @@ test('theme and language are kept by the browser, the theme already at the first
   await page.reload()
 
   await page.getByRole('combobox', { name: 'Idioma' }).selectOption('en')
+  // The page is loaded again in the language chosen.
+  await expect(page.getByRole('combobox', { name: 'Language' })).toBeVisible()
   await page.evaluate(() => (location.hash = '#/configuracoes'))
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await page.goBack()
   await page.getByRole('radio', { name: 'System' }).check()
   await expect(page.locator('html')).not.toHaveAttribute('data-theme')
 })

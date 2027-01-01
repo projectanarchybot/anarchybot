@@ -63,7 +63,7 @@ test('a key is changed, and then does what the old one did', async ({ page }) =>
   await home(page)
   const keys = await keysOpen(page)
   await keys.getByRole('button', { name: 'Trocar a tecla de Buscar' }).click()
-  await expect(keys.getByRole('status')).toContainText('Aperte a nova tecla')
+  await expect(keys.getByRole('status')).toContainText('Pressione a nova tecla')
 
   await page.keyboard.press('n')
   await expect(keys.getByRole('status')).toHaveText('Essa tecla já é de Anotar.')

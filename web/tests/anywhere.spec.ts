@@ -84,7 +84,7 @@ test('a computer open to others leaves joining to who looks after it, and asks n
   const asked = dialog(page, 'Entrar na sua conta?')
   await expect(asked).toContainText('Quem o administra conecta a conta')
   await expect(asked.getByRole('textbox')).toHaveCount(0)
-  await press(page, 'Agora não')
+  await asked.getByRole('button', { name: 'Agora não', exact: true }).click()
   await expect(asked).toHaveCount(0)
 })
 

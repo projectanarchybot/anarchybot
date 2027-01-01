@@ -124,9 +124,9 @@ test('the details and the card of the person are written, and the card forgotten
   const form = dialog(page, 'Cartão')
   await form.getByRole('button', { name: 'Esquecer o cartão' }).click()
   await dialog(page, 'Esquecer o cartão?').getByRole('button', { name: 'Esquecer o cartão' }).click()
-  await expect(data.getByRole('button', { name: /^Cartão Só com/ })).toBeVisible()
+  await expect(data.getByRole('button', { name: /^Cartão Somente com/ })).toBeVisible()
 
-  await data.getByRole('button', { name: /^Cartão Só com/ }).click()
+  await data.getByRole('button', { name: /^Cartão Somente com/ }).click()
   await form.getByLabel('Número do cartão').fill('4111 1111 1111 1111')
   await form.getByLabel('Nome no cartão').fill('Marina')
   await form.getByLabel('Vencimento (mês/ano)').fill('08/29')

@@ -7,7 +7,7 @@
   import { dayOf } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { CopiesThere, Restore } from '../lib/protocol'
-  import { SETTINGS } from '../lib/route'
+  import { settingsHref } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
@@ -125,7 +125,7 @@
       {/if}
       {#each there?.closed ?? [] as closed (closed.server)}
         <p class="text-13 text-muted">{words.closed(closed.keeper)}</p>
-        {@render openAt(closed.keeper, new URL(`${SETTINGS}/backup`, closed.url).href)}
+        {@render openAt(closed.keeper, new URL(settingsHref('fora'), closed.url).href)}
       {/each}
       {#if there && there.silent.length > 0}<p class="text-13 text-muted">{words.silent(there.silent.join(', '))}</p>{/if}
       {#if !asking.busy && !picked}

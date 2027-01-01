@@ -27,13 +27,13 @@ test('a change that waits is shown before and after, and done on a yes', async (
   const problems = await conversation(page)
   const card = page.getByRole('region', { name: 'Ativar Resumo da manhã' })
   await expect(card).toContainText('Pausada')
-  await expect(card).toContainText('Ativada')
+  await expect(card.getByText('Ativa', { exact: true })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Autorizar sempre' })).toHaveCount(0)
 
   await card.getByRole('button', { name: 'Ativar' }).click()
 
   await expect(card).toHaveCount(0)
-  await expect(page.getByText('Resumo da manhã: ligada')).toBeVisible()
+  await expect(page.getByText('Resumo da manhã: ativa')).toBeVisible()
   expect(problems).toEqual([])
 })
 
@@ -43,7 +43,7 @@ test('saying no changes nothing', async ({ page }) => {
   await press(page, 'Agora não')
 
   await expect(page.getByRole('region', { name: 'Ativar Resumo da manhã' })).toHaveCount(0)
-  await expect(page.getByText('Resumo da manhã: ligada')).toHaveCount(0)
+  await expect(page.getByText('Resumo da manhã: ativa')).toHaveCount(0)
   expect(problems).toEqual([])
 })
 
@@ -74,8 +74,8 @@ test('before turning one off, the card says which bots use it and where each goe
   await card.getByRole('button', { name: 'Desativar' }).click()
 
   await expect(card).toHaveCount(0)
-  await expect(page.getByText('Codex: desligado')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Desfazer: Codex: desligado' })).toBeVisible()
+  await expect(page.getByText('Codex: desativado')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Desfazer: Codex: desativado' })).toBeVisible()
   expect(problems).toEqual([])
 })
 

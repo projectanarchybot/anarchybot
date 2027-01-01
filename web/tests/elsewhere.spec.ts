@@ -162,7 +162,7 @@ test('a keeper with e-mail sign-in off is named, with where to turn it on', asyn
   const which = dialog(page, 'Restaurar um backup')
   await expect(which).toContainText('Loja não aceita o pedido enquanto a entrada por e-mail estiver desativada nele.')
   await expect(which).not.toContainText('Nenhum servidor da sua conta')
-  await expect(which.getByRole('link', { name: 'Abrir Loja' })).toHaveAttribute('href', 'https://loja-marina.exemplo.com/#/configuracoes/backup')
+  await expect(which.getByRole('link', { name: 'Abrir Loja' })).toHaveAttribute('href', 'https://loja-marina.exemplo.com/#/configuracoes/fora')
 })
 
 // Catches a server that keeps a backup nobody can ask for, with no button to change that.
