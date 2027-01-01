@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callsIn, choices, mentionAt, offersEveryone } from './mention'
+import { called, callsIn, choices, mentionAt, offersEveryone } from './mention'
 import type { Agent } from './protocol'
 
 const agent = (name: string): Agent => ({ id: name, name, role: '', engine: 'claude', model: '', shape: 'leaf', color: 'green' })
@@ -73,9 +73,7 @@ describe('offersEveryone', () => {
 })
 
 describe('called', () => {
-  const agent = (name: string) => ({ id: name, name }) as Agent
-
-  test('finds a whole name only, and no e-mail address', () => {
+  it('finds a whole name only, and no e-mail address', () => {
     const bots = [agent('Ana'), agent('Tobias')]
 
     expect(called(bots, '@Tobias quando vence?').map((one) => one.name)).toEqual(['Tobias'])
