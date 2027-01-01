@@ -130,6 +130,20 @@ fn many(
         .collect()
 }
 
+/// What is to be said to each, and the request that holds it.
+fn write_words(
+    connection: &Connection,
+    words: Vec<(WaitingId, String)>,
+    card: &ApprovalId,
+) -> rusqlite::Result<()> {
+    let sql = "UPDATE left_waiting SET words = ?2, card = ?3 WHERE id = ?1";
+    let mut query = connection.prepare_cached(sql)?;
+    for (id, words) in words {
+        query.execute(params![id, words, card])?;
+    }
+    Ok(())
+}
+
 /// Whether this person was asked not to write to whom these name, each in lower case.
 fn stopped(
     connection: &Connection,
@@ -305,14 +319,7 @@ impl Store {
         words: Vec<(WaitingId, String)>,
         card: ApprovalId,
     ) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE left_waiting SET words = ?2, card = ?3 WHERE id = ?1";
-            let mut query = connection.prepare_cached(sql)?;
-            for (id, words) in words {
-                query.execute(params![id, words, card])?;
-            }
-            Ok(())
-        };
+        let change = move |connection: &Connection| Ok(write_words(connection, words, &card)?);
         self.writer.write(change).await
     }
 
@@ -347,12 +354,7 @@ impl Store {
             {
                 return Err(StoreError::Changed);
             }
-            let sql = "UPDATE left_waiting SET words = ?2 WHERE id = ?1 AND card = ?3";
-            let mut query = connection.prepare_cached(sql)?;
-            for (id, words) in words {
-                query.execute(params![id, words, card])?;
-            }
-            Ok(())
+            Ok(write_words(connection, words, &card)?)
         };
         self.writer.write(change).await
     }

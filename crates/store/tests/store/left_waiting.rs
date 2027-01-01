@@ -23,13 +23,23 @@ fn marina(fixture: &Fixture, turn: &StartedTurn, person: PersonId, what: &str) -
 }
 
 impl Fixture {
-    async fn noted(&self, turn: &StartedTurn, what: &str) -> Result<WaitingId> {
+    async fn note_one(&self, turn: &StartedTurn, what: &str) -> Result<WaitingId> {
         let new = marina(self, turn, PersonId::owner(), what);
         let id = self.store.note_waiting(new, 1).await?;
         id.context("not noted")
     }
 
-    async fn waiting(&self, person: PersonId, at: i64) -> Result<Vec<Waiting>> {
+    /// One noted, with the message to them held by a request.
+    async fn held(&self) -> Result<(StartedTurn, WaitingId, ApprovalId)> {
+        let turn = self.started().await?;
+        let id = self.note_one(&turn, "a bota 37").await?;
+        let card = ApprovalId::random();
+        let words = vec![(id.clone(), "Chegou!".to_owned())];
+        self.store.hold_waiting(words, card.clone()).await?;
+        Ok((turn, id, card))
+    }
+
+    async fn waiting_of(&self, person: PersonId, at: i64) -> Result<Vec<Waiting>> {
         Ok(self
             .store
             .left_waiting(person, self.nina.clone(), at)
@@ -43,13 +53,18 @@ async fn who_waits_is_of_one_person_noted_once_and_not_past_its_day() -> Result<
     let bia = fixture.joined().await?;
     let turn = fixture.started().await?;
 
-    let first = fixture.noted(&turn, "a bota 37").await?;
-    let again = fixture.noted(&turn, "A bota 37").await?;
+    let first = fixture.note_one(&turn, "a bota 37").await?;
+    let again = fixture.note_one(&turn, "A bota 37").await?;
 
     assert_eq!(first, again);
-    assert_eq!(fixture.waiting(PersonId::owner(), 2).await?.len(), 1);
-    assert!(fixture.waiting(bia.clone(), 2).await?.is_empty());
-    assert!(fixture.waiting(PersonId::owner(), LATER).await?.is_empty());
+    assert_eq!(fixture.waiting_of(PersonId::owner(), 2).await?.len(), 1);
+    assert!(fixture.waiting_of(bia.clone(), 2).await?.is_empty());
+    assert!(
+        fixture
+            .waiting_of(PersonId::owner(), LATER)
+            .await?
+            .is_empty()
+    );
     assert!(fixture.store.drop_left_waiting(bia, first).await.is_err());
     Ok(())
 }
@@ -57,11 +72,7 @@ async fn who_waits_is_of_one_person_noted_once_and_not_past_its_day() -> Result<
 #[tokio::test]
 async fn what_a_request_holds_is_told_once_even_after_a_restart() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.started().await?;
-    let id = fixture.noted(&turn, "a bota 37").await?;
-    let card = ApprovalId::random();
-    let words = vec![(id.clone(), "Chegou!".to_owned())];
-    fixture.store.hold_waiting(words, card.clone()).await?;
+    let (_, _, card) = fixture.held().await?;
     let path = fixture.folder.path().join("test.db");
     fixture.store.close();
     let store = Store::open(&path)?;
@@ -82,11 +93,7 @@ async fn what_a_request_holds_is_told_once_even_after_a_restart() -> Result<()> 
 #[tokio::test]
 async fn who_asked_to_stop_is_not_noted_nor_told_again() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.started().await?;
-    let id = fixture.noted(&turn, "a bota 37").await?;
-    let card = ApprovalId::random();
-    let words = vec![(id.clone(), "Chegou!".to_owned())];
-    fixture.store.hold_waiting(words, card.clone()).await?;
+    let (turn, id, card) = fixture.held().await?;
 
     fixture.store.stop_writing(PersonId::owner(), id).await?;
 

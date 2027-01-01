@@ -335,7 +335,7 @@ impl Book {
             return Err(CoreError::Invalid("say the thing by its id"));
         }
         let (zone, _) = self.inner.zone_of(Some(person.clone())).await?;
-        let today = Timestamp::now().to_zoned(zone.clone()).date();
+        let today = Timestamp::now().to_zoned_datetime(zone.clone()).date();
         let usual = today.checked_add(Span::new().days(USUAL_DAYS));
         let day = one
             .until

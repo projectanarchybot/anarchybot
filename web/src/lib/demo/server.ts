@@ -210,7 +210,7 @@ export class DemoServer implements Connection {
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
   #waits: Wait[] = []
-  #told = new DemoTold()
+  #toldWaiting = new DemoTold()
   /** The question about the routines, while it waits for an answer. */
   #away: Home['away']
   #desk = new DemoDesk()
@@ -1067,7 +1067,7 @@ export class DemoServer implements Connection {
       }
       case 'whoWaits':
       case 'readyMessages': {
-        const { waiting, request } = this.#told.answer(question)
+        const { waiting, request } = this.#toldWaiting.answer(question)
         if (request) {
           const { conversationId, messageId, approval } = request
           this.#setWorkspace({ requests: [request] })

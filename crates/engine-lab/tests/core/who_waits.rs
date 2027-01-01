@@ -51,6 +51,20 @@ async fn brought(team: &Team, nina: &AgentId, id: &ConversationId) -> Result<App
     Ok(request)
 }
 
+/// [`noted`], with the messages already brought.
+async fn ready(people: &[Value]) -> Result<(Team, AgentId, FakeMail, Approval)> {
+    let (team, nina, server, id) = noted(people).await?;
+    let request = brought(&team, &nina, &id).await?;
+    Ok((team, nina, server, request))
+}
+
+/// The person says yes, and what is told from then on.
+async fn agreed(team: &Team, request: Approval) -> Result<Receiver<Event>> {
+    let events = team.core.watch();
+    team.core.answer(request.id, Answer::Once).await?;
+    Ok(events)
+}
+
 /// The report the bot leaves once it sent what was agreed to.
 async fn reported(events: &mut Receiver<Event>, start: &str) -> Result<String> {
     let told = events_until(
@@ -70,17 +84,14 @@ async fn pending(team: &Team) -> Result<usize> {
 
 #[tokio::test]
 async fn two_who_waited_are_told_after_one_yes_and_never_again() -> Result<()> {
-    let (team, nina, server, id) = noted(&[marina(), theo()]).await?;
-
-    let request = brought(&team, &nina, &id).await?;
+    let (team, nina, server, request) = ready(&[marina(), theo()]).await?;
 
     let shown = request.command.clone().context("nothing to read")?;
     for part in ["marina@exemplo.com", "Chegou, Marina!", "Chegou, Théo!"] {
         assert!(shown.contains(part), "{shown}");
     }
     assert!(server.sent().is_empty(), "nothing leaves before the yes");
-    let mut events = team.core.watch();
-    team.core.answer(request.id, Answer::Once).await?;
+    let mut events = agreed(&team, request).await?;
     let report = reported(&mut events, "Enviei para").await?;
     assert!(
         report.contains("Marina") && report.contains("Théo"),
@@ -93,8 +104,7 @@ async fn two_who_waited_are_told_after_one_yes_and_never_again() -> Result<()> {
 
 #[tokio::test]
 async fn a_no_sends_nothing_and_nothing_is_asked_again() -> Result<()> {
-    let (team, nina, server, id) = noted(&[marina()]).await?;
-    let request = brought(&team, &nina, &id).await?;
+    let (team, nina, server, request) = ready(&[marina()]).await?;
 
     team.core.answer(request.id, Answer::Refuse).await?;
 
@@ -106,12 +116,9 @@ async fn a_no_sends_nothing_and_nothing_is_asked_again() -> Result<()> {
 
 #[tokio::test]
 async fn a_yes_given_after_a_restart_still_sends() -> Result<()> {
-    let (team, nina, server, id) = noted(&[marina()]).await?;
-    let request = brought(&team, &nina, &id).await?;
+    let (team, nina, server, request) = ready(&[marina()]).await?;
     let team = team.restart().await?;
-    let mut events = team.core.watch();
-
-    team.core.answer(request.id, Answer::Once).await?;
+    let mut events = agreed(&team, request).await?;
 
     reported(&mut events, "Enviei para").await?;
     assert_eq!(server.sent().len(), 1);
@@ -157,11 +164,8 @@ async fn a_row_that_changes_twice_brings_one_request() -> Result<()> {
 #[tokio::test]
 async fn who_has_no_address_is_left_for_the_person_to_send() -> Result<()> {
     let carla = json!({"who": "Carla", "what": "o horário de quinta"});
-    let (team, nina, server, id) = noted(&[carla]).await?;
-    let request = brought(&team, &nina, &id).await?;
-    let mut events = team.core.watch();
-
-    team.core.answer(request.id, Answer::Once).await?;
+    let (team, _, server, request) = ready(&[carla]).await?;
+    let mut events = agreed(&team, request).await?;
 
     let report = reported(&mut events, "Mande você para Carla").await?;
     assert!(report.contains("Chegou, Carla!"), "{report}");
@@ -191,9 +195,7 @@ async fn a_closed_window_is_said_and_who_waits_keeps_waiting() -> Result<()> {
     let note = json!({"note": [{"who": "Bia", "what": "a bota 37"}]});
     let id = converse_and_wait(&team, &nina, &who_waits(&note)).await?;
     let request = brought(&team, &nina, &id).await?;
-    let mut events = team.core.watch();
-
-    team.core.answer(request.id, Answer::Once).await?;
+    let mut events = agreed(&team, request).await?;
 
     reported(&mut events, "Passaram 24 horas").await?;
     assert_eq!(waiting(&team, &nina).await?.len(), 1);
