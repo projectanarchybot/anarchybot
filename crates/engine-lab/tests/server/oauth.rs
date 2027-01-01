@@ -14,7 +14,7 @@ pub(super) fn header_of(answer: &Answer, name: &str) -> Result<String> {
 }
 
 /// The host and the path of an `http` address.
-pub(super) fn split(address: &str) -> Result<(&str, &str)> {
+fn split(address: &str) -> Result<(&str, &str)> {
     let rest = address.strip_prefix("http://").context("not http")?;
     let slash = rest.find('/').context("no path")?;
     Ok(rest.split_at(slash))

@@ -3,7 +3,7 @@
 
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 use anarchy_line::entry::Provider;
@@ -63,6 +63,8 @@ pub(crate) struct Held {
     pub(crate) login: Mutex<Option<Login>>,
     /// Grows with every change of the tokens, so that a link knows it has an old one.
     renewals: AtomicU64,
+    /// The last renewal got no answer: a token refused since is not a sign-in that ended.
+    unreached: AtomicBool,
 }
 
 impl std::fmt::Debug for Held {
@@ -77,6 +79,7 @@ impl Held {
             address,
             login: Mutex::new(login),
             renewals: AtomicU64::new(0),
+            unreached: AtomicBool::new(false),
         }
     }
 
@@ -86,6 +89,10 @@ impl Held {
 
     pub(crate) fn changed(&self) {
         self.renewals.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) fn unreached(&self) -> bool {
+        self.unreached.load(Ordering::Acquire)
     }
 
     /// Whether there is a token to use.
@@ -231,7 +238,10 @@ impl Inner {
                 let Some(address) = link.address.clone() else {
                     return;
                 };
-                match self.refreshed(login, address, refresh).await {
+                let renewed = self.refreshed(login, address, refresh).await;
+                let unreached = matches!(renewed, Err(OauthError::Unreachable));
+                held.unreached.store(unreached, Ordering::Release);
+                match renewed {
                     Ok(granted) => {
                         login.tokens = Some(Tokens::new(granted, tokens.refresh.clone()))
                     }

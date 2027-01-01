@@ -10,7 +10,7 @@ use tokio::time::{Instant, sleep};
 
 use super::{
     anywhere::{DOMAIN, World},
-    oauth::{header_of, split},
+    oauth::header_of,
     *,
 };
 
@@ -71,14 +71,12 @@ async fn a_server_of_an_account_enters_gmail_with_nothing_registered() -> Result
     let given = header_of(&sent, "set-cookie")?;
     let flow = given.split(';').next().context("no cookie")?;
     let address = header_of(&sent, "location")?;
-    let (host, path) = split(&address)?;
     assert!(
-        path.contains(&format!("client_id={SERVICE_CLIENT}")),
-        "{path}"
+        address.contains(&format!("client_id={SERVICE_CLIENT}")),
+        "{address}"
     );
-    let allowed = exchange(host, "GET", path, &[], b"").await?;
-    // Our service passes the query on to the server.
-    let back = header_of(&allowed, "location")?;
+    // The person allows, and our service passes the query on to the server.
+    let back = provider.approve(&address)?;
     let query = back.split_once('?').context("no query")?.1;
     let back = format!("/oauth/return?{query}");
     let done = exchange(&running.host, "GET", &back, &[("Cookie", flow)], b"").await?;

@@ -2669,7 +2669,7 @@ const en: PageWords = {
     failed: 'It could not be linked. Check what was typed and the app password.',
     enterWith: (name: string) => `Sign in with ${name}`,
     orPassword: 'Or with the address and an app password:',
-    entryDown: 'Signing in with an account is out of the air now. It comes back by itself.',
+    entryDown: 'Signing in with an account is unavailable at the moment. It returns by itself.',
     linked: 'Already linked',
     removeTitle: (name: string) => `Unlink ${name}?`,
     removeText: 'Nothing is deleted in the account: it only stops showing here.',
