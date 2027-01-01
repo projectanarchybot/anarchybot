@@ -33,7 +33,7 @@ public enum Problem: Sendable, Equatable {
     }
 }
 
-public enum Step: Sendable, Equatable {
+public enum SigningStep: Sendable, Equatable {
     /// The e-mail and the password.
     case form(email: String = "", problem: Problem? = nil, busy: Bool = false)
     /// Signed in, and the computers are being asked for, or one is being gone into.
@@ -59,7 +59,7 @@ public struct Pauses: Sendable {
 
 @MainActor @Observable
 public final class SigningIn {
-    public private(set) var step = Step.form()
+    public private(set) var step = SigningStep.form()
 
     private let account: Account
     private let vault: any Vault

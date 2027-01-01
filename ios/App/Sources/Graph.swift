@@ -77,8 +77,8 @@ final class Graph {
         site: site, before: UserDefaults.standard.string(forKey: foundSite), device: UIDevice.current.model,
         found: { UserDefaults.standard.set($0, forKey: foundSite) })
     @ObservationIgnored private(set) lazy var signingIn = SigningIn(
-        account: account, vault: Keeper.Safe(), door: { _ in Door(device: Graph.device) }
-    ) { [unowned self] server in await enter(server) }
+        account: account, vault: Keeper.Safe(), door: { _ in Door(device: Graph.device) },
+        enter: { [unowned self] server in await enter(server) })
     private var soughtAt = Date.distantPast
 
     private var store: SqliteStore?
