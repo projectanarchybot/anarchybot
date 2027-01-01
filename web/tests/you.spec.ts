@@ -123,14 +123,17 @@ test('who has a photo is drawn by it among the people', async ({ page }) => {
   await expect(page.getByRole('listitem').filter({ hasText: 'Bia' }).locator('img')).toHaveCount(0)
 })
 
-test('the wave waits with what waits for the person, and stands still with less movement', async ({ page }) => {
+test('the wave moves with what waits for the person, and stands still at rest and with less movement', async ({ page }) => {
   await page.goto('/?scene=day#/')
   await expect(wave(page)).toHaveClass(/\bwaiting\b/)
   await expect(wave(page)).toHaveCSS('box-shadow', 'none')
-  await page.goto('/?scene=hours#/')
-  await expect(wave(page)).toHaveClass(/\bresting\b/)
-  const turning = () => wave(page).evaluate((one) => one.getAnimations({ subtree: true }).filter((turn) => turn.playState === 'running').length)
+  const turning = () =>
+    wave(page).evaluate((one) => one.getAnimations({ subtree: true }).filter((turn) => turn instanceof CSSAnimation && turn.playState === 'running').length)
   await expect.poll(turning).toBe(2)
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(turning).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/?scene=hours#/')
+  await expect(wave(page)).toHaveClass(/\bresting\b/)
   await expect.poll(turning).toBe(0)
 })
