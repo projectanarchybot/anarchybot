@@ -21,7 +21,7 @@ use anarchy_line::{
     verify,
 };
 use anarchy_platform::files::create_private_folder;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -121,7 +121,7 @@ pub(crate) struct Lending {
 /// Of a month since year 0, so that two months are told apart.
 fn month(at: i64) -> i32 {
     let at = Timestamp::from_millisecond(at).unwrap_or_default();
-    let date = at.to_zoned(TimeZone::system()).date();
+    let date = at.to_zoned_datetime(TimeZone::system()).date();
     i32::from(date.year()) * 12 + i32::from(date.month())
 }
 
@@ -455,6 +455,8 @@ async fn pass(
 
 #[cfg(test)]
 mod tests {
+    use anyhow::ensure;
+
     use super::*;
 
     /// Catches the month not being closed when it turns, and what was used being kept for ever.
