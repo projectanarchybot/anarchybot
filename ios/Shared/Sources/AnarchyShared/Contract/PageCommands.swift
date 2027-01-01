@@ -10,6 +10,9 @@ let pageCommandsSent = [
     "correctFact", "automations", "setAutomation", "putAutomation", "removeAutomation", "automationPast",
     "automationRuns", "undoRun", "testAutomation", "putFlow", "acceptFlow", "removeFlow", "runFlow", "answerProposal",
     "answerImports", "answerFinding", "importMemory", "revealItemField", "answerCopyAsk",
+    "files", "putFileFolder", "removeFileFolder", "moveFile", "fileChanges", "undoCell", "restoreText",
+    "mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts",
+    "putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -275,5 +278,97 @@ extension Command {
         plain(
             "runFlow",
             ["id": .text(id), "conversationId": .text(conversationId), "message": messageOf(messageId, text)])
+    }
+
+    public static func files(search: String? = nil) -> Command {
+        plain("files", ["search": search.map(Value.text)])
+    }
+
+    public static func putFileFolder(_ id: String, name: String, parent: String? = nil) -> Command {
+        plain("putFileFolder", ["id": .text(id), "name": .text(name), "parent": parent.map(Value.text)])
+    }
+
+    public static func removeFileFolder(_ id: String) -> Command {
+        plain("removeFileFolder", ["id": .text(id)])
+    }
+
+    /// Into a folder of the person, or out of any with none.
+    public static func moveFile(_ fileId: String, to folderId: String?) -> Command {
+        plain("moveFile", ["fileId": .text(fileId), "folderId": folderId.map(Value.text)])
+    }
+
+    static func fileChanges(_ fileId: String) -> Command {
+        plain("fileChanges", ["fileId": .text(fileId)])
+    }
+
+    /// Takes back the last cell written in a sheet.
+    public static func undoCell(_ fileId: String, comma: Bool) -> Command {
+        plain("undoCell", ["fileId": .text(fileId), "comma": .flag(comma)])
+    }
+
+    /// A text as it was before the change `seq`, or as it arrived with 0.
+    public static func restoreText(_ fileId: String, seq: Int64) -> Command {
+        plain("restoreText", ["fileId": .text(fileId), "seq": .number(seq)])
+    }
+
+    static func mailAccounts() -> Command {
+        plain("mailAccounts")
+    }
+
+    public static func addMailAccount(_ address: String, password: String) -> Command {
+        plain("addMailAccount", ["account": .object(["address": .text(address), "password": .text(password)])])
+    }
+
+    public static func removeMailAccount(_ id: String) -> Command {
+        plain("removeMailAccount", ["id": .text(id)])
+    }
+
+    public static func refreshMail() -> Command {
+        plain("refreshMail")
+    }
+
+    static func mailList() -> Command {
+        plain("mailList")
+    }
+
+    static func mailMessage(_ id: String) -> Command {
+        plain("mailMessage", ["id": .text(id)])
+    }
+
+    static func mailDrafts() -> Command {
+        plain("mailDrafts")
+    }
+
+    static func mailAwaited() -> Command {
+        plain("mailAwaited")
+    }
+
+    /// `draft` has what changes of it; a new one has no id.
+    public static func putMailDraft(_ draft: [String: Value]) -> Command {
+        plain("putMailDraft", ["draft": .object(draft)])
+    }
+
+    public static func removeMailDraft(_ id: String) -> Command {
+        plain("removeMailDraft", ["id": .text(id)])
+    }
+
+    /// Only by the press of the person. `changedAt` says which text they saw.
+    public static func sendMailDraft(_ id: String, changedAt: Int64, chaseDays: Int? = nil) -> Command {
+        plain(
+            "sendMailDraft",
+            ["id": .text(id), "changedAt": .number(changedAt), "chaseDays": chaseDays.map { .number(Int64($0)) }])
+    }
+
+    /// `to` is `archive` or the name of a folder.
+    public static func sortMail(_ id: String, to: String) -> Command {
+        plain("sortMail", ["ids": texts([id]), "to": .text(to)])
+    }
+
+    public static func undoMailSort() -> Command {
+        plain("undoMailSort")
+    }
+
+    public static func unsubscribeMail(_ id: String) -> Command {
+        plain("unsubscribeMail", ["id": .text(id)])
     }
 }

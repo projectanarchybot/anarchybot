@@ -356,40 +356,19 @@ struct AboutScreen: View {
         }
     }
 
-    /// Brings the document and shows it. Only the last one stays on the phone.
+    /// Brings the document and shows it.
     private func open(_ id: String, _ name: String) {
-        guard let session = graph.session else { return }
-        let folder = URL.temporaryDirectory.appending(path: "opened", directoryHint: .isDirectory)
-        let file = folder.appending(path: URL(filePath: name).lastPathComponent)
         Task {
-            try? FileManager.default.removeItem(at: folder)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            if await session.download("/documents/\(id)", into: file) {
-                shown = file
-            } else {
-                failure = words.pill_offline
-            }
+            shown = await graph.fetched("/documents/\(id)", as: name)
+            if shown == nil { failure = words.pill_offline }
         }
     }
 
     private func keep(_ urls: [URL]) {
-        guard let session = graph.session else { return }
         failure = ""
-        for url in urls {
-            let opened = url.startAccessingSecurityScopedResource()
-            let copy = try? Attached(copying: url)
-            if opened { url.stopAccessingSecurityScopedResource() }
-            guard let copy else { continue }
-            sending += 1
-            Task {
-                let status = await session.keepDocument(copy.name, file: copy.file)
-                sending -= 1
-                try? FileManager.default.removeItem(at: copy.file)
-                // 201 is kept, 200 was kept already.
-                if status != 201 && status != 200 {
-                    failure = status.map { words.refusal[String($0)] ?? String($0) } ?? words.pill_offline
-                }
-            }
+        sending += graph.bring(urls) { why in
+            sending -= 1
+            if !why.isEmpty { failure = why }
         }
     }
 

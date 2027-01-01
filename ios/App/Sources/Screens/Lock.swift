@@ -1,15 +1,7 @@
 // The screen closed until the person shows who they are, by the face, the finger or the code of the device. It
 // closes the screen only: the entry in the server stays as it is.
 import AnarchyShared
-import LocalAuthentication
 import SwiftUI
-
-private let policy = LAPolicy.deviceOwnerAuthentication
-
-/// With no lock on the device there is nothing to ask for.
-func canLock() -> Bool {
-    LAContext().canEvaluatePolicy(policy, error: nil)
-}
 
 /// A window of its own over the screen, so that what was open under it, sheets too, is out of reach and stays.
 @MainActor
@@ -58,8 +50,6 @@ private struct LockScreen: View {
     private func ask() {
         guard canLock() else { return graph.unlock() }
         let graph = graph
-        LAContext().evaluatePolicy(policy, localizedReason: graph.words.app_lockTitle) { @Sendable shown, _ in
-            if shown { Task { @MainActor in graph.unlock() } }
-        }
+        askWhoHolds(graph.words.app_lockTitle) { graph.unlock() }
     }
 }

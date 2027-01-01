@@ -62,7 +62,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/Anarchy.xcarchive" CODE_SIGNING_ALLOWED=NO -quiet
           app="$RUNNER_TEMP/Anarchy.xcarchive/Products/Applications/Anarchy.app"
           # What the store refuses a sending without.
-          for file in PrivacyInfo.xcprivacy PlugIns/AnarchyWidgets.appex/PrivacyInfo.xcprivacy; do
+          for file in PrivacyInfo.xcprivacy PlugIns/Anarchy{Widgets,Share}.appex/PrivacyInfo.xcprivacy; do
             plutil -lint "$app/$file"
           done
           [ "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = false ]

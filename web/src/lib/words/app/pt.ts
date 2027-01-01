@@ -373,6 +373,10 @@ const pt = {
   settingsNotLoaded: 'Não foi possível carregar esta parte.',
   opensBrowser: 'Abre no navegador',
   noticesHere: 'Neste celular',
+  shareKeep: 'Guardar em Arquivos',
+  shareKeepDetail: 'O que veio fica em Arquivos, sem passar por um bot.',
+  shareWaits: 'Sem conexão. O envio será feito quando o anarchy for aberto.',
+  shareSignIn: 'Abra o anarchy e entre na sua conta antes de enviar.',
 }
 
 export type AppWords = typeof pt

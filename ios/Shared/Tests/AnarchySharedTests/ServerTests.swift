@@ -266,3 +266,41 @@ private func speaking(_ numbers: Numbers) async throws -> Session {
     await ahead.stop()
     await behind.stop()
 }
+
+/// What was shared goes whole, once, whether to a bot or to the files.
+@Test func whatWasSharedGoesOnceToABotAndToTheFiles() async throws {
+    let session = try await joined(owner())
+    let state = try await until(session, "with a bot") { _ in true }
+    if state.bots.isEmpty {
+        #expect(await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange") == nil)
+    }
+    let bot = try #require(try await until(session, "bot") { !$0.bots.isEmpty }.bots.first)
+    let folder = FileManager.default.temporaryDirectory.appending(path: newId())
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let shelf = Shelf(folder: folder)
+    let words = words(for: "pt")
+
+    let me = await session.state.me
+    var parcel = Parcel(server: "", person: me, choice: .put)
+    parcel.bots = [bot.id]
+    parcel.note = "echo compartilhado"
+    try Data("uma foto".utf8).write(to: shelf.room(for: parcel.id, at: 0).appending(path: "foto.txt"))
+    parcel.files = ["foto.txt"]
+    shelf.keep(parcel)
+
+    #expect(await session.deliver(parcel, from: shelf, words, pageWords(for: "pt")) == .sent)
+    #expect(await session.deliver(parcel, from: shelf, words, pageWords(for: "pt")) == .sent)
+    await session.open(parcel.conversationId)
+    let told = try await until(session, "told") {
+        $0.conversations[parcel.conversationId]?.attachments.contains { $0.name == "foto.txt" } == true
+    }
+    #expect(told.conversations[parcel.conversationId]?.messages.filter { $0.agentId == nil }.count == 1)
+
+    let kept = Parcel(server: "", person: me, choice: .keep, text: "Lista do mercado\nleite")
+    #expect(await session.deliver(kept, from: shelf, words, pageWords(for: "pt")) == .sent)
+    await session.read(Questions.files)
+    _ = try await until(session, "kept") {
+        $0.answer(Questions.files)?.files.contains { $0.name == "Lista do mercado.txt" } == true
+    }
+    await session.stop()
+}

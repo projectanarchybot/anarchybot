@@ -260,6 +260,21 @@ struct SwitchLine: View {
     }
 }
 
+/// A note under a field.
+struct Note: View {
+    let text: String
+    var ink = Tint.muted
+
+    init(_ text: String, ink: Color = Tint.muted) {
+        self.text = text
+        self.ink = ink
+    }
+
+    var body: some View {
+        Text(text).letters(Letters.s13).foregroundStyle(ink)
+    }
+}
+
 /// Why something was not done, said as soon as it shows.
 struct Failure: View {
     let text: String

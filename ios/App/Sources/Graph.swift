@@ -93,6 +93,9 @@ final class Graph {
     /// The widgets are drawn once for the changes that come in a burst.
     private var redrawing: Task<Void, Never>?
     private var working: Task<Void, Never>?
+    /// Why the server did not take something that was shared from another app.
+    var unshared: String?
+    private var sharing: Task<Void, Never>?
     private var seen: (() -> Void)?
     private let network = NWPathMonitor()
     /// Made at the first call: the system takes its time, which the opening of the app is spared.
@@ -164,6 +167,7 @@ final class Graph {
         team = state
         if !visible && choices.notices { Notices.tell(before, state, words) }
         if case .offline = state.link { seek() }
+        if before.link != .online && state.link == .online { sendShared() }
         if state.link == .signedOut {
             emptyWidgets()
         } else {
@@ -223,6 +227,26 @@ final class Graph {
         working = Task {
             await last?.value
             await endWork()
+        }
+    }
+
+    /// What was shared from another app and did not get to the server then goes now.
+    private func sendShared() {
+        guard sharing == nil, team.link == .online, let session, let shelf else { return }
+        let server = session.server.key
+        let waiting = shelf.parcels.filter { $0.server == server }
+        guard !waiting.isEmpty else { return }
+        let words = words
+        let pages = pages
+        sharing = Task {
+            for parcel in waiting {
+                let delivery = await session.deliver(parcel, from: shelf, words, pages)
+                if delivery != .waits { shelf.drop(parcel) }
+                if case .refused(let reason) = delivery {
+                    unshared = words.unsent_said(words.refusal[reason] ?? reason)
+                }
+            }
+            sharing = nil
         }
     }
 
@@ -337,6 +361,7 @@ final class Graph {
         if choices.lock, let leftAt, ContinuousClock.now - leftAt >= awayAllowed { locked = true }
         visible = true
         takeAskedPlace()
+        sendShared()
         seen = seen ?? hold()
         tell { $0.retryNow() }
         tellWork()
