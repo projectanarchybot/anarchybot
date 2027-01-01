@@ -2054,7 +2054,7 @@ const en: PageWords = {
     readyPackaged: (version: string) => `Version ${version} is ready. Update opens the installer of the system`,
     look: 'Look',
     update: 'Update',
-    outside: 'The server administrator updates the program',
+    byAdmin: 'The server administrator updates the program',
     updates: {
       row: 'Time and kind of version',
       change: 'Change the time and kind of version',

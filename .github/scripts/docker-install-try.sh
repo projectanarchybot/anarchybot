@@ -124,7 +124,7 @@ served_now() {
 }
 kept=/data/private/update/volume
 # Whether the server that runs is the one at `$1`.
-runs() { composed exec -T --user anarchy team sh -c 'cat /proc/[0-9]*/cmdline | tr "\0" "\n"' | grep -qx "$1"; }
+runs() { composed exec -T --user anarchy team sh -c 'cat /proc/[0-9]*/cmdline | tr "\0" "\n"' | grep -x "$1" >/dev/null; }
 of_the_data() { runs "$kept/run/anarchy-bot" && talks; }
 nothing_kept() {
     sleep 5
@@ -168,12 +168,15 @@ check "one that was touched is not run: the program of the image is"
 serve
 press
 until_so 120 of_the_data
-publish 999.0.1 broken
+# One that passes the try over a copy of the data, and then does not start a server.
+printf '#!/bin/sh\n[ "$1" = try ]\n' >"$work/unpacked/anarchy-bot"
+release falls "$work/unpacked"
+publish 999.0.1 falls
 served_now
 until_so 30 press
-# The server stops, the broken one falls twice and the one before is run again.
-sleep 20
-until_so 180 of_the_data
+# It is kept, falls twice and is given up, and the one before is run again.
+given_up() { composed exec -T --user anarchy team test ! -e "$kept/now" && of_the_data; }
+until_so 180 given_up
 composed exec -T --user anarchy team test -e "$kept/run/THIRD"
 check "went back by itself from one that does not start"
 install_server uninstall --delete-data --yes

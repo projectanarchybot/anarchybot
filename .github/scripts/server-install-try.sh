@@ -210,15 +210,20 @@ served_now() {
     inside rm -rf /srv/releases
     docker cp "$work/served" machine:/srv/releases
 }
+# Who changes the program has ended, and removed what asked for it.
+rested() {
+    [[ $(inside systemctl show --property ActiveState --value anarchy-bot-update.service) =~ ^(inactive|failed)$ ]]
+}
 # As a server taken over could: whatever it likes, where it may write.
 forge() {
+    until_so 120 rested
     inside systemctl reset-failed anarchy-bot-update.service 2>/dev/null || true
     inside rm -f /opt/anarchy-bot/updates/result
     inside setpriv --reuid anarchy --regid anarchy --clear-groups sh -c "mkdir -p $asks && cd $asks && $1"
 }
 says() { [[ $(inside cat /opt/anarchy-bot/updates/result 2>/dev/null) == "$1" ]]; }
 answered() {
-    until_so 120 says "$1" && return 0
+    until_so 240 says "$1" && rested && return 0
     inside cat /opt/anarchy-bot/updates/result || true
     inside journalctl --unit anarchy-bot-update --no-pager --lines 40 || true
     return 1
@@ -260,6 +265,7 @@ check 'never a lower version, and what is put in place of the request is only re
 
 publish 999.0.0 third
 served_now
+until_so 120 rested
 inside rm -f /opt/anarchy-bot/updates/result
 inside systemctl reset-failed anarchy-bot-update.service 2>/dev/null || true
 press
@@ -273,6 +279,7 @@ check 'updated by the button, by a server that may not write its program'
 
 publish 999.0.1 broken
 served_now
+until_so 120 rested
 inside rm -f /opt/anarchy-bot/updates/result
 until_so 30 press
 answered back
@@ -284,6 +291,7 @@ check 'went back by itself from one that does not start, asked by the button'
 inside cp -a "$program" /opt/anarchy-bot/previous
 inside sh -c "rm $program/anarchy-bot && printf '#!/bin/sh\nexit 1\n' >$program/anarchy-bot &&
     chmod 755 $program/anarchy-bot && touch /opt/anarchy-bot/updates/unproven"
+inside rm /opt/anarchy-bot/updates/result
 inside systemctl start anarchy-bot-update.service
 answered back
 until_so 60 talks
