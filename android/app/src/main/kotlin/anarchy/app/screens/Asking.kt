@@ -6,6 +6,7 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.CommandText
 import anarchy.app.ui.Field
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
@@ -18,24 +19,15 @@ import anarchy.shared.contract.Way
 import anarchy.shared.contract.Wire
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.Words
-import anarchy.shared.look.GeistMono
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,20 +55,6 @@ private val ONCE = BY_HAND + setOf("step", "details", "adjust", "plan")
 /** From how close to the end the time left is said, in minutes. */
 private const val SOON = 15L
 private const val MINUTE_MS = 60_000L
-
-/** What the person answers for, whole however long. */
-@Composable
-private fun Command(text: String) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(max = 200.dp)
-            .background(LocalColors.current.field, RoundedCornerShape(14.dp))
-            .verticalScroll(rememberScrollState())
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) { Say(text, size = LetterSizes.s13, family = GeistMono) }
-}
 
 /** The ways a flow waits for the person to choose between, as `choicesOf` of the web (flows/path.ts). */
 private fun TeamState.choices(
@@ -194,7 +172,7 @@ fun RequestCard(
             Say(under, size = LetterSizes.s13, color = colors.muted, lines = 2)
         }
         val what = approval.command ?: approval.target
-        if (what.isNotEmpty()) Command(what)
+        if (what.isNotEmpty()) CommandText(what)
         // Who only looks reads it in its conversation.
         if (state.watches) {
             Button(w.requests_read, open, Modifier.fillMaxWidth())
@@ -222,7 +200,7 @@ fun ApprovalCard(
             why?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
         }
         val what = approval.command ?: approval.target
-        if (what.isNotEmpty()) Command(what)
+        if (what.isNotEmpty()) CommandText(what)
         val answered = approval.answer
         if (answered != null) {
             Say(w.answers[answered] ?: answered, color = colors.muted)

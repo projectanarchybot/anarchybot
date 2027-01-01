@@ -91,6 +91,8 @@ UPDATE main.routines SET enabled = 0, next_at = NULL
 -- loosens again.
 UPDATE main.agents SET autonomy = n.autonomy, paused_until = n.paused_until
     FROM today.agents n WHERE n.id = main.agents.id;
+UPDATE main.settings SET bots_paused_at = n.bots_paused_at
+    FROM today.settings n WHERE n.id = main.settings.id;
 DELETE FROM main.trust;
 INSERT INTO main.trust SELECT * FROM today.trust WHERE agent_id IN (SELECT id FROM main.agents);
 DELETE FROM main.rules;

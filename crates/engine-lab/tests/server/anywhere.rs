@@ -214,7 +214,7 @@ impl World {
     async fn terminal(&self, running: &Running) -> Result<Setup> {
         let data = running.folders.root.path().join("data");
         let setting = self.config(&running.folders)?.anywhere;
-        let said = set_up(&data, &setting, PATIENCE).await?;
+        let said = set_up(&data, &setting, None, PATIENCE).await?;
         // The code is not left behind.
         assert!(!data.join("anywhere").join("setup.json").exists());
         said.context("a program with no accounts")
@@ -994,6 +994,9 @@ async fn the_site_says_the_person_is_there_for_one_thing_of_one_page_once() -> R
         .refusal(json!({"type": "setAccountSure", "on": false}))
         .await?;
     assert_eq!(refused.1, "wrongCode");
+    // Nor is the server removed by a session alone, whatever name is typed.
+    let remove = json!({"type": "removeServer", "name": "anarchy", "copy": false});
+    assert_eq!(tab.refusal(remove).await?.1, "wrongCode");
     let url = tab.reply_to(ask.clone(), "link").await?;
     let url = url.as_str().context("no page")?;
     assert!(
@@ -1281,5 +1284,123 @@ async fn someone_at_the_door_is_told_to_the_phone_of_the_owner() -> Result<()> {
     // No longer than the wait at the door.
     assert_eq!(lasting.to_str()?, "300");
     running.server.shutdown().await;
+    Ok(())
+}
+
+/// How the move of the computer of `owner` stands, once it is as `matches` wants.
+async fn move_where(owner: &mut Tab, matches: impl Fn(&Value) -> bool) -> Result<Value> {
+    let until = Instant::now() + PATIENCE;
+    loop {
+        let told = owner
+            .reply_to(json!({"type": "accountServers"}), "servers")
+            .await?;
+        if matches(&told["moving"]) {
+            return Ok(told);
+        }
+        ensure!(Instant::now() < until, "the move stands at {told}");
+        sleep(WATCH).await;
+    }
+}
+
+#[tokio::test]
+async fn everything_moves_to_another_computer_of_the_account_and_the_old_waits() -> Result<()> {
+    let world = World::new().await?;
+    let (_old, mut owner, _) = world.joined_home().await?;
+    let (new, _, name) = world.joined_home().await?;
+    world.authority.trusted_too().await?;
+    owner.new_agent("Nina").await?;
+
+    let told = owner
+        .reply_to(json!({"type": "accountServers"}), "servers")
+        .await?;
+    assert_eq!(told["listed"], true);
+    assert_eq!(told["servers"][0]["name"], name.as_str(), "{told}");
+    assert_eq!(told["servers"][0]["online"], true);
+
+    // Nobody comes to it without a pass of the service.
+    let browser = world.browser(&name).await?;
+    let forged = json!({"brought": {"pass": "x", "proof": "y"}, "sha256": "", "bytes": 0,
+        "resume": false, "replace": false});
+    let json_type = [("Content-Type", "application/json")];
+    let body = forged.to_string();
+    let answer = browser
+        .request("POST", "/peer/hello", "", &json_type, body.as_bytes())
+        .await?;
+    assert_eq!(answer.status, 401);
+
+    let target = owner
+        .reply_to(json!({"type": "moveTarget", "server": name}), "target")
+        .await?;
+    assert_eq!(target["empty"], true, "{target}");
+    assert!(target["problem"].is_null(), "{target}");
+
+    let restart = new.server.restart_asked();
+    owner
+        .done(json!({"type": "moveTo", "server": name, "replace": false}))
+        .await?;
+    timeout(PATIENCE, restart).await?;
+    let (new, mut there) = world.restarted(new, None, |_| Ok(())).await?;
+    there
+        .workspace_where(|it| {
+            let agents = it["agents"].as_array();
+            agents.is_some_and(|all| all.iter().any(|agent| agent["name"] == "Nina"))
+        })
+        .await?;
+
+    // Only once the new one answered with all of it does the old one call itself moved.
+    move_where(&mut owner, |moving| moving["phase"] == "moved").await?;
+    let back = owner
+        .reply_to(json!({"type": "moveBack"}), "servers")
+        .await?;
+    assert!(back["moving"].is_null(), "{back}");
+    new.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_in_use_is_not_written_over_without_saying_so() -> Result<()> {
+    let world = World::new().await?;
+    let (_old, mut owner, _) = world.joined_home().await?;
+    let (_new, mut there, name) = world.joined_home().await?;
+    world.authority.trusted_too().await?;
+    there.new_agent("Ivo").await?;
+
+    let target = owner
+        .reply_to(json!({"type": "moveTarget", "server": name}), "target")
+        .await?;
+    assert_eq!(target["empty"], false, "{target}");
+    owner
+        .done(json!({"type": "moveTo", "server": name, "replace": false}))
+        .await?;
+    let told = move_where(&mut owner, |moving| moving["phase"] == "failed").await?;
+    assert_eq!(told["moving"]["problem"], "notEmpty", "{told}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_line_for_a_new_server_puts_it_in_the_account_once() -> Result<()> {
+    let world = World::new().await?;
+    let (_running, mut owner, _) = world.joined_home().await?;
+    let invite = owner
+        .reply_to(json!({"type": "serverInvite"}), "invite")
+        .await?;
+    let line = invite["line"].as_str().context("no line")?;
+    let word = line
+        .split_once("--join ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .context("no word")?;
+
+    let (new, _) = world.home(|_| {}).await?;
+    let data = new.folders.root.path().join("data");
+    let setting = world.config(&new.folders)?.anywhere;
+    let said = set_up(&data, &setting, Some(word), PATIENCE).await?;
+    assert!(matches!(said, Some(Setup::Joined { .. })), "{said:?}");
+
+    // The word is good once.
+    let (other, _) = world.home(|_| {}).await?;
+    let data = other.folders.root.path().join("data");
+    let setting = world.config(&other.folders)?.anywhere;
+    let said = set_up(&data, &setting, Some(word), PATIENCE).await?;
+    assert!(matches!(said, Some(Setup::Refused)), "{said:?}");
     Ok(())
 }

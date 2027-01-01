@@ -10,7 +10,7 @@ use axum::{
     http::{HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 
 use crate::{
@@ -25,7 +25,7 @@ use crate::{
     noting, oauth,
     preview::Preview,
     public::{self, PUBLIC},
-    settings,
+    relocating, settings,
     site_window::{self, WINDOWS},
     terminal, updating, voice,
     wire::{Me, Notice, frame},
@@ -199,6 +199,12 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(CARRIED, post(carrying::bring))
         .route(&format!("{CARRIED}/{{secret}}"), get(carrying::download))
+        .route(relocating::HELLO, post(relocating::hello))
+        .route(
+            relocating::PARTS,
+            put(relocating::part).layer(DefaultBodyLimit::max(relocating::PART)),
+        )
+        .route(relocating::DONE, post(relocating::done))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
         .route(CLIENT_PATH, get(oauth::client))
@@ -311,6 +317,10 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || (posting && path == APPS)
         || path == COPIES
         || under(COPIES)
+        // Another computer of the account, which proves itself with a pass of the service and
+        // then with what that gave it.
+        || (posting && (path == relocating::HELLO || path == relocating::DONE))
+        || (*request.method() == Method::PUT && path == relocating::PARTS)
     {
         return Ok(());
     }

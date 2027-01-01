@@ -299,6 +299,7 @@ impl Core {
         let day = now() / DAY_MS;
         let (spent, asked) = inner.store.desk_spent(desk.agent.clone(), day).await?;
         let resting = bot.retired
+            || inner.pause.on()
             || bot.paused_until.is_some_and(|until| until > now())
             // Its program may have been changed since the window was turned on.
             || !may_face_strangers(bot.profile.engine);

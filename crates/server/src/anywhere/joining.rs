@@ -1,6 +1,6 @@
-//! Joining an account, in the two ways of the protocol: a page of this computer asks with a
-//! secret it keeps and brings back what the site gave, or the terminal is given a code to be
-//! compared there. A home waits for one joining at a time.
+//! Joining an account, in the three ways of the protocol: a page of this computer asks with a
+//! secret it keeps and brings back what the site gave, the terminal is given a code to be compared
+//! there, or the installer brings the word a computer of the account was given. A home waits for one joining at a time.
 
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,12 @@ pub(super) enum Joining {
         sent: bool,
         until: Instant,
     },
+    /// Brought by the installer of a new server.
+    Invite {
+        word: String,
+        sent: bool,
+        until: Instant,
+    },
     /// Asked at the terminal, whose code no page is shown.
     Terminal {
         code: String,
@@ -60,7 +66,9 @@ pub(super) enum Joining {
 impl Joining {
     fn until(&self) -> Instant {
         match self {
-            Self::Page { until, .. } | Self::Terminal { until, .. } => *until,
+            Self::Page { until, .. }
+            | Self::Invite { until, .. }
+            | Self::Terminal { until, .. } => *until,
         }
     }
 
@@ -71,7 +79,9 @@ impl Joining {
     /// The bridge was asked: a welcome from here on is of this joining.
     pub(super) fn is_sent(&self) -> bool {
         match self {
-            Self::Page { sent, .. } | Self::Terminal { sent, .. } => *sent,
+            Self::Page { sent, .. } | Self::Invite { sent, .. } | Self::Terminal { sent, .. } => {
+                *sent
+            }
         }
     }
 
@@ -81,6 +91,9 @@ impl Joining {
             Self::Page { secret, grant, .. } => Some(Join::Grant {
                 grant: grant.clone()?,
                 secret: secret.clone(),
+            }),
+            Self::Invite { word, .. } => Some(Join::Invite {
+                invite: word.clone(),
             }),
             Self::Terminal { code, .. } => Some(Join::Code { code: code.clone() }),
         }
@@ -94,7 +107,7 @@ impl Joining {
                 page,
                 ..
             } => (asked == browser).then_some(page),
-            Self::Terminal { .. } => None,
+            Self::Invite { .. } | Self::Terminal { .. } => None,
         }
     }
 }
@@ -175,6 +188,20 @@ impl Anywhere {
         Ok(())
     }
 
+    /// Joins with the word the installer brought, which is good for one new computer.
+    pub(super) fn join_by_invite(&self, word: String) {
+        self.wait_for(Joining::Invite {
+            word,
+            sent: false,
+            until: Instant::now() + CODE_GOOD,
+        });
+    }
+
+    /// A word brought by the installer is waiting for the answer of the service.
+    pub(super) fn invited(&self) -> bool {
+        matches!(self.state().joining, Some(Joining::Invite { .. }))
+    }
+
     fn wait_for(&self, joining: Joining) {
         let mut state = self.state();
         if state.linked.is_none() {
@@ -224,6 +251,10 @@ impl Anywhere {
                 *sent = true;
                 None
             }
+            Joining::Invite { sent, .. } => {
+                *sent = true;
+                None
+            }
             Joining::Terminal {
                 code, page, sent, ..
             } => {
@@ -238,6 +269,9 @@ impl Anywhere {
     pub(super) fn line_gone(&self) {
         let mut state = self.state();
         state.reached = false;
+        // What was to be asked of that service is over with its line.
+        state.lists = false;
+        state.outbox.clear();
         state
             .joining
             .take_if(|joining| matches!(joining, Joining::Terminal { sent: true, .. }));

@@ -11,6 +11,10 @@ pub(super) struct Words {
     pub(super) on: &'static str,
     pub(super) on_for: &'static str,
     pub(super) off: &'static str,
+    pub(super) disk_full: &'static str,
+    pub(super) database_damaged: &'static str,
+    pub(super) offline: &'static str,
+    pub(super) copy_late: &'static str,
     pub(super) version: &'static str,
     /// Days, hours and minutes, one and more than one.
     pub(super) units: [[&'static str; 2]; 3],
@@ -27,12 +31,17 @@ pub(super) struct Words {
     pub(super) shows_code: &'static str,
     pub(super) in_an_account: &'static str,
     pub(super) not_joined: &'static str,
+    pub(super) word_refused: &'static str,
 }
 
 pub(super) const EN: Words = Words {
     on: "On",
     on_for: "On for",
     off: "Not running. To start it: anarchy-bot start",
+    disk_full: "The disk is almost full.",
+    database_damaged: "The database is damaged: bring back a copy.",
+    offline: "There is no internet here.",
+    copy_late: "No copy was kept in the last two days.",
     version: "version",
     units: [["day", "days"], ["hour", "hours"], ["minute", "minutes"]],
     certificate: "certificate",
@@ -57,12 +66,17 @@ pub(super) const EN: Words = Words {
     shows_code: "and check that the page shows the code",
     in_an_account: "This computer is in an account already, as",
     not_joined: "It was not joined to an account: run anarchy-bot setup again",
+    word_refused: "The line was already used or is too old: ask the app for a new one",
 };
 
 pub(super) const PT: Words = Words {
     on: "Ligado",
     on_for: "Ligado há",
     off: "Desligado. Para ligar: anarchy-bot start",
+    disk_full: "O disco está quase cheio.",
+    database_damaged: "O banco de dados está danificado: volte para uma cópia.",
+    offline: "Não há internet aqui.",
+    copy_late: "Nenhuma cópia foi guardada nos últimos dois dias.",
     version: "versão",
     units: [["dia", "dias"], ["hora", "horas"], ["minuto", "minutos"]],
     certificate: "certificado",
@@ -87,6 +101,7 @@ pub(super) const PT: Words = Words {
     shows_code: "e confira se a página mostra o código",
     in_an_account: "Este computador já está numa conta, como",
     not_joined: "Não entrou numa conta: rode anarchy-bot setup de novo",
+    word_refused: "A linha já foi usada ou venceu: peça outra no app",
 };
 
 pub(super) fn here() -> &'static Words {

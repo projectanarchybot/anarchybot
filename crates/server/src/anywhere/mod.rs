@@ -8,6 +8,7 @@ pub(crate) mod entering;
 mod joining;
 mod kept;
 mod line;
+mod peers;
 mod terminal;
 mod watch;
 
@@ -19,14 +20,15 @@ use std::{
 };
 
 use anarchy_core::now;
-use anarchy_line::{Identity, Join, PORTS, Refusal, Ticket};
+use anarchy_line::{Identity, Join, Message, PORTS, Refusal, Ticket};
 use anarchy_store::BrowserId;
 use anyhow::{Result, ensure};
 use serde::Serialize;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, broadcast};
 
 pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
+pub(crate) use peers::{Brought, Dialled};
 pub use terminal::{Setup, set_up};
 
 use crate::https::{self, Dns, Report};
@@ -47,6 +49,8 @@ const TOLD_FOR: Duration = Duration::from_secs(15 * 60);
 const LOG: &str = "https://api.certspotter.com/v1/issuances";
 /// Between two reads of them, more or less: a few times a day.
 const WATCH: Duration = Duration::from_secs(6 * 60 * 60);
+/// A clock this far from that of the service is wrong: tickets and certificates go by it.
+const SKEW_SECONDS: i64 = 5 * 60;
 /// The authority holds whoever fails to a few tries an hour.
 const CERTIFICATE_RETRY: Duration = Duration::from_secs(60);
 /// For the service to hear which account this home has at the authority, and to say in the DNS
@@ -117,6 +121,14 @@ pub(crate) enum Trouble {
     Certificate,
     /// The service does not take this computer.
     Refused,
+}
+
+/// How a server of an account stands with its service.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Standing {
+    pub(crate) reached: bool,
+    pub(crate) certified: bool,
+    pub(crate) wrong_clock: bool,
 }
 
 /// What the public records of certificates say of the name.
@@ -214,6 +226,10 @@ struct State {
     /// How far the clock of the service is ahead of this one, in seconds.
     ahead: i64,
     rev: u32,
+    /// The service of this line lists the computers of the account.
+    lists: bool,
+    /// What is to be asked of the service on the line.
+    outbox: Vec<Message>,
 }
 
 pub(crate) struct Anywhere {
@@ -228,6 +244,8 @@ pub(crate) struct Anywhere {
     questions: Questions,
     /// The checks of the name by the DNS, on their way.
     dns: Dns,
+    /// What the service answered of what was asked.
+    answers: broadcast::Sender<Message>,
 }
 
 impl Anywhere {
@@ -296,6 +314,7 @@ impl Anywhere {
             door: Door::default(),
             questions: Questions::default(),
             dns: Dns::default(),
+            answers: broadcast::Sender::new(8),
         })
     }
 
@@ -549,6 +568,24 @@ impl Anywhere {
                 state.trouble = Some(Trouble::Refused);
             }
         }
+    }
+
+    /// Of a server of an account: whether the service is reached and its certificate is there.
+    /// Nothing for one of none.
+    pub(crate) fn standing(&self) -> Option<Standing> {
+        let state = self.state();
+        state.linked.as_ref().filter(|linked| !linked.leaving)?;
+        let skewed = state.reached && state.ahead.abs() > SKEW_SECONDS;
+        Some(Standing {
+            reached: state.reached,
+            certified: state.certified,
+            wrong_clock: state.trouble == Some(Trouble::Clock) || skewed,
+        })
+    }
+
+    /// Has the line try again at once, instead of at the end of its wait.
+    pub(crate) fn try_again(&self) {
+        self.asked.notify_one();
     }
 
     /// The line fell, or could not be had.

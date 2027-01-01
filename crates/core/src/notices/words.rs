@@ -64,6 +64,8 @@ pub(super) struct Words {
     pub(super) update_waiting: &'static str,
     /// Before the time it stopped answering, and before the time it was back.
     pub(super) away_from_to: [&'static str; 2],
+    /// In the order of [`WhyOut`](super::WhyOut).
+    pub(super) why_out: [&'static str; 5],
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
@@ -80,6 +82,7 @@ pub(super) struct Words {
     pub(super) too_long: &'static str,
     pub(super) tied: &'static str,
     pub(super) no_conversation: &'static str,
+    pub(super) bots_paused: &'static str,
     pub(super) reminder: &'static str,
     pub(super) calling: &'static str,
     pub(super) another_may_pretend: &'static str,
@@ -305,6 +308,13 @@ const PT: Words = Words {
     update_waiting: "Uma versão nova espera há 7 noites, porque o servidor estava em uso. \
         Atualize em Configurações quando puder.",
     away_from_to: ["O servidor ficou fora de", "até"],
+    why_out: [
+        "Desligou.",
+        "Reiniciou.",
+        "Faltou memória.",
+        "Ficou sem energia.",
+        "O programa parou sem aviso.",
+    ],
     memory_filling: [
         "A memória está quase cheia. O que mais ocupa: os bots no trabalho.",
         "A memória está quase cheia. O que mais ocupa: o navegador dos bots.",
@@ -327,6 +337,7 @@ const PT: Words = Words {
     too_long: "O pedido é grande demais para mostrar aqui. Responda pela tela.",
     tied: "Conectado. Os avisos chegam aqui.",
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
+    bots_paused: "Os bots estão pausados. Sua mensagem fica guardada e é respondida quando voltarem.",
     reminder: "Lembrete",
     calling: "Está ligando para você",
     another_may_pretend: "Apareceu um cadeado que este computador não pediu: alguém pode se \
@@ -510,6 +521,13 @@ const EN: Words = Words {
     update_waiting: "A new version has waited for 7 nights, as the server was in use. \
         Update in Settings when you can.",
     away_from_to: ["The server was away from", "to"],
+    why_out: [
+        "It was turned off.",
+        "It restarted.",
+        "The memory ran out.",
+        "The power went out.",
+        "The program stopped without warning.",
+    ],
     memory_filling: [
         "The memory is nearly full. What takes most of it: the bots at work.",
         "The memory is nearly full. What takes most of it: the browser of the bots.",
@@ -532,6 +550,7 @@ const EN: Words = Words {
     too_long: "The request is too long to show here. Answer it on the screen.",
     tied: "Connected. Notices arrive here.",
     no_conversation: "There is no conversation to take this message yet.",
+    bots_paused: "The bots are paused. Your message is kept and answered when they are back.",
     reminder: "Reminder",
     calling: "Is calling you",
     another_may_pretend: "A lock this computer did not ask for was made: someone may pretend to \

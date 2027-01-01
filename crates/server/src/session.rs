@@ -462,7 +462,7 @@ impl Session {
             Command::BackUp => {
                 let app = Arc::clone(&self.app);
                 let made = async move {
-                    app.backups.make(&app.core).await;
+                    app.backups.make(&app.core, &app.history).await;
                     Ok(())
                 };
                 return self.settings_later(request, false, made);
@@ -645,6 +645,7 @@ impl Session {
             Command::Explain { approval_id } => return self.explain_request(request, approval_id),
             Command::Inside(command) => self.inside(command).await,
             Command::Ties(command) => self.ties(command).await,
+            Command::Machines(command) => self.machines(command).await,
             // A model is asked, which takes as long as an answer does.
             Command::Group(GroupCommand::SumUpMissed { conversation_id }) => {
                 return self.sum_up_missed(request, conversation_id);
@@ -2183,6 +2184,7 @@ impl Session {
             | Command::Care(_)
             | Command::Inside(_)
             | Command::Ties(_)
+            | Command::Machines(_)
             | Command::Group(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
@@ -3000,6 +3002,8 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) | CoreError::Store(StoreError::Refused(_)) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
+        CoreError::Paused => Reason::Paused,
+        CoreError::NotCopied => Reason::NotCopied,
         CoreError::Store(StoreError::Changed) => Reason::Changed,
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
         CoreError::Store(StoreError::Masked) => Reason::Masked,
@@ -3023,6 +3027,8 @@ fn explain(error: &CoreError) -> (String, Option<String>) {
         | CoreError::OverLimit
         | CoreError::Offline
         | CoreError::Busy
+        | CoreError::Paused
+        | CoreError::NotCopied
         | CoreError::Store(
             StoreError::NotFound(_)
             | StoreError::Removed

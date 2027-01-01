@@ -282,7 +282,9 @@ pub(crate) fn trusted(root: Option<&Path>) -> Result<RootCertStore> {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
     if let Some(root) = root {
-        roots.add(CertificateDer::from_pem_file(root).context("not a certificate")?)?;
+        for certificate in CertificateDer::pem_file_iter(root).context("not a certificate")? {
+            roots.add(certificate.context("not a certificate")?)?;
+        }
     }
     Ok(roots)
 }

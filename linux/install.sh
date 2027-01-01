@@ -9,6 +9,9 @@
 #   sh install.sh update | status
 #   sh install.sh uninstall [--delete-data] [--yes]
 #
+# `--join <word>` puts the new server in the account of the app that wrote the line, with nothing
+# to type after.
+#
 # `--domain` is only for whoever has one: a server answers at its own address without it, and
 # `--certificate <file> --certificate-key <file>` are its own certificate. `--no-tools` and
 # `--no-browser` leave the bots without Claude Code and Codex, or without a browser.
@@ -242,6 +245,8 @@ check_name() {
         stop "$(t "$name leads to $there and not to this server, which is at" \
             "$name leva a $there e não a este servidor, que está em") $(printf '%s' "$public" | tr '\n' ' ')"
     fi
+    # Without a domain of their own, a server is reached through the account, which needs no port.
+    [ -z "$domain" ] && [ -z "$(printenv ANARCHY_NO_ACCOUNTS)" ] && return 0
     warn "$(t "This server is behind a router: ports 80 and 443 of $there have to reach it." \
         "Este servidor está atrás de um roteador: as portas 80 e 443 de $there precisam chegar a ele.")"
 }
@@ -666,7 +671,7 @@ install_server() {
     }
     step 'HTTPS on' 'HTTPS ligado'
     step 'It comes back by itself after a restart' 'Volta sozinho se reiniciar'
-    as_server "$home/current/anarchy-bot" welcome
+    as_server "$home/current/anarchy-bot" welcome ${join:+--invite "$join"}
     # What this server says by itself, and how to stop it, told once.
     [ -z "$fresh" ] || as_server "$home/current/anarchy-bot" map --data "$data/private"
 }
@@ -965,7 +970,7 @@ uninstall() {
 
 parse() {
     command=install chosen='' domain='' from='' version='' yes='' delete='' no_tools='' no_browser=''
-    certificate='' certificate_key=''
+    certificate='' certificate_key='' join=''
     case ${1:-} in
         install | setup | update | status | link | uninstall | apply)
             command=$1
@@ -979,7 +984,7 @@ parse() {
             --no-tools) no_tools=1 ;;
             --no-browser) no_browser=1 ;;
             --computer | --server | --docker) chosen=${1#--} ;;
-            --domain | --name | --from | --version | --certificate | --certificate-key)
+            --domain | --name | --from | --version | --certificate | --certificate-key | --join)
                 [ $# -gt 1 ] || stop "$(t "$1 needs a value" "$1 precisa de um valor")"
                 case $1 in
                     --domain | --name) domain=$2 ;;
@@ -987,6 +992,14 @@ parse() {
                     --version) version=${2#v} ;;
                     --certificate) certificate=$2 ;;
                     --certificate-key) certificate_key=$2 ;;
+                    # The word of the app: only what one is made of, as it goes on a command.
+                    --join)
+                        case $2 in
+                            '' | *[!A-Za-z0-9-]*) stop "$(t 'this word does not work: ask the app for a new line' \
+                                'esta palavra não serve: peça outra linha no app')" ;;
+                        esac
+                        join=$2
+                        ;;
                 esac
                 shift
                 ;;
