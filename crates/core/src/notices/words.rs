@@ -92,6 +92,10 @@ pub(super) struct Words {
     pub(super) already_answered: &'static str,
     pub(super) too_long: &'static str,
     pub(super) tied: &'static str,
+    /// Before and after the name of the account a chat was tied to.
+    pub(super) tied_as: [&'static str; 2],
+    /// Before and after the number a chat that wants to be tied is told.
+    pub(super) tie_number: [&'static str; 2],
     pub(super) no_conversation: &'static str,
     pub(super) bots_paused: &'static str,
     pub(super) reminder: &'static str,
@@ -363,6 +367,8 @@ const PT: Words = Words {
     already_answered: "Este pedido já foi respondido",
     too_long: "O pedido é grande demais para mostrar aqui. Responda pela tela.",
     tied: "Conectado. Os avisos chegam aqui.",
+    tied_as: ["Conectado à conta de ", ". Os avisos chegam aqui."],
+    tie_number: ["Para vincular esta conversa, toque em ", " no anarchy."],
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
     bots_paused: "Os bots estão em pausa. Sua mensagem fica guardada e é respondida quando forem retomados.",
     reminder: "Lembrete",
@@ -591,6 +597,8 @@ const EN: Words = Words {
     already_answered: "This request was already answered",
     too_long: "The request is too long to show here. Answer it on the screen.",
     tied: "Connected. Notices arrive here.",
+    tied_as: ["Connected to the account of ", ". Notices arrive here."],
+    tie_number: ["To link this chat, tap ", " in anarchy."],
     no_conversation: "There is no conversation to take this message yet.",
     bots_paused: "The bots are paused. Your message is kept and answered when they are back.",
     reminder: "Reminder",

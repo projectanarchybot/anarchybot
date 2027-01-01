@@ -1,18 +1,14 @@
 //! Signing accounts in from the app, leaving them, and installing their programs, with the fake
 //! tools.
 
-use std::{
-    io::{self, Write},
-    sync::{Arc, Mutex, PoisonError},
-    time::Duration,
-};
+use std::time::Duration;
 
 use anarchy_core::{AccountEntry, EntryFailure, EntryStep, InstallFailure, InstallStep, Secret};
 use anarchy_store::{AccountId, ProviderId};
-use engine_lab::{Serving, install_fake};
+use engine_lab::{Logged, Serving, install_fake};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
-use tracing_subscriber::{filter::LevelFilter, util::SubscriberInitExt};
+use tracing_subscriber::filter::LevelFilter;
 
 use super::{
     accounts::root,
@@ -111,31 +107,9 @@ fn written(folder: &Path, text: &str) -> Result<bool> {
     Ok(false)
 }
 
-#[derive(Clone, Default)]
-struct Logged(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Logged {
-    fn write(&mut self, part: &[u8]) -> io::Result<usize> {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.extend_from_slice(part);
-        Ok(part.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 #[tokio::test]
 async fn the_code_of_the_page_signs_the_account_in_and_is_written_nowhere() -> Result<()> {
-    let logged = Logged::default();
-    let writer = logged.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(LevelFilter::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    // Of this thread, where all of the core of this test runs.
-    let _capture = subscriber.set_default();
+    let (logged, _capture) = Logged::capture(LevelFilter::TRACE);
     let (team, _folder, _) = own_fake(|_| {}).await?;
 
     let (id, entry) = begun(&team, Engine::Claude).await?;
@@ -160,8 +134,7 @@ async fn the_code_of_the_page_signs_the_account_in_and_is_written_nowhere() -> R
     entry_at(&team, &id, EntryStep::Done).await?;
     assert!(signed_in(&team, &id).await?);
 
-    let told = logged.0.lock().unwrap_or_else(PoisonError::into_inner);
-    let told = String::from_utf8_lossy(&told);
+    let told = logged.text();
     for secret in [CODE, "state=fake"] {
         assert!(!told.contains(secret), "{told}");
         assert!(!written(&root(&team)?, secret)?);

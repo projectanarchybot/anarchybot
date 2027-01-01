@@ -49,7 +49,7 @@ pub(crate) fn signed(value: &impl Serialize, purpose: Purpose, key: &Identity) -
     format!("{}.{signature}", URL_SAFE_NO_PAD.encode(written))
 }
 
-/// What the holder of `key` signed for `purpose`.
+/// What the holder of `key` signed for `purpose`, when it is not larger than `largest`.
 pub(crate) fn opened<T: DeserializeOwned>(
     written: &str,
     purpose: Purpose,

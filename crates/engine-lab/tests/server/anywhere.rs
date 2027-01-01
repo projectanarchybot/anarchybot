@@ -42,7 +42,7 @@ use super::{
 
 mod lending;
 
-const DOMAIN: &str = "lab.test";
+pub(super) const DOMAIN: &str = "lab.test";
 const COMPUTER: &str = "Casa";
 /// A file that takes many turns of the line.
 const BIG: usize = 8 * 1024 * 1024;
@@ -53,9 +53,9 @@ const PHONE: &str = "Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/
 const LAPTOP: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
 
 /// The service of the accounts and what stands around it.
-struct World {
-    authority: Authority,
-    bridge: Bridge,
+pub(super) struct World {
+    pub(super) authority: Authority,
+    pub(super) bridge: Bridge,
     log: FakeLog,
     /// What signs the certificates of the names.
     root: CertificateDer<'static>,
@@ -63,7 +63,7 @@ struct World {
 }
 
 impl World {
-    async fn new() -> Result<Self> {
+    pub(super) async fn new() -> Result<Self> {
         let mut authority = Authority::new()?;
         let leaf = authority
             .signer
@@ -88,7 +88,7 @@ impl World {
     }
 
     /// A home of its own, in no account yet, and a tab of the person at its computer.
-    async fn home(&self, tune: impl FnOnce(&mut Config)) -> Result<(Running, Tab)> {
+    pub(super) async fn home(&self, tune: impl FnOnce(&mut Config)) -> Result<(Running, Tab)> {
         let folders = Folders::new()?;
         let mut config = self.config(&folders)?;
         tune(&mut config);
@@ -197,7 +197,7 @@ impl World {
 
     /// Puts the home in the account, as a person at its computer does, and waits until it
     /// serves its name.
-    async fn join(&self, owner: &mut Tab) -> Result<String> {
+    pub(super) async fn join(&self, owner: &mut Tab) -> Result<String> {
         let url = self.ask(owner).await?;
         self.signs_in_at(owner, &url).await
     }

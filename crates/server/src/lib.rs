@@ -99,7 +99,9 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now};
+use anarchy_core::{
+    AccountFolders, CentralEntry, Core, Included, Limit, Settings, Vault, WhyOut, files_in, now,
+};
 use anarchy_platform::{files::create_private_folder, program, relayed};
 use anarchy_store::{PersonId, Store};
 use anyhow::{Context, Result, anyhow, ensure};
@@ -361,7 +363,7 @@ pub(crate) struct App {
     seen: general::Seen,
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
-    anywhere: Anywhere,
+    anywhere: Arc<Anywhere>,
     /// A move to another computer of the account, and what comes from one.
     relocating: relocating::Relocating,
     /// The folder the projects are in, absolute.
@@ -449,7 +451,7 @@ impl Server {
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
         let contained = config.updates.contained || config.updates.in_volume;
-        let anywhere = Anywhere::new(&config.anywhere, &data)?;
+        let anywhere = Arc::new(Anywhere::new(&config.anywhere, &data)?);
         let name = anywhere.name().map(|name| format!("https://{name}"));
         let closed_hosts = [&address, &preview_address, &name]
             .into_iter()
@@ -571,6 +573,12 @@ impl Server {
         own_ports.extend(anywhere.ports());
         settings.browsing.own_ports.clone_from(&own_ports);
         settings.browsing.closed_hosts = closed_hosts;
+        let central = anywhere
+            .exists()
+            .then(|| anywhere::Central::new(Arc::clone(&anywhere)));
+        settings.central = central
+            .clone()
+            .map(|central| central as Arc<dyn CentralEntry>);
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
@@ -706,6 +714,13 @@ impl Server {
             // Not given up halfway: it says goodbye by itself when the server stops.
             app.tasks
                 .spawn(anywhere::run(Arc::clone(&app), stop.clone()));
+        }
+        if let Some(central) = central {
+            app.spawn(anywhere::keep_entry(
+                Arc::clone(&app),
+                central,
+                stop.clone(),
+            ));
         }
         // What was paused to move is working again where it arrived.
         if resume_moved {

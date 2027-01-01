@@ -74,7 +74,7 @@
         code={number.code}
         open={number.code ? { href: chatOf(number.number, number.code), label: t.notices.openWhatsapp } : undefined}
         chatting={t.notices.chatWithNumber(number.number)}
-        change={(question) => void change(question)}
+        {change}
       />
       {#if setup?.state === 'failed'}
         <Alert>{setup.problem === 'permission' ? t.notices.setup.permission(setup.permission ?? '') : t.notices.setup.problems[setup.problem]}</Alert>

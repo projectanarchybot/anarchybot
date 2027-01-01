@@ -277,7 +277,7 @@ impl Inner {
         let (user, password, google) = match credentials {
             Credentials::None => (String::new(), None, false),
             Credentials::Password { user, password } => (user, Some(password), false),
-            Credentials::Google => (String::new(), None, true),
+            Credentials::Google(email) => (email, None, true),
         };
         let vault = self.accounts.vault()?;
         let id = CalendarId::random();
@@ -402,8 +402,8 @@ enum Credentials<'a> {
         user: String,
         password: &'a Secret,
     },
-    /// The Google account of the person.
-    Google,
+    /// The Google account of the person, by its address.
+    Google(String),
 }
 
 impl Inner {
@@ -422,7 +422,8 @@ impl Inner {
             Address::parse(&address).map_err(|_| CoreError::Invalid("no calendar there"))?;
         let person = person.clone();
         let kind = CalendarKind::Caldav;
-        self.link_calendar(person, kind, "Google Agenda", &address, Credentials::Google)
+        let credentials = Credentials::Google(email.to_owned());
+        self.link_calendar(person, kind, "Google Agenda", &address, credentials)
             .await?;
         self.tell(Event::Calendar);
         Ok(())
@@ -499,7 +500,7 @@ impl Core {
     pub async fn remove_calendar(&self, person: PersonId, id: CalendarId) -> Result<(), CoreError> {
         let store = &self.inner.store;
         store.remove_calendar(person.clone(), id).await?;
-        self.inner.google_left(&person).await?;
+        self.inner.app_logins_left(&person).await?;
         self.inner.tell(Event::Calendar);
         Ok(())
     }

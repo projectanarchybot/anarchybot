@@ -18,10 +18,11 @@ pub struct Registration {
     pub sealed: Sealed,
 }
 
-/// The Google account a person linked their e-mail or calendar with.
+/// An account of another a person linked their e-mail or calendar with.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GoogleLogin {
+pub struct AppLogin {
     pub person: PersonId,
+    pub provider: String,
     pub email: String,
     pub sealed: Sealed,
 }
@@ -121,21 +122,38 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// The accounts of others the apps of a person sign in with, the first linked first.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn google_login(&self, person: PersonId) -> Result<Option<GoogleLogin>, StoreError> {
+    pub async fn app_logins(&self, person: PersonId) -> Result<Vec<AppLogin>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT email, nonce, value FROM google_logins WHERE person_id = ?1";
+            let sql = "SELECT provider, email, nonce, value FROM app_logins WHERE person_id = ?1
+                ORDER BY rowid";
             let mut query = connection.prepare_cached(sql)?;
-            let found = query.query_row([&person], |row| {
-                Ok(GoogleLogin {
+            let found = query.query_map([&person], |row| {
+                Ok(AppLogin {
                     person: person.clone(),
-                    email: row.get(0)?,
-                    sealed: sealed(row, 1)?,
+                    provider: row.get(0)?,
+                    email: row.get(1)?,
+                    sealed: sealed(row, 2)?,
                 })
-            });
-            Ok(found.optional()?)
+            })?;
+            Ok(found.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// Whether any person of this server signs in with this provider.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn any_app_login(&self, provider: &'static str) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM app_logins WHERE provider = ?1)";
+            Ok(connection.query_row(sql, [provider], |row| row.get(0))?)
         })
         .await
     }
@@ -143,16 +161,19 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn put_google_login(&self, login: GoogleLogin) -> Result<(), StoreError> {
+    pub async fn put_app_login(&self, login: AppLogin) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "INSERT OR REPLACE INTO google_logins (person_id, email, nonce, value)
-                VALUES (?1, ?2, ?3, ?4)";
-            let GoogleLogin {
+            let sql = "INSERT INTO app_logins (person_id, provider, email, nonce, value)
+                VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (person_id, provider, email)
+                DO UPDATE SET nonce = excluded.nonce, value = excluded.value";
+            let AppLogin {
                 person,
+                provider,
                 email,
                 sealed,
             } = login;
-            connection.execute(sql, params![person, email, sealed.nonce, sealed.value])?;
+            let row = params![person, provider, email, sealed.nonce, sealed.value];
+            connection.execute(sql, row)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -161,10 +182,16 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_google_login(&self, person: PersonId) -> Result<(), StoreError> {
+    pub async fn remove_app_login(
+        &self,
+        person: PersonId,
+        provider: String,
+        email: String,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "DELETE FROM google_logins WHERE person_id = ?1";
-            connection.execute(sql, [person])?;
+            let sql = "DELETE FROM app_logins WHERE person_id = ?1 AND provider = ?2
+                AND email = ?3";
+            connection.execute(sql, params![person, provider, email])?;
             Ok(())
         };
         self.writer.write(change).await

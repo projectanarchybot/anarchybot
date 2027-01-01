@@ -3,9 +3,10 @@
 
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
+use anarchy_line::entry::Provider;
 use anarchy_store::{ConnectorId, StoreError};
 use anarchy_tools::{Address, AuthServer, Client, Granted, Oauth, OauthError};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,9 @@ pub(crate) struct Login {
     pub(crate) tokens: Option<Tokens>,
     /// The tokens were refused for good: the person has to sign in again.
     pub(crate) lost: bool,
+    /// It was entered by our one registration, whose client has no secret here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) central: Option<Provider>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -59,6 +63,8 @@ pub(crate) struct Held {
     pub(crate) login: Mutex<Option<Login>>,
     /// Grows with every change of the tokens, so that a link knows it has an old one.
     renewals: AtomicU64,
+    /// The last renewal got no answer: a token refused since is not a sign-in that ended.
+    unreached: AtomicBool,
 }
 
 impl std::fmt::Debug for Held {
@@ -73,6 +79,7 @@ impl Held {
             address,
             login: Mutex::new(login),
             renewals: AtomicU64::new(0),
+            unreached: AtomicBool::new(false),
         }
     }
 
@@ -82,6 +89,10 @@ impl Held {
 
     pub(crate) fn changed(&self) {
         self.renewals.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) fn unreached(&self) -> bool {
+        self.unreached.load(Ordering::Acquire)
     }
 
     /// Whether there is a token to use.
@@ -148,6 +159,11 @@ impl Inner {
         let Some(tokens) = login.tokens.take() else {
             return;
         };
+        match self.revoked_by_the_service(login, &tokens.access).await {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(error) => return log("could not take back a token", &error),
+        }
         let oauth = Oauth::new(self.connectors.guarded.clone(), address.clone());
         // The refresh token first: without it the access token ends on its own.
         for token in tokens.refresh.iter().chain([&tokens.access]) {
@@ -165,6 +181,7 @@ impl Inner {
             if let Some(mut login) = login.take()
                 && let Ok(address) = Address::parse(&login.address)
             {
+                self.spare_the_grant(id, &mut login).await?;
                 self.revoke(&address, &mut login).await;
             }
             held.changed();
@@ -221,11 +238,10 @@ impl Inner {
                 let Some(address) = link.address.clone() else {
                     return;
                 };
-                let oauth = Oauth::new(self.connectors.guarded.clone(), address);
-                let asked = oauth
-                    .refresh(&login.server, &login.client, refresh, &login.resource)
-                    .await;
-                match asked {
+                let renewed = self.refreshed(login, address, refresh).await;
+                let unreached = matches!(renewed, Err(OauthError::Unreachable));
+                held.unreached.store(unreached, Ordering::Release);
+                match renewed {
                     Ok(granted) => {
                         login.tokens = Some(Tokens::new(granted, tokens.refresh.clone()))
                     }

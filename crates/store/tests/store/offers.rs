@@ -130,6 +130,7 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
         last_uid: None,
         error: None,
         google: false,
+        microsoft: false,
         signature: String::new(),
         other_address: String::new(),
         use_other: false,

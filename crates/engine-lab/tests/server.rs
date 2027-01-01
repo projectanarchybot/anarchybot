@@ -34,6 +34,8 @@ mod conversations;
 mod copies;
 #[path = "server/entering.rs"]
 mod entering;
+#[path = "server/entry.rs"]
+mod entry;
 #[path = "server/faces.rs"]
 mod faces;
 #[path = "server/files.rs"]
@@ -70,6 +72,8 @@ mod notices;
 mod noting;
 #[path = "server/oauth.rs"]
 mod oauth;
+#[path = "server/one_touch.rs"]
+mod one_touch;
 #[path = "server/pages.rs"]
 mod pages;
 #[path = "server/people.rs"]
@@ -112,6 +116,8 @@ mod terminal;
 mod ties;
 #[path = "server/tools.rs"]
 mod tools;
+#[path = "server/tying.rs"]
+mod tying;
 #[path = "server/usage_map.rs"]
 mod usage_map;
 #[path = "server/versions.rs"]

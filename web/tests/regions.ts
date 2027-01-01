@@ -34,3 +34,27 @@ export async function refusedByFigma(page: Page) {
   await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
   return figma
 }
+
+/** Registers the bot in the window of its chat, which then waits with the numbers to tap. */
+async function registerChat(page: Page, name: 'Discord' | 'Slack', tokens: string[]) {
+  const chat = dialog(page, name)
+  await expect(chat).toContainText('Falta o cadastro')
+  for (const token of tokens) await chat.getByLabel(token).fill('token-de-exemplo')
+  await chat.getByRole('button', { name: 'Salvar' }).click()
+  await expect(chat.getByRole('button', { name: '47', exact: true })).toBeVisible()
+  return chat
+}
+
+/** From the store. */
+export async function linkingDiscord(page: Page) {
+  await tile(page, 'Discord').click()
+  return registerChat(page, 'Discord', ['Token do bot'])
+}
+
+/** From where notices go, in the settings: the store offers this bot once the service is registered. */
+export async function linkingSlack(page: Page) {
+  await card(page, 'Onde avisar')
+    .getByRole('button', { name: /^Slack/ })
+    .click()
+  return registerChat(page, 'Slack', ['Token do bot', 'Token do app'])
+}

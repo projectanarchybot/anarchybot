@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use anarchy_line::entry::Provider;
 use anarchy_store::{
     BEFORE, CalendarId, CalendarKind, CalendarObject, CalendarSource, CalendarSync, PersonId,
     SourceError, StoreError, Tally,
@@ -135,7 +136,10 @@ impl Inner {
             CalendarKind::Ics => Linked::Feed(Feed { fetcher, address }),
             CalendarKind::Caldav => {
                 let password = match source.google {
-                    true => self.google_token(&source.person_id).await?,
+                    true => {
+                        self.app_token(&source.person_id, Provider::Google, &source.user)
+                            .await?
+                    }
                     false => {
                         let password = source.password.as_ref().ok_or(CoreError::Crypto)?;
                         vault.unseal(&password_id(&source.id), password)?

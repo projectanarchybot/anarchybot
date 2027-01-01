@@ -447,6 +447,10 @@ impl Inner {
             return ConnectorError::Refused;
         }
         match link.held.login.lock().await.as_ref() {
+            // Whoever renews it is out: the sign-in stands, and the next use tries again.
+            Some(login) if login.tokens.is_some() && link.held.unreached() => {
+                return ConnectorError::Offline;
+            }
             Some(login) if login.lost || login.tokens.is_some() => {
                 return ConnectorError::SignInAgain;
             }

@@ -23,8 +23,8 @@ use crate::{
     App, named, tools,
     wire::{
         Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BotLevel, BrowserSession,
-        ChatInfo, ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, PhoneLink,
-        ProviderInfo, SecretInfo, Settings, TerminalSwitch,
+        ChatInfo, ConnectorInfo, EngineInfo, LinkInfo, NoticeInfo, NumberInfo, NumberSetup,
+        PhoneLink, ProviderInfo, SecretInfo, Settings, TerminalSwitch,
     },
 };
 
@@ -74,6 +74,7 @@ pub(crate) async fn read(
         registrations,
         vault_page: app.core.vault_page(&who.person),
         google,
+        entry: app.core.entry_offers(),
         engines: engines.map(engine).collect(),
         accounts: accounts
             .into_iter()
@@ -130,6 +131,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
         registrations,
         vault_page: app.core.vault_page(&who.person),
         google,
+        entry: app.core.entry_offers(),
         engines: engines
             .map(|status| EngineInfo {
                 key_end: None,
@@ -190,6 +192,10 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
         push_key: status.push_key,
         subscribed: status.subscribed,
         bot: status.telegram.map(telegram_info),
+        link: status.telegram_link.filter(|_| owner).map(|link| LinkInfo {
+            phone: link.open.as_deref().and_then(phone_link),
+            failed: link.failed,
+        }),
         slack_bot: status.slack.map(bot_info),
         discord_bot: status.discord.map(bot_info),
         number: status.whatsapp.map(|whatsapp| NumberInfo {
@@ -258,6 +264,8 @@ fn phone_link(open: &str) -> Option<PhoneLink> {
 fn bot_info(bot: BotStatus) -> BotInfo {
     BotInfo {
         phone: None,
+        open: bot.open,
+        wait: bot.wait,
         name: bot.bot,
         chat: ChatInfo {
             tied: bot.tied,

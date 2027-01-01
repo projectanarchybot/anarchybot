@@ -3,6 +3,7 @@
 //! is reached until a person asks to join, and a server started without accounts has none of it.
 
 mod borrowing;
+mod central;
 mod confirming;
 mod door;
 pub(crate) mod entering;
@@ -29,6 +30,7 @@ use serde::Serialize;
 use tokio::sync::{Notify, broadcast};
 
 pub(crate) use borrowing::through;
+pub(crate) use central::{Central, keep as keep_entry};
 pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
 pub(crate) use peers::{Brought, Dialled, Link, plain_label};

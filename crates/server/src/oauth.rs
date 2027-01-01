@@ -23,6 +23,7 @@ use crate::{
 
 pub(crate) const GO: &str = "/oauth/go";
 /// How much of a state names its cookie, so that two sign-ins do not take the place of each other.
+/// Its end: the states this server signs for our service all begin alike.
 const NAMED_BY: usize = 16;
 /// Where the app of a telephone is called back (android/app/src/main/AndroidManifest.xml).
 const APP_RETURN: &str = "anarchybot://signin/return";
@@ -79,7 +80,8 @@ pub(crate) fn linked(outcome: LinkOutcome) -> LinkedNext {
 }
 
 fn cookie_name(state: &str) -> String {
-    let named: String = state.chars().take(NAMED_BY).collect();
+    let skipped = state.chars().count().saturating_sub(NAMED_BY);
+    let named: String = state.chars().skip(skipped).collect();
     format!("anarchy-oauth-{named}")
 }
 

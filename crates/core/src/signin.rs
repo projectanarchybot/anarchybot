@@ -7,10 +7,11 @@ use std::{
     time::Instant,
 };
 
+use anarchy_line::entry::Provider as Entry;
 use anarchy_store::{BrowserId, Connector, ConnectorError, ConnectorId, PersonId, StoreError};
 use anarchy_tools::{
-    Address, Asked, AuthServer, Client, Granted, Oauth, OauthError, Pkce, Protected, Reach,
-    authorize_url, decode_query, random_token,
+    Address, Asked, AuthServer, Client, Oauth, OauthError, Pkce, Protected, Reach, authorize_url,
+    decode_query, random_token,
 };
 
 use crate::{
@@ -110,6 +111,8 @@ pub(crate) struct Leaving<'a> {
     pub(crate) registered_for: Option<String>,
     /// What the service takes besides the standard.
     pub(crate) extra: &'a [(&'a str, &'a str)],
+    /// Goes out by our one registration, and comes back through our service.
+    pub(crate) central: Option<Entry>,
 }
 
 /// A sign-in the person has begun.
@@ -160,9 +163,16 @@ impl Inner {
             client,
             registered_for,
             extra,
+            central,
         } = leaving;
         let pkce = Pkce::new().map_err(failed)?;
-        let state = random_token().map_err(failed)?;
+        let (redirect, state) = match central {
+            Some(_) => {
+                let back = redirect.strip_suffix(RETURN_PATH).unwrap_or(&redirect);
+                self.through_the_service(back)?
+            }
+            None => (redirect, random_token().map_err(failed)?),
+        };
         let nonce = random_token().map_err(failed)?;
         let asked = Asked {
             resource: &found.resource,
@@ -188,6 +198,7 @@ impl Inner {
                 redirect: registered_for,
                 tokens: None,
                 lost: false,
+                central,
             },
             since: Instant::now(),
             by_app: false,
@@ -201,29 +212,6 @@ impl Inner {
         }
         flows.insert(state.clone(), flow);
         Ok(SignInStep::Visit { state, host })
-    }
-
-    /// Changes the code a browser came back with for the tokens.
-    async fn exchanged(
-        &self,
-        login: &Login,
-        code: &str,
-        verifier: &str,
-        redirect: &str,
-    ) -> Result<Granted, CoreError> {
-        let address = crate::connectors::address(&login.address)?;
-        let oauth = Oauth::new(self.connectors.guarded.clone(), address);
-        oauth
-            .exchange(
-                &login.server,
-                &login.client,
-                code,
-                verifier,
-                redirect,
-                &login.resource,
-            )
-            .await
-            .map_err(failed)
     }
 
     pub(crate) async fn connector(&self, id: &ConnectorId) -> Result<Connector, CoreError> {
@@ -272,18 +260,20 @@ impl Core {
             .as_deref()
             .and_then(|key| table.service(key));
         let registered = service.and_then(|service| {
-            let provider = Provider::parse(service.registration.as_deref()?)?;
+            let provider = Provider::parse(service.registration.as_deref()?)?.entry()?;
             Some((provider, service.scopes.clone()))
         });
+        let mut central = None;
         let (found, chosen) = match registered {
             Some((provider, scope)) => {
+                let door = inner.door(provider).await?;
+                central = door.central;
                 let found = Protected {
                     resource: connector.address.clone(),
-                    server: inner.sign_in_server(provider)?,
+                    server: door.server,
                     scope,
                 };
-                let client = inner.registered_client(provider).await?;
-                (found, Choice::Client(client, None))
+                (found, Choice::Client(door.client, None))
             }
             None => {
                 let address = crate::connectors::address(&connector.address)?;
@@ -319,6 +309,7 @@ impl Core {
             client,
             registered_for,
             extra: inner.extra_asked(service),
+            central,
         })
     }
 
@@ -394,18 +385,16 @@ impl Core {
         let id = match flow.target {
             Target::Connector(id) => id,
             Target::App { part, person } => {
-                let granted = inner.exchanged(&login, &code, &flow.verifier, &flow.redirect);
+                let granted = inner.code_exchanged(&login, &code, &flow.verifier, &flow.redirect);
                 let granted = granted.await?;
-                return inner
-                    .signed_in_to_google(part, person, login, granted)
-                    .await;
+                return inner.signed_in_to_app(part, person, login, granted).await;
             }
         };
         let connector = inner.connector(&id).await?;
         if connector.address != login.address {
             return Err(GONE);
         }
-        let granted = inner.exchanged(&login, &code, &flow.verifier, &flow.redirect);
+        let granted = inner.code_exchanged(&login, &code, &flow.verifier, &flow.redirect);
         login.tokens = Some(Tokens::new(granted.await?, None));
         let held = inner.held(&id, &connector.address).await;
         {
@@ -434,6 +423,7 @@ impl Core {
         {
             let mut kept = held.login.lock().await;
             if let Some(login) = kept.as_mut() {
+                inner.spare_the_grant(&id, login).await?;
                 inner.revoke(&address, login).await;
                 login.lost = false;
                 inner.keep_login(&id, login).await?;

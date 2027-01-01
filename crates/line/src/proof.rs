@@ -24,6 +24,12 @@ pub enum Purpose {
     Ticket,
     /// Of the person having typed the password of the account again.
     Confirm,
+    /// Of the state that takes a browser out to sign in to a service and says where it comes back.
+    Entry,
+    /// Of what a home asks the service to do at a service it signed in to.
+    Exchange,
+    /// Of what a home asks about the bot of Telegram being made for it.
+    Bot,
     /// Of the homes of an account, as the service lists them.
     Homes,
     /// Of a home that asks to go out by another, over what their TLS session exports.
@@ -46,6 +52,9 @@ impl Purpose {
             Self::Certify => b"anarchy-line certify\n",
             Self::Ticket => b"anarchy-line ticket\n",
             Self::Confirm => b"anarchy-line confirm\n",
+            Self::Entry => b"anarchy-line entry\n",
+            Self::Exchange => b"anarchy-line exchange\n",
+            Self::Bot => b"anarchy-line bot\n",
             Self::Homes => b"anarchy-line homes\n",
             Self::Way => b"anarchy-line way\n",
             Self::Lend => b"anarchy-line lend\n",

@@ -1,4 +1,4 @@
-//! What arrives from the chats. A chat nobody tied takes only the code that ties it; a tied one
+//! What arrives from the chats. A chat nobody tied takes only what ties it; a tied one
 //! is its person, who may do there what they may at the screen, and nothing more. Everything
 //! else is ignored in silence.
 
@@ -228,7 +228,7 @@ impl Inner {
     }
 
     /// Says something of ours in a chat.
-    async fn say(&self, service: &Service, chat: &str, text: &str) {
+    pub(super) async fn say(&self, service: &Service, chat: &str, text: &str) {
         if let Err(error) = service.send(chat, text, &[]).await {
             log("could not say something in a chat", &error);
         }
@@ -321,13 +321,17 @@ impl Inner {
         }
     }
 
-    /// Ties a chat to whoever's code is typed in it.
+    /// Takes what a chat tied to nobody says: a number is told in Slack and in Discord, and the
+    /// code of a link ties Telegram and WhatsApp.
     async fn tie(
         &self,
         service: &Service,
         language: Language,
         said: Inbound,
     ) -> Result<(), CoreError> {
+        if matches!(service.way(), NoticeWay::Slack | NoticeWay::Discord) {
+            return self.tell_number(service, language, said).await;
+        }
         let Said::Text(typed) = &said.said else {
             return Ok(());
         };
@@ -455,7 +459,11 @@ impl Inner {
                     log("could not send a list to a chat", &error);
                 }
             }
-            // The button that opens a bot, and whatever else it does not know.
+            // The first touch in a bot made by one touch, whose chat is tied already.
+            "/start" if chat.way == NoticeWay::Telegram => {
+                self.say(service, &chat.chat, words.tied).await;
+            }
+            // Whatever else it does not know.
             _ => {}
         }
         Ok(())

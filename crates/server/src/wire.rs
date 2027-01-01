@@ -3,9 +3,9 @@
 use std::{collections::BTreeMap, fmt};
 
 use anarchy_core::{
-    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
-    GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring,
-    SendCopies, Trial, Way, WhyNotice, now,
+    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, EntryOffers,
+    FreeBusyChoices, GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus,
+    Retiring, SendCopies, Trial, Way, WhyNotice, now,
 };
 
 use crate::programs::ProgramsPlace;
@@ -14,14 +14,14 @@ use crate::usage_map::MapState;
 use crate::{pulse, removal, updating};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BoardView, BotDownload, BotSource, BotsRead,
-    Brought, ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
-    FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
-    LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
-    Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
-    RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem, SheetView, ShownCode, SignedSite,
-    SkillVerdict, SlidesView, Sources, Span, Spoken, SpokenLanguage, StoreChanges, StoreListing,
-    TeamRequest, TextView, VoiceStatus, Waiting,
+    Brought, ByKey, CalendarSummary, CellSaved, Changes, ChatWait, DiffLine, DraftInput, Event,
+    EventInput, FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem,
+    LearnedSkill, LinkCard, LinkFailure, Listened, Look, MailAccountSummary, MailFolders, MailList,
+    MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState,
+    PayChoice, Performance, Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot,
+    ReadyService, ReadyTeam, RoutineAgenda, RuleInput, RuleShown, Secret, ServiceProblem,
+    SheetView, ShownCode, SignedSite, SkillVerdict, SlidesView, Sources, Span, Spoken,
+    SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus, Waiting,
 };
 use anarchy_store::SplitRow;
 use anarchy_store::{
@@ -919,6 +919,10 @@ pub(crate) enum Command {
         token: Secret,
         language: Language,
     },
+    /// The bot of Telegram by one touch: a link that takes the owner to make it.
+    LinkTelegram {
+        language: Language,
+    },
     /// A code for the chat of whoever asks, as the next one.
     NewTelegramCode,
     DisconnectTelegram,
@@ -933,8 +937,17 @@ pub(crate) enum Command {
     DisconnectWhatsapp,
     /// Sets the number up at the service again.
     RetryWhatsapp,
-    /// A code for the chat of whoever asks on Slack or Discord.
-    NewChatCode {
+    /// Whoever asks is at the window of Slack or of Discord, and writes to the bot now.
+    AwaitChat {
+        way: NoticeWay,
+    },
+    /// The number whoever asks was told by the bot.
+    PickChatNumber {
+        way: NoticeWay,
+        number: u8,
+    },
+    /// The window was closed before the chat was tied.
+    EndChatWait {
         way: NoticeWay,
     },
     /// Unties the chat of whoever asks.
@@ -2790,6 +2803,8 @@ pub(crate) struct Settings {
     pub(crate) vault_page: Option<String>,
     /// What of Google the apps of whoever asks use.
     pub(crate) google: GoogleApps,
+    /// What a person enters with nothing registered in this server.
+    pub(crate) entry: EntryOffers,
     pub(crate) engines: Vec<EngineInfo>,
     pub(crate) accounts: Vec<AccountInfo>,
     pub(crate) providers: Vec<ProviderInfo>,
@@ -2938,6 +2953,9 @@ pub(crate) struct NoticeInfo {
     pub(crate) subscribed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bot: Option<BotInfo>,
+    /// Linking Telegram by one touch, which only the owner is told of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) link: Option<LinkInfo>,
     /// The number of WhatsApp, when one is linked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) number: Option<NumberInfo>,
@@ -2954,8 +2972,22 @@ pub(crate) struct BotInfo {
     /// Of Telegram, while its chat is to be tied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) phone: Option<PhoneLink>,
+    /// Of Slack and of Discord, while the chat is to be tied: where it opens, and the wait.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) open: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) wait: Option<ChatWait>,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LinkInfo {
+    /// The link to open, while it holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) phone: Option<PhoneLink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<LinkFailure>,
 }
 
 /// A link and the picture of it, drawn as a path over a square of `side` modules.

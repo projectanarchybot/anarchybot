@@ -85,6 +85,7 @@ export const demoSettings: Settings = {
   notices: demoNotices,
   registrations: [],
   google: { mail: [], calendar: [] },
+  entry: { providers: [], down: false },
   terminal: { on: true, needsCode: false },
   linkCards: true,
 }
@@ -108,6 +109,7 @@ export const emptySettings: Settings = {
   notices: { ...demoNotices, subscribed: false, bot: undefined },
   registrations: [],
   google: { mail: [], calendar: [] },
+  entry: { providers: [], down: false },
   terminal: demoSettings.terminal,
   linkCards: true,
 }
@@ -227,8 +229,11 @@ const UNWELCOME_SERVICE = 'figma'
 /** Links a service of the store, as far as the demo goes: what enters by the browser waits for the way back. */
 export function linkService(settings: Settings, key: string, house: boolean): { settings: Settings; next: LinkedNext } {
   const service = table.services.find((one) => one.key === key)
-  if (!service) throw new Refusal('missing')
+  if (!service && key !== 'microsoft-mail') throw new Refusal('missing')
   if (key === UNWELCOME_SERVICE) return { settings, next: { state: 'unwelcome' } }
+  // Entering by an account waits for the way back, as on a server. Microsoft's is of no service of the store.
+  if (!service || (settings.entry.providers.length > 0 && service.enters === 'app'))
+    return { settings, next: { state: 'visit', id: key, path: '/oauth/go?state=demo', host: 'accounts.google.com' } }
   const before = settings.connectors.find((one) => one.service === key && (one.mine === true) !== house)
   const id = before?.id ?? `${key}-${house ? 'house' : 'mine'}`
   // Gmail and Agenda are of an app: signing in to Google puts them there.
@@ -307,11 +312,21 @@ const withNotices = (settings: Settings, change: Partial<Notices>): Settings => 
   notices: { ...settings.notices, ...change },
 })
 
+/** As a server whose account offers the bot of Telegram by one touch. */
+export const offeringOneTouch = (settings: Settings): Settings => withNotices(settings, { link: {} })
+
 /** Drawn as a code to be read is, with its three corners; no camera reads it. */
 const corner = (x: number, y: number) => `M${x} ${y}h7v7h-7zm1 1v5h5v-5zm1 1h3v3h-3z`
 const phone = { open: 'https://t.me/seu_time_bot?start=K7QM4XWP', side: 21, path: [corner(0, 0), corner(14, 0), corner(0, 14), 'M9 9h3v3h-3zM14 14h2v2h-2zM17 17h4v4h-4z'].join('') }
 const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP', phone }
-const untiedChat = { name: 'anarchy', tied: false, code: 'K7QM4XWP' }
+/** As the server of Discord or of Slack says where the chat opens. */
+const untiedChat = (way: AppChat) => ({ name: 'anarchy', tied: false, open: way === 'slack' ? 'https://slack.com/app_redirect?app=A123' : 'https://discord.com/users/500' })
+const tiedChat = { name: 'anarchy', tied: true }
+/** As once somebody wrote to the bot, whose number is the one in the middle. */
+const TOLD = 47
+/** As if more chats than a wait takes had written meanwhile, to show a wait that is over. */
+const CROWDED = 81
+const waited = { numbers: [23, TOLD, CROWDED] }
 const botOfChat = (way: AppChat) => (way === 'slack' ? 'slackBot' : 'discordBot')
 /** The registrations that are a chat, and whose. */
 const CHAT_OF: Partial<Record<Registrable, AppChat>> = { slackChat: 'slack', discord: 'discord' }
@@ -323,7 +338,7 @@ function registered(settings: Settings, { provider, values, house, agents }: Ext
   const one = { provider, house: !isVault(provider) || house === true, shown, agents }
   const rest = settings.registrations.filter((other) => other.provider !== provider || other.house !== one.house)
   const next = { ...settings, registrations: [...rest, one] }
-  return chat ? withNotices(next, { [botOfChat(chat)]: untiedChat }) : next
+  return chat ? withNotices(next, { [botOfChat(chat)]: untiedChat(chat) }) : next
 }
 
 function unregistered(settings: Settings, provider: Registrable, house: boolean): Settings {
@@ -449,6 +464,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       return withNotices(settings, { remindUnread: question.on })
     case 'setNoticeText':
       return withNotices(settings, { withText: question.on })
+    case 'linkTelegram':
+      return withNotices(settings, { link: { phone } })
     case 'connectTelegram':
     case 'newTelegramCode':
       return withNotices(settings, { bot: untiedBot })
@@ -462,10 +479,18 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'disconnectWhatsapp':
       return withNotices(settings, { number: undefined })
     case 'untieChat':
-      if (question.way === 'slack' || question.way === 'discord') return withNotices(settings, { [botOfChat(question.way)]: untiedChat })
+      if (question.way === 'slack' || question.way === 'discord') return withNotices(settings, { [botOfChat(question.way)]: untiedChat(question.way) })
       return withNotices(settings, question.way === 'whatsapp' ? { number: untiedNumber } : { bot: untiedBot })
-    case 'newChatCode':
-      return withNotices(settings, { [botOfChat(question.way)]: untiedChat })
+    case 'awaitChat':
+      return withNotices(settings, { [botOfChat(question.way)]: { ...untiedChat(question.way), wait: waited } })
+    // The window also says it once the chat is tied or the bot is gone, when there is no wait to end.
+    case 'endChatWait':
+      return settings.notices[botOfChat(question.way)]?.wait ? withNotices(settings, { [botOfChat(question.way)]: untiedChat(question.way) }) : settings
+    case 'pickChatNumber': {
+      const failed = question.number === CROWDED ? ('crowded' as const) : ('missed' as const)
+      const missed = { ...untiedChat(question.way), wait: { numbers: [], failed } }
+      return withNotices(settings, { [botOfChat(question.way)]: question.number === TOLD ? tiedChat : missed })
+    }
     case 'register':
       return registered(settings, question)
     case 'unregister':

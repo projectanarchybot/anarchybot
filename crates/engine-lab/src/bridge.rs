@@ -12,18 +12,31 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use anarchy_core::CentralEntry;
 use anarchy_line::{
     ALPN, Confirmation, EXPORTER, Event, Homes, Identity, Join, Limits, Line, Message, PORTS, Peer,
-    Purpose, Refusal, ServerPass, SiteAsk, Ticket, VERSION, challenge, is_challenge_value,
-    is_this_computer, mark, verify, verify_certify,
+    Purpose, Refusal, ServerPass, SiteAsk, Ticket, VERSION, challenge,
+    entry::{ASK, Ask, OFFERS, seal},
+    is_challenge_value, is_this_computer, mark,
+    telegram::{self, Want},
+    verify, verify_certify,
 };
-use anarchy_tools::provider;
+use anarchy_tools::{OauthError, provider};
 use anyhow::{Context, Result, bail, ensure};
+use http_body_util::{BodyExt, Full};
+use hyper::{
+    Method, Request, Response, StatusCode,
+    body::{Bytes, Incoming},
+    server::conn::http1,
+    service::service_fn,
+};
+use hyper_util::rt::TokioIo;
 use rustls::{
     ServerConfig,
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
     server::Acceptor,
 };
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, join},
     net::{TcpListener, TcpStream},
@@ -31,6 +44,8 @@ use tokio::{
 };
 use tokio_rustls::TlsAcceptor;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+use crate::PretendedEntry;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 /// Between two cuts of the lines, as the bridge falls.
@@ -104,6 +119,8 @@ struct Shared {
     forged: Mutex<Option<String>>,
     /// The service is given a key of the bridge for every code, as if it were the home's.
     impostor: AtomicBool,
+    /// The site of the accounts, once a test has it enter services.
+    site: Mutex<Option<Site>>,
     /// The service knows nothing of homes that lend their internet, as one of before.
     lists_nobody: AtomicBool,
 }
@@ -247,6 +264,12 @@ impl Shared {
     }
 }
 
+#[derive(Clone)]
+struct Site {
+    encryption: Arc<ServerConfig>,
+    entry: Arc<PretendedEntry>,
+}
+
 pub struct Bridge {
     port: u16,
     shared: Arc<Shared>,
@@ -262,14 +285,7 @@ impl Bridge {
     ///
     /// Fails when the certificate cannot be used or no port can be had.
     pub async fn start(domain: &str, chain: &str, key: &str) -> Result<Self> {
-        let chain = CertificateDer::pem_slice_iter(chain.as_bytes());
-        let chain = chain.collect::<Result<Vec<_>, _>>()?;
-        let key = PrivateKeyDer::from_pem_slice(key.as_bytes())?;
-        let mut encryption = ServerConfig::builder_with_provider(Arc::new(provider()))
-            .with_safe_default_protocol_versions()?
-            .with_no_client_auth()
-            .with_single_cert(chain, key)?;
-        encryption.alpn_protocols = vec![ALPN.to_vec()];
+        let encryption = showing(chain, key, ALPN)?;
         let shared = Arc::new(Shared {
             domain: domain.to_owned(),
             encryption: Arc::new(encryption),
@@ -287,6 +303,7 @@ impl Bridge {
             lie: Mutex::default(),
             forged: Mutex::default(),
             impostor: AtomicBool::new(false),
+            site: Mutex::default(),
             lists_nobody: AtomicBool::new(false),
         });
         let mut bridge = Self {
@@ -296,6 +313,23 @@ impl Bridge {
         };
         bridge.up().await?;
         Ok(bridge)
+    }
+
+    /// Has the site of the accounts answer under the domain, at the same port, showing the
+    /// certificate in `chain` with its `key`, and enter services as `entry` does.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the certificate cannot be used.
+    pub fn serve_site(&self, chain: &str, key: &str, entry: Arc<PretendedEntry>) -> Result<()> {
+        let encryption = Arc::new(showing(chain, key, b"http/1.1")?);
+        let mut site = self
+            .shared
+            .site
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *site = Some(Site { encryption, entry });
+        Ok(())
     }
 
     #[must_use]
@@ -622,6 +656,89 @@ impl Bridge {
     }
 }
 
+/// A server that shows the certificate in `chain` with its `key` and speaks `protocol`.
+fn showing(chain: &str, key: &str, protocol: &[u8]) -> Result<ServerConfig> {
+    let chain = CertificateDer::pem_slice_iter(chain.as_bytes());
+    let chain = chain.collect::<Result<Vec<_>, _>>()?;
+    let key = PrivateKeyDer::from_pem_slice(key.as_bytes())?;
+    let mut encryption = ServerConfig::builder_with_provider(Arc::new(provider()))
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_single_cert(chain, key)?;
+    encryption.alpn_protocols = vec![protocol.to_vec()];
+    Ok(encryption)
+}
+
+/// What the site answers to a home that enters services: what is offered, and what only the secret
+/// of our registration does, for a computer of an account.
+async fn answer_site(
+    shared: Arc<Shared>,
+    entry: Arc<PretendedEntry>,
+    request: Request<Incoming>,
+) -> Result<Response<Full<Bytes>>> {
+    let answered = |status, body: Vec<u8>| {
+        let mut response = Response::new(Full::new(Bytes::from(body)));
+        *response.status_mut() = status;
+        Ok(response)
+    };
+    let (method, path) = (request.method().clone(), request.uri().path().to_owned());
+    if method == Method::GET && path == OFFERS {
+        return answered(StatusCode::OK, serde_json::to_vec(&entry.offers())?);
+    }
+    let of_bots = path == telegram::ASK;
+    ensure!(
+        method == Method::POST && (path == ASK || of_bots),
+        "not served: {path}"
+    );
+    let body = request.into_body().collect().await?.to_bytes();
+    let body: Value = serde_json::from_slice(&body)?;
+    let asked = body["asked"].as_str().context("nothing asked")?;
+    let joined = |key: &str| {
+        let homes = shared.homes();
+        homes.get(key).is_some_and(|home| home.name.is_some())
+    };
+    let sealed = |to: &str, value: &Value| -> Result<Vec<u8>> {
+        let sealed = seal(to, &serde_json::to_vec(value)?).context("not a key")?;
+        Ok(json!({ "sealed": sealed }).to_string().into_bytes())
+    };
+    if of_bots {
+        let ask = telegram::Ask::read(asked, shared.time()).context("not what a home asks")?;
+        if !joined(&ask.key) {
+            return answered(StatusCode::GONE, Vec::new());
+        }
+        let refused = |refused| match refused {
+            OauthError::Refused => StatusCode::GONE,
+            _ => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        return match ask.want {
+            Want::Begin { language, .. } => match entry.begin_bot(&language) {
+                Ok(begun) => answered(StatusCode::OK, serde_json::to_vec(&begun)?),
+                Err(error) => answered(refused(error), Vec::new()),
+            },
+            Want::Collect { seal: to, .. } => match entry.collect_bot() {
+                Ok(Some(made)) => {
+                    answered(StatusCode::OK, sealed(&to, &serde_json::to_value(made)?)?)
+                }
+                Ok(None) => answered(StatusCode::NO_CONTENT, Vec::new()),
+                Err(error) => answered(refused(error), Vec::new()),
+            },
+        };
+    }
+    let ask = Ask::read(asked, shared.time()).context("not what a home asks")?;
+    if !joined(&ask.key) {
+        return answered(StatusCode::GONE, Vec::new());
+    }
+    match entry.ask(ask.provider, ask.grant).await {
+        Ok(Some(tokens)) => {
+            let body = sealed(&ask.seal, &serde_json::to_value(tokens)?)?;
+            answered(StatusCode::OK, body)
+        }
+        Ok(None) => answered(StatusCode::NO_CONTENT, Vec::new()),
+        Err(OauthError::Refused) => answered(StatusCode::FORBIDDEN, Vec::new()),
+        Err(_) => answered(StatusCode::SERVICE_UNAVAILABLE, Vec::new()),
+    }
+}
+
 async fn accept(listener: TcpListener, shared: Arc<Shared>, tasks: TaskTracker) {
     while let Ok((connection, from)) = listener.accept().await {
         let _ = connection.set_nodelay(true);
@@ -647,6 +764,22 @@ async fn take(mut connection: TcpStream, from: SocketAddr, shared: Arc<Shared>) 
             .1
             .export_keying_material([0; 32], EXPORTER, None)?;
         return hear(io, &session, &shared).await;
+    }
+    let site = {
+        let site = shared.site.lock().unwrap_or_else(PoisonError::into_inner);
+        site.clone().filter(|_| name == shared.domain)
+    };
+    if let Some(site) = site {
+        let (read, write) = connection.into_split();
+        let io = join(Cursor::new(greeted).chain(read), write);
+        let io = TlsAcceptor::from(Arc::clone(&site.encryption))
+            .accept(io)
+            .await?;
+        let answering = service_fn(move |request| {
+            answer_site(Arc::clone(&shared), Arc::clone(&site.entry), request)
+        });
+        let serving = http1::Builder::new().serve_connection(TokioIo::new(io), answering);
+        return Ok(serving.await?);
     }
     let line = {
         let homes = shared.homes();

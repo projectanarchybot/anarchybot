@@ -25,6 +25,7 @@ import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
 import { answeredAloud, filled, holdMic, listening, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
+import { disconnectTelegram, linkingDiscord, linkingSlack } from './regions'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -75,6 +76,20 @@ const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { na
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
+/** The pictures of the page arrive after what they are on, and a picture of the screen taken first leaves them blank. */
+const pictured = (page: Page) => page.waitForFunction(() => [...document.images].every((one) => one.complete))
+const entering = (name: string) => async (page: Page) => {
+  await appears('button', name)(page)
+  await pictured(page)
+}
+const waitingToEnter = async (page: Page) => {
+  await page.getByRole('button', { name: 'Entrar com Google' }).click()
+  await expect(page.getByText('Termine de entrar no Google, na outra aba.')).toBeVisible()
+}
+const theWholeOfGoogle = async (page: Page) => {
+  await page.getByRole('main').getByRole('button').filter({ has: page.getByText('Google', { exact: true }) }).first().click()
+  await expect(page.getByRole('heading', { name: 'O que ligar' })).toBeVisible()
+}
 const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar Cora' }).scrollIntoViewIfNeeded()
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
@@ -513,6 +528,20 @@ const removing = async (page: Page) => {
 const telegram = async (page: Page) => {
   await page.getByRole('button', { name: /^Telegram/ }).click()
   await expect(page.getByRole('dialog', { name: 'Telegram' })).toBeVisible()
+}
+
+/** The dialog of a server our bot is offered to, its old bot gone. */
+const oneTouch = async (page: Page) => {
+  await page.getByRole('switch', { name: 'Modo avançado' }).uncheck()
+  await page.goto('/?scene=ties#/configuracoes/avisos')
+  await disconnectTelegram(page)
+}
+
+const linkingBot = async (page: Page) => {
+  await oneTouch(page)
+  const form = page.getByRole('dialog', { name: 'Telegram' })
+  await form.getByRole('button', { name: 'Conectar o Telegram' }).click()
+  await expect(form.getByRole('link', { name: 'Conectar o Telegram' })).toBeVisible()
 }
 
 /** Its dialog once the number is linked, with what is to be typed at the service. */
@@ -1497,6 +1526,11 @@ const screens: Screen[] = [
     { name: 'correio', path: '/?scene=life#/email', prepare: mailLoaded },
     { name: 'ligar-agenda', path: '/?scene=day#/agenda', prepare: appears('heading', 'Conectar a agenda') },
     { name: 'ligar-correio', path: '/?scene=day#/email', prepare: appears('heading', 'Conectar o e-mail') },
+    { name: 'entrar-correio', path: '/?scene=day&entry#/email', prepare: entering('Entrar com Microsoft') },
+    { name: 'entrar-agenda', path: '/?scene=day&entry#/agenda', prepare: entering('Entrar com Google') },
+    { name: 'entrar-fora-do-ar', path: '/?scene=day&entry=down#/email', prepare: entering('Entrar com Google') },
+    { name: 'entrar-esperando', path: '/?scene=day&entry#/email', prepare: waitingToEnter },
+    { name: 'entrar-loja', path: '/?scene=store&entry#/prontos/servicos', prepare: theWholeOfGoogle },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
@@ -1953,6 +1987,22 @@ const screens: Screen[] = [
       ]
     }),
   ),
+  // The bot just registered, its chat to be linked by the number it sent, and a wrong one tapped.
+  ...[
+    { name: 'vincular-discord', path: '/?scene=store#/prontos/servicos', linking: linkingDiscord, tapped: undefined },
+    { name: 'vincular-discord-errado', path: '/?scene=store#/prontos/servicos', linking: linkingDiscord, tapped: '23' },
+    { name: 'vincular-slack', path: '/?scene=still#/configuracoes/avisos', linking: linkingSlack, tapped: undefined },
+  ].flatMap(({ name, path, linking, tapped }): Screen[] => {
+    const prepare = async (page: Page) => {
+      const chat = await linking(page)
+      if (tapped) await chat.getByRole('button', { name: tapped, exact: true }).click()
+    }
+    const shot = { path, prepare, setup: atDrawingHour }
+    return [
+      { ...shot, name },
+      { ...shot, name: `celular-${name}`, size: phone },
+    ]
+  }),
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },
@@ -1983,6 +2033,11 @@ const screens: Screen[] = [
     { name: 'tablet-config-telegram', size: tablet },
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
+  // Telegram by one touch, in the simple mode: before the link, with it, and on the phone.
+  { name: 'config-telegram-apagar', path: '/?scene=ties#/configuracoes', prepare: oneTouch },
+  { name: 'config-telegram-um-toque', path: '/?scene=ties#/configuracoes', prepare: linkingBot },
+  { name: 'celular-config-telegram-um-toque', path: '/?scene=ties#/configuracoes', size: phone, prepare: linkingBot },
+  { name: 'config-telegram-ainda-nao', path: '/?scene=day#/configuracoes/avisos', prepare: async (page) => void (await disconnectTelegram(page)) },
   { name: 'config-whatsapp', path: '/?scene=still#/configuracoes/avisos', prepare: linkingNumber },
   { name: 'celular-config-whatsapp', path: '/?scene=still#/configuracoes/avisos', size: phone, prepare: linkingNumber },
   // Tall enough for every card of the general settings, and each of their dialogs.
@@ -2316,7 +2371,7 @@ const behindTheMenu = (way: BackgroundWay, scene: Scene) => ({
   },
   prepare: async (page: Page) => {
     await expect(page.locator('[data-scene]').first()).toBeAttached()
-    await page.waitForFunction(() => [...document.images].every((one) => one.complete))
+    await pictured(page)
   },
 })
 /** The menu as the boards of its drawings show it: each way, each scene, folded and with no bot. */

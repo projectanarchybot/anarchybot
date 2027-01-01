@@ -8,9 +8,12 @@ use crate::{
     Core, CoreError, Event, Inner,
     catalogue::{Enters, Listing, Service},
     connectors::Whose,
+    google::MICROSOFT_MAIL,
     registrations::Provider,
     signin::SignInStep,
 };
+
+const OF_A_PERSON: &str = "an account of an app is a person's own";
 
 /// What linking came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,13 +85,18 @@ impl Core {
                 "only who runs the house makes a house account",
             ));
         }
+        // Not a service of the store: it is only the e-mail of an account of Microsoft.
+        if key == MICROSOFT_MAIL {
+            if house {
+                return Err(CoreError::Invalid(OF_A_PERSON));
+            }
+            return self.link_microsoft_mail(by.person, browser, origin).await;
+        }
         let table = self.inner.catalogue.now();
         let service = table.service(key).ok_or(StoreError::NotFound("service"))?;
         match service.enters {
             Enters::Browser | Enters::Open => {}
-            Enters::App if house => {
-                return Err(CoreError::Invalid("an account of an app is a person's own"));
-            }
+            Enters::App if house => return Err(CoreError::Invalid(OF_A_PERSON)),
             Enters::App => {
                 return self
                     .link_google_app(service, by.person, browser, origin)
@@ -100,8 +108,10 @@ impl Core {
             }
         }
         // Nothing is made before what the service asks to be registered is there.
-        if let Some(provider) = service.registration.as_deref().and_then(Provider::parse) {
-            self.inner.registered_client(provider).await?;
+        if let Some(provider) = service.registration.as_deref().and_then(Provider::parse)
+            && let Some(provider) = provider.entry()
+        {
+            self.inner.door(provider).await?;
         }
         let owner = (!house).then(|| by.person.clone());
         let connectors = self.inner.store.connectors().await?;

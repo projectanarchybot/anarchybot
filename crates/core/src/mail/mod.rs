@@ -23,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anarchy_line::entry::Provider;
 use anarchy_store::{MailAccount, MailAccountId, MailServer, PersonId, SourceError, StoreError};
 use anarchy_tools::{
     Endpoint, Envelope, Fetcher, Imap, MailError, Password, SignIn, Token, found_servers,
@@ -185,13 +186,14 @@ fn password_id(id: &MailAccountId) -> String {
 struct MailKey {
     user: String,
     secret: Secret,
-    google: bool,
+    /// `secret` is a token of the login of the provider, not a password.
+    token: bool,
 }
 
 impl SignIn for MailKey {
     fn answers(&self, offers: &str) -> (&'static str, Vec<Zeroizing<String>>) {
         let user = &self.user;
-        match self.google {
+        match self.token {
             true => Token {
                 user,
                 token: self.secret.expose(),
@@ -204,6 +206,14 @@ impl SignIn for MailKey {
             .answers(offers),
         }
     }
+}
+
+/// The provider whose login an account signs in with, when it keeps no password.
+pub(crate) fn signed_with(account: &MailAccount) -> Option<Provider> {
+    if account.google {
+        return Some(Provider::Google);
+    }
+    account.microsoft.then_some(Provider::Microsoft)
 }
 
 /// The servers typed, or else the known ones of the provider.
@@ -264,18 +274,23 @@ impl Inner {
         })
     }
 
-    /// What an account signs in with: its password, or a token of the Google account.
+    /// What an account signs in with: its password, or a token of the login of its provider.
     async fn mail_key(&self, account: &MailAccount) -> Result<MailKey, CoreError> {
-        let secret = if account.google {
-            self.google_token(&account.person_id).await?
-        } else {
-            let vault = self.accounts.vault()?;
-            vault.unseal(&password_id(&account.id), &account.password)?
+        let signed = signed_with(account);
+        let secret = match signed {
+            Some(provider) => {
+                self.app_token(&account.person_id, provider, &account.user)
+                    .await?
+            }
+            None => {
+                let vault = self.accounts.vault()?;
+                vault.unseal(&password_id(&account.id), &account.password)?
+            }
         };
         Ok(MailKey {
             user: account.user.clone(),
             secret,
-            google: account.google,
+            token: signed.is_some(),
         })
     }
 
@@ -310,46 +325,45 @@ impl Inner {
         Ok(())
     }
 
-    /// The account of the Google account a person signed in to: the one of its address becomes
-    /// it, and there is never a second one.
-    pub(crate) async fn add_google_mail(
+    /// The account of the login a person just made: the one of its address becomes it, and there
+    /// is never a second one.
+    pub(crate) async fn add_signed_mail(
         self: &Arc<Self>,
         person: &PersonId,
         email: &str,
+        provider: Provider,
     ) -> Result<(), CoreError> {
         let accounts = self.store.mail_accounts(Some(person.clone())).await?;
         let known = accounts
-            .into_iter()
+            .iter()
             .find(|one| one.address.eq_ignore_ascii_case(email));
-        let id = known
-            .as_ref()
-            .map_or_else(MailAccountId::random, |one| one.id.clone());
-        // Nothing of the password is kept: the token comes from the Google account.
+        let id = known.map_or_else(MailAccountId::random, |one| one.id.clone());
+        // Nothing of a password is kept: the token comes from the login.
         let nothing = Secret::new(String::new());
         let nothing = self.accounts.vault()?.seal(&password_id(&id), &nothing)?;
-        if let Some(account) = known {
-            let account = MailAccount {
-                user: email.to_owned(),
-                imap: self.google.places.imap.clone(),
-                smtp: self.google.places.smtp.clone(),
-                google: true,
-                ..account
-            };
-            self.try_mail(&account).await?;
-            self.store.mail_signs_in_with_google(id, nothing).await?;
-            self.tell(Event::Mail);
-            return Ok(());
-        }
-        let account = MailAccount {
+        let (name, (imap, smtp)) = match provider {
+            Provider::Microsoft => ("Outlook", self.microsoft.servers(email)),
+            _ => {
+                let places = &self.google.places;
+                ("Gmail", (places.imap.clone(), places.smtp.clone()))
+            }
+        };
+        // A second account of the provider takes its address for a name.
+        let name = match accounts.iter().any(|one| one.name == name) {
+            true => email,
+            false => name,
+        };
+        let new = MailAccount {
             id,
             person_id: person.clone(),
-            name: "Gmail".to_owned(),
+            name: name.to_owned(),
             address: email.to_owned(),
             user: email.to_owned(),
-            imap: self.google.places.imap.clone(),
-            smtp: self.google.places.smtp.clone(),
+            imap,
+            smtp,
             password: nothing,
-            google: true,
+            google: provider == Provider::Google,
+            microsoft: provider == Provider::Microsoft,
             uid_validity: None,
             last_uid: None,
             error: None,
@@ -357,7 +371,22 @@ impl Inner {
             other_address: String::new(),
             use_other: false,
         };
-        self.keep_mail_account(account).await
+        let Some(known) = known else {
+            return self.keep_mail_account(new).await;
+        };
+        let moved = MailAccount {
+            user: new.user,
+            imap: new.imap,
+            smtp: new.smtp,
+            password: new.password,
+            google: new.google,
+            microsoft: new.microsoft,
+            ..known.clone()
+        };
+        self.try_mail(&moved).await?;
+        self.store.mail_signs_in_by_login(moved).await?;
+        self.tell(Event::Mail);
+        Ok(())
     }
 
     /// The connection of an account: the one kept, while it still answers, or a new one.
@@ -565,6 +594,7 @@ impl Core {
             last_uid: None,
             error: None,
             google: false,
+            microsoft: false,
             signature: String::new(),
             other_address: String::new(),
             use_other: false,
@@ -591,7 +621,7 @@ impl Core {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&id);
-        self.inner.google_left(&person).await?;
+        self.inner.app_logins_left(&person).await?;
         self.inner.tell(Event::Mail);
         Ok(())
     }

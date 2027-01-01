@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Browser, BrowserId, Face, InitialColor, Invitation, InvitationId, MailRule, MailRuleId, Me,
-    PersonId, PhotoChange, Role, Store, backups,
+    Browser, BrowserId, Chat, Face, InitialColor, Invitation, InvitationId, Language, MailRule,
+    MailRuleId, Me, NoticeWay, PersonId, PhotoChange, Role, Store, backups,
 };
 use anyhow::{Context as _, Result};
 use tempfile::TempDir;
@@ -189,5 +189,38 @@ async fn who_leaves_takes_their_rules_of_the_mail_and_who_was_told_when_they_are
     assert!(store.mail_rules(bia.clone()).await?.is_empty());
     assert!(store.free_busy_viewers(bia).await?.is_empty());
     assert!(store.free_busy_viewers(owner).await?.is_empty());
+    Ok(())
+}
+
+// Catches a number that moves a chat from the person it is tied to to whoever tapped it later.
+#[tokio::test]
+async fn a_chat_of_one_person_is_not_taken_by_another() -> Result<()> {
+    let (_folder, store) = invited_store().await?;
+    let entered = browser(99);
+    let joined = store.accept_invitation([1; 32], "Bia".to_owned(), [2; 32], entered.clone(), 0);
+    assert!(joined.await?);
+    let chat = |person: &PersonId, chat: &str| Chat {
+        way: NoticeWay::Slack,
+        person: person.clone(),
+        chat: chat.to_owned(),
+        user: "U1".to_owned(),
+        language: Language::Pt,
+        fresh: false,
+        heard_at: 0,
+    };
+    let owner = PersonId::owner();
+    assert!(store.tie_free_chat(chat(&owner, "D1")).await?);
+
+    // The same chat, and the same user in another.
+    for other in ["D1", "D2"] {
+        let taken = store.tie_free_chat(chat(&entered.person_id, other)).await?;
+        assert!(!taken, "{other}");
+    }
+    let kept = store
+        .chat_of_user(NoticeWay::Slack, "U1".to_owned())
+        .await?;
+    assert_eq!(kept.context("untied")?.person, owner);
+    // Their own chat they may tie again.
+    assert!(store.tie_free_chat(chat(&owner, "D3")).await?);
     Ok(())
 }

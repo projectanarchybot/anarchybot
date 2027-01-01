@@ -46,7 +46,7 @@
   )
 
   const botDetailOf = (way: AppChat, one: ChatBot | undefined) =>
-    !one ? t.notices.notConnected : one.error ? t.notices.appErrors[one.error](chatNames[way]) : one.tied ? t.notices.chatWith(one.name) : t.notices.waitingCode
+    !one ? t.notices.notConnected : one.error ? t.notices.appErrors[one.error](chatNames[way]) : one.tied ? t.notices.chatWith(one.name) : t.notices.waitingChat
 
   async function turn(on: boolean) {
     await asking.run(async () => {
@@ -108,7 +108,7 @@
 </SettingsCard>
 
 {#if connecting === 'telegram'}
-  <TelegramDialog {bot} onclose={() => (connecting = undefined)} />
+  <TelegramDialog {bot} link={notices.link} onclose={() => (connecting = undefined)} />
 {:else if connecting === 'whatsapp'}
   <WhatsappDialog {number} onclose={() => (connecting = undefined)} />
 {:else if connecting}

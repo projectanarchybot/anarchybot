@@ -39,6 +39,8 @@ pub struct MailAccount {
     pub password: Sealed,
     /// It signs in with the person's Google login, and `password` holds nothing.
     pub google: bool,
+    /// The same with a Microsoft login.
+    pub microsoft: bool,
     /// The numbering of the inbox, and the last message of it that was looked at. Absent before
     /// the first look.
     pub uid_validity: Option<u32>,
@@ -170,7 +172,8 @@ pub struct MailLook {
 
 const ACCOUNT: &str = "SELECT id, person_id, name, address, user, imap_host, imap_port, smtp_host,
     smtp_port, password_nonce, password, uid_validity, last_uid, error, signature, other_address,
-    use_other, google FROM mail_accounts";
+    use_other, google,
+    microsoft FROM mail_accounts";
 
 const DRAFT: &str = "SELECT id, person_id, account_id, recipients, subject, text, in_reply_to,
     refs, changed_at, answers, agent_id, conversation_id, unsigned, everyone
@@ -195,8 +198,8 @@ impl Store {
                 ));
             }
             let sql = "INSERT INTO mail_accounts (id, person_id, name, address, user, imap_host,
-                    imap_port, smtp_host, smtp_port, password_nonce, password, google)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
+                    imap_port, smtp_host, smtp_port, password_nonce, password, google, microsoft)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)";
             connection.execute(
                 sql,
                 params![
@@ -212,6 +215,7 @@ impl Store {
                     account.password.nonce,
                     account.password.value,
                     account.google,
+                    account.microsoft,
                 ],
             )?;
             Ok(())
@@ -238,21 +242,31 @@ impl Store {
         .await
     }
 
-    /// An account linked by a password of the app signs in with the Google account from now on,
-    /// and `nothing`, sealed, takes the place of the password.
+    /// An account linked by a password of the app signs in with the account of its provider from
+    /// now on, at the servers of `to`, and `to.password`, which is nothing sealed, takes the place
+    /// of the password.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn mail_signs_in_with_google(
-        &self,
-        id: MailAccountId,
-        nothing: Sealed,
-    ) -> Result<(), StoreError> {
+    pub async fn mail_signs_in_by_login(&self, to: MailAccount) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE mail_accounts SET google = 1, password_nonce = ?2, password = ?3,
-                error = NULL WHERE id = ?1";
-            connection.execute(sql, params![id, nothing.nonce, nothing.value])?;
+            let sql = "UPDATE mail_accounts SET user = ?2, imap_host = ?3, imap_port = ?4,
+                smtp_host = ?5, smtp_port = ?6, password_nonce = ?7, password = ?8, google = ?9,
+                microsoft = ?10, error = NULL WHERE id = ?1";
+            let row = params![
+                to.id,
+                to.user,
+                to.imap.host,
+                to.imap.port,
+                to.smtp.host,
+                to.smtp.port,
+                to.password.nonce,
+                to.password.value,
+                to.google,
+                to.microsoft,
+            ];
+            connection.execute(sql, row)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -693,6 +707,7 @@ fn account_of(row: &Row<'_>) -> rusqlite::Result<MailAccount> {
         other_address: row.get(15)?,
         use_other: row.get(16)?,
         google: row.get(17)?,
+        microsoft: row.get(18)?,
     })
 }
 

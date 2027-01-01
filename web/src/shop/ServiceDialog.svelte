@@ -14,7 +14,6 @@
   import Dialog from '../ui/Dialog.svelte'
   import Icon from '../ui/Icon.svelte'
   import Segmented from '../ui/Segmented.svelte'
-  import Spinner from '../ui/Spinner.svelte'
   import { changed, type Chosen } from './levels'
   import { LinkFlow } from './linking.svelte'
   import { Registering } from './registering.svelte'
@@ -22,6 +21,7 @@
   import ServiceCard from './ServiceCard.svelte'
   import ServiceHead from './ServiceHead.svelte'
   import { partsOf, servicesOf, standingIn, standingOf, wordsOf, type Service } from './services'
+  import WaitingAtSite from './WaitingAtSite.svelte'
   import WhoUses from './WhoUses.svelte'
   import { s } from './words'
 
@@ -58,7 +58,11 @@
   const words = $derived(wordsOf(service))
   const standing = $derived(standingIn(service, app.settings))
   const vault = $derived(service.enters === 'vault')
-  const missing = $derived(form !== undefined && !form.registered)
+  /** Entered by our one registration: nothing has to be registered here. */
+  const ours = $derived(app.settings?.entry.providers.some((one) => one === service.registration) === true)
+  const missing = $derived(form !== undefined && !form.registered && !ours)
+  /** Registering it oneself is then only for who asked for more, or did it already. */
+  const registering = $derived(!ours || app.advanced || form?.registered !== undefined)
   /** The accounts of E-mail or of Agenda that already are of Google, for the part that goes into them. */
   const used = $derived(service.enters === 'app' ? (app.settings?.google[service.key === 'google-gmail' ? 'mail' : 'calendar'] ?? []) : [])
   const signed = $derived(used.find((one) => one.signedIn))
@@ -81,7 +85,7 @@
   const status = $derived.by((): [string, string] => {
     if (listing) return [s.listing[listing], listing === 'unchecked' ? 'text-muted' : 'text-red-ink']
     if (!connector) {
-      if (service.registration && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
+      if (service.registration && !ours && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
       if (signed) return [s.signedAs(signed.name), 'text-green-ink']
       if (used[0]) return [s.withPassword(used[0].name), 'text-muted']
       return standing === 'off' ? [s.official(service.name), 'text-muted'] : [s.isLinked, 'text-green-ink']
@@ -142,7 +146,8 @@
     // Nothing is linked from here, where the service only goes back to the computer of the server.
     if (waiting || flow.step.at === 'atTheComputer') return
     // A vault and the whole of Google are only registered; their parts are linked one by one.
-    if (missing || vault || service.enters === 'parts') return form?.action
+    if (missing || vault) return form?.action
+    if (service.enters === 'parts') return registering ? form?.action : undefined
     if (service.enters === 'app') return signed || !app.participates ? undefined : { label: s.link, run: link }
     if (!mayChange) return
     // One that moved is entered again, unless who uses it was being changed.
@@ -187,16 +192,7 @@
     {#if failure}<Alert>{failure}</Alert>{/if}
 
     {#if waiting}
-      <div class="flex flex-col gap-3" role="status">
-        <p class="flex items-center gap-2 font-semibold">{#if !waiting.closed}<Spinner />{/if}{s.finish(service.name)}</p>
-        {#if waiting.blocked}
-          <a class="flex h-11 items-center self-start rounded-full border border-outline px-4.5 font-medium" href={waiting.path} target="_blank" rel="noopener">{s.openSite(waiting.host)}</a>
-        {/if}
-        {#if waiting.closed}
-          <p class="text-13 text-muted">{s.closed}</p>
-          <Button class="h-11 self-start px-4.5" onclick={link}>{s.tryAgain}</Button>
-        {/if}
-      </div>
+      <WaitingAtSite step={waiting} name={service.name} onagain={link} />
     {:else if flow.step.at === 'atTheComputer'}
       <AtTheComputer name={service.name} />
     {:else if standing === 'ended'}
@@ -267,7 +263,8 @@
           {#if service.privacy}<a class="flex min-h-11 items-center underline" href={service.privacy} target="_blank" rel="noopener noreferrer">{s.privacy}</a>{/if}
         </div>
       {/if}
-      {#if !vault && app.manages}{@render registration()}{/if}
+      {#if ours && app.settings?.entry.down}<p class="text-13 text-muted" role="status">{t.linking.entryDown}</p>{/if}
+      {#if !vault && app.manages && registering}{@render registration()}{/if}
     {/if}
   </div>
 </Dialog>

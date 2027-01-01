@@ -145,6 +145,7 @@ import {
   listedSettings,
   registeredSettings,
   movePlan,
+  offeringOneTouch,
   replaced,
   signedTo,
   linkService,
@@ -549,6 +550,7 @@ export class DemoServer implements Connection {
     if (!isNew) {
       if (scene === 'signin') this.#settings = awaySettings
       if (scene === 'broken') this.#settings = brokenSettings
+      if (scene === 'ties') this.#settings = offeringOneTouch(this.#settings)
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse), ...(scene === 'proof' && asProving), ...(scene === 'prepared' && preparedWorkspace) }
       return
     }
@@ -581,6 +583,9 @@ export class DemoServer implements Connection {
 
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
+    // `entry` in the address: accounts are entered by our registration; `down` says that is out.
+    const entry = address?.get('entry')
+    if (entry != null) this.#settings = { ...this.#settings, entry: { providers: ['google', 'microsoft', 'github', 'slack'], down: entry === 'down' } }
     // Any scene of a server a person named.
     const called = address?.get('called')
     if (called) this.#workspace = { ...this.#workspace, serverName: called, serverNamed: true }

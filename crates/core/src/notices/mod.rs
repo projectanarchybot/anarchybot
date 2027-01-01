@@ -9,6 +9,8 @@ mod groups;
 mod inbound;
 mod long_wait;
 mod number;
+mod numbered;
+mod one_touch;
 mod outbound;
 mod presence;
 mod trial;
@@ -42,6 +44,8 @@ use tokio::{
 
 pub(crate) use inbound::{listen, listen_line};
 pub use number::{NumberProblem, NumberState};
+pub use numbered::{ChatWait, TieFailure};
+pub use one_touch::{LinkFailure, LinkStatus};
 pub(crate) use outbound::Reached;
 use presence::{HELD_FOR, Presence, To};
 pub use trial::{Trial, TrialWhy};
@@ -585,6 +589,8 @@ pub struct NoticeStatus {
     /// Whether this browser is told.
     pub subscribed: bool,
     pub telegram: Option<BotStatus>,
+    /// How linking Telegram by one touch stands, while there is no bot and it is offered.
+    pub telegram_link: Option<LinkStatus>,
     pub whatsapp: Option<WhatsappStatus>,
     pub slack: Option<BotStatus>,
     pub discord: Option<BotStatus>,
@@ -596,10 +602,14 @@ pub struct BotStatus {
     /// The user name of the bot.
     pub bot: String,
     pub tied: bool,
-    /// What to type to the bot, while it is tied to nobody and the code still holds.
+    /// What the link to a bot of Telegram carries, while it is tied to nobody and it holds.
     pub code: Option<String>,
     /// Why nothing arrives.
     pub error: Option<ConnectorError>,
+    /// Where the chat with a bot of Slack or of Discord opens, while it is tied to nobody.
+    pub open: Option<String>,
+    /// The wait for a chat of Slack or of Discord.
+    pub wait: Option<ChatWait>,
 }
 
 /// How the number of WhatsApp stands for one person.
@@ -635,6 +645,8 @@ pub(crate) struct Notices {
     chats: Mutex<chats::State>,
     /// How much each person wrote in the chats lately.
     heard: Limit,
+    /// How many numbers each person tapped lately, to tie a chat.
+    taps: Limit,
     groups: groups::Groups,
     /// How much someone at the door was told of lately.
     door: Limit,
@@ -674,6 +686,7 @@ impl Notices {
             up: Mutex::default(),
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
+            taps: Limit::within(numbered::TAPS_AN_HOUR, Duration::from_secs(60 * 60)),
             groups: groups::Groups::default(),
             door: Limit::new(DOOR_A_MINUTE),
             setting: Mutex::default(),
@@ -1832,6 +1845,7 @@ impl Core {
                 .iter()
                 .any(|(_, one)| one.browser_id == *browser),
             telegram: chats.telegram,
+            telegram_link: chats.telegram_link,
             whatsapp: chats.whatsapp,
             slack: chats.slack,
             discord: chats.discord,

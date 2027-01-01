@@ -294,11 +294,13 @@ UPDATE main.calendar_sources SET password_nonce = n.password_nonce, password = n
     FROM today.calendar_sources n WHERE n.id = main.calendar_sources.id;
 DELETE FROM main.mail_accounts WHERE id NOT IN (SELECT id FROM today.mail_accounts);
 UPDATE main.mail_accounts SET password_nonce = n.password_nonce, password = n.password,
-        google = n.google
+        google = n.google, microsoft = n.microsoft
     FROM today.mail_accounts n WHERE n.id = main.mail_accounts.id;
-DELETE FROM main.google_logins WHERE person_id NOT IN (SELECT person_id FROM today.google_logins);
-UPDATE main.google_logins SET email = n.email, nonce = n.nonce, value = n.value
-    FROM today.google_logins n WHERE n.person_id = main.google_logins.person_id;
+DELETE FROM main.app_logins WHERE (person_id, provider, email) NOT IN
+    (SELECT person_id, provider, email FROM today.app_logins);
+UPDATE main.app_logins SET nonce = n.nonce, value = n.value
+    FROM today.app_logins n WHERE n.person_id = main.app_logins.person_id
+        AND n.provider = main.app_logins.provider AND n.email = main.app_logins.email;
 -- What was registered at a service, and which bots use a password vault.
 DELETE FROM main.registrations WHERE (provider, owner) NOT IN
     (SELECT provider, owner FROM today.registrations);

@@ -2549,7 +2549,14 @@ export type GoogleAccount = { id: string; name: string; signedIn: boolean }
 
 export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
 
-/** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
+/** How the wait for a chat of Slack or of Discord stands. */
+export type ChatWait = {
+  /** To tap the one the bot sent, once somebody wrote to it. */
+  numbers: number[]
+  failed?: 'expired' | 'missed' | 'crowded' | 'often' | 'unsent'
+}
+
+/** A bot of a chat. `code` is carried by the link of Telegram while it is tied to nobody. */
 export type ChatBot = {
   name: string
   tied: boolean
@@ -2557,6 +2564,9 @@ export type ChatBot = {
   error?: 'offline' | 'refused'
   /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
   phone?: { open: string; side: number; path: string }
+  /** Of Slack and of Discord, while the chat is to be tied: where it opens, and the wait. */
+  open?: string
+  wait?: ChatWait
 }
 
 /** What is worth a notice. */
@@ -2578,6 +2588,11 @@ export type Notices = {
   subscribed: boolean
   /** The bot of Telegram, absent while none is connected. */
   bot?: ChatBot
+  /**
+   * Linking Telegram by one touch: present for the owner while there is no bot and it is offered.
+   * `phone` opens the bot that makes theirs, while the link holds.
+   */
+  link?: { phone?: { open: string; side: number; path: string }; failed?: 'expired' | 'away' }
   slackBot?: ChatBot
   discordBot?: ChatBot
   /** The number of WhatsApp, when one is linked. */
@@ -3132,6 +3147,8 @@ export type Settings = {
   /** The page where the person is entering a password vault right now. */
   vaultPage?: string
   google: GoogleApps
+  /** What a person enters with nothing registered in this server, and whether that is out. */
+  entry: { providers: ('google' | 'microsoft' | 'github' | 'slack')[]; down: boolean }
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
   /** Whether the cards of links are made. */
@@ -4595,6 +4612,7 @@ export type SettingsQuestion =
   /** Whether what was not read after a while is reminded in Telegram. */
   | { type: 'setRemindUnread'; on: boolean }
   | { type: 'connectTelegram'; token: string; language: Language }
+  | { type: 'linkTelegram'; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
   | { type: 'connectWhatsapp'; token: string; secret: string; phoneId: string; language: Language }
@@ -4603,7 +4621,9 @@ export type SettingsQuestion =
   | { type: 'retryWhatsapp' }
   | { type: 'disconnectWhatsapp' }
   | { type: 'untieChat'; way: NoticeWay }
-  | { type: 'newChatCode'; way: AppChat }
+  | { type: 'awaitChat'; way: AppChat }
+  | { type: 'pickChatNumber'; way: AppChat; number: number }
+  | { type: 'endChatWait'; way: AppChat }
   | { type: 'register'; provider: Registrable; values: Record<string, string>; house?: boolean; agents?: string[]; language: Language }
   | { type: 'unregister'; provider: Registrable; house?: boolean }
   | { type: 'setVaultBots'; provider: Registrable; house?: boolean; agents: string[] }

@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { photographed } from './photos'
 import { problemsOf } from './problems'
-import { card, dialog, refusedByFigma, tile } from './regions'
+import { card, dialog, linkingDiscord, refusedByFigma, tile } from './regions'
 
 const open = async (page: Page, path = '', scene = 'still') => {
   await atDrawingHour(page)
@@ -169,20 +169,47 @@ test('a password vault is registered for some bots, and forgotten after asking',
   expect(problems).toEqual([])
 })
 
-test('the bot of Discord is registered and then tied with a code', async ({ page }) => {
+// Catches a screen that still asks for a code typed in the chat, or that a keyboard cannot link.
+test('the bot of Discord is registered and its chat linked by tapping the number it sent', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page, '/servicos', 'store')
-  await tile(page, 'Discord').click()
-  const discord = dialog(page, 'Discord')
-  await expect(discord).toContainText('Falta o cadastro')
-  await discord.getByLabel('Token do bot').fill('token-de-exemplo')
-  await discord.getByRole('button', { name: 'Salvar' }).click()
-  await expect(discord).toContainText('K7QM4XWP')
+  const discord = await linkingDiscord(page)
+  await expect(discord.getByRole('link', { name: 'Abrir o Discord' })).toHaveAttribute('href', 'https://discord.com/users/500')
+  // The numbers are said to who reads the screen, with what to do with them.
+  await expect(discord.getByRole('status').filter({ hasText: 'Toque no número que o bot enviou' })).toContainText('47')
+  await expect(discord).not.toContainText('código')
   await expect(discord.locator('img').first()).toHaveAttribute('src', /discord/)
+  await dialogAccessible(page)
   // Nothing is left to submit, so there is one way out besides the cross.
   await expect(discord.getByRole('button', { name: 'Cancelar' })).toHaveCount(0)
-  await dialogAccessible(page)
+  await discord.getByRole('button', { name: '47', exact: true }).press('Enter')
+  await expect(discord.getByText('Conversa com @anarchy')).toBeFocused()
+  await expect(discord.getByRole('button', { name: '47', exact: true })).toHaveCount(0)
   expect(problems).toEqual([])
+})
+
+// Catches a wrong number that ties, or that leaves the person with nothing to do next.
+test('a wrong number is said, and the window waits for another', async ({ page }) => {
+  await open(page, '/servicos', 'store')
+  const discord = await linkingDiscord(page)
+  await discord.getByRole('button', { name: '23', exact: true }).click()
+  await expect(discord.getByRole('alert')).toContainText('O número não confere')
+  // The focus was on a number that is gone: it goes to what says why.
+  await expect(discord.locator('[tabindex="-1"]', { has: page.getByRole('alert') })).toBeFocused()
+  await expect(discord).toContainText('Envie uma mensagem a @anarchy')
+  await expect(discord).not.toContainText('Conversa com @anarchy')
+})
+
+// Catches a wait that ends and leaves the keyboard nowhere, with no way to begin another.
+test('a wait that is over is said, and the keyboard is on what begins another', async ({ page }) => {
+  await open(page, '/servicos', 'store')
+  const discord = await linkingDiscord(page)
+  await discord.getByRole('button', { name: '81', exact: true }).press('Enter')
+  await expect(discord.getByRole('alert')).toContainText('O vínculo foi cancelado')
+  const again = discord.getByRole('button', { name: 'Tentar de novo' })
+  await expect(again).toBeFocused()
+  await again.press('Enter')
+  await expect(discord.getByRole('status').filter({ hasText: 'Toque no número' })).toBeFocused()
 })
 
 test('a middleman comes last and says what passes through it', async ({ page }) => {
