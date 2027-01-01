@@ -8,7 +8,8 @@
   import RegistrationFields from '../shop/RegistrationFields.svelte'
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
-  import ChatTie from './ChatTie.svelte'
+  import ChatNumber from './ChatNumber.svelte'
+  import ChatTied from './ChatTied.svelte'
   import { botOf, chatNames } from './chats'
 
   /** The bot of Slack or of Discord: registered once by who runs the house, then tied by each person. */
@@ -42,7 +43,11 @@
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#if bot}
       {#if bot.error}<Alert>{t.notices.appErrors[bot.error](name)}</Alert>{/if}
-      <ChatTie {way} tied={bot.tied} code={bot.code} chatting={t.notices.chatWith(bot.name)} sending={t.notices.sendCode(bot.name)} change={(question) => void change(question)} />
+      {#if bot.tied}
+        <ChatTied {way} chatting={t.notices.chatWith(bot.name)} {change} />
+      {:else}
+        <ChatNumber {way} {bot} {change} />
+      {/if}
       {#if form.words}<p class="text-13 text-muted">{form.words.chatNote}</p>{/if}
       <p class="text-13 text-muted">{t.notices.appShown(name)}</p>
       {#if app.manages}<RegistrationFields {form} {name} />{/if}

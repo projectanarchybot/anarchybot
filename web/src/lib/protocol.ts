@@ -2345,7 +2345,14 @@ export type GoogleAccount = { id: string; name: string; signedIn: boolean }
 
 export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
 
-/** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
+/** How the wait for a chat of Slack or of Discord stands. */
+export type ChatWait = {
+  /** To tap the one the bot sent, once somebody wrote to it. */
+  numbers: number[]
+  failed?: 'expired' | 'missed' | 'crowded' | 'often' | 'unsent'
+}
+
+/** A bot of a chat. `code` is carried by the link of Telegram while it is tied to nobody. */
 export type ChatBot = {
   name: string
   tied: boolean
@@ -2353,6 +2360,9 @@ export type ChatBot = {
   error?: 'offline' | 'refused'
   /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
   phone?: { open: string; side: number; path: string }
+  /** Of Slack and of Discord, while the chat is to be tied: where it opens, and the wait. */
+  open?: string
+  wait?: ChatWait
 }
 
 /** What is worth a notice. */
@@ -4099,7 +4109,9 @@ export type SettingsQuestion =
   | { type: 'retryWhatsapp' }
   | { type: 'disconnectWhatsapp' }
   | { type: 'untieChat'; way: NoticeWay }
-  | { type: 'newChatCode'; way: AppChat }
+  | { type: 'awaitChat'; way: AppChat }
+  | { type: 'pickChatNumber'; way: AppChat; number: number }
+  | { type: 'endChatWait'; way: AppChat }
   | { type: 'register'; provider: Registrable; values: Record<string, string>; house?: boolean; agents?: string[]; language: Language }
   | { type: 'unregister'; provider: Registrable; house?: boolean }
   | { type: 'setVaultBots'; provider: Registrable; house?: boolean; agents: string[] }

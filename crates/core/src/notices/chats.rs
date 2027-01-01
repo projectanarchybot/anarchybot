@@ -7,9 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_store::{
-    ConnectorError, Language, NoticeWay, PersonId, Registration, TelegramBot, WhatsappNumber,
-};
+use anarchy_store::{ConnectorError, Language, NoticeWay, PersonId, TelegramBot, WhatsappNumber};
 use anarchy_tools::{
     Bot, Button, ChatError, Cloud, Discord, DiscordLine, Inbound, Messenger, OutFile, SLACK_API,
     Slack, SlackLine,

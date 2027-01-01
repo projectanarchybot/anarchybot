@@ -34,3 +34,14 @@ export async function refusedByFigma(page: Page) {
   await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
   return figma
 }
+
+/** Registers the bot of Discord in the store, and returns its dialog as it waits for the chat. */
+export async function linkingDiscord(page: Page) {
+  await tile(page, 'Discord').click()
+  const discord = dialog(page, 'Discord')
+  await expect(discord).toContainText('Falta o cadastro')
+  await discord.getByLabel('Token do bot').fill('token-de-exemplo')
+  await discord.getByRole('button', { name: 'Salvar' }).click()
+  await expect(discord.getByRole('button', { name: '47', exact: true })).toBeVisible()
+  return discord
+}

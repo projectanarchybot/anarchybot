@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use anarchy_store::{Chat, Language, NoticeWay, PersonId};
-use anarchy_tools::{Inbound, Said};
+use anarchy_tools::{Inbound, Messenger, Said};
 use serde::Serialize;
 
 use super::{chats::Service, words};
@@ -111,11 +111,11 @@ fn pick_below(below: usize) -> Result<usize, CoreError> {
 pub(super) struct Waits(Vec<Wait>);
 
 impl Waits {
-    /// A number that no wait holds.
-    fn draw(&self, besides: &[u8]) -> Result<u8, CoreError> {
+    /// A number that no open wait holds.
+    fn draw(&self, besides: &[u8], now: Instant) -> Result<u8, CoreError> {
         let taken = |number: &u8| {
             besides.contains(number)
-                || self.0.iter().any(|wait| {
+                || self.0.iter().filter(|wait| wait.open(now)).any(|wait| {
                     wait.decoys.contains(number)
                         || wait.strangers.iter().any(|one| one.number == *number)
                 })
@@ -138,10 +138,9 @@ impl Waits {
             return Ok(());
         }
         self.end(way, person);
-        self.0.retain(|wait| wait.until + LASTS > now);
         let mut decoys = Vec::with_capacity(CHOICES);
         for _ in 0..CHOICES {
-            decoys.push(self.draw(&decoys)?);
+            decoys.push(self.draw(&decoys, now)?);
         }
         self.0.push(Wait {
             way,
@@ -181,7 +180,7 @@ impl Waits {
             .map(|one| one.number);
         let number = match known {
             Some(number) => number,
-            None => self.draw(&[])?,
+            None => self.draw(&[], now)?,
         };
         let mut told = false;
         for wait in &mut self.0 {
