@@ -2,7 +2,6 @@
  {
   "key": "video",
   "program": "ffmpeg",
-  "purpose": "join, cut and convert video and audio",
   "source": "github.com/eugeneware/ffmpeg-static b6.1.1 (FFmpeg, GPL)",
   "systems": {
    "linux-x64": {
@@ -35,7 +34,6 @@
  {
   "key": "documents",
   "program": "pandoc",
-  "purpose": "convert documents between formats such as Word, Markdown and HTML",
   "source": "github.com/jgm/pandoc 3.15 (GPL)",
   "systems": {
    "linux-x64": {
@@ -73,7 +71,6 @@
  {
   "key": "downloads",
   "program": "yt-dlp",
-  "purpose": "save a video or its sound from a site",
   "source": "github.com/yt-dlp/yt-dlp 2026.12.12 (Unlicense)",
   "systems": {
    "linux-x64": {

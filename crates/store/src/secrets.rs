@@ -125,15 +125,9 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT id, nonce, value, tail FROM secrets
                 WHERE name = ?1 COLLATE NOCASE ORDER BY id LIMIT 1";
-            let sealed = |row: &rusqlite::Row<'_>| {
-                let sealed = Sealed {
-                    nonce: row.get(1)?,
-                    value: row.get(2)?,
-                    tail: row.get(3)?,
-                };
-                Ok((row.get(0)?, sealed))
-            };
-            Ok(connection.query_row(sql, [name], sealed).optional()?)
+            Ok(connection
+                .query_row(sql, [name], id_and_sealed)
+                .optional()?)
         })
         .await
     }
@@ -180,4 +174,16 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+/// A row of an id and what is sealed under it.
+pub(crate) fn id_and_sealed<T: rusqlite::types::FromSql>(
+    row: &rusqlite::Row<'_>,
+) -> rusqlite::Result<(T, Sealed)> {
+    let sealed = Sealed {
+        nonce: row.get(1)?,
+        value: row.get(2)?,
+        tail: row.get(3)?,
+    };
+    Ok((row.get(0)?, sealed))
 }

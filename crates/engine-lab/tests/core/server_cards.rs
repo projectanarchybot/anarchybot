@@ -6,7 +6,7 @@ use std::{fmt::Write as _, future::Future, pin::Pin, sync::Arc};
 use anarchy_core::{
     Card, CardEnd, CareAlone, CoreError, Deed, House, HouseState, Secret, Settings,
 };
-use anarchy_store::{SecretId, When};
+use anarchy_store::SecretId;
 use anyhow::{Context, ensure};
 use axum::{
     Json, Router,
@@ -19,10 +19,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    adjusting::{Assistant, assistant, assistant_with, change, change_of},
+    adjusting::{Assistant, assistant, assistant_with, change, change_of, run_as_routine},
     guests::invited,
     items::tool,
-    routines::{plan, save},
     *,
 };
 
@@ -202,14 +201,7 @@ async fn nothing_is_prepared_from_what_came_from_outside() -> Result<()> {
 #[tokio::test]
 async fn a_routine_prepares_nothing_and_asks_nothing() -> Result<()> {
     let at = housed().await?;
-    let routine = plan(&at.lia, &change("restart", "now"), When::Call);
-    save(&at.team, &routine).await?;
-    let mut events = at.team.core.watch();
-
-    at.team
-        .core
-        .run_routine(routine.id, PersonId::owner())
-        .await?;
+    let mut events = run_as_routine(&at, &change("restart", "now")).await?;
 
     // It ends without a request that a person would have to answer.
     assert!(next_request(&mut events).await?.is_none());
@@ -272,6 +264,14 @@ async fn provider() -> Result<Serving> {
     Serving::start(router).await
 }
 
+/// Says yes to the card and gives how it ended.
+async fn carried(at: &Assistant) -> Result<String> {
+    let mut events = at.team.core.watch();
+    let card = touch(at, true).await?.context("not taken")?;
+    at.team.core.carry_card(card);
+    ended(&mut events).await
+}
+
 /// Waits for the card to end, which it does in the background.
 async fn ended(events: &mut Receiver<Event>) -> Result<String> {
     let told = events_until(events, |event| {
@@ -312,11 +312,7 @@ async fn the_machine_is_looked_at_and_restarted_with_the_key_of_the_vault() -> R
         .say(&change_of("vps_restart", "now", "casa.exemplo"))
         .await?;
     ensure!(prepared.contains("can do everything"), "{prepared}");
-    let mut events = at.team.core.watch();
-    let card = touch(&at, true).await?.context("not taken")?;
-    at.team.core.carry_card(card);
-
-    assert_eq!(ended(&mut events).await?, "done");
+    assert_eq!(carried(&at).await?, "done");
     Ok(())
 }
 
@@ -341,7 +337,7 @@ async fn a_program_of_our_list_is_installed_on_a_touch_and_removed() -> Result<(
         .map(|one| (one.to_owned(), build.clone()))
         .into_iter()
         .collect();
-    let list = json!([{"key": "video", "program": "converter", "purpose": "convert video", "systems": systems}]);
+    let list = json!([{"key": "video", "program": "converter", "systems": systems}]);
     let at = assistant_with(|settings: &mut Settings| settings.extras = list.to_string()).await?;
 
     // Nothing outside the list can be named.
@@ -350,11 +346,7 @@ async fn a_program_of_our_list_is_installed_on_a_touch_and_removed() -> Result<(
         .await?;
     ensure!(refused.contains("not in our list"), "{refused}");
     at.say(&change("install", "video")).await?;
-    let mut events = at.team.core.watch();
-    let card = touch(&at, true).await?.context("not taken")?;
-    at.team.core.carry_card(card);
-
-    assert_eq!(ended(&mut events).await?, "done");
+    assert_eq!(carried(&at).await?, "done");
     let installed = at.team.core.extras();
     let [one] = installed.as_slice() else {
         anyhow::bail!("{installed:?}");

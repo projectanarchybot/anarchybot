@@ -52,6 +52,7 @@ import {
   type ListFolder,
   type WhyNotice,
   type VoiceOwn,
+  type Adjustment,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -1516,19 +1517,19 @@ export class DemoServer implements Connection {
 
   /** The card says what became of it, as the server says. */
   #answerCard(id: string, yes: boolean): void {
-    for (const { id: conversationId, messages } of this.#conversations.values()) {
-      for (const message of messages) {
-        const adjustment = message.adjustments?.find((one) => one.id === id)
-        if (adjustment) this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...adjustment, after: yes ? 'done' : 'no' } })
-      }
-    }
+    this.#changeRow(id, { after: yes ? 'done' : 'no' })
   }
 
   #undoAdjustment(id: string): undefined {
+    this.#changeRow(id, { undone: true })
+  }
+
+  /** Tells of a row under an answer as it is now. */
+  #changeRow(id: string, change: Partial<Adjustment>): void {
     for (const { id: conversationId, messages } of this.#conversations.values()) {
       for (const message of messages) {
         const adjustment = message.adjustments?.find((one) => one.id === id)
-        if (adjustment) this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...adjustment, undone: true } })
+        if (adjustment) this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...adjustment, ...change } })
       }
     }
   }

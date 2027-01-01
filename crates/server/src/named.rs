@@ -1078,6 +1078,8 @@ mod tests {
         "forgetServer",
         // An ask of the server itself, which only the phone it was asked of answers.
         "alarmDone",
+        // A card of the server: only the owner touches it, which the core checks.
+        "answerCard",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

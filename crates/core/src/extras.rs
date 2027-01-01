@@ -23,8 +23,6 @@ const FOLDER: &str = "extra";
 pub(crate) struct Extra {
     pub(crate) key: String,
     program: String,
-    /// What it is for, as the bot is told.
-    pub(crate) purpose: String,
     systems: std::collections::HashMap<String, Build>,
 }
 

@@ -63,6 +63,18 @@ pub(super) fn change_of(what: &str, to: &str, which: &str) -> String {
     tool("settings_change", &input)
 }
 
+/// Has a routine say it, with no person there, and gives what is told from then on.
+pub(super) async fn run_as_routine(at: &Assistant, text: &str) -> Result<Receiver<Event>> {
+    let routine = plan(&at.lia, text, When::Call);
+    save(&at.team, &routine).await?;
+    let events = at.team.core.watch();
+    at.team
+        .core
+        .run_routine(routine.id, PersonId::owner())
+        .await?;
+    Ok(events)
+}
+
 impl Assistant {
     pub(super) async fn say(&self, text: &str) -> Result<String> {
         send_and_wait(&self.team, &self.id, &self.lia, text).await?;
@@ -337,14 +349,7 @@ async fn nothing_changes_at_once_after_what_was_given_to_the_bot_was_read() -> R
 #[tokio::test]
 async fn nothing_changes_at_once_when_no_message_of_a_person_asked() -> Result<()> {
     let at = assistant().await?;
-    let routine = plan(&at.lia, &change("mode", "complete"), When::Call);
-    save(&at.team, &routine).await?;
-    let mut events = at.team.core.watch();
-
-    at.team
-        .core
-        .run_routine(routine.id, PersonId::owner())
-        .await?;
+    let mut events = run_as_routine(&at, &change("mode", "complete")).await?;
 
     let asked = asked_of_person(&mut events).await?;
     assert_eq!(asked.kind, StepKind::Adjust);
