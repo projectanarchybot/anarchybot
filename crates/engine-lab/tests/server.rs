@@ -386,6 +386,15 @@ impl Running {
         Ok(running)
     }
 
+    /// Stopped, and started again over the same data.
+    async fn restarted(self) -> Result<Self> {
+        let Running {
+            server, folders, ..
+        } = self;
+        server.shutdown().await;
+        Self::over(folders, PING_EVERY).await
+    }
+
     /// One request written by hand, to say exactly what is meant.
     async fn request(
         &self,

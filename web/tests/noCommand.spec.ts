@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { photographed } from './photos'
-import { card, dialog, disconnectTelegram } from './regions'
+import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
 const signIn = (page: Page) => page.getByRole('button', { name: 'Entrar no Claude' }).click()
@@ -118,12 +118,7 @@ photographed('tying the chat of Telegram', 'sc-telegram', async (page) => {
 
 photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
   await page.goto('/?scene=still#/configuracoes')
-  await card(page, 'Onde avisar').getByRole('button', { name: /^WhatsApp/ }).click()
-  const form = dialog(page, 'WhatsApp')
-  await form.getByLabel('Identificação do número').fill('100000000000001')
-  await form.getByLabel('Chave de acesso').fill('test-key')
-  await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
-  await page.keyboard.press('Enter')
+  const form = await tieWhatsapp(page)
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toBeVisible()
 })
 

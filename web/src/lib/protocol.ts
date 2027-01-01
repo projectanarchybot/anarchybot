@@ -3395,6 +3395,8 @@ export type Question =
   | { type: 'newCallAddress'; id: string }
   /** The link printed when the server started stops entering. */
   | { type: 'endLink' }
+  /** A notice to who asks, to link `name` at the computer of the server. */
+  | { type: 'askAtTheComputer'; name: string }
   /** What the file with everything would hold. */
   | { type: 'exportPlan' }
   /** An address that downloads that file once. From outside the computer it takes the code. */
@@ -4203,8 +4205,6 @@ export type SettingsQuestion =
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey; command?: string; agreed?: boolean }
   | { type: 'removeConnector'; id: string }
-  /** A notice to who asks, to link `name` at the computer of the server. */
-  | { type: 'askAtTheComputer'; name: string }
   | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
   | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }

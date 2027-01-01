@@ -324,18 +324,12 @@ const timeShown = async (page: Page) => {
   await expect(page.getByText(/^Levou /)).toBeVisible()
 }
 
-const linkingMail = async (page: Page) => {
+/** Fills the form of an account kept elsewhere, until the heading says it is linked. */
+const linking = (heading: string) => async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
-}
-
-const linkingCalendar = async (page: Page) => {
-  await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
-  await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: heading })).toBeVisible()
 }
 
 /** On a phone the rules are below the fold of the form. */
@@ -1704,8 +1698,8 @@ const screens: Screen[] = [
   // Who comes back after long, and what is offered once something is linked.
   ...[
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
-    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linkingMail },
-    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linkingCalendar },
+    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linking('E-mail ligado') },
+    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linking('Agenda ligada') },
   ].flatMap(atEverySize),
   // What is watched and compared, to be compared with the drawings.
   ...[
@@ -1817,9 +1811,10 @@ const screens: Screen[] = [
     { name: 'loja-antes', path: '/servicos', prepare: opening(/^Canva/) },
     { name: 'loja-ligado', path: '/servicos', prepare: opening(/^Mercado Pago/) },
     { name: 'loja-encerrado', path: '/servicos', prepare: opening(/^Todoist/) },
-    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu') },
-  ].flatMap(({ name, path, prepare }): Screen[] => {
-    const shot = { path: `/?scene=store#/prontos${path}`, prepare, setup: atDrawingHour }
+    // Adding one's own is of the advanced mode, which the store's demo is not in.
+    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu'), scene: 'still' },
+  ].flatMap(({ name, path, prepare, scene = 'store' }): Screen[] => {
+    const shot = { path: `/?scene=${scene}#/prontos${path}`, prepare, setup: atDrawingHour }
     return [
       { ...shot, name },
       { ...shot, name: `celular-${name}`, size: phone },

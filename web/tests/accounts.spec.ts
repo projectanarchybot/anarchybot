@@ -48,7 +48,7 @@ test('Codex is installed and signed in, and its window closes by itself', async 
   const installing = dialog(page, 'Instalando o Codex')
   await expect(installing).toBeVisible()
   await expect(installing).toHaveCount(0)
-  await page.getByRole('button', { name: 'Entrar: Codex' }).click()
+  // Installing from the row was one touch: the sign-in opens by itself.
   const entering = dialog(page, 'Entrar no Codex')
   await expect(entering).toContainText('KD7F-4MQ2R')
   await expect(entering.getByRole('link', { name: 'Abrir openai.com' })).toHaveAttribute('href', 'https://auth.openai.com/codex/device')
