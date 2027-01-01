@@ -35,6 +35,7 @@ class BackgroundTest : Walking("ground") {
 
     @Test
     fun theBackgroundOfTheConversations() {
+        wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             comeInWithABot()
             goBack()
