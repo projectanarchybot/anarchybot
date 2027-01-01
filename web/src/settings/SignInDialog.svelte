@@ -23,7 +23,9 @@
   let secret = $state('')
 
   const typing = $derived(next !== undefined && 'redirect' in next)
-  const submitLabel = $derived(typing ? t.form.save : stopped.trim() === '' ? t.connectors.open : t.connectors.finish)
+  /** An application registered by hand at the service is of whoever has everything shown. */
+  const closed = $derived(typing && !app.advanced)
+  const submitLabel = $derived(closed ? undefined : typing ? t.form.save : stopped.trim() === '' ? t.connectors.open : t.connectors.finish)
 
   async function begin(client?: { id: string; secret?: string }) {
     await asking.run(async () => (next = await app.ask({ type: 'signIn', id: untrack(() => connector.id), client })))
@@ -44,11 +46,13 @@
 </script>
 
 <!-- Where the person goes to sign in, shown before they go, and what to do when the way back fails. -->
-<Dialog title={t.connectors.signInTitle(connector.name)} {submitLabel} busy={asking.busy} {onclose} onsubmit={submit}>
+<Dialog title={t.connectors.signInTitle(connector.name)} {submitLabel} cancelLabel={closed ? t.close : undefined} busy={asking.busy} {onclose} onsubmit={submit}>
   <div class="flex flex-col gap-4">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#if !next}
       {#if asking.busy}<Spinner label={t.connectors.signingIn} />{/if}
+    {:else if closed}
+      <p class="text-muted">{t.connectors.notByItself}</p>
     {:else if 'redirect' in next}
       <p class="text-muted">{t.connectors.registerByHand}</p>
       <Command command={next.redirect} />

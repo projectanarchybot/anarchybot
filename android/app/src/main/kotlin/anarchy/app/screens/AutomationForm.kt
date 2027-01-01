@@ -205,7 +205,7 @@ private fun AutomationFields(
         AutomationBlocks(activity, state, draft, automations, change)
         if (draft.event == "call") {
             val callable = automation != null && automation.event == "call"
-            CallAddressPart(activity, editing.address, callable, automations.public, ::makeAddress)
+            CallAddressPart(activity, editing.address, callable, automations.public, state.advanced, ::makeAddress)
         }
         if (state.participates) {
             Say(testedIn?.let { pages.automations_tested } ?: pages.automations_testNote, color = colors.muted)
