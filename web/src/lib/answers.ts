@@ -157,7 +157,6 @@ export const ANSWERED_IN = {
   removeConnector: 'settings',
   signIn: 'signIn',
   linkService: 'linked',
-  finishSignIn: 'settings',
   setServiceLevels: 'settings',
   unlinkService: 'settings',
   signOut: 'settings',

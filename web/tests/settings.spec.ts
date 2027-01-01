@@ -3,8 +3,8 @@ import { tryOwnTool } from './ownTool'
 import { card, dialog, disconnectTelegram } from './regions'
 
 
-async function openSettings(page: Page, path = '') {
-  await page.goto(`/?scene=still#/configuracoes${path}`)
+async function openSettings(page: Page, path = '', more = '') {
+  await page.goto(`/?scene=still${more}#/configuracoes${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
@@ -121,8 +121,8 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
   await expect(connectors).not.toContainText('Docs')
 })
 
-test('a connector is signed in to in another tab, or with the address it stopped at, and left', async ({ page }) => {
-  await openSettings(page, '/conectores')
+test('a connector is signed in to in another tab, which comes back by itself, and left', async ({ page }) => {
+  await openSettings(page, '/conectores', '&back=now')
   const connectors = card(page, 'Adicionados por você')
   await connectors.getByRole('button', { name: 'Entrar: Agenda' }).click()
   const form = dialog(page, 'Entrar em Agenda')
@@ -130,13 +130,6 @@ test('a connector is signed in to in another tab, or with the address it stopped
   const opened = page.waitForEvent('popup')
   await form.getByRole('button', { name: 'Abrir' }).click()
   await (await opened).close()
-
-  const stopped = form.getByRole('textbox', { name: /Cole o endereço/ })
-  await stopped.fill('http://127.0.0.1:4317/elsewhere')
-  await form.getByRole('button', { name: 'Concluir' }).click()
-  await expect(form.getByRole('alert')).toBeVisible()
-  await stopped.fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
-  await form.getByRole('button', { name: 'Concluir' }).click()
   await expect(form).toHaveCount(0)
   await expect(connectors.getByRole('switch', { name: 'Ligar Agenda' })).toBeChecked()
 

@@ -2274,7 +2274,7 @@ export type ServiceLevel = 'reads' | 'asks' | 'does'
 export type BotLevel = { agentId: string; level?: ServiceLevel }
 
 /** What linking a service came to: done, a page to sign in at, or a service that only takes programs it knows. */
-export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' }
+export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' } | { state: 'atTheComputer' }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
 export type ByKey = { header?: string; reads: KeyedRead[] }
@@ -2292,7 +2292,7 @@ export type TriedRead = {
 }
 
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
-export type SignInNext = { path: string; host: string } | { redirect: string }
+export type SignInNext = { path: string; host: string } | { redirect: string } | { atTheComputer: true }
 
 /** A key kept for the agents. Its value is never sent back. */
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
@@ -4044,8 +4044,8 @@ export type SettingsQuestion =
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey; command?: string; agreed?: boolean }
   | { type: 'removeConnector'; id: string }
-  /** The address the browser stopped at, when it could not reach the server. */
-  | { type: 'finishSignIn'; address: string }
+  /** A notice to who asks, to link `name` at the computer of the server. */
+  | { type: 'askAtTheComputer'; name: string }
   | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
   | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }

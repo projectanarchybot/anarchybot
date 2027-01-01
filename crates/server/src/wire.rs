@@ -757,9 +757,9 @@ pub(crate) enum Command {
         id: ConnectorId,
         client: Option<ClientTyped>,
     },
-    /// The address the browser stopped at, when it could not reach the server.
-    FinishSignIn {
-        address: String,
+    /// A notice to who asks, to link `name` at the computer of the server.
+    AskAtTheComputer {
+        name: String,
     },
     SignOut {
         id: ConnectorId,
@@ -2040,6 +2040,11 @@ pub(crate) enum SignInNext {
     Visit { path: String, host: String },
     /// Types the id of a client registered with this address to come back to.
     Client { redirect: String },
+    /// Goes to the computer of the server: the service sends a browser back nowhere else.
+    AtTheComputer {
+        #[serde(rename = "atTheComputer")]
+        at_the_computer: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -2893,6 +2898,8 @@ pub(crate) enum LinkedNext {
     },
     /// The service only takes programs it knows.
     Unwelcome,
+    /// It is linked at the computer of the server.
+    AtTheComputer,
 }
 
 #[derive(Debug, Serialize)]

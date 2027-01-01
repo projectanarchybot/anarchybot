@@ -160,6 +160,9 @@ pub(crate) enum Happened {
     DiskFilling,
     /// A linked service ended the sign-in of this person.
     SignInEnded { name: String, person: PersonId },
+    /// This person asks to be reminded, where their devices are, of a service to link at the
+    /// computer of the server.
+    OpenThere { name: String, person: PersonId },
     /// A new version waits, since somebody used the server every night it could be taken.
     UpdateWaiting,
     /// The memory of the machine is nearly full.
@@ -240,6 +243,7 @@ enum Kind {
     NotSent,
     VisitorWaits,
     SignInEnded,
+    OpenThere,
     Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
@@ -317,6 +321,7 @@ impl Kind {
             | Self::AnotherMayPretend
             | Self::GotIn
             | Self::Paid
+            | Self::OpenThere
             | Self::Unread
             | Self::Trial => true,
         }
@@ -478,7 +483,9 @@ impl Notice {
             // Where a device is told to leave.
             (None, Kind::GotIn) => ("got-in".to_owned(), "#/configuracoes/acesso".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
-            (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
+            (None, Kind::SignInEnded | Kind::OpenThere) => {
+                ("store".to_owned(), "#/prontos".to_owned())
+            }
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
@@ -851,6 +858,10 @@ impl Inner {
                 ..Notice::of(Kind::SignInEnded, name)
             },
             // Without a word of what was told: a notice is read on a locked screen.
+            Happened::OpenThere { name, person } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::OpenThere, name)
+            },
             Happened::ToldApart {
                 conversation_id,
                 agent_id,
@@ -1210,6 +1221,7 @@ impl Inner {
                 | Kind::AtTheDoor(_)
                 | Kind::AnotherMayPretend
                 | Kind::GotIn
+                | Kind::OpenThere
         ) || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
@@ -1499,6 +1511,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NotSent => words.not_sent,
         Kind::VisitorWaits => words.visitor_waits,
         Kind::SignInEnded => words.sign_in_ended,
+        Kind::OpenThere => words.open_there,
         Kind::ToldApart => words.told_apart,
         Kind::StandAsked => words.stand_asked,
         Kind::Standing => words.standing,

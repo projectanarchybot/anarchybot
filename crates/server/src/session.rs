@@ -326,11 +326,9 @@ impl Session {
                 let left = async move { app.core.sign_out(id).await };
                 return self.settings_later(request, false, left);
             }
-            Command::FinishSignIn { address } => {
-                let app = Arc::clone(&self.app);
-                let browser = self.who.browser.clone();
-                let finished = async move { oauth::paste(&app, &browser, &address).await };
-                return self.settings_later(request, false, finished);
+            Command::AskAtTheComputer { name } => {
+                core.ask_at_the_computer(&name, self.who.person.clone());
+                Ok(None)
             }
             Command::SignIn { id, client } => return self.sign_in(request, id, client),
             Command::UseAccount { id } => {
@@ -2211,7 +2209,7 @@ impl Session {
             | Command::Unregister { .. }
             | Command::SetVaultBots { .. }
             | Command::SignIn { .. }
-            | Command::FinishSignIn { .. }
+            | Command::AskAtTheComputer { .. }
             | Command::SignOut { .. }
             | Command::BackUp
             | Command::StopInstalling
