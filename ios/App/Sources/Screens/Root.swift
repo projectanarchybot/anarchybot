@@ -118,6 +118,7 @@ private struct Inside: View {
         VStack(spacing: 0) {
             CallStrip(graph: graph)
             screens
+                .modifier(CopyAsk(graph: graph))
         }
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
     }

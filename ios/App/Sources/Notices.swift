@@ -34,6 +34,9 @@ enum Notices {
         BGTaskScheduler.shared.cancelAllTaskRequests()
     }
 
+    /// The identifier of the notice of a backup asked for, the tag the server pushes it with.
+    private static let copyNotice = "copy-asked"
+
     static func cancel(_ conversationId: String) {
         center.removeDeliveredNotifications(withIdentifiers: [conversationId])
     }
@@ -72,6 +75,13 @@ enum Notices {
                 approval.command ?? approval.target,
                 approval: fromANotice.contains(approval.kind) ? approval.id : nil, words)
         }
+        let copy = new.anywhere?.copyAsked
+        if copy == nil, old.anywhere?.copyAsked != nil {
+            cancel(copyNotice)
+        } else if let copy, copy.id != old.anywhere?.copyAsked?.id, now.owns {
+            let pages = pageWords(for: words.language)
+            show(copyNotice, pages.restore_askTitle, pages.restore_askText(copy.label), approval: nil, words)
+        }
         let stillAsked = Set(new.requests.map(\.conversationId))
         for one in old.requests where !stillAsked.contains(one.conversationId) { cancel(one.conversationId) }
         let working = Set(
@@ -91,7 +101,7 @@ enum Notices {
         let graph = Graph.shared
         await graph.begin()
         guard action == refuse || action == allow, let approvalId else {
-            graph.asked = .some("#/conversa/\(conversationId)")
+            graph.asked = .some(conversationId == copyNotice ? "#/" : "#/conversa/\(conversationId)")
             return
         }
         guard let session = graph.session else { return }

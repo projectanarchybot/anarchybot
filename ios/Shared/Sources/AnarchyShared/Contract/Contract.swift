@@ -110,6 +110,20 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var calendarRev: Int64 = 0
     /// What a call needs is there.
     @Lenient public var calls: Bool = false
+    /// What the other servers of the account have to do with this one.
+    public var anywhere: Anywhere?
+}
+
+public struct Anywhere: Codable, Sendable, Equatable {
+    /// Waits for the owner to say whether it is theirs.
+    public var copyAsked: CopyAsked?
+}
+
+/// Another server of the account, named `label`, asks for the backup kept on this one, of the server `replaces`.
+public struct CopyAsked: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var label: String = ""
+    @Lenient public var replaces: String = ""
 }
 
 public struct Step: Codable, Sendable, Equatable, Identifiable {

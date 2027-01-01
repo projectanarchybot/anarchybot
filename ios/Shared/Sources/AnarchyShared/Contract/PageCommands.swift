@@ -9,7 +9,7 @@ let pageCommandsSent = [
     "facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "restoreFact", "pinFact",
     "correctFact", "automations", "setAutomation", "putAutomation", "removeAutomation", "automationPast",
     "automationRuns", "undoRun", "testAutomation", "putFlow", "acceptFlow", "removeFlow", "runFlow", "answerProposal",
-    "answerImports", "answerFinding", "importMemory", "revealItemField",
+    "answerImports", "answerFinding", "importMemory", "revealItemField", "answerCopyAsk",
 ]
 
 /// A command with what is given, leaving out what is not there.
@@ -61,6 +61,10 @@ extension Command {
     /// What a month spent, `YYYY-MM`.
     public static func money(month: String) -> Command {
         plain("money", ["month": .text(month)])
+    }
+
+    public static func answerCopyAsk(_ id: String, yes: Bool) -> Command {
+        plain("answerCopyAsk", ["id": .text(id), "yes": .flag(yes)])
     }
 
     public static func routines() -> Command {
