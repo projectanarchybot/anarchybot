@@ -24,6 +24,10 @@ pub enum Purpose {
     Ticket,
     /// Of the person having typed the password of the account again.
     Confirm,
+    /// Of the state that takes a browser out to sign in to a service and says where it comes back.
+    Entry,
+    /// Of what a home asks the service to do at a service it signed in to.
+    Exchange,
 }
 
 impl Purpose {
@@ -34,6 +38,8 @@ impl Purpose {
             Self::Certify => b"anarchy-line certify\n",
             Self::Ticket => b"anarchy-line ticket\n",
             Self::Confirm => b"anarchy-line confirm\n",
+            Self::Entry => b"anarchy-line entry\n",
+            Self::Exchange => b"anarchy-line exchange\n",
         };
         [name, what].concat()
     }

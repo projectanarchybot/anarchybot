@@ -3,6 +3,7 @@
 //! in words; this crate is that protocol, for both sides of it.
 
 mod ask;
+pub mod entry;
 mod frame;
 mod line;
 mod message;
