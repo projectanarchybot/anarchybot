@@ -100,6 +100,8 @@ mod permissions;
 mod pictures;
 #[path = "core/programs.rs"]
 mod programs;
+#[path = "core/proof.rs"]
+mod proof;
 #[path = "core/recall.rs"]
 mod recall;
 #[path = "core/recipes.rs"]

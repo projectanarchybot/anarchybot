@@ -1254,3 +1254,29 @@ async fn a_recording_goes_and_comes_back_with_its_whole_conversation() -> Result
     assert_eq!(sounds()?, 0);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_bot_brought_into_a_call_is_taken_out_again() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let ivo = call.team.agent("Ivo", Engine::Claude).await?;
+
+    call.team
+        .core
+        .invite_to_call(&call.id, &call.holder, &PersonId::owner(), ivo.clone())
+        .await?;
+    let told = call
+        .until(|news| matches!(news, CallNews::Cast { .. }))
+        .await?;
+    let came = matches!(told.last(), Some(CallNews::Cast { guests, .. })
+        if guests.len() == 1 && guests[0].agent_id == ivo);
+    assert!(came, "{told:?}");
+
+    call.control(CallControl::Dismiss(ivo)).await?;
+
+    let told = call
+        .until(|news| matches!(news, CallNews::Cast { .. }))
+        .await?;
+    let left = matches!(told.last(), Some(CallNews::Cast { guests, .. }) if guests.is_empty());
+    assert!(left, "{told:?}");
+    call.control(CallControl::HangUp).await
+}
