@@ -3450,6 +3450,8 @@ const en: PageWords = {
     lessLimit: 'Lower',
     moreLimit: 'Raise',
     save: 'Save',
+    sending: 'Sending',
+    tryAgain: 'Try again',
     saved: 'Saved',
     removeTitle: (name) => `Delete ${name}?`,
     removeText: 'The conversations are kept. The instructions are gone for good.',

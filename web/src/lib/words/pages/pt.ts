@@ -3465,6 +3465,8 @@ const pt = {
     lessLimit: 'Diminuir',
     moreLimit: 'Aumentar',
     save: 'Salvar',
+    sending: 'Enviando',
+    tryAgain: 'Tentar novamente',
     saved: 'Salvo',
     removeTitle: (name: string) => `Apagar ${name}?`,
     removeText: 'As conversas ficam guardadas. As instruções somem de vez.',

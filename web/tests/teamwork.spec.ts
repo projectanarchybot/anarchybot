@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { offersOnlyToHandIn } from './listedOnly'
 import { faultless, problemsOf } from './problems'
 
 const team = (page: Page) => page.getByRole('region', { name: 'Quem participa' })
@@ -66,4 +67,34 @@ test('a no, or no answer in time, is said on the screen that waited', async ({ p
   await page.goto('/?scene=waiting#/')
   // The page asks every few seconds whether somebody answered.
   await expect(page.getByRole('heading', { name: 'A solicitação foi encerrada' })).toBeVisible({ timeout: 15_000 })
+})
+
+test('who was only added to a task is given nothing that would be refused', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=crew#/quadro/feira/partes')
+  await offersOnlyToHandIn(page)
+  // One's own face offers to leave; another's offers nothing.
+  await expect(team(page).getByRole('button', { name: 'Marina', exact: true })).toBeVisible()
+  await expect(team(page).getByRole('button', { name: /^Bia/ })).toHaveCount(0)
+
+  // On the board, the card only opens the task.
+  await page.getByRole('button', { name: 'Feira de ciências', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pressa e partes' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Começar' })).toBeHidden()
+  await faultless(page, problems)
+})
+
+test('a person and a bot are drawn the same size in "Quem faz" and among who takes part', async ({ page }) => {
+  await page.goto('/?scene=crew#/quadro/festa/partes')
+  const who = page.getByRole('combobox', { name: 'Quem faz' })
+  // The face comes first in the field of the choice.
+  const face = who.locator('..').locator('[aria-hidden="true"]').first()
+  for (const name of ['Bia', 'Dora']) {
+    await who.selectOption({ label: name })
+    await expect(face).toHaveCSS('width', '32px')
+  }
+  for (const name of ['Marina', 'Bia', 'Dora']) {
+    const drawn = team(page).getByRole('button', { name: new RegExp(`^${name}`) }).locator('[aria-hidden="true"]').first()
+    await expect(drawn).toHaveCSS('width', '36px')
+  }
 })

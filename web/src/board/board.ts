@@ -12,6 +12,12 @@ export const STAGES: readonly Stage[] = ['todo', 'doing', 'waiting', 'done']
 /** The name of one on a task: a bot's as it is now, and the owner who wrote none is still named. */
 export const onTaskName = (one: Pick<TaskPerson, 'who' | 'name' | 'bot'>, bot: Agent | undefined): string => (one.bot ? (bot?.name ?? one.name) : one.name || t.owner)
 
+/**
+ * Whether the task is theirs to change. One of somebody else is only listed to who was added to
+ * it, who hands in their part and nothing more: the server refuses the rest.
+ */
+export const mayChange = (item: Pick<Item, 'owner'>, person: string): boolean => item.owner === undefined || item.owner === person
+
 /** A bot is on it: taking it out of there stops the bot. */
 export const withBot = (item: Pick<Item, 'stage'>): boolean => item.stage === 'doing' || item.stage === 'waiting'
 

@@ -17,7 +17,7 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Segments from '../ui/Segments.svelte'
-  import { onTaskName, partState } from './board'
+  import { mayChange, onTaskName, partState, withBot } from './board'
   import PartDialog from './PartDialog.svelte'
   import TaskTeam from './TaskTeam.svelte'
 
@@ -26,6 +26,8 @@
 
   const app = useApp()
   const doing = new Asking()
+  /** Who only reads, or was only added to the task, is given nothing to change it with. */
+  const changes = $derived(app.participates && mayChange(item, app.person))
   const priorities: Priority[] = ['low', 'normal', 'urgent']
   const states: Record<NonNullable<Item['stage']>, BotState> = { todo: 'resting', doing: 'working', waiting: 'waiting', done: 'done' }
   const done = $derived(parts.filter((part) => part.stage === 'done').length)
@@ -96,12 +98,16 @@
 
   <div class="flex flex-none flex-col gap-2">
     <p class="font-medium">{t.board.pressing}</p>
-    <Segmented
-      label={t.board.pressing}
-      fill
-      options={priorities.map((value) => ({ value, label: t.board.priorities[value] }))}
-      bind:value={() => item.priority ?? 'normal', (priority) => void change(item, { priority })}
-    />
+    {#if changes}
+      <Segmented
+        label={t.board.pressing}
+        fill
+        options={priorities.map((value) => ({ value, label: t.board.priorities[value] }))}
+        bind:value={() => item.priority ?? 'normal', (priority) => void change(item, { priority })}
+      />
+    {:else}
+      <p class="text-muted">{t.board.priorities[item.priority ?? 'normal']}</p>
+    {/if}
   </div>
 
   <div class="flex flex-none flex-col gap-2">
@@ -110,7 +116,7 @@
       {#if answering}
         <Bot agent={answering} size={32} state={app.stateOf(answering.id)} />
       {:else if lead && !lead.bot}
-        <Initial name={answeringName} tone={0} person={lead.who} />
+        <Initial name={answeringName} tone={0} person={lead.who} size={32} />
       {:else}
         <Icon name="users" size={20} class="text-muted" />
       {/if}
@@ -118,12 +124,12 @@
         <span class="block truncate font-semibold">{answeringName}</span>
         <span class="block truncate text-13 text-muted">{answeringNote}</span>
       </span>
-      <Icon name="chevronDown" size={18} class="text-muted" />
+      {#if changes}<Icon name="chevronDown" size={18} class="text-muted" />{/if}
       <select
         class="absolute inset-0 cursor-pointer opacity-0"
         aria-label={t.board.who}
         value={lead?.who ?? item.agentId ?? ''}
-        disabled={lead ? !team?.manages : item.stage === 'doing' || item.stage === 'waiting'}
+        disabled={!changes || (!lead && withBot(item))}
         onchange={(event) => {
           const value = event.currentTarget.value
           event.currentTarget.value = lead?.who ?? item.agentId ?? ''
@@ -151,27 +157,33 @@
     <ul class="flex flex-col gap-0.5">
       {#each parts as part (part.id)}
         <li class="flex h-14 items-center gap-2.5">
-          <button
-            type="button"
-            class={['flex size-5.5 flex-none items-center justify-center rounded-full text-white', part.stage === 'done' ? 'bg-green' : 'border-[1.5px] border-outline']}
-            aria-pressed={part.stage === 'done'}
-            aria-label={part.stage === 'done' ? t.board.markNotDone(part.title) : t.board.markDone(part.title)}
-            onclick={() => finish(part)}
-          >
-            {#if part.stage === 'done'}<Icon name="check" size={14} />{/if}
-          </button>
-          <RowMenu label={part.title} items={actions(part)}>
-            {#snippet trigger(popover: string)}
-              <button type="button" class="min-w-0 flex-1 text-left" popovertarget={popover}>{@render words(part)}</button>
-            {/snippet}
-          </RowMenu>
+          {const ticked = $derived(['flex size-5.5 flex-none items-center justify-center rounded-full text-white', part.stage === 'done' ? 'bg-green' : 'border-[1.5px] border-outline'])}
+          {#if changes}
+            <button
+              type="button"
+              class={ticked}
+              aria-pressed={part.stage === 'done'}
+              aria-label={part.stage === 'done' ? t.board.markNotDone(part.title) : t.board.markDone(part.title)}
+              onclick={() => finish(part)}
+            >
+              {#if part.stage === 'done'}<Icon name="check" size={14} />{/if}
+            </button>
+            <RowMenu label={part.title} items={actions(part)}>
+              {#snippet trigger(popover: string)}
+                <button type="button" class="min-w-0 flex-1 text-left" popovertarget={popover}>{@render words(part)}</button>
+              {/snippet}
+            </RowMenu>
+          {:else}
+            <span class={ticked} aria-hidden="true">{#if part.stage === 'done'}<Icon name="check" size={14} />{/if}</span>
+            <span class="min-w-0 flex-1">{@render words(part)}</span>
+          {/if}
           <span class="ml-auto flex-none">{@render face(part)}</span>
         </li>
       {/each}
     </ul>
   </section>
 
-  {#if suggested.length > 0}
+  {#if changes && suggested.length > 0}
     <section class="flex flex-none flex-col gap-1 rounded-[18px] bg-field p-3" aria-label={t.board.suggested}>
       <h2 class="font-semibold">{t.board.suggested}</h2>
       <ul class="flex flex-col">
@@ -189,11 +201,13 @@
     </section>
   {/if}
 
-  <Button look="quiet" class="flex h-11 items-center gap-2 self-start px-2" onclick={() => (adding = true)}>
-    <Icon name="plus" size={16} />{t.board.newPart}
-  </Button>
+  {#if changes}
+    <Button look="quiet" class="flex h-11 items-center gap-2 self-start px-2" onclick={() => (adding = true)}>
+      <Icon name="plus" size={16} />{t.board.newPart}
+    </Button>
+  {/if}
 
-  {#if helper}
+  {#if helper && changes}
     <p class="mt-auto flex flex-none items-center gap-2.5 pt-2 text-13 text-muted">
       <Bot agent={helper} size={32} />{t.board.askParts}
     </p>

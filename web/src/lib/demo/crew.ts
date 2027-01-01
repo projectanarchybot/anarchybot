@@ -18,7 +18,7 @@ export const partyCard: Item = thing('festa', 'Festa do Théo', { stage: 'doing'
 const one = (who: string, name: string, more: Partial<TaskPerson> = {}): TaskPerson => ({ who, name, bot: false, leads: false, done: false, returned: 0, ...more })
 
 /** A task Bia asked for, where the owner has a part to hand in. */
-export const fairCard: Item = thing('feira', 'Feira de ciências', { stage: 'todo' })
+export const fairCard: Item = thing('feira', 'Feira de ciências', { stage: 'todo', owner: 'bia' })
 
 const ASKED_OF_ME: TaskTeam = {
   people: [one('bia', 'Bia', { leads: true }), one('owner', 'Marina')],

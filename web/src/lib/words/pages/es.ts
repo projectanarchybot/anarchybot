@@ -3450,6 +3450,8 @@ const es: PageWords = {
     lessLimit: 'Bajar',
     moreLimit: 'Subir',
     save: 'Guardar',
+    sending: 'Enviando',
+    tryAgain: 'Intentar de nuevo',
     saved: 'Guardado',
     removeTitle: (name) => `¿Borrar a ${name}?`,
     removeText: 'Las conversaciones se conservan. Las instrucciones se pierden para siempre.',

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import type { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { PersonUse } from '../lib/protocol'
   import Dialog from '../ui/Dialog.svelte'
 
-  type Props = { people: PersonUse[]; onclose: () => void; onsave: (limits: { id: string; limitUsd?: number }[]) => void }
-  let { people, onclose, onsave }: Props = $props()
+  type Props = { sending: Asking; people: PersonUse[]; onclose: () => void; onsave: (limits: { id: string; limitUsd?: number }[]) => void }
+  let { sending, people, onclose, onsave }: Props = $props()
 
   /** As typed, empty for none. */
   let typed = $state(untrack(() => people.map((one) => one.limitUsd?.toString() ?? '')))
@@ -16,7 +17,7 @@
   }
 </script>
 
-<Dialog title={t.usagePage.byPerson.title} submitLabel={t.form.save} width={440} {onclose} onsubmit={submit}>
+<Dialog title={t.usagePage.byPerson.title} submitLabel={t.form.save} width={440} {sending} {onclose} onsubmit={submit}>
   <div class="flex flex-col gap-3">
     {#each people as one, index (one.id)}
       <label class="flex items-center gap-3">

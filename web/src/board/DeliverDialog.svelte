@@ -11,8 +11,8 @@
   import IconButton from '../ui/IconButton.svelte'
 
   /** `documents` are the ids of the files handed in, already kept as documents of the person. */
-  type Props = { onclose: () => void; onsave: (text: string, documents: string[]) => void }
-  let { onclose, onsave }: Props = $props()
+  type Props = { sending: Asking; onclose: () => void; onsave: (text: string, documents: string[]) => void }
+  let { sending, onclose, onsave }: Props = $props()
 
   const app = useApp()
   const keeping = new Asking()
@@ -31,7 +31,7 @@
   }
 </script>
 
-<Dialog title={t.board.team.deliverTitle} submitLabel={t.board.team.deliver} busy={keeping.busy} {onclose} onsubmit={() => text.trim() !== '' && onsave(text.trim(), files.map((file) => file.item.id))}>
+<Dialog title={t.board.team.deliverTitle} submitLabel={t.board.team.deliver} busy={keeping.busy} {sending} {onclose} onsubmit={() => text.trim() !== '' && onsave(text.trim(), files.map((file) => file.item.id))}>
   <div class="flex flex-col gap-3">
     <textarea class="control min-h-24 resize-y py-3.5 max-mid:text-16" aria-label={t.board.team.deliverWhat} placeholder={t.board.team.deliverWhat} maxlength={2000} required data-autofocus bind:value={text}></textarea>
     {#each files as file (file.item.id)}

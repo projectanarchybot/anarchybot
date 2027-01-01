@@ -32,26 +32,36 @@
   const people = $derived(team?.people ?? [])
   const waiting = $derived(team?.deliveries.filter((one) => one.approved === undefined) ?? [])
   const mine = $derived(people.find((one) => !one.bot && one.who === app.person))
-  const mayDeliver = $derived(!!mine && !mine.done && !team?.checks && !waiting.some((one) => one.who === app.person))
+  const mayDeliver = $derived(app.participates && !!mine && !mine.done && !team?.checks && !waiting.some((one) => one.who === app.person))
   /** What was last asked of me to change, while I have not handed it in again. */
   const sentBack = $derived(mayDeliver ? team?.deliveries.find((one) => one.who === app.person && one.approved === false) : undefined)
 
-  let delivering = $state(false)
-  let adjusting = $state<Delivery>()
+  // Each window has a request of its own, which says how that window's sending goes.
+  let delivering = $state.raw<Asking>()
+  let adjusting = $state.raw<{ delivery: Delivery; sending: Asking }>()
 
   const send = (question: TeamworkQuestion) => doing.run(() => app.ask(question))
   const id = $derived(item.id)
 
+  async function deliver(sending: Asking, text: string, documents: string[]) {
+    // Closed and opened again meanwhile, the new window is left as it is.
+    if ((await sending.run(() => app.ask({ type: 'deliver', id, text, documents }))) && delivering === sending) delivering = undefined
+  }
+  async function sendBack({ delivery, sending }: { delivery: Delivery; sending: Asking }, why: string) {
+    if ((await sending.run(() => app.ask({ type: 'judge', delivery: delivery.id, approved: false, why }))) && adjusting?.sending === sending) adjusting = undefined
+  }
+
   const named = (one: Pick<TaskPerson, 'who' | 'name' | 'bot'>) => onTaskName(one, app.agent(one.who))
 
+  // Who only reads is offered nothing: the server would refuse it.
   const actions = (one: TaskPerson) =>
-    [
+    !app.participates ? [] : [
       team?.manages && !one.leads && { name: t.board.team.lead, chosen: () => void send({ type: 'leadTask', id, who: one.who }) },
       team?.checks && { name: one.done ? t.board.team.reopen : t.board.team.finish, chosen: () => void send({ type: 'finishPart', id, who: one.who, done: !one.done }) },
       (team?.manages || one.who === app.person) && { name: t.board.team.takeOut, danger: true, chosen: () => void send({ type: 'leaveTask', id, who: one.who }) },
     ].filter((action) => !!action)
   const others = $derived(
-    (team?.others ?? []).map((one) => ({ name: named(one), key: one.who, chosen: () => void send({ type: 'joinTask', id, who: one.who, bot: one.bot }) })),
+    (app.participates ? (team?.others ?? []) : []).map((one) => ({ name: named(one), key: one.who, chosen: () => void send({ type: 'joinTask', id, who: one.who, bot: one.bot }) })),
   )
   const hrefOf = (file: Delivery['files'][number]) => `/${file.attachment ? 'attachments' : 'documents'}/${file.id}`
 </script>
@@ -62,7 +72,7 @@
   {:else if one.leads}
     <span class="flex size-9 flex-none items-center justify-center rounded-full bg-strong text-15 font-semibold text-on-strong uppercase" aria-hidden="true">{named(one).slice(0, 1)}</span>
   {:else}
-    <Initial name={named(one)} {tone} person={one.who} />
+    <Initial name={named(one)} {tone} person={one.who} size={36} />
   {/if}
 {/snippet}
 
@@ -73,13 +83,19 @@
     <div class="flex flex-wrap items-center gap-2">
       {#each people as one, index (one.who)}
         {const label = $derived(one.leads ? t.board.team.leads(named(one)) : named(one))}
-        <RowMenu {label} items={actions(one)}>
-          {#snippet trigger(popover: string)}
-            <button type="button" class={['flex min-h-11 min-w-9 items-center justify-center rounded-full', one.done && 'opacity-60']} aria-label={label} popovertarget={popover}>
-              {@render face(one, index)}
-            </button>
-          {/snippet}
-        </RowMenu>
+        {const menu = $derived(actions(one))}
+        {const drawn = $derived(['flex min-h-11 min-w-9 items-center justify-center rounded-full', one.done && 'opacity-60'])}
+        {#if menu.length > 0}
+          <RowMenu {label} items={menu}>
+            {#snippet trigger(popover: string)}
+              <button type="button" class={drawn} aria-label={label} popovertarget={popover}>
+                {@render face(one, index)}
+              </button>
+            {/snippet}
+          </RowMenu>
+        {:else}
+          <span class={drawn} role="img" aria-label={label}>{@render face(one, index)}</span>
+        {/if}
       {/each}
       <span class="min-w-0 flex-1">{list(people.map(named))}</span>
       {#if others.length > 0}<RowMenu label={t.board.team.add} icon="plus" size={44} items={others} />{/if}
@@ -120,10 +136,10 @@
       </div>
     {/each}
     {#if who && who.returned > 0}<p class="text-13 text-muted">{t.board.team.returned(who.returned)}</p>{/if}
-    {#if team?.checks}
+    {#if team?.checks && app.participates}
       <div class="flex flex-wrap gap-2">
         <Button look="strong" class="h-11 px-4.5" onclick={() => void send({ type: 'judge', delivery: delivery.id, approved: true, why: '' })}>{t.board.team.approve}</Button>
-        <Button class="h-11 px-4.5" onclick={() => (adjusting = delivery)}>{t.board.team.adjust}</Button>
+        <Button class="h-11 px-4.5" onclick={() => (adjusting = { delivery, sending: new Asking() })}>{t.board.team.adjust}</Button>
       </div>
     {:else}
       <p class="text-13 text-muted">{t.board.team.awaiting}</p>
@@ -133,18 +149,12 @@
 
 {#if sentBack}<p class="text-13 text-orange-ink">{t.board.team.asked(sentBack.why)}</p>{/if}
 {#if mayDeliver}
-  <Button look="strong" class="h-11 flex-none self-start px-4.5" onclick={() => (delivering = true)}>{t.board.team.deliver}</Button>
+  <Button look="strong" class="h-11 flex-none self-start px-4.5" onclick={() => (delivering = new Asking())}>{t.board.team.deliver}</Button>
 {/if}
 
 {#if delivering}
   {#await deliverDialog() then { default: DeliverDialog }}
-    <DeliverDialog
-      onclose={() => (delivering = false)}
-      onsave={(text, documents) => {
-        delivering = false
-        void send({ type: 'deliver', id, text, documents })
-      }}
-    />
+    <DeliverDialog sending={delivering!} onclose={() => (delivering = undefined)} onsave={(text, documents) => void deliver(delivering!, text, documents)} />
   {/await}
 {/if}
 {#if adjusting}
@@ -154,11 +164,9 @@
       label={t.board.team.adjustTitle}
       text=""
       submitLabel={t.board.team.adjust}
+      sending={adjusting!.sending}
       onclose={() => (adjusting = undefined)}
-      onsave={(why) => {
-        void send({ type: 'judge', delivery: adjusting!.id, approved: false, why })
-        adjusting = undefined
-      }}
+      onsave={(why) => void sendBack(adjusting!, why)}
     />
   {/await}
 {/if}

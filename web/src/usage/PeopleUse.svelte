@@ -24,9 +24,9 @@
   let { title, total, rev }: Props = $props()
 
   const app = useApp()
-  const doing = new Asking()
   let changed = $state.raw<PersonUse[]>()
-  let changing = $state(false)
+  /** The request of the window of limits, while it is open. */
+  let changing = $state.raw<Asking>()
 
   const asked = latest(() => {
     void rev
@@ -36,15 +36,15 @@
   const named = (one: PersonUse) => one.name || t.owner
   const share = (one: PersonUse) => (one.limitUsd ? Math.min(1, one.usedUsd / one.limitUsd) : 0)
 
-  function save(limitsByPerson: { id: string; limitUsd?: number }[]) {
-    changing = false
-    void doing.run(async () => {
+  async function save(sending: Asking, limitsByPerson: { id: string; limitUsd?: number }[]) {
+    const saved = await sending.run(async () => {
       for (const one of limitsByPerson) changed = await app.ask({ type: 'setPersonLimit', ...one })
     })
+    if (saved && changing === sending) changing = undefined
   }
 </script>
 
-{#if doing.failure || asked.failure}<Alert>{doing.failure ?? asked.failure}</Alert>{/if}
+{#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
 {#if people.length > 1}
   <section class="card flex-none gap-3! rounded-3xl!" aria-label={title}>
     <header class="flex items-center gap-3">
@@ -70,12 +70,12 @@
         </li>
       {/each}
     </ul>
-    <Button class="h-11 self-start px-4.5" onclick={() => (changing = true)}>{t.usagePage.byPerson.change}</Button>
+    <Button class="h-11 self-start px-4.5" onclick={() => (changing = new Asking())}>{t.usagePage.byPerson.change}</Button>
   </section>
 {/if}
 
 {#if changing}
   {#await limits() then { default: PeopleLimits }}
-    <PeopleLimits people={people.filter((one) => !one.owner)} onclose={() => (changing = false)} onsave={save} />
+    <PeopleLimits sending={changing!} people={people.filter((one) => !one.owner)} onclose={() => (changing = undefined)} onsave={(limits) => void save(changing!, limits)} />
   {/await}
 {/if}
