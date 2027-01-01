@@ -64,6 +64,7 @@ pub(super) struct Words {
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
     pub(super) disk_filling: &'static str,
+    pub(super) care_stuck: &'static str,
     pub(super) update_waiting: &'static str,
     /// Before the time it stopped answering, and before the time it was back.
     pub(super) away_from_to: [&'static str; 2],
@@ -327,6 +328,7 @@ const PT: Words = Words {
     near_limit: "A equipe já consumiu 80% do limite do mês",
     limit_reached: "O limite do mês foi atingido. Nenhuma nova resposta é iniciada.",
     disk_filling: "O disco está quase cheio. Veja o que pode ser liberado em Configurações.",
+    care_stuck: "Cuidar sozinho não conseguiu liberar espaço. Verifique em Configurações.",
     update_waiting: "Uma nova versão aguarda há 7 noites, porque o servidor estava em uso. \
         Atualize em Configurações quando puder.",
     away_from_to: ["O servidor ficou fora de", "até"],
@@ -557,6 +559,7 @@ const EN: Words = Words {
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",
     disk_filling: "The disk is nearly full. See in Settings what can be cleaned.",
+    care_stuck: "Looking after itself could not free space. Check Settings.",
     update_waiting: "A new version has waited for 7 nights, as the server was in use. \
         Update in Settings when you can.",
     away_from_to: ["The server was away from", "to"],

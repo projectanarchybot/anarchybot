@@ -782,6 +782,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::OpenCopy { .. }
             | CareCommand::GoBackOpened
             | CareCommand::ToolsInDay
+            | CareCommand::AnswerCard { .. }
+            | CareCommand::RemoveExtra { .. }
+            | CareCommand::CareAlone
+            | CareCommand::SetCareAlone { .. }
             | CareCommand::SetToolsInDay { .. }
             | CareCommand::Checkup
             | CareCommand::Repair { .. }
@@ -1225,6 +1229,8 @@ mod tests {
         "forgetServer",
         // An ask of the server itself, which only the phone it was asked of answers.
         "alarmDone",
+        // A card of the server: only the owner touches it, which the core checks.
+        "answerCard",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

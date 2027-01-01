@@ -655,6 +655,11 @@ impl Store {
                 "UPDATE steps SET status = 'failed' WHERE status = 'running'",
                 [],
             )?;
+            // A card cut while being carried out may be touched again.
+            connection.execute(
+                "UPDATE adjustments SET after = 'failed' WHERE after = 'going'",
+                [],
+            )?;
             // A yes for one request does not outlive the turn that was cut.
             connection.execute(
                 "UPDATE approvals SET used = 1 WHERE answer = 'turn'

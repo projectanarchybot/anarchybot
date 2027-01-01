@@ -15,7 +15,7 @@ use crate::{
     automations::write_automation,
     memory::title_key,
     routines::write_routine,
-    secrets::Sealed,
+    secrets::{Sealed, id_and_sealed},
     skill_files,
     skills::write_skill,
 };
@@ -120,14 +120,7 @@ impl Store {
         self.read(|connection| {
             let sql = "SELECT id, nonce, value, tail FROM secrets";
             let mut query = connection.prepare_cached(sql)?;
-            let secrets = query.query_map([], |row| {
-                let sealed = Sealed {
-                    nonce: row.get(1)?,
-                    value: row.get(2)?,
-                    tail: row.get(3)?,
-                };
-                Ok((row.get(0)?, sealed))
-            })?;
+            let secrets = query.query_map([], id_and_sealed)?;
             Ok(secrets.collect::<Result<_, _>>()?)
         })
         .await

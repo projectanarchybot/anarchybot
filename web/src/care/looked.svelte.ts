@@ -32,6 +32,12 @@ export class Looked {
   async free(question: Extract<Question, { type: 'space' | 'cleanSpace' }>): Promise<void> {
     this.space = await this.app.ask(question)
   }
+
+  /** Takes away a program installed for a task. */
+  async remove(key: string): Promise<void> {
+    const { extras } = await this.app.ask({ type: 'removeExtra', key })
+    if (this.space) this.space = { ...this.space, extras }
+  }
 }
 
 export const [useLooked, provideLooked] = createContext<Looked>()

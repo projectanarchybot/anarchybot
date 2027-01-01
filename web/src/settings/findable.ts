@@ -56,6 +56,7 @@ export const CARDS: Record<Findable, Card> = {
   servidores: { screen: 'lugar' },
   certo: owner(),
   tudo: owner(),
+  sozinho: owner(),
   denuncias: { has: (app) => app.manages },
   tema: {},
   fundo: {},

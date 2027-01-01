@@ -28,7 +28,7 @@ pub(crate) enum Turn {
 }
 
 /// The night `now` is in, when it is one.
-fn night(now: i64, zone: &TimeZone) -> Option<Date> {
+pub(crate) fn night(now: i64, zone: &TimeZone) -> Option<Date> {
     let local = Timestamp::from_millisecond(now)
         .ok()?
         .to_zoned_datetime(zone.clone());

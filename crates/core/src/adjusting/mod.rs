@@ -3,6 +3,7 @@
 
 mod apply;
 mod bots;
+mod cards;
 mod device;
 mod placing;
 mod quieter;
@@ -12,6 +13,7 @@ mod tools;
 
 use anarchy_store::{BrowserId, PersonId, ProjectId, Role};
 
+pub use cards::{Card, CardEnd, Deed, House, HouseState};
 pub(crate) use device::Devices;
 pub use device::Look;
 pub(crate) use tools::{AdjustRequest, Adjuster, CHANGE, adjusting_tools, brings_outside};
@@ -27,6 +29,8 @@ pub(crate) enum Level {
     Shown,
     /// Only the person does it, on the screen: the bot opens the place.
     Screen,
+    /// The bot prepares it, and one touch of the person under the answer does it.
+    Card,
 }
 
 macro_rules! settings {
@@ -117,6 +121,15 @@ settings! {
     RoutinePerDay = "routine_per_day",
     RoutineRemember = "routine_remember",
     RoutineBots = "routine_bots",
+    Server = "server",
+    Update = "update",
+    CopyNow = "copy_now",
+    FreeSpace = "free_space",
+    Repair = "repair",
+    Install = "install",
+    Vps = "vps",
+    VpsRestart = "vps_restart",
+    VpsCopy = "vps_copy",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -167,7 +180,7 @@ impl Setting {
 
     /// Without a wildcard, so that a new one does not build until someone decides what it is.
     fn row(self) -> Row {
-        use Level::{Now, Shown};
+        use Level::{Card, Now, Shown};
         use Role::{Member, Owner, Viewer};
         let device = |takes, words| Row {
             device: true,
@@ -292,10 +305,62 @@ impl Setting {
             Self::Learns => row(Now, Owner, "on|off", "aprender sozinho propor learn itself"),
             Self::Outside => on_screen("foto fotos link links fora imagem pictures outside"),
             Self::Program => on_screen(
-                "atualizar atualização versão programa update version dormir acordado sono \
-                 suspender computador sleep awake suspend computer",
+                "programa sozinho dormir acordado sono suspender computador sleep awake \
+                 suspend computer",
             ),
-            Self::Restart => on_screen("reiniciar restart"),
+            Self::Restart => row(Card, Owner, "now", "reiniciar restart servidor server"),
+            Self::Server => row(
+                Now,
+                Owner,
+                "",
+                "servidor server como está estado status versão cópia backup espaço livre disco \
+                 disk contas limites accounts limits",
+            ),
+            Self::Update => row(
+                Card,
+                Owner,
+                "now",
+                "atualizar atualização versão programa update upgrade version",
+            ),
+            Self::CopyNow => row(Card, Owner, "now", "cópia copiar backup agora copy"),
+            Self::FreeSpace => row(
+                Card,
+                Owner,
+                "now",
+                "liberar espaço limpar disco cheio free space clean disk full",
+            ),
+            Self::Repair => row(
+                Card,
+                Owner,
+                "now",
+                "consertar conserto arrumar problema repair fix broken",
+            ),
+            Self::Install => row(
+                Card,
+                Owner,
+                "video (join, cut, convert video and audio)|documents (convert documents)|downloads \
+                 (save a video of a site)",
+                "instalar programa falta vídeo áudio documento baixar converter install program \
+                 missing video audio document download convert",
+            ),
+            Self::Vps => row(
+                Now,
+                Owner,
+                "",
+                "vps máquina hostinger provedor vence vencimento machine provider expires",
+            ),
+            Self::VpsRestart => row(
+                Card,
+                Owner,
+                "now; which: machine",
+                "vps máquina reiniciar hostinger machine restart",
+            ),
+            Self::VpsCopy => row(
+                Card,
+                Owner,
+                "now; which: machine",
+                "vps máquina cópia copiar hostinger machine snapshot",
+            ),
             Self::Running => on_screen("rodando segundo plano parar background running stop"),
             Self::BotDefaults => on_screen("padrão todos bots default every"),
             Self::Pause => row(
@@ -629,6 +694,28 @@ mod tests {
         assert_eq!(Setting::BotTools.level("web:off"), Level::Shown);
     }
 
+    /// Nothing of the server is done by the bot: each one waits for a touch, whatever the value.
+    #[test]
+    fn what_is_of_the_server_waits_for_one_touch_and_is_of_the_owner() {
+        for setting in [
+            Setting::Restart,
+            Setting::Update,
+            Setting::CopyNow,
+            Setting::FreeSpace,
+            Setting::Repair,
+            Setting::Install,
+            Setting::VpsRestart,
+            Setting::VpsCopy,
+        ] {
+            assert_eq!(setting.level("now"), Level::Card, "{setting:?}");
+            assert_eq!(setting.role(), Role::Owner, "{setting:?}");
+            assert!(Deed::of(setting).is_some(), "{setting:?}");
+        }
+        for setting in [Setting::Server, Setting::Vps] {
+            assert_eq!(setting.role(), Role::Owner);
+        }
+    }
+
     #[test]
     fn every_setting_is_found_by_its_key_and_what_is_secret_is_only_on_the_screen() {
         for &setting in Setting::ALL {
@@ -646,7 +733,6 @@ mod tests {
             Setting::Models,
             Setting::Outside,
             Setting::Program,
-            Setting::Restart,
             Setting::Running,
             Setting::BotDefaults,
         ] {

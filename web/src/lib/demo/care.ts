@@ -43,6 +43,7 @@ export type CopiesStart = (typeof COPIES_STARTS)[number]
 const bringing = (server: string): Restore => ({ server, keeper: 'Casa', url: `https://${server}`, step: 'waits', done: 0, total: 0 })
 
 export class DemoCare {
+  #alone = { on: false, space: false }
   #space: Space = {
     total: 120 * GB,
     used: 38 * GB,
@@ -50,6 +51,7 @@ export class DemoCare {
     backups: 9 * GB,
     voice: 5 * GB,
     cleanable: 3 * GB,
+    extras: [],
     bots: [
       { agentId: 'ivo', bytes: 12 * GB },
       { agentId: 'dora', bytes: 6 * GB },
@@ -97,7 +99,8 @@ export class DemoCare {
   /** What is being brought to this server from another of the account. */
   #restore: Restore | undefined
 
-  constructor(start?: CopiesStart) {
+  constructor(start?: CopiesStart, installed?: boolean) {
+    if (installed) this.#space.extras = [{ key: 'video', bytes: 78_000_000 }]
     this.#replaced = start === 'replaced'
     this.#closed = start === 'closed'
     if (start === 'replaced') this.#copies.failed = true
@@ -106,11 +109,25 @@ export class DemoCare {
     if (start === 'kept') this.#copies = { ...this.#copies, takes: true, keeps: 'Estudio' }
     if (start === 'refused') this.#restore = { ...bringing('casa-marina.exemplo.com'), step: 'failed', failed: 'refused' }
   }
+  get alone(): boolean {
+    return this.#alone.on
+  }
+
   /** The moment gone back to, which the made-up server only says it took. */
   #went: { at: number; failed: boolean } | undefined
 
   answer(question: CareQuestion): unknown {
     switch (question.type) {
+      case 'answerCard':
+        return { extras: this.#space.extras }
+      case 'removeExtra':
+        this.#space = { ...this.#space, extras: this.#space.extras.filter((one) => one.key !== question.key) }
+        return { extras: this.#space.extras }
+      case 'setCareAlone':
+        this.#alone = { on: question.on, space: question.on && question.space }
+        return this.#alone
+      case 'careAlone':
+        return this.#alone
       case 'cleanSpace':
         this.#space = { ...this.#space, used: this.#space.used - this.#space.cleanable, cleanable: 0 }
         return this.#space

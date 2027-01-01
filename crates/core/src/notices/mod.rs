@@ -186,6 +186,8 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// What the server does by itself kept failing, and it needs the person.
+    CareStuck,
     /// A linked service ended the sign-in of this person.
     SignInEnded { name: String, person: PersonId },
     /// This person asks to be reminded, where their devices are, of a service to link at the
@@ -301,6 +303,7 @@ enum Kind {
     NearLimit,
     LimitReached,
     DiskFilling,
+    CareStuck,
     UpdateWaiting,
     MemoryFilling(Most),
     CameBack {
@@ -375,6 +378,7 @@ impl Kind {
             | Self::LimitReached
             | Self::PersonAtLimit
             | Self::DiskFilling
+            | Self::CareStuck
             | Self::MemoryFilling(_)
             | Self::CameBack { .. }
             | Self::ToolKept
@@ -558,6 +562,7 @@ impl Notice {
             // Where a device is told to leave.
             (None, Kind::GotIn) => ("got-in".to_owned(), "#/configuracoes/acesso".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::CareStuck) => ("care".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::SignInEnded | Kind::OpenThere) => {
                 ("store".to_owned(), "#/prontos".to_owned())
             }
@@ -950,6 +955,7 @@ impl Inner {
                 ..Notice::of(Kind::GotIn, device)
             },
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
+            Happened::CareStuck => Notice::of(Kind::CareStuck, PROGRAM),
             Happened::Paid {
                 conversation_id,
                 person,
@@ -1718,6 +1724,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::HandedIn => words.handed_in,
         Kind::PersonAtLimit => words.person_at_limit,
         Kind::DiskFilling => words.disk_filling,
+        Kind::CareStuck => words.care_stuck,
         Kind::UpdateWaiting => words.update_waiting,
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],
         Kind::ToolKept => words.tool_kept,

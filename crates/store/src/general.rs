@@ -39,6 +39,14 @@ pub struct Looking {
     pub test: bool,
 }
 
+/// What the server does by itself beyond what each thing already says of itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CareAlone {
+    pub on: bool,
+    /// It frees what can be had again.
+    pub space: bool,
+}
+
 /// What a bot has by default, and what the last change of it replaced, as the core writes them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeptDefaults {
@@ -107,6 +115,36 @@ impl Store {
                     pace.shortcuts
                 ];
                 connection.execute(sql, values)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn care_alone(&self) -> Result<CareAlone, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT care_alone, care_space FROM settings";
+            let care = connection.prepare_cached(sql)?.query_row([], |row| {
+                Ok(CareAlone {
+                    on: row.get(0)?,
+                    space: row.get(1)?,
+                })
+            })?;
+            Ok(care)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_care_alone(&self, care: CareAlone) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| {
+                let sql = "UPDATE settings SET care_alone = ?1, care_space = ?2";
+                connection.execute(sql, [care.on, care.space])?;
                 Ok(())
             })
             .await

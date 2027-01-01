@@ -51,6 +51,15 @@ pub(crate) enum What {
         part: Part,
     },
     DiskShort,
+    /// Room freed in the night, by itself.
+    Freed {
+        bytes: u64,
+    },
+    /// A tool of the bots changed to another version by itself.
+    ToolUpdated {
+        tool: String,
+        version: String,
+    },
     /// The owner said that another computer under the name of a server of the account is theirs.
     ServerConfirmed {
         server: String,

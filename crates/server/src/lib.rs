@@ -2,6 +2,7 @@
 
 mod access;
 mod account_entry;
+mod alone;
 mod anywhere;
 mod apart;
 mod apps;
@@ -13,6 +14,7 @@ mod browsing;
 mod bundle;
 mod by_the_clock;
 mod calls;
+mod cards;
 mod care;
 mod carrying;
 mod checkup;
@@ -378,6 +380,7 @@ pub(crate) struct App {
     history: happened::History,
     /// "Consertar", while it looks and after.
     fixing: std::sync::Mutex<fixing::Run>,
+    alone: alone::Alone,
     removal: removal::Removal,
     visits: visits::Visits,
     pulse: pulse::Pulse,
@@ -645,6 +648,7 @@ impl Server {
             visits: visits::Visits::new(&data),
             history: happened::History::new(&data),
             fixing: std::sync::Mutex::default(),
+            alone: alone::Alone::default(),
             removal: removal::Removal::new(config.uninstall, attachments.clone()),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
@@ -684,6 +688,9 @@ impl Server {
             computer_name: server_name::of_computer(contained),
             programs,
         });
+        anarchy_platform::env::also_look_in(app.core.extras_folder());
+        app.core
+            .set_house(Arc::new(cards::ServerHouse(Arc::downgrade(&app))));
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
             changes,

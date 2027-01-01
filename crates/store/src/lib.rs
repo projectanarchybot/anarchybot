@@ -276,7 +276,7 @@ pub use forms::{
     Question, QuestionKind,
 };
 pub use fuzzy::{mistyped, plain};
-pub use general::{KeptDefaults, Looking, Pace};
+pub use general::{CareAlone, KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, Since, earliest, go_back, go_back_damaged, go_back_to};
 pub use group_facts::GroupFact;
 pub use group_pages::{GroupPage, GroupTurn};

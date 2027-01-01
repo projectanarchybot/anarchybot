@@ -2915,7 +2915,10 @@ export type PreparingQuestion =
 
 /** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
 /** `bots`: what the conversations, files and browser of each take, the most first. */
-export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number; bots: { agentId: string; bytes: number }[] }
+export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number; extras: Extra[]; bots: { agentId: string; bytes: number }[] }
+
+/** A program installed for a task, from the list of the server. */
+export type Extra = { key: string; bytes: number }
 
 /** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
 export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
@@ -3025,6 +3028,8 @@ export type Mark = { at: number } & (
   | { what: 'notCopied' }
   | { what: 'repaired'; part: FixPart }
   | { what: 'diskShort' }
+  | { what: 'freed'; bytes: number }
+  | { what: 'toolUpdated'; tool: string; version: string }
   | { what: 'serverConfirmed'; server: string }
   | { what: 'copyHandedOver'; server: string }
 )
@@ -3039,6 +3044,10 @@ export type Removal = { at?: number; download?: true; erasing?: true; programGoe
 type CareAnswers = {
   space: Space
   cleanSpace: Space
+  answerCard: { extras: Extra[] }
+  removeExtra: { extras: Extra[] }
+  careAlone: { on: boolean; space: boolean }
+  setCareAlone: { on: boolean; space: boolean }
   /** The newest first, of the last 90 days. */
   happened: { marks: Mark[] }
   /** Starts to look at everything, unless that is going on. */
@@ -3124,6 +3133,11 @@ export type CareQuestion =
   /** Starts the server again, as the file opened has it. */
   | { type: 'goBackOpened' }
   | { type: 'toolsInDay' }
+  /** The one touch on a card the bot prepared, or its "not now". */
+  | { type: 'answerCard'; id: string; yes: boolean }
+  | { type: 'removeExtra'; key: string }
+  | { type: 'careAlone' }
+  | { type: 'setCareAlone'; on: boolean; space: boolean }
   | { type: 'setToolsInDay'; on: boolean }
   | { type: 'checkup' }
   | { type: 'repair'; check: CheckKind }

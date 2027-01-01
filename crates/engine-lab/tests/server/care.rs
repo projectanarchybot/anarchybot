@@ -287,3 +287,23 @@ async fn a_locked_copy_is_taken_out_brought_back_and_gone_back_to() -> Result<()
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn looking_after_itself_is_asked_and_kept_over_the_wire() -> Result<()> {
+    let Team { mut tab, .. } = Team::start().await?;
+
+    let off = care(&mut tab, json!({"type": "careAlone"})).await?;
+    assert_eq!(off, json!({"on": false, "space": false}));
+    let on = care(
+        &mut tab,
+        json!({"type": "setCareAlone", "on": true, "space": true}),
+    )
+    .await?;
+    assert_eq!(on, json!({"on": true, "space": true}));
+    let tools = care(&mut tab, json!({"type": "toolsInDay"})).await?;
+    assert_eq!(tools["on"], true);
+    // A card that was never prepared cannot be touched.
+    tab.refused(json!({"type": "answerCard", "id": "none", "yes": true}))
+        .await?;
+    Ok(())
+}

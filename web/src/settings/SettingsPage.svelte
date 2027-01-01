@@ -15,6 +15,7 @@
   import CheckupCard from '../care/CheckupCard.svelte'
   import LinkCard from '../care/LinkCard.svelte'
   import { Looked, provideLooked } from '../care/looked.svelte'
+  import AloneCard from '../care/AloneCard.svelte'
   import ServerCard from '../care/ServerCard.svelte'
   import SpaceCard from '../care/SpaceCard.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
@@ -178,7 +179,7 @@
 {/snippet}
 
 {#snippet program()}
-  {#if app.owns}<ServerCard {general} />{/if}
+  {#if app.owns}<ServerCard {general} /><AloneCard {general} />{/if}
   {#if app.manages}<ServerNameCard />{/if}
   {#if general.now?.program || general.now?.map}
     <ProgramCard {general} program={general.now.program} map={general.now.map} />
