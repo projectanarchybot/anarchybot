@@ -6,7 +6,7 @@ on:
   push:
     branches: ['servidor*', 'juntar-*', '!servidor-nucleo']
     # Fifteen machines: only for what an installation is made of, not for all of the program.
-    paths: ['linux/**', 'windows/**', 'docker/**', Dockerfile, 'crates/server/src/cli/**', 'crates/server/src/*.rs', 'crates/platform/**', .github/workflows/install.yml, '.github/scripts/*install*', '.github/scripts/server-machine.sh', .github/scripts/pack.sh, '.github/scripts/windows-command-try.ps1']
+    paths: ['linux/**', 'windows/**', 'docker/**', Dockerfile, 'crates/server/src/cli/**', 'crates/server/src/*.rs', 'crates/server/src/updating/**', 'crates/platform/**', .github/workflows/install.yml, '.github/scripts/*install*', '.github/scripts/server-machine.sh', .github/scripts/pack.sh, '.github/scripts/windows-command-try.ps1']
   workflow_dispatch:
 
 permissions:

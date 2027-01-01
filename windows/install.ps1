@@ -6,6 +6,8 @@
 #
 #   powershell -File install.ps1 [install] [--computer|--server] [--domain team.example.com] [--yes]
 #   powershell -File install.ps1 update | status
+#   powershell -File install.ps1 auto     what a server installed here is changed by when its button
+#                                         is pressed
 #   powershell -File install.ps1 uninstall [--delete-data] [--yes]
 #
 # `--domain` is only for whoever has one; `--certificate <file> --certificate-key <file>` are its
@@ -56,7 +58,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     for ($at = 0; $at -lt $Words.Count; $at++) {
         $word = $Words[$at] -replace '^-+', ''
         switch ($word) {
-            { $_ -in 'install', 'setup', 'update', 'status', 'uninstall' } { $options.command = $_ }
+            { $_ -in 'install', 'setup', 'update', 'status', 'uninstall', 'apply', 'auto' } { $options.command = $_ }
             { $_ -in 'yes', 'computer', 'server', 'delete-data', 'no-tools' } { $options[$_] = $true }
             { $_ -in 'domain', 'from', 'version', 'certificate', 'certificate-key', 'unpacked' } {
                 if ($at + 1 -ge $Words.Count) { throw (T "$word needs a value" "$word precisa de um valor") }
@@ -432,6 +434,7 @@ function Invoke-AnarchyInstall([string[]]$Words) {
             }
         }
         Set-ItemProperty $service Environment ([string[]]$environment) -Type MultiString
+        Updater
         if (($path -split ';') -notcontains $programs) {
             [Environment]::SetEnvironmentVariable('Path', "$path;$programs", 'Machine')
         }
@@ -451,6 +454,133 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         if ($fresh) { & (Join-Path $programs "$name.exe") map --data $data | Out-Host }
     }
 
+    # --- Asked by the button of a server ------------------------------------------------------
+
+    # The server may not write its program: it leaves an empty file in its folder and runs a task,
+    # which the system runs, and which is all the account of the service may do about it. Nothing
+    # the file or the folder says is read. The task runs a script of its own, since the one beside
+    # the program is changed with it.
+    function Updater {
+        $null = New-Item -ItemType Directory -Force (Join-Path $programs 'updates')
+        $script = Join-Path $programs 'update.ps1'
+        Copy-Item (Join-Path $programs 'install.ps1') "$script.new" -Force
+        Move-Item "$script.new" $script -Force
+
+        $service = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"
+        $line = (Get-ItemProperty $service).ImagePath
+        if ($line -notmatch ' --updater ') {
+            Set-ItemProperty $service ImagePath "$line --updater $(Quoted (Join-Path $programs 'updates'))"
+        }
+
+        $task = "$name-update"
+        # Not registered again while it may be the one running this.
+        if ($options.command -eq 'apply' -and (Get-ScheduledTask $task -ErrorAction SilentlyContinue)) { return }
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+            -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" auto"
+        $system = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit ([TimeSpan]::Zero)
+        # At startup too, to put right a change that was cut in the middle.
+        $null = Register-ScheduledTask $task -Action $action -Principal $system -Settings $settings `
+            -Trigger (New-ScheduledTaskTrigger -AtStartup) -Force
+        $who = (New-Object Security.Principal.NTAccount("NT SERVICE\$name")).Translate(
+            [Security.Principal.SecurityIdentifier]).Value
+        $tasks = New-Object -ComObject Schedule.Service
+        $tasks.Connect()
+        $tasks.GetFolder('\').GetTask($task).SetSecurityDescriptor(
+            "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$who)", 0)
+    }
+
+    # Written whole: the server reads it while it is written.
+    function Answer([string]$line) {
+        $file = Join-Path $programs 'updates\result'
+        [IO.File]::WriteAllText("$file.new", $line)
+        Move-Item "$file.new" $file -Force
+    }
+
+    # Whether the server left `$file` after what was last answered. It is in a folder the bots
+    # write too, so it is looked at and never opened nor removed.
+    function Asked([string]$file) {
+        $path = Join-Path $data "update\$file"
+        $answer = Join-Path $programs 'updates\result'
+        (Test-Path -LiteralPath $path) -and (-not (Test-Path $answer) -or
+            (Get-Item -LiteralPath $path -Force).LastWriteTimeUtc -ge (Get-Item $answer).LastWriteTimeUtc)
+    }
+
+    # The one of before, whose server puts the data back itself when it cannot read it.
+    function PutBack {
+        StopService_
+        SetAside $programs
+        Copy-Item (Join-Path $programs 'previous\*') $programs -Force
+        Answer 'back'
+        Remove-Item (Join-Path $programs 'updates\unproven') -Force
+        $null = StartService_
+    }
+
+    # The program that is installed looks for a newer one by the keys it carries, never a lower
+    # one, and leaves it where only the system writes. It is put in its place once the server
+    # says no bot is at work and the data is copied. Cut in the middle, it is run again and puts
+    # right what was left.
+    function AutoUpdate {
+        $answers = Join-Path $programs 'updates'
+        $unproven = Join-Path $answers 'unproven'
+        if (Test-Path $unproven) {
+            if (StartService_) { Remove-Item $unproven -Force } else { PutBack }
+            return
+        }
+        $test = Asked 'wanted-test'
+        if (-not $test -and -not (Asked 'wanted')) { return }
+        Answer 'working'
+        $fetched = Join-Path $answers 'fetched'
+        if (Test-Path $fetched) { Remove-Item $fetched -Recurse -Force }
+        $words = @('fetch-update') + @(if ($test) { '--test' }) + @('--into', $fetched)
+        # What the program says by the way of errors is not an end of this script.
+        $said = & { $ErrorActionPreference = 'Continue'; & (Join-Path $programs "$name.exe") @words } |
+            Select-Object -Last 1
+        if ("$said" -notmatch '^newer ') {
+            Answer $(if ($said) { "$said" } else { 'failed unreachable' })
+            return
+        }
+        $new = Join-Path $fetched 'new'
+        try {
+            Move-Item (Join-Path $fetched 'package') (Join-Path $fetched 'package.zip')
+            Expand-Archive (Join-Path $fetched 'package.zip') $new
+        } catch {
+            Answer 'failed write'
+            return
+        }
+        Answer 'ready'
+        # A server that ended meanwhile waits for nothing.
+        while (-not (Asked 'go')) {
+            if ((Get-Service $name).Status -ne 'Running') {
+                Answer 'failed write'
+                return
+            }
+            # Asked again, as by a server started meanwhile: answered again, or it waits for nothing.
+            if ((Asked 'wanted') -or (Asked 'wanted-test')) { Answer 'ready' }
+            Start-Sleep -Seconds 1
+        }
+        $previous = Join-Path $programs 'previous'
+        $null = New-Item -ItemType Directory -Force $previous
+        Copy-Item (Join-Path $programs '*.exe'), (Join-Path $programs 'install.ps1') $previous -Force
+        Set-Content $unproven 'changing' -Encoding Ascii
+        try {
+            StopService_
+            SetAside $programs
+            PutProgram $new
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $programs 'install.ps1') apply
+            $well = $LASTEXITCODE -eq 0 -and (StartService_)
+        } catch {
+            $well = $false
+        }
+        if ($well) {
+            Remove-Item $unproven -Force
+            Answer 'done'
+        } else {
+            PutBack
+        }
+    }
+
     function UpdateServer {
         $unpacked = Unpack
         $installed = (Get-FileHash (Join-Path $programs "$name.exe")).Hash
@@ -460,9 +590,15 @@ function Invoke-AnarchyInstall([string[]]$Words) {
         }
         Update $programs @('--data', $data, '--files', (Join-Path $data 'files')) `
             { PutProgram $unpacked; $true } { StartService_ } { StopService_ }
+        # The installer of the version just put says what else it needs.
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $programs 'install.ps1') apply
+        if ($LASTEXITCODE -ne 0) { throw "install.ps1 apply" }
+        StopService_
+        $null = StartService_
     }
 
     function RemoveServer {
+        Unregister-ScheduledTask "$name-update" -Confirm:$false -ErrorAction SilentlyContinue
         StopService_
         if (Get-Service $name -ErrorAction SilentlyContinue) { sc.exe delete $name | Out-Null }
         Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
@@ -587,6 +723,8 @@ function Invoke-AnarchyInstall([string[]]$Words) {
     switch ($options.command) {
         { $_ -in 'install', 'setup' } { if ($kind -eq 'server') { InstallServer } else { InstallComputer } }
         'update' { if ($kind -eq 'server') { UpdateServer } else { UpdateComputer } }
+        'apply' { if ($kind -eq 'server') { Updater } }
+        'auto' { if ($kind -eq 'server') { AutoUpdate } }
         'status' { & (Join-Path $(if ($kind -eq 'server') { $programs } else { $mine }) "$name.exe") status }
         'uninstall' {
             Say $(if ($options['delete-data']) {

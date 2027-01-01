@@ -288,6 +288,14 @@ async fn updating(releases: &Releases) -> Result<(Running, Tab, PathBuf)> {
 }
 
 async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running, Tab, PathBuf)> {
+    updating_with(folders, releases, None).await
+}
+
+async fn updating_with(
+    folders: Folders,
+    releases: &Releases,
+    updater: Option<PathBuf>,
+) -> Result<(Running, Tab, PathBuf)> {
     let program = folders
         .root
         .path()
@@ -300,7 +308,9 @@ async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running
         keys: Some(releases.keys.clone()),
         list_keys: Some(public(&releases.list)),
         contained: false,
-        managed: false,
+        managed: updater.is_some(),
+        updater,
+        in_volume: false,
         packaged: None,
     };
     let running = Running::configured(folders, config).await?;
@@ -424,6 +434,44 @@ async fn two_who_ask_to_update_at_once_get_one_update() -> Result<()> {
 
     assert_eq!(told["program"]["busy"], "updating");
     assert_eq!(refusal.1, "busy");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// Catches a server on a machine that may not write its program, which only said to type a
+/// command: it has to ask by an empty file, copy the data and wait to be told no bot is in the way
+/// before the system changes the program, and say what the system says went wrong.
+#[tokio::test]
+async fn a_server_that_may_not_write_its_program_asks_the_system_to_change_it() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let folders = Folders::new()?;
+    let data = folders.root.path().join("data");
+    let system = folders.root.path().join("system");
+    fs::create_dir(&system)?;
+    let (running, mut tab, program) =
+        updating_with(folders, &releases, Some(system.clone())).await?;
+    let [wanted, go] = ["wanted", "go"].map(|name| data.join("update").join(name));
+    let appears = async |file: &Path| {
+        timeout(PATIENCE, async {
+            while !file.exists() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+    };
+
+    let told = tab.general(json!({"type": "updateProgram"})).await?;
+    assert_eq!(told["program"]["contained"], false, "{told}");
+    appears(&wanted).await?;
+    assert_eq!(fs::metadata(&wanted)?.len(), 0);
+    assert!(!go.exists());
+    fs::write(system.join("result"), "ready 99.0.0")?;
+    appears(&go).await?;
+    assert!(fs::read_dir(data.join("backups"))?.next().is_some());
+    fs::write(system.join("result"), "failed checksum")?;
+
+    assert_eq!(tab.settled().await?["problem"], "checksum");
+    assert_eq!(fs::read_to_string(&program)?, OLD);
     running.server.shutdown().await;
     Ok(())
 }

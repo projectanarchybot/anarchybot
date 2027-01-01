@@ -97,6 +97,85 @@ compose exec -T https cat /data/caddy/pki/authorities/local/root.crt >"$work/roo
 enter
 talks
 check "installed with --docker"
+
+# --- By the button of the page -----------------------------------------------------------------
+
+# The releases of this try are named beside the program of the image, and served in the container.
+cat >"$work/over.yaml" <<'OVER'
+services:
+  team:
+    volumes: ["/root/test-releases:/usr/local/bin/test-releases:ro"]
+OVER
+docker cp "$work/over.yaml" machine:/root/
+docker cp "$work/unpacked/test-releases" machine:/root/
+composing=(docker compose --env-file /etc/anarchy-bot/server.env
+    --file /opt/anarchy-bot/current/docker/compose.yaml --file /root/over.yaml)
+composed() { inside "${composing[@]}" "$@"; }
+serve() {
+    composed exec --detach --user node team node -e "require('http').createServer((asked, said) => {
+        try { said.end(require('fs').readFileSync('/projects/served' + asked.url)) }
+        catch { said.statusCode = 404; said.end() }
+    }).listen($releases_port, '127.0.0.1')"
+    sleep 1
+}
+served_now() {
+    composed exec -T --user node team rm -rf /projects/served
+    tar -C "$work" -c served | docker exec -i machine "${composing[@]}" exec -T --user node team tar -x -C /projects
+}
+kept=/data/private/update/volume
+# Whether the server that runs is the one at `$1`.
+runs() { composed exec -T --user anarchy team sh -c 'cat /proc/[0-9]*/cmdline | tr "\0" "\n"' | grep -qx "$1"; }
+of_the_data() { runs "$kept/run/anarchy-bot" && talks; }
+nothing_kept() {
+    sleep 5
+    composed exec -T --user anarchy team test ! -e "$kept/now"
+    talks
+}
+
+composed up --detach --no-build --wait
+until_so 60 talks
+serve
+echo third >"$work/unpacked/THIRD"
+tar -xzf "$work/second/$packed" -C "$work/unpacked" ./anarchy-bot
+release third "$work/unpacked"
+
+publish 999.0.0 third stranger
+served_now
+press
+nothing_kept
+publish 0.0.1 third
+served_now
+press
+nothing_kept
+check "neither a release signed by a stranger nor a lower version is kept"
+
+publish 999.0.0 third
+served_now
+press
+until_so 120 of_the_data
+composed exec -T --user anarchy team test -e "$kept/run/THIRD"
+refused 'Permission denied' composed exec -T --user node team ls "$kept"
+composed restart team
+until_so 60 of_the_data
+check "updated by the button, into the data, and chosen again at every start"
+
+composed exec -T --user anarchy team sh -c "echo more >>$kept/now/package"
+composed restart team
+until_so 60 talks
+runs "$kept/run/anarchy-bot" && false
+check "one that was touched is not run: the program of the image is"
+
+serve
+press
+until_so 120 of_the_data
+publish 999.0.1 broken
+served_now
+until_so 30 press
+# The server stops, the broken one falls twice and the one before is run again.
+sleep 20
+until_so 180 of_the_data
+composed exec -T --user anarchy team test -e "$kept/run/THIRD"
+check "went back by itself from one that does not start"
 install_server uninstall --delete-data --yes
 
 # With no name, at the address of the machine itself. The authority is not asked: it is a network

@@ -9,7 +9,6 @@ use crate::{
     access::{PAIR_LASTS, host_of},
     anywhere::{self, AccountPlace, Sensitive},
     desk::Refused,
-    https::Report,
     session::{Session, reply},
     wire::{AccountCommand, Command, Payload, Reason},
 };
@@ -19,12 +18,6 @@ use crate::{
 pub(crate) struct Places {
     /// The address at the computer of the server.
     local: String,
-    /// The name of the address given at the start, of a server of one's own.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    own: Option<String>,
-    /// Of the certificate, when the program serves HTTPS itself.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    certificate: Option<Report>,
     /// The account of the service. Absent while the program has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     account: Option<AccountPlace>,
@@ -180,8 +173,6 @@ impl Session {
             let access = &app.access;
             let places = Places {
                 local: access.local().to_owned(),
-                own: access.given().and_then(host_of).map(str::to_owned),
-                certificate: app.certificates.as_ref().map(|one| one.report()),
                 account: app.anywhere.place(&browser),
                 needs_code,
             };

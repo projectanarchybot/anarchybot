@@ -52,6 +52,15 @@ pub(super) async fn go_back(data: &Path, watch: &Watch, args: &[OsString]) -> Re
     let folder = data.join(FOLDER);
     stop(data, &folder).await;
     restore_programs(&watch.program).context("could not put the program of before back")?;
+    note(data, watch)?;
+    watch::start_server(data, &watch.program, args)?;
+    Ok(())
+}
+
+/// With the program of before in place: puts the data where it reads it, and writes down the
+/// version gone back from. The watch ends here.
+pub(super) fn note(data: &Path, watch: &Watch) -> Result<()> {
+    let folder = data.join(FOLDER);
     let apart_since = database(data, watch)?;
     let went = WentBack {
         version: watch.to.clone(),
@@ -59,7 +68,6 @@ pub(super) async fn go_back(data: &Path, watch: &Watch, args: &[OsString]) -> Re
     };
     write_whole(&folder.join(FILE), &serde_json::to_vec(&went)?)?;
     watch::end(&folder);
-    watch::start_server(data, &watch.program, args)?;
     Ok(())
 }
 

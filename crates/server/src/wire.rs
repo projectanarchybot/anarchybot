@@ -2628,9 +2628,6 @@ pub(crate) struct ProgramState {
     pub(crate) at_night: bool,
     pub(crate) test: bool,
     pub(crate) contained: bool,
-    /// With `contained`, when a server installed by command is changed by that command.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) managed: bool,
     /// A package of the system installed it: a newer one is opened in the system's installer.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) packaged: bool,

@@ -132,8 +132,6 @@ function anywhereScreens(): Screen[] {
     { name: 'mandar-time', path: sent, prepare: team },
     { name: 'celular-mandar-time', path: sent, size: phone, prepare: team },
     { name: 'config-lugar', path: at(''), prepare: loaded },
-    { name: 'config-lugar-falha', path: at('&places=failing'), prepare: loaded },
-    { name: 'celular-config-lugar-falha', path: at('&places=failing'), size: phone, prepare: loaded },
     ...[
       { name: 'config-acesso-conta', path: at('&places=account'), prepare: says('Com ela você abre') },
       { name: 'config-acesso-conta-ligada', path: at('&places=linked'), prepare: says('Chrome · Android') },

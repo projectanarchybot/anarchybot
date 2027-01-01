@@ -1,7 +1,9 @@
 //! The program itself: looking for a newer one in our page of releases, changing to it, and
 //! asking to be started again. What is run is only ever what matches the sum of the file a release
 //! is signed by (see [`channel`]), it is tried against a copy of the database before it takes the
-//! place of this one, and it is watched over in its first minutes (see [`watch`]).
+//! place of this one, and it is watched over in its first minutes (see [`watch`]). Where the server
+//! may not write its program, it asks the system to (see [`swapper`]), or keeps the newer one in the
+//! data of a container (see [`volume`]).
 
 mod apk;
 mod back;
@@ -10,6 +12,8 @@ mod channel;
 mod kept;
 mod notes;
 mod store_list;
+mod swapper;
+mod volume;
 mod watch;
 
 use std::{
@@ -32,7 +36,10 @@ use anarchy_store::{Backup, Looking, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
 use anyhow::{Context, Result, bail, ensure};
 use axum::{extract, http::StatusCode};
-use tokio::{process::Command, time::timeout};
+use tokio::{
+    process::Command,
+    time::{Instant, timeout},
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -45,6 +52,8 @@ pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
 pub(crate) use back::WentBack;
 pub(crate) use notes::WhatChanged;
 use store_list::kept as kept_store_list;
+use swapper::Answer;
+pub use volume::IMAGE_PROGRAM;
 use watch::start_guard;
 pub use watch::{Alive, GuardPace, guard, running_since};
 
@@ -57,6 +66,9 @@ pub(crate) const FOLDER: &str = "update";
 const RELEASES: &str = "https://github.com/projectanarchybot/anarchybot/releases";
 /// The public keys that sign them, the main one and the spare.
 const KEYS: &str = include_str!("../release-keys.txt");
+/// A file beside the program that names releases of this machine and their keys, to try installers
+/// with. Whoever can write it there can write the program itself.
+const TEST_RELEASES: &str = "test-releases";
 /// The programs a release brings, without what the system ends them with.
 const PROGRAMS: [&str; 3] = ["anarchy-bot", "anarchy-voice", "anarchy-botw"];
 /// Far more than the file of one release and its signature take.
@@ -125,9 +137,30 @@ pub(crate) enum Problem {
     Installer,
 }
 
+impl Problem {
+    /// As the answer of whoever changes the program names it.
+    fn named(word: &str) -> Option<Self> {
+        [Self::Unreachable, Self::Checksum, Self::Start, Self::Write]
+            .into_iter()
+            .find(|problem| problem.name() == word)
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Unreachable => "unreachable",
+            Self::Checksum => "checksum",
+            Self::Start => "start",
+            Self::Write => "write",
+            Self::Installer => "installer",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 struct Release {
     version: String,
+    /// The one of the file that named it.
+    channel: String,
     address: String,
     bytes: u64,
     sha256: String,
@@ -150,6 +183,8 @@ struct State {
     newer: Option<Release>,
     busy: Option<Busy>,
     problem: Option<Problem>,
+    /// Waiting for the bots before the system changes the program, which is not to restart.
+    holding: bool,
 }
 
 #[derive(Debug)]
@@ -169,8 +204,12 @@ pub(crate) struct Program {
     unsigned: Once,
     /// Inside a container the program is changed with the image.
     contained: bool,
-    /// On a server installed by command, the program is changed by that command.
+    /// On a server installed by command, which may not write its program.
     managed: bool,
+    /// The folder where the system answers, when it changes the program as asked.
+    updater: Option<PathBuf>,
+    /// Inside a container, where a newer program is kept in the data.
+    in_volume: bool,
     /// The system's own package installed it, and is what writes over it.
     packaged: Option<Packaged>,
     state: Mutex<State>,
@@ -211,11 +250,20 @@ impl Program {
             list_keys,
             contained,
             managed,
+            updater,
+            in_volume,
             packaged,
         } = updates;
         let path = match program {
             Some(program) => program,
             None => std::env::current_exe()?,
+        };
+        let (releases, keys) = match releases {
+            Some(releases) => (Some(releases), keys),
+            None => match test_releases(&path) {
+                Some((releases, keys)) => (Some(releases), Some(keys)),
+                None => (None, keys),
+            },
         };
         let (releases, keys, list_keys) = match releases {
             None => (
@@ -246,6 +294,8 @@ impl Program {
             unsigned: Once::new(),
             contained,
             managed,
+            updater,
+            in_volume,
             packaged,
             state: Mutex::default(),
             app: apk::Kept::default(),
@@ -256,7 +306,7 @@ impl Program {
 
     /// Whether the program is changed from outside, and not by itself.
     fn changed_outside(&self) -> bool {
-        self.contained || self.managed
+        self.contained || (self.managed && self.updater.is_none())
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -318,7 +368,6 @@ impl Program {
             at_night: looking.at_night,
             test: looking.test,
             contained: self.changed_outside(),
-            managed: self.managed,
             packaged: self.packaged.is_some(),
             busy,
             problem,
@@ -416,6 +465,7 @@ impl Program {
                     bytes: offer.bytes,
                     sha256: offer.sha256,
                     version: offer.version,
+                    channel: told.name().to_owned(),
                     itself,
                     changes: told.changes().clone(),
                 })
@@ -480,8 +530,9 @@ impl App {
         if self.program.changed_outside()
             // A package of the system opens the installer in front of whoever is there.
             || (by == By::Itself && self.program.packaged.is_some())
-            // The one that runs is still to prove itself, and is what going back would put back.
-            || watch::pending(&self.program.folder, now())
+            // The one that runs is still to prove itself, and is what going back would put back. The
+            // system sees to that by itself.
+            || (self.program.updater.is_none() && watch::pending(&self.program.folder, now()))
             || !self.program.take(Busy::Updating)
         {
             return false;
@@ -503,12 +554,17 @@ impl App {
     }
 
     /// Whether the program was changed.
-    async fn updated(&self, by: By) -> Result<bool, Problem> {
+    async fn updated(self: &Arc<Self>, by: By) -> Result<bool, Problem> {
         self.looked(by).await?;
+        let looking_for_test = self.core.looking().await.is_ok_and(|looking| looking.test);
         let newer = self.program.state().newer.clone();
         let Some(release) = newer.filter(|release| by == By::Person || release.itself) else {
             return Ok(false);
         };
+        if let Some(updater) = &self.program.updater {
+            self.be_changed(updater, release, looking_for_test).await?;
+            return Ok(false);
+        }
         if let Some(packaged) = &self.program.packaged {
             self.hand_to_system(packaged, &release).await?;
             return Ok(false);
@@ -523,22 +579,25 @@ impl App {
         fs::create_dir_all(&trial).map_err(written)?;
         fs::create_dir_all(&new).map_err(written)?;
         let packed = beside.join(package(None));
-        self.bring(&release, &packed).await?;
+        bring(&release, &packed, &self.stop).await?;
         let copy = self.copy_database(&trial).await.map_err(|error| {
             tracing::error!(%error, "could not copy the database before the change");
             Problem::Write
         })?;
-        let tried = try_out(&packed, &new, &trial).await;
-        // A sum that was right of a file that was not: it is fetched again the next time.
+        let changed = match try_out(&packed, &new, &trial).await {
+            Ok(()) if self.program.in_volume => volume::keep(beside, &release.channel, &packed),
+            Ok(()) => self
+                .program
+                .keep_the_one_there_is()
+                .and_then(|()| replace(&new, &self.program.path)),
+            Err(error) => {
+                // A sum that was right of a file that was not: it is fetched again the next time.
+                let _ = fs::remove_file(&packed);
+                tracing::error!(error = %format!("{error:#}"), "the new version did not start");
+                return Err(Problem::Start);
+            }
+        };
         let _ = fs::remove_file(&packed);
-        tried.map_err(|error| {
-            tracing::error!(error = %format!("{error:#}"), "the new version did not start");
-            Problem::Start
-        })?;
-        let changed = self
-            .program
-            .keep_the_one_there_is()
-            .and_then(|()| replace(&new, &self.program.path));
         changed.map_err(|error| {
             tracing::error!(%error, "could not write the new version");
             Problem::Write
@@ -547,20 +606,76 @@ impl App {
         Ok(true)
     }
 
-    /// Downloads the package of a release into `file`, which is left only when its sum is right.
-    async fn bring(&self, release: &Release, file: &Path) -> Result<(), Problem> {
-        let http = Http::new().map_err(|_| Problem::Unreachable)?;
-        let wanted = Wanted {
-            address: &release.address,
-            bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
+    /// Asks the system to change the program, and follows what it answers until it has, which ends
+    /// this server. The data is copied, and the bots are waited for, once the new one is here.
+    async fn be_changed(
+        self: &Arc<Self>,
+        updater: &Path,
+        release: Release,
+        test: bool,
+    ) -> Result<(), Problem> {
+        let written = |error: io::Error| {
+            tracing::error!(%error, "could not ask for the new version");
+            Problem::Write
         };
-        let done = AtomicU64::new(0);
-        let arrives = download(&http, wanted, file, &done, &self.stop);
-        timeout(DOWNLOAD_WITHIN, arrives)
+        let asked = swapper::ask(&self.program.folder, test).map_err(written)?;
+        let mut release = Some(release);
+        let mut until = Instant::now() + swapper::TO_ANSWER;
+        loop {
+            tokio::select! {
+                // The system is changing the program: this server is being stopped.
+                () = self.stop.cancelled() => return Ok(()),
+                () = tokio::time::sleep(WAIT) => {}
+            }
+            match swapper::answered_since(updater, asked) {
+                Some(Answer::Failed(problem)) => return Err(problem),
+                Some(Answer::Current | Answer::Done | Answer::Back) => return Ok(()),
+                Some(Answer::Ready) if release.is_some() => {
+                    if let Some(release) = release.take() {
+                        self.get_ready(release).await?;
+                    }
+                    swapper::go(&self.program.folder).map_err(written)?;
+                    until = Instant::now() + swapper::TO_CHANGE;
+                }
+                Some(Answer::Working) if release.is_some() => {
+                    until = until.max(Instant::now() + swapper::TO_FETCH);
+                }
+                _ => {}
+            }
+            if Instant::now() > until {
+                tracing::error!("the system did not change the program");
+                return Err(Problem::Write);
+            }
+        }
+    }
+
+    /// Before the program is changed from under this server: the bots are let finish, as before
+    /// any restart, and the data is copied.
+    async fn get_ready(self: &Arc<Self>, release: Release) -> Result<(), Problem> {
+        let hurried = self.program.hurried().clone();
+        self.program.hold(true);
+        self.wait_for_bots(&hurried).await;
+        self.program.hold(false);
+        let copy = self.latest_copy().await.map_err(|error| {
+            tracing::error!(error = %format!("{error:#}"), "could not copy the database");
+            Problem::Write
+        })?;
+        self.program.changed_to(release, copy);
+        Ok(())
+    }
+
+    async fn wait_for_bots(&self, hurried: &CancellationToken) {
+        while self
+            .core
+            .at_work(None)
             .await
-            .map_err(|_| Problem::Unreachable)?
-            .map_err(problem_of)
+            .is_ok_and(|bots| !bots.is_empty())
+        {
+            tokio::select! {
+                () = hurried.cancelled() => break,
+                () = tokio::time::sleep(WAIT) => {}
+            }
+        }
     }
 
     /// Leaves the new package of the system where its installer reads it, and opens it there,
@@ -569,7 +684,7 @@ impl App {
         let folder = packaged.downloads.as_ref().unwrap_or(&self.program.folder);
         fs::create_dir_all(folder).map_err(|_| Problem::Write)?;
         let file = folder.join(package(Some(packaged)));
-        self.bring(release, &file).await?;
+        bring(release, &file, &self.stop).await?;
         let opened = match &packaged.opener {
             Some(opener) => Command::new(opener)
                 .arg(&file)
@@ -595,31 +710,29 @@ impl App {
 
     /// Makes a copy of the database, kept with the others, and another in `trial`.
     async fn copy_database(&self, trial: &Path) -> Result<Backup> {
+        let latest = self.latest_copy().await?;
+        let (copy, trial) = (latest.path.clone(), trial.join(DATABASE));
+        tokio::task::spawn_blocking(move || fs::copy(copy, trial)).await??;
+        Ok(latest)
+    }
+
+    async fn latest_copy(&self) -> Result<Backup> {
         self.backups.make(&self.core).await;
         let folder = self.backups.folder().to_owned();
-        let trial = trial.join(DATABASE);
-        tokio::task::spawn_blocking(move || {
-            let latest = backups(&folder)?.pop().context("no copy was made")?;
-            fs::copy(&latest.path, trial)?;
-            Ok(latest)
-        })
-        .await?
+        tokio::task::spawn_blocking(move || backups(&folder)?.pop().context("no copy was made"))
+            .await?
     }
 
     /// Asks for the server to be started again, once no bot is at work unless `at_once`.
     pub(crate) fn restart(self: &Arc<Self>, at_once: bool) {
         let hurried = {
-            let hurried = self
-                .program
-                .at_once
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let hurried = self.program.hurried();
             if at_once {
                 hurried.cancel();
             }
             hurried.clone()
         };
-        if at_once {
+        if at_once && !self.program.state().holding {
             self.program.restart.cancel();
         }
         if !self.program.take(Busy::Restarting) {
@@ -627,17 +740,7 @@ impl App {
         }
         let app = Arc::clone(self);
         self.spawn(async move {
-            while app
-                .core
-                .at_work(None)
-                .await
-                .is_ok_and(|bots| !bots.is_empty())
-            {
-                tokio::select! {
-                    () = hurried.cancelled() => break,
-                    () = tokio::time::sleep(WAIT) => {}
-                }
-            }
+            app.wait_for_bots(&hurried).await;
             app.program.restart.cancel();
         });
     }
@@ -761,6 +864,26 @@ impl App {
 }
 
 impl Program {
+    fn hurried(&self) -> std::sync::MutexGuard<'_, CancellationToken> {
+        self.at_once.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// While the system is about to change the program, the card says it waits for the bots, and
+    /// "now" ends the wait. The one hurried before is of another time.
+    fn hold(&self, holding: bool) {
+        let mut state = self.state();
+        state.holding = holding;
+        state.busy = Some(if holding {
+            Busy::Restarting
+        } else {
+            Busy::Updating
+        });
+        drop(state);
+        if !holding {
+            *self.hurried() = CancellationToken::new();
+        }
+    }
+
     /// Keeps a copy of the program that runs, to watch over the one that takes its place.
     fn keep_the_one_there_is(&self) -> io::Result<()> {
         create_private_folder(&self.folder)?;
@@ -789,7 +912,11 @@ impl Program {
         let watched = watch::Watch {
             from: VERSION.to_owned(),
             to: release.version,
-            program: self.path.clone(),
+            // Empty where another changes it, and no watcher of ours is started.
+            program: match self.updater.is_some() || self.in_volume {
+                true => PathBuf::new(),
+                false => self.path.clone(),
+            },
             files: self.files.clone(),
             copy: Some((copy.path, copy.at)),
             up: false,
@@ -799,6 +926,86 @@ impl Program {
         if let Err(error) = watch::begin(&self.folder, &watched) {
             tracing::error!(%error, "the new version is not watched over");
         }
+    }
+}
+
+/// Downloads the package of a release into `file`, which is left only when its sum is right.
+async fn bring(release: &Release, file: &Path, stop: &CancellationToken) -> Result<(), Problem> {
+    let http = Http::new().map_err(|_| Problem::Unreachable)?;
+    let wanted = Wanted {
+        address: &release.address,
+        bytes: Some(release.bytes),
+        sha256: Some(&release.sha256),
+    };
+    let done = AtomicU64::new(0);
+    let arrives = download(&http, wanted, file, &done, stop);
+    timeout(DOWNLOAD_WITHIN, arrives)
+        .await
+        .map_err(|_| Problem::Unreachable)?
+        .map_err(problem_of)
+}
+
+/// The releases and keys named beside `program`, of a try of an installer.
+fn test_releases(program: &Path) -> Option<(String, String)> {
+    let told = fs::read_to_string(program.with_file_name(TEST_RELEASES)).ok()?;
+    let (releases, keys) = told.split_once('\n')?;
+    Some((releases.trim().to_owned(), keys.to_owned()))
+}
+
+/// Run by whoever may write the program, for a server that asked: looks for a newer release by the
+/// keys this program carries, never one lower than this, and leaves its package in `into`. Says
+/// `newer <version>`, `current` or `failed <why>`.
+pub async fn fetch_update(into: &Path, test: bool) -> String {
+    let fetched = async {
+        create_private_folder(into).map_err(|_| Problem::Write)?;
+        let folder = into.to_owned();
+        let program =
+            Program::new(Updates::default(), folder.clone(), folder).map_err(|error| {
+                tracing::error!(error = %format!("{error:#}"), "the releases cannot be read");
+                Problem::Unreachable
+            })?;
+        let newer = program.newer(test, By::Person).await.map_err(problem_of)?;
+        let Some(release) = newer else {
+            return Ok(None);
+        };
+        bring(&release, &into.join("package"), &CancellationToken::new()).await?;
+        Ok(Some(release.version))
+    };
+    match fetched.await {
+        Ok(Some(version)) => format!("newer {version}"),
+        Ok(None) => "current".to_owned(),
+        Err(problem) => format!("failed {}", Problem::name(problem)),
+    }
+}
+
+/// A newer program kept in the data of a container that stays up is taken to be well.
+pub(crate) async fn prove_by_time(data: PathBuf, stop: CancellationToken) {
+    volume::proven_after(data.join(FOLDER), volume::STAYS_UP, stop).await;
+}
+
+/// Before the data is opened: when whoever changes the program put the one of before back, the
+/// data is put back too if this one cannot read it, and the version is not taken again by itself.
+pub(crate) fn settle(data: &Path, updates: &Updates) {
+    let folder = data.join(FOLDER);
+    let gone_back = match &updates.updater {
+        Some(updater) => swapper::went_back(updater),
+        None => updates.in_volume && volume::gone_back(&folder),
+    };
+    if let Some(watch) = watch::read(&folder).filter(|_| gone_back)
+        && let Err(error) = back::note(data, &watch)
+    {
+        tracing::error!(error = %format!("{error:#}"), "the data of before was not put back");
+    }
+}
+
+/// Run by the program of the image of a container with the words it was run with: becomes the newer
+/// program kept in the data, when there is one. Comes back when there is none.
+pub fn hand_to_kept(args: &[OsString]) {
+    let keys = std::env::current_exe()
+        .ok()
+        .map(|program| test_releases(&program).map_or_else(|| KEYS.to_owned(), |(_, keys)| keys));
+    if let Some(Ok(keys)) = keys.map(|keys| channel::keys(&keys)) {
+        volume::hand_over(&keys, args);
     }
 }
 
