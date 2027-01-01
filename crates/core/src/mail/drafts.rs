@@ -127,7 +127,7 @@ fn again(subject: String) -> String {
 impl Inner {
     /// Makes or changes a draft. It goes to no server. `by` is the agent who writes it and
     /// where, absent when the person does.
-    pub(super) async fn write_draft(
+    pub(crate) async fn write_draft(
         self: &Arc<Self>,
         person: PersonId,
         input: DraftInput,

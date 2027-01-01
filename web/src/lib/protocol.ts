@@ -3832,11 +3832,29 @@ export type RoutineQuestion =
   | { type: 'routineCalls'; id: string }
   | { type: 'routineFolders'; change: FolderChange }
 
+/** One who heard "not yet" and is to be told when that changes. */
+export type Waiting = {
+  id: string
+  conversationId: string
+  who: string
+  way: 'mail' | 'chat' | 'hand'
+  /** An e-mail address, for that way. */
+  address: string
+  what: string
+  /** The message ready, once a request holds it. */
+  words: string
+  until: number
+}
+
 /** What the bots left for later, and the answer to whether to keep the routines on. */
 export type WaitQuestion =
   | { type: 'waits' }
   | { type: 'cancelWait'; id: string }
   | { type: 'keepRoutines'; keep: boolean }
+  /** Who the bot was left to tell of this person, after dropping one. */
+  | { type: 'whoWaits'; agentId: string; drop?: string }
+  /** The messages a request holds, after what the person rewrote. */
+  | { type: 'readyMessages'; approvalId: string; texts?: { id: string; text: string }[] }
 
 /** Each of these but the test is answered with the automations as they stand after it. */
 export type AutomationQuestion =
@@ -4194,6 +4212,7 @@ type ReplyData = {
   freeBusyChoices: FreeBusyChoices
   busy: Busy[]
   waits: Wait[]
+  whoWaits: Waiting[]
   items: Item[]
   item: Item
   itemHistory: ItemChange[]

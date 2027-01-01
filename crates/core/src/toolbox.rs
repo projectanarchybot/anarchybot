@@ -44,6 +44,7 @@ use crate::{
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     notes::{self, FolderRequest, NotesDesk, notes_tools},
+    now,
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     pay_alone::Alone,
     planning::{PLAN, PlanRequest, plan_tool},
@@ -67,6 +68,7 @@ use crate::{
         Quiet, WaitRequest, Waiter, keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools,
     },
     watches::tools::{WatchRequest, Watcher, watching_tool},
+    who_waits::{Book, WhoRequest, waiting_note, who_waits_tool},
     why::{WhyRequest, why_tool},
 };
 
@@ -240,6 +242,10 @@ pub(crate) struct Toolbox {
     stepping: Option<Arc<Stepping>>,
     /// Only in a turn that speaks in a meeting.
     minutes: Option<Arc<Minutes>>,
+    /// Who was left waiting: only where someone from outside can be reached, or already waits.
+    book: Option<Arc<Book>>,
+    /// Who waits, as the turn is told at its end. Empty when nobody does.
+    waiting_told: String,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
     brief: String,
     /// Whose memory `brief` holds, empty for nobody's: a process told it serves no other's turn.
@@ -387,6 +393,10 @@ pub(crate) enum Use {
         request: MeetingRequest,
         minutes: Arc<Minutes>,
     },
+    Waiting {
+        request: WhoRequest,
+        book: Arc<Book>,
+    },
     Connector {
         inner: Arc<Inner>,
         link: Arc<Link>,
@@ -508,6 +518,7 @@ impl Use {
             Self::Alarm { request, clocks } => clocks.run(request).await,
             Self::Apart { request, whisper } => whisper.tell(request).await,
             Self::Meeting { request, minutes } => minutes.run(request).await,
+            Self::Waiting { request, book } => book.run(request).await,
             Self::Connector {
                 inner,
                 link,
@@ -585,6 +596,10 @@ impl Toolbox {
 
     pub(crate) fn brief(&self) -> &str {
         &self.brief
+    }
+
+    pub(crate) fn waiting_told(&self) -> &str {
+        &self.waiting_told
     }
 
     /// The turn told something to one person only, and from then on says and does nothing.
@@ -827,6 +842,11 @@ impl Toolbox {
             .or_else(|| {
                 ProposeRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
+                // Nothing of who waits goes to the steps of the conversation.
+                WhoRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|_| String::new()))
             })
             .or_else(|| {
                 StepRequest::parse(&call.tool, &call.input)
@@ -1116,6 +1136,14 @@ impl Toolbox {
             return Ok(Use::Table {
                 request: request.map_err(ToolReply::failed)?,
                 desk: Arc::clone(&self.tables),
+            });
+        }
+        if let Some(book) = &self.book
+            && let Some(request) = WhoRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Waiting {
+                request: request.map_err(ToolReply::failed)?,
+                book: Arc::clone(book),
             });
         }
         if let Some(request) = PageRequest::parse(&call.tool, &call.input) {
@@ -1628,6 +1656,44 @@ impl Inner {
                 conversation_id.clone(),
             ))
         });
+        // One read, and nothing offered nor told where nobody can be reached and nobody waits.
+        // A process started ahead only offers the tools: it uses none before its turn.
+        let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
+        let outsider = guested || lent.is_some_and(|errand| errand.outside);
+        let reach = match &whose_bots {
+            Some(person) if !outsider && !self.unkept.has(conversation_id) => {
+                let found = self
+                    .store
+                    .waiting_reach(person.clone(), agent.id.clone(), now());
+                match found.await {
+                    Ok((reaches, waiting)) if reaches || !waiting.is_empty() => {
+                        let alone = self.keeps_alone(conversation_id, person).await;
+                        let alone = alone.unwrap_or_else(|error| {
+                            log("could not read who reads a conversation", &error);
+                            false
+                        });
+                        alone.then_some(waiting)
+                    }
+                    Ok(_) => None,
+                    Err(error) => {
+                        log("could not read who waits", &error);
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        let waiting_told = reach.as_deref().map(waiting_note).unwrap_or_default();
+        let book = reach.map(|_| {
+            offered.push(who_waits_tool());
+            Arc::new(Book {
+                inner: Arc::clone(self),
+                turn: turn_id,
+                agent_id: agent.id.clone(),
+                conversation_id: conversation_id.clone(),
+                answer: answer.clone(),
+            })
+        });
         // The person's own files, for the bots of theirs that reach files, never another program.
         let outside = lent.is_some_and(|errand| errand.outside);
         let noted = match &whose_bots {
@@ -1714,8 +1780,6 @@ impl Inner {
             (conversation_id.clone(), agent.id.clone())
         });
         offered.push(file_tool().rare());
-        // A process started ahead only offers the tools: it uses none before its turn.
-        let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
         // A card stays in the conversation, which one that keeps nothing does not.
         let offers = attended
             && !self.unkept.has(conversation_id)
@@ -1922,6 +1986,8 @@ impl Inner {
             learns_nothing: !learns && !attended,
             stepping,
             minutes,
+            book,
+            waiting_told,
             brief,
             whose,
             unkept: self.unkept.has(conversation_id),

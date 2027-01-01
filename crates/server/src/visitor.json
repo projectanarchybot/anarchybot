@@ -77,6 +77,8 @@
     "callTake",
     "cancelJoin",
     "cancelWait",
+    "readyMessages",
+    "whoWaits",
     "changeBots",
     "changeList",
     "checkup",

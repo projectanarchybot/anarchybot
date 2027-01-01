@@ -3801,6 +3801,14 @@ const en: PageWords = {
     nothingForgotten: 'Nothing was forgotten.',
     diary: 'Diary',
   },
+  whoWaits: {
+    title: 'Who is waiting',
+    change: 'Change',
+    save: 'Save',
+    remove: 'Take off the list',
+    removeTitle: 'Take off the list?',
+    way: { mail: 'by e-mail', chat: 'by chat', hand: 'you tell them' },
+  },
   memoryPage: {
     search: 'Search the memory',
     nothingFound: 'No page has these words.',

@@ -13,7 +13,7 @@ export function doing({ kind, target }: Doing, status: Step['status'] = 'running
 }
 
 /** A request that sends something out is asked about as such; the others by what they do. */
-export const sends = ({ kind }: Doing): boolean => kind === 'press'
+export const sends = ({ kind, target }: Doing): boolean => kind === 'press' || target === 'tell_waiting'
 /**
  * Answered with a yes or a no that may be said of several at once, or for good. The others are done
  * by the person, take a word along or something written, or ask each time.

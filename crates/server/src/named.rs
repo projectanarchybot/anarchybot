@@ -315,6 +315,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::NewCallAddress { id } => vec![Routine(id)],
         Command::Answer { approval_id, .. }
         | Command::Explain { approval_id }
+        | Command::ReadyMessages { approval_id, .. }
         | Command::AnswerSaid { approval_id, .. }
         | Command::Call(CallCommand::CardShown { approval_id, .. })
         | Command::ShareLocation { approval_id, .. }
@@ -357,6 +358,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetBotPeople { agent_id, .. }
         | Command::MadeBy { agent_id }
         | Command::MemoryNotes { agent_id }
+        | Command::WhoWaits { agent_id, .. }
         | Command::Trust { agent_id }
         | Command::PayAlone { agent_id }
         | Command::AppTools { agent_id, .. } => vec![Bot(agent_id)],

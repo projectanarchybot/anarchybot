@@ -70,6 +70,7 @@ mod hidden_words;
 mod items;
 mod kept_servers;
 mod leaving;
+mod left_waiting;
 mod limits;
 mod line;
 mod list_folders;
@@ -254,6 +255,7 @@ pub use items::{
 };
 pub use kept_servers::KeptServer;
 pub use leaving::{Leaving, LeavingOne, Swept};
+pub use left_waiting::{NewWaiting, TELL_WAITING, Waiting, WaitingWay};
 pub use limits::{LimitChoices, Spare, Spent};
 pub use list_folders::{FolderChange, ListFolder};
 pub use listening::Hearable;
@@ -363,7 +365,7 @@ pub use types::{
     ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
     SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
     SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why,
+    Usage, Versions, Voice, VoiceWait, WaitId, WaitingId, Weight, Why,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

@@ -1140,6 +1140,7 @@ impl Inner {
         let ending = self.driving.note(&turn.conversation_id).to_owned()
             + tab.await
             + &day
+            + draft.toolbox.waiting_told()
             + &call
             + &prompt::beside(&turn.beside)
             + &prompt::waiting(&turn.waiting)

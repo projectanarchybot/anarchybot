@@ -228,6 +228,8 @@
     {"type": "startItem", "id": "a"},
     {"type": "performance", "period": "week", "conversationId": "a"},
     {"type": "cancelWait", "id": "a"},
+    {"type": "whoWaits", "agentId": "a"},
+    {"type": "readyMessages", "approvalId": "a"},
     {"type": "keepRoutines", "keep": true},
     {"type": "tickPage", "id": "a", "block": 1, "item": 0, "done": true},
     {"type": "keepPage", "id": "a"},

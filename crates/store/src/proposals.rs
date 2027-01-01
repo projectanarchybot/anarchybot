@@ -142,11 +142,18 @@ impl Store {
                 })?
                 .collect::<Result<_, _>>()?;
             let mine = seen("n", 1);
+            // A bot with somebody waiting is listed too: its page is where they are seen.
             let sql = format!(
-                "SELECT n.agent_id, count(*) FROM memory_notes n
-                JOIN agents a ON a.id = n.agent_id AND a.removed_at IS NULL
-                WHERE {mine} AND n.archived_at IS NULL
-                GROUP BY n.agent_id ORDER BY min(a.created_at)"
+                "SELECT k.agent_id, sum(k.notes) FROM (
+                    SELECT n.agent_id, 1 AS notes FROM memory_notes n
+                    WHERE {mine} AND n.archived_at IS NULL
+                    UNION ALL
+                    SELECT w.agent_id, 0 FROM left_waiting w
+                    WHERE (?1 IS NULL OR w.person = ?1) AND w.state = 'waiting'
+                        AND w.until_at > unixepoch() * 1000
+                ) k
+                JOIN agents a ON a.id = k.agent_id AND a.removed_at IS NULL
+                GROUP BY k.agent_id ORDER BY min(a.created_at)"
             );
             let notes = connection
                 .prepare_cached(&sql)?

@@ -64,7 +64,7 @@ const reviewing: Activity = {
   step: { kind: 'read', target: 'checkout.rs' },
 }
 
-const inMinutes = (minutes: number): number => Date.now() + minutes * 60_000
+export const inMinutes = (minutes: number): number => Date.now() + minutes * 60_000
 
 function commandRequest(id: string, command: string, reason: string, minutesLeft: number): Approval {
   return { id, kind: 'command', target: command, command, reason, expiresAt: inMinutes(minutesLeft) }

@@ -94,8 +94,13 @@ impl Core {
                 *value = value_of(column.kind, value.take())?;
             }
         }
-        store.put_bot_rows(table_id, changes, now()).await?;
+        let changed: Vec<u32> = changes.iter().filter_map(|change| change.id).collect();
+        store.put_bot_rows(table_id.clone(), changes, now()).await?;
         self.inner.tell(Event::Tables);
+        for id in changed {
+            let row = format!("{table_id}#{id}");
+            self.inner.changed_for_waiting(row).await;
+        }
         Ok(())
     }
 

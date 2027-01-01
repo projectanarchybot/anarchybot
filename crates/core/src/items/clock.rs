@@ -33,6 +33,10 @@ const INSISTS_FOR: i64 = 12 * HOUR;
 /// Never ends by itself.
 pub(crate) async fn keep_time(inner: Arc<Inner>) {
     loop {
+        // A yes given to messages wakes the clock, as does one given as the server stopped.
+        if let Err(error) = inner.send_to_waiting().await {
+            log("could not send to who waits", &error);
+        }
         let next = next_time(&inner).await.unwrap_or_else(|error| {
             log("could not read when the clock has something to do", &error);
             None

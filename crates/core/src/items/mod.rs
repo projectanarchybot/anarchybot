@@ -62,6 +62,7 @@ impl Core {
     /// Fails when what is written cannot be, or the thing changed since it was read.
     pub async fn save_item(&self, by: PersonId, input: ItemInput) -> Result<Item, CoreError> {
         let writing = self.inner.writing_of(by).await?;
+        let changed = input.id.clone();
         let saved = self.inner.put_items(writing, vec![input]).await?;
         // A part added to a task under way begins at once.
         self.inner.advance_parts().await;
@@ -69,6 +70,9 @@ impl Core {
             .into_iter()
             .next()
             .ok_or(StoreError::NotFound("item"))?;
+        if let Some(changed) = changed {
+            self.inner.changed_for_waiting(changed.to_string()).await;
+        }
         Ok(masked(item))
     }
 
@@ -79,8 +83,13 @@ impl Core {
     /// Fails when there is no such thing.
     pub async fn finish_item(&self, by: PersonId, id: ItemId, done: bool) -> Result<(), CoreError> {
         let writing = self.inner.writing_of(by).await?;
-        self.inner.finish_items(writing, vec![id], done).await?;
+        self.inner
+            .finish_items(writing, vec![id.clone()], done)
+            .await?;
         self.inner.advance_parts().await;
+        if done {
+            self.inner.changed_for_waiting(id.to_string()).await;
+        }
         Ok(())
     }
 

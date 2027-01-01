@@ -900,6 +900,7 @@ pub(crate) fn remove(
                     WHERE conversation_id = ?1",
         "DELETE FROM flow_runs WHERE conversation_id = ?1",
         "DELETE FROM waits WHERE conversation_id = ?1",
+        "DELETE FROM left_waiting WHERE conversation_id = ?1",
         "DELETE FROM scheduled WHERE conversation_id = ?1",
         "DELETE FROM messages WHERE conversation_id = ?1",
         "DELETE FROM participants WHERE conversation_id = ?1",
