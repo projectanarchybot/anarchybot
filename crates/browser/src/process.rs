@@ -56,12 +56,17 @@ pub(crate) fn launch(
     profile: &Path,
     wall: SocketAddr,
     sandbox: bool,
+    trusted: Option<&str>,
 ) -> std::io::Result<chromium::Started> {
     let mut args: Vec<OsString> = OPTIONS.iter().map(OsString::from).collect();
     args.push(format!("--proxy-server=http://{wall}").into());
     let mut kept = OsString::from("--user-data-dir=");
     kept.push(profile);
     args.push(kept);
+    // One key, whose private half only the wall holds.
+    if let Some(trusted) = trusted {
+        args.push(format!("--ignore-certificate-errors-spki-list={trusted}").into());
+    }
     if !sandbox {
         args.extend(IN_A_CONTAINER.map(OsString::from));
     }

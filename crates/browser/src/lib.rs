@@ -6,6 +6,7 @@ mod address;
 mod adverts;
 mod bill;
 mod cdp;
+mod certificate;
 mod cookies;
 mod dom;
 mod fill;

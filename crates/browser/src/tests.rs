@@ -35,6 +35,7 @@ use crate::{
 };
 
 mod booking;
+mod certificate;
 mod filling;
 mod person;
 mod proof;
