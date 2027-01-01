@@ -83,7 +83,7 @@ struct Expected {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Hello {
+pub(crate) struct Hello {
     #[serde(flatten)]
     pub(super) brought: Brought,
     /// Empty while only asking how this computer stands.

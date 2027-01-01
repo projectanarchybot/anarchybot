@@ -18,7 +18,7 @@ use std::{
 use anarchy_browser::{BrowserError, Launch, Own};
 use anarchy_platform::{env, files, program};
 use anarchy_store::remove_folder;
-use anarchy_tools::{DownloadError, Http, Wanted, archive, download, read};
+use anarchy_tools::{DownloadError, Http, archive, read};
 use serde::Deserialize;
 use tokio::{process::Command, sync::broadcast, sync::watch, time::timeout};
 use tokio_util::sync::CancellationToken;
@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Event,
     acp_tools::{InstallFailure, failure_of, make_room, written},
+    in_day::Release,
 };
 
 /// Where its makers say which release is the latest.
@@ -57,14 +58,6 @@ pub enum BrowserState {
     },
     /// None is made for this system.
     Unmade,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Release {
-    version: String,
-    address: String,
-    bytes: u64,
-    sha256: String,
 }
 
 #[derive(Debug, Default)]
@@ -289,15 +282,7 @@ impl OwnBrowser {
         make_room(&self.tools, &downloads, Some(release.bytes))?;
         // Named by version: one whole and left over is taken as it is.
         let file = downloads.join(format!("{}.zip", release.version));
-        let http = Http::new().map_err(|_| InstallFailure::Network)?;
-        let wanted = Wanted {
-            address: &release.address,
-            bytes: Some(release.bytes),
-            sha256: Some(&release.sha256),
-        };
-        download(&http, wanted, &file, done, &self.stop)
-            .await
-            .map_err(|error| failure_of(&error))?;
+        release.bring_to(&file, done, &self.stop).await?;
         let apart = root.join(format!("{}.partial", release.version));
         let into = apart.clone();
         let unpacked = tokio::task::spawn_blocking(move || unpack(&file, &into)).await;

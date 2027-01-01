@@ -88,8 +88,7 @@
         {#if restore.step === 'waits'}
           {@render openAt(restore.keeper, restore.url)}
         {:else if restore.step === 'failed'}
-          {@const { server, keeper } = restore}
-          <Button look="strong" class="h-11 px-4.5" aria-busy={asking.busy} onclick={() => void bring(server, keeper)}>{words.retry}</Button>
+          <Button look="strong" class="h-11 px-4.5" aria-busy={asking.busy} onclick={() => restore && void bring(restore.server, restore.keeper)}>{words.retry}</Button>
         {/if}
         <Button look="quiet" class="h-11 px-4.5" onclick={() => void tell({ type: 'stopRestore' })}>{t.cancel}</Button>
       </div>
