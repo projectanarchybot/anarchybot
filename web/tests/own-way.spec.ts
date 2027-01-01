@@ -1,7 +1,7 @@
 /** The program as each person has it: keys, the screen it opens on, the home screen and what goes with them. */
 
 import { expect, test, type Page } from '@playwright/test'
-import { botList, FINGER, lineOf } from './arranged'
+import { botList, FINGER, lineOf, moreOf } from './arranged'
 import { photographed } from './photos'
 import { problemsOf } from './problems'
 
@@ -35,6 +35,8 @@ async function keysOpen(page: Page) {
 }
 
 async function dropOn(page: Page, bot: string) {
+  // The line takes files once what arranges it has come, which its button shows.
+  await expect(moreOf(page, bot)).toBeAttached()
   await lineOf(botList(page), bot).evaluate((row) => {
     const dataTransfer = new DataTransfer()
     dataTransfer.items.add(new File(['conteudo'], 'nota.txt', { type: 'text/plain' }))
@@ -218,7 +220,6 @@ for (const [what, scene, bot, address] of [
   test(`a file let go over a bot goes to the field of ${what}`, async ({ page }) => {
     const problems = problemsOf(page)
     await page.goto(`/?scene=${scene}#/conversas`)
-    await expect(lineOf(botList(page), bot)).toBeVisible()
     await dropOn(page, bot)
     await expect(page).toHaveURL(address)
     await expect(page.getByText('nota.txt')).toBeVisible()
@@ -287,8 +288,6 @@ photographed('the shape of a page that is coming', 'f494', async (page) => {
 
 photographed('a file dropped on a bot', 'f495', async (page) => {
   await page.goto('/?scene=inside#/conversas')
-  // A phone has the list of the bots on this screen too.
-  await expect(lineOf(botList(page), 'Nina')).toBeVisible()
   await dropOn(page, 'Nina')
   // A phone keeps the files of a conversation in its menu, not beside the talk.
   if (page.viewportSize()!.width < 500) {
