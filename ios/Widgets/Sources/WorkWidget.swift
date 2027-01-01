@@ -10,7 +10,7 @@ import WidgetKit
 private let longest: TimeInterval = 8 * 60 * 60
 
 /// What is drawn of one work, in its language.
-private struct Drawn {
+private struct OfWork {
     let going: Going
     let work: Work
     let stale: Bool
@@ -39,7 +39,7 @@ private struct Drawn {
 
 /// How long it has been going; without news, since when that is what is known.
 private struct Elapsed: View {
-    let drawn: Drawn
+    let drawn: OfWork
 
     var body: some View {
         if let since = drawn.going.since {
@@ -58,7 +58,7 @@ private struct Elapsed: View {
 }
 
 private struct Keys: View {
-    let drawn: Drawn
+    let drawn: OfWork
 
     var body: some View {
         HStack(spacing: 8) {
@@ -97,7 +97,7 @@ private struct Steps: View {
 }
 
 private struct Told: View {
-    let drawn: Drawn
+    let drawn: OfWork
     let title: String
     let line: String
 
@@ -111,7 +111,7 @@ private struct Told: View {
 struct WorkWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: Work.self) { context in
-            let drawn = Drawn(context)
+            let drawn = OfWork(context)
             let locked = drawn.locked
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -127,7 +127,7 @@ struct WorkWidget: Widget {
             .activityBackgroundTint(Color.black.opacity(0.8))
             .widgetURL(drawn.open)
         } dynamicIsland: { context in
-            let drawn = Drawn(context)
+            let drawn = OfWork(context)
             let asks = drawn.going.asks
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {

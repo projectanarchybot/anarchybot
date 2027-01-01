@@ -55,14 +55,14 @@ private let words = PtWords()
 }
 
 @Test func workThatCameToAskKeepsItsPlace() throws {
-    let team = team(requests: [asks("press")])
-    let going = try #require(goings(team, words, followed: ["c"]).first)
+    let asking = team(requests: [asks("press")])
+    let going = try #require(goings(asking, words, followed: ["c"]).first)
     let asked = try #require(going.asks)
     #expect(asked.title == words.mayISend)
     #expect(asked.about == "Resposta para a escola")
     #expect(asked.approval == "a" && asked.sends && asked.answerable)
     // Without its work having been followed, a request is a notice and nothing more.
-    #expect(goings(team, words).isEmpty)
+    #expect(goings(asking, words).isEmpty)
 }
 
 @Test func aRequestThatIsOnlyAnsweredInTheAppHasNoYes() {

@@ -45,5 +45,5 @@ private func press(_ target: String, made: Int64 = 1) -> Pending {
     #expect(madeId("add:pão") == madeId("add:pão"))
     #expect(madeId("add:pão") != madeId("add:leite"))
     #expect(madeId("x").count == 32)
-    #expect(madeId("x").allSatisfy(\.isHexDigit))
+    #expect(madeId("x").allSatisfy { $0.isHexDigit })
 }

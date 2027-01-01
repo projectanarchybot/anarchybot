@@ -83,13 +83,15 @@ final class WidgetPicturesTests: XCTestCase {
                 date: Date(), glimpse: glimpse(of: widget, input), words: words, language: "pt", server: server,
                 person: team.me)
             for (family, size) in sizes(widget) {
-                draw(shown, family, size, "widget-\(widget.rawValue)-\(Int(size.width))")
+                try draw(shown, family, size, "widget-\(widget.rawValue)-\(Int(size.width))")
             }
         }
     }
 
     @MainActor
-    private func draw(_ shown: Shown, _ family: WidgetFamily, _ size: CGSize, _ name: String) {
+    private func draw(_ shown: Shown, _ family: WidgetFamily, _ size: CGSize, _ name: String) throws {
+        let screens = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let screen = try XCTUnwrap(screens.first, "the app of the tests is on no screen")
         let locked = [.accessoryCircular, .accessoryRectangular, .accessoryInline].contains(family)
         let looks: [(String, ColorScheme, DynamicTypeSize)] = [
             ("claro", .light, .large), ("escuro", .dark, .large), ("letra-maxima", .light, .accessibility5),
@@ -109,7 +111,8 @@ final class WidgetPicturesTests: XCTestCase {
             .dynamicTypeSize(letters)
             let host = UIHostingController(rootView: view.ignoresSafeArea())
             host.overrideUserInterfaceStyle = scheme == .dark || locked ? .dark : .light
-            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            let window = UIWindow(windowScene: screen)
+            window.frame = CGRect(origin: .zero, size: size)
             window.rootViewController = host
             window.isHidden = false
             window.layoutIfNeeded()
