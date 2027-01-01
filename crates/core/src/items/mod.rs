@@ -1,7 +1,7 @@
 //! The things of the assistant: tasks, bills, medicines and the rest. One table holds them all,
 //! and everyone sees their own and everybody's, on the page and through the tools alike.
 
-mod change;
+pub(crate) mod change;
 pub(crate) mod clock;
 pub(crate) mod kinds;
 pub(crate) mod schedule;

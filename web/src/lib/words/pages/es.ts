@@ -3590,6 +3590,7 @@ const es: PageWords = {
       spent_over: { lead: '', word: 'El gasto pasa de un importe' },
       meeting_ended: { lead: '', word: 'Termina una reunión' },
       place: { lead: '', word: 'Llegas a un lugar o sales de él' },
+      notice_arrived: { lead: 'Un', word: 'aviso del celular llega' },
     },
     /** The same, of what did not happen. Only these can be waited for by a day. */
     missed: {
@@ -3623,6 +3624,8 @@ const es: PageWords = {
       over: { lead: 'en el mes, de', name: 'Importe', any: '' },
       place: { lead: '', name: 'Lugar', any: 'cualquiera de ellos' },
       moved: { lead: '', name: 'Llegar o salir', any: 'al llegar o salir' },
+      app: { lead: 'de la app', name: 'App', any: 'cualquiera' },
+      words: { lead: 'que diga', name: 'Palabras', any: 'cualquier cosa' },
     },
     moved: { arrived: 'al llegar', left: 'al salir' },
     ifMissing: 'Si no pasa',
@@ -4422,6 +4425,7 @@ const es: PageWords = {
     photoRequest: 'Anota el gasto de este recibo. Voy a adjuntar la foto.',
     fromPhoto: 'de una foto del recibo',
     fromVoice: 'por voz',
+    fromNotice: 'de un aviso del celular',
     removeText: 'Se puede deshacer en "Qué cambió", o pidiéndole a un bot.',
     you: 'Tú',
     changed: 'Qué cambió',

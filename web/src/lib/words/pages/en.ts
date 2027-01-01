@@ -3590,6 +3590,7 @@ const en: PageWords = {
       spent_over: { lead: '', word: 'Spending goes over an amount' },
       meeting_ended: { lead: '', word: 'A meeting ends' },
       place: { lead: '', word: 'You arrive at or leave a place' },
+      notice_arrived: { lead: 'A', word: 'phone notification arrives' },
     },
     /** The same, of what did not happen. Only these can be waited for by a day. */
     missed: {
@@ -3623,6 +3624,8 @@ const en: PageWords = {
       over: { lead: 'in the month, of', name: 'Amount', any: '' },
       place: { lead: '', name: 'Place', any: 'any of them' },
       moved: { lead: '', name: 'Arrive or leave', any: 'arriving or leaving' },
+      app: { lead: 'from the app', name: 'App', any: 'any of them' },
+      words: { lead: 'that says', name: 'Words', any: 'anything' },
     },
     moved: { arrived: 'arriving', left: 'leaving' },
     ifMissing: 'If it does not happen',
@@ -4422,6 +4425,7 @@ const en: PageWords = {
     photoRequest: 'Note the expense on this receipt. I will attach the photo.',
     fromPhoto: 'from a photo of the receipt',
     fromVoice: 'by voice',
+    fromNotice: 'from a phone notification',
     removeText: 'It can be undone in "What changed", or by asking a bot.',
     you: 'You',
     changed: 'What changed',

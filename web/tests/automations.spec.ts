@@ -166,3 +166,22 @@ test('a conversation gone quiet is waited for, an hour unless another time is pi
 })
 
 photographed('an automation of a quiet conversation', 'automation-quiet', quiet)
+
+async function noticed(page: Page) {
+  // A phone has no sidebar to go by.
+  await page.goto('/?scene=day#/automacoes')
+  await pick(page, 'Chega e-mail da escola')
+  await press(page, 'O que acontece: e-mail')
+  await press(page, 'Chegar um aviso do celular')
+}
+
+test('a notice of the phone starts one, of an app named by hand', async ({ page }) => {
+  await noticed(page)
+  await page.getByRole('textbox', { name: 'App', exact: true }).fill('Escola')
+  await press(page, 'Salvar')
+  await pick(page, 'Mando foto de um recibo')
+  await pick(page, 'Chega e-mail da escola')
+  await expect(page.getByRole('textbox', { name: 'App', exact: true })).toHaveValue('Escola')
+})
+
+photographed('an automation of a notice of the phone', 'automation-notice', noticed)

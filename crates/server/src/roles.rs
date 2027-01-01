@@ -384,6 +384,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::MarkPlace { .. }
         | Command::RemovePlace { .. }
         | Command::ReportPosition { .. }
+        | Command::TakePhoneNotices { .. }
+        | Command::PhoneNotices
         | Command::TickPage { .. }
         | Command::Typing { .. }
         | Command::UndoItem { .. }
@@ -690,7 +692,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 627);
+        assert_eq!(kinds.len(), 629);
         Ok(())
     }
 

@@ -10,7 +10,10 @@ use anarchy_store::{
 };
 use tokio::time::sleep;
 
-use crate::{Core, CoreError, Event, Inner, log, now, site_desk::VISIT_KEPT_MS};
+use crate::{
+    Core, CoreError, Event, Inner, log, now, phone_notices::KEPT_MS as NOTICES_KEPT_MS,
+    site_desk::VISIT_KEPT_MS,
+};
 
 /// How long what is removed stays.
 const KEPT_FOR_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -210,6 +213,13 @@ pub(crate) async fn keep_bin(inner: Arc<Inner>) {
         let before = now() - VISIT_KEPT_MS;
         if let Err(error) = inner.store.forget_visits(before).await {
             log("could not forget old visits", &error);
+        }
+        if let Err(error) = inner
+            .store
+            .forget_phone_notices(now() - NOTICES_KEPT_MS)
+            .await
+        {
+            log("could not forget old notices", &error);
         }
         inner.forget_old().await;
         sleep(LOOKED_EVERY).await;

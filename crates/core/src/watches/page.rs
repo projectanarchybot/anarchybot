@@ -245,21 +245,30 @@ const MARKS: [(&str, &str); 6] = [
 
 /// The first price written in a line.
 fn price_in(line: &str) -> Option<Price> {
+    price_at(line).map(|(_, price)| price)
+}
+
+/// The same, with where in the line it ends.
+pub(crate) fn price_at(line: &str) -> Option<(usize, Price)> {
     let found = MARKS.iter().filter_map(|(mark, currency)| {
         line.match_indices(mark).find_map(|(at, _)| {
-            let after = line[at + mark.len()..].trim_start();
-            let before = line[..at].trim_end();
-            let number = leading_number(after).or_else(|| trailing_number(before))?;
-            Some((at, mark.len(), cents(number)?, *currency))
+            let marked = at + mark.len();
+            let after = line[marked..].trim_start();
+            let (end, number) = match leading_number(after) {
+                Some(number) => (line.len() - after.len() + number.len(), number),
+                None => (marked, trailing_number(line[..at].trim_end())?),
+            };
+            Some((at, mark.len(), end, cents(number)?, *currency))
         })
     });
     // The first in the line, and of the marks that begin there the longest.
-    let (_, _, cents, currency) =
+    let (_, _, end, cents, currency) =
         found.min_by_key(|(at, length, ..)| (*at, usize::MAX - length))?;
-    Some(Price {
+    let price = Price {
         cents,
         currency: currency.to_owned(),
-    })
+    };
+    Some((end, price))
 }
 
 fn is_of_number(one: char) -> bool {

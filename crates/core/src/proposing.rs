@@ -6,8 +6,9 @@ use std::sync::Arc;
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
     Agent, AgentId, AskBefore, AutomationId, AutomationPlan, Condition, ConversationId, Deadline,
-    Flow, FlowId, FlowStep, FormPlan, MEETING_ENDED, OnFail, PAGE_CHANGED, PLACE_CROSSED,
-    PRICE_UNDER, PathStep, PersonId, Question, Role, SPENT_OVER, SendBack, TurnId, Way,
+    Flow, FlowId, FlowStep, FormPlan, MEETING_ENDED, NOTICE_ARRIVED, OnFail, PAGE_CHANGED,
+    PLACE_CROSSED, PRICE_UNDER, PathStep, PersonId, Question, Role, SPENT_OVER, SendBack, TurnId,
+    Way,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -26,7 +27,8 @@ const FORM: &str = "form_propose";
 /// Arrivals a day of a form the person did not set.
 const A_DAY: u32 = 20;
 /// Chosen on the screen alone: telling the assistant of them would weigh on each of its turns.
-const ON_SCREEN: [&str; 5] = [
+const ON_SCREEN: [&str; 6] = [
+    NOTICE_ARRIVED,
     PAGE_CHANGED,
     PRICE_UNDER,
     SPENT_OVER,

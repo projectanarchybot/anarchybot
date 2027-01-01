@@ -75,6 +75,7 @@ internal fun eventWords(
         "spent_over" -> pages.automations_events_spent_over_lead to pages.automations_events_spent_over_word
         "meeting_ended" -> pages.automations_events_meeting_ended_lead to pages.automations_events_meeting_ended_word
         "place" -> pages.automations_events_place_lead to pages.automations_events_place_word
+        "notice_arrived" -> pages.automations_events_notice_arrived_lead to pages.automations_events_notice_arrived_word
         else -> "" to pages.automations_unknown(event)
     }
 
@@ -110,6 +111,8 @@ private fun fieldWords(
         "over" -> FieldWords(pages.automations_fields_over_lead, pages.automations_fields_over_name, pages.automations_fields_over_any)
         "place" -> FieldWords(pages.automations_fields_place_lead, pages.automations_fields_place_name, pages.automations_fields_place_any)
         "moved" -> FieldWords(pages.automations_fields_moved_lead, pages.automations_fields_moved_name, pages.automations_fields_moved_any)
+        "app" -> FieldWords(pages.automations_fields_app_lead, pages.automations_fields_app_name, pages.automations_fields_app_any)
+        "words" -> FieldWords(pages.automations_fields_words_lead, pages.automations_fields_words_name, pages.automations_fields_words_any)
         else -> FieldWords(pages.automations_fields_before_lead, pages.automations_fields_before_name, pages.automations_fields_before_any)
     }
 
@@ -156,9 +159,10 @@ private val LOOKS: Map<String, Pair<Art, String>> =
         "spent_over" to (Icons.wallet to "green"),
         "meeting_ended" to (Icons.messages to "violet"),
         "place" to (Icons.mapPin to "orange"),
+        "notice_arrived" to (Icons.bell to "pink"),
     )
 
-private val OWN_LOOK = setOf("page_changed", "price_under", "spent_over", "meeting_ended", "place")
+private val OWN_LOOK = setOf("page_changed", "price_under", "spent_over", "meeting_ended", "place", "notice_arrived")
 
 /** The drawing of the block that says when: of the newer events, their own. */
 private fun blockOf(event: String): Pair<Art, String> =

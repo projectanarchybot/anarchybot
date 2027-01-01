@@ -38,6 +38,7 @@ val EVENT_FIELDS =
         "spent_over" to listOf("over"),
         "meeting_ended" to emptyList(),
         "place" to listOf("place", "moved"),
+        "notice_arrived" to listOf("app", "words"),
     )
 
 /** Whether its not happening can be waited for. */

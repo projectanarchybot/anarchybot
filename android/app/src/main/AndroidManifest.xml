@@ -38,6 +38,14 @@
         android:name="android.hardware.location"
         android:required="false" />
 
+    <!-- The apps of the launcher, for the person to pick whose notices the bot reads. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"
@@ -182,6 +190,21 @@
             android:name=".call.CallService"
             android:exported="false"
             android:foregroundServiceType="microphone|phoneCall" />
+
+        <!-- Off until the person lets the bot read the notices of apps they pick: then the system alone
+             binds it. What goes on, as music, is not even handed to it. -->
+        <service
+            android:name=".notify.Listened"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|silent" />
+        </service>
 
         <receiver
             android:name=".notify.AnswerReceiver"

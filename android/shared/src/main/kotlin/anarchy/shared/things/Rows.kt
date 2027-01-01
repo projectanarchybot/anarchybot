@@ -102,7 +102,7 @@ private fun parcel(
     return RowView(
         if (arrived) Lead.Drawn(Icons.packageCheck, "green") else drawn("parcel"),
         item.title,
-        sentences(at, item.field("last_state")),
+        sentences(at, item.field("last_state"), if (item.field("from") == "notice") pages.things_fromNotice else ""),
         tag = if (arrived) pages.things_arrived to "green" else pages.things_onTheWay to "blue",
     )
 }

@@ -504,6 +504,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Files(_)
         | Command::RemovePlace { .. }
         | Command::ReportPosition { .. }
+        | Command::TakePhoneNotices { .. }
+        | Command::PhoneNotices
         | Command::SetLargestFile { .. }
         | Command::FactHistory { .. }
         | Command::Facts { .. }

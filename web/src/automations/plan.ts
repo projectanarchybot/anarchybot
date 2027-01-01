@@ -27,6 +27,7 @@ export const FIELDS: Record<AutomationEvent, readonly Field[]> = {
   spent_over: ['over'],
   meeting_ended: [],
   place: ['place', 'moved'],
+  notice_arrived: ['app', 'words'],
 }
 
 /** What draws each event where it is chosen. */
@@ -50,11 +51,12 @@ export const LOOKS: Record<AutomationEvent, { icon: IconSource; color: AgentColo
   spent_over: { icon: 'wallet', color: 'green' },
   meeting_ended: { icon: more.messages, color: 'violet' },
   place: { icon: more.mapPin, color: 'orange' },
+  notice_arrived: { icon: 'bell', color: 'pink' },
 }
 
 /** The drawing of the block that says when: of the newer events, their own. */
 export function blockOf(event: AutomationEvent): { icon: IconSource; color: AgentColor } {
-  if (['page_changed', 'price_under', 'spent_over', 'meeting_ended', 'place'].includes(event)) return LOOKS[event]
+  if (['page_changed', 'price_under', 'spent_over', 'meeting_ended', 'place', 'notice_arrived'].includes(event)) return LOOKS[event]
   return { icon: event === 'mail_arrived' ? 'mail' : 'zap', color: 'orange' }
 }
 

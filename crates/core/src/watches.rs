@@ -2,7 +2,7 @@
 //! bot is only asked when what matters changed. News of what the person likes is searched by the
 //! bot, which is told what it already brought.
 
-mod page;
+pub(crate) mod page;
 pub(crate) mod tools;
 
 use anarchy_store::{

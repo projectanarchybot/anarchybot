@@ -2,7 +2,7 @@
 # What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
 # MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, `proof`, or `watch`,
 # the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, STOREPT_CODE, STOREEN_CODE, ASSIST_CODE, ACCOUNT_CODE,
-# SHOP_CODE, SERVICE_PORT, PROOF_CODE, GROUND_CODE, CALLS_CODE, MEASURE_CODE,
+# SHOP_CODE, SERVICE_PORT, PROOF_CODE, GROUND_CODE, HEARD_CODE, CALLS_CODE, MEASURE_CODE,
 # CROWD_CODE, WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
 # limit of its own, short of the one of the step, so that the script ends and says what held it.
 # `flows` and `watch` end by opening the bundle of the store, which the workflow built (ci/bundle).
@@ -51,6 +51,7 @@ case $1 in
     adb reverse tcp:9201 tcp:4201
     adb reverse tcp:9211 tcp:4211
     adb reverse tcp:9221 tcp:4221
+    adb reverse tcp:9270 tcp:4270
     adb reverse tcp:9311 tcp:4311
     adb reverse tcp:9291 tcp:4291
     # The pretended service of the store, where the browser of the walk signs in.
@@ -65,7 +66,7 @@ case $1 in
       "$runner.groundPort=4311" "$runner.groundBehind=9311" "$runner.groundCode=$GROUND_CODE" \
       "$runner.shopPort=4291" "$runner.shopBehind=9291" "$runner.shopCode=$SHOP_CODE" \
       "$runner.timeout_msec=420000" \
-      "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures,anarchy.app.AssistantTest,anarchy.app.ProofTest"
+      "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures,anarchy.app.AssistantTest,anarchy.app.HeardTest,anarchy.app.ProofTest"
     keep flows
     # By itself, in an installation of its own: it is given the microphone and the role of
     # assistant, and the flows count on being asked for the first.
@@ -73,6 +74,11 @@ case $1 in
       "$runner.assistPort=4161" "$runner.assistBehind=9161" "$runner.assistCode=$ASSIST_CODE" \
       "$runner.timeout_msec=420000"
     keep assist
+    # By itself too: it lets the app read the notices of the device.
+    try 8 :app:connectedDirectDebugAndroidTest "$runner.class=anarchy.app.HeardTest" \
+      "$runner.heardPort=4270" "$runner.heardBehind=9270" "$runner.heardCode=$HEARD_CODE" \
+      "$runner.timeout_msec=420000"
+    keep heard
     store phone
     ;;
   proof)

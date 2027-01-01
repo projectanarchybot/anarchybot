@@ -486,6 +486,7 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM places WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM phone_notices WHERE person_id = ?1", [id])?;
     connection.execute("DELETE FROM list_folders WHERE person = ?1", [id])?;
     // What waited for them is approved by whoever may change the document.
     let sql = "UPDATE file_approvals SET approver = NULL WHERE approver = ?1";

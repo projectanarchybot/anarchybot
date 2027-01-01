@@ -4,6 +4,7 @@ package anarchy.shared.state
 import anarchy.shared.contract.BotCommands
 import anarchy.shared.contract.BotPageCommands
 import anarchy.shared.contract.Commands
+import anarchy.shared.contract.NoticeCommands
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.ReportCommands
 import anarchy.shared.contract.SettingsCommands
@@ -11,6 +12,7 @@ import anarchy.shared.contract.StoreCommands
 
 object PageQuestions {
     val lists = Question("itemLists", "itemLists", PageCommands.itemLists())
+    val phoneNotices = Question("phoneNotices", "phoneNotices", NoticeCommands.kept())
 
     /** Every thing of a list of the person, or of a ready one by its kind. */
     fun things(

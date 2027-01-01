@@ -67,7 +67,7 @@ private const val CHANGES_SHOWN = 6
 
 /** When something happened, in a list of the latest. */
 @Composable
-private fun ago(at: Long): String {
+internal fun ago(at: Long): String {
     val pages = pageWords()
     return if (System.currentTimeMillis() - at < 60_000) {
         pages.things_now
