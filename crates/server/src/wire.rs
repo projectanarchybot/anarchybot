@@ -2379,8 +2379,9 @@ pub(crate) enum Notice<'a> {
         request: u64,
         #[serde(flatten)]
         refusal: Option<Refusal>,
+        // Much larger than any other notice.
         #[serde(flatten)]
-        payload: Option<Payload>,
+        payload: Option<Box<Payload>>,
     },
     Workspace {
         workspace: &'a Workspace<'a>,

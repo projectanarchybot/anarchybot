@@ -3191,7 +3191,7 @@ pub(crate) fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> U
     frame(&Notice::Reply {
         request,
         refusal,
-        payload,
+        payload: payload.map(Box::new),
     })
 }
 
