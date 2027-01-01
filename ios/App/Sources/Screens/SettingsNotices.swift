@@ -60,19 +60,22 @@ private struct LevelCard: View {
         let level = byHand ? nil : notices.level
         Card(spacing: 4) {
             Title(pages.settingsPage_groups["avisos"] ?? "", size: Letters.s16)
-            row(.all, level, pages.notices_levels_all_name, pages.notices_levels_all_detail)
-            row(.mine, level, pages.notices_levels_mine_name, pages.notices_levels_mine_detail)
-            row(.none, level, pages.notices_levels_none_name, pages.notices_levels_none_detail)
+            row(.all, level)
+            row(.mine, level)
+            row(.none, level)
             OptionRow(
-                text: pages.notices_levels_custom_name, on: level == nil,
-                detail: pages.notices_levels_custom_detail
+                text: pages.notices_levels_name["custom"] ?? "", on: level == nil,
+                detail: pages.notices_levels_detail["custom"] ?? ""
             ) { byHand = true }
             if level == nil { switches }
         }
     }
 
-    private func row(_ one: NoticeLevel, _ level: NoticeLevel?, _ name: String, _ detail: String) -> some View {
-        OptionRow(text: name, on: level == one, detail: detail) {
+    private func row(_ one: NoticeLevel, _ level: NoticeLevel?) -> some View {
+        OptionRow(
+            text: pages.notices_levels_name[one.rawValue] ?? "", on: level == one,
+            detail: pages.notices_levels_detail[one.rawValue] ?? ""
+        ) {
             byHand = false
             change(
                 ["push", "telegram", "whatsapp", "slack", "discord"].map {
@@ -371,17 +374,11 @@ struct OfferPart: View {
     }
 
     private func topics(_ offering: Offering, _ set: @escaping @MainActor (Offering) -> Void) -> some View {
-        let listed = [
-            ("deadlines", pages.offering_topics_deadlines_name, pages.offering_topics_deadlines_example),
-            ("replies", pages.offering_topics_replies_name, pages.offering_topics_replies_example),
-            ("next", pages.offering_topics_next_name, pages.offering_topics_next_example),
-            ("ideas", pages.offering_topics_ideas_name, pages.offering_topics_ideas_example),
-        ]
-        return Card {
+        Card {
             Title(pages.settingsPage_groups["temas"] ?? "", size: Letters.s16)
-            ForEach(listed, id: \.0) { topic, name, example in
+            ForEach(["deadlines", "replies", "next", "ideas"], id: \.self) { topic in
                 SwitchLine(
-                    label: name,
+                    label: pages.offering_topics_name[topic] ?? "",
                     on: Binding(
                         get: { offering.topics?.contains(topic) == true },
                         set: { on in
@@ -389,7 +386,7 @@ struct OfferPart: View {
                             let others = (offering.topics ?? []).filter { $0 != topic }
                             one.topics = on ? others + [topic] : others
                             set(one)
-                        }), help: example)
+                        }), help: pages.offering_topics_example[topic] ?? "")
             }
         }
     }
