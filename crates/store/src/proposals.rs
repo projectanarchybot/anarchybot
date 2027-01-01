@@ -14,6 +14,7 @@ use crate::{
     facts,
     fuzzy::{self, Vocabulary},
     memory::{named, text_at, title_key, write_page, written_for},
+    note_changes,
     search::MOST,
 };
 
@@ -565,6 +566,9 @@ impl Store {
         by: PersonId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
+            if note_changes::held(connection, sight.as_ref(), &id, None)? {
+                return Ok(());
+            }
             facts::set_aside(connection, sight.as_ref(), &id)?;
             binned::keeping(connection, Gone::Note(&id), &by, |connection| {
                 let sql = format!(
@@ -761,9 +765,12 @@ fn keep_note(connection: &Connection, row: &NoteRow<'_>, at: i64) -> Result<(), 
     if connection.query_row(sql, params![note.agent_id, MOST_NOTES], |one| one.get(0))? {
         return Err(StoreError::NoRoom("notes"));
     }
+    // Who wrote it: whose it is, or who last asked in the conversation it came from.
     let sql = "INSERT INTO memory_notes (id, agent_id, conversation_id, text, at, owner, subject,
-            origin, confirmed, everyone, used_at, until)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?5, ?11)";
+            origin, confirmed, everyone, used_at, until, by_person)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?5, ?11,
+            coalesce(?6, (SELECT ifnull(person_id, 'owner') FROM messages
+                WHERE conversation_id = ?3 AND agent_id IS NULL ORDER BY seq DESC LIMIT 1)))";
     connection.execute(
         sql,
         params![

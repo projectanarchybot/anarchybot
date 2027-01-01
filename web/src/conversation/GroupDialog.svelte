@@ -14,6 +14,7 @@
   import Field from '../ui/Field.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Select from '../ui/Select.svelte'
+  import GroupFacts from './GroupFacts.svelte'
   import StopHere from './StopHere.svelte'
 
   /** How one group does things: its picture, what its bots are told and who writes there. */
@@ -99,6 +100,7 @@
       {/each}
     </ul>
   </div>
+  <GroupFacts conversationId={conversation.id} />
   {#if refused}<Alert>{refused}</Alert>{/if}
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
 </PhotoForm>

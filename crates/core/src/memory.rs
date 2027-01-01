@@ -3,8 +3,8 @@
 pub(crate) mod tools;
 
 use anarchy_store::{
-    AgentId, Fact, FactSubject, Former, MemoryOverview, MemoryPage, Note, NoteId, Origin,
-    PageDraft, PageFound, PageId, PageVersion, PersonId, ProjectId, ProposalAnswer, Sight,
+    AgentId, Fact, FactSubject, Former, MemoryOverview, MemoryPage, Note, NoteChange, NoteId,
+    Origin, PageDraft, PageFound, PageId, PageVersion, PersonId, ProjectId, ProposalAnswer, Sight,
 };
 use jiff::civil::Date;
 
@@ -207,6 +207,52 @@ impl Core {
             .await?;
         self.inner.tell(Event::Memory);
         Ok(())
+    }
+
+    /// What waits for the person to say of a memory another changed, and what they asked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn note_changes(&self, person: PersonId) -> Result<Vec<NoteChange>, CoreError> {
+        Ok(self.inner.store.note_changes(person).await?)
+    }
+
+    /// Lets the change of another be made, or leaves the memory as it was. Only who wrote it
+    /// says.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn answer_note_change(
+        &self,
+        person: PersonId,
+        id: NoteId,
+        accept: bool,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        let group = store
+            .answer_group_change(person.clone(), id.clone(), accept)
+            .await?;
+        if let Some(conversation_id) = group {
+            self.group_fact_changed(conversation_id);
+            return Ok(());
+        }
+        let waiting = store.take_note_change(person.clone(), id.clone()).await?;
+        match waiting.filter(|_| accept) {
+            Some(Some(text)) => {
+                let sight = Some(person);
+                self.correct_fact(sight, id, &text, None, None).await
+            }
+            Some(None) => {
+                self.remove_memory_note(Some(person.clone()), id, person)
+                    .await
+            }
+            None => {
+                self.inner.tell(Event::Memory);
+                Ok(())
+            }
+        }
     }
 
     /// A page of the sentences known to the person, or of the archive.

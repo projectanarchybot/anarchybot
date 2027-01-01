@@ -219,6 +219,7 @@ mod tests {
         "apart_answers",
         "approvals",
         "assemblies",
+        "bot_trial_rounds",
         "calls",
         "changes",
         "deeds",
@@ -243,6 +244,7 @@ mod tests {
         "site_days",
         "site_desks",
         "site_visits",
+        "skill_uses",
         "transcripts",
         "turns",
         "unread_notices",
@@ -261,6 +263,7 @@ mod tests {
         "telegram",
         // What it keeps, knows and does. What the person asks to go along is written anew.
         "bot_tables",
+        "bot_trials",
         "flow_steps",
         "items",
         "memory_notes",

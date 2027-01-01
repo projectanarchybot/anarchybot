@@ -14,18 +14,21 @@ mod apart_answers;
 mod approvals;
 mod apps;
 mod arranging;
+mod asked_often;
 mod assemble;
 mod assistant;
 mod attachments;
 mod automations;
 mod backgrounds;
 mod bin;
+mod bot_prep;
 mod botfile;
 mod browsers;
 mod calendar;
 mod calls;
 mod cards;
 mod care;
+mod carers;
 mod catalogue;
 mod changes;
 mod cheap;
@@ -162,6 +165,7 @@ mod tidying;
 mod together;
 mod toolbox;
 mod transcript;
+mod trials;
 mod triggers;
 mod trusting;
 mod turn;
@@ -230,6 +234,7 @@ pub use apps::AskedForApp;
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use backgrounds::MOST_PHOTO;
+pub use bot_prep::{Learnt, Question, Studied, StudyText};
 pub use botfile::{BotSource, FileProblem, Warnings};
 pub use browsers::Who;
 pub use calendar::{
@@ -1093,6 +1098,8 @@ impl Core {
         if answering.is_empty() {
             return Err(CoreError::Invalid("choose at least one agent"));
         }
+        // Nothing of a conversation that keeps nothing is counted.
+        let person_typing = unkept_of.is_none().then(|| sender(&message));
         let conversation = Conversation {
             id: id.clone(),
             project_id,
@@ -1114,6 +1121,9 @@ impl Core {
         };
         self.inner.tell(Event::Workspace);
         self.inner.wake.notify_one();
+        if let Some(person) = person_typing {
+            self.inner.notice_repeats(person, id);
+        }
         Ok(())
     }
 
@@ -1153,7 +1163,12 @@ impl Core {
             return Ok(());
         }
         drop(order);
-        inner.send(id, message).await
+        let person = sender(&message);
+        inner.send(id.clone(), message).await?;
+        if !guest {
+            inner.notice_repeats(person, id);
+        }
+        Ok(())
     }
 
     /// Stops what an agent is doing in a conversation, and what it was going to do.

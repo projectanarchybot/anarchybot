@@ -88,9 +88,14 @@ impl Inner {
 
     /// The model that costs less than the one of an agent. `None` when there is none to tell.
     pub(crate) fn cheaper_model(&self, agent: &Agent) -> Option<String> {
-        match agent.profile.engine {
+        self.cheaper(agent.profile.engine, &agent.profile.model)
+    }
+
+    /// The same, of a model of an engine.
+    pub(crate) fn cheaper(&self, engine: Engine, model: &str) -> Option<String> {
+        match engine {
             // A service of another says nothing of its prices.
-            _ if agent.profile.model.starts_with('@') => None,
+            _ if model.starts_with('@') => None,
             Engine::Claude => Some("haiku".to_owned()),
             // Its model is named with it.
             Engine::Acp => None,

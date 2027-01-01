@@ -133,8 +133,8 @@ fn hour(zone: &TimeZone, at: i64) -> String {
 
 fn returned(zone: &TimeZone, wait: &Wait) -> String {
     format!(
-        "Nobody wrote: you set yourself to come back here at {}. Answer the person with what \
-         your note asks.\nYour note: {}",
+        "Nobody wrote: you set yourself to come back here at {}. If it was done or dropped \
+         since, say so and stop; else answer the person with what your note asks.\nYour note: {}",
         hour(zone, wait.ends_at),
         wait.note
     )
@@ -142,7 +142,8 @@ fn returned(zone: &TimeZone, wait: &Wait) -> String {
 
 fn happened(wait: &Wait, found: &str) -> String {
     let mut told = format!(
-        "Nobody wrote: what you were waiting for happened ({} {}).",
+        "Nobody wrote: what you were waiting for happened ({} {}). If what you set to do is no \
+         longer needed, say so and stop.",
         wait.watch, wait.target
     );
     if !found.is_empty() {

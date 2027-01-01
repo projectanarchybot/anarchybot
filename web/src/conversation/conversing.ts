@@ -1,5 +1,6 @@
 // What can be done with a message, and who to call, in one file: each file of its own costs bytes in the first screen.
 export { default as ApartCards } from './ApartCards.svelte'
+export { default as BotOffered } from './BotOffered.svelte'
 export { default as Cards } from './Cards.svelte'
 export { default as MissedCard } from './MissedCard.svelte'
 export { default as OnlySome } from './OnlySome.svelte'

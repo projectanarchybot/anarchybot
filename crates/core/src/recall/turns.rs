@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use anarchy_store::{AnswerSource, NoteId, Searcher, Sight, SourceKind, StartedTurn};
+use anarchy_store::{AgentId, AnswerSource, NoteId, Searcher, Sight, SourceKind, StartedTurn};
 use jiff::civil::Date;
 
 use super::{Brought, Fitting, Known, Look, fitting_skill, memories, told_with};
@@ -95,7 +95,8 @@ impl Inner {
                 .await?
         };
         let skill = fitting_skill(store, agent.clone(), &text, today, known).await?;
-        self.count_given(&memories, skill.as_ref()).await?;
+        self.count_given(&memories, skill.as_ref(), turn.agent.id.clone())
+            .await?;
         // Under the answer, the person sees what of the memory went with their message.
         let went = memories.iter().map(|one| {
             let kind = if one.page {
@@ -165,6 +166,7 @@ impl Inner {
         &self,
         memories: &[Brought],
         skill: Option<&Fitting>,
+        agent: AgentId,
     ) -> Result<(), CoreError> {
         let notes: Vec<NoteId> = memories
             .iter()
@@ -175,7 +177,7 @@ impl Inner {
             self.store.found_facts(notes, now());
         }
         if let Some(skill) = skill {
-            self.store.count_skill_use(skill.id.clone()).await?;
+            self.store.count_skill_use(skill.id.clone(), agent).await?;
             self.tell(Event::Skills);
         }
         Ok(())

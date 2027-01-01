@@ -656,6 +656,11 @@ impl Session {
                 return self.sum_up_missed(request, conversation_id);
             }
             Command::Group(command) => self.group(command).await,
+            // Boxed, so that what answers any command stays as small as it was.
+            Command::Prepared(command) => match self.prepare_apart(request, command) {
+                Some(command) => Box::pin(self.prepared(command)).await,
+                None => return,
+            },
             command => self.acting(command).await,
         };
         self.tab.send(reply(request, done));
@@ -2197,6 +2202,7 @@ impl Session {
             | Command::Ties(_)
             | Command::Machines(_)
             | Command::Group(_)
+            | Command::Prepared(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::Entry(_)

@@ -516,6 +516,20 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM stand_ins WHERE person_id = ?1", [id])?;
     let sql = "UPDATE stand_ins SET delegate_id = NULL, accepted = 0 WHERE delegate_id = ?1";
     connection.execute(sql, [id])?;
+    // What waited for them or was asked by them goes, and nobody is asked of what they wrote.
+    for sql in [
+        "DELETE FROM note_changes WHERE by_person = ?1
+            OR note_id IN (SELECT id FROM memory_notes WHERE by_person = ?1)",
+        "UPDATE memory_notes SET by_person = NULL WHERE by_person = ?1",
+        "UPDATE group_facts SET changed_by = NULL, changed_to = NULL
+            WHERE changed_by = ?1 OR person_id = ?1",
+        "UPDATE agents SET carer = NULL WHERE carer = ?1",
+        "DELETE FROM bot_trials WHERE person_id = ?1",
+        "DELETE FROM bot_trial_rounds WHERE person_id = ?1",
+        "DELETE FROM bot_offers WHERE person_id = ?1",
+    ] {
+        connection.execute(sql, [id])?;
+    }
     connection.execute("DELETE FROM favourites WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM unread_notices WHERE person = ?1", [id])?;

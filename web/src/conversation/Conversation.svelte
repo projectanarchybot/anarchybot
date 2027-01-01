@@ -451,6 +451,9 @@
       {#if conversation.beside.offer}
         {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
       {/if}
+      {#if app.participates && conversation.agentIds.length === 1 && conversation.agentIds[0] === app.assistantId}
+        {#await loadConversing() then { BotOffered }}<BotOffered {conversation} />{/await}
+      {/if}
       {#if conversation.missed && app.participates}
         {#await loadConversing() then { MissedCard }}<MissedCard {conversation} missed={conversation.missed!} />{/await}
       {/if}

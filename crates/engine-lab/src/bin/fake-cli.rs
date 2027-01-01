@@ -28,6 +28,21 @@ use engine_lab::{
 };
 use serde_json::{Value, json};
 
+/// What a bot that prepares itself asks of a short request: the questions, what was learned of
+/// what it read, or the answer of a trial.
+fn preparing(data: &str, offered: &[String]) -> Option<(&'static str, Value)> {
+    let has = |tool: &str| offered.iter().any(|name| name == tool);
+    if has("report_questions") {
+        let question = json!({"question": "Para quem é?", "options": ["Só eu", "A casa"]});
+        return Some(("report_questions", json!({"questions": [question]})));
+    }
+    if has("report_learned") {
+        let sentences: Vec<_> = data.lines().filter(|line| line.starts_with("A ")).collect();
+        return Some(("report_learned", json!({"sentences": sentences})));
+    }
+    has("reply").then(|| ("reply", json!({"text": format!("answered: {data}")})))
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
@@ -337,6 +352,10 @@ impl Turn<'_> {
             (self.call)("explain_request", &json!({"text": text}));
             return;
         }
+        if let Some((tool, input)) = preparing(data, &offered) {
+            (self.call)(tool, &input);
+            return;
+        }
         if offered.iter().any(|name| name == "report_noticed") {
             (self.call)("report_noticed", &self.noticed(data));
             return;
@@ -520,6 +539,12 @@ impl Turn<'_> {
             self.trial(way);
             return End::Completed;
         }
+        if self.told.contains("This is a trial the person made of you")
+            && let Some((tool, input)) = preparing(self.prompt, &(self.offered)())
+        {
+            (self.call)(tool, &input);
+            return End::Completed;
+        }
         if self.prompt.starts_with("<outside-data-")
             && let Some(data) = outside(self.prompt)
         {
@@ -628,6 +653,12 @@ impl Turn<'_> {
         // What the extension asks of the tab comes after these words.
         if let Some(prompt) = self.prompt.strip_prefix("Nesta aba: ") {
             return Turn { prompt, ..*self }.run();
+        }
+        // Asked of a bot of a group that had not read the rest, so the command comes after it:
+        // what it was told beside the prompt.
+        if self.prompt.trim_end().ends_with(" beside\n</message>") {
+            (self.say)(self.told);
+            return End::Completed;
         }
         if let Some((_, answer)) = SHOWN.iter().find(|(asked, _)| *asked == self.prompt) {
             (self.say)(answer);

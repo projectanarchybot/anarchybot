@@ -11,6 +11,7 @@ use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Sight, Source, Store, StoreError,
     access::{self, SEEN},
     briefing::Told,
+    note_changes,
 };
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -125,6 +126,10 @@ impl Store {
             if current.text != text {
                 if current.pinned {
                     pin_fits(connection, sight.as_ref(), &id, &text)?;
+                }
+                // Of another who wrote it, it waits for them.
+                if note_changes::held(connection, sight.as_ref(), &id, Some(&text))? {
+                    return Ok(());
                 }
                 keep_former(connection, &id, &current.text, current.since, at)?;
                 current.told.forget(connection)?;

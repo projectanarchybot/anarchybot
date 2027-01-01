@@ -3,6 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { changedBy } from '../lib/author'
   import { now } from '../lib/clock.svelte'
+  import { since } from '../lib/format'
   import { latest } from '../lib/latest.svelte'
   import type { Skills, Workspace } from '../lib/protocol'
   import { skillHref, SKILLS } from '../lib/route'
@@ -14,12 +15,14 @@
   import Tag from '../ui/Tag.svelte'
   import SkillExamples from './SkillExamples.svelte'
   import Suggestion from './Suggestion.svelte'
+  import UsersDialog from './UsersDialog.svelte'
 
   type Props = { workspace: Workspace; overview: Skills; id: string }
   let { workspace, overview, id }: Props = $props()
 
   const app = useApp()
   const restoring = new Asking()
+  let choosing = $state(false)
 
   const card = $derived(overview.skills.find((one) => one.id === id))
   /** The one of a skill that does not exist yet is chosen by its own id. */
@@ -47,7 +50,10 @@
   <header class="flex flex-none items-start gap-3 px-5 pt-5 pb-3 max-mid:px-4 max-mid:pt-3">
     <div class="min-w-0 flex-1">
       <svelte:element this={wide.current ? 'h2' : 'h1'} class="text-18 font-semibold [overflow-wrap:anywhere]">{name ?? t.skills.missing}</svelte:element>
-      {#if card}<p class="text-13 text-muted">{t.skills.used(card.uses)}</p>{/if}
+      {#if card}
+        <p class="text-13 text-muted">{t.skills.used(card.uses)}</p>
+        {#if card.usedAt !== undefined}<p class="text-13 text-muted">{t.prepared.lastUse(since(card.usedAt, now()))}</p>{/if}
+      {/if}
     </div>
     <IconButton icon="x" label={t.close} size={narrow.current ? 44 : 40} href={SKILLS} />
   </header>
@@ -59,6 +65,9 @@
       {#if !proposal.skillId || skill}<Suggestion {proposal} {skill} />{/if}
     {/each}
     {#if skill}
+      {#if app.participates}
+        <Button class="h-11 flex-none" onclick={() => (choosing = true)}>{t.prepared.who}</Button>
+      {/if}
       <section class="flex flex-col gap-1">
         <h3 class="font-medium">{t.skills.versions}</h3>
         <ul class="flex flex-col">
@@ -93,4 +102,5 @@
     </div>
   {/if}
   {#if narrow.current}<Tabs />{/if}
+  {#if choosing && card}<UsersDialog {workspace} {id} name={card.name} using={card.agentIds} onclose={() => (choosing = false)} />{/if}
 </svelte:element>
