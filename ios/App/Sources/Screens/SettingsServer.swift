@@ -25,7 +25,9 @@ struct SpendingLimitCard: View {
             PillButton(text: pages.settingsPage_changeLimit, wide: true) { changing = true }
                 .accessibilityIdentifier("changeLimit")
         }
-        .sheet(isPresented: $changing, onDismiss: { change([]) }) {
+        .sheet(isPresented: $changing) {
+            change([])
+        } content: {
             LimitSheet(graph: graph, settings: settings).environment(\.isEnabled, true)
         }
     }

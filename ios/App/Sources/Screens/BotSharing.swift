@@ -146,7 +146,11 @@ struct CopySheet: View {
             has = found
             failed = words.refused(reason)
         }
-        .sheet(item: $out, onDismiss: { dismiss() }) { SystemShare(file: $0.file) }
+        .sheet(item: $out) {
+            dismiss()
+        } content: {
+            SystemShare(file: $0.file)
+        }
     }
 
     private func download() {
@@ -217,7 +221,11 @@ struct TeamSheet: View {
                 PillButton(text: words.cancel, fill: .quiet, wide: true) { dismiss() }
             }
         }
-        .sheet(item: $out, onDismiss: { dismiss() }) { SystemShare(file: $0.file) }
+        .sheet(item: $out) {
+            dismiss()
+        } content: {
+            SystemShare(file: $0.file)
+        }
     }
 
     private func turn(_ id: String, _ taken: Bool) {

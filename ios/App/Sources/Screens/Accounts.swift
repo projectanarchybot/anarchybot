@@ -49,17 +49,16 @@ struct AccountsCard: View {
                 change([])
             }
         }
-        .sheet(item: $entering, onDismiss: { change([]) }) { account in
+        .sheet(item: $entering) {
+            change([])
+        } content: { account in
             EnterSheet(graph: graph, account: account).environment(\.isEnabled, true)
         }
-        .sheet(
-            item: $opened,
-            onDismiss: {
-                entering = next
-                next = nil
-                change([])
-            }
-        ) { account in
+        .sheet(item: $opened) {
+            entering = next
+            next = nil
+            change([])
+        } content: { account in
             AccountSheet(graph: graph, account: account) { next = account }
                 .environment(\.isEnabled, true)
         }

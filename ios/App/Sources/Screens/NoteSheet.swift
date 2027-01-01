@@ -42,7 +42,11 @@ struct NoteSheet: View {
                 .accessibilityIdentifier("saveNote")
         }
         // Changing what was read goes on in the form, and the note closes with it.
-        .sheet(item: $changing, onDismiss: { dismiss() }) { ThingForm(graph: graph, writing: $0) }
+        .sheet(item: $changing) {
+            dismiss()
+        } content: {
+            ThingForm(graph: graph, writing: $0)
+        }
     }
 
     /// What was understood, which a touch opens to be changed.

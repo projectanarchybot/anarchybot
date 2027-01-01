@@ -204,7 +204,9 @@ private struct RepairSheet: View {
             }
             if fixing?.running == false { changed() }
         }
-        .sheet(item: $entering, onDismiss: { Task { await start() } }) { account in
+        .sheet(item: $entering) {
+            Task { await start() }
+        } content: { account in
             EnterSheet(graph: graph, account: account)
         }
         .sheet(isPresented: $restoring) {
