@@ -183,6 +183,7 @@ dependencies = [
  "win32job",
  "windows-services",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

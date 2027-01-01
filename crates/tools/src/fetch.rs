@@ -117,6 +117,15 @@ impl Fetcher {
         }
     }
 
+    /// The same, that refuses anything past `largest`.
+    #[must_use]
+    pub fn at_most(&self, largest: usize) -> Self {
+        Self {
+            largest,
+            ..self.clone()
+        }
+    }
+
     /// Whether the address may be fetched at all, as far as it can be told without asking.
     #[must_use]
     pub fn allows(&self, address: &Address) -> bool {
@@ -136,6 +145,36 @@ impl Fetcher {
         body: &str,
         login: Option<Login<'_>>,
     ) -> Result<Fetched, FetchError> {
+        let answered = self.exchange(method, address, headers, body, login).await?;
+        Ok(Fetched {
+            status: answered.status.as_u16(),
+            etag: answered.etag,
+            body: String::from_utf8_lossy(&answered.body).into_owned(),
+            address: answered.address,
+        })
+    }
+
+    /// The bytes of a file at an address, which only a plain success gives.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Fetcher::send`] does, and for anything but the file itself.
+    pub async fn bytes(&self, address: &Address) -> Result<Vec<u8>, FetchError> {
+        let answered = self.exchange("GET", address, &[], "", None).await?;
+        match answered.status {
+            StatusCode::OK => Ok(answered.body),
+            _ => Err(FetchError::Unreadable),
+        }
+    }
+
+    async fn exchange(
+        &self,
+        method: &str,
+        address: &Address,
+        headers: &[(&str, &str)],
+        body: &str,
+        login: Option<Login<'_>>,
+    ) -> Result<Answered, FetchError> {
         let method = Method::from_bytes(method.as_bytes()).map_err(|_| FetchError::Forbidden)?;
         let mut address = address.clone();
         for _ in 0..=self.redirects {
@@ -199,10 +238,10 @@ impl Fetcher {
                         || status == StatusCode::NOT_MODIFIED
                         || status == StatusCode::NOT_FOUND =>
                 {
-                    Ok(Fetched {
-                        status: status.as_u16(),
+                    Ok(Answered {
+                        status,
                         etag: text(header::ETAG),
-                        body: String::from_utf8_lossy(&body).into_owned(),
+                        body,
                         address,
                     })
                 }
@@ -211,6 +250,14 @@ impl Fetcher {
         }
         Err(FetchError::Unreadable)
     }
+}
+
+/// What an exchange brought, before the body is taken for words.
+struct Answered {
+    status: StatusCode,
+    etag: Option<String>,
+    body: Vec<u8>,
+    address: Address,
 }
 
 #[cfg(test)]

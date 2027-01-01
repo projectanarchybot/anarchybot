@@ -294,7 +294,8 @@ pub async fn guard(data: &Path, args: &[OsString], pace: GuardPace) -> Result<()
                 back::forget(&folder);
                 return Ok(());
             }
-            if looked.elapsed() >= pace.look_every {
+            // Until it told where it answers there is nothing to look at, and it is not ill.
+            if watch.up && looked.elapsed() >= pace.look_every {
                 looked = Instant::now();
                 failed = if healthy(&folder).await {
                     0

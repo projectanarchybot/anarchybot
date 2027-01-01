@@ -432,10 +432,16 @@ pub(crate) fn kept_headers(
     disposition: HeaderValue,
     length: u64,
 ) -> HeaderMap {
+    let mut headers = kept_headers_unsized(content, disposition);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers
+}
+
+/// For one made while it goes, whose length is not known.
+pub(crate) fn kept_headers_unsized(content: &'static str, disposition: HeaderValue) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content));
     headers.insert(header::CONTENT_DISPOSITION, disposition);
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(NOTHING_RUNS),
@@ -454,7 +460,7 @@ async fn serve(
     range: Option<&HeaderValue>,
 ) -> Response {
     // Only what cannot carry a script is shown in place.
-    let played = played_type(extension);
+    let played = video_type(extension).or_else(|| audio_type(extension));
     let (content, disposition) = match (kind, played) {
         (AttachmentKind::Image, _) => (image_type(extension), "inline"),
         (_, Some(played)) => (played, "inline"),
@@ -517,13 +523,22 @@ fn ranged(range: &str, whole: u64) -> Option<(u64, u64)> {
     (first <= last).then_some((first, last))
 }
 
-/// The type of what the browser plays in place.
-fn played_type(extension: &str) -> Option<&'static str> {
+fn video_type(extension: &str) -> Option<&'static str> {
     match extension {
-        "wav" => Some("audio/wav"),
         "mp4" => Some("video/mp4"),
         "mov" => Some("video/quicktime"),
         "webm" => Some("video/webm"),
+        _ => None,
+    }
+}
+
+fn audio_type(extension: &str) -> Option<&'static str> {
+    match extension {
+        "mp3" => Some("audio/mpeg"),
+        "wav" => Some("audio/wav"),
+        "ogg" => Some("audio/ogg"),
+        "m4a" => Some("audio/mp4"),
+        "flac" => Some("audio/flac"),
         _ => None,
     }
 }
