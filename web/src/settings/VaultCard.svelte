@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow } from '../lib/app.svelte'
   import { list } from '../lib/format'
   import { namesOf } from '../lib/page-agents'
   import type { Agent, Secret } from '../lib/protocol'
@@ -12,7 +12,6 @@
   type Props = { secrets: Secret[]; agents: Agent[]; wanted: boolean }
   let { secrets, agents, wanted }: Props = $props()
 
-  const app = useApp()
   /** `new` keeps one more; a secret changes it. */
   let editing = $state.raw<Secret | 'new'>()
 

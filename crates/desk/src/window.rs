@@ -18,6 +18,9 @@ const PROFILE: &str = "window";
 const STARTS_WITHIN: Duration = Duration::from_secs(20);
 /// How long it has to end by itself before it is ended.
 const ENDS_WITHIN: Duration = Duration::from_secs(5);
+/// How long the screen has to shrink the window or to show it, and how often it is looked at.
+const TURNS_WITHIN: Duration = Duration::from_secs(1);
+const TURNS_EVERY: Duration = Duration::from_millis(20);
 
 pub(crate) struct Window {
     cdp: Cdp,
@@ -84,8 +87,7 @@ impl Window {
         let states = ["minimized", "normal"].into_iter();
         let back = Some(was).filter(|was| matches!(*was, "maximized" | "fullscreen"));
         for state in states.chain(back) {
-            let bounds = json!({"windowId": window["windowId"], "bounds": {"windowState": state}});
-            self.ask_browser("Browser.setWindowBounds", bounds).await?;
+            self.turn(&window["windowId"], state).await?;
         }
         if !route.is_empty() {
             let here = text(&page["url"]).split('#').next().unwrap_or_default();
@@ -101,6 +103,25 @@ impl Window {
             self.ask_browser("Target.detachFromTarget", detach).await?;
         }
         Some(())
+    }
+
+    /// Puts the window in `state` and waits for the screen to have done it: the browser answers
+    /// before, and a window asked to come back before it has shrunk would stay shrunk.
+    async fn turn(&self, window: &Value, state: &str) -> Option<()> {
+        let bounds = json!({"windowId": window, "bounds": {"windowState": state}});
+        self.ask_browser("Browser.setWindowBounds", bounds).await?;
+        let turned = async {
+            loop {
+                let asked = json!({"windowId": window});
+                let now = self.ask_browser("Browser.getWindowBounds", asked).await?;
+                if (text(&now["bounds"]["windowState"]) == "minimized") == (state == "minimized") {
+                    return Some(());
+                }
+                tokio::time::sleep(TURNS_EVERY).await;
+            }
+        };
+        // A screen that never shrinks its windows has nothing to wait for.
+        timeout(TURNS_WITHIN, turned).await.unwrap_or(Some(()))
     }
 
     /// A command to the whole browser, and what it answers.
