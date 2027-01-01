@@ -223,8 +223,9 @@ forge() {
     inside setpriv --reuid anarchy --regid anarchy --clear-groups sh -c "mkdir -p $asks && cd $asks && $1"
 }
 says() { [[ $(inside cat /opt/anarchy-bot/updates/result 2>/dev/null) == "$1" ]]; }
+# What it answered is written before it ends, and a request made meanwhile would not be heard.
 answered() {
-    until_so 240 says "$1" && rested && return 0
+    until_so 240 says "$1" && until_so 60 rested && return 0
     inside cat /opt/anarchy-bot/updates/result || true
     inside journalctl --unit anarchy-bot-update --no-pager --lines 40 || true
     return 1
