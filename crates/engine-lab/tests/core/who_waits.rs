@@ -167,7 +167,7 @@ async fn who_has_no_address_is_left_for_the_person_to_send() -> Result<()> {
     let (team, _, server, request) = ready(&[carla]).await?;
     let mut events = agreed(&team, request).await?;
 
-    let report = reported(&mut events, "Mande você para Carla").await?;
+    let report = reported(&mut events, "Envie você para Carla").await?;
     assert!(report.contains("Chegou, Carla!"), "{report}");
     assert!(server.sent().is_empty());
     Ok(())

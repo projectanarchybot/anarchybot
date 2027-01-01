@@ -9,6 +9,7 @@
   import { agentHref } from '../lib/route'
   import { STATE_TINTS, type BotState } from '../lib/state'
   import { t } from '../lib/page-texts'
+  import { targetOf } from './told'
   import Bot from '../ui/Bot.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
@@ -77,7 +78,7 @@
           at: one.answeredAt,
           agentId: one.agentId,
           // Who answered is said when it was someone else.
-          text: `${[app.otherPerson(one.approval.by), t.answers[one.approval.answer ?? 'expired']].filter(Boolean).join(', ')}: ${one.approval.target}`,
+          text: `${[app.otherPerson(one.approval.by), t.answers[one.approval.answer ?? 'expired']].filter(Boolean).join(', ')}: ${targetOf(one.approval)}`,
         })),
     ]
       .toSorted((a, b) => b.at - a.at)

@@ -4,8 +4,8 @@ import { dayConversations, dayWorkspace } from './day'
 import { inMinutes } from './data'
 
 const WAITING: Waiting[] = [
-  { id: 'marina', conversationId: 'botas', who: 'Marina', way: 'mail', address: 'marina@exemplo.com', what: 'a bota preta 37', words: 'Oi, Marina! A bota preta 37 chegou. Separo para você?', until: inMinutes(60 * 24 * 20) },
-  { id: 'theo', conversationId: 'botas', who: 'Théo', way: 'chat', address: '', what: 'a bota 40', words: 'Oi, Théo! A 40 voltou ao estoque.', until: inMinutes(60 * 24 * 6) },
+  { id: 'marina', conversationId: 'botas', who: 'Marina', way: 'mail', address: 'marina@exemplo.com', what: 'a bota preta 37', words: 'Olá, Marina. A bota preta 37 chegou. Deseja que eu separe?', until: inMinutes(60 * 24 * 20) },
+  { id: 'theo', conversationId: 'botas', who: 'Théo', way: 'chat', address: '', what: 'a bota 40', words: 'Olá, Théo. A bota 40 voltou ao estoque.', until: inMinutes(60 * 24 * 6) },
 ]
 
 const shown = (rows: Waiting[]): string =>
@@ -28,7 +28,7 @@ const boots: Conversation = {
   hasOlder: false,
   messages: [
     { id: 'botas-1', at: inMinutes(-3), text: 'Chegaram as botas.' },
-    { id: 'botas-2', agentId: 'nina', at: inMinutes(-2), text: 'Duas pessoas esperavam. Deixei as mensagens prontas.', approval: REQUEST.approval },
+    { id: 'botas-2', agentId: 'nina', at: inMinutes(-2), text: 'Duas pessoas esperavam. As mensagens estão prontas.', approval: REQUEST.approval },
   ],
   activities: [],
 }

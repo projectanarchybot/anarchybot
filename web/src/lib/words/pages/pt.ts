@@ -3817,6 +3817,7 @@ const pt = {
     diary: 'Diário',
   },
   whoWaits: {
+    said: 'Mensagens a quem esperava',
     title: 'Quem está esperando',
     change: 'Mudar',
     save: 'Salvar',

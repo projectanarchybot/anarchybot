@@ -3802,6 +3802,7 @@ const es: PageWords = {
     diary: 'Diario',
   },
   whoWaits: {
+    said: 'Mensajes a quien esperaba',
     title: 'Quién está esperando',
     change: 'Cambiar',
     save: 'Guardar',

@@ -1453,12 +1453,15 @@ export class DemoServer implements Connection {
       const refused = answer === 'refuse'
       const answered = { ...approval, answer }
       this.#emit({ type: 'approval', conversationId, messageId, approval: answered })
-      this.#emit({
-        type: 'step',
-        conversationId,
-        messageId,
-        step: { id: approval.id, kind: approval.kind, target: approval.target, status: refused ? 'refused' : 'done', tookMs: 1400 },
-      })
+      // The server itself sends to who waited: no step of the bot comes of that yes.
+      if (approval.target !== 'tell_waiting') {
+        this.#emit({
+          type: 'step',
+          conversationId,
+          messageId,
+          step: { id: approval.id, kind: approval.kind, target: approval.target, status: refused ? 'refused' : 'done', tookMs: 1400 },
+        })
+      }
       this.#setActivity(conversationId, agentId)
       if (conversation?.changes) {
         const { approvalMessageId: _, ...changes } = conversation.changes
