@@ -64,7 +64,7 @@ impl Through {
 }
 
 /// Where the pretended provider and e-mail are.
-fn places(server: &FakeSignIn, mail: &FakeMail) -> impl FnOnce(&mut Settings) {
+fn places(server: &FakeSignIn, mail: &FakeMail) -> impl FnOnce(&mut Settings) + use<> {
     let origin = server.origin().to_owned();
     let (imap, smtp) = (this_computer(mail.imap_port), this_computer(mail.smtp_port));
     move |settings| {
