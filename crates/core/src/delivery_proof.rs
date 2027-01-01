@@ -173,7 +173,7 @@ impl Core {
             ))?;
         let language = self.inner.language_of(by.clone()).await?;
         let (clock, zone) = self.inner.zone_of(Some(by.clone())).await?;
-        let today = Timestamp::now().to_zoned(clock).date();
+        let today = Timestamp::now().to_zoned_datetime(clock).date();
         let day = today
             .checked_add(1.day())
             .map_err(|_| CoreError::Invalid("the day of tomorrow cannot be told"))?;
