@@ -157,7 +157,7 @@ fun ChatsScreen(
     val w = LocalWords.current
     val theme = LocalColors.current
     val contacts = Contacts(state)
-    var menu by remember { mutableStateOf<Movable?>(null) }
+    var menu by rememberSaveable(stateSaver = wired(Movable.serializer())) { mutableStateOf<Movable?>(null) }
     var folderIn by rememberSaveable { mutableStateOf<String?>(null) }
     val choices = activity.graph.choices
     val ground = rememberGround(activity, state)

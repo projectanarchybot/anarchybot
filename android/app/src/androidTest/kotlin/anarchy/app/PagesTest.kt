@@ -62,7 +62,7 @@ class PagesTest : Walking("pages") {
             knowingAndKeeping()
             leavingTheBotsAtWork()
             reportingAnAnswer()
-            seeingToTheServer()
+            seeingToTheServer(it)
             changingABot()
             rewritingALetter()
             onlyLooking()
@@ -355,7 +355,7 @@ class PagesTest : Walking("pages") {
         await(hasText(words.appsPage_work))
     }
 
-    private fun seeingToTheServer() {
+    private fun seeingToTheServer(screen: ActivityScenario<MainActivity>) {
         tap(hasContentDescription(words.settings))
         node(hasText(pages.report_done)).performScrollTo()
         picture("denuncias")
@@ -365,6 +365,9 @@ class PagesTest : Walking("pages") {
         node(tag("changeLimit")).performScrollTo()
         press(tag("changeLimit"))
         node(tag("monthLimit")).performTextInput("20")
+        // The sheet of the settings is there again, with what was typed.
+        screen.recreate()
+        await(tag("monthLimit") and hasText("20"))
         picture("limite")
         everythingIsNamed()
         press(tag("saveLimit"))

@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -108,6 +109,7 @@ private fun TeamState.line(): List<String> {
 }
 
 /** What the person is asked before a card goes on. */
+@Serializable
 private class Picking(
     val id: String,
     val start: Boolean,
@@ -140,9 +142,9 @@ fun BoardScreen(
     // Empty for a new task, which an example may begin.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var example by rememberSaveable { mutableStateOf("") }
-    var menu by remember { mutableStateOf<String?>(null) }
-    var removing by remember { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf<Picking?>(null) }
+    var menu by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable(stateSaver = wired(Picking.serializer())) { mutableStateOf<Picking?>(null) }
     var repeats by remember { mutableStateOf(false) }
 
     fun send(vararg commands: Command) = activity.graph.tell { commands.forEach { write(it) } }

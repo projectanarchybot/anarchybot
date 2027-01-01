@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +60,7 @@ internal fun HeardCard(
     val graph = activity.graph
     val heard = graph.heard
     var allowed by remember { mutableStateOf(heard.allowed()) }
-    var picking by remember { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     // Looked at again when the person comes back from the page of Android, and from elsewhere.
     LifecycleResumeEffect(Unit) {
         allowed = heard.allowed()

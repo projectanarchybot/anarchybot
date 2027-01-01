@@ -132,7 +132,7 @@ fun ListScreen(
     val title = if (ready != null) pages.things_ready[ready].orEmpty() else name
 
     var typed by rememberSaveable(address) { mutableStateOf("") }
-    var opened by remember { mutableStateOf<Item?>(null) }
+    var opened by rememberSaveable(stateSaver = wired(Item.serializer())) { mutableStateOf<Item?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }

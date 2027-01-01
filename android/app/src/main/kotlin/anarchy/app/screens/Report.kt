@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -130,7 +129,7 @@ internal fun ReportsCard(
 internal fun AccountCard(activity: MainActivity) {
     val pages = pageWords()
     val colors = LocalColors.current
-    var sure by remember { mutableStateOf(false) }
+    var sure by rememberSaveable { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
     Card {
         Title(pages.account_erase, size = LetterSizes.s16)

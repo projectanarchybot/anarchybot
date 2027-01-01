@@ -123,7 +123,7 @@ fun LetterScreen(
         if (asked != null) activity.graph.tell { read(asked) }
     }
     val message = asked?.let { state.readAs(it.name, MailMessage.serializer()) }
-    var options by remember { mutableStateOf(false) }
+    var options by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
     var leaving by rememberSaveable { mutableStateOf(false) }
 

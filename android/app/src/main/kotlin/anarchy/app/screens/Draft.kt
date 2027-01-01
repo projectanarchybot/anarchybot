@@ -17,11 +17,19 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+
+/** For what is kept with the screen and is not of a kind a bundle takes. */
+fun <T : Any> wired(serializer: KSerializer<T>) =
+    Saver<T?, String>(
+        save = { it?.let { value -> Wire.encodeToString(serializer, value) } },
+        restore = { Wire.decodeFromString(serializer, it) },
+    )
 
 class Draft<T>(
     private val serializer: KSerializer<T>,

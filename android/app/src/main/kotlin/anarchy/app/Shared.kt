@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.core.content.IntentCompat
 import java.io.File
@@ -29,6 +30,27 @@ class Shared(
     /** The bot chosen in the list of the system, when one was. */
     val bot: String? = null,
 )
+
+/** As it is written down with the screen: the files are copies in the cache, which outlast the process. */
+fun Shared.written() =
+    Bundle().apply {
+        putString("text", text)
+        putStringArray("files", files.map { it.path }.toTypedArray())
+        putString("refused", refused)
+        putString("bot", bot)
+    }
+
+fun sharedOf(written: Bundle) =
+    Shared(
+        written.getString("text").orEmpty(),
+        written
+            .getStringArray("files")
+            .orEmpty()
+            .map(::File)
+            .filter { it.exists() },
+        written.getString("refused"),
+        written.getString("bot"),
+    )
 
 fun Intent.shares() = action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE
 

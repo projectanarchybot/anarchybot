@@ -176,7 +176,7 @@ private fun DevicesCard(
     val w = LocalWords.current
     val pages = pageWords()
     val colors = LocalColors.current
-    var ending by remember { mutableStateOf<Device?>(null) }
+    var ending by rememberSaveable(stateSaver = wired(Device.serializer())) { mutableStateOf<Device?>(null) }
     var replacing by rememberSaveable { mutableStateOf(false) }
     // Said once it is done, and gone with the screen.
     var ended by remember { mutableStateOf(false) }

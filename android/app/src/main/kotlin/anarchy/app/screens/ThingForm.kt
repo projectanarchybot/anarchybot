@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -62,6 +63,7 @@ import kotlinx.serialization.json.put
 import java.time.LocalDate
 
 /** What a new thing begins with. */
+@Serializable
 data class Begun(
     val title: String = "",
     val data: Map<String, JsonElement> = emptyMap(),
@@ -71,6 +73,7 @@ data class Begun(
 )
 
 /** What the person has open in the form: a new thing of these kinds, or one that is there. */
+@Serializable
 class Writing(
     val kinds: List<String>,
     val item: Item? = null,

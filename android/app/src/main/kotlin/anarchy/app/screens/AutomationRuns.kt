@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.PairSerializer
 import kotlinx.serialization.json.JsonObject
 
 /** Told one by one before the rest is asked for. */
@@ -142,7 +144,8 @@ internal fun RunsSheet(
     }
     val done = asked.value.orEmpty().associateBy { it.seq }
     // The run being asked about before it is taken back, and what was meant to come back and did not.
-    var undoing by remember { mutableStateOf<Pair<AutomationRun, RunBack>?>(null) }
+    val pairs = wired(PairSerializer(AutomationRun.serializer(), RunBack.serializer()))
+    var undoing by rememberSaveable(stateSaver = pairs) { mutableStateOf<Pair<AutomationRun, RunBack>?>(null) }
     var stayed by remember { mutableStateOf(emptyList<RunEntry>()) }
     Sheet(pages.automations_latest, onClose) {
         Say(automation.name, color = colors.muted)

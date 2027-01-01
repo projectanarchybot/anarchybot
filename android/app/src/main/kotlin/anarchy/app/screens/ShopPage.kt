@@ -171,8 +171,8 @@ fun ShopScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var subject by rememberSaveable { mutableStateOf("all") }
     var every by rememberSaveable { mutableStateOf(false) }
-    var putting by remember { mutableStateOf<ReadyBot?>(null) }
-    var adding by remember { mutableStateOf<ShopSkill?>(null) }
+    var putting by rememberSaveable(stateSaver = wired(ReadyBot.serializer())) { mutableStateOf<ReadyBot?>(null) }
+    var adding by rememberSaveable(stateSaver = wired(ShopSkill.serializer())) { mutableStateOf<ShopSkill?>(null) }
     var own by rememberSaveable { mutableStateOf(false) }
     val kind = if (view == "linked") "services" else view.ifEmpty { "all" }
 

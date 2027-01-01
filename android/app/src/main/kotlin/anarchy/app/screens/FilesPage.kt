@@ -189,10 +189,10 @@ fun FilesScreen(
     var words by rememberSaveable { mutableStateOf("") }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    var naming by remember { mutableStateOf<FileFolder?>(null) }
+    var naming by rememberSaveable(stateSaver = wired(FileFolder.serializer())) { mutableStateOf<FileFolder?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
-    var options by remember { mutableStateOf<FileFolder?>(null) }
-    var moving by remember { mutableStateOf<FileEntry?>(null) }
+    var options by rememberSaveable(stateSaver = wired(FileFolder.serializer())) { mutableStateOf<FileFolder?>(null) }
+    var moving by rememberSaveable(stateSaver = wired(FileEntry.serializer())) { mutableStateOf<FileEntry?>(null) }
     var elsewhere by rememberSaveable { mutableStateOf<String?>(null) }
     val search = words.trim()
     LaunchedEffect(state.workspace?.filesRev, state.workspace?.itemsRev, search) {

@@ -37,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -56,7 +57,7 @@ fun SettingsScreen(
     val choices = graph.choices
     val session = graph.session ?: return
     val state by session.state.collectAsState()
-    var leaving by remember { mutableStateOf(false) }
+    var leaving by rememberSaveable { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
 
     Section(w.settings, way, state) {

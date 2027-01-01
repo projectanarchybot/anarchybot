@@ -56,7 +56,7 @@ In-app reporting: the menu of an answer (hold the name of the bot) has **Report 
 
 | Permission | Why | Where |
 |---|---|---|
-| Camera | Reading the code of a server, photos, camera of a call | `android/app/src/main/kotlin/anarchy/app/screens/Scan.kt`, `android/app/src/main/kotlin/anarchy/app/screens/CallCamera.kt` |
+| Camera | Photos the person takes to send, and the camera of a call | `android/app/src/main/kotlin/anarchy/app/screens/Attach.kt`, `android/app/src/main/kotlin/anarchy/app/screens/CallCamera.kt` |
 | Microphone | Voice messages and calls with bots | `android/app/src/main/kotlin/anarchy/app/call/LiveCall.kt` |
 | Location, fine and coarse | Only when a bot asks and the person approves; foreground only | `android/app/src/main/kotlin/anarchy/app/screens/Whereabouts.kt` |
 | Exact alarm (`SCHEDULE_EXACT_ALARM`) | Alarms the person asks a bot for; the person allows it in the system | `android/app/src/main/kotlin/anarchy/app/alarms/Ringing.kt` |

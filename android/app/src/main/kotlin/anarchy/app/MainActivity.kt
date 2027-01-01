@@ -28,6 +28,7 @@ private val PLACE =
     )
 
 const val EXTRA_PLACE = "place"
+private const val KEPT_SHARED = "shared"
 
 open class MainActivity : ComponentActivity() {
     private var letGo: (() -> Unit)? = null
@@ -52,7 +53,7 @@ open class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // What a notice asked for and was not reached yet, as while the person signs in, is not lost
         // with the screen.
-        if (savedInstanceState == null) take(intent) else asked = savedInstanceState.getString(EXTRA_PLACE)?.takeIf(PLACE::matches)
+        if (savedInstanceState == null) take(intent) else restore(savedInstanceState)
         guard()
         // Only out of nothing: not coming back, nor when this screen is made again. A lock covers it all.
         val opening = graph.cold && savedInstanceState == null && !graph.locked
@@ -63,6 +64,12 @@ open class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(EXTRA_PLACE, asked)
+        shared?.let { outState.putBundle(KEPT_SHARED, it.written()) }
+    }
+
+    private fun restore(saved: Bundle) {
+        asked = saved.getString(EXTRA_PLACE)?.takeIf(PLACE::matches)
+        shared = saved.getBundle(KEPT_SHARED)?.let(::sharedOf)
     }
 
     override fun onNewIntent(intent: Intent) {

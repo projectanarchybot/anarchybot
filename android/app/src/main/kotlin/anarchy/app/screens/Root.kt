@@ -10,6 +10,7 @@ import anarchy.app.notify.BROWSER_PLACE
 import anarchy.app.ui.Button
 import anarchy.app.ui.Opening
 import anarchy.shared.contract.CallCommands
+import anarchy.shared.contract.Wire
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.showsTheWeb
 import anarchy.shared.look.AnarchyTheme
@@ -38,8 +39,11 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -47,42 +51,58 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 
+@Serializable
 sealed interface Place {
+    @Serializable
     data object Home : Place
 
+    @Serializable
     data object Chats : Place
 
+    @Serializable
     data object Apps : Place
 
+    @Serializable
     data object Requests : Place
 
+    @Serializable
     data object Settings : Place
 
+    @Serializable
     data object NewBot : Place
 
+    @Serializable
     data object Search : Place
 
+    @Serializable
     data class Folder(
         val id: String,
     ) : Place
 
     /** The form of a new conversation, with what was already written. */
+    @Serializable
     data class New(
         val draft: String = "",
     ) : Place
 
+    @Serializable
     data object Board : Place
 
     /** A page opened from the apps: which app, and what of it is open. */
+    @Serializable
     data class Page(
         val app: String,
         val arg: String = "",
     ) : Place
 
+    @Serializable
     data object Agenda : Place
 
     /** A conversation, or one still to be begun with these bots. `seek` is a message to be shown. */
+    @Serializable
     data class Chat(
         val id: String?,
         val agentIds: List<String> = emptyList(),
@@ -94,20 +114,31 @@ sealed interface Place {
     ) : Place
 
     /** The call of a conversation. */
+    @Serializable
     data class Call(
         val conversationId: String,
     ) : Place
 
     /** The browser of the bot of a conversation, which the person is called to. */
+    @Serializable
     data class Browser(
         val conversationId: String,
     ) : Place
 
     /** Where the meeting of a group is marked. */
+    @Serializable
     data class Meeting(
         val conversationId: String,
     ) : Place
 }
+
+private val PLACES = ListSerializer(Place.serializer())
+
+private val WAY =
+    Saver<Way, String>(
+        save = { it.written() },
+        restore = { Way(Wire.decodeFromString(PLACES, it).toMutableStateList()) },
+    )
 
 /** The screens one is in, the last on top. The tabs take the place of all of them. */
 class Way(
@@ -115,6 +146,9 @@ class Way(
     /** Of the list that stays beside the conversation: what it opens takes the place of the one shown. */
     private val beside: Boolean = false,
 ) {
+    /** As it is kept for the screen made again, also after the process ended. */
+    fun written(): String = Wire.encodeToString(PLACES, stack.toList())
+
     val here get() = stack.last()
     val canGoBack get() = stack.size > 1
 
@@ -222,7 +256,7 @@ fun Inside(
     activity: MainActivity,
     state: TeamState,
 ) {
-    val way = remember { Way(mutableStateListOf(Place.Home)) }
+    val way = rememberSaveable(saver = WAY) { Way(mutableStateListOf(Place.Home)) }
     val asked = activity.asked
     // Whether what is asked came with the start, when there is nowhere the person was.
     val starting = remember { booleanArrayOf(activity.asked != null) }
@@ -252,6 +286,8 @@ fun Inside(
     // After the system closed the app during a sign-in, the person comes back to the page they left.
     LaunchedEffect(Unit) {
         val left = linking.opened ?: return@LaunchedEffect
+        // Where the person was is still here when only the screen was made again.
+        if (way.canGoBack) return@LaunchedEffect
         way.tab(Place.Apps)
         way.go(if (left.conversation.isEmpty()) Place.Page("prontos") else Place.Chat(left.conversation))
     }

@@ -20,11 +20,12 @@ import anarchy.shared.state.TeamState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.Serializable
 
 /** One line that can be moved. `rows` are those it moves among, in the order they are in. */
+@Serializable
 class Movable(
     /** `bot` or `group`. */
     val kind: String,
@@ -76,7 +77,7 @@ fun ArrangeMenu(
     onClose: () -> Unit,
 ) {
     val w = LocalWords.current
-    var asking by remember { mutableStateOf("") }
+    var asking by rememberSaveable { mutableStateOf("") }
     val order = state.arranged
     val folders = if (line.kind == "bot") state.workspace?.folders.orEmpty() else emptyList()
     when (asking) {
@@ -129,7 +130,7 @@ private fun MuteSheet(
     onClose: () -> Unit,
 ) {
     val w = LocalWords.current
-    var lasting by remember { mutableStateOf("today") }
+    var lasting by rememberSaveable { mutableStateOf("today") }
     Sheet(w.contacts_muteTitle(line.name), onClose) {
         val options = listOf("hour" to w.contacts_hour, "today" to w.contacts_today, "always" to w.contacts_always)
         Segmented(w.contacts_lasting, options, lasting, { lasting = it })

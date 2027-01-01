@@ -408,7 +408,7 @@ private fun Chosen(
     enabled: Boolean,
     choose: (String) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Picked(label, options.find { it.first == chosen }?.second.orEmpty(), enabled) { open = true }
     if (open) {
         Sheet(label, { open = false }) {
@@ -477,9 +477,9 @@ private fun TopicSheet(
     close: () -> Unit,
 ) {
     val w = LocalWords.current
-    var title by remember { mutableStateOf(topic?.title.orEmpty()) }
-    var agentId by remember { mutableStateOf(topic?.agentId.orEmpty()) }
-    var minutes by remember { mutableStateOf((topic?.minutes ?: USUAL_MINUTES).toString()) }
+    var title by rememberSaveable { mutableStateOf(topic?.title.orEmpty()) }
+    var agentId by rememberSaveable { mutableStateOf(topic?.agentId.orEmpty()) }
+    var minutes by rememberSaveable { mutableStateOf((topic?.minutes ?: USUAL_MINUTES).toString()) }
     Sheet(w.meetings_topic, close) {
         Say(w.meetings_topicName, size = LetterSizes.s13, color = LocalColors.current.muted)
         Field(title, { title = it }, w.meetings_topicName, Modifier.testTag("topicName"))
