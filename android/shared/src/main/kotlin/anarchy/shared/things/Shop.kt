@@ -92,6 +92,28 @@ fun standingOf(connector: Connector?): Standing =
         else -> Standing.Linked
     }
 
+/** Linked only on the web: a key, a bot of a chat, what runs on the computer of the server. */
+private val ON_THE_WEB = setOf("key", "vault", "chat", "local")
+
+/** Opened by our one registration alone, as web/src/shop/registration.ts. */
+private val BY_US = setOf("google", "github", "slack")
+
+/** How a service is linked: from the app, only on the web, or not yet by anyone. */
+enum class Door { Here, Web, Soon }
+
+/** Null while it depends on settings that have not arrived. */
+fun doorOf(
+    service: ListedService,
+    settings: ServerSettings?,
+): Door? {
+    if (service.enters in ON_THE_WEB) return Door.Web
+    val wanted = service.registration ?: return Door.Here
+    if (settings == null) return null
+    if (settings.registrations.any { it.provider == wanted }) return Door.Here
+    if (wanted !in BY_US) return Door.Web
+    return if (wanted in settings.entry.providers) Door.Here else Door.Soon
+}
+
 /** The same, by its connector or by what else linking it leaves. */
 fun standingIn(
     service: ListedService,

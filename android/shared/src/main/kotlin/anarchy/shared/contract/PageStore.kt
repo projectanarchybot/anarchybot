@@ -48,6 +48,12 @@ data class StoreList(
     val gone: List<String> = emptyList(),
 )
 
+/** The providers our own registration signs in to now. */
+@Serializable
+data class EntryOffered(
+    val providers: List<String> = emptyList(),
+)
+
 @Serializable
 data class Registration(
     val provider: String,

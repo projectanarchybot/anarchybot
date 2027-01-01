@@ -48,6 +48,7 @@ test('the store asks for no registration of what is entered by ours', async ({ p
   const google = dialog(page, 'Google')
   await expect(google.getByRole('heading', { name: 'O que conectar' })).toBeVisible()
   await expect(google).not.toContainText('Falta o cadastro')
+  await expect(google).not.toContainText('Disponível em breve')
   await expect(google.getByLabel('ID do cliente')).toHaveCount(0)
   await expect(google.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
   await google.getByRole('button', { name: /^Gmail/ }).click()

@@ -64,6 +64,13 @@ public struct Registration: Codable, Sendable, Equatable {
     public var provider: String
 }
 
+/// The providers our own registration signs in to now.
+public struct EntryOffered: Codable, Sendable, Equatable, Absent {
+    @Lenient public var providers: [String] = []
+
+    public static var absent: EntryOffered { EntryOffered() }
+}
+
 public struct GoogleAccount: Codable, Sendable, Equatable {
     @Lenient public var name: String = ""
     @Lenient public var signedIn: Bool = false
@@ -94,6 +101,7 @@ public struct StoreSettings: Codable, Sendable, Equatable {
     @Lenient public var registrations: [Registration] = []
     @Lenient public var google: GoogleApps = GoogleApps()
     @Lenient public var notices: ChatNotices = ChatNotices()
+    @Lenient public var entry: EntryOffered = EntryOffered()
 }
 
 /// What linking a service came to: `ready`, `visit` (a page to sign in at), `unwelcome` or `atTheComputer`.

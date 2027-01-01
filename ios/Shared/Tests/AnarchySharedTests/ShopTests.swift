@@ -134,3 +134,23 @@ private let services = [todoist, obsidian]
 
     #expect(offered.after(event)?.serviceOffers == [ServiceOffer(messageId: "m", service: "s")])
 }
+
+// A button that leads nowhere, the web asked of who has nothing to fill there, or a house's own
+// registration that stops linking.
+@Test func whatOnlyOurRegistrationOpensWaitsForIt() throws {
+    let github = ListedService(key: "github", name: "GitHub", registration: "github")
+    let nothing = StoreSettings()
+    // As the server says it, with more than the app reads.
+    let ours = try JSONDecoder().decode(
+        StoreSettings.self, from: Data(#"{"entry":{"providers":["github"],"down":false}}"#.utf8))
+    let own = StoreSettings(registrations: [Registration(provider: "github")])
+
+    #expect(doorOf(github, nothing) == .soon)
+    #expect(doorOf(github, ours) == .here)
+    #expect(doorOf(github, own) == .here)
+    #expect(doorOf(github, nil) == nil)
+    let discord = ListedService(key: "discord", name: "Discord", enters: "chat", registration: "discord")
+    #expect(doorOf(discord, nothing) == .web)
+    #expect(doorOf(obsidian, nothing) == .web)
+    #expect(doorOf(todoist, nil) == .here)
+}

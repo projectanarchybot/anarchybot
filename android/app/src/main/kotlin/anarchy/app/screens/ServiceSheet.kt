@@ -26,8 +26,10 @@ import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
+import anarchy.shared.things.Door
 import anarchy.shared.things.Standing
 import anarchy.shared.things.changedLevels
+import anarchy.shared.things.doorOf
 import anarchy.shared.things.linkOf
 import anarchy.shared.things.partsOf
 import anarchy.shared.things.saidIn
@@ -189,11 +191,10 @@ fun ServiceSheet(
         if (linking.step == LinkStep.Slow) Failure(pages.shop_slow)
 
         val waiting = linking.step == LinkStep.Waiting || linking.step == LinkStep.Closed
-        // What is linked on the web alone: a key, a registration of the person's own, a bot of a chat.
-        val elsewhere =
-            service.enters in listOf("key", "vault", "chat", "local") ||
-                (service.registration != null && settings?.registrations.orEmpty().none { it.provider == service.registration })
-        val byHere = !elsewhere && service.enters in listOf("browser", "open", "app")
+        val door = doorOf(service, settings)
+        val byHere = door == Door.Here && service.enters in listOf("browser", "open", "app")
+        // What is linked already still says who uses it.
+        val soon = door == Door.Soon && (connector == null || standing != Standing.Linked)
 
         if (waiting) {
             Say(pages.shop_finish(service.name), weight = FontWeight.SemiBold)
@@ -221,7 +222,8 @@ fun ServiceSheet(
                 Say(words.getOrNull(1).orEmpty())
             }
             if (service.middle) Note(Icons.shield, pages.shop_middleWarning(service.name))
-            if (service.enters == "parts") {
+            if (soon) Say(pages.shop_soon, color = colors.muted)
+            if (service.enters == "parts" && !soon) {
                 Say(pages.shop_parts, weight = FontWeight.SemiBold)
                 services.partsOf(service).forEach { part ->
                     ServiceRow(activity, pages, tongue, data, part, standingIn(part, services, settings)) {
@@ -229,7 +231,7 @@ fun ServiceSheet(
                     }
                 }
             }
-            if (elsewhere) {
+            if (door == Door.Web) {
                 Note(Icons.globe, w.app_fillInBrowser)
                 activity.graph.session?.server?.let { server ->
                     Button(pages.shop_openSite("anarchy"), { site("${server.origin}/#/prontos") })
@@ -243,7 +245,7 @@ fun ServiceSheet(
                 Say(pages.shop_revoke, size = LetterSizes.s13, color = colors.muted)
                 Button(pages.shop_revokeLink, { site(REVOKE_AT_GOOGLE) }, look = Look.Quiet)
             }
-            if (state.participates && words.size > 2) {
+            if (state.participates && !soon && words.size > 2) {
                 Say(pages.shop_tryAsking, weight = FontWeight.SemiBold)
                 words.drop(2).forEach { request ->
                     Row(

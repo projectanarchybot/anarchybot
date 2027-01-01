@@ -5,11 +5,15 @@ package anarchy.shared
 
 import anarchy.shared.contract.BotLevel
 import anarchy.shared.contract.Connector
+import anarchy.shared.contract.EntryOffered
 import anarchy.shared.contract.ListedService
+import anarchy.shared.contract.Registration
 import anarchy.shared.contract.ServerSettings
 import anarchy.shared.contract.StoreList
+import anarchy.shared.things.Door
 import anarchy.shared.things.Standing
 import anarchy.shared.things.changedLevels
+import anarchy.shared.things.doorOf
 import anarchy.shared.things.linkOf
 import anarchy.shared.things.offeredTo
 import anarchy.shared.things.ownOf
@@ -78,6 +82,21 @@ class ShopTest {
         val saved = listOf(BotLevel("a", "reads"), BotLevel("b", "asks"))
         val chosen = mapOf("a" to "reads", "b" to "none", "c" to "does")
         assertEquals(listOf(BotLevel("b"), BotLevel("c", "does")), changedLevels(saved, chosen))
+    }
+
+    // A button that leads nowhere, the web asked of who has nothing to fill there, or a house's own
+    // registration that stops linking.
+    @Test
+    fun whatOnlyOurRegistrationOpensWaitsForIt() {
+        val github = ListedService("github", "GitHub", registration = "github")
+        val nothing = ServerSettings()
+        assertEquals(Door.Soon, doorOf(github, nothing))
+        assertEquals(Door.Here, doorOf(github, ServerSettings(entry = EntryOffered(listOf("github")))))
+        assertEquals(Door.Here, doorOf(github, ServerSettings(registrations = listOf(Registration("github")))))
+        assertNull(doorOf(github, null))
+        assertEquals(Door.Web, doorOf(ListedService("discord", "Discord", enters = "chat", registration = "discord"), nothing))
+        assertEquals(Door.Web, doorOf(obsidian, nothing))
+        assertEquals(Door.Here, doorOf(todoist, null))
     }
 
     @Test

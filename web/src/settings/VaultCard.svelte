@@ -1,6 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { list } from '../lib/format'
+  import { namesOf } from '../lib/page-agents'
   import type { Agent, Secret } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
@@ -15,8 +16,10 @@
   /** `new` keeps one more; a secret changes it. */
   let editing = $state.raw<Secret | 'new'>()
 
-  const users = ({ agentIds }: Secret): string =>
-    agentIds.length === 0 ? t.vault.unused : t.vault.usedBy(list(app.agentsOf(agentIds).map((agent) => agent.name)))
+  const users = ({ agentIds }: Secret): string => {
+    const names = namesOf(agents, agentIds)
+    return names.length === 0 ? t.vault.unused : t.vault.usedBy(list(names))
+  }
 </script>
 
 <SettingsCard group="cofre" {wanted}>

@@ -69,6 +69,21 @@ for (const [name, opened] of [
     await expect(page.getByRole('dialog')).toContainText('Falta o cadastro')
   })
 
+// The services only our registration opens, where it does not yet: no step, address or code to copy.
+for (const [name, opened] of [
+  ['google', /^Google/],
+  ['github', /^GitHub Código/],
+  ['slack', /^Slack/],
+] as const)
+  photographed(`${name} with no registration yet`, `sc-loja-${name}-em-breve`, async (page) => {
+    await page.goto('/?scene=store#/prontos/servicos')
+    await page.getByRole('button', { name: opened }).click()
+    const service = page.getByRole('dialog')
+    await expect(service).toContainText('Disponível em breve')
+    await expect(service).not.toContainText(/passo a passo|localhost|127\.0\.0\.1|[{}]/)
+    await expect(service.getByRole('textbox')).toHaveCount(0)
+  })
+
 const linkEmail = async (page: Page, address: string) => {
   await page.goto('/?scene=still#/email/ligar')
   await page.getByLabel('Seu e-mail').fill(address)

@@ -122,31 +122,50 @@ test('a service that only takes programs it knows says so and can be added by ha
   await expect(dialog(page, 'Adicionar o seu').getByRole('textbox', { name: 'Endereço' })).toHaveValue(/figma/)
 })
 
-test('Google is registered once, and each part of it is linked by itself', async ({ page }) => {
+// Catches a button that leads nowhere, or the registration asked of who cannot make it, the advanced mode included.
+for (const [name, scene] of [['Google', 'store'], ['GitHub', 'store'], ['Slack', 'store'], ['Google', 'still'], ['Slack', 'still']] as const)
+  test(`${name}, which nobody registered, only says it comes soon (${scene})`, async ({ page }) => {
+    const problems = problemsOf(page)
+    await open(page, '/servicos', scene)
+    await tile(page, name).click()
+    const service = dialog(page, name)
+    await expect(service).toContainText('Disponível em breve')
+    await expect(service).not.toContainText('Falta o cadastro')
+    for (const label of ['Salvar', 'Conectar']) await expect(service.getByRole('button', { name: label, exact: true })).toHaveCount(0)
+    await expect(service.getByRole('textbox')).toHaveCount(0)
+    await expect(service.getByRole('listitem')).toHaveCount(0)
+    await dialogAccessible(page)
+    expect(problems).toEqual([])
+  })
+
+test('a service our registration opens has its button to connect', async ({ page }) => {
+  await open(page, '/servicos', 'store&entry')
+  await tile(page, 'GitHub').click()
+  const github = dialog(page, 'GitHub')
+  await expect(github.getByRole('button', { name: 'Conectar', exact: true })).toBeVisible()
+  await expect(github).not.toContainText('Disponível em breve')
+})
+
+// Catches a house that registered its own and lost it: it keeps linking, and may still erase it.
+test('a registration the house made keeps linking, and is forgotten after asking', async ({ page }) => {
   // One walk of many steps over all the cards: more than half of the time of a test on a good machine.
   test.slow()
   const problems = problemsOf(page)
-  await open(page, '/servicos', 'store')
+  await open(page, '/servicos', 'registered')
   await tile(page, 'Google').click()
   const google = dialog(page, 'Google')
-  await expect(google).toContainText('Falta o cadastro')
-  await expect(google.getByRole('listitem').first()).toContainText('console do Google Cloud')
-  await dialogAccessible(page)
-  await google.getByLabel('ID do cliente').fill('exemplo.apps.googleusercontent.com')
-  await google.getByLabel('Chave secreta do cliente').fill('segredo-de-exemplo')
-  await google.getByRole('button', { name: 'Salvar' }).click()
   await expect(google).toContainText('Cadastro feito: exemplo.apps.googleusercontent.com')
-  await expect(google.getByRole('heading', { name: 'O que conectar' })).toBeVisible()
-
-  await google.getByRole('button', { name: /^Gmail/ }).click()
-  const gmail = dialog(page, 'Gmail')
+  await google.getByRole('button', { name: /^Google Docs/ }).click()
+  const docs = dialog(page, 'Google Docs')
   const opened = page.waitForEvent('popup')
-  await gmail.getByRole('button', { name: 'Conectar', exact: true }).click()
-  await opened
-  await expect(gmail).toContainText('Conectado: marina@example.com')
-  await dialogAccessible(page)
-  await gmail.getByRole('button', { name: 'Voltar' }).click()
-  await expect(google.getByRole('button', { name: /^Gmail/ })).toContainText('Conectado')
+  await docs.getByRole('button', { name: 'Conectar', exact: true }).click()
+  await (await opened).close()
+  await expect(docs).toContainText('Conclua o acesso ao Google Docs')
+  await docs.getByRole('button', { name: 'Voltar' }).click()
+  await google.getByRole('button', { name: 'Apagar o cadastro' }).click()
+  await dialog(page, 'Apagar o cadastro?').getByRole('button', { name: 'Apagar o cadastro' }).click()
+  await expect(google).toContainText('Disponível em breve')
+  await expect(google.getByRole('textbox')).toHaveCount(0)
   expect(problems).toEqual([])
 })
 

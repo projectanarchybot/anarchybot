@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { list } from '../lib/format'
+  import { namesOf } from '../lib/page-agents'
   import { numericDate } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Certificate } from '../lib/protocol'
@@ -22,11 +23,11 @@
     const words = t.sites.certificate
     const day = numericDate(until)
     const kind = [KINDS[holder], number].filter(Boolean).join(' ')
-    const names = list(app.agentsOf(agentIds).map((agent) => agent.name))
+    const names = namesOf(app.workspace?.agents ?? [], agentIds)
     const parts = [
       kind,
       until < Date.now() ? words.expired(day) : words.validUntil(day),
-      agentIds.length === 0 ? words.unused : words.usedBy(names),
+      names.length === 0 ? words.unused : words.usedBy(list(names)),
     ]
     return parts.filter(Boolean).join(' · ')
   }

@@ -100,6 +100,26 @@ public func standingOf(_ connector: Connector?) -> ServiceStanding {
     }
 }
 
+/// Linked only on the web: a key, a bot of a chat, what runs on the computer of the server.
+private let onTheWeb: Set = ["key", "vault", "chat", "local"]
+/// Opened by our one registration alone, as web/src/shop/registration.ts.
+private let byUs: Set = ["google", "github", "slack"]
+
+/// How a service is linked: from the app, only on the web, or not yet by anyone.
+public enum ServiceDoor: Sendable, Equatable {
+    case here, web, soon
+}
+
+/// Nil while it depends on settings that have not arrived.
+public func doorOf(_ service: ListedService, _ settings: StoreSettings?) -> ServiceDoor? {
+    if onTheWeb.contains(service.enters) { return .web }
+    guard let wanted = service.registration else { return .here }
+    guard let settings else { return nil }
+    if settings.registrations.contains(where: { $0.provider == wanted }) { return .here }
+    if !byUs.contains(wanted) { return .web }
+    return settings.entry.providers.contains(wanted) ? .here : .soon
+}
+
 /// The same, by its connector or by what else linking it leaves.
 public func standingIn(_ service: ListedService, _ services: [ListedService], _ settings: StoreSettings?)
     -> ServiceStanding
