@@ -289,7 +289,7 @@ async fn bots_of_one_profile_share_its_cookies_and_a_private_one_is_not_shown() 
     let profile = Profile {
         shared: Some("p-work".into()),
         only: Some("owner".into()),
-        proxy: None,
+        ..Profile::default()
     };
     let with = |agent: &str, path: &str| Use {
         profile: profile.clone(),

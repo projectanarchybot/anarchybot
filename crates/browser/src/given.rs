@@ -513,6 +513,7 @@ mod tests {
             ports: Arc::new(|_| Box::pin(async { Vec::new() })),
             idle: IDLE,
             room: Room::of(|| None),
+            trusted: Vec::new(),
         })
     }
 

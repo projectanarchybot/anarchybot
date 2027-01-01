@@ -7,9 +7,9 @@ use std::collections::HashMap;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ApprovalId, AttachmentId, BotTableId, ConversationId, FileId, FlowRunId, FolderId,
-    GroupId, PageId, PersonId, ProfileId, ProposalId, RoleId, RoutineId, SecretId, Sight,
-    SitePasswordId, SkillId, Store, StoreError, people::guest_of,
+    AgentId, ApprovalId, AttachmentId, BotTableId, CertificateId, ConversationId, FileId,
+    FlowRunId, FolderId, GroupId, PageId, PersonId, ProfileId, ProposalId, RoleId, RoutineId,
+    SecretId, Sight, SitePasswordId, SkillId, Store, StoreError, people::guest_of,
 };
 
 /// The one rule of what has an owner, for a query of one table: theirs, or of everybody. The
@@ -176,6 +176,7 @@ pub enum BotList {
     Skill(SkillId),
     Secret(SecretId),
     SitePassword(SitePasswordId),
+    Certificate(CertificateId),
     Group(GroupId),
     Role(RoleId),
     BrowserProfile(ProfileId),
@@ -204,6 +205,10 @@ impl Store {
                 ),
                 BotList::SitePassword(id) => (
                     "SELECT agent_id FROM site_password_agents WHERE password_id = ?1",
+                    id.as_str(),
+                ),
+                BotList::Certificate(id) => (
+                    "SELECT agent_id FROM certificate_agents WHERE certificate_id = ?1",
                     id.as_str(),
                 ),
                 BotList::Group(id) => (

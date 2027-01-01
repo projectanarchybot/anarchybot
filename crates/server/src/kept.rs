@@ -2,7 +2,7 @@
 //! of the requests, and the profiles of the browser. Everything here is seen as whoever asks sees
 //! it, never as another does.
 
-use anarchy_core::{CoreError, PutPassword};
+use anarchy_core::{CoreError, PutCertificate, PutPassword};
 use anarchy_store::{BrowserProfile, Ceilings};
 
 use crate::{
@@ -17,6 +17,7 @@ impl Session {
         let core = &self.app.core;
         let person = self.who.person.clone();
         let by = self.who.other_than_owner();
+        let mut certificate_problem = None;
         match command {
             Command::PutSitePassword {
                 id,
@@ -40,6 +41,23 @@ impl Session {
             }
             Command::RemoveSitePassword { id } => {
                 core.remove_site_password(person.clone(), id).await?;
+            }
+            Command::PutCertificate {
+                id,
+                file,
+                password,
+                agent_ids,
+            } => {
+                let put = PutCertificate {
+                    id,
+                    file,
+                    password,
+                    agent_ids,
+                };
+                certificate_problem = core.put_certificate(person.clone(), put).await?;
+            }
+            Command::RemoveCertificate { id } => {
+                core.remove_certificate(person.clone(), id).await?;
             }
             Command::ImportSitePasswords { entries } => {
                 core.import_site_passwords(person.clone(), entries).await?;
@@ -91,6 +109,10 @@ impl Session {
         for site in &mut kept.sites {
             named::out_of_sight(&mut site.agent_ids, &unused);
         }
+        for certificate in &mut kept.certificates {
+            named::out_of_sight(&mut certificate.agent_ids, &unused);
+        }
+        kept.certificate_problem = certificate_problem;
         Ok(Some(Payload::Kept(kept)))
     }
 

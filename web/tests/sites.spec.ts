@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { photographed } from './photos'
 import { PASSWORDS } from './sitesFile'
 
 const card = (page: Page, name: string) => page.getByRole('region', { name })
@@ -206,4 +207,62 @@ test('on a phone each is a group of its own, and who only watches has neither', 
   await page.goto('/?scene=viewer#/configuracoes')
   await expect(page.getByRole('link', { name: /^Acesso/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /^Senhas dos sites|^Seus dados/ })).toHaveCount(0)
+})
+
+/** The demonstration opens no file: any bytes stand for one, and `errada` for a wrong password. */
+const CERTIFICATE = { name: 'marina.pfx', mimeType: 'application/x-pkcs12', buffer: Buffer.alloc(2000) }
+
+async function sendCertificate(page: Page, password: string, size = CERTIFICATE.buffer.length) {
+  await card(page, 'Senhas dos sites').getByRole('button', { name: 'Enviar certificado digital' }).click()
+  const form = dialog(page, 'Certificado digital')
+  await form.getByLabel('Arquivo do certificado (.pfx ou .p12)').setInputFiles({ ...CERTIFICATE, buffer: Buffer.alloc(size) })
+  await form.getByLabel('Senha do arquivo').fill(password)
+  await keep(form)
+  return form
+}
+
+test('a certificate is sent, says whose it is with the number covered, and is forgotten', async ({ page }) => {
+  await openSettings(page, 'senhas')
+  const passwords = card(page, 'Senhas dos sites')
+  const form = await sendCertificate(page, 'certa')
+  await expect(form).toHaveCount(0)
+  const kept = row(page, 'MARINA EXEMPLO')
+  await expect(kept).toContainText('e-CPF ***.000.000-**')
+  await expect(kept).toContainText('válido até')
+  await expect(kept).toContainText('ninguém usa ainda')
+
+  await passwords.getByRole('button', { name: 'Mais em MARINA EXEMPLO' }).click()
+  await page.getByRole('button', { name: 'Mudar', exact: true }).click()
+  const changing = dialog(page, 'Quem usa o certificado')
+  // Who may use it changes without the file being sent again.
+  await expect(changing.getByLabel('Senha do arquivo')).toHaveCount(0)
+  await changing.getByRole('switch', { name: 'Tobias' }).check()
+  await keep(changing)
+  await expect(kept).toContainText('usado por Tobias')
+
+  await passwords.getByRole('button', { name: 'Mais em MARINA EXEMPLO' }).click()
+  await passwords.getByRole('button', { name: 'Esquecer' }).click()
+  await dialog(page, 'Esquecer o certificado de MARINA EXEMPLO?').getByRole('button', { name: 'Esquecer' }).click()
+  await expect(passwords).not.toContainText('MARINA EXEMPLO')
+})
+
+test('a wrong password and a file too big say so, and the form stays', async ({ page }) => {
+  await openSettings(page, 'senhas')
+  const form = await sendCertificate(page, 'errada')
+  await expect(form.getByRole('alert')).toHaveText('Essa não é a senha deste arquivo.')
+  await form.getByRole('button', { name: 'Fechar' }).click()
+  const big = await sendCertificate(page, 'certa', 70_000)
+  await expect(big.getByRole('alert')).toHaveText('Este arquivo é grande demais para ser um certificado.')
+  await expect(card(page, 'Senhas dos sites')).not.toContainText('MARINA EXEMPLO')
+})
+
+const certificates = async (page: Page) => {
+  await openSettings(page, 'senhas')
+  await sendCertificate(page, 'certa')
+  await row(page, 'MARINA EXEMPLO').scrollIntoViewIfNeeded()
+}
+photographed('the certificate kept among the passwords', 'certificado', certificates)
+photographed('the certificate that cannot be opened', 'certificado-senha', async (page) => {
+  await openSettings(page, 'senhas')
+  await sendCertificate(page, 'errada')
 })

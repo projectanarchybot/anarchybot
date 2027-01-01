@@ -653,6 +653,7 @@ fn did(kind: StepKind) -> &'static str {
         StepKind::Pay => "paid on",
         StepKind::Details => "filled in the details on",
         StepKind::Confirm => "pressed the last button",
+        StepKind::Certificate => "entered with the certificate on",
     }
 }
 

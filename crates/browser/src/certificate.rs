@@ -4,6 +4,10 @@
 //! Chrome has no way to take a certificate from who drives it, and the ones it has are kept on the
 //! disk and offered to every tab.
 
+mod file;
+
+pub use file::{FileError, Holder, LARGEST_FILE, Opened, open};
+
 use std::{
     sync::{
         Arc,
@@ -14,7 +18,7 @@ use std::{
 
 use anarchy_tools::provider;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use hyper::{HeaderMap, Uri};
+use hyper::{Uri, header::HeaderValue};
 use rcgen::{CertificateParams, KeyPair, PublicKeyData};
 use ring::{
     digest,
@@ -26,6 +30,8 @@ use rustls::{
 };
 use serde_json::{Value, json};
 use tokio::time::Instant;
+
+use crate::{Unfilled, pool::Browsers};
 
 /// Which of the requests of a tab the wall speaks to the site with the certificate for. Only the
 /// server and the browser see it, and the wall takes it off before anything leaves.
@@ -39,6 +45,29 @@ pub struct Identity {
     /// The certificate of the person first, then those that vouch for it.
     pub chain: Vec<CertificateDer<'static>>,
     pub key: PrivateKeyDer<'static>,
+}
+
+impl Identity {
+    /// The key and then the certificates, to be kept: only ever sealed, and wiped after.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let parts =
+            std::iter::once(self.key.secret_der()).chain(self.chain.iter().map(AsRef::as_ref));
+        let parts: Vec<String> = parts.map(|part| STANDARD.encode(part)).collect();
+        Value::from(parts).to_string()
+    }
+
+    /// What [`Identity::to_text`] wrote.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let parts: Vec<String> = serde_json::from_str(text).ok()?;
+        let mut parts = parts.iter().map(|part| STANDARD.decode(part).ok());
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(parts.next()??));
+        let chain = parts
+            .map(|part| part.map(CertificateDer::from))
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self { chain, key })
+    }
 }
 
 /// The face the wall shows a browser for a name it answers itself: one key for as long as the
@@ -134,18 +163,20 @@ pub(crate) fn authority_of(address: &str) -> Option<String> {
 }
 
 impl Loan {
-    /// Whether this request is one the certificate is for: it says so with the mark, which is
-    /// taken off whatever it says.
-    pub(crate) fn takes(&self, headers: &mut HeaderMap) -> bool {
-        let said = headers.remove(MARK);
-        Instant::now() < self.until && said.is_some_and(|said| said == self.mark.as_str())
+    pub(crate) fn is_over(&self) -> bool {
+        Instant::now() >= self.until
+    }
+
+    /// Whether a request that carries this mark is one the certificate is for.
+    pub(crate) fn is_marked(&self, said: &HeaderValue) -> bool {
+        !self.is_over() && said == self.mark.as_str()
     }
 
     /// What a request the tab holds, as `Fetch.requestPaused` tells it, goes on with: its
     /// headers, marked when it is for the site. `None` once the entry is over: the tab left the
     /// site, or it took too long.
     pub(crate) fn headers(&self, paused: &Value) -> Option<Value> {
-        if Instant::now() >= self.until {
+        if self.is_over() {
             return None;
         }
         let main = paused["resourceType"] == "Document" && paused["frameId"] == self.tab.as_str();
@@ -160,6 +191,26 @@ impl Loan {
         // that, as a frame or a script of a stranger would, goes without.
         let marked = here && self.entered.load(Ordering::Relaxed);
         Some(headers_of(paused, marked.then_some(&self.mark)))
+    }
+}
+
+impl Browsers {
+    /// One yes: lends the certificate to the tab the bot works in, for the site of `address`,
+    /// until the tab leaves it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the bot shows no page, the person holds it, or the address is not secure.
+    pub async fn lend_certificate(
+        &self,
+        conversation: &str,
+        agent: &str,
+        identity: Identity,
+        address: &str,
+    ) -> Result<(), Unfilled> {
+        let (_, shown) = self.ready(conversation, agent)?;
+        let _busy = shown.running.busy();
+        shown.page.lend(identity, address).await
     }
 }
 

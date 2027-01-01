@@ -63,7 +63,8 @@ impl Inner {
             StepKind::SignIn | StepKind::Pay | StepKind::Location => Err(CoreError::Invalid(
                 "this is written in the form of the request",
             )),
-            StepKind::Details => {
+            // A certificate takes one yes for one entry, of the person whose it is.
+            StepKind::Details | StepKind::Certificate => {
                 let person = by.cloned().unwrap_or_else(PersonId::owner);
                 let is_theirs = self.store.turn_asker(turn).await? == Some(person);
                 if answer != Answer::Once || !is_theirs {

@@ -2111,6 +2111,8 @@ impl Session {
             | Command::PutSitePassword { .. }
             | Command::RemoveSitePassword { .. }
             | Command::ImportSitePasswords { .. }
+            | Command::PutCertificate { .. }
+            | Command::RemoveCertificate { .. }
             | Command::PutCard { .. }
             | Command::RemoveCard
             | Command::SetCardCeilings { .. }

@@ -28,6 +28,10 @@ pub(super) const ES: Words = Words {
         "conversación quieta sale en 7 días",
         "conversaciones quietas salen en 7 días",
     ],
+    certificate_ending: [
+        "Un certificado digital vence en menos de 30 días.",
+        "Un certificado digital vence en menos de 7 días.",
+    ],
     near_limit: "El equipo ya gastó el 80% del límite del mes",
     limit_reached: "Se acabó el límite del mes. Nadie empieza otra respuesta.",
     disk_filling: "El disco está casi lleno. Mira en Ajustes lo que se puede limpiar.",

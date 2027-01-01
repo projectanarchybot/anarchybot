@@ -3,22 +3,23 @@
 
 use std::sync::{Arc, OnceLock};
 
-use anarchy_browser::{Details, Fill, Filled, Unfilled, Want};
+use anarchy_browser::{Details, Fill, Filled, Unfilled, Want, site_of_address};
 use anarchy_engine::{Action, Bill, OfferedTool, SiteAsk, SiteDeed, ToolReply, text_property};
 use anarchy_store::{
-    AgentId, ConversationId, PastCeiling, PersonId, PersonalData, SecondChange, SitePassword,
-    SitePasswordId, TurnId,
+    AgentId, CertificateSecret, ConversationId, PastCeiling, PersonId, PersonalData, SecondChange,
+    SitePassword, SitePasswordId, TurnId,
 };
 use serde::Deserialize;
 
 use super::{cents_in, entering::PersonCall, password_id, user_of};
 use crate::{Inner, log, pay_alone::Alone, prompt, toolbox::asker_of, vault::Secret};
 
-pub(crate) const TOOLS: [&str; 4] = [
+pub(crate) const TOOLS: [&str; 5] = [
     "site_sign_in",
     "site_new_password",
     "site_pay",
     "site_fill_details",
+    "site_certificate",
 ];
 const PASSWORD_LENGTH: usize = 20;
 /// The kinds of character a new password has one of each of. None that reads as another.
@@ -42,6 +43,14 @@ pub(crate) enum SiteRequest {
     Pay {},
     #[serde(rename = "site_fill_details")]
     FillDetails {},
+    #[serde(rename = "site_certificate")]
+    Certificate {
+        /// Where the certificate is asked, when not by the page shown.
+        address: Option<String>,
+        why: Option<String>,
+        /// `person` or `company`, when the person keeps both.
+        of: Option<String>,
+    },
 }
 
 /// The tools as they are offered. They never change.
@@ -81,6 +90,31 @@ pub(crate) fn site_tools() -> Vec<OfferedTool> {
             "Fills the name, phone, e-mail and address of the person into the empty fields of the \
              page your browser shows. It does not send the form.",
             &[],
+        ),
+        tool(
+            TOOLS[4],
+            "Enters a site with the digital certificate the person keeps (e-CPF or e-CNPJ), from \
+             the page your browser shows. They see whose certificate, which site and why, and say \
+             yes or no to each entry. After the yes, press the button or open the address that \
+             asks for it, within 5 minutes: it goes to that site only, once. You never see it. It \
+             signs no document.",
+            &[
+                (
+                    "address",
+                    text_property(
+                        "The https address that asks for the certificate, when it is not that of \
+                         the page shown",
+                    ),
+                ),
+                (
+                    "why",
+                    text_property("What the entry is for, as the person is told it"),
+                ),
+                (
+                    "of",
+                    text_property("`person` or `company`, when they keep one of each"),
+                ),
+            ],
         ),
     ]
 }
@@ -129,6 +163,15 @@ fn new_password() -> Option<Secret> {
                 password.clear();
             }
         }
+    }
+}
+
+/// Which certificate it is, as the person reads it before saying yes.
+fn shown_as(kept: &CertificateSecret) -> String {
+    match kept.holder.as_str() {
+        "person" => format!("{} · e-CPF", kept.name),
+        "company" => format!("{} · e-CNPJ", kept.name),
+        _ => kept.name.clone(),
     }
 }
 
@@ -221,10 +264,73 @@ impl SiteDesk {
         ))
     }
 
+    /// The certificate this bot may ask to use for the person, while it is good.
+    async fn certificate(
+        &self,
+        person: PersonId,
+        of: Option<String>,
+    ) -> Result<CertificateSecret, String> {
+        let store = &self.inner.store;
+        let kept = store.certificate_secret(person, self.agent.clone(), of);
+        let kept = kept
+            .await
+            .map_err(|error| failed("could not look for a certificate", &error.into()))?;
+        let kept = kept.ok_or(
+            "The person keeps no such certificate that you may use. They send one, and say \
+             which bots may use it, in the passwords of the settings.",
+        )?;
+        if kept.until <= crate::now() {
+            return Err(
+                "The certificate kept is over. The person has to send a new one.".to_owned(),
+            );
+        }
+        Ok(kept)
+    }
+
+    /// Lends the certificate that was said yes to, to the page of this bot, for one entry.
+    async fn lend(
+        &self,
+        person: PersonId,
+        site: &str,
+        said_yes_to: Option<String>,
+        of: Option<String>,
+    ) -> Result<(&'static str, String), String> {
+        let kept = self.certificate(person, of).await?;
+        if said_yes_to != Some(shown_as(&kept)) {
+            return Err("The certificate changed just now. Try again.".to_owned());
+        }
+        let identity = self.inner.identity_of(&kept);
+        let identity = identity.map_err(|error| failed("could not open a certificate", &error))?;
+        let (conversation, agent) = self.names().await?;
+        let browsers = &self.inner.browsers;
+        browsers
+            .lend_certificate(&conversation, &agent, identity, site)
+            .await
+            .map_err(unwritten)?;
+        // Noted once it is lent: from here on the site may have it.
+        let store = &self.inner.store;
+        let noted = store.certificate_used(
+            kept.id,
+            self.agent.clone(),
+            self.conversation.clone(),
+            site.to_owned(),
+            crate::now(),
+        );
+        if let Err(error) = noted.await {
+            log("could not note the use of a certificate", &error);
+        }
+        let reading = browsers.reading(&conversation, &agent).await;
+        Ok((
+            "The certificate is ready for one entry at that site: press the button or open the \
+             address that asks for it now. The page now:",
+            reading.map_err(unwritten)?,
+        ))
+    }
+
     /// What a use would do, as the policy judges it, or why it cannot be done at all.
     pub(crate) async fn judge(&self, request: &SiteRequest) -> Result<Action, String> {
         let person = self.person().await?;
-        let site = self.site().await?;
+        let mut site = self.site().await?;
         let inner = &self.inner;
         let (mut amount, mut bill) = (None, None);
         let (deed, ask) = match request {
@@ -280,6 +386,17 @@ impl SiteDesk {
                     SiteAsk::Yes
                 };
                 (SiteDeed::Details, ask)
+            }
+            SiteRequest::Certificate { address, of, .. } => {
+                if let Some(address) = address {
+                    site = site_of_address(address).ok_or("This is no address of a site.")?;
+                }
+                if !site.starts_with("https://") {
+                    return Err("A certificate only goes to a site with https.".to_owned());
+                }
+                let kept = self.certificate(person, of.clone()).await?;
+                amount = Some(shown_as(&kept));
+                (SiteDeed::Certificate, SiteAsk::Yes)
             }
         };
         Ok(Action::Site {
@@ -383,7 +500,11 @@ impl SiteDesk {
         called: &OnceLock<PersonCall>,
     ) -> Result<(&'static str, String), String> {
         let Action::Site {
-            deed, site, ask, ..
+            deed,
+            site,
+            ask,
+            amount,
+            ..
         } = judged
         else {
             // It could not be judged: looking again says why.
@@ -410,6 +531,13 @@ impl SiteDesk {
                 self.create(person, &site, user.unwrap_or_default()).await
             }
             SiteDeed::Details => self.write_details(person, site, ask).await,
+            SiteDeed::Certificate => {
+                let of = match request {
+                    SiteRequest::Certificate { of, .. } => of,
+                    _ => None,
+                };
+                self.lend(person, &site, amount, of).await
+            }
             // A payment is only ever done by the form of its request.
             SiteDeed::Pay => Err("Nothing was paid.".to_owned()),
         }

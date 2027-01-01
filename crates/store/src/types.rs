@@ -92,6 +92,7 @@ text_ids!(
     PlaceId,
     SecretId,
     SitePasswordId,
+    CertificateId,
     ConnectorId,
     AttachmentId,
     ApprovalId,
@@ -623,6 +624,8 @@ text_enums! {
         Details = "details",
         /// The last button of something: what sends, buys, books or signs.
         Confirm = "confirm",
+        /// An entry at a site with the digital certificate of the person.
+        Certificate = "certificate",
     }
     StepStatus {
         Running = "running",

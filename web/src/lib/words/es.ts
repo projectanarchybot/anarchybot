@@ -121,6 +121,7 @@ const es: Words = {
     details: ['Llenando tus datos en', 'Llenó tus datos en', 'Llenar tus datos en'],
     location: ['Preguntando dónde estás:', 'Preguntó dónde estás:', 'Preguntar dónde estás:'],
     confirm: ['Tocando el último botón:', 'Tocó el último botón:', 'Tocar el último botón:'],
+    certificate: ['Entrando con el certificado en', 'Entró con el certificado en', 'Entrar con el certificado en'],
   },
   requestNames: {
     step: 'Empezar el paso',
@@ -141,6 +142,7 @@ const es: Words = {
     details: 'Llenar tus datos',
     location: 'Saber dónde estás',
     confirm: 'Tocar el último botón',
+    certificate: 'Entrar con el certificado digital',
   },
   panelNames: { terminal: 'Terminal', preview: 'Vista de la app', browser: 'Navegador' },
   changes: 'Cambios',

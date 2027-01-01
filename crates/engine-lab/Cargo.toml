@@ -24,6 +24,7 @@ futures-util.workspace = true
 hmac.workspace = true
 jiff.workspace = true
 mail-parser.workspace = true
+p12-keystore.workspace = true
 rcgen.workspace = true
 ring.workspace = true
 rusqlite.workspace = true

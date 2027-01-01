@@ -120,7 +120,7 @@ impl Page {
                 .tell(Some(&before), "Page.stopScreencast", json!({}));
         }
         if kept {
-            self.intercept(&session, true).await?;
+            self.intercept(&session).await?;
         }
         let at = Some(session.as_str());
         self.cdp.call(at, "Page.enable", json!({})).await?;

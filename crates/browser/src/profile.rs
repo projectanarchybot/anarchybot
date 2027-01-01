@@ -26,6 +26,8 @@ pub struct Profile {
     /// The one person it is of, when nobody else may see it.
     pub only: Option<String>,
     pub proxy: Option<Proxy>,
+    /// A certificate may be lent to it, so the wall must be able to answer for a site.
+    pub certificate: bool,
 }
 
 /// Another address to go out by.

@@ -20,8 +20,9 @@ use tokio::{
 };
 
 use crate::{
-    BrowserError,
+    BrowserError, Identity, Unfilled,
     cdp::{Cdp, Event},
+    certificate::{Loan, headers_of},
     dom::{Dom, Element},
     hush::{Hush, Known},
     pool::Running,
@@ -179,6 +180,8 @@ struct State {
     said_here: Vec<String>,
     /// The only sites the page itself may load, while the bot uses it.
     only: Option<Vec<String>>,
+    /// The certificate one tab may enter a site with, until it leaves it.
+    loan: Option<Arc<Loan>>,
 }
 
 pub(crate) struct Page {
@@ -219,6 +222,7 @@ impl Page {
                 secrets: HashSet::new(),
                 said_here: Vec::new(),
                 only: None,
+                loan: None,
             }),
             hushed,
             changed: watch::Sender::new(()),
@@ -333,46 +337,114 @@ impl Page {
         };
         if was || sites.is_some() {
             for session in sessions {
-                self.intercept(&session, sites.is_some()).await?;
+                self.intercept(&session).await?;
             }
         }
         Ok(())
     }
 
-    /// Has each document asked of us before it is loaded, or no longer.
-    async fn intercept(&self, session: &str, on: bool) -> Result<(), BrowserError> {
-        let (method, params) = if on {
+    /// Lends a certificate to the tab the bot works in, for the site of `address`.
+    pub(crate) async fn lend(&self, identity: Identity, address: &str) -> Result<(), Unfilled> {
+        let front = self.running.rule.front().ok_or(Unfilled::NoPage)?;
+        let (loan, session) = {
+            let mut state = self.state();
+            let tab = state.tabs.iter().find(|tab| tab.target == state.bot);
+            let (target, session) = tab
+                .map(|tab| (tab.target.clone(), tab.session.clone()))
+                .ok_or(Unfilled::NoPage)?;
+            let loan = front
+                .lend(identity, &target, address)
+                .ok_or(Unfilled::Insecure)?;
+            let loan = Arc::new(loan);
+            state.loan = Some(Arc::clone(&loan));
+            (loan, session)
+        };
+        // A worker of the site would ask in the name of no tab.
+        let bypass = json!({"bypass": true});
+        let at = Some(session.as_str());
+        self.cdp
+            .call(at, "Network.setBypassServiceWorker", bypass)
+            .await?;
+        self.intercept(&session).await?;
+        self.running.rule.lend(loan);
+        Ok(())
+    }
+
+    /// Takes the certificate back from the tab, whose entry is over.
+    fn end_loan(&self, loan: &Arc<Loan>, session: &str) {
+        self.running.rule.end_loan(loan);
+        self.state().loan.take_if(|one| Arc::ptr_eq(one, loan));
+        let bypass = json!({"bypass": false});
+        self.cdp
+            .tell(Some(session), "Network.setBypassServiceWorker", bypass);
+        let (method, params) = self.interception(session);
+        self.cdp.tell(Some(session), method, params);
+    }
+
+    /// What of this tab is asked of us before it goes: everything where a certificate is lent,
+    /// each document where the tab is kept to some sites, and else nothing.
+    fn interception(&self, session: &str) -> (&'static str, Value) {
+        let state = self.state();
+        let lent = state.loan.as_ref().is_some_and(|loan| {
+            let tab = state.tabs.iter().find(|tab| tab.session == session);
+            tab.is_some_and(|tab| tab.target == loan.tab)
+        });
+        if lent {
+            ("Fetch.enable", json!({"patterns": [{"urlPattern": "*"}]}))
+        } else if state.only.is_some() {
             let documents = json!({"patterns": [{"resourceType": "Document"}]});
             ("Fetch.enable", documents)
         } else {
             ("Fetch.disable", json!({}))
-        };
+        }
+    }
+
+    async fn intercept(&self, session: &str) -> Result<(), BrowserError> {
+        let (method, params) = self.interception(session);
         self.cdp.call(Some(session), method, params).await.map(drop)
     }
 
-    /// Lets a document that was held be loaded, or not. What a page frames is part of what it
-    /// shows, so only where the page itself goes counts.
+    /// Lets a request that was held go, or not. What a page frames is part of what it shows, so
+    /// only where the page itself goes is kept to the sites.
     fn paused(&self, session: &str, params: &Value) {
-        let allowed = {
+        let (allowed, loan) = {
             let state = self.state();
             let Some(tab) = state.tabs.iter().find(|tab| tab.session == session) else {
                 return;
             };
             let url = params["request"]["url"].as_str().unwrap_or_default();
-            params["frameId"].as_str() != Some(tab.target.as_str())
+            let page = params["resourceType"] == "Document"
+                && params["frameId"].as_str() == Some(tab.target.as_str());
+            let allowed = !page
                 || state
                     .only
                     .as_ref()
-                    .is_none_or(|sites| allows_site(sites, url))
+                    .is_none_or(|sites| allows_site(sites, url));
+            let loan = state.loan.clone().filter(|loan| loan.tab == tab.target);
+            (allowed, loan)
         };
         let request = &params["requestId"];
-        let (method, answer) = if allowed {
-            ("Fetch.continueRequest", json!({"requestId": request}))
-        } else {
+        if !allowed {
             let answer = json!({"requestId": request, "errorReason": "BlockedByClient"});
-            ("Fetch.failRequest", answer)
-        };
-        self.cdp.tell(Some(session), method, answer);
+            self.cdp.tell(Some(session), "Fetch.failRequest", answer);
+            return;
+        }
+        let mut answer = json!({"requestId": request});
+        let over = loan.and_then(|loan| match loan.headers(params) {
+            Some(headers) => {
+                answer["headers"] = headers;
+                None
+            }
+            None => {
+                answer["headers"] = headers_of(params, None);
+                Some(loan)
+            }
+        });
+        self.cdp
+            .tell(Some(session), "Fetch.continueRequest", answer);
+        if let Some(loan) = over {
+            self.end_loan(&loan, session);
+        }
     }
 
     async fn follow(self: Arc<Self>, mut events: broadcast::Receiver<Arc<Event>>) {

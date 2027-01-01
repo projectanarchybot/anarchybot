@@ -333,7 +333,7 @@ impl Browsers {
         written
     }
 
-    fn ready(
+    pub(crate) fn ready(
         &self,
         conversation: &str,
         agent: &str,
