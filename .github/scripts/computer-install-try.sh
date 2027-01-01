@@ -65,7 +65,7 @@ if "$program" update --from "$work/broken/$packed" >"$work/said" 2>&1; then
     echo "a program that does not start was taken" && false
 fi
 cat "$work/said"
-grep -q 'the one before is back' "$work/said"
+grep -q 'the previous one was restored' "$work/said"
 "$program" health
 check 'went back from one that does not start'
 

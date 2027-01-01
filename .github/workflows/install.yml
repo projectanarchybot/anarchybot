@@ -96,7 +96,7 @@ jobs:
         run: |
           ANARCHY_WEB=$PWD/screen cargo build --release --locked -p engine-lab --bin fake-cli
           cp target/release/fake-cli.exe .
-          git fetch --depth=1 origin 168935c0d8999fcc37cbaa5c20fab37f0f46aa55
+          git fetch --depth=1 origin 7a7da80ba1dbf8de4b24829d65d06dcc10d50b82
           git worktree add ../before FETCH_HEAD
           cp -r screen ../before/
           export CARGO_TARGET_DIR=$PWD/target

@@ -40,7 +40,7 @@ test('two people share a task: one hands in a file, and who asked for it opens a
 
   const delivered = page.getByRole('region', { name: 'Bia entregou' })
   const file = await delivered.getByRole('link', { name: 'Abrir' }).getAttribute('href')
-  const read = await page.request.get(file ?? '')
+  const read = await page.request.get(new URL(file ?? '', page.url()).href)
   expect(await read.text()).toBe('34 nomes')
   await delivered.getByRole('button', { name: 'Aprovar' }).click()
   await expect(delivered).toBeHidden()

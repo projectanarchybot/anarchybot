@@ -62,7 +62,7 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
     await press(page, 'Microfone')
     await expect(page.getByRole('button', { name: 'Sem som' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('footer').getByText('Seu microfone está desativado')).toBeVisible(TO_BE_HEARD)
-    await press(page, 'Ligar')
+    await press(page, 'Ativar')
     await expect(page.getByRole('button', { name: 'Microfone' })).toBeVisible()
 
     await page.getByRole('link', { name: 'Voltar à conversa sem desligar' }).click()

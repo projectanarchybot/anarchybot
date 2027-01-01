@@ -112,7 +112,11 @@ struct Chats: View {
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
             }
-            .onGeometryChange(for: Double.self, of: { $0.size.width + 22 }) { named.width = $0 }
+            .onGeometryChange(for: Double.self) {
+                $0.size.width + 22
+            } action: {
+                named.width = $0
+            }
             Spacer(minLength: 0)
             IconButton(art: Icons.search, label: words.openSearch, ink: ink) {
                 searching.toggle()

@@ -15,7 +15,7 @@ test('the disk, the checks and the tools are told by the real server', async ({ 
   await enter(page, server)
   await go(page, '#/configuracoes/espaco')
   await expect(card(page, 'Espaço')).toContainText('Só é removido o que pode ser recriado.')
-  await go(page, '#/configuracoes/sozinho')
+  await go(page, '#/configuracoes/provedores')
   await expect(card(page, 'Ferramentas em dia')).toContainText('Claude Code 9.9')
   await go(page, '#/configuracoes/certo')
   await expect(card(page, 'Tudo certo?')).toContainText('em ordem', CHECKED)

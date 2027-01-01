@@ -290,11 +290,12 @@ private func speaking(_ numbers: Numbers) async throws -> Session {
 
     #expect(await session.deliver(parcel, from: shelf, words, pageWords(for: "pt")) == .sent)
     #expect(await session.deliver(parcel, from: shelf, words, pageWords(for: "pt")) == .sent)
-    await session.open(parcel.conversationId)
+    let conversation = parcel.conversationId
+    await session.open(conversation)
     let told = try await until(session, "told") {
-        $0.conversations[parcel.conversationId]?.attachments.contains { $0.name == "foto.txt" } == true
+        $0.conversations[conversation]?.attachments.contains { $0.name == "foto.txt" } == true
     }
-    #expect(told.conversations[parcel.conversationId]?.messages.filter { $0.agentId == nil }.count == 1)
+    #expect(told.conversations[conversation]?.messages.filter { $0.agentId == nil }.count == 1)
 
     let kept = Parcel(server: "", person: me, choice: .keep, text: "Lista do mercado\nleite")
     #expect(await session.deliver(kept, from: shelf, words, pageWords(for: "pt")) == .sent)
