@@ -89,7 +89,8 @@ struct Highlight: View {
     private var garden: some View {
         GeometryReader { area in
             let dark = scheme == .dark
-            let sky = dark ? [Color(hex: 0x16233f), Color(hex: 0x2c4a55)] : [Color(hex: 0xcfe8ff), Color(hex: 0xfdf3dc)]
+            let sky =
+                dark ? [Color(hex: 0x16233f), Color(hex: 0x2c4a55)] : [Color(hex: 0xcfe8ff), Color(hex: 0xfdf3dc)]
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: sky, startPoint: .top, endPoint: .bottom)
                 Canvas { context, size in
