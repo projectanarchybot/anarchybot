@@ -2061,16 +2061,18 @@ const screens: Screen[] = [
   }),
   // The sections of the settings in the state their drawing shows them in.
   ...[
+    { section: '', query: 'scene=day&called=Casa&program=new' },
     { section: 'servidor', query: 'scene=still&called=Casa&program=new' },
     { section: 'aparencia', query: 'scene=still&called=Casa&voice=on' },
     { section: 'sugestoes', query: 'scene=day&called=Casa' },
     // The line around the card the address asks for is gone before the picture.
     { section: 'avisos', query: 'scene=still&called=Casa', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Notificar sobre' })).toHaveCSS('outline-style', 'none') },
   ].flatMap(({ section, query, prepare }): Screen[] => {
-    const shot = { path: `/?${query}#/configuracoes/${section}`, setup: atDrawingHour, prepare }
+    const shot = { path: `/?${query}#/configuracoes${section && `/${section}`}`, setup: atDrawingHour, prepare }
+    const name = `f219-${section || 'entrada'}`
     return [
-      { ...shot, name: `f219-${section}` },
-      { ...shot, name: `celular-f219-${section}`, size: phone },
+      { ...shot, name },
+      { ...shot, name: `celular-${name}`, size: phone },
     ]
   }),
   ...[

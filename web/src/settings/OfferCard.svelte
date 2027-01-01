@@ -55,7 +55,7 @@
   <RowsCard name="temas" title={t.settingsPage.groups.temas}>
     {#each TOPICS as { topic, icon, tone } (topic)}
       <li class="grid items-center py-2">
-        <SwitchLine name={t.offering.topics[topic].name} help={t.offering.topics[topic].example} get={() => offering!.topics?.includes(topic) ?? false} set={(on) => turnTopic(topic, on)}>
+        <SwitchLine largerHelp name={t.offering.topics[topic].name} help={t.offering.topics[topic].example} get={() => offering!.topics?.includes(topic) ?? false} set={(on) => turnTopic(topic, on)}>
           {#snippet lead()}<IconTile {icon} {tone} size={32} />{/snippet}
         </SwitchLine>
       </li>

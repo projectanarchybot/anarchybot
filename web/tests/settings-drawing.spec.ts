@@ -69,6 +69,18 @@ test('the line around a card reached by its address goes away by itself', async 
   await expect(levels).toHaveCSS('outline-style', 'none')
 })
 
+// Catches a result of the search wearing a sign of its own, and the small words under a switch.
+test('a result is a line of its section, and what a switch says is read at the size of the rest', async ({ page }) => {
+  await openSettings(page, 'aparencia')
+  await expect(card(page, 'Modo avançado').getByText('Exibe código, terminal e opções técnicas')).toHaveCSS('font-size', '13px')
+  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('som')
+  const results = page.getByRole('main').getByRole('list').first().getByRole('listitem')
+  await expect(results.filter({ hasText: 'Não perturbe' })).toContainText('Avisos e sons')
+  const signs = await results.filter({ hasText: 'Avisos e sons' }).evaluateAll((all) => all.map((one) => one.querySelector('svg')?.outerHTML.replace(/id="[^"]*"|url\([^)]*\)/g, '')))
+  expect(new Set(signs).size).toBe(1)
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
