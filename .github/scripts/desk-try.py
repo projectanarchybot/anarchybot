@@ -201,7 +201,8 @@ def main():
     first = windows()
     check(program("open", *OPTIONS) == 0, "open again ended well")
     time.sleep(2)
-    check(windows() == first and len(browsers()) == 1, "the same window came back")
+    # It is shrunk and shown again, which a busy machine takes longer to do.
+    wait(lambda: windows() == first and len(browsers()) == 1, "the same window came back")
 
     subprocess.run(["xdotool", "windowsize", first[0], "820", "640"])
     time.sleep(2)

@@ -266,9 +266,9 @@ struct SwitchLine: View {
 struct Note: View {
     let text: String
     let ink: Color
-    let weight: Font.Weight
+    let weight: Weight
 
-    init(_ text: String, ink: Color = Tint.muted, weight: Font.Weight = .regular) {
+    init(_ text: String, ink: Color = Tint.muted, weight: Weight = .regular) {
         self.text = text
         self.ink = ink
         self.weight = weight

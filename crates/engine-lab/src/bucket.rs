@@ -12,7 +12,7 @@ use anyhow::Result;
 use axum::{
     Router,
     body::Bytes,
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
@@ -59,7 +59,11 @@ impl FakeBucket {
             folder: folder.path().to_owned(),
             ..Kept::default()
         }));
-        let router = Router::new().fallback(answer).with_state(Arc::clone(&kept));
+        // A copy is sent in parts larger than what axum takes when nothing is said.
+        let router = Router::new()
+            .fallback(answer)
+            .layer(DefaultBodyLimit::disable())
+            .with_state(Arc::clone(&kept));
         let serving = Serving::start(router).await?;
         Ok(Self {
             address: format!("{}/{NAME}", serving.origin),
