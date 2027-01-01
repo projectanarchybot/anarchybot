@@ -15,6 +15,7 @@ import anarchy.app.ui.Strip
 import anarchy.shared.contract.FolderCommands
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.Quote
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
@@ -79,6 +80,9 @@ fun ChatScreen(
             else -> ""
         }
     var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun.ifEmpty { place.asking } else "") }
+    // What the message being written is about, and what the last one sent was, should it be refused.
+    var quoting by rememberSaveable(id, stateSaver = QuotesSaver) { mutableStateOf(emptyList<Quote>()) }
+    var quoted by remember(id) { mutableStateOf(emptyList<Quote>()) }
     var after by rememberSaveable(id) { mutableStateOf(false) }
     var attaching by rememberSaveable(id) { mutableStateOf(photo) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }
@@ -107,7 +111,16 @@ fun ChatScreen(
     // A refused message gives its text back to be changed.
     val refused = id?.let { state.refused[it] }
     LaunchedEffect(refused) {
-        if (refused != null && draft.isEmpty()) draft = refused.second
+        if (refused != null && draft.isEmpty()) {
+            draft = refused.second
+            quoting = quoted
+        }
+    }
+
+    /** The quotes go with what is sent, and leave the field. */
+    fun takeQuoting() = quoting.also {
+        quoted = it
+        quoting = emptyList()
     }
 
     fun send() {
@@ -119,7 +132,8 @@ fun ChatScreen(
             way.replace(Place.Chat(early))
         } else {
             val steer = working?.agentId?.takeUnless { after }
-            graph.tell { send(id, text, steer) }
+            val about = takeQuoting()
+            graph.tell { send(id, text, steer, quotes = about) }
         }
     }
 
@@ -134,7 +148,8 @@ fun ChatScreen(
             way.replace(Place.Chat(conversationId))
         } else {
             val steer = working?.agentId?.takeUnless { after }
-            graph.tell { send(conversationId, text, steer, messageId) }
+            val about = takeQuoting()
+            graph.tell { send(conversationId, text, steer, messageId, quotes = about) }
         }
     }
 
@@ -274,6 +289,9 @@ fun ChatScreen(
                             queued = message.id in state.queued,
                             recording = recordings[message.id],
                             spoken = message.id in answeringAloud,
+                            onReply =
+                                { quoting = quoting.replyingTo(message) }
+                                    .takeIf { id != null && state.participates && !message.open && message.text.isNotEmpty() },
                         )
                     }
 
@@ -308,6 +326,7 @@ fun ChatScreen(
                     Button(w.sayAfter, { after = true }, look = if (after) Look.Strong else Look.Outline, height = 40.dp)
                 }
             }
+            Quotes(quoting) { quoting = quoting - it }
             val attaches = id != null || photo
             if (attaching && attaches) {
                 AttachMenu(activity, { files -> graph.tell { attach(target, files) } }) { attaching = false }

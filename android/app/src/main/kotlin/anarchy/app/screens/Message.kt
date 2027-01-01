@@ -73,6 +73,8 @@ fun MessageRow(
     recording: Attachment? = null,
     /** Whether it answers something said aloud. */
     spoken: Boolean = false,
+    /** Given where one may answer this message of a bot: what "Responder" does, by the menu or by dragging. */
+    onReply: (() -> Unit)? = null,
 ) {
     val colors = LocalColors.current
     val w = LocalWords.current
@@ -91,6 +93,7 @@ fun MessageRow(
     if (agentId == null) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             state.otherPerson(message.by)?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
+            message.quotes.forEach { QuotedAbove(it.piece) }
             val shape = RoundedCornerShape(22.dp, 22.dp, 8.dp, 22.dp)
             Box(Modifier.fillMaxWidth(0.84f), Alignment.CenterEnd) {
                 Column(Modifier.background(colors.strong, shape).padding(horizontal = 16.dp, vertical = 11.dp)) {
@@ -111,6 +114,7 @@ fun MessageRow(
     val pages = pageWords()
     val choices =
         buildList {
+            if (onReply != null) add(Choice(pages.conversing_reply, Icons.cornerUpLeft, chosen = onReply))
             if (listens) add(Choice(w.voice_listen, Icons.volume) { listenTo(activity, message.id, w.language) })
             // Anybody who reads an answer may report it, a guest too, once it is whole.
             if (!message.open && message.text.isNotEmpty()) add(Choice(pages.report_menu, Icons.triangleAlert) { reporting = true })
@@ -131,21 +135,31 @@ fun MessageRow(
         }
     if (menu) Menu(agent.name, choices, { menu = false })
     if (reporting) ReportSheet(activity, conversationId, message.id) { reporting = false }
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Row(held, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            BotFace(agent.shape, colors.named(agent.color), size = 30.dp)
-            Say(agent.name, weight = FontWeight.SemiBold)
-            Say(whenOf(message.at), size = LetterSizes.s13, color = colors.muted)
+    Dragged(onReply) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Row(held, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                BotFace(agent.shape, colors.named(agent.color), size = 30.dp)
+                Say(agent.name, weight = FontWeight.SemiBold)
+                Say(whenOf(message.at), size = LetterSizes.s13, color = colors.muted)
+            }
+            message.routine?.let { Say(w.fromRoutine(it), size = LetterSizes.s13, color = colors.muted) }
+            message.app?.let { Say(w.fromApp(it), size = LetterSizes.s13, color = colors.muted) }
+            message.asked?.let { Say(w.askedBy(state.agent(it.agentId).name, it.task), size = LetterSizes.s13, color = colors.muted) }
+            if (message.text.isNotEmpty()) SelectionContainer { Markdown(message.text) }
+            if (message.steps.isNotEmpty()) Steps(message.id, message.steps)
+            message.card?.widget?.let { WidgetOffer(activity, message.id, it) }
+            message.approval?.let { ApprovalCard(activity, state, conversationId, agent.name, it) }
+            if (listens) Listen(activity, message.id, spoken)
         }
-        message.routine?.let { Say(w.fromRoutine(it), size = LetterSizes.s13, color = colors.muted) }
-        message.app?.let { Say(w.fromApp(it), size = LetterSizes.s13, color = colors.muted) }
-        message.asked?.let { Say(w.askedBy(state.agent(it.agentId).name, it.task), size = LetterSizes.s13, color = colors.muted) }
-        if (message.text.isNotEmpty()) SelectionContainer { Markdown(message.text) }
-        if (message.steps.isNotEmpty()) Steps(message.id, message.steps)
-        message.approval?.let { ApprovalCard(activity, state, conversationId, agent.name, it) }
-        if (listens) Listen(activity, message.id, spoken)
     }
 }
+
+/** Only what can be replied to is dragged. */
+@Composable
+private fun Dragged(
+    onReply: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) = if (onReply == null) content() else SwipeToReply(onReply, content)
 
 /** "3 passos", which open into what each one was. One step alone is shown as it is. */
 @Composable

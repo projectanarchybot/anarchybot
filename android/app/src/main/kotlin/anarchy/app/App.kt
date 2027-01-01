@@ -157,6 +157,15 @@ class Choices(
         kept.edit { putStringSet("shut", shut) }
     }
 
+    /** The widgets a bot proposed, by the message, that were answered on this device. */
+    var answered by mutableStateOf(kept.getStringSet("answered", emptySet()).orEmpty().toSet())
+        private set
+
+    fun answered(messageId: String) {
+        answered = answered + messageId
+        kept.edit { putStringSet("answered", answered) }
+    }
+
     /** The calendars this device does not show. */
     var unshown by mutableStateOf(kept.getStringSet("unshown", emptySet()).orEmpty().toSet())
         private set
@@ -325,6 +334,7 @@ class Graph(
         if (session == null) return
         call?.hangUp()
         Library.quiet()
+        ShareTargets.clear(context)
         carTrial(false)
         following?.cancel()
         Notices.forget(context)

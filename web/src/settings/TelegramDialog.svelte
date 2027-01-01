@@ -4,6 +4,7 @@
   import type { Notices, SettingsQuestion } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import CameraCode from '../ui/CameraCode.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
@@ -45,9 +46,7 @@
         <div class="flex flex-col items-center gap-3">
           <!-- On a phone the picture would be read by the same screen: the link opens the chat there. -->
           {#if !narrow.current}
-            <svg class="size-44 rounded-2xl bg-white text-[#101214]" viewBox="-2 -2 {bot.phone.side + 4} {bot.phone.side + 4}" role="img" aria-label={t.chatPicture.label}>
-              <path d={bot.phone.path} fill="currentColor" shape-rendering="crispEdges" />
-            </svg>
+            <CameraCode link={bot.phone} label={t.chatPicture.label} />
             <p class="text-13 text-muted">{t.chatPicture.help}</p>
           {/if}
           <a class="finger flex h-11 items-center rounded-full surface px-4.5 font-medium" href={bot.phone.open} target="_blank" rel="noreferrer">{t.chatPicture.open}</a>

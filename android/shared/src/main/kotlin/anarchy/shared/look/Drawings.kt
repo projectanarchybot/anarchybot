@@ -6,6 +6,7 @@ import anarchy.shared.generated.Bodies
 import anarchy.shared.generated.Eyes
 import anarchy.shared.generated.EyesByState
 import anarchy.shared.generated.MarkDots
+import android.os.PowerManager
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -99,6 +101,9 @@ private val STILL: State<Float> = mutableFloatStateOf(0f)
 @Composable
 private fun movement(state: String?): State<Float> {
     if (state == null || state == "resting") return STILL
+    // "Economia" of the system: the eyes stay still.
+    val context = LocalContext.current
+    if (remember { context.getSystemService(PowerManager::class.java).isPowerSaveMode }) return STILL
     val clock = rememberInfiniteTransition(label = "eyes")
     return if (state == "working") {
         clock.animateFloat(-1.5f, 1.5f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), label = "read")

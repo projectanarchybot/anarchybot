@@ -35,18 +35,22 @@ export async function openMore(page: Page, list: Locator, name: string): Promise
 /** A phone, held in the hand. */
 export const FINGER = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
 
-/** A finger on a line, which moves up `by` and stays long enough to be holding. */
-export async function touch(page: Page, line: Locator, by = 0): Promise<void> {
+/** A finger put down `in` px from the left of a line, moved by `x` and `y` in small steps, held `stay` ms and lifted. */
+export async function drag(page: Page, line: Locator, { x = 0, y = 0, stay = 0, from = 80 }): Promise<void> {
   // The bots come after the channels, which may put one below the screen.
   await line.scrollIntoViewIfNeeded()
   const box = (await line.boundingBox())!
   const session = await page.context().newCDPSession(page)
-  const at = (y: number) => [{ x: box.x + 80, y }]
   const middle = box.y + box.height / 2
-  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(middle) })
-  for (let moved = 10; moved <= by; moved += 10) {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(middle - moved) })
+  const at = (part: number) => [{ x: box.x + from + x * part, y: middle + y * part }]
+  const steps = Math.floor(Math.max(Math.abs(x), Math.abs(y)) / 10)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+  for (let step = 1; step <= steps; step++) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step / steps) })
   }
-  await page.waitForTimeout(700)
+  if (stay > 0) await page.waitForTimeout(stay)
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
+
+/** A finger on a line, which moves up `by` and stays long enough to be holding. */
+export const touch = (page: Page, line: Locator, by = 0): Promise<void> => drag(page, line, { y: -by, stay: 700 })

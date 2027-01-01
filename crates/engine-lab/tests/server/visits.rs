@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 58] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -27,6 +27,10 @@ const ROUTES: [(&str, Option<(&str, &str)>); 57] = [
     ("updating::PATH", Some(("POST", "/program/update"))),
     ("updating::APP", Some(("GET", "/app/android"))),
     ("updating::APP_FILE", Some(("GET", "/app/android/apk"))),
+    (
+        "updating::APP_INSTALL",
+        Some(("GET", "/app/android/install")),
+    ),
     ("SESSION", None),
     ("FILES", Some(("POST", "/files"))),
     (r#""/files/{id}""#, Some(("GET", "/files/a"))),

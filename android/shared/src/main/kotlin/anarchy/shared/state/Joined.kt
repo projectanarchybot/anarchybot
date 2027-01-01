@@ -144,7 +144,8 @@ abstract class Joined(
     /** What else learns where the server is now. */
     protected open fun moved(server: Server) = Unit
 
-    protected open fun open(server: Server): Session = Session(door(server), server, store, scope, ZoneId.systemDefault().id)
+    protected open fun open(server: Server): Session =
+        Session(door(server), server, store, scope, ZoneId.systemDefault().id, resting = { holds.resting })
 
     /** Goes back to the server the app was in. */
     protected fun restore() {
@@ -165,10 +166,13 @@ abstract class Joined(
      * The link is open while somebody needs it: a screen that is seen, a notice being answered or
      * the connection the person asked to keep. What is given back lets go.
      */
-    fun hold(): () -> Unit = holds.hold()
+    fun hold(idle: Boolean = false): () -> Unit = holds.hold(idle)
 
     /** Holds the link for a screen that is seen, and tries again as soon as a network shows up. */
-    fun seen(back: () -> Unit = {}): () -> Unit {
+    fun seen(
+        idle: Boolean = false,
+        back: () -> Unit = {},
+    ): () -> Unit {
         val network =
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
@@ -181,7 +185,7 @@ abstract class Joined(
             }
         val networks = app.getSystemService(ConnectivityManager::class.java)
         networks.registerDefaultNetworkCallback(network)
-        val letGo = hold()
+        val letGo = hold(idle)
         return {
             networks.unregisterNetworkCallback(network)
             letGo()

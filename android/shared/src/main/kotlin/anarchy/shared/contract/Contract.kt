@@ -316,6 +316,30 @@ data class Message(
     val adjustments: List<Adjustment> = emptyList(),
     /** What a form opened by a link brought, shown as a card. */
     val form: ArrivedForm? = null,
+    /** The pieces of answers this message of the person is about. */
+    val quotes: List<Quote> = emptyList(),
+    /** What a bot put under its answer. */
+    val card: AnswerCard? = null,
+)
+
+@Serializable
+data class Quote(
+    val messageId: String,
+    val piece: String,
+)
+
+/** Of the cards a bot puts under an answer, only the one the phone alone can act on is read. */
+@Serializable
+data class AnswerCard(
+    val widget: OfferedWidget? = null,
+)
+
+/** A widget of the first screen of the phone that a bot proposes, with what it would say today. */
+@Serializable
+data class OfferedWidget(
+    val kind: String,
+    val title: String = "",
+    val text: String = "",
 )
 
 @Serializable

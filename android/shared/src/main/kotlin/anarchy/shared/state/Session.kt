@@ -19,6 +19,7 @@ import anarchy.shared.contract.Older
 import anarchy.shared.contract.PAGE_OF_THINGS
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Phone
+import anarchy.shared.contract.Quote
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Door
 import anarchy.shared.link.Link
@@ -71,6 +72,7 @@ class Session(
     zone: String,
     private val clock: () -> Long = System::currentTimeMillis,
     numbers: Numbers = Numbers(),
+    resting: () -> Boolean = { false },
 ) {
     private val mutable = MutableStateFlow(TeamState())
     val state: StateFlow<TeamState> = mutable.asStateFlow()
@@ -133,6 +135,7 @@ class Session(
             zone,
             clock,
             numbers,
+            resting,
         )
 
     init {
@@ -251,11 +254,16 @@ class Session(
         steer: String? = null,
         id: String = newId(),
         driving: Boolean = false,
+        quotes: List<Quote> = emptyList(),
     ) {
-        show(conversationId) { it.said(mine(id, text)) }
+        show(conversationId) { it.said(mine(id, text, quotes)) }
         mutable.update { it.copy(queued = it.queued + id, refused = it.refused - conversationId) }
         link.tell(
-            if (steer == null) Commands.send(conversationId, id, text, driving) else Commands.steer(conversationId, steer, id, text),
+            if (steer == null) {
+                Commands.send(conversationId, id, text, driving, quotes)
+            } else {
+                Commands.steer(conversationId, steer, id, text, quotes)
+            },
         )
     }
 
@@ -287,7 +295,8 @@ class Session(
     private fun mine(
         id: String,
         text: String,
-    ) = Message(id = id, at = clock(), text = text, by = state.value.me.takeIf { it != OWNER })
+        quotes: List<Quote> = emptyList(),
+    ) = Message(id = id, at = clock(), text = text, by = state.value.me.takeIf { it != OWNER }, quotes = quotes)
 
     fun stop(
         conversationId: String,

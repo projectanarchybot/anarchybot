@@ -18,12 +18,14 @@ use tokio::{
 };
 
 use super::{DOWNLOAD_WITHIN, Program, VERSION, channel, notes::WhatChanged};
-use crate::{App, attachments::read_out};
+use crate::{App, attachments::read_out, settings::phone_link, wire::PhoneLink};
 
 /// What an app is told of the app the server has for it.
 pub(crate) const APP: &str = "/app/android";
 /// The app itself.
 pub(crate) const APP_FILE: &str = "/app/android/apk";
+/// What the page is told to show a phone, so that it installs the app. Under [`APP`], as private.
+pub(crate) const APP_INSTALL: &str = "/app/android/install";
 /// The package of a release that is the app of the phone.
 const PACKAGE: &str = "anarchy-bot.apk";
 
@@ -93,13 +95,18 @@ impl Program {
         failed.map_or(Ok(None), Err)
     }
 
+    /// Where a release of this version keeps the app.
+    fn package_address(&self) -> String {
+        format!("{}/download/v{VERSION}/{PACKAGE}", self.releases)
+    }
+
     /// The file of the app, fetched and checked the first time it is asked for.
     async fn app_file(&self, app: &App, release: &Release) -> Result<File, DownloadError> {
         let folder = self.folder.join("app");
         let file = folder.join(format!("{VERSION}.apk"));
         let _one = self.app.fetching.lock().await;
         keep_only(&folder, &file)?;
-        let address = format!("{}/download/v{VERSION}/{PACKAGE}", self.releases);
+        let address = self.package_address();
         let wanted = Wanted {
             address: &address,
             bytes: Some(release.bytes),
@@ -165,4 +172,28 @@ pub(crate) async fn file(State(app): State<Arc<App>>) -> Result<Response, Status
         (header::CONTENT_LENGTH, release.bytes.to_string()),
     ];
     Ok((headers, read_out(file, release.bytes)).into_response())
+}
+
+#[derive(Serialize)]
+struct Install {
+    /// Opens the package of this version, where its release has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    android: Option<PhoneLink>,
+    /// Opens the site of the accounts, from which an iPhone reaches the page it installs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    iphone: Option<PhoneLink>,
+}
+
+pub(crate) async fn install(State(app): State<Arc<App>>) -> Response {
+    let android = match app.program.app_release().await {
+        Ok(Some(_)) => phone_link(&app.program.package_address()),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!(%error, "could not tell whether this version has an app");
+            None
+        }
+    };
+    let iphone = app.anywhere.site().as_deref().and_then(phone_link);
+    let said = serde_json::to_string(&Install { android, iphone }).unwrap_or_default();
+    ([(header::CONTENT_TYPE, "application/json")], said).into_response()
 }

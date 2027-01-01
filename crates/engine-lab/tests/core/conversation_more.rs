@@ -2,7 +2,7 @@
 //! idea that waits.
 
 use anarchy_core::{Event, now};
-use anarchy_store::{Audience, Card, Profile, QueueChange, Role};
+use anarchy_store::{Audience, Card, OfferedWidget, Profile, QueueChange, Role, WidgetKind};
 use serde_json::json;
 
 use super::{
@@ -171,6 +171,35 @@ async fn a_bot_puts_a_card_under_its_answer_and_the_next_words_answer_its_idea()
     send_and_wait(&team, &id, &nina, "echo os contratos, pode").await?;
 
     assert_eq!(last_text(&team, &id).await?, "os contratos, pode");
+    Ok(())
+}
+
+/// Catches a proposal of a widget taken for a text to be sent, and one with half of what it shows.
+#[tokio::test]
+async fn a_bot_proposes_a_widget_of_the_first_screen_under_its_answer() -> Result<()> {
+    let (team, nina) = researching().await?;
+    let mut events = team.core.watch();
+    let whole =
+        r#"tool answer_card {"widget":"parcel","title":"Chega hoje","text":"Saiu às 9:20"}"#;
+    let id = team.converse(&[&nina], whole).await?;
+    until_done(&mut events, &id, &nina).await?;
+    let answer = messages(&team, &id).await?.pop().context("no answer")?;
+    assert_eq!(
+        answer.card.as_deref(),
+        Some(&Card {
+            widget: Some(OfferedWidget {
+                kind: WidgetKind::Parcel,
+                title: "Chega hoje".to_owned(),
+                text: "Saiu às 9:20".to_owned(),
+            }),
+            ..Card::default()
+        })
+    );
+
+    let half = r#"tool answer_card {"widget":"parcel","title":"Chega hoje"}"#;
+    send_and_wait(&team, &id, &nina, half).await?;
+    let answer = messages(&team, &id).await?.pop().context("no answer")?;
+    assert_eq!(answer.card, None);
     Ok(())
 }
 

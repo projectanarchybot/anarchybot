@@ -70,7 +70,8 @@ fun ShareSheet(
 ) {
     val w = LocalWords.current
     val colors = LocalColors.current
-    var chosen by rememberSaveable { mutableStateOf(DECIDE) }
+    // A bot chosen in the list of the system is where it goes; the person may still choose otherwise.
+    var chosen by rememberSaveable { mutableStateOf(if (shared.bot == null) DECIDE else PUT) }
     var into by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
@@ -84,7 +85,11 @@ fun ShareSheet(
                 .map { Into(it.id, it.name, it.id) }
     val choices = listOfNotNull(DECIDE.takeIf { helper != null }, TASK.takeIf { helper != null }, PUT.takeIf { targets.isNotEmpty() })
     val choice = chosen.takeIf { it in choices } ?: choices.firstOrNull()
-    val target = targets.find { it.id == into } ?: targets.firstOrNull()
+    val asked =
+        shared.bot?.let { bot ->
+            conversations.filter { it.agentIds == listOf(bot) }.maxByOrNull { it.updatedAt }?.id ?: bot
+        }
+    val target = targets.find { it.id == into.ifEmpty { asked } } ?: targets.firstOrNull()
     val some = shared.files.isNotEmpty() || shared.text.isNotEmpty()
 
     fun send() {

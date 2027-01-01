@@ -88,10 +88,12 @@ internal fun written(
     id: String,
     text: String,
     driving: Boolean = false,
+    quotes: List<Quote> = emptyList(),
 ) = buildJsonObject {
     put("id", id)
     put("text", text)
     if (driving) put("driving", true)
+    if (quotes.isNotEmpty()) put("quotes", Wire.encodeToJsonElement(ListSerializer(Quote.serializer()), quotes))
 }
 
 internal fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
@@ -163,16 +165,18 @@ object Commands {
         messageId: String,
         text: String,
         driving: Boolean = false,
-    ) = of("send", conversationId) { put("message", written(messageId, text, driving)) }
+        quotes: List<Quote> = emptyList(),
+    ) = of("send", conversationId) { put("message", written(messageId, text, driving, quotes)) }
 
     fun steer(
         conversationId: String,
         agentId: String,
         messageId: String,
         text: String,
+        quotes: List<Quote> = emptyList(),
     ) = of("steer", conversationId) {
         put("agentId", agentId)
-        put("message", written(messageId, text))
+        put("message", written(messageId, text, quotes = quotes))
     }
 
     fun stop(

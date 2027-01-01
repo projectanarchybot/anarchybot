@@ -835,7 +835,9 @@ export type Message = {
 }
 
 /** An idea that waits for a go-ahead, next steps to tick or a text ready to be sent. */
-export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string }; paid?: Receipt[] }
+export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string }; widget?: OfferedWidget; paid?: Receipt[] }
+/** A widget of the first screen of the phone a bot proposes: only the app of the phone shows it. */
+export type OfferedWidget = { kind: 'parcel' | 'bill' | 'tasks' | 'habit' | 'medicine' | 'shopping' | 'menu'; title: string; text: string }
 
 /** A message kept to be sent at an hour. With `failed`, no bot could answer it then. */
 export type Scheduled = { id: string; conversationId: string; text: string; at: number; failed: boolean }
@@ -2331,6 +2333,11 @@ export type GoogleAccount = { id: string; name: string; signedIn: boolean }
 
 export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
 
+/** A link and the picture of it for a camera, drawn as a path over a square of `side` modules. */
+export type PhoneLink = { open: string; side: number; path: string }
+/** Where a phone gets the app, told by `GET /app/android/install`; what there is none of is left out. */
+export type PhoneInstall = { android?: PhoneLink; iphone?: PhoneLink }
+
 /** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
 export type ChatBot = {
   name: string
@@ -2338,7 +2345,7 @@ export type ChatBot = {
   code?: string
   error?: 'offline' | 'refused'
   /** Of Telegram: a link that opens the chat with the code typed, and the picture of it, over `side` modules. */
-  phone?: { open: string; side: number; path: string }
+  phone?: PhoneLink
 }
 
 /** What is worth a notice. */

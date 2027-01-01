@@ -38,7 +38,9 @@ use crate::{
 };
 use kept::{Keeping, Noted};
 
-pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
+pub(crate) use apk::{
+    APP, APP_FILE, APP_INSTALL, file as app_file, install as app_install, offered as app_offered,
+};
 pub(crate) use back::WentBack;
 pub(crate) use notes::WhatChanged;
 use store_list::kept as kept_store_list;

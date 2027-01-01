@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { botList, itemOf, lineOf, openMore } from './arranged'
+import { botList, drag, itemOf, lineOf, openMore } from './arranged'
 import { problemsOf } from './problems'
 import { composer } from './steer'
 import { chooseIn, messageOf } from './talk'
@@ -138,6 +138,37 @@ test.describe('with a finger', () => {
     await expect(messageOf(page, 'd1').getByRole('button', { name: 'Opções da mensagem' })).toBeAttached()
     await messageOf(page, 'd1').getByRole('heading').dispatchEvent('pointerdown', { pointerType: 'touch' })
     await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
+  })
+
+  // What the menu answers, a finger answers by dragging it, and nothing else moves it.
+  test('an answer dragged to the right is replied to, as by the menu', async ({ page }) => {
+    const problems = problemsOf(page)
+    await open(page, 'dentista')
+    const answer = messageOf(page, 'd1')
+    await drag(page, answer.getByRole('heading'), { x: 120, from: 40 })
+    await expect(page.getByRole('button', { name: 'Tirar o trecho' })).toHaveCount(1)
+    await expect(composer(page)).not.toBeFocused()
+    await expect(answer).toHaveCSS('transform', 'none')
+    expect(problems).toEqual([])
+  })
+
+  test('a finger that scrolls, comes from the edge or is on what scrolls sideways replies to nothing', async ({ page }) => {
+    await open(page, 'dentista')
+    const answer = messageOf(page, 'd1')
+    const heading = answer.getByRole('heading')
+    await expect(answer).toHaveCSS('touch-action', 'pan-y pinch-zoom')
+    await drag(page, heading, { y: -120 })
+    // The system takes what starts at the edge of the screen to go back.
+    await drag(page, answer, { x: 120, from: 2 })
+    await answer.evaluate((row) => {
+      const wide = document.createElement('div')
+      wide.id = 'wide'
+      wide.style.cssText = 'grid-column: 1 / -1; overflow-x: auto; white-space: nowrap'
+      wide.textContent = 'R$ 180 '.repeat(40)
+      row.append(wide)
+    })
+    await drag(page, page.locator('#wide'), { x: 120, from: 40 })
+    await expect(page.getByRole('button', { name: 'Tirar o trecho' })).toHaveCount(0)
   })
 })
 

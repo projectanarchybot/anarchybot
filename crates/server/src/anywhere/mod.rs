@@ -331,7 +331,7 @@ impl Anywhere {
 
     /// The site of the accounts, on the port the bridge last answered at. None while it never did:
     /// an address with another port would be of whatever else is there.
-    fn site(&self) -> Option<String> {
+    pub(crate) fn site(&self) -> Option<String> {
         let service = self.service.as_ref()?;
         let port = self.state().port?;
         Some(format!(

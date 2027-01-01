@@ -356,14 +356,14 @@ pub use types::{
     FlowRunId, FolderId, Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId,
     InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, Listing, LivePageId,
     MadeFile, MailAccountId, MailDraftId, MailRuleId, Manner, MeetingId, MeetingPart, MeetingState,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
-    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal, ReportReason,
-    RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
-    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
-    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why,
+    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, OfferedWidget, Often, Page,
+    PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project,
+    ProjectId, ProposalId, Proposed, ProviderId, ReadyText, ReadyToStart, Receipt, Removal,
+    ReportReason, RequestOrigin, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId,
+    SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
+    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
+    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Versions, Voice, VoiceWait, WaitId, Weight, Why, WidgetKind,
 };
 pub use unread::{LeftWaiting, UnreadAnswer};
 pub use uploads::PendingUpload;

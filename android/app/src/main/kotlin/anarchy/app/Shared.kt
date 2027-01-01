@@ -26,6 +26,8 @@ class Shared(
     val files: List<File>,
     /** Why something was left out, as the server names its refusals. */
     val refused: String?,
+    /** The bot chosen in the list of the system, when one was. */
+    val bot: String? = null,
 )
 
 fun Intent.shares() = action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE
@@ -66,7 +68,7 @@ fun Context.readShared(intent: Intent): Shared {
                 .onFailure { refused = "missing" }
                 .getOrNull()
         }
-    return Shared(text.take(LONGEST_TEXT), files, refused)
+    return Shared(text.take(LONGEST_TEXT), files, refused, intent.sharedWith())
 }
 
 /** Only what another app gives by an address of its own: never a path, nor what is of this app. */

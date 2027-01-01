@@ -215,6 +215,18 @@ private val KINDS =
         Kind(Glance.Morning, MorningReceiver::class.java, ::MorningWidget),
     )
 
+/** Whether the home screen takes a widget offered by the app. */
+fun canPin(context: Context): Boolean = AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
+
+/** Asks the system to put one on the screen: it shows it to the person, who says whether. */
+fun pin(
+    context: Context,
+    widget: Glance,
+): Boolean {
+    val receiver = KINDS.first { it.widget == widget }.receiver
+    return AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, receiver), null, null)
+}
+
 /** Which widget an `appWidgetId` is of. */
 fun widgetOf(
     context: Context,

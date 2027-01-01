@@ -351,6 +351,8 @@ const pt = {
     inCategory: (what: string, category: string) => `${what}, em ${category}`,
     right: 'Certo',
     change: 'Mudar',
+    pinWidget: 'Pôr na tela inicial',
+    pinNot: 'Não',
   },
 }
 
