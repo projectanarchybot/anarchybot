@@ -233,7 +233,7 @@ struct ReceiveSheet: View {
     @ViewBuilder
     private func knows(_ skills: [ShownSkill], way: String) -> some View {
         if !skills.isEmpty || !way.isEmpty {
-            Shown(
+            ReceivedPart(
                 art: Icons.bookOpen, tone: "blue",
                 title: skills.isEmpty ? pages.sharing_way : pages.sharing_learned(skills.count),
                 detail: pages.sharing_readWhole, action: pages.sharing_read
@@ -257,7 +257,7 @@ struct ReceiveSheet: View {
     private func tasks(_ bot: ShownBot) -> some View {
         let all = bot.routines + bot.automations
         if !all.isEmpty {
-            Shown(
+            ReceivedPart(
                 art: Icons.alarmClock, tone: "orange",
                 title: bot.automations.isEmpty
                     ? pages.sharing_routines(all.count) : pages.sharing_routinesAndMore(all.count),
@@ -331,7 +331,7 @@ struct ReceiveSheet: View {
 }
 
 /// One part of what arrives, and all of it on touch.
-private struct Shown<Content: View>: View {
+private struct ReceivedPart<Content: View>: View {
     let art: Art
     let tone: String
     let title: String

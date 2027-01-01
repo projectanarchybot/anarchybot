@@ -21,7 +21,7 @@ private func looked(_ sort: FileSort) -> (art: Art, tone: String) {
 }
 
 /// A place outside, as what opens its sheet.
-private struct Place: Identifiable {
+struct Place: Identifiable {
     let id: String
 }
 

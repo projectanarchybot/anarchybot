@@ -44,8 +44,7 @@ private fun assertSent(
     json(expected).jsonObject.forEach { (name, value) -> assertEquals(name, value, sent[name]) }
 }
 
-private fun threeSteps(): List<PathStep> =
-    spelled(listOf(PathStep("a"), PathStep("b"), PathStep("c", back = SendBack(1, 2))))
+private fun threeSteps(): List<PathStep> = spelled(listOf(PathStep("a"), PathStep("b"), PathStep("c", back = SendBack(1, 2))))
 
 class KeptTest {
     // It catches the model and the time limit a routine was given on the web being dropped by a save here.

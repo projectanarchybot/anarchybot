@@ -22,7 +22,7 @@ public func now() -> Int64 {
 }
 
 @TeamActor
-public final class Session: Listener {
+public final class Session: Listener, Sendable {
     let door: Door
     public nonisolated let server: Server
     private let store: any Store
