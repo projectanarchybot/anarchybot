@@ -93,10 +93,10 @@ impl Core {
     /// Fails when there is no such person besides the owner.
     pub fn erase_now(&self, person: PersonId) -> Erasing<'_> {
         // Apart on the heap: it is long, and what may call it would carry all of it on the stack.
-        Box::pin(self.erase(person))
+        Box::pin(self.carry_out_erasing(person))
     }
 
-    async fn erase(&self, person: PersonId) -> Result<Vec<BrowserId>, CoreError> {
+    async fn carry_out_erasing(&self, person: PersonId) -> Result<Vec<BrowserId>, CoreError> {
         let inner = &self.inner;
         // While their sign-ins are still here to be taken back at each service.
         inner.drop_accounts_of(&person).await?;
