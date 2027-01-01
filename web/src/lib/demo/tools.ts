@@ -19,7 +19,7 @@ const added: ToolInfo[] = [
     from: 'github.com',
   },
   // One the person added by its command before no screen asked for one, asked in the address.
-  ...(address?.get('tool') === 'own' ? [{ id: 'loja', name: 'Assistente da loja', command: '/opt/loja/assistente --acp', signedIn: true as const }] : []),
+  ...(address?.get('tool') === 'own' ? [{ id: 'loja', name: 'Assistente da loja', command: '/opt/loja/assistente', signedIn: true as const }] : []),
 ]
 
 const offers: ToolOffer[] = [

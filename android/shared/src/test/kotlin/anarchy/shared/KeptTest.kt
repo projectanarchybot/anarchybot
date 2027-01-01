@@ -40,7 +40,9 @@ private fun json(said: String): JsonElement = Wire.parseToJsonElement(said)
 private fun assertSent(
     expected: String,
     sent: JsonObject,
-) = json(expected).jsonObject.forEach { (name, value) -> assertEquals(name, value, sent[name]) }
+) {
+    json(expected).jsonObject.forEach { (name, value) -> assertEquals(name, value, sent[name]) }
+}
 
 private fun threeSteps(): List<PathStep> =
     spelled(listOf(PathStep("a"), PathStep("b"), PathStep("c", back = SendBack(1, 2))))
@@ -136,7 +138,11 @@ class KeptTest {
         assertSent("""{"onFail":{"retries":2,"hand":true},"quietHours":1}""", put.fields)
         assertSent(
             """{"back":{"to":0,"times":2},"deadline":{"minutes":30,"then":"tell"}}""",
-            put.fields.getValue("steps").jsonArray.last().jsonObject,
+            put.fields
+                .getValue("steps")
+                .jsonArray
+                .last()
+                .jsonObject,
         )
         assertNull(put.fields["projectId"])
         assertNull(put.fields["paused"])

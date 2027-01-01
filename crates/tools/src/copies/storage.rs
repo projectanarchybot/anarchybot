@@ -78,7 +78,8 @@ pub async fn find_bucket(
         Some(at) => buckets.swap_remove(at),
         None => {
             let name = new_name()?;
-            let made = place.ask(Method::PUT, &format!("/{name}"), "", Bytes::new(), 0);
+            let path = format!("/{name}");
+            let made = place.ask(Method::PUT, &path, "", Bytes::new(), 0);
             match made.await {
                 Ok(_) => name,
                 Err(error) => match <[String; 1]>::try_from(buckets) {

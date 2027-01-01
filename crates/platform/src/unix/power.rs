@@ -45,7 +45,7 @@ impl System {
 impl Power for System {
     #[cfg(target_os = "linux")]
     fn on_battery(&self) -> bool {
-        supplied_by_battery(std::path::Path::new("/sys/class/power_supply"))
+        supplied_by_battery(Path::new("/sys/class/power_supply"))
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -189,7 +189,7 @@ fn holder(mut command: Command) -> io::Result<Holder> {
 
 /// A battery of the computer itself being used up, with nothing that supplies it plugged in.
 #[cfg(target_os = "linux")]
-fn supplied_by_battery(supplies: &std::path::Path) -> bool {
+fn supplied_by_battery(supplies: &Path) -> bool {
     let mut discharging = false;
     for supply in std::fs::read_dir(supplies).into_iter().flatten().flatten() {
         let said = |name: &str| {
