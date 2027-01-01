@@ -645,6 +645,7 @@ impl Session {
             Command::Explain { approval_id } => return self.explain_request(request, approval_id),
             Command::Inside(command) => self.inside(command).await,
             Command::Ties(command) => self.ties(command).await,
+            Command::Machines(command) => self.machines(command).await,
             // A model is asked, which takes as long as an answer does.
             Command::Group(GroupCommand::SumUpMissed { conversation_id }) => {
                 return self.sum_up_missed(request, conversation_id);
@@ -2160,6 +2161,7 @@ impl Session {
             | Command::Care(_)
             | Command::Inside(_)
             | Command::Ties(_)
+            | Command::Machines(_)
             | Command::Group(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }

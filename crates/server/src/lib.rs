@@ -60,6 +60,7 @@ mod preview;
 mod programs;
 mod public;
 mod pulse;
+mod relocating;
 mod removal;
 mod reports_out;
 mod roles;
@@ -325,6 +326,12 @@ pub(crate) struct App {
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
     anywhere: Anywhere,
+    /// A move to another computer of the account, and what comes from one.
+    relocating: relocating::Relocating,
+    /// The folder the projects are in, absolute.
+    projects: PathBuf,
+    /// What runs a program as who the bots work as, on a server.
+    runner: Option<PathBuf>,
     /// What takes room on the disk.
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
@@ -375,6 +382,8 @@ impl Server {
             &config.data,
             &kept_in(&config.data, config.files.as_deref()),
         );
+        let resume_moved = relocating::at_start(&config.data, went);
+        let projects = path::absolute(&config.project).context("the project has no path")?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
         // Only now too: the note is of the server that holds the data.
@@ -458,6 +467,7 @@ impl Server {
             config.tool_runner.is_some() || access.is_public(),
         );
         settings.programs_here = programs == programs::ProgramsPlace::Here;
+        let runner = config.tool_runner.clone();
         settings.tool_runner = config.tool_runner;
         settings.tool_bridge = config.tool_bridge;
         settings.keys_only = config.keys_only;
@@ -484,6 +494,7 @@ impl Server {
             own: own.into_iter().flatten().collect(),
             home: config.home.clone(),
             added: Vec::new(),
+            root: None,
         };
         let attachments = settings.files.clone();
         let folders = space::Folders {
@@ -593,6 +604,9 @@ impl Server {
             seen: general::Seen::default(),
             certificates,
             anywhere,
+            relocating: relocating::Relocating::new(&data),
+            projects,
+            runner,
             folders,
             went,
             pulse,
@@ -630,6 +644,14 @@ impl Server {
             app.tasks
                 .spawn(anywhere::run(Arc::clone(&app), stop.clone()));
         }
+        // What was paused to move is working again where it arrived.
+        if resume_moved {
+            app.core
+                .resume_all()
+                .await
+                .context("could not go on after the move")?;
+        }
+        relocating::resume(&app);
 
         let previewing = previews.map(|listener| {
             let router = preview::router(Arc::clone(&app.preview));
@@ -1017,6 +1039,7 @@ pub fn export(
         own: vec![path::absolute(data)?, kept_in(data, files)],
         home: program::home_folder(),
         added: added.into_iter().collect(),
+        root: None,
     };
     moving::write_file(&source, into, tell)
         .with_context(|| format!("could not write {}", into.display()))

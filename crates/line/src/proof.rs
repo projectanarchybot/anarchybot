@@ -24,6 +24,10 @@ pub enum Purpose {
     Ticket,
     /// Of the person having typed the password of the account again.
     Confirm,
+    /// Of what lets one home of an account come to another of it.
+    Pass,
+    /// Of the home that brings a pass being the one it was given to.
+    Bearer,
 }
 
 impl Purpose {
@@ -34,6 +38,8 @@ impl Purpose {
             Self::Certify => b"anarchy-line certify\n",
             Self::Ticket => b"anarchy-line ticket\n",
             Self::Confirm => b"anarchy-line confirm\n",
+            Self::Pass => b"anarchy-line pass\n",
+            Self::Bearer => b"anarchy-line bearer\n",
         };
         [name, what].concat()
     }

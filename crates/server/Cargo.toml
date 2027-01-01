@@ -36,6 +36,7 @@ zip.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
+http-body-util.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["server", "service"] }

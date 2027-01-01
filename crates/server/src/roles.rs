@@ -479,7 +479,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceRemove
         | Command::Account(_)
         | Command::General(_)
-        | Command::Care(_) => Role::Owner,
+        | Command::Care(_)
+        // The other computers of the account are of who owns this one.
+        | Command::Machines(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
         // Each person's own card, numbers and lists.
         Command::Help(_) => Role::Viewer,
@@ -610,7 +612,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 532);
+        assert_eq!(kinds.len(), 537);
         Ok(())
     }
 

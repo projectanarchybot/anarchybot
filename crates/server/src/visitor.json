@@ -12,6 +12,11 @@
     "endVisit"
   ],
   "refused": [
+    "accountServers",
+    "moveBack",
+    "moveTarget",
+    "moveTo",
+    "serverInvite",
     "acceptBots",
     "acceptCopies",
     "acceptFlow",

@@ -165,10 +165,32 @@ function anywhereScreens(): Screen[] {
     await page.getByRole('button', { name: 'Mandar o time' }).click()
     await appears('dialog', 'Quem vai no arquivo?')(page)
   }
+  // The servers of the account, and what is done with them.
+  const servers = (page: Page) => page.getByRole('region', { name: 'Seus servidores' })
+  const listed = async (page: Page) => {
+    await expect(servers(page)).toContainText('loja-marina.exemplo.com')
+    await servers(page).scrollIntoViewIfNeeded()
+  }
+  const opens = (button: string, shows: string) => async (page: Page) => {
+    await listed(page)
+    await servers(page).getByRole('button', { name: button, exact: true }).click()
+    await expect(page.getByRole('dialog')).toContainText(shows)
+  }
+  const moved = async (page: Page) => {
+    await opens('Mudar de máquina', 'Vazio, com')(page)
+    await page.getByRole('dialog').getByRole('button', { name: 'Mudar', exact: true }).click()
+    await expect(servers(page)).toContainText('Tudo está em Loja')
+  }
   const sent = '/?scene=still#/agentes/dora'
   return [
     { name: 'config-servidores', path: at('&places=linked'), prepare: kept },
     { name: 'celular-config-servidores', path: at('&places=linked'), size: phone, prepare: kept },
+    ...[
+      { name: 'f756-servidores', prepare: listed },
+      { name: 'f754-mudar', prepare: opens('Mudar de máquina', 'Vazio, com') },
+      { name: 'f754-mudado', prepare: moved },
+      { name: 'f554-linha', prepare: opens('Colocar num servidor novo', 'Vale uma vez') },
+    ].map((screen) => ({ ...screen, path: at('&places=several') })).flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
     { name: 'mandar-time', path: sent, prepare: team },
     { name: 'celular-mandar-time', path: sent, size: phone, prepare: team },
     { name: 'config-lugar', path: at(''), prepare: loaded },

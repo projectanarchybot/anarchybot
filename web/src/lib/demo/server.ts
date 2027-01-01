@@ -156,6 +156,7 @@ import { changeBatches, changeFlows, demoFlows, demoSources, mended, startedRun,
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
 import { DemoPlaces, type PlacesStart } from './places'
+import { DemoAccountServers } from './account-servers'
 import { DemoVoice, heard, type VoiceStart } from './voice'
 
 /** A ready bot that only writes in the lists of the person. */
@@ -222,6 +223,7 @@ export class DemoServer implements Connection {
   #ties: DemoTies
   #trust: DemoTrust
   #keptServers: DemoKeptServers
+  #accountServers: DemoAccountServers
   #life: DemoLife
   /** There is e-mail not seen yet, as the dot on its way in shows. */
   #newMail: boolean
@@ -270,6 +272,7 @@ export class DemoServer implements Connection {
     this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
     this.#keptServers = new DemoKeptServers(places === 'linked')
+    this.#accountServers = new DemoAccountServers(places === 'several')
     const devices = this.#places.sessions
     if (devices.length > 0) this.#settings = { ...demoSettings, sessions: [demoSettings.sessions[0]!, ...devices] }
     this.#care = new DemoCare(copies)
@@ -995,6 +998,12 @@ export class DemoServer implements Connection {
       case 'requestWaits':
       case 'setRequestWaits':
         return this.#trust.respond(question, this.#workspace.agents)
+      case 'accountServers':
+      case 'moveTarget':
+      case 'moveTo':
+      case 'moveBack':
+      case 'serverInvite':
+        return this.#accountServers.respond(question)
       case 'keptServers':
       case 'keepServer':
       case 'forgetServer':

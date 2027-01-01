@@ -35,6 +35,14 @@ impl Moving {
         }
     }
 
+    /// What goes to a machine whose projects are in `root`.
+    pub(crate) fn source(&self, root: String) -> Source {
+        Source {
+            root: Some(root),
+            ..(*self.source).clone()
+        }
+    }
+
     /// What would go, with the home shown as `~`.
     pub(crate) async fn plan(&self, home: &Home) -> Result<Plan, CoreError> {
         let source = Arc::clone(&self.source);
