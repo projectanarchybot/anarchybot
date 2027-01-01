@@ -358,7 +358,7 @@ fun Inside(
                     is Place.Chat -> talk(state, place)
                     is Place.Call -> CallPlace(activity, state, way, place.conversationId)
                     is Place.Browser -> BotBrowser(activity, state, place.conversationId) { if (way.here == place) way.back() }
-                is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
+                    is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
                     is Place.Page -> PageScreen(activity, state, way, place)
                 }
             }

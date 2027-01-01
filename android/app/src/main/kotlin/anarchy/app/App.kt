@@ -9,10 +9,10 @@ import anarchy.app.car.Templates
 import anarchy.app.notify.Heard
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
-import anarchy.app.screens.backgroundFolder
 import anarchy.app.screens.Linking
 import anarchy.app.screens.Opened
 import anarchy.app.screens.SIGN_IN_MS
+import anarchy.app.screens.backgroundFolder
 import anarchy.app.update.Updating
 import anarchy.app.update.isNewer
 import anarchy.app.wear.Watch

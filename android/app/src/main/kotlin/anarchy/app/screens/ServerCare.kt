@@ -572,8 +572,7 @@ private fun RemoveSheet(
     }
 
     /** Answered once the backup is out, over which the sheet of the removal shows meanwhile. */
-    fun send(confirmation: String?) =
-        activity.change(CareCommands.removeServer(typed.trim(), copy, confirmation), ::refused) { onClose() }
+    fun send(confirmation: String?) = activity.change(CareCommands.removeServer(typed.trim(), copy, confirmation), ::refused) { onClose() }
 
     fun remove() {
         if (!typed.trim().equals(name, ignoreCase = true)) {

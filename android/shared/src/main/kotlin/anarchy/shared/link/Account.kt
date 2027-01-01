@@ -63,7 +63,12 @@ class Sure(
  * What a home wants confirmed, from the page of the site it sends to (docs/line.md, "The person,
  * again"): `/confirm#<mark>.<challenge>.<back>`.
  */
-fun askedOf(page: String): String? = page.substringAfter("/confirm#", "").split('.').getOrNull(1)?.ifEmpty { null }
+fun askedOf(page: String): String? =
+    page
+        .substringAfter("/confirm#", "")
+        .split('.')
+        .getOrNull(1)
+        ?.ifEmpty { null }
 
 /**
  * `site` is `https://<domain>`, where nothing is typed: the port is found. `before` is where it

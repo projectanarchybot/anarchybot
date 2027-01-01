@@ -1,6 +1,7 @@
 // What goes to the server to be heard, made light where the device can: Opus in an Ogg file.
 package anarchy.shared.voice
 
+import android.annotation.SuppressLint
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -22,6 +23,8 @@ private const val MOST_WAITS = 500
  * The WAV as Opus, about a tenth of its weight, or nothing where the device cannot make it: before
  * Android 10, without the codec, or when it fails.
  */
+// The watch, whose oldest system is newer, shares this file.
+@SuppressLint("ObsoleteSdkInt")
 fun light(wav: ByteArray): ByteArray? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
     return runCatching {

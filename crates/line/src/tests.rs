@@ -366,12 +366,14 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
         house_port: Some(4318),
         internet: None,
         lends: false,
+        program: None,
     };
     let lending = Message::Reach {
         house: None,
         house_port: None,
         internet: None,
         lends: true,
+        program: None,
     };
     let listed = Message::Welcome {
         name: text("q4x7.example.org"),
@@ -382,7 +384,7 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
         account: None,
         homes: Some(text("l.s")),
         from: Some([203, 0, 113, 7].into()),
-        program: None,
+        servers: false,
     };
     for (message, written) in [
         (

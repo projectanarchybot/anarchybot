@@ -119,7 +119,7 @@ mod tests {
     /// A price for a million read as one for a token would stop a bot at its first answer.
     #[test]
     fn what_a_service_says_of_its_model_prices_the_turn() {
-        let model = anarchy_tools::CatalogueModel {
+        let model = CatalogueModel {
             id: "a".to_owned(),
             name: "A".to_owned(),
             input: Some(2.0),
@@ -135,7 +135,7 @@ mod tests {
             output: 250_000,
         };
         assert!(listed(&model, usage).is_some_and(|cost| (cost - 4.0).abs() < 1e-9));
-        let unsaid = anarchy_tools::CatalogueModel {
+        let unsaid = CatalogueModel {
             input: None,
             ..model
         };
