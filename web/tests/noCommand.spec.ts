@@ -118,3 +118,16 @@ photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
   await page.keyboard.press('Enter')
   await expect(form.getByRole('link', { name: 'Abrir no WhatsApp' })).toBeVisible()
 })
+
+test('a restore that stops halfway says so, and can be tried again', async ({ page }) => {
+  await page.route('**/own-copy', (route) => route.abort())
+  await page.goto('/?scene=still#/configuracoes/backup')
+  await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
+  const copies = dialog(page, 'Voltar a uma cópia')
+  await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
+  await copies.getByRole('button', { name: 'Continuar' }).click()
+  await copies.locator('input[type="file"]').setInputFiles({ name: 'casa.anbcopy', mimeType: 'application/octet-stream', buffer: Buffer.from('x') })
+  await copies.getByRole('button', { name: 'Continuar' }).click()
+  await expect(copies.getByRole('alert')).toBeVisible()
+  await expect(copies.getByRole('button', { name: 'Continuar' })).toBeEnabled()
+})
