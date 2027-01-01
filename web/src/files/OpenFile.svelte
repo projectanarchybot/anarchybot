@@ -76,7 +76,7 @@
       <svelte:element this={alone ? 'h1' : 'h2'} class="truncate text-18 font-semibold">{titleOf(file.name)}</svelte:element>
       <p class="truncate text-13 leading-4.5 text-muted">{said}</p>
     </div>
-    {#if sort === 'text' && latestChange}<Button look="quiet" class="h-11 flex-none px-3.5" onclick={compare}>{t.changes.see}</Button>{/if}
+    {#if sort === 'text' && latestChange}<Button look="quiet" class="h-11 flex-none px-3.5" onclick={compare}>{t.fileDiff.see}</Button>{/if}
     {#if sort === 'sheet' || sort === 'text'}<IconButton icon={more.history} label={t.shelf.versions} size={44} onclick={() => void showHistory()} />{/if}
     <IconButton icon={more.download} label={t.shelf.download} size={44} href={address} />
     <IconButton icon="x" label={t.shelf.close} size={44} href={FILES} />
@@ -115,7 +115,7 @@
     title={titleOf(file.name)}
     before={last.before}
     after={last.after}
-    note={t.changes.note(whoOf(last), `${dayWord(last.at, roughNow())}, ${timeOfDay(last.at)}`)}
+    note={t.fileDiff.note(whoOf(last), `${dayWord(last.at, roughNow())}, ${timeOfDay(last.at)}`)}
     onrestore={app.participates ? () => void restore(history?.[1]?.seq ?? 0) : undefined}
     onclose={() => ((comparing = false), (history = undefined))}
   />

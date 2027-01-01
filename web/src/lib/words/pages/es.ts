@@ -4949,7 +4949,7 @@ const es: PageWords = {
     field: 'Una nota por línea',
     shared: 'Los bots de esta conversación las leen y completan.',
   },
-  changes: {
+  fileDiff: {
     see: 'Ver cambios',
     how: 'Cómo ver',
     changes: 'Cambios',

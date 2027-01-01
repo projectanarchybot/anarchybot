@@ -26,10 +26,10 @@
 <Dialog {title} {onclose} onsubmit={onclose}>
   <div class="flex flex-col gap-3">
     <Segmented
-      label={t.changes.how}
+      label={t.fileDiff.how}
       options={[
-        { value: 'changes', label: t.changes.changes },
-        { value: 'after', label: t.changes.after },
+        { value: 'changes', label: t.fileDiff.changes },
+        { value: 'after', label: t.fileDiff.after },
       ]}
       bind:value={view}
       fill
@@ -38,18 +38,18 @@
       <ul class="flex flex-col gap-0.5">
         {#each lines as line, at (at)}
           <li class={['min-h-7 rounded-[10px] px-3 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]', TONE[line.kind]]}>
-            {#if line.kind !== 'same'}<span class="sr-only">{t.changes[line.kind]}: </span>{/if}{line.text}
+            {#if line.kind !== 'same'}<span class="sr-only">{t.fileDiff[line.kind]}: </span>{/if}{line.text}
           </li>
         {/each}
       </ul>
-      <p class="text-13 text-muted">{t.changes.colors} {note}</p>
+      <p class="text-13 text-muted">{t.fileDiff.colors} {note}</p>
     {:else}
       <p class="px-3 whitespace-pre-wrap [overflow-wrap:anywhere]">{after}</p>
       <p class="text-13 text-muted">{note}</p>
     {/if}
   </div>
   {#snippet actions()}
-    {#if onrestore}<Button look="quiet" onclick={onrestore}>{t.changes.restore}</Button>{/if}
+    {#if onrestore}<Button look="quiet" onclick={onrestore}>{t.fileDiff.restore}</Button>{/if}
     <Button onclick={onclose}>{t.shelf.close}</Button>
   {/snippet}
 </Dialog>

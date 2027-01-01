@@ -4973,7 +4973,7 @@ const pt = {
     field: 'Uma nota por linha',
     shared: 'Os bots desta conversa leem e completam.',
   },
-  changes: {
+  fileDiff: {
     see: 'Ver mudanças',
     how: 'Como ver',
     changes: 'Mudanças',

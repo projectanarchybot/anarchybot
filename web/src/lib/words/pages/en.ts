@@ -4951,7 +4951,7 @@ const en: PageWords = {
     field: 'One note per line',
     shared: 'The bots of this conversation read and add to them.',
   },
-  changes: {
+  fileDiff: {
     see: 'See changes',
     how: 'How to see it',
     changes: 'Changes',
