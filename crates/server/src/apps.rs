@@ -36,7 +36,8 @@ pub(crate) fn new_key() -> anyhow::Result<(String, Vec<u8>)> {
 
 /// `POST /mcp`, with the key as a bearer.
 pub(crate) async fn mcp(State(app): State<Arc<App>>, headers: HeaderMap, body: Bytes) -> Response {
-    let Some(hash) = bearer(&headers).map(|key| access::hash(key).to_vec()) else {
+    let key = bearer(&headers).filter(|key| key.starts_with(KEY_PREFIX));
+    let Some(hash) = key.map(|key| access::hash(key).to_vec()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let key = match app.core.app_key(hash.clone()).await {
@@ -70,13 +71,13 @@ pub(crate) async fn mcp(State(app): State<Arc<App>>, headers: HeaderMap, body: B
     Json(json!({"jsonrpc": "2.0", "id": id, "result": result})).into_response()
 }
 
+/// What whoever asks shows: the key of an app, or what another server of the account was given.
 pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)?
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
-        .filter(|key| key.starts_with(KEY_PREFIX))
 }
 
 pub(crate) fn failed(error: &CoreError) -> Response {

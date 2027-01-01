@@ -78,6 +78,8 @@ test('a document is marked to be approved from the list of files', async ({ page
 })
 
 test('slides are gone through, presented by the keys with their notes, and saved', async ({ page }) => {
+  // The whole way of a presentation, with a second window: longer than one test usually is.
+  test.slow()
   const problems = problemsOf(page)
   await open(page, '#/arquivos/recife')
   await expect(page.getByRole('group', { name: 'Slides' }).getByRole('button')).toHaveCount(4)
