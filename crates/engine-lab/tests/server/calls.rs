@@ -279,7 +279,7 @@ async fn a_recording_is_of_who_made_it_alone() -> Result<()> {
     owner
         .done(json!({"type": "removePerson", "id": me["id"]}))
         .await?;
-    assert_eq!(sounds_in(running.folders.root.path())?, 0);
+    assert!(sounds_in(running.folders.root.path())?.is_empty());
     running.server.shutdown().await;
     Ok(())
 }
@@ -290,10 +290,14 @@ async fn a_recording_comes_back_from_a_copy_and_moves_with_the_server() -> Resul
     let Calling {
         running,
         mut tab,
+        conversation,
         id,
-        ..
     } = calling().await?;
     let address = format!("/files/{}", record_something(&mut tab, &id, false).await?);
+    // A second one waits in the bin, and moves as well.
+    let binned = record_something(&mut tab, &id, false).await?;
+    tab.done(json!({"type": "removeAttachment", "conversationId": conversation, "id": binned}))
+        .await?;
     tab.done(hang_up(&id)).await?;
 
     let password = "uma senha guardada";
@@ -327,16 +331,23 @@ async fn a_recording_comes_back_from_a_copy_and_moves_with_the_server() -> Resul
         .context("no database in the package")?;
     let there = root.join("there");
     restore(&there, None, &database)?;
-    assert_eq!(sounds_in(&there)?, 1);
+    let sounds = sounds_in(&there)?;
+    assert_eq!(sounds.len(), 2);
+    // Of the server alone: a bot that runs as another user opens none.
+    #[cfg(unix)]
+    for sound in sounds {
+        use std::os::unix::fs::PermissionsExt;
+
+        assert_eq!(fs::metadata(&sound)?.permissions().mode() & 0o777, 0o600);
+    }
     Ok(())
 }
 
-/// How many recordings are on the disk under `folder`.
-fn sounds_in(folder: &Path) -> Result<usize> {
-    let sounds = files_under(folder)?.into_iter();
-    Ok(sounds
-        .filter(|path| path.extension().is_some_and(|one| one == "wav"))
-        .count())
+/// The recordings on the disk under `folder`.
+fn sounds_in(folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut sounds = files_under(folder)?;
+    sounds.retain(|path| path.extension().is_some_and(|one| one == "wav"));
+    Ok(sounds)
 }
 
 /// Records the call, or stops.
@@ -358,6 +369,8 @@ async fn record_something(tab: &mut Tab, id: &str, said: bool) -> Result<String>
             frame["type"] == "attachments" && frame["attachments"][0]["recorded"].is_object()
         })
         .await?;
-    let told = &told.last().context("no frame")?["attachments"][0];
+    let files = told.last().context("no frame")?["attachments"].as_array();
+    // The latest of them is the one just made.
+    let told = files.and_then(|files| files.last()).context("no file")?;
     Ok(told["id"].as_str().context("no file")?.to_owned())
 }

@@ -4,6 +4,7 @@
 //! that did not change since the copy before is shared with it, not written again.
 
 use std::{
+    collections::HashSet,
     ffi::OsString,
     fs::{self, File},
     io,
@@ -127,7 +128,7 @@ pub fn restore(
         if let Some(aside) = &aside {
             share(files, &files_beside(aside))?;
         }
-        Ok(bring_back(&files_beside(file), files)?)
+        bring_back(&files_beside(file), files, &recordings(&incoming)?)
     });
     if ready.is_err() {
         remove(&incoming)?;
@@ -206,8 +207,8 @@ fn share(files: &Path, into: &Path) -> io::Result<()> {
 }
 
 /// Copies the attachments of a copy to where the server keeps them, leaving the ones already
-/// there. Never shared: the agents can read these.
-fn bring_back(kept: &Path, files: &Path) -> io::Result<()> {
+/// there. Never shared: the agents can read these, but for the ones in `alone`.
+fn bring_back(kept: &Path, files: &Path, alone: &HashSet<PathBuf>) -> Result<(), StoreError> {
     for file in files_in(kept)? {
         let target = files.join(&file);
         if target.try_exists()? {
@@ -222,9 +223,29 @@ fn bring_back(kept: &Path, files: &Path) -> io::Result<()> {
             make_folder(conversation)?;
         }
         fs::copy(kept.join(&file), &target)?;
-        open_to_agents(&target, 0o644)?;
+        let mode = if alone.contains(&file) { 0o600 } else { 0o644 };
+        open_to_agents(&target, mode)?;
     }
     Ok(())
+}
+
+/// The files the database keeps for one person alone, which no bot opens: the recordings of
+/// calls, those in its bin included.
+fn recordings(database: &Path) -> Result<HashSet<PathBuf>, StoreError> {
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    // A copy from before calls were recorded has none, and no column to ask.
+    let sql = "SELECT EXISTS (SELECT 1 FROM pragma_table_info('attachments')
+        WHERE name = 'recorded')";
+    if !connection.query_row(sql, [], |row| row.get::<_, bool>(0))? {
+        return Ok(HashSet::new());
+    }
+    let sql = "SELECT '', conversation_id, id || '.' || extension FROM attachments
+        WHERE recorded IS NOT NULL
+        UNION ALL SELECT ?1, f.conversation_id, f.file_id || '.' || f.extension FROM bin_files f
+        JOIN bin_rows r ON r.entry = f.entry AND r.tbl = 'attachments'
+            AND r.old ->> 'id' = f.file_id
+        WHERE r.old ->> 'recorded' IS NOT NULL";
+    Ok(paths(&connection, sql)?.into_iter().collect())
 }
 
 /// Copies the file next to the database and checks the copy, so that what is checked is what is
@@ -335,6 +356,11 @@ fn keep_attachments(
 pub(crate) fn attached_files(connection: &Connection) -> rusqlite::Result<Vec<PathBuf>> {
     let sql = "SELECT '', conversation_id, id || '.' || extension FROM attachments
         UNION ALL SELECT ?1, conversation_id, file_id || '.' || extension FROM bin_files";
+    paths(connection, sql)
+}
+
+/// What `sql` selects as the folder of the bin or none, the conversation and the file name.
+fn paths(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<PathBuf>> {
     let mut query = connection.prepare(sql)?;
     let files = query.query_map([BIN_FILES], |row| {
         let folder = PathBuf::from(row.get::<_, String>(0)?);
@@ -452,8 +478,9 @@ pub(crate) fn bring_back_attached(
     if missing.is_empty() {
         return Ok(());
     }
+    let alone = recordings(database)?;
     for backup in backups(folder)?.iter().rev() {
-        bring_back(&files_beside(&backup.path), files)?;
+        bring_back(&files_beside(&backup.path), files, &alone)?;
     }
     Ok(())
 }
