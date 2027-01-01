@@ -81,7 +81,7 @@ photographed('linking the e-mail with the address and the password alone', 'sc-c
 photographed('an e-mail the program finds nothing of', 'sc-conta-email-nao-achou', async (page) => {
   await linkEmail(page, 'marina@nada.exemplo.com')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('Não achei como entrar neste e-mail')
+  await expect(page.getByRole('alert')).toContainText('Não foi possível localizar o servidor deste e-mail')
   await expect(page.getByLabel(/Servidor|Porta/)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Pedir ajuda a um bot' })).toBeVisible()
 })
@@ -97,7 +97,7 @@ test('asking a bot for help opens a conversation with the request written', asyn
   await linkEmail(page, 'marina@nada.exemplo.com')
   await page.getByRole('button', { name: 'Ligar', exact: true }).click()
   await page.getByRole('button', { name: 'Pedir ajuda a um bot' }).click()
-  await expect(page.getByRole('textbox')).toHaveValue(/Não consegui ligar o meu e-mail/)
+  await expect(page.getByRole('textbox')).toHaveValue(/Não foi possível conectar meu e-mail/)
 })
 
 photographed('tying the chat of Telegram', 'sc-telegram', async (page) => {
