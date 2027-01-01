@@ -455,8 +455,8 @@ const oneTouch = async (page: Page) => {
 const linkingBot = async (page: Page) => {
   await oneTouch(page)
   const form = page.getByRole('dialog', { name: 'Telegram' })
-  await form.getByRole('button', { name: 'Ligar o Telegram' }).click()
-  await expect(form.getByRole('link', { name: 'Ligar o Telegram' })).toBeVisible()
+  await form.getByRole('button', { name: 'Conectar o Telegram' }).click()
+  await expect(form.getByRole('link', { name: 'Conectar o Telegram' })).toBeVisible()
 }
 
 /** Its dialog once the number is linked, with what is to be typed at the service. */

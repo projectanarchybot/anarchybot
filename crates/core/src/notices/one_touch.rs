@@ -151,7 +151,9 @@ impl Core {
         }
         let central = inner.central.clone().ok_or(CoreError::Offline)?;
         if !central.offers().is_some_and(|offers| offers.telegram) {
-            return Err(CoreError::Invalid("Telegram cannot be linked this way yet"));
+            return Err(CoreError::Invalid(
+                "Telegram cannot be connected this way yet",
+            ));
         }
         let name = inner.store.server_name().await?;
         let name = name.unwrap_or_else(|| UNNAMED.to_owned());

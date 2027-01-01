@@ -16,12 +16,12 @@ test('Telegram is linked by one touch, with nothing to copy', async ({ page }) =
   await expect(form).toContainText('Para apagar @seu_time_bot também no Telegram')
   await expect(form.getByRole('link', { name: 'Apagar no Telegram' })).toHaveAttribute('href', 'https://t.me/BotFather?start=deletebot')
   await expect(form.getByLabel('Token do bot')).toHaveCount(0)
-  await form.getByRole('button', { name: 'Ligar o Telegram' }).click()
+  await form.getByRole('button', { name: 'Conectar o Telegram' }).click()
 
-  await expect(form.getByRole('link', { name: 'Ligar o Telegram' })).toHaveAttribute('href', THE_BOT)
+  await expect(form.getByRole('link', { name: 'Conectar o Telegram' })).toHaveAttribute('href', THE_BOT)
   await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
   await expect(form).toContainText('toque em Iniciar e depois em Criar o meu bot')
-  await expect(form).toContainText('pode pedir a chave dele de novo')
+  await expect(form).toContainText('pode solicitar a chave dele novamente')
   await expect(form).not.toContainText('BotFather')
 })
 
@@ -29,8 +29,8 @@ test('Telegram is linked by one touch, with nothing to copy', async ({ page }) =
 test('with the invitation on screen, Fechar closes in the advanced mode', async ({ page }) => {
   await page.goto(`/?scene=ties${SETTINGS}/avisos`)
   const form = await disconnectTelegram(page)
-  await form.getByRole('button', { name: 'Ligar o Telegram' }).click()
-  await expect(form.getByRole('link', { name: 'Ligar o Telegram' })).toBeVisible()
+  await form.getByRole('button', { name: 'Conectar o Telegram' }).click()
+  await expect(form.getByRole('link', { name: 'Conectar o Telegram' })).toBeVisible()
   await expect(form.getByLabel('Token do bot')).toBeVisible()
 
   const close = form.locator('button[type=submit]')
@@ -44,6 +44,6 @@ test('without our bot, the simple mode says it is not there yet', async ({ page 
   await page.goto(`/?scene=day${SETTINGS}/avisos`)
   const form = await disconnectTelegram(page)
 
-  await expect(form).toContainText('Ainda não dá para ligar o Telegram por aqui.')
+  await expect(form).toContainText('Ainda não é possível conectar o Telegram por aqui.')
   await expect(form.getByLabel('Token do bot')).toHaveCount(0)
 })
