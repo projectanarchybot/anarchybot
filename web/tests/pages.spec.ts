@@ -14,7 +14,7 @@ test('the latest page shows beside the list, which can be searched', async ({ pa
   await open(page, '#/paginas')
 
   await expect(heading(page, 'Viagem para Recife')).toBeVisible()
-  await expect(page.getByText('Rui mantém em dia. Atualizada hoje, 9:14')).toBeVisible()
+  await expect(page.getByText('Rui mantém atualizada. Atualizada hoje, 9:14')).toBeVisible()
   await page.getByRole('searchbox', { name: 'Buscar uma página' }).fill('vacina')
   await expect(page.getByRole('link', { name: /Plano de estudo/ })).toHaveCount(0)
   await page.getByRole('link', { name: /Vacinas do Thor/ }).click()

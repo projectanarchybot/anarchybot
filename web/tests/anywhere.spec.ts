@@ -13,7 +13,7 @@ async function open(page: Page, places = '') {
 test('a certificate that is not replaced is said in the card, with what to do', async ({ page }) => {
   await open(page, 'failing')
   await expect(card(page)).toContainText('O que já estava aberto continua funcionando.')
-  await expect(card(page)).toContainText('O cadeado vence em 6 dias')
+  await expect(card(page)).toContainText('O certificado vence em 6 dias')
   await press(page, 'Ver')
   await expect(dialog(page, 'Certificado do site')).toContainText('porta 443')
 })
@@ -60,7 +60,7 @@ test('the devices that came in through the account are listed, and each one leav
   await expect(card(page)).toContainText('Chrome · Windows')
   // No other device is brought in by a code, nor a server by what is typed.
   await expect(card(page, 'Acesso').getByRole('button', { name: 'Entrar em outro aparelho' })).toHaveCount(0)
-  await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Pôr um servidor' })).toHaveCount(0)
+  await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Adicionar um servidor' })).toHaveCount(0)
   await expect(card(page, 'Seus servidores').getByRole('button', { name: 'Abrir o site' })).toBeVisible()
   expect(problems).toEqual([])
 })

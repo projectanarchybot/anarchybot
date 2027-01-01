@@ -6,7 +6,7 @@ const NOW = '2026-12-22T14:33:00-03:00'
 async function openUsage(page: Page) {
   await page.clock.setFixedTime(NOW)
   await page.goto('/?scene=still#/uso')
-  await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Consumo' })).toBeVisible()
 }
 
 const chart = (page: Page) => page.getByRole('slider', { name: 'Por dia' })
@@ -22,7 +22,7 @@ test('the month shows what was spent, where it goes and who spent it', async ({ 
   await expect(nina).toContainText('3 h 12')
   await expect(nina).toContainText('91%')
   await expect(page.getByRole('row', { name: /Dora/ })).toContainText('Sem limite')
-  await expect(page.getByRole('link', { name: 'Uso', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('link', { name: 'Consumo', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
 test('each day is told under the pointer and by the arrows', async ({ page }) => {
@@ -53,8 +53,8 @@ test('on the phone, it is reached through the page of apps, with a list of month
   await page.clock.setFixedTime(NOW)
   await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Apps' }).click()
-  await expect(page.getByRole('listitem').filter({ hasText: 'Uso' })).toContainText(/em dezembro/)
-  await page.getByRole('link', { name: 'Uso', exact: true }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Consumo' })).toContainText(/em dezembro/)
+  await page.getByRole('link', { name: 'Consumo', exact: true }).click()
   await expect(page.getByRole('main')).toContainText(/Neste ritmo, US\$\s26 até o fim do mês/)
   await expect(page.getByRole('listitem').filter({ hasText: 'Nina' })).toContainText('64 respostas, 91% do limite')
   await expect(page.getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'page')

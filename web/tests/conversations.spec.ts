@@ -60,7 +60,7 @@ for (const [device, viewport] of [
     await sheet.getByRole('button', { name: 'Anexar' }).click()
     await (await chooser).setFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.alloc(3000) })
     await expect(sheet.getByRole('listitem').filter({ hasText: 'nota.txt' })).toContainText('3 KB')
-    await sheet.getByRole('button', { name: 'Tirar nota.txt' }).click()
+    await sheet.getByRole('button', { name: 'Remover nota.txt' }).click()
     await expect(sheet.getByRole('link', { name: 'nota.txt' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(sheet).toHaveCount(0)

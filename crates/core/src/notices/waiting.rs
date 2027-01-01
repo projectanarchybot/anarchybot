@@ -350,8 +350,8 @@ mod tests {
         assert_eq!(
             said,
             told(
-                "4 coisas esperam você",
-                "Marcar uma caixinha, um passo no navegador e 2 respostas",
+                "4 itens aguardam você",
+                "Marcar uma caixa, um passo no navegador e 2 respostas",
                 WAITING,
                 HOME,
             )

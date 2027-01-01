@@ -21,7 +21,7 @@ test('a meeting in writing ends in a record, and a confirmed task is on the boar
   await press(page, 'Começar agora')
 
   const record = page.getByRole('region', { name: /, 1 min$/ })
-  await record.getByRole('button', { name: 'Pôr 1 no Quadro' }).click()
+  await record.getByRole('button', { name: 'Adicionar 1 ao Quadro' }).click()
   const offered = record.getByRole('button', { name: /no Quadro$/ })
   await expect(offered).toHaveCount(0)
   await page.reload()

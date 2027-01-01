@@ -49,7 +49,7 @@ test('another program asks a bot with its key, and loses the access', async ({ p
   await expect(asked).toContainText('echo Pronto')
   await expect(asked).toContainText('Nina,')
   await asked.getByRole('button', { name: 'Remover o acesso' }).click()
-  await dialog(page, 'Tirar o acesso de Editor?').getByRole('button', { name: 'Remover o acesso' }).click()
+  await dialog(page, 'Remover o acesso de Editor?').getByRole('button', { name: 'Remover o acesso' }).click()
   await expect(apps).toContainText('Desativado até você criar uma chave.')
   expect((await ask()).status()).toBe(401)
 })

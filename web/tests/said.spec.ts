@@ -89,7 +89,7 @@ test('a message, or one file of it, is taken away only after the window says wha
   await optionsOf(page, 'p1')
   await press(page, 'Apagar')
   const whole = dialog(page, 'Apagar esta mensagem?')
-  await expect(whole).toContainText('A resposta dela e a foto junto também saem. Nina deixa de levar isso em conta.')
+  await expect(whole).toContainText('A resposta dela e a foto junto também saem. Nina deixa de considerar isso.')
   await whole.getByRole('button', { name: 'Cancelar' }).click()
   await expect(whole).toHaveCount(0)
 
@@ -99,7 +99,7 @@ test('a message, or one file of it, is taken away only after the window says wha
   expect(await server.reply('erase')).toEqual({ type: 'erase', request: expect.any(Number), conversationId: 'c1', messageId: 'p1' })
   await expect(whole).toHaveCount(0)
 
-  await press(page, 'Tirar painel.jpg')
+  await press(page, 'Remover painel.jpg')
   const file = dialog(page, 'Apagar esta foto?')
   await file.getByRole('button', { name: 'Apagar', exact: true }).click()
   expect(await server.reply('erase')).toMatchObject({ messageId: 'p1', attachmentId: 'foto' })

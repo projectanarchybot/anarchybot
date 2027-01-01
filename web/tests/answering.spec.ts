@@ -21,7 +21,7 @@ async function answering(page: Page): Promise<Server> {
   server.tell({ type: 'message', conversationId: 'c1', message: { ...message, at: Date.now() } })
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
-  await expect(page.getByText('Nina pensando', { exact: true })).toBeVisible()
+  await expect(page.getByText('Nina processando', { exact: true })).toBeVisible()
   return server
 }
 
@@ -110,7 +110,7 @@ test('a step is said beside the small visor, changes with the next, and a short 
   step(server, 'b.rs', 'done')
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   await expect(sentence(page, 'Lendo b.rs')).toHaveCount(0)
-  await expect(page.getByText('Nina pensando', { exact: true })).toBeVisible()
+  await expect(page.getByText('Nina processando', { exact: true })).toBeVisible()
 })
 
 test('words come with the mark of the bot, and a step after them shows under the text', async ({ page }) => {

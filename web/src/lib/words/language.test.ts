@@ -14,7 +14,7 @@ const OF = { pt: /(^|[/-])pt\.(ts|json)$/, en: /(^|[/-])en\.(ts|json)$/, es: /(^
  * with an honest use, as the sleeping of a computer, is left to whoever reviews.
  */
 const FORBIDDEN = {
-  pt: ['pensando', 'dormindo', 'descansando', 'prontinho', 'ops', 'beleza', 'não consegui', 'não concluído'],
+  pt: ['pensando', 'dormindo', 'descansando', 'prontinho', 'ops', 'beleza', 'não consegui', 'não deu'],
   en: ['asleep', 'oops', 'all set!', 'i couldn’t', 'i could not', 'your yes'],
   es: ['pensando', 'durmiendo', 'descansando', 'listo!', 'ups', 'no pude', 'tu sí'],
 }

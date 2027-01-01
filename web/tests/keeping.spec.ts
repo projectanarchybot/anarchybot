@@ -24,7 +24,7 @@ test('a message not sent survives a reload and goes again with its own id', asyn
 test('a message not sent can be taken out for good', async ({ page }) => {
   const server = await openConversation(page)
   await sayRefused(server, page, 'Deixa pra lá')
-  await page.getByRole('button', { name: 'Tirar' }).click()
+  await page.getByRole('button', { name: 'Remover' }).click()
   await expect(page.getByText('Deixa pra lá')).toHaveCount(0)
 
   await page.reload()

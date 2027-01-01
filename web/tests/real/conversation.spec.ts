@@ -130,7 +130,7 @@ test('a favourite, what is kept for later and the line of what waits are kept by
   await expect(lines).toContainText(['echo um', 'echo dois'])
   await page.getByRole('button', { name: 'Descer: echo um' }).click()
   await expect(lines).toContainText(['echo dois', 'echo um'])
-  await page.getByRole('button', { name: 'Tirar: echo dois' }).click()
+  await page.getByRole('button', { name: 'Remover: echo dois' }).click()
   await expect(lines).toHaveCount(1)
 
   await page.reload()

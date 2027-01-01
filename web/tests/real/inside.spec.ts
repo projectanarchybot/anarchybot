@@ -53,7 +53,7 @@ test('the details keep the folders, and a table is made, filled and downloaded',
   await path.fill(join(server.home, 'nada'))
   await folders.getByRole('button', { name: 'Salvar' }).click()
   await expect(folders.getByRole('alert')).toContainText('A pasta não existe')
-  await folders.getByRole('button', { name: /^Tirar / }).click()
+  await folders.getByRole('button', { name: /^Remover / }).click()
   await path.fill(join(server.home, 'loja'))
   await folders.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('button', { name: 'Pastas Só loja' })).toBeVisible()

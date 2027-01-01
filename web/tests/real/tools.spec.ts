@@ -15,7 +15,7 @@ test('a tool of the person is added, given to a bot and asks before it acts', as
 
   await createAgent(page, 'Nina', { program: 'Loja' })
   await begin(page, 'bash make')
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await expect(card.getByRole('code')).toHaveText('make')
   await card.getByRole('button', { name: 'Autorizar' }).click()
 

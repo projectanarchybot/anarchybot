@@ -66,7 +66,7 @@ test('what changed is read of the running version, and of a newer one before tak
 
 test('a version that passed ill, or was stopped, is said on its row', async ({ page }) => {
   let program = await openSettings(page, 'back')
-  await expect(program).toContainText('A 1.5 deu problema e o anarchy voltou para esta. Nada se perdeu')
+  await expect(program).toContainText('A 1.5 apresentou problema e o anarchy voltou para esta. Nada se perdeu')
   await expect(program).not.toContainText('Atualizado')
   await expect(program.getByRole('button', { name: 'Procurar' })).toBeVisible()
 
@@ -74,7 +74,7 @@ test('a version that passed ill, or was stopped, is said on its row', async ({ p
   await expect(program).toContainText('O que foi escrito desde hoje, 9:12 ficou guardado à parte')
 
   program = await openSettings(page, 'stopped')
-  await expect(program).toContainText('A 1.5 foi parada para um conserto. A próxima chega sozinha')
+  await expect(program).toContainText('A 1.5 foi interrompida para correção. A próxima chega sozinha')
   await expect(program).toContainText('Atualizado')
 })
 

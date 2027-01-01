@@ -12,7 +12,7 @@ const said = (page: Page, words: string) => page.locator('article').last().getBy
 test('a yes for this request lets the same pass until it ends', async ({ page, server }) => {
   await withNina(page, server)
   await begin(page, 'use bash make ; bash make')
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await card.getByRole('button', { name: 'Somente nesta solicitação' }).click()
   // Each use says its own words, apart from the ones before the next.
   await expect(said(page, 'yes')).toHaveCount(2)

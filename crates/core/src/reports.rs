@@ -496,7 +496,9 @@ mod tests {
             "- Abre às 8 [[1]](https://um.example/a) [[2]](https://dois.example/b) \
              (as fontes discordam)"
         ));
-        assert!(words_of(&file).contains("## Não consegui confirmar\n\n- O preço em fevereiro"));
+        assert!(
+            words_of(&file).contains("## Não foi possível confirmar\n\n- O preço em fevereiro")
+        );
         Ok(())
     }
 

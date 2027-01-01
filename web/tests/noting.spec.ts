@@ -37,7 +37,7 @@ test('a meeting is noted, paused, finished, and its tasks go to the board only a
   const record = page.getByRole('region', { name: /^Reunião anotada/ })
   await expect(record).toContainText('Combinamos o passeio de sábado')
   await expect(card(page)).toHaveCount(0)
-  await record.getByRole('button', { name: 'Pôr 1 no Quadro' }).click()
+  await record.getByRole('button', { name: 'Adicionar 1 ao Quadro' }).click()
   await expect(record).toContainText('no Quadro')
   expect(problems).toEqual([])
 })

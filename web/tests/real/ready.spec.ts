@@ -3,7 +3,7 @@ import { problemsOf } from '../problems'
 import { putReady } from '../readyThings'
 import { createAgent, enter, go, test } from './server'
 
-const offered = (page: Page) => page.getByRole('main').getByRole('button', { name: /^Pôr / })
+const offered = (page: Page) => page.getByRole('main').getByRole('button', { name: /^Adicionar / })
 
 /** Removes what was just put, from the page it opened on. */
 async function remove(page: Page): Promise<void> {
@@ -51,13 +51,13 @@ test('what the person has is told apart, and an app not linked does not keep a t
   await enter(page, server)
   await createAgent(page, 'Vera')
   await go(page, '#/prontos/bots')
-  await page.getByRole('button', { name: 'Pôr Contas do mês' }).click()
+  await page.getByRole('button', { name: 'Adicionar Contas do mês' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Precisa do app E-mail, que ainda não está ligado.')
+  await expect(dialog).toContainText('Precisa do app E-mail, que ainda não está conectado.')
   await putReady(dialog, 'Vera')
   await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue('Tobias')
   await go(page, '#/prontos/bots')
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Contas do mês' })).toContainText('Você já tem')
-  await expect(page.getByRole('button', { name: 'Pôr Contas do mês' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Adicionar Contas do mês' })).toHaveCount(0)
   expect(problems).toEqual([])
 })

@@ -6,7 +6,7 @@ async function asking(page: Page, server: RealServer) {
   await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'use bash make')
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await expect(card.getByRole('code')).toHaveText('make')
   return card
 }

@@ -268,7 +268,7 @@ const pt = {
     sameWay: 'Atualize da mesma forma que instalou.',
     serverOld: 'Atualize o servidor',
     askCarer: 'Peça a quem administra o servidor, ou atualize pelo celular.',
-    label: { day: 'Hoje', next: 'Próximo compromisso', waiting: 'Pedidos', talk: 'Falar com o bot' },
+    label: { day: 'Hoje', next: 'Próximo compromisso', waiting: 'Solicitações', talk: 'Falar com o bot' },
     enterByPhone: 'Entrar pelo celular',
     unlockPhone: 'Desbloqueie o celular, entre no anarchy nele e tente novamente.',
     noPhone: 'Não foi possível encontrar o celular.',

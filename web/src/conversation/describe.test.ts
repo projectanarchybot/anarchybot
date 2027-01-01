@@ -14,6 +14,6 @@ test('a bot stopped by the limit of the day says so, its own or of all', () => {
 
 test('a pause for the part kept for the person is told apart from a limit', () => {
   const paused = { agentId: 'n', state: 'paused', until: 0 } as const
-  expect(title({ ...paused, kept: true })).toBe('Nina is waiting: what is left is yours')
+  expect(title({ ...paused, kept: true })).toBe('Nina is waiting: the rest is reserved for you')
   expect(title(paused)).toBe('Nina is waiting for the limit')
 })

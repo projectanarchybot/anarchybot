@@ -155,7 +155,7 @@ test('the apps of the menu are moved, between home and the page of apps', async 
   // Taking an app out and putting it back leaves the others where they were put.
   await page.evaluate(() => (location.hash = '#/apps'))
   await page.getByRole('button', { name: 'Arrumar o menu' }).click()
-  await page.getByRole('button', { name: 'Tirar Quadro do menu' }).click()
+  await page.getByRole('button', { name: 'Remover Quadro do menu' }).click()
   await expect(app('Quadro')).toHaveCount(0)
   await expect(bar.locator('li > a')).toContainText(['Fluxos', 'Conversas', 'Rotinas', 'Automações'])
   expect(problems).toEqual([])

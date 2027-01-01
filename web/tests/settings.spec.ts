@@ -97,8 +97,8 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
   const connectors = card(page, 'Adicionados por você')
   await expect(connectors).toContainText('14 ferramentas')
   await expect(connectors).toContainText('Entrar novamente')
-  await connectors.getByRole('switch', { name: 'Ligar GitHub' }).uncheck()
-  await expect(connectors.getByRole('switch', { name: 'Ligar GitHub' })).not.toBeChecked()
+  await connectors.getByRole('switch', { name: 'Ativar GitHub' }).uncheck()
+  await expect(connectors.getByRole('switch', { name: 'Ativar GitHub' })).not.toBeChecked()
 
   await page.getByRole('button', { name: 'Adicionar o seu' }).click()
   const form = dialog(page, 'Adicionar o seu')
@@ -138,7 +138,7 @@ test('a connector is signed in to in another tab, or with the address it stopped
   await stopped.fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
   await form.getByRole('button', { name: 'Concluir' }).click()
   await expect(form).toHaveCount(0)
-  await expect(connectors.getByRole('switch', { name: 'Ligar Agenda' })).toBeChecked()
+  await expect(connectors.getByRole('switch', { name: 'Ativar Agenda' })).toBeChecked()
 
   await connectors.getByRole('button', { name: /^Agenda/ }).click()
   await dialog(page, 'Conector').getByRole('button', { name: 'Sair da conta' }).click()
@@ -186,7 +186,7 @@ test('a key in the vault is kept, given to agents and deleted, and never shown',
 test('a backup can be made now, and how to restore it is explained', async ({ page }) => {
   await openSettings(page)
   const backup = card(page, 'Backup')
-  await expect(backup).toContainText('14 dias seguidos com cópia')
+  await expect(backup).toContainText('14 dias seguidos com backup')
   await backup.getByRole('button', { name: 'Executar agora' }).click()
   await backup.getByRole('button', { name: 'Restaurar' }).click()
   await expect(backup).toContainText('anarchy-bot restore')
@@ -195,7 +195,7 @@ test('a backup can be made now, and how to restore it is explained', async ({ pa
 
 test('another browser can be ended and the code changed, both after asking', async ({ page }) => {
   await openSettings(page)
-  const access = card(page, 'Acesso')
+  const access = page.getByRole('region', { name: 'Acesso', exact: true })
   await expect(access).toContainText('Você')
   await access.getByRole('button', { name: 'Encerrar' }).click()
   await dialog(page, 'Encerrar Celular?').getByRole('button', { name: 'Encerrar' }).click()

@@ -159,7 +159,7 @@ test('a hidden word is listed covered, shown when asked and taken off the list',
 
   await form.getByRole('button', { name: 'Mostrar' }).click()
   await expect(form.getByRole('listitem')).toContainText('abacaxi')
-  await form.getByRole('button', { name: 'Tirar' }).click()
+  await form.getByRole('button', { name: 'Remover' }).click()
   await expect(form.getByRole('listitem')).toHaveCount(0)
 })
 

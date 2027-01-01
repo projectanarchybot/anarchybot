@@ -30,7 +30,7 @@ async function copies(page: Page) {
   return opened
 }
 
-const firstCopy = (opened: Locator) => opened.getByRole('radio', { name: /^Cópia de/ }).first()
+const firstCopy = (opened: Locator) => opened.getByRole('radio', { name: /^Backup de/ }).first()
 
 async function confirming(page: Page) {
   const choosing = await copies(page)

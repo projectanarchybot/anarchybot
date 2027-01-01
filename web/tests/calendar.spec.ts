@@ -75,7 +75,7 @@ test('a routine takes more hours, and what to do while it is still going', async
   await page.getByRole('radio', { name: /Pular esta vez/ }).check()
   await save(page)
   await expect(main(page).getByRole('link', { name: /Conferir os testes da noite/ })).toContainText('7:00 e 8:00')
-  await page.getByRole('button', { name: 'Tirar 7:00' }).click()
+  await page.getByRole('button', { name: 'Remover 7:00' }).click()
   await save(page)
   await expect(page.getByLabel('Hora', { exact: true })).toHaveValue('08:00')
   await expect(page.getByRole('radio', { name: /Pular esta vez/ })).toBeChecked()

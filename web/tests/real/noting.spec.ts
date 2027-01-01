@@ -22,7 +22,7 @@ test('a meeting is noted over a network that falls, with the page closed and ope
     down = false
     const record = page.getByRole('region', { name: /^Reunião anotada/ })
     await expect(record).toContainText('Combinaram o passeio de sábado.', { timeout: 40_000 })
-    await record.getByRole('button', { name: 'Pôr 1 no Quadro' }).click()
+    await record.getByRole('button', { name: 'Adicionar 1 ao Quadro' }).click()
     await expect(record).toContainText('no Quadro')
     await page.reload()
     await expect(record).toContainText('Sair às 8')

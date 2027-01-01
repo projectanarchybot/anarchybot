@@ -22,7 +22,7 @@ test('the window opens from the month, tells each account and lets another one b
   await expect(main).toContainText('Plano Max')
   await expect(main).toContainText('80% restante')
   await expect(main).toContainText('Renova hoje, 17:10')
-  await expect(main).toContainText('Acaba antes, amanhã')
+  await expect(main).toContainText('Termina antes, amanhã')
   await expect(inLine(page, 'Claude, Trabalho')).toContainText('Seg., 9:00')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Volta às 16:40')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Chegou no limite')
@@ -39,7 +39,7 @@ test('the window opens from the month, tells each account and lets another one b
 
   await limitsWindow(page).getByRole('button', { name: 'Fechar' }).click()
   await expect(limitsWindow(page)).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Consumo' })).toBeVisible()
 })
 
 test('an account is added from the window, which stays open', async ({ page }) => {
@@ -75,7 +75,7 @@ test('on the phone the limits are a screen of their own, with the way back to th
   await expect(account(page, 'Claude, Pessoal')).toContainText('25% restante')
   await expect(page.getByRole('button', { name: /restante do limite|chegou no limite|Limite do (Claude|Codex)/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Consumo' })).toBeVisible()
 })
 
 test('the month tells what kind of asking it went to', async ({ page }) => {
@@ -89,7 +89,7 @@ test('the month tells what kind of asking it went to', async ({ page }) => {
 test('the part kept, the spare and the limit of the day are changed in the settings', async ({ page }) => {
   await open(page, '/?scene=still#/configuracoes')
   const card = tightCard(page)
-  await expect(card).toContainText('20% de cada limite fica só para as suas conversas')
+  await expect(card).toContainText('20% de cada limite é reservado para as suas conversas')
   await keepThirty(page)
 
   await expect(card).toContainText('Codex, GPT-5.6. Responde se a principal cair')

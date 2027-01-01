@@ -94,7 +94,7 @@ for (const answer of ['Continuar', 'Pausar']) {
     await expect(card).toHaveCount(0)
     await expect(page.getByRole('status').first()).not.toContainText('espera você')
     await page.getByRole('link', { name: 'Rotinas' }).first().click()
-    await expect(page.getByRole('switch', { name: 'Ligar Contas que vencem' })).toBeChecked({ checked: answer === 'Continuar' })
+    await expect(page.getByRole('switch', { name: 'Ativar Contas que vencem' })).toBeChecked({ checked: answer === 'Continuar' })
   })
 }
 
@@ -102,7 +102,7 @@ async function linkMail(page: Page) {
   await open(page, '/?scene=day#/email')
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
-  await press(page, 'Ligar')
+  await press(page, 'Conectar')
   await expect(page.getByRole('heading', { name: 'E-mail conectado' })).toBeVisible()
 }
 
@@ -134,7 +134,7 @@ test('on a phone the offer of a calendar is a screen of its own, and may be decl
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/?scene=day#/agenda')
   await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
-  await press(page, 'Ligar')
+  await press(page, 'Conectar')
   await expect(page.getByRole('heading', { name: 'Agenda conectada' })).toBeVisible()
   await press(page, 'Agora não')
   await expect(page.getByRole('group', { name: 'Dias' })).toBeVisible()

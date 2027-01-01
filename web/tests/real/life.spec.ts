@@ -30,7 +30,7 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await page.getByLabel('Endereço do servidor').fill(at.calendar!)
     await page.getByLabel('Usuário').fill('ana')
     await page.getByLabel('Senha de aplicativo').fill(PASSWORD)
-    await press(page, 'Ligar')
+    await press(page, 'Conectar')
     await expect(page.getByRole('button', { name: /Reunião/ })).toBeVisible()
 
     await press(page, 'Agendar')
@@ -52,7 +52,7 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
       await fields.getByLabel('Servidor').fill('127.0.0.1')
       await fields.getByLabel('Porta').fill(port)
     }
-    await press(page, 'Ligar')
+    await press(page, 'Conectar')
     await page.getByRole('link', { name: 'Rita', exact: true }).click()
     await expect(page.getByText('Vem almoçar?')).toBeVisible()
     await press(page, 'Responder')

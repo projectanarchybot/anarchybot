@@ -31,7 +31,7 @@ test('Enter sends, Shift+Enter breaks the line, and the called agents answer in 
 
 test('authorizing shows the result, records the step and clears the request', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await card.getByRole('button', { name: 'Autorizar' }).click()
   await expect(card.getByRole('button', { name: 'Enviando sua resposta' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Autorizado' })).toBeVisible()
@@ -132,7 +132,7 @@ test('a new conversation starts with the chosen agents', async ({ page }) => {
   await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   // The latest team comes chosen.
-  for (const name of ['Nina', 'Ivo']) await dialog.getByRole('button', { name: `Tirar ${name}` }).click()
+  for (const name of ['Nina', 'Ivo']) await dialog.getByRole('button', { name: `Remover ${name}` }).click()
   await dialog.getByRole('combobox', { name: 'Adicionar bot' }).selectOption({ label: 'Dora' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha a tela de login')
   await page.keyboard.press('Enter')
@@ -154,7 +154,7 @@ test('the dialog keeps what was typed, calls with @ and gives the focus back', a
   await request.pressSequentially('Avisa o cliente, @to')
   await page.keyboard.press('Enter')
   await expect(request).toHaveValue('Avisa o cliente, @Tobias ')
-  await expect(dialog.getByRole('button', { name: 'Tirar Tobias' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Remover Tobias' })).toBeVisible()
 
   // The first Escape puts the list away, the next one the dialog.
   await request.pressSequentially('@')
@@ -183,7 +183,7 @@ test('a file chosen for a new conversation goes with it', async ({ page }) => {
   await page.goto('/?scene=still#/nova')
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.locator('input[type=file]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.alloc(3000) })
-  await expect(dialog.getByRole('button', { name: 'Tirar nota.txt' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Remover nota.txt' })).toBeVisible()
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Leia a nota')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('listitem').filter({ hasText: 'nota.txt' })).toContainText('3 KB')
@@ -264,7 +264,7 @@ test('the way back to the end says who waits, then who writes, and then nothing'
     await page.locator('[data-scroller]').hover()
     await page.mouse.wheel(0, -2000)
   }
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await expect(page.getByRole('button', { name: 'Ir para o fim' })).toHaveCount(0)
   await goUp()
   await page.getByRole('main').getByRole('button', { name: 'Nina espera você' }).click()
@@ -294,7 +294,7 @@ test('the way back to the end says who waits, then who writes, and then nothing'
 test('with fingers, a tap calls someone and the request can be allowed for the whole conversation', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   await page.goto('/?scene=still#/conversa/pix')
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await expect(card.getByText('A correção passou nos 38 testes.')).toBeVisible()
 
   await composer(page).tap()

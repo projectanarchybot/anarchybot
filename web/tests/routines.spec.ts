@@ -58,7 +58,7 @@ test('a routine takes a model of its own, and gives it back', async ({ page }) =
 
 test('a routine is turned off in the list', async ({ page }) => {
   await open(page)
-  const on = page.getByRole('switch', { name: 'Ligar Conferir os testes da noite' })
+  const on = page.getByRole('switch', { name: 'Ativar Conferir os testes da noite' })
   await expect(on).toBeChecked()
   await on.click()
   await expect(on).not.toBeChecked()
@@ -127,8 +127,8 @@ test('what is watched has its own card, is turned off there and a new one is mad
   await page.goto('/?scene=watch#/rotinas')
   await expect(kept(page).getByRole('listitem')).toContainText(['R$ 612 hoje. Avisa abaixo de R$ 550', 'Até três por dia', 'Página da escola. Nada mudou'])
 
-  await page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' }).click()
-  await expect(page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' })).not.toBeChecked()
+  await page.getByRole('switch', { name: 'Ativar Notícias de jardinagem' }).click()
+  await expect(page.getByRole('switch', { name: 'Ativar Notícias de jardinagem' })).not.toBeChecked()
 
   await page.getByRole('button', { name: 'Monitorar algo' }).click()
   await name(page).fill('Geladeira')
@@ -148,7 +148,7 @@ test('news of a watch is told in the conversation, where the watching can be sto
   await page.getByRole('button', { name: 'Parar de monitorar' }).click()
   await expect(page.getByRole('button', { name: 'Monitoramento encerrado' })).toBeVisible()
   await page.getByRole('link', { name: 'Rotinas' }).click()
-  await expect(page.getByRole('switch', { name: 'Ligar Passagem para Recife' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Ativar Passagem para Recife' })).not.toBeChecked()
 })
 
 test('a file a bot made is opened under its answer, with where it came from', async ({ page }) => {
@@ -182,7 +182,7 @@ async function hours(page: Page) {
   await page.getByRole('switch', { name: /Outros bots também/ }).check()
   await page.getByRole('group', { name: 'Quais também fazem' }).getByRole('switch', { name: /Tobias/ }).check()
   await page.getByRole('switch', { name: /Só falar quando houver novidade/ }).check()
-  await page.getByRole('switch', { name: /Contar só o que mudou/ }).check()
+  await page.getByRole('switch', { name: /Informar só o que mudou/ }).check()
   await page.getByRole('combobox', { name: 'Se o servidor estiver desligado' }).selectOption('always')
   await page.getByRole('combobox', { name: 'Máximo por dia' }).selectOption('3')
 }
@@ -196,7 +196,7 @@ test('a routine keeps to hours, is of several bots and is duplicated, the copy o
   await page.getByRole('button', { name: 'Duplicar' }).click()
   await expect(name(page)).toHaveValue('Conferir os testes da noite (cópia)')
   await save(page)
-  await expect(page.getByRole('switch', { name: 'Ligar Conferir os testes da noite (cópia)' })).not.toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Ativar Conferir os testes da noite (cópia)' })).not.toBeChecked()
 })
 
 photographed('the hours and the bots of a routine', 'routine-hours', async (page) => {

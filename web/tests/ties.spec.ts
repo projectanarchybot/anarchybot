@@ -47,7 +47,7 @@ async function notes(page: Page) {
 
 async function localAi(page: Page) {
   await page.goto('/?scene=ties#/configuracoes/modelos')
-  const offer = page.getByText('Achamos o Ollama neste computador')
+  const offer = page.getByText('Encontramos o Ollama neste computador')
   await offer.scrollIntoViewIfNeeded()
   return offer
 }

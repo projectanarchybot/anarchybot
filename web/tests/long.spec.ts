@@ -12,7 +12,7 @@ async function open(page: Page, conversation: Conversation): Promise<Server> {
   return server
 }
 
-const recap = (page: Page) => page.getByRole('region', { name: 'Onde paramos, há 6 dias' })
+const recap = (page: Page) => page.getByRole('region', { name: 'Última atividade há 6 dias' })
 const offer = (page: Page) => page.getByRole('region', { name: 'Isto parece outro assunto' })
 const scroller = (page: Page) => page.locator('[data-scroller]')
 

@@ -47,20 +47,20 @@ test('the words of the sentence are changed and kept', async ({ page }) => {
 
 test('an automation is turned off in the list, and a proposal is accepted', async ({ page }) => {
   await open(page)
-  const on = page.getByRole('switch', { name: 'Ligar Mando foto de um recibo' })
+  const on = page.getByRole('switch', { name: 'Ativar Mando foto de um recibo' })
   await on.click()
   await expect(on).not.toBeChecked()
 
   await pick(page, 'Lembrar do que atrasou')
-  await expect(page.getByText('Ao ligar, a rotina “Contas que vencem” para.')).toBeVisible()
-  await press(page, 'Ligar')
-  await expect(page.getByRole('switch', { name: 'Ligar Lembrar do que atrasou' })).toBeChecked()
+  await expect(page.getByText('Ao ativar, a rotina “Contas que vencem” é interrompida.')).toBeVisible()
+  await press(page, 'Ativar')
+  await expect(page.getByRole('switch', { name: 'Ativar Lembrar do que atrasou' })).toBeChecked()
 })
 
 test('why the last time did not work is said', async ({ page }) => {
   await open(page)
   await pick(page, 'Chega e-mail da escola')
-  await page.getByRole('button', { name: /Funcionou 12 vezes/ }).click()
+  await page.getByRole('button', { name: /Executada 12 vezes/ }).click()
   await expect(page.getByRole('dialog', { name: 'Últimas vezes' })).toContainText('O limite de uso foi atingido')
 })
 
@@ -102,7 +102,7 @@ test('what it would have done with what already happened is shown', async ({ pag
   await pick(page, 'Chega e-mail da escola')
   await press(page, 'Ver com o que já passou')
   const past = page.getByRole('dialog', { name: 'Nos últimos 30 dias' })
-  await expect(past).toContainText('Teria funcionado 14 vezes')
+  await expect(past).toContainText('Teria sido executada 14 vezes')
   await expect(past.getByRole('listitem')).toHaveCount(3)
   await past.getByRole('button', { name: 'Ver as 14' }).click()
   await expect(past.getByRole('listitem')).toHaveCount(14)
@@ -113,7 +113,7 @@ test('what it would have done with what already happened is shown', async ({ pag
 test('one time is taken back, after what does not come back is said', async ({ page }) => {
   await open(page)
   await pick(page, 'Mando foto de um recibo')
-  await page.getByRole('button', { name: /Funcionou 3 vezes/ }).click()
+  await page.getByRole('button', { name: /Executada 3 vezes/ }).click()
   const runs = page.getByRole('dialog', { name: 'Últimas vezes' })
   await expect(runs).toContainText('Anotou R$ 84,90')
   await expect(runs).toContainText('Desfeita por você')

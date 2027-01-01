@@ -20,16 +20,16 @@ photographed('the skills have those of the house and those of the store', 'store
 test('all twenty are seen, and one is added for the bot chosen, from the keyboard', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page)
-  const add = page.getByRole('button', { name: /^Pôr / })
+  const add = page.getByRole('button', { name: /^Adicionar / })
   await expect(add).toHaveCount(5)
   await page.getByRole('button', { name: 'Ver tudo: Da loja, feitas por nós' }).press('Enter')
   await expect(add).toHaveCount(20)
 
-  await page.getByRole('button', { name: 'Pôr Resumo da manhã' }).press('Enter')
+  await page.getByRole('button', { name: 'Adicionar Resumo da manhã' }).press('Enter')
   const asked = dialog(page, 'Resumo da manhã')
-  await expect(asked.getByRole('button', { name: 'Pôr', exact: true })).toBeDisabled()
+  await expect(asked.getByRole('button', { name: 'Adicionar', exact: true })).toBeDisabled()
   await asked.getByRole('switch', { name: /Nina/ }).press('Space')
-  await asked.getByRole('button', { name: 'Pôr', exact: true }).click()
+  await asked.getByRole('button', { name: 'Adicionar', exact: true }).click()
 
   await expect(asked).toHaveCount(0)
   await expect(add).toHaveCount(19)

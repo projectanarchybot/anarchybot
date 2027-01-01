@@ -69,7 +69,7 @@ test('a serious request answered outside the program shows its code', async ({ p
 
 test('a no may say why, and the bot gets it', async ({ page }) => {
   const server = await asked(page, command('a1'))
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await card.getByRole('button', { name: 'Informar o motivo da recusa' }).click()
   await expect(card.getByRole('heading', { name: 'O que faltou?' })).toBeFocused()
   await card.getByRole('radio', { name: 'Está errado' }).check()
@@ -83,12 +83,12 @@ test('what was answered stays short, with what it gave and where it came from', 
   await asked(page, done)
   await expect(page.getByText('Da rotina E-mails da manhã')).toBeVisible()
   await expect(page.getByText('Feito', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Nina quer rodar um comando' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Nina solicita: executar um comando' })).toHaveCount(0)
 })
 
 test('several are answered at once, never the serious one', async ({ page }) => {
   const server = await home(page, command('a1'), command('a2'), command('a3', { weight: 'hold' }))
-  const group = page.getByRole('region', { name: '3 pedidos esperam você' })
+  const group = page.getByRole('region', { name: '3 solicitações aguardam você' })
   await expect(group.getByRole('checkbox')).toHaveCount(2)
   await expect(group).toContainText('Responda você mesmo')
   await group.getByRole('button', { name: 'Autorizar os 2' }).click()
@@ -98,7 +98,7 @@ test('several are answered at once, never the serious one', async ({ page }) => 
 
 test('one the server leaves out of a group is told', async ({ page }) => {
   const server = await home(page, command('a1'), command('a2'))
-  const group = page.getByRole('region', { name: '2 pedidos esperam você' })
+  const group = page.getByRole('region', { name: '2 solicitações aguardam você' })
   await group.getByRole('checkbox').first().uncheck()
   await group.getByRole('button', { name: 'Autorizar o marcado' }).click()
   expect(await server.reply('answer', { error: 'it no longer waits', reason: 'invalid' })).toMatchObject({ approvalId: 'a2' })
@@ -117,7 +117,7 @@ test('what stands without asking is seen and taken back, one or all', async ({ p
   await expect(standing).toContainText('Nada ainda: tudo exige a sua aprovação.')
 
   const wait = page.getByRole('combobox', { name: 'Se eu não responder' })
-  await wait.selectOption({ label: 'O pedido vence em 7 dias' })
+  await wait.selectOption({ label: 'A solicitação vence em 7 dias' })
   await expect(wait).toHaveValue(String(7 * 24 * 3_600_000))
   await expect(page.getByRole('switch', { name: /Me avisar também por e-mail/ })).toBeChecked()
 })
@@ -125,7 +125,7 @@ test('what stands without asking is seen and taken back, one or all', async ({ p
 test('the group, the held button and the answered ones fit a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=asks')
-  await expect(page.getByRole('region', { name: '4 pedidos esperam você' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '4 solicitações aguardam você' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Segure para pagar' })).toBeVisible()
   const wide = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((one) => one.getBoundingClientRect().right > window.innerWidth + 1 && !one.closest('.overflow-x-auto')).length)
   expect(wide).toBe(0)

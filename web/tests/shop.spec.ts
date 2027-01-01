@@ -83,7 +83,7 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   await dialogAccessible(page)
 
   const opened = page.waitForEvent('popup')
-  await notion.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await notion.getByRole('button', { name: 'Conectar', exact: true }).click()
   await (await opened).close()
   await notion.getByRole('textbox', { name: /Cole o endereço/ }).fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
   await notion.getByRole('button', { name: 'Concluir' }).click()
@@ -112,7 +112,7 @@ test('an entry that ended says so and is entered again', async ({ page }) => {
   await tile(page, 'Todoist').click()
   const todoist = dialog(page, 'Todoist')
   await expect(todoist).toContainText('Precisa entrar novamente')
-  await expect(todoist).toContainText('O Todoist encerrou a sua entrada.')
+  await expect(todoist).toContainText('O Todoist encerrou o seu acesso.')
   await dialogAccessible(page)
   await todoist.getByRole('button', { name: 'Entrar novamente' }).click()
   await expect(todoist).toContainText('Termine de entrar no Todoist')
@@ -122,7 +122,7 @@ test('a service that only takes programs it knows says so and can be added by ha
   await open(page, '/servicos')
   await tile(page, 'Figma').click()
   const figma = dialog(page, 'Figma')
-  await figma.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await figma.getByRole('button', { name: 'Conectar', exact: true }).click()
   await expect(figma.getByRole('alert')).toContainText('só aceita programas que já reconhece')
   await figma.getByRole('button', { name: 'Adicionar o seu' }).click()
   await expect(dialog(page, 'Adicionar o seu').getByRole('textbox', { name: 'Endereço' })).toHaveValue(/figma/)
@@ -147,7 +147,7 @@ test('Google is registered once, and each part of it is linked by itself', async
   await google.getByRole('button', { name: /^Gmail/ }).click()
   const gmail = dialog(page, 'Gmail')
   const opened = page.waitForEvent('popup')
-  await gmail.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await gmail.getByRole('button', { name: 'Conectar', exact: true }).click()
   await opened
   await expect(gmail).toContainText('Conectado: marina@example.com')
   await dialogAccessible(page)
@@ -205,9 +205,9 @@ test('a middleman comes last and says what passes through it', async ({ page }) 
 
 test('who only reads sees the store without touching it', async ({ page }) => {
   await open(page, '', 'viewer')
-  await expect(page.getByRole('button', { name: /^Pôr / })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Adicionar / })).toHaveCount(0)
   await tile(page, 'Notion').click()
-  await expect(dialog(page, 'Notion').getByRole('button', { name: 'Ligar', exact: true })).toHaveCount(0)
+  await expect(dialog(page, 'Notion').getByRole('button', { name: 'Conectar', exact: true })).toHaveCount(0)
 })
 
 test('on a phone the store and a service are read whole', async ({ page }) => {
@@ -222,7 +222,7 @@ test('on a phone the store and a service are read whole', async ({ page }) => {
 photographed('Obsidian, of this computer', 'shop-obsidian', async (page) => {
   await open(page, '/servicos')
   await tile(page, 'Obsidian').click()
-  await expect(dialog(page, 'Obsidian').getByRole('button', { name: 'Ligar', exact: true })).toBeVisible()
+  await expect(dialog(page, 'Obsidian').getByRole('button', { name: 'Conectar', exact: true })).toBeVisible()
 })
 
 /** The form of a program of this computer, open over the store. */

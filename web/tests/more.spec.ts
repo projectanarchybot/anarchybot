@@ -47,12 +47,12 @@ test('what waits is moved, changed and taken out, by the buttons and by dragging
 
   await press(page, 'Mudar: Marcar o dentista')
   const dialog = page.getByRole('dialog', { name: 'Mudar a solicitação' })
-  await dialog.getByRole('textbox', { name: 'Pedido' }).fill('Marcar o dentista de sexta')
+  await dialog.getByRole('textbox', { name: 'Solicitação' }).fill('Marcar o dentista de sexta')
   await dialog.getByRole('button', { name: 'Salvar' }).click()
   await expect(lines(page).first()).toContainText('Marcar o dentista de sexta')
   await expect(page.locator('article', { hasText: 'Marcar o dentista de sexta' })).toHaveCount(1)
 
-  await press(page, 'Tirar: Ver o preço da van')
+  await press(page, 'Remover: Ver o preço da van')
   await expect(lines(page)).toHaveCount(2)
   await expect(page.locator('article', { hasText: 'Ver o preço da van' })).toHaveCount(0)
   await faultless(page, problems)
@@ -161,7 +161,7 @@ test('an answer goes on to a group, saying whose it is and where from', async ({
   await expect(dialog.getByRole('checkbox')).toHaveCount(1)
   await dialog.getByRole('checkbox', { name: /Casa/ }).check()
   await faultless(page, problems)
-  await dialog.getByRole('button', { name: 'Mandar' }).click()
+  await dialog.getByRole('button', { name: 'Enviar' }).click()
   await expect(dialog).toHaveCount(0)
   await page.evaluate(() => (location.hash = '#/conversa/casa'))
   await expect(page.getByText('De Tobias, em Revisão do carro')).toBeVisible()

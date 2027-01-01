@@ -84,7 +84,7 @@ async function visit(visitors: Browser, { address = SHOP, width = 1440, height =
     page,
     problems,
     frame,
-    opener: page.getByRole('button', { name: 'Falar com Dora' }),
+    opener: page.getByRole('button', { name: 'Conversar com Dora' }),
     closer: page.getByRole('button', { name: 'Fechar' }),
     field: frame.getByRole('textbox', { name: 'Escreva aqui' }),
     talk: frame.locator('#talk'),

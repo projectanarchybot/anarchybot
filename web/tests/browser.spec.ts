@@ -73,7 +73,7 @@ test('what is shown is noted, named and repeated', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto(WATCHED)
   await page.getByRole('button', { name: 'Ensinar demonstrando' }).click()
-  const card = page.getByRole('region', { name: 'Mostre para Nina' })
+  const card = page.getByRole('region', { name: 'Demonstre para Nina' })
   await expect(card.getByRole('listitem')).toHaveText(['Abriu luz.exemplo.com', 'Entrou na conta', 'Abriu “Segunda via”', 'Esperando o próximo passo'])
   await expect(card).toContainText('Senhas e códigos não são gravados.')
   await card.getByRole('button', { name: 'Terminei' }).click()
@@ -84,7 +84,7 @@ test('what is shown is noted, named and repeated', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Repetir Baixar a conta de luz' }).click()
   const repeating = page.getByRole('region', { name: 'Baixar a conta de luz' })
-  await expect(repeating).toContainText('Passo 3 de 4, sem gasto')
+  await expect(repeating).toContainText('Passo 3 de 4, sem custo')
   await repeating.getByRole('button', { name: 'Parar de repetir' }).click()
   await expect(repeating).toHaveCount(0)
   await page.getByRole('button', { name: 'Esquecer Segunda via da água' }).click()

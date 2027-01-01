@@ -8,7 +8,7 @@ test('what a bot was told is seen, corrected and forgotten, a file is kept, and 
   await expect(page.locator('article').last()).toContainText('ok:')
 
   await go(page, '#/sobre')
-  await press(page, 'Pode')
+  await press(page, 'Sim')
   await expect(page.getByRole('heading', { name: 'Casa' })).toBeVisible()
   await press(page, 'Corrigir ou esquecer: Mora em Recife')
   await press(page, 'Corrigir')

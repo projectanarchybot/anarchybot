@@ -46,7 +46,7 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
     await page.getByRole('button', { name: 'Mais um passo' }).click()
     await page.getByRole('textbox', { name: `O que fazer no passo ${step}` }).fill('recite')
   }
-  await page.getByRole('radio', { name: 'Perguntar' }).check()
+  await page.getByRole('radio', { name: 'Perguntar', exact: true }).check()
 
   await runNow(page, 'Publique a correção')
 

@@ -266,13 +266,13 @@ const timeShown = async (page: Page) => {
 const linkingMail = async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'E-mail conectado' })).toBeVisible()
 }
 
 const linkingCalendar = async (page: Page) => {
   await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
-  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Agenda conectada' })).toBeVisible()
 }
 
@@ -301,7 +301,7 @@ const looking = (seen: string, service?: RegExp, key?: string) => async (page: P
 
 /** The ready things as their drawing has them: one of the bots the person already has. */
 const readyPut = async (page: Page) => {
-  await press(page, 'Pôr Estudo')
+  await press(page, 'Adicionar Estudo')
   await press(page, 'Aceitar')
   await expect(page.getByRole('textbox', { name: 'Nome' })).toBeAttached()
   await page.evaluate(() => (location.hash = '#/prontos/bots'))
@@ -530,7 +530,7 @@ const pressed =
 
 const teaching = async (page: Page) => {
   await press(page, 'Ensinar demonstrando')
-  await expect(page.getByRole('region', { name: 'Mostre para Nina' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Demonstre para Nina' })).toBeVisible()
 }
 
 const repeating = async (page: Page) => {
@@ -628,7 +628,7 @@ const askingForEach = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'Fazer para cada item' })).toContainText('Tabela de Dora')
 }
 
-const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
+const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 solicitações aguardam você' })).toBeVisible()
 
 /** A screen as drawn, on a computer, a tablet and a phone. */
 const atEverySize = (screen: Screen): Screen[] => [
@@ -901,7 +901,7 @@ function siteScreens(): Screen[] {
       path: '/?scene=sites#/conversa/petshop',
       prepare: async (page) => {
         await write('a senha do mercado é Girassol#2026')(page)
-        await press(page, 'Enviar')
+        await page.getByRole('button', { name: 'Enviar', exact: true }).click()
         await expect(page.getByRole('alertdialog', { name: 'Isto parece uma senha' })).toBeVisible()
         await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('a senha do mercado é ••••••••')
       },
@@ -1093,7 +1093,7 @@ function contactScreens(): Screen[] {
   const muting = async (page: Page) => {
     await openMore(page, contacts(page).getByRole('list', { name: 'Casa' }), 'Dora')
     await itemOf(page, 'Silenciar').click()
-    await appears('dialog', 'Calar Dora')(page)
+    await appears('dialog', 'Silenciar Dora')(page)
   }
   const calling = async (page: Page) => {
     await press(page, 'Buscar')
@@ -1669,7 +1669,7 @@ const screens: Screen[] = [
   ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
-  { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },
+  { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina solicita: guardar') },
   { name: 'celular-memoria-pagina', path: '/?scene=still#/memoria/pagamento', size: phone, prepare: pageLoaded },
   { name: 'memoria-nova', path: '/?scene=still#/memoria/nova', prepare: appears('textbox', 'Título') },
   { name: 'memoria-versoes', path: '/?scene=still#/memoria/pagamento', prepare: opening('Versões') },
@@ -1729,8 +1729,8 @@ const screens: Screen[] = [
   { name: 'prontos', path: '/?scene=still#/prontos/bots', prepare: readyPut },
   { name: 'tablet-prontos', path: '/?scene=still#/prontos/bots', size: tablet, prepare: readyPut },
   { name: 'celular-prontos', path: '/?scene=still#/prontos/bots', size: phone, prepare: readyPut },
-  { name: 'pronto-bot', path: '/?scene=still#/prontos/bots', prepare: opening('Pôr Viagens') },
-  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos/rotinas', size: phone, prepare: opening('Pôr Responder clientes') },
+  { name: 'pronto-bot', path: '/?scene=still#/prontos/bots', prepare: opening('Adicionar Viagens') },
+  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos/rotinas', size: phone, prepare: opening('Adicionar Responder clientes') },
   // The store as its drawings have it: the front, the whole list and the page of a service in each state.
   ...[
     { name: 'loja', path: '', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Destaque da semana' }).getByRole('heading')).toBeVisible() },
@@ -1944,7 +1944,7 @@ screens.push(
     { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },
     { name: 'equipe-aposentar', path: '#/agentes/rui', prepare: retireDialog },
     { name: 'tablet-equipe-pausar', path: '#/conversa/mudanca', size: tablet, prepare: careMenu('Pausar') },
-    { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
+    { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots ocultos')).toBeVisible() },
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
   ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
@@ -2052,7 +2052,7 @@ const going = async (page: Page) => {
 const held = async (page: Page) => {
   await going(page)
   await press(page, 'Encerrar')
-  await expect(page.getByRole('button', { name: 'Pôr 3 no Quadro' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Adicionar 3 ao Quadro' })).toBeVisible()
 }
 screens.push(
   ...[
@@ -2163,11 +2163,11 @@ screens.push(
     { name: 'automacao-juntar', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Agrupar vários em um') },
     { name: 'automacao-nao-acontecer', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Se não acontecer') },
     { name: 'automacao-passado', prepare: automationOpen('Chega e-mail da escola', 'Ver com o que já passou') },
-    { name: 'automacao-vezes', prepare: automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/) },
+    { name: 'automacao-vezes', prepare: automationOpen('Mando foto de um recibo', /Executada 3 vezes/) },
     {
       name: 'automacao-desfazer',
       prepare: async (page: Page) => {
-        await automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/)(page)
+        await automationOpen('Mando foto de um recibo', /Executada 3 vezes/)(page)
         await page.getByRole('button', { name: 'Desfazer' }).first().click()
       },
     },

@@ -12,7 +12,7 @@ test('a new server is asked for the account and then for its first bot, made fro
   await expect(main(page)).toContainText('Pergunta 1 de 2')
   await expect(main(page)).toContainText('Já conferi tudo em “marina-pc”')
   await expect(main(page)).toContainText('Linux, 66 GB livres, internet e navegador')
-  await expect(main(page)).toContainText('Só neste computador, cópia por dia. Mude em Configurações')
+  await expect(main(page)).toContainText('Só neste computador, um backup por dia. Altere em Configurações')
   // Before a name is chosen, the card shows the one of the computer.
   await expect(main(page)).not.toContainText('O nome que você escolheu')
   await expect(serverName(page)).toHaveValue('')

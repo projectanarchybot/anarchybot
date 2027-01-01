@@ -1757,7 +1757,7 @@ mod tests {
 
         let said = payload(&notice, false, Language::Pt);
 
-        assert!(said.contains("Marque a caixinha"), "{said}");
+        assert!(said.contains("Marque a caixa"), "{said}");
         assert!(said.contains("#/navegador/"), "{said}");
     }
 

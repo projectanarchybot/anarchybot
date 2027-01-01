@@ -26,7 +26,7 @@ test('a person puts, changes and takes out an appointment', async ({ page }) => 
   await saving(page, 'Mudar', { Nome: 'Café com a Ana' })
   await event(page, 'Café com a Ana').click()
 
-  await press(page, 'Tirar')
+  await press(page, 'Remover')
   await page.getByRole('dialog').getByRole('button', { name: 'Remover da agenda' }).click()
   await expect(event(page, 'Café com a Ana')).toHaveCount(0)
 })
@@ -67,7 +67,7 @@ test('a calendar is linked from the app before anything is linked', async ({ pag
   await page.goto('/?scene=day#/agenda')
   await expect(page.getByRole('heading', { name: 'Conectar a agenda' })).toBeVisible()
   await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
-  await press(page, 'Ligar')
+  await press(page, 'Conectar')
   await expect(event(page, 'Dentista')).toBeVisible()
 })
 

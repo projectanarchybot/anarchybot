@@ -129,11 +129,11 @@ test('a skill goes with one message only, and the room of the conversation is to
   await picker.getByRole('button', { name: /^Traduzir/ }).click()
   await clean(page)
   await picker.getByRole('button', { name: 'Usar nesta mensagem' }).click()
-  await expect(page.getByRole('button', { name: 'Tirar Traduzir' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remover Traduzir' })).toBeVisible()
   await composer(page).fill('Passe o recado para o inglês')
   await composer(page).press('Enter')
   await expect(page.locator('article').filter({ hasText: 'Passe o recado para o inglês' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Tirar Traduzir' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Remover Traduzir' })).toHaveCount(0)
 
   await press(page, 'Anexar arquivo')
   await page.getByRole('button', { name: /^Espaço da conversa/ }).click()

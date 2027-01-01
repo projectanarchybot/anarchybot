@@ -32,12 +32,12 @@ test('bots are paused until an hour and go on', async ({ page }) => {
 test('a hidden bot is out of the list until it is shown, and one is hidden from its line', async ({ page }) => {
   const problems = problemsOf(page)
   await home(page)
-  await expect(page.getByText('2 bots escondidos')).toBeVisible()
+  await expect(page.getByText('2 bots ocultos')).toBeVisible()
   await expect(botList(page)).not.toContainText('Tobias')
 
   await page.getByRole('button', { name: /^Mostrar: / }).click()
   await expect(botList(page)).toContainText('Tobias')
-  await expect(page.getByText('2 bots escondidos')).toHaveCount(0)
+  await expect(page.getByText('2 bots ocultos')).toHaveCount(0)
 
   await openMore(page, botList(page), 'Rui')
   await itemOf(page, 'Ocultar da lista').click()

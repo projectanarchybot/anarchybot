@@ -27,9 +27,9 @@ test('many things are written at once, marked, cleared and brought back', async 
   await expect(eggs).toHaveAttribute('aria-pressed', 'false')
 
   await press(page, 'Limpar')
-  await dialog(page, 'Tirar os 2 itens feitos?').getByRole('button', { name: 'Limpar' }).click()
+  await dialog(page, 'Remover os 2 itens feitos?').getByRole('button', { name: 'Limpar' }).click()
   await expect(said(page, 'Leite')).toHaveCount(0)
-  await expect(page.getByText('2 itens tirados')).toBeVisible()
+  await expect(page.getByText('2 itens removidos')).toBeVisible()
   await press(page, 'Desfazer')
   await expect(said(page, 'Leite')).toBeVisible()
   expect(problems).toEqual([])
@@ -63,7 +63,7 @@ test('without a menu nothing is suggested', async ({ page }) => {
 test('what a bot did to a list is undone from what changed', async ({ page }) => {
   await open(page, '#/listas')
   await expect(page.getByRole('button', { name: 'Marcar Tomate', exact: true })).toBeVisible()
-  await press(page, 'Desfazer: Dora pôs tomate')
+  await press(page, 'Desfazer: Dora adicionou tomate')
   await expect(page.getByRole('button', { name: 'Marcar Tomate', exact: true })).toHaveCount(0)
 })
 
@@ -274,6 +274,6 @@ test('the three apps stay off the bar until the person puts them there', async (
   await expect(bar.getByRole('link', { name: 'Quadro' })).toBeVisible()
   for (const name of ['Dinheiro', 'Listas', 'Saúde']) await expect(bar.getByRole('link', { name })).toHaveCount(0)
   await press(page, 'Arrumar o menu')
-  await press(page, 'Pôr Dinheiro no menu')
+  await press(page, 'Adicionar Dinheiro ao menu')
   await expect(bar.getByRole('link', { name: 'Dinheiro' })).toBeVisible()
 })

@@ -9,11 +9,11 @@ import { card, dialog } from './regions'
 const open = async (page: Page) => {
   await atDrawingHour(page)
   await page.goto('/?scene=offering#/conversa/lista')
-  await expect(card(page, 'Ligar Todoist')).toBeVisible()
+  await expect(card(page, 'Conectar Todoist')).toBeVisible()
 }
 
-const offer = (page: Page) => card(page, 'Ligar Todoist')
-const link = (page: Page) => offer(page).getByRole('button', { name: 'Ligar Todoist' })
+const offer = (page: Page) => card(page, 'Conectar Todoist')
+const link = (page: Page) => offer(page).getByRole('button', { name: 'Conectar Todoist' })
 
 photographed('the card of a service is under the answer', 'offer-service', async (page) => {
   await open(page)
@@ -38,7 +38,7 @@ test('given up halfway the card stays, and once linked the conversation goes on 
 
   await link(page).click()
   const opened = page.waitForEvent('popup')
-  await todoist.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await todoist.getByRole('button', { name: 'Conectar', exact: true }).click()
   await (await opened).close()
   await todoist.getByRole('textbox', { name: /Cole o endereço/ }).fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
   await todoist.getByRole('button', { name: 'Concluir' }).click()

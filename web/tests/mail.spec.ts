@@ -9,7 +9,7 @@ const confirm = (page: Page, name: string) => page.getByRole('dialog').getByRole
 async function open(page: Page) {
   await atDrawingHour(page)
   await page.goto('/?scene=life#/email')
-  await expect(page.getByText('Ivo escreveu do seu jeito')).toBeVisible()
+  await expect(page.getByText('Ivo escreveu no seu estilo')).toBeVisible()
 }
 
 test('a reply ready is read, changed and sent', async ({ page }) => {
@@ -83,10 +83,10 @@ test('e-mail is linked from the app, and a wrong password is said', async ({ pag
   await page.goto('/?scene=day#/email')
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('errada')
-  await press(page, 'Ligar')
+  await press(page, 'Conectar')
   await expect(page.getByRole('alert')).toContainText('Não foi possível conectar')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
-  await press(page, 'Ligar')
+  await press(page, 'Conectar')
   await expect(row(page, 'Correios')).toBeVisible()
 })
 
@@ -177,7 +177,7 @@ test('new mail is told by a dot until it is looked at', async ({ page }) => {
   await page.goto('/?scene=life&mail=new#/')
   await expect(page.getByText('Novo e-mail')).toHaveCount(1)
   await page.goto('/?scene=life&mail=new#/email')
-  await expect(page.getByText('Ivo escreveu do seu jeito')).toBeVisible()
+  await expect(page.getByText('Ivo escreveu no seu estilo')).toBeVisible()
   await expect(page.getByText('Novo e-mail')).toHaveCount(0)
 })
 

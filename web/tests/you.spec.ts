@@ -78,7 +78,7 @@ test('a photo is adjusted and put by keys alone, taken to the menu and taken awa
   expect(side).toEqual([256, 256])
 
   await you(page).getByRole('button', { name: 'Editar' }).click()
-  await written(page).getByRole('button', { name: 'Tirar' }).click()
+  await written(page).getByRole('button', { name: 'Remover' }).click()
   await written(page).getByRole('button', { name: 'Salvar' }).click()
   await expect(you(page).locator('img')).toHaveCount(0)
   await expect(foot(page).locator('img')).toHaveCount(0)

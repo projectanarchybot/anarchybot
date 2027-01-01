@@ -12,7 +12,7 @@ test('a flow going on is drawn step by step, with its ifs', async ({ page }) => 
   await expect(node(page, 'Comparar hotéis')).toContainText('Pronto')
   await expect(node(page, 'Conferir o preço')).toContainText('Fazendo')
   await expect(node(page, 'Escolher o hotel')).toContainText('Se couber no valor')
-  await expect(node(page, 'Adicionar à agenda')).toContainText('Na fila')
+  await expect(node(page, 'Pôr na agenda')).toContainText('Na fila')
 })
 
 test('a way more is made after a step, and taken out again', async ({ page }) => {
@@ -27,14 +27,14 @@ test('a way more is made after a step, and taken out again', async ({ page }) =>
   await expect(node(page, 'Conte o que houve')).toContainText('Se não der')
 
   await node(page, 'Implementar o pedido').click()
-  await page.getByRole('button', { name: 'Tirar o caminho 2' }).click()
+  await page.getByRole('button', { name: 'Remover o caminho 2' }).click()
   await expect(node(page, 'Conte o que houve')).toHaveCount(0)
 })
 
 test('a bot is put on the path, moved and taken out', async ({ page }) => {
   await page.goto('/?scene=still#/fluxos/publicar')
   await node(page, 'Publicar a versão').click()
-  await page.getByRole('button', { name: 'Pôr Tobias no caminho' }).click()
+  await page.getByRole('button', { name: 'Adicionar Tobias ao caminho' }).click()
   await task(page, 4).fill('Avise o time')
   await page.getByRole('button', { name: 'Mover o passo 4' }).click()
   await page.getByRole('button', { name: 'Subir' }).click()

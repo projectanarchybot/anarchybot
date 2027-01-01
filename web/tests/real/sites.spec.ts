@@ -45,7 +45,7 @@ test('what the person shows in the browser is repeated by the bot', async ({ pag
     await press(page, 'Mais opções')
     await press(page, 'Navegador')
     await press(page, 'Ensinar demonstrando')
-    const card = page.getByRole('region', { name: 'Mostre para Nina' })
+    const card = page.getByRole('region', { name: 'Demonstre para Nina' })
     await expect(card).toBeVisible()
     await page.locator('canvas').click({ position: { x: 100, y: 50 } })
     await expect(card).toContainText('Clicou em “Apertar”')
@@ -57,7 +57,7 @@ test('what the person shows in the browser is repeated by the bot', async ({ pag
     await press(page, 'Repetir Rotina da manhã')
     // Only what the bot does is listed: the press shows there once it is repeated.
     const pressed = page.getByRole('listitem').filter({ hasText: 'Apertar' })
-    const yes = page.getByRole('button', { name: 'Pode', exact: true })
+    const yes = page.getByRole('button', { name: 'Autorizar', exact: true })
     await expect(yes.or(pressed).first()).toBeVisible({ timeout: 30_000 })
     if (await yes.isVisible()) await yes.click()
     await expect(pressed).toBeVisible({ timeout: 30_000 })

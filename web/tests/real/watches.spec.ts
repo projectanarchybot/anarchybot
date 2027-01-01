@@ -21,7 +21,7 @@ test('a watch a bot proposes begins after the yes and is kept', async ({ page, s
   const kept = page.getByRole('region', { name: 'Monitoramento' })
   await expect(kept.getByRole('listitem')).toContainText('Até três por dia')
   await page.reload()
-  await expect(page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Ativar Notícias de jardinagem' })).toBeChecked()
   expect(problems).toEqual([])
 })
 

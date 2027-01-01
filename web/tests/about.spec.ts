@@ -79,7 +79,7 @@ test('what is known is searched, and what faded comes back', async ({ page }) =>
 
 test('what waits beside is answered once', async ({ page }) => {
   await page.goto('/?scene=day#/sobre')
-  await press(page, 'Pode')
+  await press(page, 'Sim')
   await expect(page.getByRole('heading', { name: 'Posso registrar isto?' })).toHaveCount(0)
   await expect(said(page, 'Você troca o café por chá depois das 16:00.')).toBeVisible()
   await page.getByRole('button', { name: /Reunião só de manhã/ }).click()

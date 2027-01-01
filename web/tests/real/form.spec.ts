@@ -15,7 +15,7 @@ async function ask(page: Page, editor: Locator, label: string, { kind = '', need
   if (options) await dialog.getByRole('textbox', { name: 'Opções, uma por linha' }).fill(options)
   if (needed) await dialog.getByRole('switch', { name: 'Precisa responder' }).check()
   await dialog.getByRole('button', { name: 'Salvar' }).click()
-  await expect(editor.getByRole('button', { name: `Mover ${label}` })).toBeVisible()
+  await expect(editor.getByRole('button', { name: `Mover ${label}`, exact: true })).toBeVisible()
 }
 
 /** Fills in what the form asks, but for the picture, as a person does. */

@@ -73,9 +73,9 @@ test('it goes on in the conversation and ends in a record, of which only what is
 
   await expect(record.getByRole('switch', { name: 'Adiar o boleto do aluguel' })).not.toBeChecked()
   await record.getByRole('switch', { name: 'Escrever a promoção' }).uncheck()
-  await expect(record.getByRole('button', { name: 'Pôr 2 no Quadro' })).toBeVisible()
+  await expect(record.getByRole('button', { name: 'Adicionar 2 ao Quadro' })).toBeVisible()
   await record.getByRole('switch', { name: 'Escrever a promoção' }).check()
-  await record.getByRole('button', { name: 'Pôr 3 no Quadro' }).click()
+  await record.getByRole('button', { name: 'Adicionar 3 ao Quadro' }).click()
   await expect(record).toContainText('Dora, hoje, no Quadro')
   await expect(record.getByRole('button', { name: /no Quadro$/ })).toHaveCount(0)
   await expect(record.getByRole('switch')).toHaveCount(1)
@@ -110,7 +110,7 @@ test('where calls can be made it is held by voice: who speaks in the middle, the
 
   await press(page, 'Encerrar')
   await expect(page).toHaveURL(/#\/conversa\/loja$/)
-  await expect(page.getByRole('button', { name: 'Pôr 3 no Quadro' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Adicionar 3 ao Quadro' })).toBeVisible()
   expect(problems).toEqual([])
 })
 

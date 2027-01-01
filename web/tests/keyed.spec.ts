@@ -87,7 +87,7 @@ test('a key refused is said at the field, which keeps it and has the focus', asy
   const form = await typedKey(page, 'chave-errada')
   await save(form)
   const field = form.getByLabel('Chave', { exact: true })
-  await expect(form.getByRole('alert')).toHaveText('A Hostinger recusou esta chave. Veja se copiou inteira ou crie outra.')
+  await expect(form.getByRole('alert')).toHaveText('A Hostinger recusou esta chave. Verifique se a copiou inteira ou crie outra.')
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(field).toHaveValue('chave-errada')
   await expect(field).toBeFocused()
@@ -157,7 +157,7 @@ test('a key that stopped working is replaced from its row', async ({ page }) => 
   const added = await typedKey(page, 'chave-vence', 'Asaas')
   await save(added)
   await expect(connectors(page)).toContainText('Recusou a chave')
-  await expect(connectors(page).getByRole('switch', { name: 'Ligar Asaas' })).toHaveCount(0)
+  await expect(connectors(page).getByRole('switch', { name: 'Ativar Asaas' })).toHaveCount(0)
 
   await connectors(page).getByRole('button', { name: 'Trocar: Asaas' }).press('Enter')
   const form = dialog(page, 'Conector')
@@ -190,7 +190,7 @@ test('another service is described by the person', async ({ page }) => {
   await form.getByRole('button', { name: 'Adicionar' }).click()
 
   await form.getByRole('button', { name: 'Mais em Plano' }).click()
-  await page.getByRole('button', { name: 'Tirar' }).click()
+  await page.getByRole('button', { name: 'Remover' }).click()
   await expect(form).not.toContainText('/v1/plano')
 
   await form.getByText('Mais opções').click()

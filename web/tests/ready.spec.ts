@@ -34,7 +34,7 @@ test('the things are found by subject and by name, and each says what it may do'
 test('a bot is read before it is put, and then it is one the person has', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page)
-  await page.getByRole('button', { name: 'Pôr Estudo' }).click()
+  await page.getByRole('button', { name: 'Adicionar Estudo' }).click()
   const dialog = page.getByRole('dialog', { name: 'Conheça antes de aceitar' })
   await expect(dialog.getByRole('heading', { name: 'Nico' })).toBeVisible()
   await expect(dialog).toContainText('O que Nico pode fazer: Lê os seus arquivos.')
@@ -43,14 +43,14 @@ test('a bot is read before it is put, and then it is one the person has', async 
   await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue('Nico')
   await page.evaluate(() => (location.hash = '#/prontos/bots'))
   await expect(page.getByRole('listitem').filter({ hasText: 'Divide a matéria' })).toContainText('Você já tem')
-  await expect(page.getByRole('button', { name: 'Pôr Estudo' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Adicionar Estudo' })).toHaveCount(0)
   expect(problems).toEqual([])
 })
 
 test('a flow asks who does each step, and nobody is chosen beforehand', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page, 'rotinas')
-  await page.getByRole('button', { name: 'Pôr Responder clientes' }).click()
+  await page.getByRole('button', { name: 'Adicionar Responder clientes' }).click()
   const dialog = page.getByRole('dialog')
   const accept = dialog.getByRole('button', { name: 'Aceitar' })
   await expect(accept).toBeDisabled()
@@ -64,9 +64,9 @@ test('a flow asks who does each step, and nobody is chosen beforehand', async ({
 
 test('a routine arrives off, and says which app it needs that is not linked', async ({ page }) => {
   await open(page, 'rotinas')
-  await page.getByRole('button', { name: 'Pôr Bom dia' }).first().click()
+  await page.getByRole('button', { name: 'Adicionar Bom dia' }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('Precisa do app E-mail, que ainda não está ligado.')
+  await expect(dialog).toContainText('Precisa do app E-mail, que ainda não está conectado.')
   await putReady(dialog, 'Ivo')
   await expect(page).toHaveURL(/#\/rotinas\//)
   await expect(page.getByRole('switch', { name: /Bom dia/ }).first()).not.toBeChecked()
@@ -74,5 +74,5 @@ test('a routine arrives off, and says which app it needs that is not linked', as
 
 test('who only reads is offered nothing to put', async ({ page }) => {
   await open(page, 'bots', 'viewer')
-  await expect(page.getByRole('button', { name: /^Pôr / })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Adicionar / })).toHaveCount(0)
 })

@@ -36,7 +36,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
 
   // A later list without the finished one leaves it on screen for its few seconds, then it goes.
   server.activities({ agentId: 'ivo', state: 'working', since: Date.now() })
-  await expect(page.getByText('Ivo pensando')).toBeVisible()
+  await expect(page.getByText('Ivo processando')).toBeVisible()
   const done = page.getByText('Nina terminou', { exact: true })
   await expect(done.last()).toBeVisible()
   await expect(done).toHaveCount(0, { timeout: 6000 })
@@ -55,7 +55,7 @@ test('an answer that says nothing leaves no trace', async ({ page }) => {
 test('each kind of failure says what happened and what can be done', async ({ page }) => {
   const server = await openConversation(page)
   const failures: [FailureKind, string, string][] = [
-    ['signedOut', 'O login do Claude venceu', 'Conectar'],
+    ['signedOut', 'O login do Claude expirou', 'Conectar'],
     ['quotaExceeded', 'O limite de uso foi atingido', 'Tentar novamente'],
     ['overloaded', 'O modelo está sobrecarregado', 'Tentar novamente'],
     ['contextFull', 'A conversa excedeu o tamanho permitido', 'Tentar novamente'],
@@ -170,12 +170,12 @@ test('files dropped or pasted are sent, refusals are told, and the list removes'
   await give(page, 'paste', 'cheio.txt')
   await expect(page.getByRole('alert')).toHaveText('Sem espaço no disco.')
   expect(sent).toEqual(['nota.txt', 'cheio.txt'])
-  await page.getByRole('button', { name: 'Tirar cheio.txt' }).click()
+  await page.getByRole('button', { name: 'Remover cheio.txt' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
 
   server.tell({ type: 'attachments', conversationId: 'c1', attachments: [{ id: 'a1', name: 'nota.txt', bytes: 8, kind: 'text' }] })
   await expect(page.getByRole('link', { name: 'nota.txt' })).toHaveAttribute('href', '/files/a1')
-  await page.getByRole('button', { name: 'Tirar nota.txt' }).click()
+  await page.getByRole('button', { name: 'Remover nota.txt' }).click()
   expect(await server.reply('removeAttachment')).toMatchObject({ conversationId: 'c1', id: 'a1' })
 })
 
@@ -254,7 +254,7 @@ test('a request for permission and its step are written by the screen, and the a
 
   const approval = { id: 'a1', kind: 'command' as const, target: 'git push', command: 'git push origin main', expiresAt: Date.now() + 60_000 }
   server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval })
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await expect(card).toContainText('git push origin main')
   await card.getByRole('button', { name: 'Recusar' }).click()
   expect(await server.reply('answer', { error: 'broken', reason: 'server' })).toMatchObject({ approvalId: 'a1', answer: 'refuse' })
@@ -278,8 +278,8 @@ test('two requests in one conversation are answered together, and what was cut i
     server.send({ type: 'workspace', workspace: { ...workspace, requests: approvals.map((approval) => ({ ...at, approval })) } })
   waiting(first, second)
 
-  const joined = page.getByRole('group', { name: '2 pedidos esperam você' })
-  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  const joined = page.getByRole('group', { name: '2 solicitações aguardam você' })
+  const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
   await expect(joined.getByRole('listitem')).toHaveCount(2)
   await expect(card).toHaveCount(0)
   await expect(joined.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(1)
