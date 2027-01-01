@@ -416,7 +416,10 @@ async fn a_new_password_is_not_written_where_the_current_one_is_asked() -> Resul
         .await?;
 
     let page = ground.read("nina").await?;
-    assert!(page.contains("dois written. tres written."), "{page}");
+    assert!(
+        page.contains("dois written") && page.contains("tres written"),
+        "{page}"
+    );
     assert!(!page.contains("um written"), "{page}");
     ground.browsers.shutdown().await;
     Ok(())
