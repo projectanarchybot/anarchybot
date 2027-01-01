@@ -4,7 +4,7 @@ import Testing
 
 @testable import AnarchyShared
 
-private func calendar() throws -> Calendar {
+private func saoPaulo() throws -> Calendar {
     var found = Calendar(identifier: .gregorian)
     found.timeZone = try #require(TimeZone(identifier: "America/Sao_Paulo"))
     return found
@@ -35,7 +35,8 @@ private func calendar() throws -> Calendar {
 
     let after = [before].after([Write(command: put)])
 
-    #expect(after.map(\.on) == [false])
+    let on = after.map { $0.on }
+    #expect(on == [false])
     #expect(after.first?.next == 5)
     #expect([before].after([Write(command: .removeRoutine("r"))]).isEmpty)
 }
@@ -43,7 +44,7 @@ private func calendar() throws -> Calendar {
 // It catches the ready ones telling the wrong day, or a next run far away being told as today.
 @Test func whenItRunsIsSaidInWords() throws {
     let (w, pages) = (words(for: "pt"), pageWords(for: "pt"))
-    let calendar = try calendar()
+    let calendar = try saoPaulo()
     let now = try #require(Days.date("2027-01-01", calendar))
     var routine = newRoutine("r", zone: "UTC")
     routine.next = Days.moment("2027-01-02", "09:00", calendar)
@@ -79,11 +80,14 @@ private func calendar() throws -> Calendar {
 @Test func takingAStepOutKeepsTheWaysLeadingWhereTheyDid() {
     let line = spelled([PathStep(agentId: "a"), PathStep(agentId: "b"), PathStep(agentId: "c")])
 
-    #expect(written(line).allSatisfy { $0.ways == nil })
+    let plain = written(line).allSatisfy { $0.ways == nil }
+    #expect(plain)
     #expect(removeStep(line, 1).first?.ways == [PathWay(to: 1)])
 
     let forked = addWay(line, from: 0, PathStep(agentId: "d"))
-    #expect(forked.map(\.agentId) == ["a", "b", "d", "c"])
-    #expect(forked[0].ways?.map(\.to) == [1, 2])
-    #expect(removeWay(forked, from: 0, 1).map(\.agentId) == ["a", "b", "c"])
+    let (bots, ways) = (forked.map { $0.agentId }, forked[0].ways?.map { $0.to })
+    let joined = removeWay(forked, from: 0, 1).map { $0.agentId }
+    #expect(bots == ["a", "b", "d", "c"])
+    #expect(ways == [1, 2])
+    #expect(joined == ["a", "b", "c"])
 }

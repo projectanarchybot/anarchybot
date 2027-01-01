@@ -23,13 +23,16 @@ private func reader() -> RowReader {
 // It catches the chart of a week drawn from another measure, or a flat week dividing by nothing.
 @Test func aWeekIsOfTheLatestMeasure() throws {
     let read = { (day: String, measure: String, value: Int64) in
-        Item(id: day + measure, kind: "health", data: .object(["measure": .text(measure), "value": .number(value)]), day: day)
+        Item(
+            id: day + measure, kind: "health", data: .object(["measure": .text(measure), "value": .number(value)]),
+            day: day)
     }
     let health = [read("2026-12-30", "Peso", 72), read("2026-12-31", "Pressão", 12), read("2027-01-01", "Peso", 72)]
 
     let week = try #require(weekOf(health, today: "2027-01-01"))
 
-    #expect(week.days.compactMap(\.reading).count == 2)
+    let measured = week.days.compactMap { $0.reading }
+    #expect(measured.count == 2)
     #expect(week.height(of: week.last) == 0)
     #expect(written(71.5) == "71.5" && written(72) == "72")
 }
@@ -42,8 +45,10 @@ private func reader() -> RowReader {
         KindCount(kind: "parcel", open: 2),
     ]
 
-    #expect(ownLists(counts).map(\.open) == [3])
-    #expect(ownLists(counts).first?.everybody == true)
+    let lists = ownLists(counts)
+    let open = lists.map { $0.open }
+    #expect(open == [3])
+    #expect(lists.first?.everybody == true)
 }
 
 // It catches one line typed with several things saved as one, or the amount left in the name.
@@ -60,7 +65,9 @@ private func reader() -> RowReader {
     let facts = [Fact(id: "a", text: "Mora em Recife"), Fact(id: "b", text: "Corre cedo")]
     let writes = [Command.removeMemoryNote("a"), .pinFact("b", true)].map { Write(command: $0) }
 
-    #expect(facts.after(writes, archived: false).map(\.id) == ["b"])
-    #expect(facts.after(writes, archived: false).first?.pinned == true)
-    #expect(facts.after(writes, archived: true).map(\.id) == ["a", "b"])
+    let kept = facts.after(writes, archived: false)
+    let (ids, archived) = (kept.map { $0.id }, facts.after(writes, archived: true).map { $0.id })
+    #expect(ids == ["b"])
+    #expect(kept.first?.pinned == true)
+    #expect(archived == ["a", "b"])
 }

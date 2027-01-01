@@ -83,7 +83,9 @@ struct RoutinesScreen: View {
             HStack {
                 Title(pages.routinesPage_examplesTitle, size: Letters.s16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                PillButton(text: all ? pages.routinesPage_seeFewer : pages.routinesPage_seeAll, fill: .quiet, height: 44) {
+                PillButton(
+                    text: all ? pages.routinesPage_seeFewer : pages.routinesPage_seeAll, fill: .quiet, height: 44
+                ) {
                     all.toggle()
                 }
             }

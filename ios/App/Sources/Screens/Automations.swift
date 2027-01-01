@@ -107,9 +107,9 @@ struct AutomationScreen: View {
 
     var body: some View {
         let automations = graph.team.automations
-        OnePage(from: automations, ask: { graph.tell { $0.read(Questions.automations) } }, begin: begin) {
-            AutomationFields(graph: graph, way: way, automations: $0, opened: $1)
-        }
+        OnePage(
+            from: automations, ask: { graph.tell { $0.read(Questions.automations) } }, begin: begin,
+            content: { AutomationFields(graph: graph, way: way, automations: $0, opened: $1) })
     }
 
     private func begin() -> Automation? {

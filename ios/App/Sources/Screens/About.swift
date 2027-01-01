@@ -496,7 +496,7 @@ private struct CorrectSheet: View {
         }
         if pinned && !fact.pinned { commands.append(.pinFact(fact.id, true)) }
         let said = commands
-        graph.tell { session in said.forEach { session.write($0) } }
+        graph.tell { session in for command in said { session.write(command) } }
         dismiss()
     }
 }
@@ -585,7 +585,7 @@ private struct ImportSheet: View {
         let refused = waiting.filter { left.contains($0.id) }.map { Command.answerProposal($0.id, keep: false) }
         answered = true
         graph.tell { session in
-            refused.forEach { session.write($0) }
+            for command in refused { session.write(command) }
             session.write(.answerImports(keep: true))
         }
         dismiss()

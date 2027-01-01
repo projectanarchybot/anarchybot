@@ -250,7 +250,7 @@ struct ListScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         PillButton(text: pages.things_undo, fill: .quiet, height: 44) {
                             let undone = cleared.map { Command.undoItem($0) }
-                            graph.tell { session in undone.forEach { session.write($0) } }
+                            graph.tell { session in for command in undone { session.write(command) } }
                             cleared = []
                         }
                     }
@@ -296,10 +296,12 @@ struct ListScreen: View {
             ) { change(remove: true) }
         }
         .sheet(isPresented: $clearing) {
-            Confirm(title: pages.things_clearTitle(done.count), text: pages.things_clearText, confirm: pages.things_clear) {
+            Confirm(
+                title: pages.things_clearTitle(done.count), text: pages.things_clearText, confirm: pages.things_clear
+            ) {
                 let ids = done.map(\.id)
                 let removed = ids.map { Command.removeItem($0) }
-                graph.tell { session in removed.forEach { session.write($0) } }
+                graph.tell { session in for command in removed { session.write(command) } }
                 cleared = ids
             }
         }
@@ -426,7 +428,7 @@ struct ListScreen: View {
             if let quantity { thing["data"] = .object(["quantity": .text(quantity)]) }
             return Command.saveItem(thing)
         }
-        graph.tell { session in commands.forEach { session.write($0) } }
+        graph.tell { session in for command in commands { session.write(command) } }
     }
 
     private func changeSaid(_ what: String, _ who: String, _ title: String) -> String {

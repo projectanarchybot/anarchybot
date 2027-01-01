@@ -16,9 +16,9 @@ struct RoutineScreen: View {
 
     var body: some View {
         let routines = graph.team.routines
-        OnePage(from: routines, ask: { graph.tell { $0.read(Questions.routines) } }, begin: { begin(routines) }) {
-            RoutineFields(graph: graph, way: way, routines: $0, opened: $1)
-        }
+        OnePage(
+            from: routines, ask: { graph.tell { $0.read(Questions.routines) } }, begin: { begin(routines) },
+            content: { RoutineFields(graph: graph, way: way, routines: $0, opened: $1) })
     }
 
     private func begin(_ routines: Listed<Routine>?) -> Routine? {

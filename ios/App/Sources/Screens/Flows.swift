@@ -133,9 +133,9 @@ struct FlowScreen: View {
 
     var body: some View {
         let flows = graph.team.flows
-        OnePage(from: flows, ask: { graph.tell { $0.read(Questions.flows) } }, begin: begin) {
-            FlowFields(graph: graph, way: way, flows: $0, opened: $1)
-        }
+        OnePage(
+            from: flows, ask: { graph.tell { $0.read(Questions.flows) } }, begin: begin,
+            content: { FlowFields(graph: graph, way: way, flows: $0, opened: $1) })
     }
 
     private func begin() -> SavedFlow? {

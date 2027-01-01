@@ -104,7 +104,8 @@ struct HealthScreen: View {
             Heading(pages.things_examplesTitle)
             Examples(
                 examples: names.indices.map {
-                    Example(id: names[$0], name: names[$0], detail: pages.things_healthExamples_detail[$0], color: "red")
+                    Example(
+                        id: names[$0], name: names[$0], detail: pages.things_healthExamples_detail[$0], color: "red")
                 }
             ) { name in
                 if let at = names.firstIndex(of: name) {

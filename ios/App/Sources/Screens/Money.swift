@@ -78,7 +78,8 @@ struct MoneyScreen: View {
             Heading(pages.things_examplesTitle)
             Examples(
                 examples: names.indices.map {
-                    Example(id: names[$0], name: names[$0], detail: pages.things_moneyExamples_detail[$0], color: "green")
+                    Example(
+                        id: names[$0], name: names[$0], detail: pages.things_moneyExamples_detail[$0], color: "green")
                 }
             ) { name in
                 if let at = names.firstIndex(of: name) {

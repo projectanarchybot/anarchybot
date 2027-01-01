@@ -49,7 +49,8 @@ public struct MeasuredWeek: Sendable, Equatable {
 
 /// The readings of one measure over the last seven days, the latest of each day; none without one.
 public func weekOf(_ health: [Item], today: String, calendar: Calendar = .current) -> MeasuredWeek? {
-    let measured = health
+    let measured =
+        health
         .filter { $0.value != nil && !$0.field("measure").isEmpty && $0.day != nil }
         .sorted { ($0.day ?? "", $0.createdAt) < ($1.day ?? "", $1.createdAt) }
     guard let last = measured.last else { return nil }

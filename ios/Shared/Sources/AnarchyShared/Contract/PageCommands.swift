@@ -4,10 +4,12 @@
 let pageCommandsSent = [
     "items", "saveItem", "moveItem", "startItem", "finishItem", "removeItem", "boardLine", "lineUp", "agenda",
     "calendars", "addCalendar", "removeCalendar", "refreshCalendars", "putEvent", "money", "routines",
-    "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows",
+    "itemLists", "itemChanges", "undoItem", "changeList", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress",
+    "waits", "cancelWait", "writeFrom", "flows",
     "facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "restoreFact", "pinFact",
     "correctFact", "automations", "setAutomation", "putAutomation", "removeAutomation", "automationPast",
-    "automationRuns", "undoRun", "testAutomation", "putFlow", "acceptFlow", "removeFlow", "runFlow", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField",
+    "automationRuns", "undoRun", "testAutomation", "putFlow", "acceptFlow", "removeFlow", "runFlow", "answerProposal",
+    "answerImports", "answerFinding", "importMemory", "revealItemField",
 ]
 
 /// A command with what is given, leaving out what is not there.

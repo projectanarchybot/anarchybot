@@ -1,4 +1,5 @@
 // The lists of the person, as the index of the lists counts them (web/src/things/ListsPage.svelte).
+import Foundation
 
 /// Each once whatever the case it was written in, with what of it still waits.
 public func ownLists(_ counts: [KindCount]) -> [KindCount] {

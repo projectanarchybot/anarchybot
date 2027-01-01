@@ -129,7 +129,8 @@ public func standing(
     if status == "stopped" { return RoutineStanding(said: said, tone: "muted") }
     let today = Days.text(now, calendar)
     if let latest = routine.runs.first, Days.text(at: latest.at, calendar) == today {
-        return RoutineStanding(said: latest.quiet ? pages.routinesPage_quietToday : pages.routinesPage_doneToday, tone: "muted")
+        return RoutineStanding(
+            said: latest.quiet ? pages.routinesPage_quietToday : pages.routinesPage_doneToday, tone: "muted")
     }
     guard let next = routine.next else { return RoutineStanding(said: pages.routinesPage_waiting, tone: "muted") }
     if Days.text(at: next, calendar) != today {

@@ -54,7 +54,8 @@ private func runs(_ at: When, on day: String, _ calendar: Calendar) -> Bool {
 /// Those that are on and have an hour today, the earliest first.
 public func todayOf(_ routines: [Routine], now: Date = Date(), calendar: Calendar = .current) -> [Moment] {
     let today = Days.text(now, calendar)
-    return routines
+    return
+        routines
         .filter { $0.on && runs($0.when, on: today, calendar) }
         .map { routine in
             let written = routine.when.at.split(separator: ":").map { Int($0) ?? 0 }
