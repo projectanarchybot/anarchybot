@@ -1989,6 +1989,15 @@ pub(crate) enum CareCommand {
     /// A key to lock the copies with, shown to be kept. Nothing is kept of it yet.
     CopyKey,
     SetCopies(SendCopies),
+    /// Has the server of the account called `server` keep the copies of this one.
+    CopyToServer {
+        server: String,
+    },
+    /// What the copies are locked with, of this server or of the one whose copies are kept here,
+    /// for who asks to see it.
+    ShowCopiesKey {
+        kept: bool,
+    },
     StopCopies,
     /// Takes the copies of another server here, with a key shown once, or stops.
     AcceptCopies {

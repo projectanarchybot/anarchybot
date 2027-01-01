@@ -32,6 +32,23 @@ pub struct Elsewhere {
     pub failed: bool,
     /// Copies of another server are taken here.
     pub takes: bool,
+    /// The server of the account copies are sent to, when one was chosen by its name.
+    pub to: Peered,
+    /// The server of the account whose copies are kept here.
+    pub from: Peered,
+    /// What those copies are locked with.
+    pub from_locked: Option<Sealed>,
+}
+
+/// Another server of the account that copies go between.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Peered {
+    /// Its name in the account, of the one copies are sent to only.
+    pub name: String,
+    /// What the person calls it. Empty when there is none now.
+    pub label: String,
+    /// The key it showed, which a server put in its place does not hold.
+    pub key: String,
 }
 
 impl Store {
@@ -42,7 +59,8 @@ impl Store {
         self.read(|connection| {
             let sql = "SELECT sends, kind, address, region, access_key, secret, secret_nonce,
                     locked_with, locked_with_nonce, sent_at, sent_bytes, failed,
-                    takes IS NOT NULL
+                    takes IS NOT NULL, to_name, to_label, to_key, from_key, from_label,
+                    from_locked, from_locked_nonce
                 FROM elsewhere";
             Ok(connection.prepare_cached(sql)?.query_row([], read)?)
         })
@@ -58,7 +76,10 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE elsewhere SET sends = ?1, kind = ?2, address = ?3, region = ?4,
                 access_key = ?5, secret = ?6, secret_nonce = ?7, locked_with = ?8,
-                locked_with_nonce = ?9, sent_at = NULL, sent_bytes = NULL, failed = 0";
+                locked_with_nonce = ?9, sent_at = NULL, sent_bytes = NULL, failed = 0,
+                to_label = ?10,
+                to_name = CASE WHEN ?10 = '' THEN to_name ELSE ?11 END,
+                to_key = CASE WHEN ?10 = '' THEN to_key ELSE ?12 END";
             let kind = match place.kind {
                 PlaceKind::Server => "server",
                 PlaceKind::Bucket => "bucket",
@@ -77,7 +98,10 @@ impl Store {
                     secret,
                     secret_nonce,
                     locked,
-                    locked_nonce
+                    locked_nonce,
+                    place.to.label,
+                    place.to.name,
+                    place.to.key
                 ],
             )?;
             Ok(())
@@ -125,8 +149,35 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn take_copies(&self, hash: Option<Vec<u8>>) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            connection.execute("UPDATE elsewhere SET takes = ?1", [hash])?;
+            let sql = "UPDATE elsewhere SET takes = ?1, from_key = '', from_label = '',
+                from_locked = NULL, from_locked_nonce = NULL";
+            connection.execute(sql, [hash])?;
             Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps the copies of the server of the account that holds `from`, asked for with the key of
+    /// this hash. `false` when those of another are kept already.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_copies_of(
+        &self,
+        from: Peered,
+        locked: Sealed,
+        hash: Vec<u8>,
+    ) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE elsewhere SET takes = ?1, from_key = ?2, from_label = ?3,
+                    from_locked = ?4, from_locked_nonce = ?5
+                WHERE takes IS NULL OR from_key = ?2";
+            let kept = connection.execute(
+                sql,
+                params![hash, from.key, from.label, locked.value, locked.nonce],
+            )?;
+            Ok(kept > 0)
         };
         self.writer.write(change).await
     }
@@ -176,5 +227,16 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Elsewhere> {
         sent_bytes: bytes.and_then(|bytes| u64::try_from(bytes).ok()),
         failed: row.get(11)?,
         takes: row.get(12)?,
+        to: Peered {
+            name: row.get(13)?,
+            label: row.get(14)?,
+            key: row.get(15)?,
+        },
+        from: Peered {
+            name: String::new(),
+            key: row.get(16)?,
+            label: row.get(17)?,
+        },
+        from_locked: sealed(row, 18)?,
     })
 }

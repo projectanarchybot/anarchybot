@@ -169,6 +169,8 @@ pub(crate) enum Happened {
     CameBack { from: i64, to: i64, why: WhyOut },
     /// A newer version of this tool did not pass its trial.
     ToolKept(&'static str),
+    /// From now on copies go between this computer and `other`.
+    CopiesAgreed { other: String, kept_here: bool },
     /// There is a certificate of the name of this computer that it did not ask for.
     AnotherMayPretend,
     /// Someone with a ticket waits at the door of this computer for this long.
@@ -272,6 +274,8 @@ enum Kind {
         why: WhyOut,
     },
     ToolKept,
+    /// Of another server of the account, and whether its copies are the ones kept here.
+    CopiesAgreed(bool),
     AnswerReported,
     ToldApart,
     /// Somebody asks this person to answer for them while away.
@@ -334,6 +338,8 @@ impl Kind {
             | Self::AnotherMayPretend
             | Self::GotIn
             | Self::Paid
+            // Nor that everything of this computer now goes to another.
+            | Self::CopiesAgreed(_)
             | Self::Unread
             | Self::Trial => true,
         }
@@ -501,6 +507,7 @@ impl Notice {
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::CopiesAgreed(_)) => ("copies".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::AnswerReported) => ("report".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
@@ -907,6 +914,10 @@ impl Inner {
                 Notice::of(kind, PROGRAM)
             }
             Happened::ToolKept(name) => Notice::of(Kind::ToolKept, name),
+            Happened::CopiesAgreed { other, kept_here } => Notice {
+                person: Some(PersonId::owner()),
+                ..Notice::of(Kind::CopiesAgreed(kept_here), &other)
+            },
             Happened::AnswerReported => Notice {
                 person: Some(PersonId::owner()),
                 ..Notice::of(Kind::AnswerReported, PROGRAM)
@@ -1533,6 +1544,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::UpdateWaiting => words.update_waiting,
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],
         Kind::ToolKept => words.tool_kept,
+        Kind::CopiesAgreed(kept_here) => words.copies_agreed[usize::from(kept_here)],
         Kind::AnswerReported => words.answer_reported,
         Kind::CameBack { from, to, why } => {
             let [out, back] = words.away_from_to;

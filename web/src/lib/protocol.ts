@@ -2734,6 +2734,10 @@ export type Copies = {
   sentBytes?: number
   failed: boolean
   takes: boolean
+  /** What the person calls the server of the account the copies go to. */
+  server?: string
+  /** And the one whose copies are kept here. */
+  keeps?: string
 }
 
 /** Why the server was out: by its own marks and what the system says, never a guess. */
@@ -2804,6 +2808,8 @@ type CareAnswers = {
   copies: Copies
   /** A new key to lock the copies with, of which nothing is kept yet. */
   copyKey: { key: string; address: string }
+  copyToServer: Copies
+  showCopiesKey: { key: string; address: string }
   setCopies: Copies
   stopCopies: Copies
   /** When on, the one time the key is shown; when off, how it stands. */
@@ -2848,6 +2854,8 @@ export type CareQuestion =
   | { type: 'copies' }
   | { type: 'copyKey' }
   | { type: 'setCopies'; kind: CopyKind; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'copyToServer'; server: string }
+  | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
   | { type: 'acceptCopies'; on: boolean }
 

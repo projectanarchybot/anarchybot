@@ -205,6 +205,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
             put(relocating::part).layer(DefaultBodyLimit::max(relocating::PART)),
         )
         .route(relocating::DONE, post(relocating::done))
+        .route(elsewhere::GREET, post(elsewhere::greet))
+        .route(elsewhere::AGREE, post(elsewhere::agree))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
         .route(CLIENT_PATH, get(oauth::client))
@@ -319,7 +321,14 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || under(COPIES)
         // Another computer of the account, which proves itself with a pass of the service and
         // then with what that gave it.
-        || (posting && (path == relocating::HELLO || path == relocating::DONE))
+        || (posting
+            && [
+                relocating::HELLO,
+                relocating::DONE,
+                elsewhere::GREET,
+                elsewhere::AGREE,
+            ]
+            .contains(&path))
         || (*request.method() == Method::PUT && path == relocating::PARTS)
     {
         return Ok(());

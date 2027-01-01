@@ -51,6 +51,10 @@ pub(super) const ES: Words = Words {
         "La memoria del servidor está casi llena.",
     ],
     tool_kept: "La versión nueva no pasó la prueba. Sigue la anterior.",
+    copies_agreed: [
+        "Ahora guarda las copias de este servidor.",
+        "Sus copias ahora se guardan en este servidor.",
+    ],
     answer_reported: "Se denunció una respuesta de un bot. Mírala en Ajustes.",
     told_apart: "Te respondió solo a ti",
     stand_asked: "Te pide que respondas los pedidos mientras está fuera",

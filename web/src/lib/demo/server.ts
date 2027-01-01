@@ -651,6 +651,8 @@ export class DemoServer implements Connection {
       case 'copies':
       case 'copyKey':
       case 'setCopies':
+      case 'copyToServer':
+      case 'showCopiesKey':
       case 'stopCopies':
       case 'acceptCopies':
         return this.#care.answer(question)

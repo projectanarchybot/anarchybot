@@ -460,6 +460,8 @@
     {"type": "copies"},
     {"type": "copyKey"},
     {"type": "setCopies", "kind": "server", "address": "a", "secret": "a", "lockedWith": "a"},
+    {"type": "copyToServer", "server": "a"},
+    {"type": "showCopiesKey", "kept": false},
     {"type": "stopCopies"},
     {"type": "acceptCopies", "on": true},
     {"type": "voiceInstall"},

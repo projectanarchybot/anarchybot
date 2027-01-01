@@ -69,6 +69,9 @@ pub(super) struct Words {
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
+    /// Under the name of the other server: that it keeps the copies of this one, or that its own
+    /// are kept here.
+    pub(super) copies_agreed: [&'static str; 2],
     pub(super) answer_reported: &'static str,
     pub(super) told_apart: &'static str,
     pub(super) stand_asked: &'static str,
@@ -324,6 +327,10 @@ const PT: Words = Words {
         "A memória do servidor está quase cheia.",
     ],
     tool_kept: "A versão nova falhou no teste. Segue a anterior.",
+    copies_agreed: [
+        "Passa a guardar as cópias deste servidor.",
+        "As cópias dele passam a ficar neste servidor.",
+    ],
     answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
     told_apart: "Respondeu só para você",
     stand_asked: "Pede que você responda os pedidos enquanto está fora",
@@ -537,6 +544,10 @@ const EN: Words = Words {
         "The memory of the server is nearly full.",
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
+    copies_agreed: [
+        "Now keeps the copies of this server.",
+        "Its copies are now kept on this server.",
+    ],
     answer_reported: "An answer of a bot was reported. See it in Settings.",
     told_apart: "Answered only to you",
     stand_asked: "Asks you to answer requests while away",

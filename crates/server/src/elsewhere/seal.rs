@@ -70,9 +70,19 @@ impl CopyKey {
 
     /// What tells this key from another, and says nothing of it.
     pub(crate) fn check(&self) -> io::Result<[u8; BYTES]> {
+        self.derived(b"check")
+    }
+
+    /// What another server of the account asks with to keep the copies locked with this key, so
+    /// that the key is all there is to keep of them.
+    pub(crate) fn asking(&self) -> io::Result<Zeroizing<String>> {
+        Ok(Zeroizing::new(access::hex(&self.derived(b"take")?)))
+    }
+
+    fn derived(&self, what: &[u8]) -> io::Result<[u8; BYTES]> {
         let mut mac =
             Hmac::<Sha256>::new_from_slice(self.0.as_slice()).map_err(io::Error::other)?;
-        mac.update(b"check");
+        mac.update(what);
         Ok(mac.finalize().into_bytes().into())
     }
 

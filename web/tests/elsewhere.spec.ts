@@ -13,24 +13,22 @@ async function open(page: Page, state = '') {
 const copies = (page: Page) => card(page, 'Cópia fora daqui')
 const place = (page: Page) => dialog(page, 'Cópia fora daqui')
 
-test('a first place asks to keep the key of the copies before it is turned on', async ({ page }) => {
+test('a first server is chosen by its name, with nothing typed', async ({ page }) => {
   const problems = problemsOf(page)
-  await open(page, '&copies=off')
+  await open(page, '&copies=off&places=several')
   const toggle = copies(page).getByRole('switch', { name: 'Guardar também em outro lugar' })
   await toggle.click()
-  await expect(place(page)).toContainText('exemplo0-exemplo1')
+  await expect(place(page).getByLabel('Outro servidor seu')).toBeVisible()
+  await expect(place(page).getByRole('textbox')).toHaveCount(0)
   await place(page).getByRole('button', { name: 'Cancelar' }).click()
   await expect(toggle).not.toBeChecked()
 
   await toggle.click()
-  await place(page).getByLabel('Endereço').fill('https://exemplo.com')
-  await place(page).getByLabel('Chave do outro servidor').fill('anb-exemplo')
-  await place(page).getByRole('button', { name: 'Salvar' }).click()
-  await expect(place(page).getByRole('alert')).toContainText('Guarde a chave')
-  await place(page).getByRole('checkbox', { name: 'Guardei a chave' }).check()
+  await place(page).getByLabel('Outro servidor seu').selectOption({ label: 'Estudio' })
   await place(page).getByRole('button', { name: 'Salvar' }).click()
   await expect(place(page)).toHaveCount(0)
   await expect(toggle).toBeChecked()
+  await expect(copies(page)).toContainText('Vai para Estudio')
 
   await toggle.click()
   await expect(toggle).not.toBeChecked()
@@ -38,33 +36,30 @@ test('a first place asks to keep the key of the copies before it is turned on', 
   expect(problems).toEqual([])
 })
 
-test('a copy that did not arrive says so, and another kind of place is only kept when saved', async ({ page }) => {
-  await open(page, '&copies=failed')
-  await expect(copies(page).getByRole('status')).toContainText('A última cópia não chegou lá')
-  const where = copies(page).getByLabel('Onde')
-  await where.selectOption('bucket')
-  await expect(place(page).getByLabel('Região')).toBeVisible()
-  await place(page).getByRole('button', { name: 'Cancelar' }).click()
-  await expect(where).toHaveValue('server')
-
-  await where.selectOption('bucket')
-  await place(page).getByLabel('Endereço').fill('https://exemplo.com/copias')
-  await place(page).getByLabel('Chave de acesso').fill('exemplo')
-  await place(page).getByLabel('Chave secreta').fill('exemplo')
-  await place(page).getByRole('button', { name: 'Salvar' }).click()
-  await expect(where).toHaveValue('bucket')
+test('with no other server on the account, it says so and offers no save', async ({ page }) => {
+  await open(page, '&copies=off')
+  await copies(page).getByRole('switch', { name: 'Guardar também em outro lugar' }).click()
+  await expect(place(page)).toContainText('Nenhum outro servidor da conta')
+  await expect(place(page).getByRole('button', { name: 'Salvar' })).toHaveCount(0)
 })
 
-test('a key to take the copy of another server is shown once, and taking can stop', async ({ page }) => {
+test('the key of the copies is shown only to who asks for it', async ({ page }) => {
   await open(page)
-  await copies(page).getByRole('button', { name: 'Receber a cópia de outro servidor' }).click()
-  const made = dialog(page, 'Receber a cópia de outro servidor')
-  await expect(made).toContainText('anb-exemplo-')
-  await expect(made).toContainText('http://localhost:4317')
+  await expect(copies(page)).toContainText('Vai para Loja')
+  await expect(page.getByText('exemplo0-exemplo1')).toHaveCount(0)
+  await copies(page).getByRole('button', { name: 'Ver a chave das cópias' }).click()
+  const shown = dialog(page, 'Chave das cópias')
+  await expect(shown).toContainText('exemplo0-exemplo1')
   // The last one is the button of the window; the first is its cross.
-  await made.getByRole('button', { name: 'Fechar' }).last().click()
+  await shown.getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(shown).toHaveCount(0)
+})
+
+test('keeping the copies of another server is said by its name, and can stop', async ({ page }) => {
+  await open(page, '&copies=kept')
+  await expect(copies(page)).toContainText('Guarda a cópia de Estudio')
   await copies(page).getByRole('button', { name: 'Parar de receber' }).click()
-  await expect(copies(page).getByRole('button', { name: 'Receber a cópia de outro servidor' })).toBeVisible()
+  await expect(copies(page)).not.toContainText('Guarda a cópia de Estudio')
 })
 
 test('when the spare one comes in is chosen with it', async ({ page }) => {

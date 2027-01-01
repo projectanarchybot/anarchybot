@@ -28,7 +28,7 @@ async function connect(): Promise<Connection> {
     voice === 'off' || voice === 'on' || voice === 'old' || voice === 'unable' ? voice : undefined,
     call,
     PLACES_STARTS.find((start) => start === asked),
-    copies === 'off' || copies === 'failed' ? copies : undefined,
+    copies === 'off' || copies === 'failed' || copies === 'kept' ? copies : undefined,
     address.get('mail') === 'new',
   )
 }

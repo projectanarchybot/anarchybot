@@ -1,14 +1,15 @@
 //! Where the copy of the backup is sent too. What proves who asks there and what the copies are
 //! locked with are sealed by the vault, whose key never goes into a copy.
 
-use anarchy_store::{Elsewhere, PlaceKind, Sealed};
+use anarchy_store::{Elsewhere, Peered, PlaceKind, Sealed};
 use anarchy_tools::Address;
 use serde::{Deserialize, Serialize};
 
-use crate::{Core, CoreError, vault::Secret};
+use crate::{Core, CoreError, notices::Happened, vault::Secret};
 
 const SECRET: &str = "elsewhere:secret";
 const LOCKED_WITH: &str = "elsewhere:locked";
+const KEPT_FOR: &str = "elsewhere:kept";
 const LONGEST: usize = 400;
 /// What a service that speaks S3 takes when it is told no other.
 const REGION: &str = "us-east-1";
@@ -32,6 +33,12 @@ pub struct CopiesState {
     pub failed: bool,
     /// Copies of another server are taken here.
     pub takes: bool,
+    /// What the person calls the server of the account the copies go to.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub server: String,
+    /// And the one whose copies are kept here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub keeps: String,
 }
 
 /// Where the person says to send copies. What is absent stays as it is kept, which only holds
@@ -59,6 +66,8 @@ pub struct CopyPlace {
     pub access_key: String,
     pub secret: Secret,
     pub locked_with: Secret,
+    /// The server of the account this one is, when it was chosen by its name.
+    pub peer: Option<Peered>,
 }
 
 /// The address as it is kept, when a key may be sent there: of another server the place alone, and
@@ -104,6 +113,11 @@ impl Core {
             sent_bytes: kept.sent_bytes,
             failed: kept.failed,
             takes: kept.takes,
+            server: match kept.kind {
+                PlaceKind::Server => kept.to.label,
+                PlaceKind::Bucket => String::new(),
+            },
+            keeps: kept.from.label,
         })
     }
 
@@ -175,6 +189,82 @@ impl Core {
         Ok(self.inner.store.set_elsewhere(place).await?)
     }
 
+    /// The server of the account copies were last sent to, and the key it showed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn copies_server(&self) -> Result<Peered, CoreError> {
+        Ok(self.inner.store.elsewhere().await?.to)
+    }
+
+    /// Sends copies to a server of the account that agreed to keep them, locked with `key`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the keys cannot be sealed or the database cannot be written.
+    pub async fn send_copies_to_server(
+        &self,
+        to: Peered,
+        address: String,
+        secret: Secret,
+        key: &Secret,
+    ) -> Result<(), CoreError> {
+        let vault = self.inner.accounts.vault()?;
+        let place = Elsewhere {
+            sends: true,
+            kind: PlaceKind::Server,
+            address,
+            secret: Some(vault.seal(SECRET, &secret)?),
+            locked_with: Some(vault.seal(LOCKED_WITH, key)?),
+            to,
+            ..Elsewhere::default()
+        };
+        Ok(self.inner.store.set_elsewhere(place).await?)
+    }
+
+    /// Keeps the copies of another server of the account, which asks with the key of `hash`, and
+    /// what they are locked with, so that both keep it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the copies of another are kept already, or nothing can be written.
+    pub async fn keep_copies_of(
+        &self,
+        from: Peered,
+        key: &Secret,
+        hash: Vec<u8>,
+    ) -> Result<(), CoreError> {
+        let locked = self.inner.accounts.vault()?.seal(KEPT_FOR, key)?;
+        match self.inner.store.keep_copies_of(from, locked, hash).await? {
+            true => Ok(()),
+            false => Err(CoreError::Busy),
+        }
+    }
+
+    /// Tells the owner that copies now go between this server and `other`.
+    pub fn copies_agreed(&self, other: String, kept_here: bool) {
+        self.inner
+            .notices
+            .happened(Happened::CopiesAgreed { other, kept_here });
+    }
+
+    /// What the copies are locked with: of this server, or of the one whose copies are kept here.
+    /// None when there is none, or it was sealed on another machine.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn copies_key(&self, kept_here: bool) -> Result<Option<Secret>, CoreError> {
+        let kept = self.inner.store.elsewhere().await?;
+        let (id, sealed) = match kept_here {
+            true => (KEPT_FOR, kept.from_locked),
+            false => (LOCKED_WITH, kept.locked_with),
+        };
+        let vault = self.inner.accounts.vault()?;
+        Ok(sealed.and_then(|sealed| vault.unseal(id, &sealed).ok()))
+    }
+
     /// # Errors
     ///
     /// Fails when the database cannot be written.
@@ -194,7 +284,9 @@ impl Core {
             return Ok(None);
         };
         let vault = self.inner.accounts.vault()?;
+        let peer = (kept.kind == PlaceKind::Server && !kept.to.label.is_empty()).then_some(kept.to);
         Ok(Some(CopyPlace {
+            peer,
             kind: kept.kind,
             address: kept.address,
             region: kept.region,

@@ -4,8 +4,8 @@
 
 use std::{net::SocketAddr, sync::Arc};
 
-use anarchy_line::{Join, Message as Said};
-use anarchy_server::{CertificateSource, Setup, TestService, set_up};
+use anarchy_line::{Identity, Join, Message as Said, ServerPass};
+use anarchy_server::{CertificateSource, CopyFrom, Setup, TestService, restore_elsewhere, set_up};
 use anarchy_tools::provider;
 use engine_lab::{
     FakeAway, FakeLog,
@@ -30,6 +30,8 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::{
     calls::{call, hang_up, say_something, told},
+    care::care,
+    copies::copies_where,
     https::{Authority, exported, free_port, greet, trusting},
     notices::subscribe,
     *,
@@ -1402,5 +1404,103 @@ async fn the_line_for_a_new_server_puts_it_in_the_account_once() -> Result<()> {
     let setting = world.config(&other.folders)?.anywhere;
     let said = set_up(&data, &setting, Some(word), PATIENCE).await?;
     assert!(matches!(said, Some(Setup::Refused)), "{said:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_copies_go_to_the_server_chosen_by_name_and_come_back() -> Result<()> {
+    let world = World::new().await?;
+    let (old, mut owner, _) = world.joined_home().await?;
+    let (keeper, mut there, name) = world.joined_home().await?;
+    world.authority.trusted_too().await?;
+    owner.new_agent("Nina").await?;
+    owner.settings(json!({"type": "backUp"})).await?;
+
+    let chosen = json!({"type": "copyToServer", "server": name});
+    let told = care(&mut owner, chosen).await?;
+
+    assert_eq!(told["server"], COMPUTER, "{told}");
+    let sent = copies_where(&mut owner, |copies| copies["sentAt"].is_i64()).await?;
+    assert_eq!(sent["failed"], false, "{sent}");
+    let kept = care(&mut there, json!({"type": "copies"})).await?;
+    assert_eq!(kept["keeps"], COMPUTER, "{kept}");
+    assert_eq!(kept["takes"], true, "{kept}");
+    // Both keep the key, and the service never saw it.
+    let shown = care(&mut owner, json!({"type": "showCopiesKey"})).await?;
+    let key = shown["key"].as_str().context("no key")?.to_owned();
+    let on_the_other = care(&mut there, json!({"type": "showCopiesKey"})).await?;
+    assert_eq!(on_the_other["key"], key.as_str());
+    let said = serde_json::to_string(&world.bridge.said())?;
+    assert!(!said.contains(&key), "the service was told the key");
+
+    // With that key alone, an empty server is brought back from the other.
+    drop(owner);
+    let Running {
+        server, folders, ..
+    } = old;
+    server.shutdown().await;
+    let data = folders.root.path().join("data");
+    fs::remove_dir_all(&data)?;
+    let from = CopyFrom {
+        address: format!("http://{}", keeper.host),
+        region: String::new(),
+        access_key: String::new(),
+        secret: String::new().into(),
+        key: key.into(),
+    };
+    restore_elsewhere(&data, None, &from).await?;
+    let back = Running::over(folders, PING_EVERY).await?;
+    let mut tab = back.tab().await?;
+    tab.workspace_where(|it| {
+        let agents = it["agents"].as_array();
+        agents.is_some_and(|all| all.iter().any(|agent| agent["name"] == "Nina"))
+    })
+    .await?;
+    back.server.shutdown().await;
+    keeper.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_server_of_no_account_and_one_that_is_off_take_no_copies() -> Result<()> {
+    let world = World::new().await?;
+    let (_old, mut owner, _) = world.joined_home().await?;
+    let (keeper, mut there, name) = world.joined_home().await?;
+    world.authority.trusted_too().await?;
+
+    // A pass that the service of the account did not sign, borne as any pass is.
+    let (stranger, _) = Identity::make()?;
+    let pass = ServerPass {
+        home: stranger.public(),
+        from: stranger.public(),
+        id: "forged".to_owned(),
+        until: world.bridge.time() + 60,
+    }
+    .sign(&stranger);
+    let brought = json!({"pass": pass, "proof": ServerPass::bear(&pass, &stranger)});
+    let browser = world.browser(&name).await?;
+    for (path, body) in [
+        ("/peer/copies/hello", json!({"brought": brought})),
+        (
+            "/peer/copies",
+            json!({"brought": brought, "key": "0".repeat(64), "label": "Marina"}),
+        ),
+    ] {
+        let json_type = [("Content-Type", "application/json")];
+        let body = body.to_string();
+        let answer = browser
+            .request("POST", path, "", &json_type, body.as_bytes())
+            .await?;
+        assert_eq!(answer.status, 401, "{path}");
+    }
+    let kept = care(&mut there, json!({"type": "copies"})).await?;
+    assert_eq!(kept["takes"], false, "{kept}");
+
+    keeper.server.shutdown().await;
+    owner
+        .refused(json!({"type": "copyToServer", "server": name}))
+        .await?;
+    let told = care(&mut owner, json!({"type": "copies"})).await?;
+    assert_eq!(told["sends"], false, "{told}");
     Ok(())
 }

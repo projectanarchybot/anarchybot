@@ -20,7 +20,7 @@ use crate::{
     App,
     anywhere::Sensitive,
     apps, carrying, checkup,
-    elsewhere::{CopyKey, carried::Shut},
+    elsewhere::{self, CopyKey, carried::Shut},
     errors, fixing, going_back,
     happened::{Mark, What},
     now, pulse, removal,
@@ -387,6 +387,18 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             core.send_copies(to).await?;
             app.copies.wake();
             copies(app).await
+        }
+        CareCommand::CopyToServer { server } => {
+            elsewhere::choose(app, &server).await?;
+            copies(app).await
+        }
+        CareCommand::ShowCopiesKey { kept } => {
+            let key = core.copies_key(kept).await?;
+            let key = key.ok_or(CoreError::Invalid("there is no key of the copies here"))?;
+            Ok(Care::MadeKey {
+                key: key.expose().to_owned(),
+                address: String::new(),
+            })
         }
         CareCommand::StopCopies => {
             core.stop_copies().await?;

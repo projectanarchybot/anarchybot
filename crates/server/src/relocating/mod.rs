@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{App, access, https, session::Session, wire::Payload};
 
-pub(crate) use target::{PART, Receiving, at_start, done, hello, part};
+pub(crate) use target::{PART, Receiving, admitted, at_start, done, hello, part};
 
 pub(crate) const HELLO: &str = "/peer/hello";
 pub(crate) const PARTS: &str = "/peer/part";
@@ -250,13 +250,13 @@ fn install_line(word: &str) -> Option<String> {
     })
 }
 
-fn unreachable(error: &anyhow::Error) -> CoreError {
+pub(crate) fn unreachable(error: &anyhow::Error) -> CoreError {
     tracing::warn!(error = %format!("{error:#}"), "another computer of the account");
     CoreError::Offline
 }
 
 impl App {
-    async fn peer(&self, name: &str) -> Result<Peer, CoreError> {
+    pub(crate) async fn peer(&self, name: &str) -> Result<Peer, CoreError> {
         let peers = self
             .anywhere
             .peers()

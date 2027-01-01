@@ -167,6 +167,10 @@ The pass lets the home that asked come to that one. It is written as a ticket, w
 
 The home that brings a pass also signs it with its own key over `anarchy-line bearer\n`, and the target checks both: who saw a pass cannot use it. It connects through the bridge, as a visitor of the name, and checks the certificate of the name: what passes between the two is closed to the service. A home takes a pass only while it takes getting in by e-mail (`sure`): one whose person does not want the service to let anybody in takes no pass either.
 
+#### Copies kept by another of them
+
+The person chooses by its name the home that keeps the copies of theirs, and the two agree by themselves. The home that asks comes with a pass, as above, to `POST /peer/copies/hello`, and the other signs that pass with its own key over `anarchy-line keeper\n`: the asker checks it against the key the pass names, keeps that key, and from then on sends nothing to a home of that name that shows another. With a second pass it then sends what its copies are locked with to `POST /peer/copies`, inside that same connection, so the bridge and the service never see it; both keep it. The copies go locked to `/copies`, asked with a key made from that one, which is therefore all that is needed to bring them back. A home that already keeps the copies of another says no until its owner stops that. What remains to trust is that the service, which makes the list and the passes, names the right home the first time.
+
 ```json
 { "type": "invite" }
 { "type": "invited", "word": "<word>", "seconds": 600 }

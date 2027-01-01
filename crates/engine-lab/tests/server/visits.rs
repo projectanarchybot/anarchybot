@@ -96,6 +96,9 @@ const ROUTES: [(&str, Option<(&str, &str)>); 60] = [
     ("relocating::HELLO", None),
     ("relocating::PARTS", None),
     ("relocating::DONE", None),
+    // Proved by a pass of the account.
+    ("elsewhere::GREET", None),
+    ("elsewhere::AGREE", None),
     ("oauth::GO", Some(("GET", "/oauth/go"))),
     ("RETURN_PATH", None),
     ("CLIENT_PATH", None),

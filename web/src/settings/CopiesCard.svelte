@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import KeyShown from '../care/KeyShown.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
@@ -10,10 +9,13 @@
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import Command from '../ui/Command.svelte'
   import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import Select from '../ui/Select.svelte'
+  import Window from '../ui/Window.svelte'
   import CopyPlaceDialog from './CopyPlaceDialog.svelte'
+  import CopyServerDialog from './CopyServerDialog.svelte'
   import SwitchRow from './general/SwitchRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
@@ -26,8 +28,8 @@
   let copies = $state.raw<Copies>()
   /** The kind of place being set up, while its window is open. */
   let setting = $state<CopyKind>()
-  /** Shown once, and gone with the window. */
-  let made = $state.raw<{ key: string; address: string }>()
+  /** The key of the copies, while who asked for it looks at it. */
+  let shown = $state<string>()
 
   const ask = (question: { type: 'copies' } | { type: 'stopCopies' }) =>
     asking.run(async () => (copies = await app.ask(question)))
@@ -40,15 +42,15 @@
     return () => clearTimeout(again)
   })
 
-  function receive() {
-    void asking.run(async () => (made = (await app.ask({ type: 'acceptCopies', on: true })) as { key: string; address: string }))
-  }
-
-  function received() {
-    made = undefined
-    void ask({ type: 'copies' })
-  }
+  const show = (kept: boolean) => asking.run(async () => (shown = (await app.ask({ type: 'showCopiesKey', kept })).key))
+  const set = (told: Copies) => ((copies = told), (setting = undefined))
+  /** The place outside, for who chose to see what the program sets up by itself. */
+  const bucketToo = $derived(app.advanced || copies?.kind === 'bucket')
 </script>
+
+{#snippet quiet(label: string, onclick: () => void)}
+  <Button look="quiet" class="h-9 px-2.5 max-mid:h-11" {onclick}>{label}</Button>
+{/snippet}
 
 <SettingsCard group="fora">
   <p class="text-13 text-muted">{t.elsewhere.about}</p>
@@ -68,7 +70,7 @@
         {#snippet children(field)}
           <Select class="w-full" value={copies!.kind} onchoose={(kind) => (setting = kind as CopyKind)} {...field}>
             <option value="server">{t.elsewhere.server}</option>
-            <option value="bucket">{t.elsewhere.bucket}</option>
+            {#if bucketToo}<option value="bucket">{t.elsewhere.bucket}</option>{/if}
           </Select>
         {/snippet}
       </Field>
@@ -88,23 +90,35 @@
         </div>
       </div>
     {/if}
-    {#if copies.takes}
-      <div class="flex items-center gap-2 text-13">
-        <p class="min-w-0 flex-1 text-muted">{t.elsewhere.taking}</p>
-        <Button look="quiet" class="h-9 px-2.5 max-mid:h-11" onclick={() => void asking.run(async () => (copies = (await app.ask({ type: 'acceptCopies', on: false })) as Copies))}>
-          {t.elsewhere.stopTaking}
-        </Button>
+    {#if copies.sends && copies.server}
+      <div class="flex flex-wrap items-center gap-2 text-13">
+        <p class="min-w-0 flex-1 text-muted">{t.elsewhere.goesTo(copies.server)}</p>
+        {@render quiet(t.servers.other, () => (setting = 'server'))}
+        {@render quiet(t.elsewhere.showKey, () => void show(false))}
       </div>
-    {:else}
-      <Button look="quiet" class="h-10 self-start px-2.5 max-mid:h-11" onclick={receive}>{t.elsewhere.take}</Button>
+    {/if}
+    {#if copies.takes}
+      <div class="flex flex-wrap items-center gap-2 text-13">
+        <p class="min-w-0 flex-1 text-muted">{copies.keeps ? t.elsewhere.keepsOf(copies.keeps) : t.elsewhere.taking}</p>
+        {#if copies.keeps}{@render quiet(t.elsewhere.showKey, () => void show(true))}{/if}
+        {@render quiet(t.elsewhere.stopTaking, () => void asking.run(async () => (copies = (await app.ask({ type: 'acceptCopies', on: false })) as Copies)))}
+      </div>
     {/if}
   {/if}
 </SettingsCard>
 
-{#if setting && copies}
-  <CopyPlaceDialog kind={setting} {copies} onclose={() => (setting = undefined)} onset={(set) => ((copies = set), (setting = undefined))} />
+{#if setting === 'server'}
+  <CopyServerDialog onclose={() => (setting = undefined)} onset={set} onbucket={bucketToo ? () => (setting = 'bucket') : undefined} />
+{:else if setting && copies}
+  <CopyPlaceDialog {copies} onclose={() => (setting = undefined)} onset={set} />
 {/if}
 
-{#if made}
-  <KeyShown title={t.elsewhere.take} how={t.elsewhere.takeHow} keyName={t.elsewhere.serverKey} addressName={t.elsewhere.address} {...made} onclose={received} />
+{#if shown !== undefined}
+  <Window title={t.elsewhere.lockKey} onclose={() => (shown = undefined)}>
+    <p>{t.elsewhere.keptBoth}</p>
+    <Command command={shown} label={t.care.apps.copyKey} />
+    {#snippet actions()}
+      <Button look="strong" onclick={() => (shown = undefined)}>{t.close}</Button>
+    {/snippet}
+  </Window>
 {/if}

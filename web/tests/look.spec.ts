@@ -853,18 +853,18 @@ function elsewhereScreens(): Screen[] {
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
   const newKey = async (page: Page) => {
     await chooseBucket(page)
-    await press(page, 'Trocar a chave das cópias')
     await expect(page.getByRole('checkbox', { name: 'Guardei a chave' })).toBeInViewport()
   }
-  const receive = (page: Page) => press(page, 'Receber a cópia de outro servidor')
+  const showKey = (page: Page) => press(page, 'Ver a chave das cópias')
   const views = [
     { name: 'fora', state: '', prepare: shown('Última cópia') },
     { name: 'fora-desligada', state: '&copies=off', prepare: shown('Guardar também em outro lugar') },
     { name: 'fora-falha', state: '&copies=failed', prepare: shown('A última cópia não chegou lá') },
-    { name: 'fora-servidor', state: '&copies=off', prepare: shown('Guardar também', turnOn) },
+    { name: 'fora-servidor', state: '&copies=off&places=several', prepare: shown('Guardar também', turnOn) },
     { name: 'fora-s3', state: '', prepare: shown('Última cópia', chooseBucket) },
     { name: 'fora-chave', state: '', prepare: shown('Última cópia', newKey) },
-    { name: 'fora-receber', state: '', prepare: shown('Última cópia', receive) },
+    { name: 'fora-ver-chave', state: '', prepare: shown('Última cópia', showKey) },
+    { name: 'fora-guarda', state: '&copies=kept', prepare: shown('Guarda a cópia de') },
   ]
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()

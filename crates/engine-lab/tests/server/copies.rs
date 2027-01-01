@@ -9,7 +9,7 @@ use tokio::time::{sleep, timeout};
 use super::{backups::conversations_of, care::care, *};
 
 /// Waits until the screen would tell this about the copies.
-async fn copies_where(tab: &mut Tab, matches: impl Fn(&Value) -> bool) -> Result<Value> {
+pub(super) async fn copies_where(tab: &mut Tab, matches: impl Fn(&Value) -> bool) -> Result<Value> {
     let mut copies = Value::Null;
     let waited = timeout(Duration::from_secs(60), async {
         loop {

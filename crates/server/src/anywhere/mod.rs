@@ -28,7 +28,7 @@ use tokio::sync::{Notify, broadcast};
 
 pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
-pub(crate) use peers::{Brought, Dialled};
+pub(crate) use peers::{Brought, Dialled, Link, plain_label};
 pub use terminal::{Setup, set_up};
 
 use crate::https::{self, Dns, Report};
