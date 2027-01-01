@@ -102,8 +102,8 @@ struct Row {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Source {
-    url: String,
-    title: String,
+    pub(crate) url: String,
+    pub(crate) title: String,
 }
 
 #[derive(Debug, Deserialize)]
