@@ -44,7 +44,7 @@ async function confirming(page: Page) {
 async function download(page: Page) {
   await (await backup(page)).getByRole('button', { name: 'Baixar um backup' }).click()
   const opened = dialog(page, 'Baixar um backup')
-  await expect(opened).toContainText('Se perder a senha, não é possível recuperar')
+  await expect(opened).toContainText('Sem a senha não há recuperação')
   return opened
 }
 

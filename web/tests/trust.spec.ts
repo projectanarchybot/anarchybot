@@ -76,6 +76,6 @@ test('a sentence fills a new automation, still off', async ({ page }) => {
 
 test('a request is allowed only while it lasts', async ({ page }) => {
   await page.goto('/?scene=still#/conversa/pix')
-  await page.getByRole('button', { name: 'Somente nesta solicitação' }).click()
+  await page.getByRole('button', { name: 'Só desta vez' }).click()
   await expect(page.getByRole('button', { name: 'Autorizado' })).toBeVisible()
 })

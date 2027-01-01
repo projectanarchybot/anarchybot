@@ -13,14 +13,14 @@ test('a yes for this request lets the same pass until it ends', async ({ page, s
   await withNina(page, server)
   await begin(page, 'use bash make ; bash make')
   const card = page.getByRole('region', { name: 'Nina solicita: executar um comando' })
-  await card.getByRole('button', { name: 'Somente nesta solicitação' }).click()
+  await card.getByRole('button', { name: 'Só desta vez' }).click()
   // Each use says its own words, apart from the ones before the next.
   await expect(said(page, 'yes')).toHaveCount(2)
   await settled(page, 2)
 
   await say(page, 'use bash make')
   // Asked again, under the first card, which only tells what was answered.
-  await expect(card.last().getByRole('button', { name: 'Somente nesta solicitação' })).toBeEnabled()
+  await expect(card.last().getByRole('button', { name: 'Só desta vez' })).toBeEnabled()
 })
 
 test('a level chosen in the page of the bot holds, and a rule is kept', async ({ page, server }) => {
