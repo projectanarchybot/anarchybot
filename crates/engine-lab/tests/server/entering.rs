@@ -25,6 +25,14 @@ impl Running {
         self.request("POST", "/session", &headers, &body).await
     }
 
+    /// The path of a link made beside the server, as the shortcut of its computer opens it.
+    fn shortcut(&self) -> Result<String> {
+        let address = format!("http://{}", self.host);
+        let link = anarchy_server::link(&self.folders.root.path().join("data"), &address)?;
+        let path = link.strip_prefix(&address).context("another address")?;
+        Ok(path.to_owned())
+    }
+
     /// Another browser, entered with the code.
     pub(super) async fn another_browser(&self) -> Result<String> {
         let answer = self.type_code(&self.server.code(), &[]).await?;
@@ -157,12 +165,9 @@ async fn the_door_at_home_says_how_it_stands_and_lets_nobody_in() -> Result<()> 
 #[tokio::test]
 async fn a_server_in_no_account_still_opens_at_its_own_computer() -> Result<()> {
     let running = Running::start().await?;
-    let data = running.folders.root.path().join("data");
-    let address = format!("http://{}", running.host);
-    let shortcut = anarchy_server::link(&data, &address)?;
-    let shortcut = shortcut.strip_prefix(&address).context("another address")?;
+    let shortcut = running.shortcut()?;
 
-    for link in [running.enter.as_str(), shortcut] {
+    for link in [&running.enter, &shortcut] {
         running.opens(link).await?;
     }
     running.server.shutdown().await;
@@ -173,12 +178,8 @@ async fn a_server_in_no_account_still_opens_at_its_own_computer() -> Result<()> 
 async fn whoever_was_in_stays_in_when_it_starts_again() -> Result<()> {
     let running = Running::start().await?;
     let cookie = running.another_browser().await?;
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
 
-    let running = Running::over(folders, PING_EVERY).await?;
+    let running = running.restarted().await?;
 
     assert_eq!(running.status(&cookie).await?, 204);
     running.server.shutdown().await;
@@ -281,14 +282,8 @@ async fn a_code_made_beside_a_server_without_a_window_is_good_once() -> Result<(
 async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<()> {
     let running = Running::start().await?;
     let data = running.folders.root.path().join("data");
-    let address = format!("http://{}", running.host);
-    let made = || -> Result<String> {
-        let link = anarchy_server::link(&data, &address)?;
-        let path = link.strip_prefix(&address).context("another address")?;
-        Ok(path.to_owned())
-    };
 
-    let (first, second) = (made()?, made()?);
+    let (first, second) = (running.shortcut()?, running.shortcut()?);
     let entered = running.get(&first, &[]).await?;
     assert_eq!(entered.status, 303);
     assert_eq!(running.status(&entered.cookie()?).await?, 204);
@@ -303,7 +298,7 @@ async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<
     }
     assert_eq!(running.get(&second, &[]).await?.status, 401);
     assert_eq!(running.get("/enter?once=", &[]).await?.status, 401);
-    assert!(anarchy_server::link(&data.join("nothing"), &address).is_err());
+    assert!(anarchy_server::link(&data.join("nothing"), &running.host).is_err());
     running.server.shutdown().await;
     Ok(())
 }

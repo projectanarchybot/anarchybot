@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { photographed } from './photos'
 import { problemsOf } from './problems'
-import { card, dialog, tile } from './regions'
+import { card, dialog, refusedByFigma, tile } from './regions'
 
 const open = async (page: Page, path = '', scene = 'still') => {
   await atDrawingHour(page)
@@ -117,10 +117,7 @@ test('an entry that ended says so and is entered again', async ({ page }) => {
 
 test('a service that only takes programs it knows says so and can be added by hand', async ({ page }) => {
   await open(page, '/servicos')
-  await tile(page, 'Figma').click()
-  const figma = dialog(page, 'Figma')
-  await figma.getByRole('button', { name: 'Ligar', exact: true }).click()
-  await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
+  const figma = await refusedByFigma(page)
   await figma.getByRole('button', { name: 'Adicionar o seu' }).click()
   await expect(dialog(page, 'Adicionar o seu').getByRole('textbox', { name: 'Endereço' })).toHaveValue(/figma/)
 })

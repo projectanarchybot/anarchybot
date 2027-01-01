@@ -67,6 +67,7 @@ const PLACES: Record<Registrable, Omit<Step, 'text'>[]> = {
   bitwarden: [
     { link: 'https://vault.bitwarden.com' },
     { link: 'https://bitwarden.com/help/personal-api-key/' },
+    {},
   ],
   protonpass: [
     {},

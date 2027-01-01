@@ -27,7 +27,7 @@
 
   async function endLink() {
     confirming = false
-    ended = await asking.run(() => app.change({ type: 'endLink' }))
+    ended = await asking.run(() => app.ask({ type: 'endLink' }))
   }
 </script>
 
