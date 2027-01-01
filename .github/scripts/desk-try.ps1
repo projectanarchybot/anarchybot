@@ -79,7 +79,7 @@ try {
     $null = @(Windows)[0].CloseMainWindow()
     Wait { @(Browsers).Count -eq 0 } 'the window closed again'
 
-    $icon = Get-Process -Id @(Companions)[0].ProcessId
+    $icon = Get-Process -Id (@(Companions)[0].ProcessId)
     Start-Sleep 5
     $icon.Refresh()
     $before = $icon.TotalProcessorTime.TotalMilliseconds
