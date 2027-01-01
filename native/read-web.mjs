@@ -54,14 +54,14 @@ const SAID = [
   'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',
   'things.shopping', 'things.shoppingList', 'things.note', 'things.categories', 'newFolder',
   'routinesPage.none', 'automations.none', 'offering.of', 'offering.uncounted', 'offering.changeAsk',
-  'call', 'meetings', 'board.up', 'board.down',
+  'call', 'meetings', 'board.up', 'board.down', 'mainBot',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
-  'otherTools.failed', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
+  'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Map([
@@ -81,7 +81,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
   'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
   'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
-  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo',
+  'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo', 'background',
   'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
   'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.proveText',
   'copies.door', 'copies.copy', 'copies.before', 'copies.checked', 'copies.sure', 'copies.leaves', 'copies.nothing', 'copies.stops', 'copies.using',
@@ -243,7 +243,18 @@ function readColors() {
   for (const [, size, font, line] of css.matchAll(/--text-(\d+): calc\(([\d.]+)px[^\n]*\n\s*--text-\d+--line-height: calc\(([\d.]+)px/g)) {
     sizes[size] = { font: +font, line: +line }
   }
-  return { light, dark, sizes }
+  return { light, dark, sizes, menu: readMenuColors(css) }
+}
+
+/** What the menu over a background says other colours for: over a dark one, and what a light one says on top. */
+function readMenuColors(css) {
+  const over = (selector) => {
+    const at = css.indexOf(`\n${selector} {`)
+    if (at < 0) throw new Error(`the colours of the menu are not where they were: ${selector}`)
+    const rule = css.slice(at, css.indexOf('\n}', at + 1))
+    return Object.fromEntries([...rule.matchAll(/--([a-z-]+):\s*(#[0-9a-f]+);/g)].map(([, name, value]) => [name, value]))
+  }
+  return { dark: over(":root:not([data-menu='plain']) .menu-tone"), light: over(":root[data-menu='light'] .menu-tone") }
 }
 
 /** The light that turns around who is working: the colours of its gradient and where each sits, from 0 to 1. */

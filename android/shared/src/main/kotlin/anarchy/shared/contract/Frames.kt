@@ -3,6 +3,7 @@ package anarchy.shared.contract
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -34,6 +35,11 @@ sealed interface Frame {
 
     class Phoned(
         val phone: Phone,
+    ) : Frame
+
+    /** The background of the person, kept as it came. */
+    class Backdrop(
+        val background: JsonElement,
     ) : Frame
 
     /** The phone is asked about its alarms. */
@@ -146,6 +152,7 @@ val EVENTS_READ =
         "workspace",
         "call",
         "arranged",
+        "background",
         "conversation",
         "team",
         "title",
@@ -204,6 +211,7 @@ fun frameOf(text: String): Frame? {
         "workspace" -> Frame.Teams(json.read("workspace", Workspace.serializer()))
         "call" -> Frame.Call(Wire.decodeFromJsonElement(CallNews.serializer(), json))
         "phone" -> Frame.Phoned(json.read("phone", Phone.serializer()))
+        "background" -> Frame.Backdrop(json.getValue("background"))
         "arranged" -> Frame.Order(json.read("order", Arrangement.serializer()))
         null -> null
         else -> changeOf(type, json)

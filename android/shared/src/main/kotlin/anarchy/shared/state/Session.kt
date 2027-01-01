@@ -4,6 +4,7 @@ package anarchy.shared.state
 
 import anarchy.shared.contract.AlarmAsk
 import anarchy.shared.contract.Arrangement
+import anarchy.shared.contract.BACKGROUND
 import anarchy.shared.contract.CallNews
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
@@ -52,6 +53,7 @@ import java.util.UUID
 private const val KEEP_AFTER_MS = 1_000L
 private const val SENT = 201
 private const val KEPT_ALREADY = 200
+private const val TAKEN = 204
 
 fun newId(): String = UUID.randomUUID().toString().replace("-", "")
 
@@ -434,6 +436,12 @@ class Session(
         return kept?.get("id")?.jsonPrimitive?.content
     }
 
+    /** Keeps the photo of the person for the background. Whether the server took it. */
+    suspend fun keepBackground(
+        photo: ByteArray,
+        color: String,
+    ): Boolean = withContext(Dispatchers.IO) { door.keepBackground(server, photo, color) == TAKEN }
+
     /** Brings what a path of the server serves into a file of the phone. */
     suspend fun download(
         path: String,
@@ -475,6 +483,11 @@ class Session(
                 mutable.update { state ->
                     state.copy(order = frame.order, writes = state.writes.filterNot { it.taken && it.command.type in ORDER_WRITES })
                 }
+                keepSoon()
+            }
+            // Kept as what a page reads is, so that the next opening draws it at once.
+            is Frame.Backdrop -> {
+                mutable.update { it.copy(read = it.read + (BACKGROUND to frame.background)) }
                 keepSoon()
             }
             is Frame.Look -> onLook(frame.setting, frame.value)

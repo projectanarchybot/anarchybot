@@ -40,13 +40,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.graphics.Canvas as PictureCanvas
 
 private const val GRID = 40f
 private val DARK_PIECE = Color(0xFF0B0C0E)
 private const val SIGN_WIDTH = 4.4f
 
-private val parsed = HashMap<String, Path>()
+// Pictures are also drawn away from the thread of the screen.
+private val parsed = ConcurrentHashMap<String, Path>()
 
 /** Each drawing is read once, however many times it is on screen. */
 private fun pathOf(

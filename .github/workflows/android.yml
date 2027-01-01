@@ -14,6 +14,7 @@ on:
       - 'web/src/app.css'
       - 'web/src/ui/**'
       - 'web/src/opening/**'
+      - 'web/src/scene/**'
       - 'web/src/shop/**'
       - 'web/src/skills/looks.ts'
       - 'crates/core/src/services.json'
@@ -95,7 +96,7 @@ jobs:
           done
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161 STOREPT:4201 STOREEN:4211 ACCOUNT:4221; do
+          for try in ANARCHY:4101 FLOWS:4111 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161 STOREPT:4201 STOREEN:4211 ACCOUNT:4221 CROWD:4301 GROUND:4311; do
             # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()

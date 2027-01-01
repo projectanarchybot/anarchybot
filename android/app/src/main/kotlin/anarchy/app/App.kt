@@ -8,6 +8,7 @@ import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
+import anarchy.app.screens.backgroundFolder
 import anarchy.app.screens.Linking
 import anarchy.app.screens.Opened
 import anarchy.app.screens.SIGN_IN_MS
@@ -363,6 +364,7 @@ class Graph(
         Alarms.forget(context)
         // Nothing of the server stays on the screens of the device.
         shelf.forget()
+        backgroundFolder(context).deleteRecursively()
         forget { unsubscribe() }
         scope.launch { redraw(context) }
     }

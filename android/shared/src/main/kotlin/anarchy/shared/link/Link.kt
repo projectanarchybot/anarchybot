@@ -370,7 +370,7 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look, is Frame.Ring, is Frame.Call, is Frame.Phoned, is Frame.Order -> Unit
+            is Frame.Look, is Frame.Ring, is Frame.Call, is Frame.Phoned, is Frame.Order, is Frame.Backdrop -> Unit
         }
         when (frame) {
             is Frame.Reply -> Unit

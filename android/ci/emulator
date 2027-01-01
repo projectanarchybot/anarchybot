@@ -2,8 +2,8 @@
 # What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
 # MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, `proof`, or `watch`,
 # the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, STOREPT_CODE, STOREEN_CODE, ASSIST_CODE, ACCOUNT_CODE,
-# SHOP_CODE, SERVICE_PORT, PROOF_CODE, CALLS_CODE, MEASURE_CODE,
-# WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
+# SHOP_CODE, SERVICE_PORT, PROOF_CODE, GROUND_CODE, CALLS_CODE, MEASURE_CODE,
+# CROWD_CODE, WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
 # limit of its own, short of the one of the step, so that the script ends and says what held it.
 # `flows` and `watch` end by opening the bundle of the store, which the workflow built (ci/bundle).
 set -uo pipefail
@@ -51,6 +51,7 @@ case $1 in
     adb reverse tcp:9201 tcp:4201
     adb reverse tcp:9211 tcp:4211
     adb reverse tcp:9221 tcp:4221
+    adb reverse tcp:9311 tcp:4311
     adb reverse tcp:9291 tcp:4291
     # The pretended service of the store, where the browser of the walk signs in.
     adb reverse "tcp:$SERVICE_PORT" "tcp:$SERVICE_PORT"
@@ -61,6 +62,7 @@ case $1 in
       "$runner.storePtPort=4201" "$runner.storePtBehind=9201" "$runner.storePtCode=$STOREPT_CODE" \
       "$runner.storeEnPort=4211" "$runner.storeEnBehind=9211" "$runner.storeEnCode=$STOREEN_CODE" \
       "$runner.accountPort=4221" "$runner.accountBehind=9221" "$runner.accountCode=$ACCOUNT_CODE" \
+      "$runner.groundPort=4311" "$runner.groundBehind=9311" "$runner.groundCode=$GROUND_CODE" \
       "$runner.shopPort=4291" "$runner.shopBehind=9291" "$runner.shopCode=$SHOP_CODE" \
       "$runner.timeout_msec=420000" \
       "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures,anarchy.app.AssistantTest,anarchy.app.ProofTest"
@@ -122,7 +124,10 @@ case $1 in
     done
     echo "load before the measures: $load"
     adb reverse tcp:4121 tcp:4121
-    measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000")
+    # A server of its own for the list of conversations, which is filled with many bots and channels.
+    adb reverse tcp:4301 tcp:4301
+    measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000"
+      "$runner.crowdPort=4301" "$runner.crowdCode=$CROWD_CODE")
     try 14 :app:generateDirectReleaseBaselineProfile "${measure[@]}"
     try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
     # How fast this machine is, told by an app that is not ours: what is held against the cold

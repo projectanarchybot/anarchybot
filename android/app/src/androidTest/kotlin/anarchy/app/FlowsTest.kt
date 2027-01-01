@@ -96,7 +96,7 @@ class FlowsTest : Walking() {
         picture("inicio")
         everythingIsNamed()
         tap(hasText(words.apps["conversas"]!!))
-        await(hasText(words.yourBots))
+        await(hasText(words.apps["agentes"]!!))
         picture("conversas")
         everythingIsNamed()
         tap(hasText(words.apps["apps"]!!))

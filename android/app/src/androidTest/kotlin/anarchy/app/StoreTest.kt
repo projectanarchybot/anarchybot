@@ -46,7 +46,7 @@ abstract class StorePictures(
             await(tag("ask"))
             kept("2-inicio")
             tap(hasText(words.apps["conversas"]!!))
-            await(hasText(words.yourBots))
+            await(hasText(words.apps["agentes"]!!))
             kept("3-bots")
             tap(hasText(words.apps["apps"]!!))
             await(hasText(words.appsPage_work))
