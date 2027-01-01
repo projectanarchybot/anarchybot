@@ -688,32 +688,26 @@ async fn hear(
             .unwrap_or_else(PoisonError::into_inner)
             .push((key.clone(), message.clone()));
         match message {
-            Message::Join(Join::Code { code }) => {
-                shared.homes().entry(key.clone()).or_default().code = Some(code);
-            }
-            Message::Join(Join::Grant { grant, secret }) => {
-                if let Some(label) = redeemed(shared, &key, &grant, &secret) {
-                    shared.join(&key, &label);
-                    line.say(&shared.answer(&key));
-                } else {
+            Message::Join(join) => {
+                let label = match join {
+                    Join::Code { code } => {
+                        shared.homes().entry(key.clone()).or_default().code = Some(code);
+                        continue;
+                    }
+                    Join::Grant { grant, secret } => redeemed(shared, &key, &grant, &secret),
+                    Join::Invite { invite } => {
+                        shared.words().remove(&invite).then(|| "VPS".to_owned())
+                    }
+                };
+                let Some(label) = label else {
                     line.say(&Message::Refused {
                         reason: Refusal::Expired,
                     });
                     line.close();
                     break;
-                }
-            }
-            Message::Join(Join::Invite { invite }) => {
-                if shared.words().remove(&invite) {
-                    shared.join(&key, "VPS");
-                    line.say(&shared.answer(&key));
-                } else {
-                    line.say(&Message::Refused {
-                        reason: Refusal::Expired,
-                    });
-                    line.close();
-                    break;
-                }
+                };
+                shared.join(&key, &label);
+                line.say(&shared.answer(&key));
             }
             Message::Reach { program, .. } => {
                 if let Some(home) = shared.homes().get_mut(&key) {
