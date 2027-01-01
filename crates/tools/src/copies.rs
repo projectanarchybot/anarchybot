@@ -2,12 +2,12 @@
 //! service that speaks S3. Both keep objects under names of ours, and nothing else is asked of
 //! either: put, get, list and delete.
 
-use std::time::Duration;
+use std::{future::Future, pin::Pin, time::Duration};
 
 use http_body_util::Full;
 use hyper::{
-    Method, Request, StatusCode,
-    body::Bytes,
+    Method, Request, Response, StatusCode,
+    body::{Bytes, Incoming},
     header::{self, HeaderValue},
 };
 use jiff::Timestamp;
@@ -49,8 +49,23 @@ pub struct Kept {
     pub bytes: u64,
 }
 
+/// What takes a request to a place: the web, or a connection already open to it.
+pub trait Carrier: Send + Sync {
+    /// `None` when nothing came back.
+    fn carry(&self, request: Request<Full<Bytes>>) -> Carried<'_>;
+}
+
+/// What a [`Carrier`] is on its way to give back.
+pub type Carried<'a> = Pin<Box<dyn Future<Output = Option<Response<Incoming>>> + Send + 'a>>;
+
+impl Carrier for Http {
+    fn carry(&self, request: Request<Full<Bytes>>) -> Carried<'_> {
+        Box::pin(async move { self.send(request).await.ok() })
+    }
+}
+
 pub struct Place {
-    http: Http,
+    way: Box<dyn Carrier>,
     address: Address,
     who: Who,
 }
@@ -75,9 +90,9 @@ impl std::fmt::Debug for Place {
 impl Place {
     /// Another server of the person, which takes copies with a key of its own.
     #[must_use]
-    pub fn server(http: Http, address: Address, key: Zeroizing<String>) -> Self {
+    pub fn server(way: impl Carrier + 'static, address: Address, key: Zeroizing<String>) -> Self {
         Self {
-            http,
+            way: Box::new(way),
             address,
             who: Who::Server { key },
         }
@@ -93,7 +108,7 @@ impl Place {
         secret: Zeroizing<String>,
     ) -> Self {
         Self {
-            http,
+            way: Box::new(http),
             address,
             who: Who::Bucket {
                 region,
@@ -235,8 +250,8 @@ impl Place {
             .body(Full::new(body))
             .map_err(|_| PlaceError::Unreadable)?;
         let asked = async {
-            let response = self.http.send(request).await;
-            let response = response.map_err(|_| PlaceError::Unreachable)?;
+            let response = self.way.carry(request).await;
+            let response = response.ok_or(PlaceError::Unreachable)?;
             let status = response.status();
             match status {
                 StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(PlaceError::Refused),

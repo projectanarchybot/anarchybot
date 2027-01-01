@@ -4,6 +4,7 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.graph
+import anarchy.app.notify.Notices
 import anarchy.app.ui.Button
 import anarchy.app.ui.Entry
 import anarchy.app.ui.Look
@@ -40,16 +41,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -244,6 +248,46 @@ internal fun PausedNotice(
                 failure = ""
                 activity.change(CareCommands.setBotsPaused(false), { failure = it })
             }, height = 44.dp)
+        }
+    }
+}
+
+/** The notice of a backup asked for, by the same tag as the one the server pushes. */
+const val COPY_ASKED_NOTICE = "copy-asked"
+
+/** For the owner, on every screen: another server of the account asks for the backup kept on this one. */
+@Composable
+internal fun CopyAsk(
+    activity: MainActivity,
+    state: TeamState,
+) {
+    val asked =
+        state.workspace
+            ?.anywhere
+            ?.copyAsked
+            ?.takeIf { state.owns } ?: return
+    // Closed without an answer, the other server goes on waiting: coming back to the app asks again.
+    var left by remember { mutableStateOf("") }
+    LifecycleResumeEffect(Unit) {
+        left = ""
+        onPauseOrDispose {}
+    }
+    if (left == asked.id) return
+    val pages = pageWords()
+    var failure by remember(asked.id) { mutableStateOf("") }
+
+    fun answer(yes: Boolean) =
+        activity.change(CareCommands.answerCopyAsk(asked.id, yes), { failure = it }) {
+            Notices.cancel(activity, COPY_ASKED_NOTICE)
+        }
+
+    Sheet(pages.restore_askTitle, { left = asked.id }) {
+        Say(pages.restore_askText(asked.label))
+        Say(pages.restore_replaces(asked.label, asked.replaces))
+        Failure(failure)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Button(pages.restore_no, { answer(false) }, look = Look.Quiet)
+            Button(pages.restore_yes, { answer(true) }, Modifier.testTag("copyAskYes"), Look.Strong)
         }
     }
 }

@@ -70,6 +70,9 @@ pub(super) struct Words {
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
+    /// Under the name of the other server: that it keeps the copies of this one, or that its own
+    /// are kept here.
+    pub(super) copies_agreed: [&'static str; 2],
     pub(super) answer_reported: &'static str,
     pub(super) told_apart: &'static str,
     pub(super) stand_asked: &'static str,
@@ -89,6 +92,8 @@ pub(super) struct Words {
     pub(super) another_may_pretend: &'static str,
     /// What the screen asks of who waits at the door.
     pub(super) at_the_door: &'static str,
+    /// After the computer that asks for the backup kept here.
+    pub(super) copy_asked: &'static str,
     /// After the device that got in by the name of the account.
     pub(super) got_in: &'static str,
     /// Before the time of one that went by.
@@ -326,6 +331,10 @@ const PT: Words = Words {
         "A memória do servidor está quase cheia.",
     ],
     tool_kept: "A nova versão falhou no teste. A anterior continua.",
+    copies_agreed: [
+        "Passa a guardar as cópias deste servidor.",
+        "As cópias dele passam a ficar neste servidor.",
+    ],
     answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
     told_apart: "Respondeu só para você",
     stand_asked: "Pede que você responda os pedidos enquanto está fora",
@@ -346,6 +355,7 @@ const PT: Words = Words {
         passar por ele. Desative “De fora” em Configurações. O endereço deixa de trazer até \
         aqui, e em casa continua funcionando.",
     at_the_door: "É você entrando?",
+    copy_asked: "Pede o backup guardado aqui. Confirme somente se o pedido é seu.",
     got_in: "Entrou neste computador. Se não foi você, remova o aparelho em Configurações.",
     was_due: "Era para ",
     time: "%d/%m %H:%M",
@@ -540,6 +550,10 @@ const EN: Words = Words {
         "The memory of the server is nearly full.",
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
+    copies_agreed: [
+        "Now keeps the copies of this server.",
+        "Its copies are now kept on this server.",
+    ],
     answer_reported: "An answer of a bot was reported. See it in Settings.",
     told_apart: "Answered only to you",
     stand_asked: "Asks you to answer requests while away",
@@ -560,6 +574,7 @@ const EN: Words = Words {
         be it. Turn off “From outside” in Settings. The address stops leading here, and at home \
         it goes on working.",
     at_the_door: "Is that you coming in?",
+    copy_asked: "Asks for the backup kept here. Confirm only if the request is yours.",
     got_in: "Got into this computer. If it was not you, remove the device in Settings.",
     was_due: "It was due ",
     time: "%b %-d, %H:%M",

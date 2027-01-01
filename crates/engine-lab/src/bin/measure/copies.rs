@@ -1,6 +1,9 @@
-//! What keeping a copy of 1 GB on another server takes: memory, processor, and what it does to an
-//! answer meanwhile. Both servers and the tab are in this program, so memory and processor count
-//! the three.
+//! What keeping a copy of 1 GB somewhere else takes: memory, processor, and what it does to an
+//! answer meanwhile. The server, the bucket and the tab are in this program, so memory and
+//! processor count the three.
+//!
+//! To a bucket and not to another server of an account: that takes the service of the accounts
+//! and its authority, which only the tests set up. What locks, sends and reads back is the same.
 
 use std::{
     fs,
@@ -9,7 +12,7 @@ use std::{
 
 use anarchy_server::Server;
 use anyhow::{Context, Result, ensure};
-use engine_lab::{Browser, wire_profile};
+use engine_lab::{Browser, FakeBucket, wire_profile};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio::time::sleep;
@@ -92,12 +95,7 @@ pub(crate) async fn run() -> Result<()> {
     let create = json!({"type": "createAgent", "agentId": "nina",
         "profile": wire_profile("Nina", "claude")});
     tab.ask(create).await?;
-    let other = tempfile::tempdir()?;
-    let keeper = Server::start(config(other.path())?).await?;
-    let mut keeping = Tab::open(&keeper).await?;
-    let taken = keeping
-        .ask(json!({"type": "acceptCopies", "on": true}))
-        .await?;
+    let bucket = FakeBucket::start().await?;
 
     let database = Connection::open(folder.path().join("data").join("anarchy.db"))?;
     database.execute("CREATE TABLE filler (bytes BLOB)", [])?;
@@ -115,8 +113,8 @@ pub(crate) async fn run() -> Result<()> {
     let _ = fs::write("/proc/self/clear_refs", "5");
     let (memory, spent) = (status("VmRSS:"), processor());
     let key = tab.ask(json!({"type": "copyKey"})).await?;
-    let set = json!({"type": "setCopies", "kind": "server",
-        "address": taken["care"]["address"], "secret": taken["care"]["key"],
+    let set = json!({"type": "setCopies", "address": bucket.address(),
+        "accessKey": FakeBucket::ACCESS_KEY, "secret": FakeBucket::SECRET,
         "lockedWith": key["care"]["key"]});
     let started = Instant::now();
     tab.ask(set).await?;
@@ -147,6 +145,5 @@ pub(crate) async fn run() -> Result<()> {
         report_percentiles(&name, &delays, &[50, 95, 99])?;
     }
     server.shutdown().await;
-    keeper.shutdown().await;
     Ok(())
 }

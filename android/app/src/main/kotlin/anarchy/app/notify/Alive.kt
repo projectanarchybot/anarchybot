@@ -3,6 +3,7 @@
 package anarchy.app.notify
 
 import anarchy.app.graph
+import anarchy.app.screens.COPY_ASKED_NOTICE
 import anarchy.app.screens.deviceKind
 import anarchy.shared.link.LinkState
 import anarchy.shared.look.pageWordsOf
@@ -132,6 +133,13 @@ class Alive : Service() {
         new.anywhere?.arrivals.orEmpty().filter { it.id !in waiting }.takeIf { now.owns }?.forEach {
             val pages = pageWordsOf(words.language)
             Notices.show(this, words, Notice("door", pages.arrival_title, pages.deviceKind(it)))
+        }
+        val copy = new.anywhere?.copyAsked
+        if (copy == null && old.anywhere?.copyAsked != null) {
+            Notices.cancel(this, COPY_ASKED_NOTICE)
+        } else if (copy != null && copy.id != old.anywhere?.copyAsked?.id && now.owns) {
+            val pages = pageWordsOf(words.language)
+            Notices.show(this, words, Notice(COPY_ASKED_NOTICE, pages.restore_askTitle, pages.restore_askText(copy.label)))
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
         old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.answered(this, it.conversationId) }

@@ -171,9 +171,11 @@ export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (na
 
 /** What the search keeps at the end of an address, and no page reads. */
 export const SEARCH_MARK = '?busca='
+/** What was being written, brought from the same page without a lock. */
+export const CARRIED_MARK = '?levado='
 
 export function readRoute(address: string): Route {
-  const [hash = ''] = address.split(SEARCH_MARK)
+  const [hash = ''] = (address.split(CARRIED_MARK)[0] ?? '').split(SEARCH_MARK)
   const [, conversation, message] = /^#\/conversa\/([^/]+)(?:\/(.+))?$/.exec(hash) ?? []
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation), ...(message && { messageId: decodeURIComponent(message) }) }
   const [, kind, value] = /^#\/(joined|confirmed)\/(.+)$/.exec(hash) ?? []

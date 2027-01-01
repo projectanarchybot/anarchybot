@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { browserSaid } from '../lib/browserSaid'
   import { computerSaid } from '../lib/computer'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
+  import GetBrowser from '../agents/GetBrowser.svelte'
   import DoneMark from '../ui/DoneMark.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
@@ -18,6 +20,7 @@
   const workspace = $derived(server.app.workspace)
   const name = $derived(workspace?.serverName)
   const computer = $derived(server.computer)
+  const browser = $derived(browserSaid(workspace))
   /** A name being typed, kept once the field is left. */
   let typed = $derived(workspace?.serverNamed ? (name ?? '') : '')
 
@@ -60,7 +63,10 @@
       <li class="flex items-center gap-3"><Spinner size={24} />{t.settingsPage.loading}</li>
     {:else}
       {#if !computer.internet}{@render row(words.internet, words.offline, 'wifi')}{/if}
-      {#if !computer.browser}{@render row(words.browser, words.noBrowser, 'appWindow')}{/if}
+      {#if browser}
+        {@render row(words.browser, browser.text, browser.missing ? 'appWindow' : undefined)}
+        <GetBrowser said={browser} />
+      {/if}
       {#if server.lacking}
         <li><Button class="h-11 w-full" aria-busy={server.looking.busy} onclick={() => void server.look()}>{words.again}</Button></li>
       {:else}

@@ -224,6 +224,8 @@ pub struct Config {
     pub push_service: Option<String>,
     /// The Chromium agents are given. Without one, none of them has a browser.
     pub browser: Option<PathBuf>,
+    /// Where one is downloaded from when there is none. `None` downloads nothing.
+    pub browser_releases: Option<String>,
     /// Where the profiles of the browser are kept, when not inside `data`.
     pub browser_data: Option<PathBuf>,
     /// Off only inside a container.
@@ -533,6 +535,7 @@ impl Server {
         settings.voice = config.voice;
         let browser = config.browser.clone();
         settings.browsing.program = config.browser;
+        settings.browsing.releases = config.browser_releases;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);
         let mut own_ports: Vec<u16> = [Some(port), bound_to(previews.as_ref())?]

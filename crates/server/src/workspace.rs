@@ -335,6 +335,7 @@ async fn read(
         people: &people,
         faces: &faces,
         browser: app.core.has_browser(),
+        own_browser: app.core.own_browser().map(crate::tools::own_browser),
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
@@ -342,7 +343,11 @@ async fn read(
         anywhere: app
             .anywhere
             .shown(&who.browser)
-            .filter(|_| who.role == Role::Owner),
+            .filter(|_| who.role == Role::Owner)
+            .map(|mut shown| {
+                shown.copy_asked = app.copies.asks.waiting();
+                shown
+            }),
         preparing: common.preparing,
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),
@@ -508,6 +513,7 @@ async fn to_guest(
         people: &people,
         faces: &faces,
         browser: false,
+        own_browser: None,
         voice: None,
         calls: false,
         loads_outside: false,

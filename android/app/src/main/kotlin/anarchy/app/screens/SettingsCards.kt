@@ -64,7 +64,11 @@ internal fun MainActivity.change(
                 refused(words.refusal[reply.reason] ?: error)
             } else {
                 // A new link comes in a field of its own.
-                done(reply.body["link"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                val link =
+                    reply.body["link"]
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                done(link.orEmpty())
             }
         }
     }

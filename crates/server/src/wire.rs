@@ -789,6 +789,8 @@ pub(crate) enum Command {
     },
     /// The link printed at the start stops entering.
     EndLink,
+    /// Downloads the browser of the bots now, and brings first what the system lacks for it.
+    GetBrowser,
     /// Where the server is reached from.
     Places,
     /// A code and a link that bring another device in, once.
@@ -2002,10 +2004,33 @@ pub(crate) enum CareCommand {
     /// A key to lock the copies with, shown to be kept. Nothing is kept of it yet.
     CopyKey,
     SetCopies(SendCopies),
+    /// Has the server of the account called `server` keep the copies of this one.
+    CopyToServer {
+        server: String,
+        /// The owner says that the computer now under that name is theirs.
+        #[serde(default)]
+        confirmed: bool,
+    },
+    /// What the copies are locked with, of this server or of the one whose copies are kept here,
+    /// for who asks to see it.
+    ShowCopiesKey {
+        kept: bool,
+    },
     StopCopies,
-    /// Takes the copies of another server here, with a key shown once, or stops.
-    AcceptCopies {
-        on: bool,
+    /// Keeps the copies of another server no more.
+    StopTakingCopies,
+    /// Which copies the other computers of the account keep, for an empty server to bring back.
+    LookForCopies,
+    /// Asks the computer of that name for the copy it keeps.
+    RestoreCopy {
+        server: String,
+    },
+    RestoreState,
+    StopRestore,
+    /// The owner says whether the computer that asks for the copy kept here gets it.
+    AnswerCopyAsk {
+        id: String,
+        yes: bool,
     },
 }
 
@@ -2548,6 +2573,9 @@ pub(crate) struct TerminalList {
 pub(crate) struct PreviewPorts {
     pub(crate) on: bool,
     pub(crate) ports: Vec<u16>,
+    /// What those that have one call themselves.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) names: BTreeMap<u16, String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -3025,6 +3053,21 @@ pub(crate) struct LeavingMail<'a> {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct OwnBrowser {
+    /// `toCome`, `coming`, `failed`, `lacks` or `unmade`.
+    pub(crate) state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) done: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<&'static str>,
+    /// The button can bring what the system lacks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) fixable: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Workspace<'a> {
     pub(crate) project: Project,
     pub(crate) projects: Vec<ProjectListing>,
@@ -3036,6 +3079,9 @@ pub(crate) struct Workspace<'a> {
     /// Whether this machine has a browser to give to agents.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) browser: bool,
+    /// The browser the program downloads, while it is not there to be used.
+    #[serde(rename = "ownBrowser", skip_serializing_if = "Option::is_none")]
+    pub(crate) own_browser: Option<OwnBrowser>,
     /// `off` or `on`, where the server can talk and listen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) voice: Option<&'static str>,

@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anarchy_line::ServerPass;
 use anarchy_platform::{
     files::{create_private_folder, private_options},
     machine,
@@ -147,20 +148,28 @@ impl Receiving {
     }
 }
 
-/// `POST /peer/hello`: only by the name, with a pass of the account.
+/// The pass of who may ask one computer of another: only by the name, with a pass of the account,
+/// which is good once.
+pub(crate) fn admitted(
+    app: &App,
+    door: Option<Extension<Door>>,
+    brought: &Brought,
+) -> Option<ServerPass> {
+    let by_name = door.is_some_and(|Extension(door)| door == Door::Anywhere);
+    let pass = by_name.then(|| app.anywhere.brought(brought))??;
+    let first = app.relocating.receiving.spend(&pass.id, Instant::now());
+    first.then_some(pass)
+}
+
+/// `POST /peer/hello`.
 pub(crate) async fn hello(
     State(app): State<Arc<App>>,
     door: Option<Extension<Door>>,
     Json(said): Json<Hello>,
 ) -> Response {
-    let by_name = door.is_some_and(|Extension(door)| door == Door::Anywhere);
-    let pass = by_name.then(|| app.anywhere.brought(&said.brought));
-    let Some(pass) = pass.flatten() else {
+    let Some(pass) = admitted(&app, door, &said.brought) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if !app.relocating.receiving.spend(&pass.id, Instant::now()) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
     let empty = match app.core.agents().await {
         Ok(agents) => agents.is_empty(),
         Err(error) => return failed(&error),

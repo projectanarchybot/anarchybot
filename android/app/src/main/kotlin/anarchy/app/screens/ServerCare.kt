@@ -1,5 +1,5 @@
 // Everything of the server in one place, each thing with the button that solves it (web/src/care):
-// the card, what putting it right found, what happened to the server and its removal.
+// the card, what putting it right found, the backups to go back to, what happened and the removal.
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
@@ -20,6 +20,7 @@ import anarchy.app.ui.timeOf
 import anarchy.app.ui.workTime
 import anarchy.app.ui.writtenAt
 import anarchy.shared.contract.Account
+import anarchy.shared.contract.Ahead
 import anarchy.shared.contract.CareCommands
 import anarchy.shared.contract.Checkup
 import anarchy.shared.contract.Command
@@ -29,6 +30,8 @@ import anarchy.shared.contract.FixFound
 import anarchy.shared.contract.Fixing
 import anarchy.shared.contract.General
 import anarchy.shared.contract.Happened
+import anarchy.shared.contract.KeptBackup
+import anarchy.shared.contract.Moments
 import anarchy.shared.contract.ServerMark
 import anarchy.shared.contract.ServerProgram
 import anarchy.shared.contract.ServerSettings
@@ -68,6 +71,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import kotlinx.coroutines.withContext
 
 /** How often it is asked how far the looking goes. */
@@ -221,6 +226,7 @@ private fun RepairSheet(
     val fixing = remember { Answer<Fixing>() }
     var failure by rememberSaveable { mutableStateOf("") }
     var entering by remember { mutableStateOf<Account?>(null) }
+    var restoring by remember { mutableStateOf(false) }
 
     fun ask(command: Command) = fixing.ask(activity, w, command, "care", Fixing.serializer())
 
@@ -248,11 +254,18 @@ private fun RepairSheet(
         Failure(failure.ifEmpty { fixing.failure })
         fixing.value?.found.orEmpty().forEach { found ->
             val account = settings.accounts.find { it.engine == found.part && it.command != null }
+            val tool = found.part == "claude" || found.part == "codex"
             FoundEntry(found) {
                 when {
                     found.state != "needs" -> {}
                     found.why == "signedOut" && account != null ->
                         Button(pages.care_fixing_enter, { entering = account }, height = 44.dp)
+
+                    // Without a way to sign it in here, the card of the accounts under this sheet installs it.
+                    found.why == "notThere" && tool ->
+                        Button(pages.care_fixing_enter, { account?.let { entering = it } ?: onClose() }, height = 44.dp)
+
+                    found.why == "damaged" -> Button(pages.copies_door, { restoring = true }, height = 44.dp)
 
                     found.why == "full" ->
                         Button(pages.care_server_clean, { solve(CareCommands.cleanSpace()) }, height = 44.dp)
@@ -278,6 +291,86 @@ private fun RepairSheet(
             entering = null
             start()
         }
+    }
+    if (restoring) BackupSheet(activity, settings.backup?.copies.orEmpty()) { restoring = false }
+}
+
+/** The backups to go back to: one is chosen, what leaves with it is read, and only then it is done. */
+@Composable
+private fun BackupSheet(
+    activity: MainActivity,
+    copies: List<KeptBackup>,
+    onClose: () -> Unit,
+) {
+    val w = LocalWords.current
+    val pages = pageWords()
+    val colors = LocalColors.current
+    val moments = remember { Answer<Moments>() }
+    val ahead = remember { Answer<Ahead>() }
+    var failure by rememberSaveable { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    var going by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { moments.ask(activity, w, CareCommands.moments(), "care", Moments.serializer()) }
+
+    fun look(at: Long) {
+        ahead.failure = ""
+        ahead.ask(activity, w, CareCommands.ahead(at), "care", Ahead.serializer())
+    }
+
+    fun back(at: Long) {
+        sent = true
+        failure = ""
+        activity.change(CareCommands.goBack(at), {
+            sent = false
+            failure = it
+        }) { going = true }
+    }
+
+    val asked = ahead.value
+    val title = asked?.let { pages.copies_sure(writtenAt(it.at)) } ?: pages.copies_door
+    Sheet(title, onClose) {
+        Failure(failure.ifEmpty { ahead.failure.ifEmpty { moments.failure } })
+        if (going) {
+            Say(pages.care_moments_going)
+        } else if (asked != null) {
+            val first = asked.first
+            Say(
+                if (first == null) {
+                    pages.copies_nothing
+                } else {
+                    pages.copies_leaves(asked.messages, asked.files, dayOf(first) == LocalDate.now())
+                },
+            )
+            Entry(
+                pages.copies_stops,
+                pages.copies_using(asked.people),
+                weight = FontWeight.SemiBold,
+                lead = { Icon(Icons.triangleAlert, colors.orange, size = 24.dp) },
+            )
+            Button(pages.care_moments_go, { back(asked.at) }, Modifier.fillMaxWidth(), Look.Strong, enabled = !sent)
+        } else {
+            val read = moments.value
+            if (read == null && moments.failure.isEmpty()) {
+                Say(pages.settingsPage_loading, color = colors.muted)
+            }
+            if (read?.went?.failed == true) Failure(pages.care_moments_failed)
+            val point = read?.points?.firstOrNull()
+            point?.let {
+                Entry(writtenAt(it.at), pages.care_moments_before(it.name), weight = FontWeight.SemiBold) {
+                    Button(pages.care_moments_go, { look(it.at) }, height = 44.dp)
+                }
+            }
+            copies.forEach { copy ->
+                val name = if (copy.before) pages.copies_before else pages.copies_copy(writtenAt(copy.at))
+                Entry(name, pages.copies_checked(w.fileSize(copy.bytes)), weight = FontWeight.SemiBold) {
+                    Button(pages.care_moments_go, { look(copy.at) }, height = 44.dp)
+                }
+            }
+            if (read != null && point == null && copies.isEmpty()) {
+                Say(pages.care_moments_none, color = colors.muted)
+            }
+        }
+        Button(w.close, onClose, Modifier.fillMaxWidth(), Look.Quiet)
     }
 }
 
@@ -373,6 +466,16 @@ private fun told(mark: ServerMark): Happening? {
         }
 
         "diskShort" -> Happening(Icons.triangleAlert, colors.orange, pages.care_happened_diskShort, moment)
+
+        "serverConfirmed" -> {
+            val title = pages.care_happened_serverConfirmed(mark.server)
+            Happening(Icons.shield, colors.blue, title, moment)
+        }
+
+        "copyHandedOver" -> {
+            val title = pages.care_happened_copyHandedOver(mark.server)
+            Happening(Icons.shield, colors.blue, title, moment)
+        }
 
         // One from a newer server, which this app has no words for.
         else -> null

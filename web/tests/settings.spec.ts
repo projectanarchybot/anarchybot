@@ -182,7 +182,7 @@ test('a backup can be made now, and restoring one opens the copies', async ({ pa
   await expect(backup).toContainText('14 dias seguidos com backup')
   await backup.getByRole('button', { name: 'Executar agora' }).click()
   await backup.getByRole('button', { name: 'Restaurar' }).click()
-  const copies = dialog(page, 'Voltar a uma cópia')
+  const copies = dialog(page, 'Restaurar um backup')
   await expect(copies.getByRole('radio', { name: /Um arquivo meu/ })).toBeVisible()
   await expect(backup).not.toContainText('anarchy-bot')
 })

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.put
 /** Every command of this card. */
 internal val CARE_COMMANDS =
     listOf("space", "cleanSpace", "happened", "fix", "fixing", "copies", "backUp", "downloadCopy", "removeServer", "giveUpRemoval") +
+        listOf("moments", "ahead", "goBack", "answerCopyAsk") +
         listOf("general", "lookProgram", "updateProgram", "setBotsPaused", "postponeRestart")
 
 @Serializable
@@ -46,6 +47,7 @@ data class ServerMark(
     val newer: Boolean = false,
     val bytes: Long = 0,
     val part: String = "",
+    val server: String = "",
 )
 
 @Serializable
@@ -89,6 +91,34 @@ data class CopyAddress(
     val address: String,
 )
 
+/** A moment worth going back to, as before something was erased. */
+@Serializable
+data class MomentPoint(
+    val at: Long,
+    val name: String = "",
+)
+
+@Serializable
+data class Went(
+    val failed: Boolean = false,
+)
+
+@Serializable
+data class Moments(
+    val points: List<MomentPoint> = emptyList(),
+    val went: Went? = null,
+)
+
+/** What going back to `at` leaves out, the first of it of when, and how many are using the server. */
+@Serializable
+data class Ahead(
+    val at: Long,
+    val messages: Int = 0,
+    val files: Int = 0,
+    val first: Long? = null,
+    val people: Int = 1,
+)
+
 object CareCommands {
     fun space() = plain("space")
 
@@ -119,6 +149,21 @@ object CareCommands {
     }
 
     fun giveUpRemoval() = plain("giveUpRemoval")
+
+    fun moments() = plain("moments")
+
+    fun ahead(at: Long) = plain("ahead") { put("at", at) }
+
+    /** Puts everything back as it was at `at`, and starts again. */
+    fun goBack(at: Long) = plain("goBack") { put("at", at) }
+
+    fun answerCopyAsk(
+        id: String,
+        yes: Boolean,
+    ) = plain("answerCopyAsk") {
+        put("id", id)
+        put("yes", yes)
+    }
 
     fun general() = plain("general")
 

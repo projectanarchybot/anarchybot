@@ -52,6 +52,10 @@ pub(super) const ES: Words = Words {
         "La memoria del servidor está casi llena.",
     ],
     tool_kept: "La versión nueva no pasó la prueba. Sigue la anterior.",
+    copies_agreed: [
+        "Ahora guarda las copias de este servidor.",
+        "Sus copias ahora se guardan en este servidor.",
+    ],
     answer_reported: "Se denunció una respuesta de un bot. Mírala en Ajustes.",
     told_apart: "Te respondió solo a ti",
     stand_asked: "Te pide que respondas los pedidos mientras está fuera",
@@ -71,6 +75,7 @@ pub(super) const ES: Words = Words {
         hacerse pasar por ella. Desactiva “Desde fuera” en Ajustes. La dirección deja de traer \
         hasta aquí, y en casa sigue funcionando.",
     at_the_door: "¿Eres tú quien está entrando?",
+    copy_asked: "Pide el backup guardado aquí. Confirma solo si la solicitud es tuya.",
     got_in: "Entró en esta computadora. Si no fuiste tú, quita el aparato en Ajustes.",
     was_due: "Era para el ",
     time: "%d/%m %H:%M",

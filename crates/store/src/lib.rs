@@ -231,7 +231,7 @@ pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unn
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
-pub use elsewhere::{Elsewhere, PlaceKind};
+pub use elsewhere::{Elsewhere, Peered, PlaceKind};
 pub use engine_versions::EngineVersion;
 pub use erasing::Erased;
 pub use error::{StoreError, file_number};

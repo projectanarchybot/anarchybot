@@ -475,6 +475,7 @@ fn config(folder: &Path) -> Result<Config> {
         found_servers: None,
         push_service: None,
         browser: None,
+        browser_releases: None,
         browser_data: None,
         browser_sandbox: true,
         voice: None,

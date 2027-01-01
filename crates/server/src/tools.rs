@@ -1,8 +1,8 @@
 //! What the settings screen asks of the other tools.
 
 use anarchy_core::{
-    AddedTool, Core, CoreError, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial,
-    ToolsStatus,
+    AddedTool, BrowserState, Core, CoreError, InstallFailure, InstallStep, Installation, ToolOffer,
+    ToolTrial, ToolsStatus,
 };
 
 use crate::wire::{self, Command, InstallationInfo, NewerInfo, Payload};
@@ -96,14 +96,39 @@ fn installation(one: Installation) -> InstallationInfo {
             InstallStep::Download => "download",
             InstallStep::Check => "check",
         },
-        failed: one.failed.map(|failed| match failed {
-            InstallFailure::Network => "network",
-            InstallFailure::Checksum => "checksum",
-            InstallFailure::Disk => "disk",
-            InstallFailure::Broken => "broken",
-            InstallFailure::Blocked => "blocked",
-        }),
+        failed: one.failed.map(failure),
     }
+}
+
+fn failure(failed: InstallFailure) -> &'static str {
+    match failed {
+        InstallFailure::Network => "network",
+        InstallFailure::Checksum => "checksum",
+        InstallFailure::Disk => "disk",
+        InstallFailure::Broken => "broken",
+        InstallFailure::Blocked => "blocked",
+    }
+}
+
+pub(crate) fn own_browser(state: BrowserState) -> wire::OwnBrowser {
+    let mut shown = wire::OwnBrowser {
+        state: "toCome",
+        done: None,
+        total: None,
+        failed: None,
+        fixable: false,
+    };
+    match state {
+        // A browser that is here is not told apart from one of the computer.
+        BrowserState::Here | BrowserState::ToCome => {}
+        BrowserState::Coming { done, total } => {
+            (shown.state, shown.done, shown.total) = ("coming", Some(done), total);
+        }
+        BrowserState::Failed(why) => (shown.state, shown.failed) = ("failed", Some(failure(why))),
+        BrowserState::Lacks { fixable } => (shown.state, shown.fixable) = ("lacks", fixable),
+        BrowserState::Unmade => shown.state = "unmade",
+    }
+    shown
 }
 
 fn trial(trial: ToolTrial) -> wire::ToolTrial {

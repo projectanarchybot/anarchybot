@@ -20,14 +20,16 @@ else
         --accounts "$bots/.anarchy-accounts" \
         --tools "$data/tools" --run-tools-with "$agent/run" \
         --sign-in-with "${ANARCHY_SIGN_IN:-docker exec -it -u node time}" "$@"
-    # With a browser, where one is linked among the tools. A container lets Chromium make no
-    # sandbox of its own, so the browser is kept in by the container.
+    # With a browser, where one is linked among the tools: without one the program downloads it,
+    # and its profiles are the bots' either way. A container lets Chromium make no sandbox of its
+    # own, so the browser is kept in by the container.
+    set -- "$@" --browser-data "$bots/browser"
+    if [ -e /.dockerenv ] || [ -e /run/.containerenv ]; then
+        set -- "$@" --no-browser-sandbox
+    fi
     for browser in "$agent/chromium" "$agent/google-chrome" "$agent/microsoft-edge"; do
         [ -e "$browser" ] || continue
-        set -- "$@" --browser "$browser" --browser-data "$bots/browser"
-        if [ -e /.dockerenv ] || [ -e /run/.containerenv ]; then
-            set -- "$@" --no-browser-sandbox
-        fi
+        set -- "$@" --browser "$browser"
         break
     done
 fi

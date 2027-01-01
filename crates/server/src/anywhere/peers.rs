@@ -4,15 +4,24 @@
 use std::{sync::Arc, time::Duration};
 
 use anarchy_line::{Message, Peer, ServerPass};
-use anarchy_tools::provider;
+use anarchy_tools::{Carried, Carrier, provider};
 use anyhow::{Context, Result, bail, ensure};
 use axum::body::Bytes;
 use http_body_util::{BodyExt as _, Full, Limited};
-use hyper::{Request, client::conn::http1};
+use hyper::{
+    Request, Response,
+    body::Incoming,
+    client::conn::http1,
+    header::{self, HeaderValue},
+};
 use hyper_util::rt::TokioIo;
 use rustls::{ClientConfig, pki_types::ServerName};
 use serde::{Serialize, de::DeserializeOwned};
-use tokio::{net::TcpStream, sync::broadcast::error::RecvError, time::timeout};
+use tokio::{
+    net::TcpStream,
+    sync::{Mutex, broadcast::error::RecvError},
+    time::timeout,
+};
 use tokio_rustls::TlsConnector;
 
 use super::{Anywhere, of_service};
@@ -76,9 +85,7 @@ impl Anywhere {
             .filter(|peer| of_service(&peer.name, domain) && Some(&peer.name) != own.as_ref())
             .filter(|peer| peer.port != 0)
             .map(|mut peer| {
-                peer.label.retain(|letter| !letter.is_control());
-                peer.label
-                    .truncate(peer.label.floor_char_boundary(LONGEST_LABEL));
+                peer.label = plain_label(peer.label);
                 peer
             })
             .collect();
@@ -129,6 +136,19 @@ impl Anywhere {
         pass.borne(&brought.pass, &brought.proof).then_some(pass)
     }
 
+    /// The proof that this computer is the one `pass` is to.
+    pub(crate) fn answer(&self, pass: &str) -> Result<String> {
+        Ok(ServerPass::answer(pass, &self.identity()?))
+    }
+
+    /// The key of the computer `pass`, which this one brought, is to, when `proof` shows that who
+    /// answered holds it.
+    pub(crate) fn answered(&self, pass: &str, proof: &str) -> Option<String> {
+        let (key, own, now) = self.signed_for()?;
+        let read = ServerPass::given(pass, &key, &own, now)?;
+        read.answered(pass, proof).then_some(read.home)
+    }
+
     /// A connection to `peer` through the bridge, which passes it on as that of any visitor.
     pub(crate) async fn dial(&self, peer: &Peer) -> Result<Dialled> {
         let service = self.service.as_ref().context("no service")?;
@@ -139,21 +159,18 @@ impl Anywhere {
             .find(|bridge| Some(bridge.port) == port)
             .or_else(|| service.bridges.first())
             .context("there is no bridge")?;
-        let connection = TcpStream::connect(&bridge.at).await?;
-        connection.set_nodelay(true)?;
         let config = ClientConfig::builder_with_provider(Arc::new(provider()))
             .with_safe_default_protocol_versions()?
             .with_root_certificates(https::trusted(service.root.as_deref())?)
             .with_no_client_auth();
-        let name = ServerName::try_from(peer.name.clone())?;
-        let connection = TlsConnector::from(Arc::new(config))
-            .connect(name, connection)
-            .await?;
-        let (sender, driving) = http1::handshake(TokioIo::new(connection)).await?;
-        // Ends when the sender is dropped.
-        tokio::spawn(driving);
+        let way = Way {
+            at: bridge.at.clone(),
+            tls: TlsConnector::from(Arc::new(config)),
+            name: ServerName::try_from(peer.name.clone())?,
+        };
         Ok(Dialled {
-            sender,
+            sender: way.open().await?,
+            way,
             host: https::authority(&peer.name, peer.port),
         })
     }
@@ -171,13 +188,63 @@ pub(crate) struct Brought {
     pub(crate) proof: String,
 }
 
+/// A name the person gave a computer, as it may be shown.
+pub(crate) fn plain_label(mut label: String) -> String {
+    label.retain(|letter| !letter.is_control());
+    label.truncate(label.floor_char_boundary(LONGEST_LABEL));
+    label
+}
+
+/// How the other computer is reached: the bridge, with the certificate of its name.
+struct Way {
+    at: String,
+    tls: TlsConnector,
+    name: ServerName<'static>,
+}
+
+impl Way {
+    async fn open(&self) -> Result<http1::SendRequest<Full<Bytes>>> {
+        let connection = TcpStream::connect(&self.at).await?;
+        connection.set_nodelay(true)?;
+        let connection = self.tls.connect(self.name.clone(), connection).await?;
+        let (sender, driving) = http1::handshake(TokioIo::new(connection)).await?;
+        // Ends when the sender is dropped.
+        tokio::spawn(driving);
+        Ok(sender)
+    }
+}
+
 /// One connection to another computer of the account.
 pub(crate) struct Dialled {
     sender: http1::SendRequest<Full<Bytes>>,
+    way: Way,
     host: String,
 }
 
+/// A [`Dialled`] that carries the copies, one request at a time.
+pub(crate) struct Link(pub(crate) Mutex<Dialled>);
+
+impl Carrier for Link {
+    fn carry(&self, request: Request<Full<Bytes>>) -> Carried<'_> {
+        Box::pin(async move { self.0.lock().await.send(request).await.ok() })
+    }
+}
+
 impl Dialled {
+    /// Sends one request on, connecting again when the connection ended meanwhile.
+    async fn send(&mut self, mut request: Request<Full<Bytes>>) -> Result<Response<Incoming>> {
+        if self.sender.is_closed() {
+            self.sender = self.way.open().await?;
+        }
+        let path = request.uri().path_and_query();
+        let path = path.map_or("/", |path| path.as_str()).parse()?;
+        *request.uri_mut() = path;
+        let host = HeaderValue::from_str(&self.host)?;
+        request.headers_mut().insert(header::HOST, host);
+        self.sender.ready().await?;
+        Ok(self.sender.send_request(request).await?)
+    }
+
     async fn ask<T: DeserializeOwned>(
         &mut self,
         method: &str,
@@ -188,15 +255,13 @@ impl Dialled {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
-            .header("host", &self.host)
             .header("content-type", "application/json");
         if let Some(bearer) = bearer {
             request = request.header("authorization", format!("Bearer {bearer}"));
         }
         let request = request.body(Full::new(body))?;
         let asked = async {
-            self.sender.ready().await?;
-            let response = self.sender.send_request(request).await?;
+            let response = self.send(request).await?;
             let status = response.status().as_u16();
             let body = Limited::new(response.into_body(), LONGEST_ANSWER)
                 .collect()

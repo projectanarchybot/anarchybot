@@ -89,7 +89,7 @@ import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
 import { DemoBin } from './bin'
 import { type CopiesStart, DemoCare } from './care'
-import { COMPUTER_NAME, DemoComputer } from './computer'
+import { COMPUTER_NAME, DemoComputer, OWN_BROWSER } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
@@ -265,6 +265,8 @@ export class DemoServer implements Connection {
   #kept = new Map<string, Attachment[]>()
 
   #places: DemoPlaces
+  /** Another server of the account asks for the copy kept here. */
+  #copyAsked: boolean
   /** The card of the first steps was closed. */
   #stepsClosed = false
   #call: DemoCall | undefined
@@ -281,6 +283,7 @@ export class DemoServer implements Connection {
     const devices = this.#places.sessions
     if (devices.length > 0) this.#settings = { ...demoSettings, sessions: [demoSettings.sessions[0]!, ...devices] }
     this.#care = new DemoCare(copies)
+    this.#copyAsked = copies === 'asked'
     this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
@@ -514,7 +517,7 @@ export class DemoServer implements Connection {
     const { models, modes } = workspace
     const project = { id: 'anarchy', name: 'anarchy', path: '~/anarchy-bot' }
     const empty = { project, projects: [{ ...project, conversations: 0 }], models, agents: [], conversations: [], requests: [], live: [] }
-    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME }
+    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0, serverName: COMPUTER_NAME, browser: true, ownBrowser: OWN_BROWSER }
     // What the computer of a new server already has, asked in the address.
     const has = address?.get('has')
     this.#settings = scene === 'keys' ? keysOnlySettings : has === 'account' ? signedInSettings : has === 'notool' || has === 'nodownload' ? toollessSettings : emptySettings
@@ -560,7 +563,9 @@ export class DemoServer implements Connection {
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
-    this.#workspace = { ...this.#workspace, anywhere: this.#places.anywhere }
+    const anywhere = this.#places.anywhere
+    const asked = this.#copyAsked && anywhere && { copyAsked: { id: '1', label: 'Reserva', replaces: 'Loja' } }
+    this.#workspace = { ...this.#workspace, anywhere: asked ? { ...anywhere, ...asked } : anywhere }
     onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
     if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
@@ -628,6 +633,8 @@ export class DemoServer implements Connection {
         // One that is over stays over.
         if (this.#workspace.preparing !== undefined) this.#setWorkspace({ preparing: question.step })
         return
+      case 'getBrowser':
+        return this.#setWorkspace({ ownBrowser: { state: 'coming', done: 45, total: 100 } })
       case 'botLater': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ preparing: undefined, modes: [{ personId, advanced: false, later: true }] })
@@ -658,9 +665,20 @@ export class DemoServer implements Connection {
       case 'copies':
       case 'copyKey':
       case 'setCopies':
+      case 'copyToServer':
+      case 'showCopiesKey':
       case 'stopCopies':
-      case 'acceptCopies':
+      case 'stopTakingCopies':
+      case 'lookForCopies':
+      case 'restoreCopy':
+      case 'restoreState':
+      case 'stopRestore':
         return this.#care.answer(question)
+      case 'answerCopyAsk': {
+        const copies = this.#care.answer(question)
+        this.#setWorkspace({ anywhere: this.#places.anywhere })
+        return copies
+      }
       case 'bin':
       case 'binBack':
       case 'binErase':

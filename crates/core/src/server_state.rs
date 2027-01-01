@@ -113,6 +113,13 @@ impl Core {
         self.inner.notices.happened(Happened::AtTheDoor(waits));
     }
 
+    /// Tells the owner's phone that the computer `label` asks for the backup kept here.
+    pub fn backup_is_asked(&self, label: String, waits: Duration) {
+        self.inner
+            .notices
+            .happened(Happened::CopyAsked { label, waits });
+    }
+
     /// Tells the owner that `device` got into this computer by the name of the account.
     pub fn someone_got_in(&self, device: String) {
         self.inner.notices.happened(Happened::GotIn(device));

@@ -46,7 +46,9 @@ const OF_THE_TERMINAL: [&str; 6] = [
 ];
 
 /// One sentence that stays, and why.
-const STAYS: [(&str, &str); 4] = [
+const STAYS: [(&str, &str); 5] = [
+    // The one exception of the rule: the first line that puts the program on a server without a screen.
+    ("server/src/relocating/mod.rs", "/install-server.sh"),
     // What an order is judged by, not what is said.
     ("core/src/policy/", ""),
     // The format of a difference between files.

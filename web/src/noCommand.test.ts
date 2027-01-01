@@ -32,6 +32,7 @@ const STAYS: [file: string, holds: string, why: string][] = [
   // The sign-in line the server still names for an account, never shown: its presence is what is read.
   ['lib/demo/', 'claude auth login', 'made-up answer of the server, not a text of a screen'],
   ['lib/demo/', 'codex login', 'the same'],
+  ['lib/demo/', '/install-server.sh', 'the one exception of the rule: the first line of a server without a screen'],
 ]
 
 /** Boxes with a button to copy: none of them holds a command for a terminal. */
@@ -42,6 +43,7 @@ const COPIES: Record<string, string> = {
   'web/src/conversation/GuestDialog.svelte': 'a link for a guest',
   'web/src/care/KeyShown.svelte': 'a key and an address for another app',
   'web/src/settings/CopyPlaceDialog.svelte': 'the key that locks the copies, to keep',
+  'web/src/settings/CopiesCard.svelte': 'the same key, asked for again',
   'web/src/settings/SignInDialog.svelte': 'the return address for the form of another service',
   'web/src/shop/RegistrationFields.svelte': 'what the form of a service asks for',
   'web/src/settings/ConnectorDialog.svelte': 'the program the person chose to connect (complete mode)',

@@ -546,7 +546,7 @@ const terminal = async (page: Page) => {
 
 const preview = async (page: Page) => {
   await openPanel(page, 'Prévia do app')
-  await page.getByRole('button', { name: 'localhost:5173' }).click()
+  await page.getByRole('button', { name: 'Agenda Fácil' }).click()
   await expect(page.locator('iframe').contentFrame().getByRole('heading')).toBeVisible()
 }
 
@@ -837,28 +837,35 @@ function bookingScreens(): Screen[] {
 function elsewhereScreens(): Screen[] {
   const at = (state: string) => `/?scene=still${state}#/configuracoes`
   const card = (page: Page) => page.getByRole('region', { name: 'Backup externo' })
-  const shown = (text: string, open?: (page: Page) => Promise<void>) => async (page: Page) => {
+  // `over`: the window on top, where what is opened leaves more than one.
+  const shown = (text: string, open?: (page: Page) => Promise<void>, over?: string) => async (page: Page) => {
     await expect(card(page)).toContainText(text)
     await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(page)
-    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+    if (open) await expect(page.getByRole('dialog', { name: over })).toBeVisible()
   }
   const turnOn = (page: Page) => card(page).getByRole('switch').click()
   const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
   const newKey = async (page: Page) => {
     await chooseBucket(page)
-    await press(page, 'Trocar a chave dos backups')
     await expect(page.getByRole('checkbox', { name: 'Guardei a chave' })).toBeInViewport()
   }
-  const receive = (page: Page) => press(page, 'Receber o backup de outro servidor')
+  const showKey = (page: Page) => press(page, 'Ver a chave dos backups')
+  const confirmServer = async (page: Page) => {
+    await press(page, 'Escolher outro servidor')
+    await press(page, 'Salvar')
+    await press(page, 'Confirmar este servidor')
+  }
   const views = [
     { name: 'fora', state: '', prepare: shown('Último backup') },
     { name: 'fora-desligada', state: '&copies=off', prepare: shown('Salvar também em outro local') },
     { name: 'fora-falha', state: '&copies=failed', prepare: shown('O último backup não foi enviado') },
-    { name: 'fora-servidor', state: '&copies=off', prepare: shown('Salvar também', turnOn) },
+    { name: 'fora-servidor', state: '&copies=off&places=several', prepare: shown('Salvar também', turnOn) },
     { name: 'fora-s3', state: '', prepare: shown('Último backup', chooseBucket) },
     { name: 'fora-chave', state: '', prepare: shown('Último backup', newKey) },
-    { name: 'fora-receber', state: '', prepare: shown('Último backup', receive) },
+    { name: 'fora-ver-chave', state: '', prepare: shown('Último backup', showKey) },
+    { name: 'fora-guarda', state: '&copies=kept', prepare: shown('Guarda o backup de') },
+    { name: 'fora-confirmar', state: '&copies=replaced&places=several', prepare: shown('Vai para', confirmServer, 'Confirmar este servidor') },
   ]
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()
@@ -873,6 +880,16 @@ function elsewhereScreens(): Screen[] {
     ...views.flatMap(({ name, state, prepare }): Screen[] => [
       { name: `config-${name}`, path: at(state), prepare, setup: atCareHour },
       { name: `celular-config-${name}`, path: `${at(state)}/backup`, size: phone, prepare, setup: atCareHour },
+    ]),
+    ...[
+      { name: 'restaurar', path: '/?scene=nobody&places=linked&copies=there#/', prepare: opening('Restaurar um backup') },
+      { name: 'restaurar-sem-entrada', path: '/?scene=nobody&places=linked&copies=closed#/', prepare: opening('Restaurar um backup') },
+      { name: 'config-backup-sem-entrada', path: '/?scene=still&places=unsure&copies=kept#/configuracoes/backup', prepare: (page: Page) => expect(page.getByRole('button', { name: 'Ativar entrada por e-mail' })).toBeVisible() },
+      { name: 'restaurar-recusada', path: '/?scene=nobody&places=linked&copies=refused#/', prepare: (page: Page) => expect(page.getByText('O envio não foi aceito.')).toBeVisible() },
+      { name: 'restaurar-pedido', path: '/?scene=still&places=linked&copies=asked#/', prepare: (page: Page) => expect(page.getByRole('dialog', { name: 'Pedido de backup' })).toBeVisible() },
+    ].flatMap((screen): Screen[] => [
+      { ...screen, setup: atCareHour },
+      { ...screen, name: `celular-${screen.name}`, size: phone, setup: atCareHour },
     ]),
     { name: 'celular-config-reserva', path: '/?scene=still#/configuracoes/limite', size: phone, prepare: opening('Mudar a reserva'), setup: limitsDay },
     { name: 'gastam-creditos', path: '/?scene=still#/agentes/ivo', prepare: spending },

@@ -440,6 +440,23 @@ browser_here() {
     done
     return 1
 }
+# Where the system has no package of a browser, the program downloads one: what it is linked with
+# goes in here, and Ubuntu is told it may make its sandbox. The same as `PREPARE` of the program
+# does on the computer of a person, which no shell file of a server can be read from.
+for_own_browser() {
+    command -v apt-get >/dev/null || return 1
+    t64=
+    ! apt-cache show libasound2t64 >/dev/null 2>&1 || t64=t64
+    apt_install "libglib2.0-0$t64" libnss3 libnspr4 libdbus-1-3 "libatk1.0-0$t64" \
+        "libatk-bridge2.0-0$t64" "libatspi2.0-0$t64" "libcups2$t64" libcairo2 libpango-1.0-0 \
+        libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 libgbm1 \
+        libexpat1 libxkbcommon0 "libasound2$t64" fonts-liberation || return 1
+    [ -f /etc/apparmor.d/abi/4.0 ] || return 0
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile anarchy-bot-browser "%s/tools/browser/*/brave" flags=(unconfined) {\n  userns,\n}\n' \
+        "$data" >/etc/apparmor.d/anarchy-bot-browser &&
+        apparmor_parser -r /etc/apparmor.d/anarchy-bot-browser
+}
+
 # A browser for the bots, when there is none and the machine has the memory for one.
 put_browser() {
     if [ -n "$no_browser" ] || browser_here >/dev/null; then
@@ -462,7 +479,7 @@ put_browser() {
             rm -f "$deb"
             ;;
         *) false ;;
-    esac || warn "$(t 'No browser was installed for the bots on this system.' \
+    esac || for_own_browser || warn "$(t 'No browser was installed for the bots on this system.' \
         'Nenhum navegador foi instalado para os bots neste sistema.')"
 }
 
@@ -690,7 +707,9 @@ docker_keep() {
 docker_unkeep() { docker tag anarchy-bot:previous anarchy-bot; }
 # The image of the program in a folder, under a tag.
 build() {
-    docker build --quiet --build-context "program=$1" --tag "$2" "$1" >/dev/null ||
+    browser='chromium fonts-liberation'
+    [ -z "$no_browser" ] || browser=
+    docker build --quiet --build-context "program=$1" --tag "$2" --build-arg "BROWSER=$browser" "$1" >/dev/null ||
         stop "$(t "could not make the image of $1" "não foi possível montar a imagem de $1")"
 }
 docker_prepare() { build "$home/new" anarchy-bot:next; }
@@ -815,8 +834,6 @@ install_computer() {
     computer_program autostart on 2>/dev/null ||
         warn "$(t 'It will not start by itself when you sign in: this system has no user services.' \
             'Ele não vai iniciar sozinho quando você entrar: este sistema não tem serviços de usuário.')"
-    browser_here >/dev/null || warn "$(t 'For the bots to browse, install Chromium or Google Chrome.' \
-        'Para os bots navegarem, instale o Chromium ou o Google Chrome.')"
     step 'Icon in the menu' 'Ícone no menu'
     case :$PATH: in
         *":$HOME/.local/bin:"*) ;;

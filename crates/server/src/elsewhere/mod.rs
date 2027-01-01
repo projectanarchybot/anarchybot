@@ -1,9 +1,12 @@
 //! The copy of the backup kept somewhere else too: sent after it is made, taken from another
 //! server of the person, and brought back to an empty one.
 
+mod agree;
 pub(crate) mod carried;
+mod handover;
 mod pack;
 mod receive;
+mod restoring;
 mod seal;
 mod send;
 
@@ -26,7 +29,10 @@ use tokio::{
 };
 use zeroize::Zeroizing;
 
+pub(crate) use agree::{AGREE, GREET, agree, choose, greet};
+pub(crate) use handover::{ASK, CopyAsked, HELD, TAKE, TAKEN, answer, ask, holds, take, taken};
 pub(crate) use receive::{LARGEST_PART, list, read, remove, write};
+pub(crate) use restoring::{Found, Restore, look_for, start};
 pub(crate) use seal::CopyKey;
 
 use crate::{App, access, backups};
@@ -44,8 +50,12 @@ pub(crate) struct Copies {
     received: PathBuf,
     /// Told when the place changes.
     woken: Notify,
-    /// Held while one is sent.
+    /// Held while one is sent or brought back.
     sending: Mutex<()>,
+    /// Who asks for the copy kept here.
+    pub(crate) asks: handover::Asks,
+    /// What is being brought here from another server of the account.
+    pub(crate) restoring: restoring::Restoring,
 }
 
 impl Copies {
@@ -55,6 +65,8 @@ impl Copies {
             received: data.join(RECEIVED),
             woken: Notify::new(),
             sending: Mutex::default(),
+            asks: handover::Asks::default(),
+            restoring: restoring::Restoring::default(),
         }
     }
 
@@ -101,22 +113,37 @@ pub(crate) async fn send_now(app: &App) -> Result<()> {
         return Ok(());
     };
     let state = app.core.copies_state().await?;
-    let mut latest = app.backups.kept().await?.pop();
-    if latest.as_ref().is_none_or(backups::is_a_day_old) {
+    let mut latest = newest(app).await?;
+    // One of before going back to something is of what is no longer here.
+    let before_going_back = |one: &Backup| {
+        app.went
+            .is_some_and(|went| !went.failed() && one.at < app.pulse.started)
+    };
+    if latest
+        .as_ref()
+        .is_none_or(|one| backups::is_a_day_old(one) || before_going_back(one))
+    {
         app.backups.make(&app.core, &app.history).await;
-        latest = app.backups.kept().await?.pop();
+        latest = newest(app).await?;
     }
     let latest = latest.context("there is no backup to send")?;
     if !state.failed && state.sent_at.is_some_and(|at| at >= latest.at) {
         return Ok(());
     }
-    let bytes = send_one(&app.copies.folder, &to, &latest).await?;
+    let bytes = send_one(app, &to, &latest).await?;
     app.core.copies_sent(Some((latest.at, bytes))).await?;
     Ok(())
 }
 
+/// The latest backup of what is here: not the one kept of what was there before going back.
+async fn newest(app: &App) -> Result<Option<Backup>> {
+    let kept = app.backups.kept().await?;
+    Ok(kept.into_iter().rev().find(|backup| !backup.before))
+}
+
 /// Locks one backup, unless it is locked already, and sends it.
-async fn send_one(folder: &Path, to: &CopyPlace, backup: &Backup) -> Result<u64> {
+async fn send_one(app: &App, to: &CopyPlace, backup: &Backup) -> Result<u64> {
+    let folder = &app.copies.folder;
     let stamp = stamp(&backup.path).context("the backup has another name")?;
     let text = to.locked_with.expose().to_owned();
     let mark = access::hex(&access::hash(&text)[..4]);
@@ -124,7 +151,7 @@ async fn send_one(folder: &Path, to: &CopyPlace, backup: &Backup) -> Result<u64>
     let locked = folder.join(format!("outgoing-{stamp}-{mark}.sealed"));
     let fresh = !locked.is_file();
     if fresh {
-        let (folder, database, into) = (folder.to_owned(), backup.path.clone(), locked.clone());
+        let (folder, database, into) = (folder.clone(), backup.path.clone(), locked.clone());
         spawn_blocking(move || {
             // Of an older copy, or of another key.
             clear(&folder)?;
@@ -132,13 +159,16 @@ async fn send_one(folder: &Path, to: &CopyPlace, backup: &Backup) -> Result<u64>
         })
         .await??;
     }
-    let place = place(
-        to.kind,
-        &to.address,
-        &to.region,
-        &to.access_key,
-        to.secret.expose(),
-    )?;
+    let place = match &to.peer {
+        Some(server) => agree::reach(app, server, to.secret.expose()).await?,
+        None => place(
+            to.kind,
+            &to.address,
+            &to.region,
+            &to.access_key,
+            to.secret.expose(),
+        )?,
+    };
     let bytes = send::send(&place, &locked, &stamp, fresh).await?;
     fs::remove_file(locked)?;
     Ok(bytes)
@@ -187,7 +217,8 @@ pub struct CopyFrom {
     pub address: String,
     pub region: String,
     pub access_key: String,
-    /// The key of the server, or the secret key of the bucket.
+    /// The key of the server, or the secret key of the bucket. Empty for a server of the account,
+    /// which the key of the copies is enough for.
     pub secret: Zeroizing<String>,
     /// The key the copies are locked with.
     pub key: Zeroizing<String>,
@@ -201,17 +232,15 @@ pub(crate) async fn bring(data: &Path, from: &CopyFrom) -> Result<(PathBuf, Path
         Ok(_) => PlaceKind::Server,
         Err(_) => PlaceKind::Bucket,
     };
-    let place = place(
-        kind,
-        &from.address,
-        &from.region,
-        &from.access_key,
-        &from.secret,
-    )?;
+    let secret = match kind {
+        PlaceKind::Server if from.secret.is_empty() => key.asking()?,
+        _ => from.secret.clone(),
+    };
+    let place = place(kind, &from.address, &from.region, &from.access_key, &secret)?;
     let folder = data.join(FOLDER);
     clear(&folder)?;
     let locked = folder.join("incoming.sealed");
-    send::fetch(&place, &locked).await?;
+    send::fetch(&place, &locked, &|_, _| {}).await?;
     let into = folder.join("incoming");
     let database = spawn_blocking(move || pack::unpack(&locked, &key, &into)).await??;
     Ok((database, folder))

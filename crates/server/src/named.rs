@@ -706,6 +706,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UntieChat { .. }
         | Command::Upkeep
         | Command::Prepare { .. }
+        | Command::GetBrowser
         | Command::UpdateTool { .. }
         | Command::Usage { .. }
         | Command::UseAccount { .. }
@@ -748,8 +749,15 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::Copies
             | CareCommand::CopyKey
             | CareCommand::SetCopies(_)
+            | CareCommand::CopyToServer { .. }
+            | CareCommand::ShowCopiesKey { .. }
             | CareCommand::StopCopies
-            | CareCommand::AcceptCopies { .. },
+            | CareCommand::StopTakingCopies
+            | CareCommand::LookForCopies
+            | CareCommand::RestoreCopy { .. }
+            | CareCommand::RestoreState
+            | CareCommand::StopRestore
+            | CareCommand::AnswerCopyAsk { .. },
         )
         | Command::General(
             GeneralCommand::Read

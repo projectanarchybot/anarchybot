@@ -3,8 +3,10 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    ffi::OsString,
     io,
     path::PathBuf,
+    pin::Pin,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -69,10 +71,30 @@ impl Room {
     }
 }
 
+/// A browser of the program's own, for a machine with none.
+pub trait Own: Send + Sync {
+    /// The one that is here now.
+    fn here(&self) -> Option<Launch>;
+    /// Gets it when it is missing, waiting a little while it arrives.
+    fn get(&self) -> Pin<Box<dyn Future<Output = Result<Launch, BrowserError>> + Send + '_>>;
+    /// Whether one can be had at all, here or to come.
+    fn possible(&self) -> bool;
+}
+
+/// What is started, and what it is given before the options: where the browser runs as another
+/// user, the program that does it comes first and the browser is what it is given.
+#[derive(Debug, Clone)]
+pub struct Launch {
+    pub program: PathBuf,
+    pub first: Vec<OsString>,
+}
+
 /// What the browsers are run with.
 pub struct Setup {
     /// `None` when there is no browser on this machine.
     pub program: Option<PathBuf>,
+    /// Where one comes from when the machine has none.
+    pub own: Option<Arc<dyn Own>>,
     /// Holds a profile for each agent.
     pub profiles: PathBuf,
     /// Off only inside a container, which keeps the browser in by itself.
@@ -195,7 +217,18 @@ impl Browsers {
     /// Whether there is a browser on this machine to give to agents.
     #[must_use]
     pub fn available(&self) -> bool {
-        self.setup.program.is_some()
+        self.setup.program.is_some() || self.setup.own.as_ref().is_some_and(|own| own.possible())
+    }
+
+    /// What there is to start right now. Nothing is fetched.
+    fn here(&self) -> Option<Launch> {
+        match &self.setup.program {
+            Some(program) => Some(Launch {
+                program: program.clone(),
+                first: Vec::new(),
+            }),
+            None => self.setup.own.as_ref()?.here(),
+        }
     }
 
     pub(crate) fn window(&self, conversation: &str) -> Arc<Window> {
@@ -227,7 +260,8 @@ impl Browsers {
     /// conversation. No other is closed to make room for it, and it is closed if not used soon.
     pub async fn ahead(&self, conversation: &str, agent: &str, profile: &Profile) {
         let window = lock(&self.windows).get(conversation).cloned();
-        if !window.is_some_and(|window| window.was_of(agent)) {
+        // Nothing is downloaded for a use that may not come.
+        if !window.is_some_and(|window| window.was_of(agent)) || self.here().is_none() {
             return;
         }
         let key = key_of(agent, profile);
@@ -251,6 +285,11 @@ impl Browsers {
         profile: &Profile,
     ) -> Result<Arc<Running>, BrowserError> {
         let key = key_of(agent, profile);
+        // Before the lock, which what else uses a browser waits for.
+        if self.here().is_none() {
+            let own = self.setup.own.as_ref().ok_or(BrowserError::Missing)?;
+            own.get().await?;
+        }
         let mut running = self.running.lock().await;
         if let Some(found) = running.get(&key) {
             // One whose way out changed starts over.
@@ -286,7 +325,7 @@ impl Browsers {
         key: &str,
         profile: &Profile,
     ) -> Result<Running, BrowserError> {
-        let program = self.setup.program.as_ref().ok_or(BrowserError::Missing)?;
+        let Launch { program, first } = self.here().ok_or(BrowserError::Missing)?;
         // Ids are ours, and hold nothing that leaves the folder.
         let folder = self.setup.profiles.join(key);
         private_folder(&folder).await?;
@@ -302,7 +341,7 @@ impl Browsers {
             input,
             output,
             errors,
-        } = process::launch(program, &folder, wall.address, self.setup.sandbox)?;
+        } = process::launch(&program, first, &folder, wall.address, self.setup.sandbox)?;
         let mut chromium = Chromium::new(tree, errors);
         let cdp = Cdp::start(input, output);
         let ready = async {

@@ -28,10 +28,13 @@ use tokio::sync::{Notify, broadcast};
 
 pub(crate) use confirming::Sensitive;
 pub(crate) use line::{changed, reached_at, run};
-pub(crate) use peers::{Brought, Dialled};
+pub(crate) use peers::{Brought, Dialled, Link, plain_label};
 pub use terminal::{Setup, set_up};
 
-use crate::https::{self, Dns, Report};
+use crate::{
+    elsewhere::CopyAsked,
+    https::{self, Dns, Report},
+};
 use confirming::Questions;
 use door::{ArrivalShown, Arriving, Door, Waits};
 use joining::Joining;
@@ -184,6 +187,9 @@ pub(crate) struct Shown {
     joined: bool,
     /// Who waits at the door.
     arrivals: Vec<ArrivalShown>,
+    /// The computer of the account that asks for the copy kept here.
+    #[serde(rename = "copyAsked", skip_serializing_if = "Option::is_none")]
+    pub(crate) copy_asked: Option<CopyAsked>,
     /// Who got in a moment ago, told to who was already in.
     #[serde(rename = "gotIn", skip_serializing_if = "Option::is_none")]
     got_in: Option<GotIn>,
@@ -460,6 +466,7 @@ impl Anywhere {
             rev,
             joined: self.name().is_some(),
             arrivals: self.door.shown(now),
+            copy_asked: None,
             got_in,
         })
     }

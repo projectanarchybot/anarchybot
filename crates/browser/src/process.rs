@@ -53,11 +53,13 @@ pub(crate) struct Chromium {
 /// Starts one. The pipe it is driven through is in what comes back.
 pub(crate) fn launch(
     program: &Path,
+    first: Vec<OsString>,
     profile: &Path,
     wall: SocketAddr,
     sandbox: bool,
 ) -> std::io::Result<chromium::Started> {
-    let mut args: Vec<OsString> = OPTIONS.iter().map(OsString::from).collect();
+    let mut args = first;
+    args.extend(OPTIONS.iter().map(OsString::from));
     args.push(format!("--proxy-server=http://{wall}").into());
     let mut kept = OsString::from("--user-data-dir=");
     kept.push(profile);

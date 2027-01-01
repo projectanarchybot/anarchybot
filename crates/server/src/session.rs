@@ -1439,6 +1439,7 @@ impl Session {
                 self.show(&[conversation_id]).await?;
             }
             Command::Prepare { step } => core.prepare(step).await?,
+            Command::GetBrowser => core.get_browser(),
             Command::BotLater => {
                 let owner = self.who.role == Role::Owner;
                 core.bot_later(self.who.person.clone(), owner).await?;

@@ -47,7 +47,7 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/backup')
   await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
-  await expect(dialog(page, 'Voltar a uma cópia')).toBeVisible()
+  await expect(dialog(page, 'Restaurar um backup')).toBeVisible()
 })
 
 photographed('confirming by the account who it is', 'sc-sou-eu', async (page) => {
@@ -126,7 +126,7 @@ test('a restore that stops halfway says so, and can be tried again', async ({ pa
   await page.route('**/own-copy', (route) => route.abort())
   await page.goto('/?scene=still#/configuracoes/backup')
   await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
-  const copies = dialog(page, 'Voltar a uma cópia')
+  const copies = dialog(page, 'Restaurar um backup')
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()
   await copies.locator('input[type="file"]').setInputFiles({ name: 'casa.anbcopy', mimeType: 'application/octet-stream', buffer: Buffer.from('x') })

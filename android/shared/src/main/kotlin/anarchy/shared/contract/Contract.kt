@@ -249,6 +249,16 @@ data class WasOut(
 @Serializable
 data class Anywhere(
     val arrivals: List<Arrival> = emptyList(),
+    /** Another server of the account asks for the backup kept on this one, and waits. */
+    val copyAsked: CopyAsked? = null,
+)
+
+/** `label` is the server that asks, and `replaces` the one whose backup is asked for. */
+@Serializable
+data class CopyAsked(
+    val id: String,
+    val label: String = "",
+    val replaces: String = "",
 )
 
 @Serializable

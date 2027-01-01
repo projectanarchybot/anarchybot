@@ -472,6 +472,15 @@ export type Mode = {
   hidesReading?: true
 }
 
+/** `done` and `total` are bytes. `fixable`: the button can bring what the system lacks. */
+export type OwnBrowser = {
+  state: 'toCome' | 'coming' | 'failed' | 'lacks' | 'unmade'
+  done?: number
+  total?: number
+  failed?: 'network' | 'checksum' | 'disk' | 'broken' | 'blocked'
+  fixable?: boolean
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -493,6 +502,8 @@ export type Workspace = {
   models: Record<CliEngine, string[]> & { offers?: Record<CliEngine, ModelOffer[]>; providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
+  /** The browser the program downloads, while it is not there to be used. */
+  ownBrowser?: OwnBrowser
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
   voice?: 'off' | 'on'
   /** What a call needs is there. */
@@ -550,6 +561,8 @@ export type Workspace = {
     arrivals: Arrival[]
     /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
     gotIn?: { device: string; at: number }
+    /** The computer of the account that asks for the copy kept here. */
+    copyAsked?: { id: string; label: string; replaces: string }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -2511,7 +2524,7 @@ export type NumberSetup =
 export type Terminals = { on: boolean; list: string[]; opened?: string }
 
 /** `ports`: what the apps running in the folder of the project listen on. */
-export type PreviewPorts = { on: boolean; ports: number[] }
+export type PreviewPorts = { on: boolean; ports: number[]; names?: Record<number, string> }
 
 /** What the agent did in the browser. */
 export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver' | 'locate'
@@ -2746,6 +2759,8 @@ export type PreparingQuestion =
   | { type: 'setBotsFolder'; path: string }
   | { type: 'prepare'; step: number }
   | { type: 'botLater' }
+  /** Downloads the browser of the bots now, and brings first what the system lacks. */
+  | { type: 'getBrowser' }
 
 /** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
 /** `bots`: what the conversations, files and browser of each take, the most first. */
@@ -2828,6 +2843,10 @@ export type Copies = {
   sentBytes?: number
   failed: boolean
   takes: boolean
+  /** What the person calls the server of the account the copies go to. */
+  server?: string
+  /** And the one whose copies are kept here. */
+  keeps?: string
 }
 
 /** Why the server was out: by its own marks and what the system says, never a guess. */
@@ -2855,12 +2874,13 @@ export type Mark = { at: number } & (
   | { what: 'notCopied' }
   | { what: 'repaired'; part: FixPart }
   | { what: 'diskShort' }
+  | { what: 'serverConfirmed'; server: string }
+  | { what: 'copyHandedOver'; server: string }
 )
 
 /**
  * How a removal of the server goes. `at`: when the erasing starts, absent while the copy is made.
- * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too;
- * `command` takes it away where the server may not.
+ * `download`: the copy is waited for from the person. `programGoes`: the program is taken away too.
  */
 export type Removal = { at?: number; download?: true; erasing?: true; programGoes?: true }
 
@@ -2898,10 +2918,35 @@ type CareAnswers = {
   copies: Copies
   /** A new key to lock the copies with, of which nothing is kept yet. */
   copyKey: { key: string; address: string }
+  copyToServer: Copies
+  showCopiesKey: { key: string; address: string }
   setCopies: Copies
   stopCopies: Copies
-  /** When on, the one time the key is shown; when off, how it stands. */
-  acceptCopies: { key: string; address: string } | Copies
+  stopTakingCopies: Copies
+  lookForCopies: CopiesThere
+  restoreCopy: { restore?: Restore }
+  restoreState: { restore?: Restore }
+  stopRestore: { restore?: Restore }
+  answerCopyAsk: Copies
+}
+
+/** What the other servers of the account keep, and the names of those that did not answer. */
+export type CopiesThere = {
+  copies: { server: string; keeper: string; label: string; at: number }[]
+  silent: string[]
+  /** They take no asking while getting in by e-mail is off there. `url`: where its owner turns it on. */
+  closed: { server: string; keeper: string; url: string }[]
+}
+
+/** How bringing a copy to this empty server stands. `url`: where the owner of the keeper says yes. */
+export type Restore = {
+  server: string
+  keeper: string
+  url: string
+  step: 'waits' | 'bringing' | 'restarting' | 'failed'
+  failed?: 'refused' | 'expired' | 'offline' | 'space' | 'damaged' | 'newer' | 'notEmpty'
+  done: number
+  total: number
 }
 
 /** Only the owner asks these. */
@@ -2941,9 +2986,16 @@ export type CareQuestion =
   | { type: 'limitConnector'; id: string; limit?: number }
   | { type: 'copies' }
   | { type: 'copyKey' }
-  | { type: 'setCopies'; kind: CopyKind; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'setCopies'; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'copyToServer'; server: string; confirmed?: boolean }
+  | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
-  | { type: 'acceptCopies'; on: boolean }
+  | { type: 'stopTakingCopies' }
+  | { type: 'lookForCopies' }
+  | { type: 'restoreCopy'; server: string }
+  | { type: 'restoreState' }
+  | { type: 'stopRestore' }
+  | { type: 'answerCopyAsk'; id: string; yes: boolean }
 
 /** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
 export type LinkQuality = { delays: number[]; drops: number[] }

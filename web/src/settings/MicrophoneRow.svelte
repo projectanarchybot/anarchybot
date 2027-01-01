@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import OpenSafely from '../voice/OpenSafely.svelte'
   import Button from '../ui/Button.svelte'
   import Select from '../ui/Select.svelte'
   import { chooseMicrophone, chosenMicrophone, openMicrophone } from '../voice/mic'
@@ -91,7 +92,10 @@
         {/each}
       </Select>
       {#if trying}<Wave {levels} height={26} class="w-full text-blue" />{/if}
-      {#if problem}<Alert>{problem}</Alert>{/if}
+      {#if problem}
+        <Alert>{problem}</Alert>
+        <OpenSafely />
+      {/if}
     </div>
   {/snippet}
 </ItemRow>

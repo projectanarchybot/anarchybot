@@ -83,7 +83,8 @@ const LEFT_HERE: &str = "
     -- What failed on this machine says nothing of the one it goes to.
     DELETE FROM error_counts;
     UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,
-        locked_with_nonce = NULL, takes = NULL;
+        locked_with_nonce = NULL, takes = NULL, from_key = '', from_label = '',
+        from_locked = NULL, from_locked_nonce = NULL;
     DELETE FROM connector_logins;
     DELETE FROM registrations;
     DELETE FROM google_logins;
@@ -357,7 +358,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 59] = [
+    const LEFT: [&str; 61] = [
         // Another system is told by this server alone.
         "tells.key",
         "tells.key_nonce",
@@ -382,6 +383,8 @@ mod tests {
         "connector_logins.value",
         "connectors.nonce",
         "connectors.value",
+        "elsewhere.from_locked",
+        "elsewhere.from_locked_nonce",
         "elsewhere.locked_with",
         "elsewhere.locked_with_nonce",
         "elsewhere.secret",
