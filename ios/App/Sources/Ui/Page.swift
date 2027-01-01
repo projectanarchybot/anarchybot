@@ -51,14 +51,24 @@ struct Heading: View {
 
 /// Bars side by side, as web/src/ui/Segments.svelte. It says nothing: what it shows is written beside it.
 struct Segments: View {
-    let done: Int
-    let total: Int
+    /// One for each bar.
+    let lit: [Bool]
     let tone: Color
+
+    init(done: Int, total: Int, tone: Color) {
+        lit = (0..<total).map { $0 < done }
+        self.tone = tone
+    }
+
+    init(lit: [Bool], tone: Color) {
+        self.lit = lit
+        self.tone = tone
+    }
 
     var body: some View {
         HStack(spacing: 3) {
-            ForEach(0..<total, id: \.self) { at in
-                Capsule().fill(at < done ? tone : Tint.line).frame(height: 6)
+            ForEach(lit.indices, id: \.self) { at in
+                Capsule().fill(lit[at] ? tone : Tint.line).frame(height: 6)
             }
         }
         .accessibilityHidden(true)

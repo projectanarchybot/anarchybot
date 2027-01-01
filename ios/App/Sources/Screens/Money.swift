@@ -279,6 +279,7 @@ struct MoneyScreen: View {
             switch spent.field("from") {
             case "photo": pages.things_fromPhoto
             case "voice": pages.things_fromVoice
+            case "notice": pages.things_fromNotice
             default: nil
             }
         let by = spent.madeBy ?? ""

@@ -248,6 +248,14 @@ public struct Home: Codable, Sendable, Equatable {
     @Lenient public var coming: [Coming] = []
     /// The numbers the person chose to follow in the week.
     @Lenient public var week: [WeekNumber] = []
+    /// The question about the routines, while the person has not opened the app for a while.
+    public var away: Away?
+}
+
+public struct Away: Codable, Sendable, Equatable {
+    @Lenient public var days: Int = 0
+    @Lenient public var routines: Int = 0
+    @Lenient public var pausesAt: Int64 = 0
 }
 
 public struct WeekNumber: Codable, Sendable, Equatable {

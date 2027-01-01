@@ -396,7 +396,11 @@ public final class Session: Listener {
     public func askHome() {
         link.tell(Commands.home()) { [weak self] reply in
             guard let self, let home = reply.read(Home.self, at: "home") else { return }
-            state.home = home
+            var next = state
+            next.home = home
+            // The answer about the routines stays said until a home made after it arrives.
+            next.writes.removeAll { $0.taken && $0.command.type == "keepRoutines" }
+            state = next
             keepSoon()
         }
     }
@@ -496,6 +500,7 @@ public final class Session: Listener {
         }
         // Nothing says by itself that the line changed.
         if command.type == "lineUp" { read(Questions.line) }
+        if command.type == "keepRoutines" { askHome() }
     }
 
     /// A write sent twice, when the answer to the first was lost, is refused for what it already did.

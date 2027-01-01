@@ -35,6 +35,9 @@ struct EntrySheet: View {
                 }
             }
         }
+        // The sheet has no title written, so only its name says what opened.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(words.agendaPage_details)
     }
 
     /// "Quinta, 14:00 às 15:00".

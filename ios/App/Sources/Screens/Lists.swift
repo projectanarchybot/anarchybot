@@ -48,6 +48,7 @@ struct ListsScreen: View {
     @State var searching = false
     @State var typed = ""
     @State var creating = false
+    @State var noting = false
 
     private var text: String { typed.trimmingCharacters(in: .whitespaces) }
 
@@ -58,6 +59,9 @@ struct ListsScreen: View {
                 IconButton(art: Icons.search, label: pages.things_searchAll, size: 44) {
                     searching.toggle()
                     typed = ""
+                }
+                if !team.watches {
+                    AddButton(label: pages.things_note) { noting = true }.accessibilityIdentifier("note")
                 }
             }
             Listing(graph: graph, spacing: 4) {
@@ -81,6 +85,7 @@ struct ListsScreen: View {
         .sheet(isPresented: $creating) {
             NameSheet(title: pages.things_createList) { create($0, everybody: false) }
         }
+        .sheet(isPresented: $noting) { NoteSheet(graph: graph) }
     }
 
     private func create(_ name: String, everybody: Bool) {

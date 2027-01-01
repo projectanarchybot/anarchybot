@@ -244,7 +244,8 @@ private struct FlowFields: View {
     private func save() {
         draft.name = draft.name.trimmingCharacters(in: .whitespaces)
         saved = draft
-        let put = Command.putFlow(draft.id, name: draft.name, steps: stepValues(written(draft.steps)))
+        let put = Command.putFlow(
+            draft.id, name: draft.name, steps: stepValues(written(draft.steps)), onFail: draft.onFail)
         graph.tell {
             $0.write(put)
             $0.read(Questions.flows)
