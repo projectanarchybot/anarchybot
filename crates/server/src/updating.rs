@@ -969,7 +969,7 @@ pub async fn fetch_update(into: &Path, test: bool) -> String {
             return Ok(None);
         };
         bring(&release, &into.join("package"), &CancellationToken::new()).await?;
-        Ok(Some(release.version))
+        Ok::<_, Problem>(Some(release.version))
     };
     match fetched.await {
         Ok(Some(version)) => format!("newer {version}"),
