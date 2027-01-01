@@ -5,11 +5,13 @@ import SwiftUI
 /// The apps this program has, in the order of the web.
 let built = [
     "conversas", "quadro", "rotinas", "agenda", "dinheiro", "listas", "saude", "sobre", "automacoes", "fluxos",
+    "agentes", "uso",
     "arquivos", "email",
 ]
 
 struct Apps: View {
     @Environment(\.words) var words
+    @Environment(\.pages) var pages
     let graph: Graph
     let way: Way
 
@@ -24,6 +26,9 @@ struct Apps: View {
                     .padding(.top, 8)
                     section(words.appsPage_work, built.filter { $0 == "conversas" || appLooks[$0]?.group == "work" })
                     section(words.appsPage_life, built.filter { appLooks[$0]?.group == "life" })
+                    section(
+                        pages.appsPage_more, built.filter { appLooks[$0]?.group == "more" },
+                        note: pages.appsPage_moreNote)
                 }
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,9 +38,10 @@ struct Apps: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ keys: [String]) -> some View {
+    private func section(_ title: String, _ keys: [String], note: String = "") -> some View {
         if !keys.isEmpty {
             Text(title).letters(Letters.s16, .semibold).accessibilityAddTraits(.isHeader)
+            if !note.isEmpty { Text(note).letters().foregroundStyle(Tint.muted) }
             // Four columns as on the web.
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: 4), spacing: 12) {
                 ForEach(keys, id: \.self) { app($0) }

@@ -17,6 +17,9 @@ extension FlowsTests {
             opening("agenda")
             seen(element("addEvent"))
             picture("agenda\(look)")
+            tap(button(said.agendaPage_views_month))
+            seen(button(said.agendaPage_nextMonth))
+            picture("agenda-mes\(look)")
         }
         // In again through the wall, to take the network away from the pages.
         try startIn(wallPort, code)
@@ -46,6 +49,50 @@ extension FlowsTests {
         everyPage("")
         inOtherLooks { everyPage($0) }
         XCTAssertEqual(nameless, [])
+    }
+
+    /// The pages of the bots, of the consumption, of the accounts and of the people, each reached by the way
+    /// the person has.
+    func testFThePagesOfTheTeam() throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        try startIn(port, code)
+        theTeam("")
+        inOtherLooks { theTeam($0) }
+        XCTAssertEqual(nameless, [])
+    }
+
+    private func theTeam(_ look: String) {
+        opening("agentes")
+        seen(element("addBot"))
+        picture("agentes\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "agentes"))
+        tap(contact("Nina"))
+        seen(element("saveForm"))
+        picture("agente\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "agente"))
+        back()
+        back()
+        opening("uso")
+        seen(element("limits"))
+        picture("uso\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "uso"))
+        tap(element("limits"))
+        seen(element("refreshLimits"))
+        picture("limites\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "limites"))
+        back()
+        back()
+        tap(tab("apps"))
+        tap(button(said.settings))
+        tap(element("section-pessoas"))
+        tap(element("page-pessoas"))
+        seen(element("inviteName"))
+        picture("pessoas\(look)")
+        XCTAssertNoThrow(try everythingIsNamed(on: "pessoas"))
+        back()
+        back()
+        back()
     }
 
     /// Runs last, as it leaves the mail linked: the account of the mail that only pretends, one message answered.

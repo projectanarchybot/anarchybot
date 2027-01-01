@@ -1,7 +1,7 @@
 // Writes what the iPhone reads, out of the neutral shape of `read-web.mjs`: the words and drawings for
 // the package that also builds without Apple, and the colours and the reasons of the permissions for the app.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import { translate } from './formula.mjs'
@@ -93,12 +93,13 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening, kinds, ready, categories, contract }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps, domain, opening, kinds, ready, categories, contract, brands }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
   const dot = (one) =>
     `  MarkDot(x: ${one.x}, y: ${one.y}, radius: ${one.r}, stroke: ${one.stroke}, color: ${text(one.color === 'none' ? 'ink' : one.color)}),`
+  const named = (table) => `[${Object.entries(table).map(([key, value]) => `${text(key)}: ${text(value)}`).join(', ')}]`
   return `${HEADER}/** Where the accounts are, from the server's own source. */
 public let serviceDomain = ${text(domain)}
 
@@ -138,6 +139,11 @@ ${['duration', 'fade', 'patience', 'beat', 'next', 'growth', 'kept', 'turned', '
   public static let curve: [Double] = [${opening.curve.join(', ')}]
   public static let aims: [Double] = [${opening.aims.join(', ')}]
 }
+
+/** The marks of companies, by the names of their files, and whose a program and an address are. */
+public let brandNames: [String] = ${list(brands.names)}
+public let brandAliases: [String: String] = ${named(brands.aliases)}
+public let brandHosts: [String: String] = ${named(brands.hosts)}
 
 public let markDots: [MarkDot] = [
 ${logo.map(dot).join('\n')}
@@ -321,5 +327,10 @@ export function writeApple(out, said, pages, held) {
     const to = join(out, 'apple', path)
     mkdirSync(dirname(to), { recursive: true })
     writeFileSync(to, content)
+  }
+  // The marks as their companies published them, the same files the web shows.
+  mkdirSync(join(out, 'apple/app/Brands'), { recursive: true })
+  for (const name of held.brands.names) {
+    copyFileSync(new URL(`../web/src/brands/${name}.webp`, import.meta.url), join(out, `apple/app/Brands/brand_${name}.webp`))
   }
 }

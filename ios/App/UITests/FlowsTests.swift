@@ -459,7 +459,7 @@ final class FlowsTests: XCTestCase {
             ("sugestoes", app.switches[pages.offering_topics_name["deadlines"] ?? ""].firstMatch),
             ("permissoes", element("web-regras")), ("dados", element("web-senhas")),
             ("dispositivos", element("leave")), ("provedores", element("web-modelos")),
-            ("bots", element("web-ritmo")), ("pessoas", element("web-pessoas")), ("servidor", element("web-nome")),
+            ("bots", element("web-ritmo")), ("pessoas", element("page-pessoas")), ("servidor", element("web-nome")),
         ]
         for one in there {
             let row = element("section-\(one.section)")

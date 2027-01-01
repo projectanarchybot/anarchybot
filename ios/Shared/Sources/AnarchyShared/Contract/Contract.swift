@@ -6,9 +6,16 @@ public struct Me: Codable, Sendable, Equatable {
     @Lenient public var role: String = ""
 }
 
-public struct Person: Codable, Sendable, Equatable {
+public struct Person: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     @Lenient public var name: String = ""
+    @Lenient public var role: String = ""
+    /// The role with a name they were given.
+    public var roleId: String?
+    /// Absent while the person is here.
+    public var seenAt: Int64?
+    /// The title of the conversation the person has on screen.
+    public var at: String?
 }
 
 public struct Mode: Codable, Sendable, Equatable {
@@ -29,6 +36,29 @@ public struct Agent: Codable, Sendable, Equatable, Identifiable {
     public var freeSince: Int64?
     /// `claude` or `codex`.
     @Lenient public var engine: String = ""
+    /// It starts nothing until then.
+    public var pausedUntil: Int64?
+    @Lenient public var retired: Bool = false
+    @Lenient public var spentUsd: Double = 0
+    /// Part of `spentUsd` was worked out from what was processed.
+    @Lenient public var spentEstimated: Bool = false
+    /// Lent only to be used: it is not changed.
+    @Lenient public var useOnly: Bool = false
+}
+
+/// A service of models or another tool, with the models a bot may be given of it.
+public struct ModelsOf: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var name: String = ""
+    @Lenient public var models: [String] = []
+}
+
+/// Every model a bot may be given: by program, by service of models and by other tool.
+public struct Models: Codable, Sendable, Equatable {
+    @Lenient public var claude: [String] = []
+    @Lenient public var codex: [String] = []
+    @Lenient public var providers: [ModelsOf] = []
+    @Lenient public var tools: [ModelsOf] = []
 }
 
 public struct ConversationSummary: Codable, Sendable, Equatable, Identifiable {
@@ -124,6 +154,7 @@ public struct Workspace: Codable, Sendable, Equatable {
     public var voice: String?
     public var browser: Bool?
     public var spend: Spend?
+    public var models: Models?
 }
 
 /// What was consumed in the month.

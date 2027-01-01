@@ -58,8 +58,15 @@ private struct Week: View {
     /// The day the list begins at, when one of the strip was touched.
     @State private var from: String?
     @State private var open: Open?
+    /// The whole month on screen, in place of the week.
+    @State private var monthly = false
+    @State private var months = 0
+
+    /// The first day of the month on screen.
+    private var month: String { Days.firstOfMonth(months: months) }
 
     private var days: [String] {
+        if monthly { return Days.month(month) }
         let monday = Days.monday(weeks: weeks)
         return (0..<7).map { Days.adding($0, to: monday) }
     }
@@ -67,6 +74,7 @@ private struct Week: View {
     private var listed: String {
         let days = days
         if let from, days.contains(from) { return from }
+        if monthly { return months == 0 ? Days.text(Date()) : month }
         return weeks == 0 ? Days.text(Date()) : days[0]
     }
 
@@ -74,13 +82,14 @@ private struct Week: View {
         let team = graph.team
         let days = days
         let listed = listed
-        let question = Questions.days(days[0], days[6])
+        let question = Questions.days(days[0], days[days.count - 1])
         let agenda = (team.answer(question) ?? Agenda()).after(team.writes, bots: team.bots)
         let all = entries(of: agenda, calendars: calendars, unshown: graph.choices.unshown)
         let proposals = (team.workspace?.requests ?? []).filter {
             $0.approval.target == "calendar_put" && $0.approval.answer == nil
         }
-        let groups = days.filter { $0 >= listed }
+        let shownDays = monthly ? [listed] : days.filter { $0 >= listed }
+        let groups = shownDays
             .map { day in (day: day, entries: all.filter { $0.day <= day && $0.until >= day }) }
             .filter { !$0.entries.isEmpty }
         VStack(spacing: 0) {
@@ -91,8 +100,22 @@ private struct Week: View {
                 }
             }
             Listing(graph: graph) {
-                Strip(days: days, listed: listed) { from = $0 }
+                Segmented(
+                    name: words.agendaPage_views_label,
+                    options: [
+                        (value: "week", text: words.agendaPage_views_week),
+                        (value: "month", text: words.agendaPage_views_month),
+                    ], chosen: monthly ? "month" : "week"
+                ) { look(month: $0 == "month") }
+                if monthly {
+                    MonthHead(month: month) { turn($0) }
+                } else {
+                    Strip(days: days, listed: listed) { from = $0 }
+                }
                 ForEach(proposals, id: \.approval.id) { Proposal(graph: graph, request: $0) }
+                if monthly {
+                    MonthGrid(days: days, month: month, listed: listed, entries: all) { from = $0 }
+                }
                 if groups.isEmpty { Text(words.agendaPage_nothing).letters().foregroundStyle(Tint.muted) }
                 ForEach(groups, id: \.day) { group in
                     VStack(alignment: .leading, spacing: 8) {
@@ -102,23 +125,32 @@ private struct Week: View {
                         }
                     }
                 }
-                // With large letters each goes to a line of its own.
-                Flow {
-                    PillButton(text: words.agendaPage_previousWeek, fill: .quiet, height: 44) { turn(-1) }
-                    PillButton(text: words.agendaPage_nextWeek, fill: .quiet, height: 44) { turn(1) }
+                if !monthly {
+                    // With large letters each goes to a line of its own.
+                    Flow {
+                        PillButton(text: words.agendaPage_previousWeek, fill: .quiet, height: 44) { turn(-1) }
+                        PillButton(text: words.agendaPage_nextWeek, fill: .quiet, height: 44) { turn(1) }
+                    }
                 }
                 shown
             }
             Tabs(way: way, waiting: team.workspace?.requests.count ?? 0)
         }
-        .task(id: "\(team.workspace?.calendarRev ?? 0) \(team.workspace?.itemsRev ?? 0) \(days[0])") {
+        .task(id: "\(team.workspace?.calendarRev ?? 0) \(team.workspace?.itemsRev ?? 0) \(question.name)") {
             graph.tell { $0.read(question) }
         }
         .sheet(item: $open) { sheet($0, all, listed) }
     }
 
     private func turn(_ by: Int) {
-        weeks += by
+        if monthly { months += by } else { weeks += by }
+        from = nil
+    }
+
+    private func look(month: Bool) {
+        monthly = month
+        weeks = 0
+        months = 0
         from = nil
     }
 

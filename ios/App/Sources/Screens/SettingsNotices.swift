@@ -60,6 +60,7 @@ private struct LevelCard: View {
         let level = byHand ? nil : notices.level
         Card(spacing: 4) {
             Title(pages.settingsPage_groups["avisos"] ?? "", size: Letters.s16)
+            connected
             row(.all, level)
             row(.mine, level)
             row(.none, level)
@@ -68,6 +69,30 @@ private struct LevelCard: View {
                 detail: pages.notices_levels_detail["custom"] ?? ""
             ) { byHand = true }
             if level == nil { switches }
+        }
+    }
+
+    /// Where the notices already reach the person, each with the mark of whose it is.
+    private var connected: some View {
+        ForEach(notices.ways.dropFirst().filter { tied($0.way) }, id: \.way) { one in
+            HStack(spacing: 10) {
+                BrandMark(brand: brandOf(one.way), size: 24) { EmptyView() }
+                Note(said(onChannel: one.way))
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func tied(_ way: String) -> Bool {
+        let chats = ["telegram": notices.bot, "whatsapp": notices.number, "slack": notices.slackBot]
+        return (chats[way] ?? notices.discordBot)?.tied == true
+    }
+
+    private func said(onChannel way: String) -> String {
+        switch way {
+        case "telegram": pages.notices_onTelegram
+        case "whatsapp": pages.notices_onWhatsapp
+        default: pages.notices_onApp(said(way))
         }
     }
 

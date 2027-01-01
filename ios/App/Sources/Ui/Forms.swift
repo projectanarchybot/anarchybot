@@ -351,10 +351,15 @@ struct CallAddressPart: View {
         HStack(spacing: 8) {
             Text(text).letters(Letters.s13, mono: true).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
             IconButton(art: Icons.copy, label: "\(words.copy): \(label)", size: 44) {
-                UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
+                copyHere(text)
             }
         }
     }
+}
+
+/// What lets somebody in or calls something is copied to this device only, not to the others of the person.
+func copyHere(_ text: String) {
+    UIPasteboard.general.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true])
 }
 
 extension Words {

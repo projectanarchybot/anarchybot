@@ -55,6 +55,26 @@ public enum Days {
         return text(other, calendar)
     }
 
+    /// The first day of the month of `now`, so many months ahead.
+    public static func firstOfMonth(months: Int = 0, now: Date = Date(), _ calendar: Calendar = .current) -> String {
+        let first = String(text(now, calendar).prefix(8)) + "01"
+        guard let start = date(first, calendar),
+            let other = Days.calendar(calendar).date(byAdding: .month, value: months, to: start)
+        else { return first }
+        return text(other, calendar)
+    }
+
+    /// The days shown of the month that begins at `first`: whole weeks, from the Monday before it.
+    public static func month(_ first: String, _ calendar: Calendar = .current) -> [String] {
+        var days: [String] = []
+        var monday = adding(1 - weekday(first, calendar), to: first, calendar)
+        while days.isEmpty || monday.prefix(7) == first.prefix(7) {
+            days += (0..<7).map { adding($0, to: monday, calendar) }
+            monday = adding(7, to: monday, calendar)
+        }
+        return days
+    }
+
     /// The Monday of the week of `now`, so many weeks ahead.
     public static func monday(weeks: Int = 0, now: Date = Date(), _ calendar: Calendar = .current) -> String {
         let today = text(now, calendar)

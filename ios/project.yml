@@ -94,6 +94,7 @@ targets:
           - Share.plist
           - "*.entitlements"
           - Assets.xcassets/AppIcon.appiconset
+          - Brands
           - "**/AppShortcuts.strings"
       - &letters ../android/shared/src/main/res/font/geist.ttf
       - &mono ../android/shared/src/main/res/font/geist_mono.ttf

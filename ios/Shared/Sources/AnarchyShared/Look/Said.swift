@@ -77,6 +77,13 @@ extension Words {
         capitalized(written(date, "EEEE", calendar).replacingOccurrences(of: "-feira", with: ""))
     }
 
+    /// "Dezembro", with the year when it is not this one.
+    public func monthTitle(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let name = capitalized(written(date, "LLLL", calendar))
+        let year = Days.calendar(calendar).component(.year, from: date)
+        return year == Days.calendar(calendar).component(.year, from: now) ? name : "\(name) \(year)"
+    }
+
     /// The first letter of a day of the week, for the seven days of a week.
     public func dayLetter(_ date: Date, calendar: Calendar = .current) -> String {
         String(weekday(date, calendar: calendar).prefix(1))
