@@ -757,9 +757,9 @@ pub(crate) enum Command {
         id: ConnectorId,
         client: Option<ClientTyped>,
     },
-    /// The address the browser stopped at, when it could not reach the server.
-    FinishSignIn {
-        address: String,
+    /// A notice to who asks, to link `name` at the computer of the server.
+    AskAtTheComputer {
+        name: String,
     },
     SignOut {
         id: ConnectorId,
@@ -775,7 +775,8 @@ pub(crate) enum Command {
     EndSession {
         id: BrowserId,
     },
-    NewCode,
+    /// The link printed at the start stops entering.
+    EndLink,
     /// Where the server is reached from.
     Places,
     /// A code and a link that bring another device in, once.
@@ -878,6 +879,8 @@ pub(crate) enum Command {
     },
     NewWhatsappCode,
     DisconnectWhatsapp,
+    /// Sets the number up at the service again.
+    RetryWhatsapp,
     /// A code for the chat of whoever asks on Slack or Discord.
     NewChatCode {
         way: NoticeWay,
@@ -2040,6 +2043,11 @@ pub(crate) enum SignInNext {
     Visit { path: String, host: String },
     /// Types the id of a client registered with this address to come back to.
     Client { redirect: String },
+    /// Goes to the computer of the server: the service sends a browser back nowhere else.
+    AtTheComputer {
+        #[serde(rename = "atTheComputer")]
+        at_the_computer: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -2196,7 +2204,6 @@ pub(crate) enum Reason {
     Server,
     WrongCode,
     TooManyTries,
-    CodeShown,
     TerminalOff,
     ManyTerminals,
     PreviewOff,
@@ -2251,7 +2258,6 @@ pub(crate) enum Payload {
     Tools(Tools),
     ToolTrial(ToolTrial),
     CallId(CallId),
-    Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
     Leaving(Leaving),
@@ -2726,25 +2732,22 @@ pub(crate) struct NumberInfo {
     pub(crate) number: String,
     #[serde(flatten)]
     pub(crate) chat: ChatInfo,
-    /// What the owner types at the service. Only they are told.
+    /// How setting it up at the service stands. Only the owner is told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) setup: Option<NumberSetup>,
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct NumberSetup {
-    /// Where the service is to call, when the server has an address.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) address: Option<String>,
-    pub(crate) check: String,
-    pub(crate) templates: [Template; 2],
-}
-
-/// A message to have approved beforehand.
-#[derive(Debug, Serialize)]
-pub(crate) struct Template {
-    pub(crate) name: &'static str,
-    pub(crate) text: &'static str,
+#[serde(tag = "state", rename_all = "camelCase")]
+pub(crate) enum NumberSetup {
+    Configuring,
+    Ready,
+    Failed {
+        problem: &'static str,
+        /// What the key does not allow.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permission: Option<&'static str>,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -2893,6 +2896,8 @@ pub(crate) enum LinkedNext {
     },
     /// The service only takes programs it knows.
     Unwelcome,
+    /// It is linked at the computer of the server.
+    AtTheComputer,
 }
 
 #[derive(Debug, Serialize)]

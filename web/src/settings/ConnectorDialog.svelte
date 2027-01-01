@@ -58,6 +58,8 @@
 
   let way = $state<'tools' | 'look' | 'program'>(untrack(() => written !== undefined) ? 'program' : keyed || untrack(() => pick) ? 'look' : 'tools')
   let form = $state.raw<KeyedForm>()
+  /** Addresses, keys and commands of one's own are of the advanced mode; a ready service is of all. */
+  const plain = $derived(!app.advanced && !form?.service)
   let ready = $state.raw<ReadyService[]>()
   let asking = $state.raw(new Asking())
   let last = $state<string>()
@@ -209,14 +211,16 @@
   }}
   {onclose}
 >
-  {#if form}
+  {#if form && !plain}
     <KeyedFields {form} />
   {:else if picking}
     <ServicePicker {ready} {last} onpick={(service) => (form = new KeyedForm(connectors(), service))} />
-  {:else if keyed}
+  {:else if keyed && !form}
     <div class="flex justify-center text-muted"><Spinner label={words.loading} /></div>
   {:else}
-    {#if way !== 'program'}
+    {#if plain}
+      <!-- What is set up already keeps working: its name, whether it is on, and removing it. -->
+    {:else if way !== 'program'}
       <Field label={t.connectors.address}>
         {#snippet children(field)}
           <input class="control h-12 max-mid:text-16" type="url" autocomplete="off" required placeholder="https://" {...field} bind:value={address} oninput={(event) => !connector && read(event.currentTarget.value)} />

@@ -1,11 +1,12 @@
 //! A notice the person asks for, to see where it arrives and, where it does not, why.
 
 use anarchy_store::{BrowserId, Language, NoticeWay, PersonId};
-use anarchy_tools::{ChatError, Delivery, Messenger};
+use anarchy_tools::{ChatError, Delivery, Messenger, text::clean};
 use serde::Serialize;
 
 use super::{
-    Kind, Notice, PROGRAM, body, chats::Service, outbound::is_closed, showing, topic, words,
+    Happened, Kind, Notice, PROGRAM, body, chats::Service, outbound::is_closed, showing, topic,
+    words,
 };
 use crate::{Core, CoreError, Inner, browsers::IDLE_END, now};
 
@@ -56,6 +57,14 @@ impl Core {
         let mut trials = inner.try_browsers(browser, person, language).await?;
         trials.extend(inner.try_chats(person).await?);
         Ok(trials)
+    }
+
+    /// Reminds this person, where their devices are, that `name` is linked at the computer of the
+    /// server.
+    pub fn ask_at_the_computer(&self, name: &str, person: PersonId) {
+        let name = clean(name.trim()).into_owned();
+        let happened = Happened::OpenThere { name, person };
+        self.inner.notices.happened(happened);
     }
 }
 

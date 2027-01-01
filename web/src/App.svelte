@@ -277,10 +277,10 @@
   {#if app.invitation === undefined}
   {const expired = $derived(app.link.expired)}
   {const door = $derived(app.link.door)}
-    {#if door}
+    {#if door?.door === 'account'}
       {#await accountDoor() then { default: AccountDoor }}<AccountDoor {door} />{/await}
     {:else}
-      {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+      {#await entering() then { default: Entering }}<Entering {expired} {door} />{/await}
     {/if}
   {/if}
 {:else if workspace}

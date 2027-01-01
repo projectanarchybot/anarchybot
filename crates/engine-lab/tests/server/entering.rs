@@ -25,11 +25,27 @@ impl Running {
         self.request("POST", "/session", &headers, &body).await
     }
 
+    /// The path of a link made beside the server, as the shortcut of its computer opens it.
+    fn shortcut(&self) -> Result<String> {
+        let address = format!("http://{}", self.host);
+        let link = anarchy_server::link(&self.folders.root.path().join("data"), &address)?;
+        let path = link.strip_prefix(&address).context("another address")?;
+        Ok(path.to_owned())
+    }
+
     /// Another browser, entered with the code.
     pub(super) async fn another_browser(&self) -> Result<String> {
         let answer = self.type_code(&self.server.code(), &[]).await?;
         ensure!(answer.status == 204, "did not get in: {}", answer.status);
         answer.cookie()
+    }
+
+    /// Follows a link of the server, which is to let a browser in.
+    pub(super) async fn opens(&self, link: &str) -> Result<()> {
+        let entered = self.get(link, &[]).await?;
+        ensure!(entered.status == 303, "{link}: {}", entered.status);
+        assert_eq!(self.status(&entered.cookie()?).await?, 204);
+        Ok(())
     }
 
     pub(super) async fn status(&self, cookie: &str) -> Result<u16> {
@@ -113,23 +129,59 @@ async fn guessing_the_code_makes_everyone_wait() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_new_code_ends_the_old_one() -> Result<()> {
+async fn ending_the_link_shuts_out_whoever_kept_it() -> Result<()> {
     let running = Running::start().await?;
     let mut tab = running.tab().await?;
     let old = running.server.code();
 
-    let frames = tab.done(json!({"type": "newCode"})).await?;
+    tab.done(json!({"type": "endLink"})).await?;
 
-    let new = frames.last().context("no reply")?["code"]
-        .as_str()
-        .context("no code")?
-        .to_owned();
-    assert_eq!(new, running.server.code());
-    if new != old {
+    assert_eq!(running.get(&running.enter, &[]).await?.status, 401);
+    if running.server.code() != old {
         assert_eq!(running.type_code(&old, &[]).await?.status, 401);
     }
-    assert_eq!(running.type_code(&new, &[]).await?.status, 204);
-    assert_eq!(running.get(&running.enter, &[]).await?.status, 401);
+    assert_eq!(running.status(&running.cookie).await?, 204);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_door_at_home_says_how_it_stands_and_lets_nobody_in() -> Result<()> {
+    let running = Running::start().await?;
+    let passed_on: &[(&str, &str)] = &[("X-Forwarded-For", "203.0.113.7")];
+    for (headers, here) in [(&[][..], true), (passed_on, false)] {
+        let answer = running.get("/session", headers).await?;
+
+        assert_eq!(answer.status, 401);
+        assert!(!answer.head.contains("set-cookie"), "{}", answer.head);
+        let door: Value = serde_json::from_str(&answer.body)?;
+        assert_eq!(door, json!({"door": "home", "joined": false, "here": here}));
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+// With no code to type on the screen, these two are how nobody is left outside.
+#[tokio::test]
+async fn a_server_in_no_account_still_opens_at_its_own_computer() -> Result<()> {
+    let running = Running::start().await?;
+    let shortcut = running.shortcut()?;
+
+    for link in [&running.enter, &shortcut] {
+        running.opens(link).await?;
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn whoever_was_in_stays_in_when_it_starts_again() -> Result<()> {
+    let running = Running::start().await?;
+    let cookie = running.another_browser().await?;
+
+    let running = running.restarted().await?;
+
+    assert_eq!(running.status(&cookie).await?, 204);
     running.server.shutdown().await;
     Ok(())
 }
@@ -230,14 +282,8 @@ async fn a_code_made_beside_a_server_without_a_window_is_good_once() -> Result<(
 async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<()> {
     let running = Running::start().await?;
     let data = running.folders.root.path().join("data");
-    let address = format!("http://{}", running.host);
-    let made = || -> Result<String> {
-        let link = anarchy_server::link(&data, &address)?;
-        let path = link.strip_prefix(&address).context("another address")?;
-        Ok(path.to_owned())
-    };
 
-    let (first, second) = (made()?, made()?);
+    let (first, second) = (running.shortcut()?, running.shortcut()?);
     let entered = running.get(&first, &[]).await?;
     assert_eq!(entered.status, 303);
     assert_eq!(running.status(&entered.cookie()?).await?, 204);
@@ -252,7 +298,7 @@ async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<
     }
     assert_eq!(running.get(&second, &[]).await?.status, 401);
     assert_eq!(running.get("/enter?once=", &[]).await?.status, 401);
-    assert!(anarchy_server::link(&data.join("nothing"), &address).is_err());
+    assert!(anarchy_server::link(&data.join("nothing"), &running.host).is_err());
     running.server.shutdown().await;
     Ok(())
 }

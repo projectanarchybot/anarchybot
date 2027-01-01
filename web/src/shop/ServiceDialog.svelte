@@ -7,7 +7,7 @@
   import { list } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { Connector, Flow, Routine, Workspace } from '../lib/protocol'
-  import StoppedField from '../settings/StoppedField.svelte'
+  import AtTheComputer from '../settings/AtTheComputer.svelte'
   import { askHelper } from '../things/ask'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -49,7 +49,6 @@
   onDestroy(() => flow.stop())
 
   let house = $state<'mine' | 'house'>('mine')
-  let stopped = $state('')
   let chosen = $state<Partial<Record<string, Chosen>>>({})
   let aboutShown = $state(false)
 
@@ -140,10 +139,8 @@
 
   /** What the button at the foot does, when it does anything. */
   const primary = $derived.by((): { label: string; run: () => void } | undefined => {
-    if (waiting) {
-      const address = stopped.trim()
-      return address ? { label: t.connectors.finish, run: () => void flow.finish(address) } : undefined
-    }
+    // Nothing is linked from here, where the service only goes back to the computer of the server.
+    if (waiting || flow.step.at === 'atTheComputer') return
     // A vault and the whole of Google are only registered; their parts are linked one by one.
     if (missing || vault || service.enters === 'parts') return form?.action
     if (service.enters === 'app') return signed || !app.participates ? undefined : { label: s.link, run: link }
@@ -199,8 +196,9 @@
           <p class="text-13 text-muted">{s.closed}</p>
           <Button class="h-11 self-start px-4.5" onclick={link}>{s.tryAgain}</Button>
         {/if}
-        <StoppedField bind:value={stopped} />
       </div>
+    {:else if flow.step.at === 'atTheComputer'}
+      <AtTheComputer name={service.name} />
     {:else if standing === 'ended'}
       <p>{s.ended(service.name)}{#if without.length > 0}{' '}{s.without(list(without))}{/if}</p>
     {:else if missing && !vault}
@@ -209,7 +207,7 @@
     {:else}
       {#if flow.step.at === 'unwelcome'}
         <div class="flex flex-col gap-2" role="alert">
-          <p>{s.unwelcome} {s.unwelcomeAdd}</p>
+          <p>{s.unwelcome}{#if onown}{' '}{s.unwelcomeAdd}{/if}</p>
           {#if onown}<Button class="h-11 self-start px-4.5" onclick={() => onown(service)}>{t.connectors.add}</Button>{/if}
         </div>
       {/if}

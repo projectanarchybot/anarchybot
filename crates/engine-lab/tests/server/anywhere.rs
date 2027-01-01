@@ -642,6 +642,23 @@ async fn two_homes_share_a_bridge_and_nothing_else() -> Result<()> {
 }
 
 #[tokio::test]
+async fn without_the_internet_a_computer_of_an_account_opens_at_itself() -> Result<()> {
+    let (mut world, running, mut owner, _, _) = joined().await?;
+    let door: Value = serde_json::from_str(&running.get("/session", &[]).await?.body)?;
+    let expected = json!({"door": "home", "joined": true, "here": true, "site": world.site()});
+    assert_eq!(door, expected);
+
+    world.bridge.down().await;
+    owner
+        .account_where(|account| account["trouble"] == "offline")
+        .await?;
+
+    running.opens(&running.enter).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_bridge_that_falls_lies_or_crawls_takes_nothing_but_the_way() -> Result<()> {
     let (mut world, running, mut owner, name, browser) = joined().await?;
     let session = browser.enters(&world, &mut owner).await?;

@@ -43,7 +43,6 @@ const COPIES: Record<string, string> = {
   'web/src/care/KeyShown.svelte': 'a key and an address for another app',
   'web/src/settings/CopyPlaceDialog.svelte': 'the key that locks the copies, to keep',
   'web/src/settings/SignInDialog.svelte': 'the return address for the form of another service',
-  'web/src/settings/WhatsappDialog.svelte': 'what the form of Meta asks for',
   'web/src/shop/RegistrationFields.svelte': 'what the form of a service asks for',
   'web/src/settings/ConnectorDialog.svelte': 'the program the person chose to connect (complete mode)',
 }

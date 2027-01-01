@@ -25,6 +25,8 @@ pub enum LinkOutcome {
     },
     /// The service only takes programs it knows, and this is not one of them.
     Unwelcome,
+    /// It is linked at the computer of the server, and this browser is on another device.
+    AtTheComputer,
 }
 
 /// Which accounts some person may change: their own, and the house's when they run the house.
@@ -142,7 +144,9 @@ impl Core {
             Ok(LinkOutcome::Ready { .. } | LinkOutcome::Visit { .. }) if made => {
                 self.give_to_assistant(id, by.person).await?;
             }
-            Ok(LinkOutcome::Unwelcome) | Err(_) if made => self.drop_connector(id).await?,
+            Ok(LinkOutcome::Unwelcome | LinkOutcome::AtTheComputer) | Err(_) if made => {
+                self.drop_connector(id).await?
+            }
             _ => {}
         }
         if let Ok(LinkOutcome::Ready { id }) = &linked {
@@ -165,6 +169,7 @@ impl Core {
                 Ok(match self.begin(connector, browser, origin, None).await? {
                     SignInStep::Visit { state, host } => LinkOutcome::Visit { id, state, host },
                     SignInStep::NeedsClient { .. } => LinkOutcome::Unwelcome,
+                    SignInStep::AtTheComputer => LinkOutcome::AtTheComputer,
                 })
             }
             Some(ConnectorError::Refused) => Ok(LinkOutcome::Unwelcome),

@@ -19,10 +19,17 @@
   asking.run(() => app.change({ type: 'settings' }))
   const connectors = $derived(app.settings?.connectors ?? [])
 
-  let way = $state<Linked>('app')
-  const ways = (['app', 'key', 'file'] as const).map((value) => ({ value, label: t.teams.ways[value] }))
+  /** Typing an address and a key is of the advanced mode: without it, only what is there is linked. */
+  const ways = $derived(
+    (['app', 'key', 'file'] as const)
+      .filter((value) => app.advanced || (value === 'app' ? connectors.length > 0 : value === 'file'))
+      .map((value) => ({ value, label: t.teams.ways[value] })),
+  )
+  let picked = $state<Linked>('app')
+  const way = $derived(ways.some((one) => one.value === picked) ? picked : 'file')
   /** Empty while the person is adding one that is not linked yet. */
-  let chosen = $state('')
+  let picking = $state('')
+  const chosen = $derived(picking || (app.advanced ? '' : (connectors[0]?.id ?? '')))
   let name = $state('')
   let address = $state('')
   /** Lives only while the dialog is open. */
@@ -58,12 +65,12 @@
 <Dialog title={t.teams.linkTitle} submitLabel={t.teams.link} busy={asking.busy} onclose={close} onsubmit={link} width={440}>
   <div class="flex flex-col gap-3.5">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-    <Segmented label={t.teams.linkWay} options={ways} bind:value={way} fill />
+    <Segmented label={t.teams.linkWay} options={ways} bind:value={() => way, (value) => (picked = value)} fill />
     {#if way === 'app' && connectors.length > 0}
       <Field label={t.teams.which}>
         {#snippet children(field)}
-          <select class="control h-12 max-mid:text-16" {...field} bind:value={chosen}>
-            <option value="">{t.teams.another}</option>
+          <select class="control h-12 max-mid:text-16" {...field} bind:value={() => chosen, (value) => (picking = value)}>
+            {#if app.advanced}<option value="">{t.teams.another}</option>{/if}
             {#each connectors as connector (connector.id)}<option value={connector.id}>{connector.name}</option>{/each}
           </select>
         {/snippet}

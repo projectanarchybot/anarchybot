@@ -5,6 +5,7 @@ import { t } from '../lib/page-texts'
 import { SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
 import type { Findable } from './finding.svelte'
 import { ADVANCED_GROUPS, hasGroup } from './groups'
+import { extensionStore } from './extensionStore'
 
 type Card = {
   /** The screen a phone shows it on, when it is not the list of the settings. */
@@ -46,7 +47,7 @@ export const CARDS: Record<Findable, Card> = {
   espaco: owner('backup'),
   pessoas: { screen: 'pessoas', has: (app) => app.participates },
   acesso: group('acesso'),
-  extensao: { screen: 'acesso', has: (app) => app.participates },
+  extensao: { screen: 'acesso', has: (app) => extensionStore(app) !== undefined },
   ligacao: { screen: 'acesso' },
   outrosApps: owner('acesso'),
   conta: { screen: 'acesso', has: (app) => !app.owns },

@@ -16,13 +16,15 @@ for tool in claude codex; do
 done
 
 # Where the calendar and the e-mail the walks link are, as the server would find a real one by itself.
-HOME=$home ANARCHY_FOUND_SERVERS=${RUNNER_TEMP:-$home}/fakes nohup "$programs/anarchy-bot" --port "$port" --data "$home/data" --project "$home/loja" \
+HOME=$home ANARCHY_PRINT_CODE=1 ANARCHY_FOUND_SERVERS=${RUNNER_TEMP:-$home}/fakes nohup "$programs/anarchy-bot" --port "$port" --data "$home/data" --project "$home/loja" \
   --claude "$home/claude" --codex "$home/codex" --web "${ANARCHY_WEB:-$home/web}" "${@:2}" > "$home/said" 2>&1 < /dev/null &
 
 for _ in $(seq 150); do
   code=$(sed -n 's/^or enter the code \([0-9]\{6\}\)$/\1/p' "$home/said")
   if [ -n "$code" ]; then
     echo "$code"
+    # The link that enters by itself, for whoever asks for it.
+    if [ -n "${ANARCHY_LINK_FILE:-}" ]; then sed -n 's/^Open //p' "$home/said" > "$ANARCHY_LINK_FILE"; fi
     exit 0
   fi
   sleep 0.2

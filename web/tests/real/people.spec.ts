@@ -22,7 +22,7 @@ test('someone invited takes part, then only reads, and then is out', async ({ pa
   await page.getByRole('button', { name: 'Mais sobre Bia' }).click()
   await page.getByRole('button', { name: 'Remover pessoa' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remover pessoa' }).click()
-  await expect(bia.getByRole('textbox', { name: 'Código de 6 números' })).toBeVisible()
+  await expect(bia.getByRole('heading', { name: 'Sua sessão venceu' })).toBeVisible()
   await context.close()
 })
 

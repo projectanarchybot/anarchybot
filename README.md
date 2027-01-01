@@ -91,7 +91,7 @@ O serviço das contas fica em `anarchybot.click`, e o programa só fala com ele 
 - **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
 - **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo).
 
-No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. Quando a tela pedir o código da janela e não houver janela, `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
+No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. O app do iPhone ainda pede um código: `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
 
 ### Num servidor seu
 
@@ -139,7 +139,7 @@ Em **Configurações** você escolhe o que vale um aviso (um pedido de permissã
 - **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#de-onde-usar)). No iPhone, adicione primeiro a página à tela de início.
 - **Aplicativo:** a página pode ser instalada no computador ou no celular.
 - **Telegram:** crie um bot com o [@BotFather](https://t.me/BotFather), cole o token na tela e mande ao bot o código que ela mostrar.
-- **WhatsApp:** pela API oficial da Meta (Cloud API), no modo completo. Precisa de um número de negócio, de um endereço público com HTTPS (`--address`) cadastrado como webhook e de dois modelos de mensagem aprovados na Meta, para avisar quando passam 24 horas sem conversa; a tela mostra o que colar. **Ainda não verificado** com uma conta de verdade.
+- **WhatsApp:** pela API oficial da Meta (Cloud API), no modo completo. Precisa de um número de negócio e das chaves dele; o servidor registra o retorno e os dois modelos de mensagem na Meta sozinho. A chave precisa das permissões `whatsapp_business_management` e `whatsapp_business_messaging`. **Ainda não verificado** com uma conta de verdade.
 
 Nos dois, cada pessoa da casa liga a própria conversa, com o próprio código, e vê só o que é dela; o resto é ignorado. Pela conversa você autoriza ou recusa um pedido (o comando do pedido é mostrado ali), escreve aos bots (o nome no começo escolhe quem responde), manda fotos e arquivos e recebe os que o bot fizer. `/nova` começa uma conversa nova e `/lista` mostra as listas como botões. Áudio só é entendido em WAV: as mensagens de voz comuns (OGG) ainda não.
 
@@ -147,7 +147,7 @@ Nos dois, cada pessoa da casa liga a própria conversa, com o próprio código, 
 
 No menu de uma conversa há um **terminal** (um shell na pasta do projeto) e a **prévia do app** que está sendo feito.
 
-Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede o código da janela do programa. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os bots não os alcançam.
+Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede a confirmação pela sua conta. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os bots não os alcançam.
 
 A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto aparece no Linux (`/proc` e GNU `find`) e no Windows (`netstat`); a porta sempre pode ser digitada.
 

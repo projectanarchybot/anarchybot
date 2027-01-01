@@ -17,8 +17,8 @@ test('the preparing is where it was left, after closing and on a phone brought i
   const phone = await context.newPage()
   await phone.goto(new URL(server.link).origin)
   await expect(heading(phone, 'Entrar no anarchy')).toBeVisible()
-  await phone.keyboard.type(server.code)
-  await phone.keyboard.press('Enter')
+  // Brought in by the link of the server, which enters by itself.
+  await phone.goto(server.link)
   await expect(heading(phone, FIRST_BOT)).toBeVisible()
 
   // One goes back, and the other follows: what was skipped once is not skipped again.

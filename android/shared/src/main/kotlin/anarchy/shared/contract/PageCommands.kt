@@ -19,7 +19,7 @@ internal val PAGE_COMMANDS =
             .plus(listOf("persona", "setPersona", "skills", "botFile", "duplicateBot", "putRole", "removeRole"))
             .plus(listOf("automations", "putAutomation", "setAutomation", "removeAutomation", "testAutomation"))
             .plus(listOf("flows", "putFlow", "acceptFlow", "removeFlow", "runFlow", "stopFlow"))
-            .plus(listOf("usage", "accountLimits", "useAccount", "settings", "setLimit", "setDayLimit", "endSession", "newCode"))
+            .plus(listOf("usage", "accountLimits", "useAccount", "settings", "setLimit", "setDayLimit", "endSession", "endLink"))
             .plus(listOf("people", "invite", "inviteLink", "removeInvite", "setRole", "removePerson", "rename"))
             .plus(listOf("profile", "updateAgent", "removeAgent", "pause", "retiring", "retire", "unretire"))
             .plus(listOf("putFolder", "removeFolder", "moveConversation", "voiceRemove"))

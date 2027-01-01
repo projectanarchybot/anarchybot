@@ -12,9 +12,12 @@ public=()
 if [ -n "${2:-}" ]; then
   public=(--address "$address")
 fi
-code=$(android/ci/serve "$port" --voice "$PWD/target/debug/fake-voice" "${public[@]}")
+keeper=$(mktemp)
+code=$(ANARCHY_LINK_FILE=$keeper android/ci/serve "$port" --voice "$PWD/target/debug/fake-voice" "${public[@]}")
 invitation=$(node android/ci/reviewer.mjs "$port" "$code" "$address")
 
 echo "address: $address"
-echo "code (whoever takes care of the server): $code"
+echo "link of whoever takes care of the server, opened in a browser: $(cat "$keeper")"
+echo "code, for the phone apps: $code"
+rm "$keeper"
 echo "invitation of a member, once, opened in a browser: $invitation"
