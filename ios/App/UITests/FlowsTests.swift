@@ -454,9 +454,11 @@ final class FlowsTests: XCTestCase {
     /// Each section of the settings from the way in and back to it: what has to be there is, and it is looked at.
     private func eachSection(_ look: String = "") throws {
         let pages = pageWords(for: "pt")
+        // Read together with the example under it.
+        let deadlines = NSPredicate(format: "label BEGINSWITH %@", pages.offering_topics_name["deadlines"] ?? "")
         let there: [(section: String, has: XCUIElement)] = [
             ("perfil", element("privacy")), ("aparencia", element("fundo")), ("avisos", element("addException")),
-            ("sugestoes", app.switches[pages.offering_topics_name["deadlines"] ?? ""].firstMatch),
+            ("sugestoes", app.switches.matching(deadlines).firstMatch),
             ("permissoes", element("web-regras")), ("dados", element("web-senhas")),
             ("dispositivos", element("leave")), ("provedores", element("web-modelos")),
             ("bots", element("web-ritmo")), ("pessoas", element("page-pessoas")), ("servidor", element("web-nome")),

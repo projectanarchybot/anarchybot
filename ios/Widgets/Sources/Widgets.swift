@@ -61,13 +61,15 @@ private struct Framed: View {
 private func made<Intent: Picks>(
     _ glance: Glance, _ picks: Intent.Type, _ families: [WidgetFamily]
 ) -> some WidgetConfiguration {
-    // The words of the list of the system are in the files made from the web.
+    // The words of the list of the system are in the files made from the web. Each name is put together before it is a
+    // key: one written with a piece to fill in is another key, and WidgetKit ends the widgets over it.
     let name = glance == .team ? "bots" : glance.rawValue
+    let (title, about) = ("app_widgetName_" + name, "app_widgetAbout_" + name)
     return AppIntentConfiguration(
         kind: "anarchy.\(glance.rawValue)", intent: picks, provider: Provider<Intent>(glance: glance)
     ) { Framed(shown: $0) }
-    .configurationDisplayName(LocalizedStringKey("app_widgetName_\(name)"))
-    .description(LocalizedStringKey("app_widgetAbout_\(name)"))
+    .configurationDisplayName(LocalizedStringKey(title))
+    .description(LocalizedStringKey(about))
     .supportedFamilies(families)
 }
 

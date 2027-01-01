@@ -1,8 +1,8 @@
 import XCTest
 
 // The pages of the apps and the call with a bot, with their pictures in the light, in the dark and with the
-// largest letters. The agenda has a server of its own (ANARCHY_AGENDA_PORT and ANARCHY_AGENDA_CODE), where
-// ANARCHY_CALENDAR, the calendar that only pretends, is linked; the rest is on the server of the walk.
+// largest letters. The agenda and the mail have a server of their own (ANARCHY_AGENDA_PORT and
+// ANARCHY_AGENDA_CODE), where those that only pretend are linked; the rest is on the server of the walk.
 @testable import AnarchyShared
 
 extension FlowsTests {
@@ -95,11 +95,10 @@ extension FlowsTests {
         back()
     }
 
-    /// Runs last, as it leaves the mail linked: the account of the mail that only pretends, one message answered.
+    /// The account of the mail that only pretends, one message answered.
     func testFTheMailIsLinkedAndAnswered() throws {
         continueAfterFailure = false
-        let (port, code) = try server()
-        try startIn(port, code)
+        try startAtHome()
         let pages = pageWords(for: "pt")
         opening("email")
         write("ana@example.com", into: element("mailAddress"))
@@ -161,16 +160,24 @@ extension FlowsTests {
 
     private func opening(_ key: String) {
         tap(tab("apps"))
-        tap(button(said.apps[key] ?? key))
+        seen(button(said.settings))
+        // With the largest letters the last apps are below the screen, and are not there until they come near it.
+        let wanted = button(said.apps[key] ?? key)
+        for _ in 0..<6 where !wanted.exists { app.swipeUp() }
+        tap(wanted)
     }
 
-    /// On a server of its own, which no address of the web reaches.
-    private func agenda() throws {
+    /// In the server of its own that no address of the web reaches: only such a one links what is in this machine.
+    private func startAtHome() throws {
         let environment = ProcessInfo.processInfo.environment
         let port = try XCTUnwrap(
             environment["ANARCHY_AGENDA_PORT"].flatMap { UInt16($0) }, "give the port of the server of the agenda")
         let code = try XCTUnwrap(environment["ANARCHY_AGENDA_CODE"], "give its code")
         try startIn(port, code)
+    }
+
+    private func agenda() throws {
+        try startAtHome()
         opening("agenda")
         seen(element("calendarUser"))
         XCTAssertFalse(element("calendarAddress").exists, "no address is asked of anybody")
