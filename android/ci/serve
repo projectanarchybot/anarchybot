@@ -9,6 +9,8 @@ home=${ANARCHY_HOME:-$(mktemp -d)}
 programs=$PWD/target/debug
 mkdir -p "$home/loja" "$home/web"
 echo '<!doctype html>' > "$home/web/index.html"
+# Read below, maybe before the program that writes there has begun.
+: > "$home/said"
 for tool in claude codex; do
   ln -s "$programs/fake-cli" "$home/$tool"
   # The mark by which the imitated tool knows it has an account.

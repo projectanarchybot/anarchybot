@@ -226,6 +226,12 @@ jobs:
           xcrun simctl launch "$DEVICE" anarchy.app
           sleep 10
           xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/pictures/system-dark.png"
+      # The system starts the widgets again by itself when they fall over, and no test sees it.
+      - name: Nothing of ours fell over
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          fallen=$(find ~/Library/Logs/DiagnosticReports -name 'Anarchy*.ips' 2> /dev/null | sed 's|.*/||' | sort)
+          [ -z "$fallen" ] || { echo "$fallen"; echo "::error::Fell over while the tests ran"; exit 1; }
       # What ends a call or an app is often said only in the log of the simulator.
       - name: What the simulator said
         if: ${{ failure() && steps.build.outcome == 'success' }}
