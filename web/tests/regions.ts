@@ -1,6 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
 export const card = (page: Page, name: string) => page.getByRole('region', { name })
+/** The backups of the server, and not those it keeps elsewhere. */
+export const backupCard = (page: Page) => page.getByRole('region', { name: 'Backup', exact: true })
 export const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
 
 /** The card of a service in the store, by its name. */

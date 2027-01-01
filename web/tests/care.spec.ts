@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { atCareHour } from './drawingDay'
 import { problemsOf } from './problems'
-import { card, dialog } from './regions'
+import { backupCard, card, dialog } from './regions'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
@@ -30,7 +30,7 @@ test('what fills the disk is shown, and what can be made again is cleaned', asyn
 
 test('a moment is picked from a point with a name, or typed, and gone back to', async ({ page }) => {
   await open(page)
-  await card(page, 'Backup').getByRole('button', { name: 'Restaurar no tempo' }).click()
+  await backupCard(page).getByRole('button', { name: 'Restaurar no tempo' }).click()
   const asked = dialog(page, 'Restaurar até quando?')
   await expect(asked).toContainText('Antes de apagar “Viagem”')
   await expect(asked).toContainText('Hoje, 14:31')

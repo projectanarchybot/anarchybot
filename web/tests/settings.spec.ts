@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tryOwnTool } from './ownTool'
-import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
+import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 
 async function openSettings(page: Page, path = '', more = '') {
@@ -178,7 +178,7 @@ test('a key in the vault is kept, given to agents and deleted, and never shown',
 
 test('a backup can be made now, and restoring one opens the copies', async ({ page }) => {
   await openSettings(page)
-  const backup = card(page, 'Backup')
+  const backup = backupCard(page)
   await expect(backup).toContainText('14 dias seguidos com backup')
   await backup.getByRole('button', { name: 'Executar agora' }).click()
   await backup.getByRole('button', { name: 'Restaurar' }).click()
@@ -295,7 +295,7 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
 
 test('what goes to another place is told before it is downloaded', async ({ page }) => {
   await openSettings(page)
-  await card(page, 'Backup').getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()
+  await backupCard(page).getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()
   const move = dialog(page, 'Mudar de lugar')
   await expect(move).toContainText('1.240 arquivos, até 86,4 MB antes de comprimir')
   await expect(move).toContainText('é a sua pasta pessoal inteira')

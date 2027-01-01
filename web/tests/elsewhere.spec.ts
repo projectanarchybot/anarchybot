@@ -64,7 +64,7 @@ test('keeping the copies of another server is said by its name, and can stop', a
 
 test('a server that was reinstalled is used only once its owner confirms it', async ({ page }) => {
   await open(page, '&copies=replaced&places=several')
-  await copies(page).getByRole('button', { name: 'Escolher outro servidor' }).click()
+  await copies(page).getByRole('button', { name: 'Mudar o destino' }).click()
   await place(page).getByRole('button', { name: 'Salvar' }).click()
   await expect(place(page).getByRole('alert')).toContainText('não é o mesmo servidor')
   const confirm = place(page).getByRole('button', { name: 'Confirmar este servidor' })

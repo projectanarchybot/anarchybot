@@ -13,7 +13,7 @@ use tokio::{process::Command, task::spawn_blocking};
 
 use super::said_by;
 
-/// Empty where processes cannot be looked at: the port is then typed. Where the bots have an
+/// Empty where processes cannot be looked at: nothing is then listed. Where the bots have an
 /// account of their own, only it can tell the folder its processes work in, and `find` stands for
 /// it; the `find` of Unix is not used here.
 pub async fn listening(find: &Path, folder: &Path) -> Vec<u16> {

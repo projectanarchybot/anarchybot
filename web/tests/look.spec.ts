@@ -99,7 +99,7 @@ const settingsLoaded = appears('heading', 'Tema')
 /** The cards of the care of the server, each in view, and what they open. */
 function careScreens(): Screen[] {
   const shown = (name: string, text: string, open?: (card: Locator) => Promise<void>) => async (page: Page) => {
-    const card = page.getByRole('region', { name })
+    const card = page.getByRole('region', { name, exact: true })
     await expect(card).toContainText(text)
     await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     await open?.(card)
@@ -904,7 +904,7 @@ function elsewhereScreens(): Screen[] {
   }
   const showKey = (page: Page) => press(page, 'Ver a chave dos backups')
   const confirmServer = async (page: Page) => {
-    await press(page, 'Escolher outro servidor')
+    await press(page, 'Mudar o destino')
     await press(page, 'Salvar')
     await press(page, 'Confirmar este servidor')
   }

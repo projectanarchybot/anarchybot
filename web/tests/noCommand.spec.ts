@@ -2,7 +2,7 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { photographed } from './photos'
-import { card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
+import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
 const signIn = (page: Page) => page.getByRole('button', { name: 'Entrar no Claude' }).click()
@@ -46,7 +46,7 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
 
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/backup')
-  await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
+  await backupCard(page).getByRole('button', { name: 'Restaurar' }).click()
   await expect(dialog(page, 'Restaurar um backup')).toBeVisible()
 })
 
@@ -125,7 +125,7 @@ photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
 test('a restore that stops halfway says so, and can be tried again', async ({ page }) => {
   await page.route('**/own-copy', (route) => route.abort())
   await page.goto('/?scene=still#/configuracoes/backup')
-  await card(page, 'Backup').getByRole('button', { name: 'Restaurar' }).click()
+  await backupCard(page).getByRole('button', { name: 'Restaurar' }).click()
   const copies = dialog(page, 'Restaurar um backup')
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()

@@ -70,7 +70,7 @@ test('a new bot asks, one question at a time, and fills its page without being c
 test('the files to study are chosen by a button of ours, and one may be taken out', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '#/agentes/dora')
-  await inBotMenu(page, 'Estudar antes de começar')
+  await inBotMenu(page, 'Ler antes de começar')
   const study = dialog(page, 'O que Dora deve ler')
   await expect(study.locator('input[type=file]')).toBeHidden()
 
