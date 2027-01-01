@@ -775,7 +775,8 @@ pub(crate) enum Command {
     EndSession {
         id: BrowserId,
     },
-    NewCode,
+    /// The link printed at the start stops entering.
+    EndLink,
     /// Where the server is reached from.
     Places,
     /// A code and a link that bring another device in, once.
@@ -2201,7 +2202,6 @@ pub(crate) enum Reason {
     Server,
     WrongCode,
     TooManyTries,
-    CodeShown,
     TerminalOff,
     ManyTerminals,
     PreviewOff,
@@ -2256,7 +2256,6 @@ pub(crate) enum Payload {
     Tools(Tools),
     ToolTrial(ToolTrial),
     CallId(CallId),
-    Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
     Leaving(Leaving),

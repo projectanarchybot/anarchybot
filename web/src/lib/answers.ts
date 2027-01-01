@@ -180,7 +180,6 @@ export const ANSWERED_IN = {
   register: 'settings',
   unregister: 'settings',
   setVaultBots: 'settings',
-  newCode: 'code',
   exportPlan: 'exportPlan',
   export: 'link',
   livePages: 'livePages',

@@ -1006,8 +1006,6 @@ export class DemoServer implements Connection {
       case 'previewPorts':
       case 'openPreview':
         return this.#desk.respond(question, this.#settings.terminal.on)
-      case 'newCode':
-        return '482913'
       case 'exportPlan':
         return movePlan
       case 'export':

@@ -195,8 +195,7 @@ pub(crate) async fn sign_in(
             }
             Err(error) => failed(error.as_ref()),
         },
-        // Only asked for the terminal: entering takes whichever code there is.
-        Attempt::Wrong | Attempt::Shown => {
+        Attempt::Wrong => {
             if let Some(key) = waiting {
                 entering::guessed(&app, &key);
             }

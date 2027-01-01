@@ -110,7 +110,6 @@ impl Session {
         let (reason, why) = match self.app.access.prove(&code, Instant::now()) {
             Attempt::Accepted => return Ok(()),
             Attempt::Wrong => (Reason::WrongCode, "wrong code"),
-            Attempt::Shown => (Reason::CodeShown, "the code was shown to a browser"),
             Attempt::Locked(_) => (Reason::TooManyTries, "too many tries"),
         };
         Err(Refused::As(reason, why))

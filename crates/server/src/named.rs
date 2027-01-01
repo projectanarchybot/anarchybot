@@ -535,7 +535,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FreeBusy { .. }
         | Command::MoveItem { .. }
         | Command::NewCalendarFeed
-        | Command::NewCode
+        | Command::EndLink
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
         | Command::NewChatCode { .. }

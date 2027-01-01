@@ -516,7 +516,7 @@
     {"type": "backUp"},
     {"type": "exportPlan"},
     {"type": "export"},
-    {"type": "newCode"},
+    {"type": "endLink"},
     {"type": "places"},
     {"type": "pair"},
     {"type": "joinAccount"},

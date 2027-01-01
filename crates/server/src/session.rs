@@ -1442,13 +1442,10 @@ impl Session {
                 let id = core.open_project(&app.home.expand(&path)).await?;
                 return Ok(Some(Payload::ProjectId(id)));
             }
-            Command::NewCode => {
-                let code = app.access.new_code().map_err(|error| {
-                    tracing::error!(%error, "could not make a code");
-                    CoreError::Crypto
-                })?;
-                return Ok(Some(Payload::Code(code)));
-            }
+            Command::EndLink => app.access.end_link().map_err(|error| {
+                tracing::error!(%error, "could not make another link");
+                CoreError::Crypto
+            })?,
             Command::PutGroup {
                 project_id,
                 id,
