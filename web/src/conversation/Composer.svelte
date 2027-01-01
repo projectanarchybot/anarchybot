@@ -10,6 +10,7 @@
   import { touch, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { callsIn } from '../lib/mention'
+  import { CARRIED_MARK } from '../lib/route'
   import { t } from '../lib/texts'
   import FieldForm from '../ui/FieldForm.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -32,6 +33,15 @@
 
   const app = useApp()
   const held = $derived(heldOf(conversation))
+
+  // What was being written on the page without a lock, once, and off the address.
+  const [at = '', carried] = location.hash.split(CARRIED_MARK)
+  if (carried !== undefined) {
+    history.replaceState(history.state, '', at || '#/')
+    // Read this way, what is badly written is no error.
+    const written = new URLSearchParams(`t=${carried}`).get('t') ?? ''
+    untrack(() => (conversation.draft ||= written))
+  }
 
   // Told once, and again when someone else is called, not at each letter.
   const calls = $derived(callsIn(conversation.draft))

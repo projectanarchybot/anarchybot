@@ -19,6 +19,7 @@
   import Composer from '../conversation/Composer.svelte'
   import { describe, doing } from '../conversation/describe'
   import Alert from '../ui/Alert.svelte'
+  import OpenSafely from '../voice/OpenSafely.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -201,6 +202,7 @@
         {#if call.problem}
           <div class="flex max-w-105 flex-col items-center gap-3">
             <Alert>{call.problem}</Alert>
+          <OpenSafely />
             <Button onclick={() => call.hangUp()}>{t.back}</Button>
           </div>
         {:else}
