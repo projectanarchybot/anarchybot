@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { nameButton } from './conversationMenu'
 import { photographed } from './photos'
 import { servePictures } from './pictures'
@@ -52,6 +52,17 @@ for (const size of [undefined, phone]) {
   })
 }
 
+/** A sheet slides up on a phone: a picture waits for it to be in place. */
+const settled = (dialog: Locator) => dialog.evaluate((sheet) => Promise.all(sheet.getAnimations().map(({ finished }) => finished)))
+
+async function writeNotes(page: Page, notes: Locator, text: string) {
+  await notes.getByRole('button', { name: 'Mudar' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Notas' })
+  await dialog.getByRole('textbox', { name: 'Uma nota por linha' }).fill(text)
+  await dialog.getByRole('button', { name: 'Salvar' }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
 async function markPhoto(page: Page) {
   await saidMenu(page, 'p3', 'Comentar na foto')
   const dialog = page.getByRole('dialog', { name: 'Comentar na foto' })
@@ -71,7 +82,7 @@ async function changeText(page: Page) {
   const content = page.getByRole('textbox', { name: 'Texto do arquivo' })
   await expect(content).toBeVisible()
   const before = await content.inputValue()
-  await content.fill(`${before}\nProtetor solar`)
+  await content.fill(`${before.replace('jantar', 'almoço')}\nProtetor solar`)
   await press(page, 'Salvar')
   await press(page, 'Ver mudanças')
   return { content, before, dialog: page.getByRole('dialog', { name: /O que levar/ }) }
@@ -110,11 +121,7 @@ test('the notes of a subject are read and changed in the details', async ({ page
   const problems = problemsOf(page)
   const notes = await openNotes(page)
   await expect(notes).toContainText('Os bots desta conversa leem e completam.')
-  await notes.getByRole('button', { name: 'Mudar' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Notas' })
-  await dialog.getByRole('textbox', { name: 'Uma nota por linha' }).fill('Levar o exame\nChegar antes')
-  await dialog.getByRole('button', { name: 'Salvar' }).click()
-  await expect(dialog).toHaveCount(0)
+  await writeNotes(page, notes, 'Levar o exame\nChegar antes')
   await expect(notes.getByRole('listitem')).toHaveText(['Levar o exame', 'Chegar antes'])
   await faultless(page, problems)
 })
@@ -151,6 +158,7 @@ photographed('a point marked on a photo', 'f375', async (page) => {
   await open(page)
   const dialog = await markPhoto(page)
   await dialog.getByRole('textbox', { name: 'Comentário 1' }).fill('Um sofá menor aqui')
+  await settled(dialog)
 })
 photographed('the page a bot left', 'f438', async (page) => {
   await open(page)
@@ -159,11 +167,16 @@ photographed('the page a bot left', 'f438', async (page) => {
 photographed('what changed in a text', 'f439', async (page) => {
   const { dialog } = await changeText(page)
   await expect(dialog.getByRole('listitem').first()).toBeVisible()
+  await settled(dialog)
 })
 photographed('the summary of a conversation', 'f440', async (page) => {
   await open(page)
-  await expect(await openSummary(page)).toBeVisible()
+  const dialog = await openSummary(page)
+  await expect(dialog).toBeVisible()
+  await settled(dialog)
 })
 photographed('the notes of a subject', 'f442', async (page) => {
-  await (await openNotes(page)).scrollIntoViewIfNeeded()
+  const notes = await openNotes(page)
+  await writeNotes(page, notes, 'Levar a carteirinha\nBia só pode depois das 14:00')
+  await notes.scrollIntoViewIfNeeded()
 })

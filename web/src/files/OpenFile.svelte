@@ -71,12 +71,13 @@
 
 <!-- The file open beside the list: what it is called, what was last done to it, and its content. -->
 <div class="flex min-h-0 flex-1 flex-col overflow-hidden mid:rounded-[24px] mid:surface">
-  <header class="flex flex-none items-center gap-1.5 px-5 pt-5 pb-3.5 max-mid:px-3 max-mid:pt-3">
+  <header class="flex flex-none items-center gap-1.5 px-5 pt-5 pb-3.5 max-mid:flex-wrap max-mid:px-3 max-mid:pt-3">
     <div class="min-w-0 flex-1">
       <svelte:element this={alone ? 'h1' : 'h2'} class="truncate text-18 font-semibold">{titleOf(file.name)}</svelte:element>
       <p class="truncate text-13 leading-4.5 text-muted">{said}</p>
     </div>
-    {#if sort === 'text' && latestChange}<Button look="quiet" class="h-11 flex-none px-3.5" onclick={compare}>{t.fileDiff.see}</Button>{/if}
+    <!-- On a phone it has a line of its own, so that the name of the file stays whole. -->
+    {#if sort === 'text' && latestChange}<Button look="quiet" class="h-11 flex-none px-3.5 max-mid:order-last max-mid:w-full" onclick={compare}>{t.fileDiff.see}</Button>{/if}
     {#if sort === 'sheet' || sort === 'text'}<IconButton icon={more.history} label={t.shelf.versions} size={44} onclick={() => void showHistory()} />{/if}
     <IconButton icon={more.download} label={t.shelf.download} size={44} href={address} />
     <IconButton icon="x" label={t.shelf.close} size={44} href={FILES} />
