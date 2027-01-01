@@ -20,7 +20,7 @@ use super::{
     pack::inside,
     send::{DONE, PART},
 };
-use crate::{App, access, apps};
+use crate::{App, access, apps, going_back::made_at};
 
 /// The most one object may be.
 pub(crate) const LARGEST_PART: usize = PART + 1024;
@@ -121,6 +121,13 @@ fn names(folder: &FilePath) -> io::Result<Vec<String>> {
     let held = inside(folder)?;
     let names = held.iter().filter_map(|one| one.file_name()?.to_str());
     Ok(names.map(str::to_owned).collect())
+}
+
+/// When the latest whole copy kept here came.
+pub(super) fn latest(folder: &FilePath) -> io::Result<Option<i64>> {
+    let stamps = names(folder)?.into_iter().filter(|name| is_stamp(name));
+    let done = stamps.map(|stamp| folder.join(stamp).join(DONE));
+    Ok(done.filter_map(|done| made_at(&done)).max())
 }
 
 /// `GET /copies/{stamp}/{object}`.

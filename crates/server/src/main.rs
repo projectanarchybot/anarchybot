@@ -322,8 +322,9 @@ fn copy_from(address: &str) -> Result<CopyFrom> {
             asked("ANARCHY_COPY_SECRET", "Secret key")?,
         )
     } else {
-        let secret = asked("ANARCHY_COPY_SECRET", "Key of the other server")?;
-        (String::new(), String::new(), secret)
+        // A server of the account needs the key of the copies alone.
+        let secret = env::var("ANARCHY_COPY_SECRET").unwrap_or_default();
+        (String::new(), String::new(), Zeroizing::new(secret))
     };
     Ok(CopyFrom {
         address: address.to_owned(),

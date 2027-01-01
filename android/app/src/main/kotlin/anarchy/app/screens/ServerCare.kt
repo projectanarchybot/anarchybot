@@ -375,6 +375,11 @@ private fun told(mark: ServerMark): Happening? {
             Happening(Icons.shield, colors.blue, title, moment)
         }
 
+        "copyHandedOver" -> {
+            val title = pages.care_happened_copyHandedOver(mark.server)
+            Happening(Icons.shield, colors.blue, title, moment)
+        }
+
         // One from a newer server, which this app has no words for.
         else -> null
     }

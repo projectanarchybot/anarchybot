@@ -343,7 +343,11 @@ async fn read(
         anywhere: app
             .anywhere
             .shown(&who.browser)
-            .filter(|_| who.role == Role::Owner),
+            .filter(|_| who.role == Role::Owner)
+            .map(|mut shown| {
+                shown.copy_asked = app.copies.asks.waiting();
+                shown
+            }),
         preparing: common.preparing,
         server_name: called.as_deref(),
         server_named: common.server_name.is_some(),

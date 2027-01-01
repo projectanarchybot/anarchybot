@@ -3,8 +3,10 @@
 
 mod agree;
 pub(crate) mod carried;
+mod handover;
 mod pack;
 mod receive;
+mod restoring;
 mod seal;
 mod send;
 
@@ -28,7 +30,9 @@ use tokio::{
 use zeroize::Zeroizing;
 
 pub(crate) use agree::{AGREE, GREET, agree, choose, greet};
+pub(crate) use handover::{ASK, CopyAsked, HELD, TAKE, answer, ask, holds, take};
 pub(crate) use receive::{LARGEST_PART, list, read, remove, write};
+pub(crate) use restoring::{Found, Restore, look_for, start};
 pub(crate) use seal::CopyKey;
 
 use crate::{App, access, backups};
@@ -46,8 +50,12 @@ pub(crate) struct Copies {
     received: PathBuf,
     /// Told when the place changes.
     woken: Notify,
-    /// Held while one is sent.
+    /// Held while one is sent or brought back.
     sending: Mutex<()>,
+    /// Who asks for the copy kept here.
+    pub(crate) asks: handover::Asks,
+    /// What is being brought here from another server of the account.
+    pub(crate) restoring: restoring::Restoring,
 }
 
 impl Copies {
@@ -57,6 +65,8 @@ impl Copies {
             received: data.join(RECEIVED),
             woken: Notify::new(),
             sending: Mutex::default(),
+            asks: handover::Asks::default(),
+            restoring: restoring::Restoring::default(),
         }
     }
 
@@ -216,7 +226,7 @@ pub(crate) async fn bring(data: &Path, from: &CopyFrom) -> Result<(PathBuf, Path
     let folder = data.join(FOLDER);
     clear(&folder)?;
     let locked = folder.join("incoming.sealed");
-    send::fetch(&place, &locked).await?;
+    send::fetch(&place, &locked, &|_, _| {}).await?;
     let into = folder.join("incoming");
     let database = spawn_blocking(move || pack::unpack(&locked, &key, &into)).await??;
     Ok((database, folder))

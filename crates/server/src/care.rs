@@ -74,6 +74,11 @@ pub(crate) enum Care {
         uses: Vec<Used>,
     },
     Copies(CopiesState),
+    CopiesThere(elsewhere::Found),
+    Restore {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        restore: Option<elsewhere::Restore>,
+    },
     Figures {
         /// The one time it is shown, when the numbers were just turned on.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -409,11 +414,31 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             core.stop_taking_copies().await?;
             copies(app).await
         }
+        CareCommand::LookForCopies => Ok(Care::CopiesThere(elsewhere::look_for(app).await?)),
+        CareCommand::RestoreCopy { server } => {
+            elsewhere::start(app, &server).await?;
+            Ok(restore_state(app))
+        }
+        CareCommand::RestoreState => Ok(restore_state(app)),
+        CareCommand::StopRestore => {
+            app.copies.restoring.stop();
+            Ok(restore_state(app))
+        }
+        CareCommand::AnswerCopyAsk { id, yes } => {
+            elsewhere::answer(app, &id, yes)?;
+            copies(app).await
+        }
     }
 }
 
 async fn copies(app: &App) -> Result<Care, CoreError> {
     Ok(Care::Copies(app.core.copies_state().await?))
+}
+
+fn restore_state(app: &App) -> Care {
+    Care::Restore {
+        restore: app.copies.restoring.shown(),
+    }
 }
 
 async fn checked(app: &App, who: &Who) -> Result<Care, CoreError> {

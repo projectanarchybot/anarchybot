@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
-use super::CopyKey;
+use super::{CopyKey, handover};
 use crate::{
     App, access,
     access::Door,
@@ -58,15 +58,9 @@ pub(crate) async fn greet(
     door: Option<Extension<Door>>,
     Json(said): Json<Greeting>,
 ) -> Response {
-    if admitted(&app, door, &said.brought).is_none() {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
-    match app.anywhere.answer(&said.brought.pass) {
-        Ok(proof) => Json(Answered { proof }).into_response(),
-        Err(error) => {
-            tracing::warn!(%error, "could not answer another computer of the account");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        }
+    match handover::greeted(&app, door, &said.brought) {
+        Ok((_, proof)) => Json(Answered { proof }).into_response(),
+        Err(refusal) => refusal,
     }
 }
 
@@ -113,7 +107,7 @@ async fn greeted(app: &App, peer: &Peer) -> Result<(Dialled, String)> {
     Ok((line, key))
 }
 
-fn address(peer: &Peer) -> String {
+pub(super) fn address(peer: &Peer) -> String {
     format!("https://{}", https::authority(&peer.name, peer.port))
 }
 

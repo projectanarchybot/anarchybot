@@ -2005,6 +2005,19 @@ pub(crate) enum CareCommand {
     StopCopies,
     /// Keeps the copies of another server no more.
     StopTakingCopies,
+    /// Which copies the other computers of the account keep, for an empty server to bring back.
+    LookForCopies,
+    /// Asks the computer of that name for the copy it keeps.
+    RestoreCopy {
+        server: String,
+    },
+    RestoreState,
+    StopRestore,
+    /// The owner says whether the computer that asks for the copy kept here gets it.
+    AnswerCopyAsk {
+        id: String,
+        yes: bool,
+    },
 }
 
 /// What is asked about the general settings. Each is answered with [`General`].

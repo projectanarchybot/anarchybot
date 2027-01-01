@@ -55,6 +55,10 @@ pub(crate) enum What {
     ServerConfirmed {
         server: String,
     },
+    /// The owner let another computer of the account take the copy kept here.
+    CopyHandedOver {
+        server: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

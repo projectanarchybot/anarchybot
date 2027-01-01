@@ -1,5 +1,5 @@
 /** How the made-up server is looked after, with what the drawing shows. */
-import { Refusal, type AppAsk, type AppKey, type CareQuestion, type Checkup, type ConnectorUse, type Copies, type Fixing, type Mark, type Space, type ToolsInDay } from '../protocol'
+import { Refusal, type AppAsk, type AppKey, type CareQuestion, type Checkup, type ConnectorUse, type Copies, type Fixing, type Mark, type Restore, type Space, type ToolsInDay } from '../protocol'
 import { at, DAY, yesterday } from './data'
 
 const GB = 1_000_000_000
@@ -37,7 +37,10 @@ const marks: Mark[] = [
 ]
 
 /** How the card of the copy kept elsewhere starts, when the address asks. */
-export type CopiesStart = 'off' | 'failed' | 'kept' | 'replaced'
+export const COPIES_STARTS = ['off', 'failed', 'kept', 'replaced', 'there', 'refused', 'asked'] as const
+export type CopiesStart = (typeof COPIES_STARTS)[number]
+
+const bringing = (server: string): Restore => ({ server, keeper: 'Casa', url: `https://${server}`, step: 'waits', done: 0, total: 0 })
 
 export class DemoCare {
   #space: Space = {
@@ -88,12 +91,16 @@ export class DemoCare {
   /** The server chosen was reinstalled: it is another computer until its owner says it is theirs. */
   #replaced: boolean
 
+  /** What is being brought to this server from another of the account. */
+  #restore: Restore | undefined
+
   constructor(start?: CopiesStart) {
     this.#replaced = start === 'replaced'
     if (start === 'replaced') this.#copies.failed = true
     if (start === 'off') this.#copies = { sends: false, kind: 'server', address: '', failed: false, takes: false }
     if (start === 'failed') this.#copies.failed = true
     if (start === 'kept') this.#copies = { ...this.#copies, takes: true, keeps: 'Estudio' }
+    if (start === 'refused') this.#restore = { ...bringing('casa-marina.exemplo.com'), step: 'failed', failed: 'refused' }
   }
   /** The moment gone back to, which the made-up server only says it took. */
   #went: { at: number; failed: boolean } | undefined
@@ -179,6 +186,18 @@ export class DemoCare {
         return this.#copies
       case 'stopTakingCopies':
         this.#copies = { ...this.#copies, takes: false, keeps: undefined }
+        return this.#copies
+      case 'lookForCopies':
+        return { copies: [{ server: 'casa-marina.exemplo.com', keeper: 'Casa', label: 'Reserva', at: at(3, 10) }], silent: ['Estudio'] }
+      case 'restoreCopy':
+        this.#restore = bringing(question.server)
+        return { restore: this.#restore }
+      case 'restoreState':
+        return { restore: this.#restore }
+      case 'stopRestore':
+        this.#restore = undefined
+        return {}
+      case 'answerCopyAsk':
         return this.#copies
     }
   }

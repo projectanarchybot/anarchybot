@@ -59,6 +59,8 @@
         return said(more.triangleAlert, 'orange', words.diskShort)
       case 'serverConfirmed':
         return said('shield', 'blue', words.serverConfirmed(mark.server))
+      case 'copyHandedOver':
+        return said('shield', 'blue', words.copyHandedOver(mark.server))
     }
   }
 </script>

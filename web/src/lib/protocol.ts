@@ -557,6 +557,8 @@ export type Workspace = {
     arrivals: Arrival[]
     /** Who got in a moment ago, never the page itself. `at` also tells one from another. */
     gotIn?: { device: string; at: number }
+    /** The computer of the account that asks for the copy kept here. */
+    copyAsked?: { id: string; label: string }
   }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
@@ -2780,6 +2782,7 @@ export type Mark = { at: number } & (
   | { what: 'repaired'; part: FixPart }
   | { what: 'diskShort' }
   | { what: 'serverConfirmed'; server: string }
+  | { what: 'copyHandedOver'; server: string }
 )
 
 /**
@@ -2828,6 +2831,25 @@ type CareAnswers = {
   setCopies: Copies
   stopCopies: Copies
   stopTakingCopies: Copies
+  lookForCopies: CopiesThere
+  restoreCopy: { restore?: Restore }
+  restoreState: { restore?: Restore }
+  stopRestore: { restore?: Restore }
+  answerCopyAsk: Copies
+}
+
+/** What the other servers of the account keep, and the names of those that did not answer. */
+export type CopiesThere = { copies: { server: string; keeper: string; label: string; at: number }[]; silent: string[] }
+
+/** How bringing a copy to this empty server stands. `url`: where the owner of the keeper says yes. */
+export type Restore = {
+  server: string
+  keeper: string
+  url: string
+  step: 'waits' | 'bringing' | 'restarting' | 'failed'
+  failed?: 'refused' | 'expired' | 'offline' | 'space' | 'damaged' | 'newer' | 'notEmpty'
+  done: number
+  total: number
 }
 
 /** Only the owner asks these. */
@@ -2872,6 +2894,11 @@ export type CareQuestion =
   | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
   | { type: 'stopTakingCopies' }
+  | { type: 'lookForCopies' }
+  | { type: 'restoreCopy'; server: string }
+  | { type: 'restoreState' }
+  | { type: 'stopRestore' }
+  | { type: 'answerCopyAsk'; id: string; yes: boolean }
 
 /** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
 export type LinkQuality = { delays: number[]; drops: number[] }

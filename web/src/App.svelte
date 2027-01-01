@@ -100,6 +100,7 @@
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
   const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
+  const copyAskDialog = lazy(() => import('./anywhere/CopyAskDialog.svelte'))
   const gotInNotice = lazy(() => import('./anywhere/GotIn.svelte'))
   const returned = lazy(() => import('./anywhere/Returned.svelte'))
   // Only when the server is about to start again, was out, or is being removed.
@@ -453,6 +454,10 @@
   {#if app.owns && workspace.anywhere?.arrivals.length}
     {const arrivals = $derived(workspace.anywhere!.arrivals)}
     {#await arrivalDialog() then { default: ArrivalDialog }}<ArrivalDialog {arrivals} />{/await}
+  {/if}
+  {#if app.owns && workspace.anywhere?.copyAsked}
+    {const asked = $derived(workspace.anywhere!.copyAsked!)}
+    {#await copyAskDialog() then { default: CopyAskDialog }}<CopyAskDialog {asked} />{/await}
   {/if}
   {#if workspace.removal}
     {const removal = $derived(workspace.removal!)}

@@ -179,6 +179,12 @@ The person chooses by its name the home that keeps the copies of theirs, and the
 
 A word puts one new computer in the account of the home that asked for it. It is good once and for no more than 10 minutes, and `join` with it is answered with `welcome`, or `refused` with `expired`.
 
+### A copy brought to an empty home
+
+A home with no bot may ask another home of the account for the copy it keeps, also when the home that made it is gone. It comes with a pass to `POST /peer/copies/held`, which answers with the name of the home the copy is of and its date, and nothing else; then, when the person chooses it, to `POST /peer/copies/ask`, which gives back a secret of that asking. The keeper puts the asking before its owner, on the screens already in, with the name of who asks. Only an owner's yes there, never a bot's and never the other home's, lets `POST /peer/copies/take` answer that secret with what the copies are locked with, for an hour and inside the connection between the two homes. An asking waits 15 minutes, and one waits at a time.
+
+So two things are needed, and neither is enough alone. The account has the new home in it: that is the pass, which a home takes only while it takes getting in by e-mail. And the owner of the keeper says yes as someone who got in to it, by one of the three ways of "Who gets in", which include "it is me" in the e-mail. The copy itself then goes by `/copies` as it always did, and takes the place of the database of the new home only at a start of it, which is refused once it has a bot. The service can make a pass for a home of its own: it still needs the yes, which it can only give by letting itself in to the keeper, as it already could there (see "Who gets in"); a person who turns `sure` off has neither.
+
 ## The certificate
 
 The home asks an authority for the certificate of its own name, with a key that never leaves it, by the `dns-01` validation: it needs no port, so it is the same wherever the bridge is. It says first which account it has there:

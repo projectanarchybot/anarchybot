@@ -263,6 +263,8 @@ export class DemoServer implements Connection {
   #kept = new Map<string, Attachment[]>()
 
   #places: DemoPlaces
+  /** Another server of the account asks for the copy kept here. */
+  #copyAsked: boolean
   /** The card of the first steps was closed. */
   #stepsClosed = false
   #call: DemoCall | undefined
@@ -279,6 +281,7 @@ export class DemoServer implements Connection {
     const devices = this.#places.sessions
     if (devices.length > 0) this.#settings = { ...demoSettings, sessions: [demoSettings.sessions[0]!, ...devices] }
     this.#care = new DemoCare(copies)
+    this.#copyAsked = copies === 'asked'
     this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
@@ -555,7 +558,9 @@ export class DemoServer implements Connection {
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
-    this.#workspace = { ...this.#workspace, anywhere: this.#places.anywhere }
+    const anywhere = this.#places.anywhere
+    const asked = this.#copyAsked && anywhere && { copyAsked: { id: '1', label: 'Reserva' } }
+    this.#workspace = { ...this.#workspace, anywhere: asked ? { ...anywhere, ...asked } : anywhere }
     onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
     if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
@@ -659,7 +664,16 @@ export class DemoServer implements Connection {
       case 'showCopiesKey':
       case 'stopCopies':
       case 'stopTakingCopies':
+      case 'lookForCopies':
+      case 'restoreCopy':
+      case 'restoreState':
+      case 'stopRestore':
         return this.#care.answer(question)
+      case 'answerCopyAsk': {
+        const copies = this.#care.answer(question)
+        this.#setWorkspace({ anywhere: this.#places.anywhere })
+        return copies
+      }
       case 'bin':
       case 'binBack':
       case 'binErase':

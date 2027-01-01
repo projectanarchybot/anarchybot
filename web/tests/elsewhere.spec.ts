@@ -113,3 +113,41 @@ test('everyone is called by the last line of the list', async ({ page }) => {
   await page.getByRole('option', { name: /@todos/ }).click()
   await expect(composer(page)).toHaveValue('@todos ')
 })
+
+// Catches an empty server that does not offer what another keeps, or that asks for something typed.
+test('an empty server offers the copy another keeps, and says where to confirm it', async ({ page }) => {
+  const problems = problemsOf(page)
+  await atCareHour(page)
+  await page.goto('/?scene=nobody&places=linked&copies=there#/')
+  const restoring = card(page, 'Restaurar uma cópia')
+  await restoring.getByRole('button', { name: 'Restaurar uma cópia' }).click()
+  const which = dialog(page, 'Restaurar uma cópia')
+  await expect(which.getByLabel('Cópia')).toContainText('Reserva')
+  await expect(which).toContainText('Guardada em Casa.')
+  await expect(which).toContainText('Sem resposta: Estudio.')
+  await expect(which.getByRole('textbox')).toHaveCount(0)
+  await which.getByRole('button', { name: 'Restaurar' }).click()
+  await expect(which).toHaveCount(0)
+  await expect(restoring).toContainText('Abra Casa e confirme o envio da cópia.')
+  await expect(restoring.getByRole('link', { name: 'Abrir Casa' })).toBeVisible()
+  await restoring.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(restoring.getByRole('button', { name: 'Restaurar uma cópia' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('a refused asking says so and can be tried again', async ({ page }) => {
+  await page.goto('/?scene=nobody&places=linked&copies=refused#/')
+  const restoring = card(page, 'Restaurar uma cópia')
+  await expect(restoring).toContainText('O envio não foi aceito.')
+  await restoring.getByRole('button', { name: 'Tentar novamente' }).click()
+  await expect(restoring).toContainText('Abra Casa e confirme')
+})
+
+test('the server that keeps a copy asks its owner before it leaves', async ({ page }) => {
+  await page.goto('/?scene=still&places=linked&copies=asked#/')
+  const asked = dialog(page, 'Pedido de cópia')
+  await expect(asked).toContainText('O servidor Reserva pede a cópia guardada aqui')
+  await expect(asked.getByRole('button', { name: 'Sou eu, enviar' })).not.toBeFocused()
+  await asked.getByRole('button', { name: 'Não enviar' }).click()
+  await expect(asked).toHaveCount(0)
+})

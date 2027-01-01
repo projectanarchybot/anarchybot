@@ -747,7 +747,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::CopyToServer { .. }
             | CareCommand::ShowCopiesKey { .. }
             | CareCommand::StopCopies
-            | CareCommand::StopTakingCopies,
+            | CareCommand::StopTakingCopies
+            | CareCommand::LookForCopies
+            | CareCommand::RestoreCopy { .. }
+            | CareCommand::RestoreState
+            | CareCommand::StopRestore
+            | CareCommand::AnswerCopyAsk { .. },
         )
         | Command::General(
             GeneralCommand::Read
