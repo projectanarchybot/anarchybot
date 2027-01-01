@@ -43,6 +43,7 @@ pub use money::money_of;
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
 pub use pool::{AT_ONCE, Browsers, IDLE, Room, Setup};
 pub use profile::{Profile, Proxy, proxy_address};
+pub use proof::ProofBox;
 pub use signed::SignedIn;
 pub use sites::{allows_site, site_named};
 pub use teach::{Step, Target};

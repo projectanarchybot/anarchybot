@@ -72,6 +72,10 @@ jobs:
 
       - name: Server with the imitated engine
         run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      # What the app shows for the browser of a bot, for the walk of the proof.
+      - name: The screen of the web
+        run: npm run build
+        working-directory: web
       - name: Start a server for each of the tries
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
@@ -84,6 +88,14 @@ jobs:
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
+          # That of the walk of the proof serves the screen of the web, and its bot browses an
+          # imitated page of this machine, served from inside the folder of the bots: a bot's browser
+          # reaches no other address here than that of an app of the folder it works in.
+          proof=$RUNNER_TEMP/proof
+          echo "PROOF_CODE=$(ANARCHY_HOME=$proof ANARCHY_WEB=$PWD/web/dist android/ci/serve 4231)" >> "$GITHUB_ENV"
+          mkdir -p "$proof/data/assistant"
+          cp android/ci/proof/index.html "$proof/data/assistant/"
+          (cd "$proof/data/assistant" && nohup python3 -m http.server 4241 --bind 127.0.0.1 > /dev/null 2>&1 < /dev/null &)
           # The calendar and the e-mail the walks link, which say where they are once they listen.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
           for _ in $(seq 50); do
@@ -216,6 +228,20 @@ jobs:
           cores: 4
           disable-animations: true
           script: android/ci/emulator flows
+      # The walk of the proof shows the web inside the app, which the webview of API 34's image is
+      # too old for.
+      - name: The walk of the proof
+        if: ${{ !cancelled() && env.PROOF_CODE != '' }}
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          disable-animations: true
+          script: android/ci/emulator proof
       # The calls and meetings, and, where it is measured, ten minutes of one.
       - name: Calls
         if: ${{ !cancelled() && env.CALLS_CODE != '' }}
