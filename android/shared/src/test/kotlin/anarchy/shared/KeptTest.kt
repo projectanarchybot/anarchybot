@@ -40,9 +40,7 @@ private fun json(said: String): JsonElement = Wire.parseToJsonElement(said)
 private fun assertSent(
     expected: String,
     sent: JsonObject,
-) {
-    json(expected).jsonObject.forEach { (name, value) -> assertEquals(name, value, sent[name]) }
-}
+) = json(expected).jsonObject.forEach { (name, value) -> assertEquals(name, value, sent[name]) }
 
 private fun threeSteps(): List<PathStep> = spelled(listOf(PathStep("a"), PathStep("b"), PathStep("c", back = SendBack(1, 2))))
 
