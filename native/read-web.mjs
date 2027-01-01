@@ -62,6 +62,8 @@ const TABLES = [
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
   'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems',
+  'settingsSections.names', 'settingsSections.about', 'settingsSections.notes', 'finding.words', 'inside.aboutNames',
+  'notices.chimes',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Map([
@@ -85,7 +87,19 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
   'general.look', 'general.ready', 'general.updating', 'general.problems', 'backup.none', 'backup.failed', 'places.proveText',
   'copies.door', 'copies.copy', 'copies.before', 'copies.checked', 'copies.sure', 'copies.leaves', 'copies.nothing', 'copies.stops', 'copies.using',
-  'care.moments.before', 'care.moments.go', 'care.moments.failed', 'care.moments.going', 'care.moments.none', 'restore.askTitle', 'restore.askText', 'restore.replaces', 'restore.yes', 'restore.no']
+  'care.moments.before', 'care.moments.go', 'care.moments.failed', 'care.moments.going', 'care.moments.none', 'restore.askTitle', 'restore.askText', 'restore.replaces', 'restore.yes', 'restore.no',
+  // The settings, a section for each subject.
+  'settingsSections', 'profileYear', 'notices.levels', 'notices.exceptions', 'notices.chimes', 'notices.chimeHelp',
+  'notices.requests', 'notices.requestsNote', 'notices.answers', 'notices.answersNote', 'notices.routines',
+  'notices.routinesNote', 'notices.reminders', 'notices.remindersNote', 'notices.limit', 'notices.limitNote',
+  'notices.way', 'notices.browser', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.off',
+  'offering.ofBot', 'offering.approval', 'offering.topics', 'offering.spends', 'offering.title', 'offering.reach',
+  'offering.calm', 'offering.normal', 'offering.active', 'offering.halved', 'offering.howMany', 'offering.quiet',
+  'offering.quietDetail', 'offering.quietOff', 'offering.quietFrom', 'offering.quietTo',
+  'finding.label', 'finding.none', 'finding.words', 'youCard.title', 'youCard.edit', 'youCard.forBots',
+  'outOfOffice.title', 'mode.title', 'rules.title', 'helpDesk.title', 'helpDesk.note', 'way.title', 'way.opensHelp',
+  'rules.help', 'mode.help', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'standing.note', 'vault.note',
+  'sites.listNote', 'sites.dataNote', 'ties.notes.help', 'ties.tell.help', 'places.note']
 /** What only the store of the Android app says so far: the words of the other systems stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',

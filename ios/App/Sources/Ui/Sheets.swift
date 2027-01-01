@@ -88,6 +88,8 @@ struct Submit: View {
 struct OptionRow<Lead: View>: View {
     let text: String
     let on: Bool
+    /// What stands under the name.
+    var detail = ""
     let choose: () -> Void
     @ViewBuilder var lead: Lead
 
@@ -99,7 +101,11 @@ struct OptionRow<Lead: View>: View {
                     .overlay { if on { Circle().fill(Tint.blue).padding(5) } }
                     .frame(width: 20, height: 20)
                 lead
-                Text(text).letters().lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(text).letters().lineLimit(2)
+                    if !detail.isEmpty { Text(detail).letters(Letters.s13).foregroundStyle(Tint.muted) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 48)
             .contentShape(Rectangle())
@@ -110,8 +116,8 @@ struct OptionRow<Lead: View>: View {
 }
 
 extension OptionRow where Lead == EmptyView {
-    init(text: String, on: Bool, choose: @escaping () -> Void) {
-        self.init(text: text, on: on, choose: choose) { EmptyView() }
+    init(text: String, on: Bool, detail: String = "", choose: @escaping () -> Void) {
+        self.init(text: text, on: on, detail: detail, choose: choose) { EmptyView() }
     }
 }
 

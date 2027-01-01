@@ -112,6 +112,17 @@ public struct Workspace: Codable, Sendable, Equatable {
     @Lenient public var calls: Bool = false
     /// What the other servers of the account have to do with this one.
     public var anywhere: Anywhere?
+    /// What the person calls this server.
+    public var serverName: String?
+    /// `off` or `on`; absent where the server cannot hear and speak.
+    public var voice: String?
+    public var browser: Bool?
+    public var spend: Spend?
+}
+
+/// What was consumed in the month.
+public struct Spend: Codable, Sendable, Equatable {
+    @Lenient public var usedUsd: Double = 0
 }
 
 public struct Anywhere: Codable, Sendable, Equatable {

@@ -6,6 +6,8 @@ import UIKit
 /// The screens opened from the three of the bar.
 enum Screen: Hashable {
     case requests, settings, newBot
+    /// A section of the settings.
+    case section(SettingsSection)
     /// A page opened from the apps, by its key there.
     case page(String)
     /// One thing of an app opened on its own, by what that page calls it.
@@ -129,6 +131,21 @@ private struct Inside: View {
         .fullScreenCover(isPresented: calling) { CallCover(graph: graph) }
     }
 
+    /// The tab and the screens over it of a place the web addresses.
+    private func route(_ place: String) -> (tab: Tab, path: [Screen]) {
+        switch settingsPlace(place, graph.team.who) {
+        case .entry: return (.home, [.settings])
+        case .section(let section): return (.home, [.settings, .section(section)])
+        case nil: break
+        }
+        switch place.split(separator: "/").dropFirst().first {
+        case "quadro": return (.board, [])
+        // The ready ones have no screen here: the apps are where they lead.
+        case "prontos": return (.apps, [])
+        default: return (.home, screen(place).map { [$0] } ?? [])
+        }
+    }
+
     /// The screen of a place the web addresses; nothing is the first one.
     private func screen(_ place: String) -> Screen? {
         let parts = place.dropFirst(2).split(separator: "/").map(String.init)
@@ -180,7 +197,8 @@ private struct Inside: View {
                 Group {
                     switch opened {
                     case .requests: Requests(graph: graph, way: way)
-                    case .settings: Settings(graph: graph)
+                    case .settings: Settings(graph: graph, way: way)
+                    case .section(let section): SettingsPage(graph: graph, section: section)
                     case .newBot: NewBot(graph: graph)
                     case .page(let key): Page(graph: graph, way: way, key: key)
                     case .form(let app, let arg): FormPage(graph: graph, way: way, app: app, arg: arg)
@@ -193,8 +211,9 @@ private struct Inside: View {
         }
         .onChange(of: graph.asked, initial: true) {
             guard let asked = graph.asked else { return }
-            way.tab = .home
-            way.path = asked.flatMap(screen).map { [$0] } ?? []
+            let found = asked.map(route)
+            way.tab = found?.tab ?? .home
+            way.path = found?.path ?? []
             graph.asked = nil
         }
     }

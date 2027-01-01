@@ -245,11 +245,18 @@ struct Count: View {
 struct SwitchLine: View {
     let label: String
     @Binding var on: Bool
+    /// What stands under the name.
+    var help = ""
 
     var body: some View {
-        Toggle(isOn: $on) { Text(label).letters() }
-            .tint(Tint.strong)
-            .frame(minHeight: 48)
+        Toggle(isOn: $on) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).letters()
+                if !help.isEmpty { Text(help).letters(Letters.s13).foregroundStyle(Tint.muted) }
+            }
+        }
+        .tint(Tint.strong)
+        .frame(minHeight: 48)
     }
 }
 

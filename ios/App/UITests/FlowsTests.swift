@@ -58,7 +58,7 @@ final class FlowsTests: XCTestCase {
         try answering()
         try fallingAndComingBack(wall)
         turning()
-        inTheDark()
+        try inTheDark()
         try largeLetters()
         try answeringFromANotice(port: port, code: code)
         leaving()
@@ -362,9 +362,10 @@ final class FlowsTests: XCTestCase {
         seen(text(said.appsPage_work))
         picture("apps")
         tap(button(said.settings))
-        seen(element("leave"))
+        seen(element("section-dispositivos"))
         picture("configuracoes")
         try everythingIsNamed()
+        try eachSection()
         back()
         tap(tab("conversas"))
         tap(contact("Nina"))
@@ -429,7 +430,7 @@ final class FlowsTests: XCTestCase {
 
     /// The screens again in the dark theme. The app is asked for it as it opens: the simulator does not change its
     /// own from a test.
-    private func inTheDark() {
+    private func inTheDark() throws {
         app.terminate()
         start(["-theme", "dark"])
         seen(element("ask"))
@@ -445,8 +446,31 @@ final class FlowsTests: XCTestCase {
         seen(text(said.appsPage_work))
         picture("apps-escuro")
         tap(button(said.settings))
-        seen(element("leave"))
+        seen(element("section-dispositivos"))
         picture("configuracoes-escuro")
+        try eachSection("-escuro")
+    }
+
+    /// Each section of the settings from the way in and back to it: what has to be there is, and it is looked at.
+    private func eachSection(_ look: String = "") throws {
+        let pages = pageWords(for: "pt")
+        let there: [(section: String, has: XCUIElement)] = [
+            ("perfil", element("privacy")), ("aparencia", element("web-fundo")), ("avisos", element("addException")),
+            ("sugestoes", app.switches[pages.offering_topics_deadlines_name].firstMatch),
+            ("permissoes", element("web-regras")), ("dados", element("web-senhas")),
+            ("dispositivos", element("leave")), ("provedores", element("web-modelos")),
+            ("bots", element("web-ritmo")), ("pessoas", element("web-pessoas")), ("servidor", element("web-nome")),
+        ]
+        for one in there {
+            let row = element("section-\(one.section)")
+            // Only where there is a bot of the person to offer help.
+            if one.section == "sugestoes" && !row.exists { continue }
+            tap(row)
+            seen(one.has)
+            picture("configuracoes-\(one.section)\(look)")
+            try everythingIsNamed(on: "configuracoes-\(one.section)\(look)")
+            back()
+        }
     }
 
     /// The largest letters the system has, those of who sees little.
@@ -470,6 +494,9 @@ final class FlowsTests: XCTestCase {
     private func answeringFromANotice(port: UInt16, code: String) throws {
         tap(tab("apps"))
         tap(button(said.settings))
+        tap(element("section-avisos"))
+        // What the server answers comes above the switch and moves it.
+        seen(element("addException"))
         tap(app.switches[said.app_noticesTurnOn].firstMatch.switches.firstMatch)
         let allow = system.buttons["Allow"]
         if allow.waitForExistence(timeout: 10) { allow.tap() }
@@ -489,6 +516,8 @@ final class FlowsTests: XCTestCase {
             await other.stop()
         }
         app.activate()
+        // Back to the way in, from which the walk goes out.
+        back()
     }
 
     /// Another device of the person, already in, and the conversation the walk began.
@@ -559,6 +588,7 @@ final class FlowsTests: XCTestCase {
 
     /// Out, from the settings.
     func leaving() {
+        tap(element("section-dispositivos"))
         tap(element("leave"))
         tap(element("leaveNow"))
         seen(text(said.app_account_title))
