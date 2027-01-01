@@ -193,11 +193,11 @@ async fn keep_written(inner: &Inner, id: AttachmentId) -> Result<(), CoreError> 
 /// Keeps what a server that fell was recording, before what was left unfinished is swept.
 pub(crate) async fn recover(inner: &Inner) -> io::Result<()> {
     let incoming = inner.incoming_folder();
-    let mut entries = match fs::read_dir(incoming).await {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
+    // Not there yet on the first start.
+    if !fs::try_exists(&incoming).await? {
+        return Ok(());
+    }
+    let mut entries = fs::read_dir(incoming).await?;
     while let Some(entry) = entries.next_entry().await? {
         let path = entry.path();
         if path.extension().is_none_or(|one| one != NOTES) {

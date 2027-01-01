@@ -1038,6 +1038,15 @@ async fn listening() -> Result<Call> {
     Ok(call)
 }
 
+/// A call that was recorded from end to end and hung up, and the recording kept of it.
+async fn recorded_and_over() -> Result<(Call, Attachment)> {
+    let mut call = listening().await?;
+    call.record().await?;
+    call.hang_up().await?;
+    let file = call.recorded().await?;
+    Ok((call, file))
+}
+
 /// A call where the person has just begun to hold, and how many messages there were before.
 async fn holding() -> Result<(Call, usize)> {
     let call = listening().await?;
@@ -1096,10 +1105,7 @@ async fn a_recording_keeps_both_sides_and_what_was_said() -> Result<()> {
 /// not come back from the bin as the recording it was.
 #[tokio::test]
 async fn a_recording_is_kept_when_the_call_ends_and_comes_back_from_the_bin() -> Result<()> {
-    let mut call = listening().await?;
-    call.record().await?;
-    call.hang_up().await?;
-    let file = call.recorded().await?;
+    let (call, file) = recorded_and_over().await?;
 
     let (core, owner) = (&call.team.core, PersonId::owner());
     let conversation = call.conversation.clone();
@@ -1223,10 +1229,7 @@ async fn a_server_that_falls_in_a_recording_keeps_it_at_its_next_start() -> Resu
 /// Catches a recording left on the disk, or lost, when its whole conversation is deleted.
 #[tokio::test]
 async fn a_recording_goes_and_comes_back_with_its_whole_conversation() -> Result<()> {
-    let mut call = listening().await?;
-    call.record().await?;
-    call.hang_up().await?;
-    let file = call.recorded().await?;
+    let (call, file) = recorded_and_over().await?;
     let (core, owner) = (&call.team.core, PersonId::owner());
     let database = call.team.database();
     let folder = database.parent().context("no folder")?;
