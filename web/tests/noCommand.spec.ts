@@ -86,11 +86,19 @@ photographed('an e-mail the program finds nothing of', 'sc-conta-email-nao-achou
   await expect(page.getByRole('button', { name: 'Pedir ajuda a um bot' })).toBeVisible()
 })
 
-photographed('linking the calendar of an account', 'sc-agenda', async (page) => {
-  await page.goto('/?scene=still#/agenda/ligar')
-  await page.getByRole('button', { name: 'Outro servidor' }).click()
+photographed('linking the calendar with the address of the e-mail and its password', 'sc-agenda', async (page) => {
+  await page.goto('/?scene=day#/agenda')
   await expect(page.getByLabel('Seu e-mail')).toBeVisible()
-  await expect(page.getByLabel(/Endereço|Porta/)).toHaveCount(0)
+  await expect(page.getByRole('main').getByLabel(/Endereço|Link|Porta|Servidor/)).toHaveCount(0)
+  // Reading by a link is of the advanced mode.
+  await expect(page.getByRole('button', { name: 'Somente leitura, por link' })).toHaveCount(0)
+})
+
+photographed('reading a calendar by its link, in the advanced mode', 'sc-agenda-link', async (page) => {
+  await page.goto('/?scene=still#/agenda/ligar')
+  await expect(page.getByLabel('Seu e-mail')).toBeVisible()
+  await page.getByRole('button', { name: 'Somente leitura, por link' }).click()
+  await page.getByLabel('Link da agenda').fill('https://agenda.exemplo.com/feed.ics')
 })
 
 test('asking a bot for help opens a conversation with the request written', async ({ page }) => {
