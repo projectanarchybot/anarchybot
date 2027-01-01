@@ -1932,6 +1932,21 @@ pub(crate) enum CareCommand {
     SetToolsInDay {
         on: bool,
     },
+    /// The one touch on a card the bot prepared, or its "not now".
+    AnswerCard {
+        id: String,
+        yes: bool,
+    },
+    /// Takes away a program installed for a task.
+    RemoveExtra {
+        key: String,
+    },
+    /// What the server does by itself.
+    CareAlone,
+    SetCareAlone {
+        on: bool,
+        space: bool,
+    },
     Checkup,
     Repair {
         check: Check,

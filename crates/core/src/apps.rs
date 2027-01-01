@@ -142,6 +142,11 @@ impl Core {
         self.inner.notices.happened(Happened::DiskFilling);
     }
 
+    /// Tells the owner that what the server does by itself keeps failing.
+    pub fn care_needs_the_person(&self) {
+        self.inner.notices.happened(Happened::CareStuck);
+    }
+
     /// Tells the person that a new version has waited night after night for a quiet hour.
     pub fn update_is_waiting(&self) {
         self.inner.notices.happened(Happened::UpdateWaiting);

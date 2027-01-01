@@ -114,6 +114,8 @@ mod requests;
 mod routines;
 #[path = "core/routines_more.rs"]
 mod routines_more;
+#[path = "core/server_cards.rs"]
+mod server_cards;
 #[path = "core/service_offers.rs"]
 mod service_offers;
 #[path = "core/sharing.rs"]

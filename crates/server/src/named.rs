@@ -721,6 +721,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::OpenCopy { .. }
             | CareCommand::GoBackOpened
             | CareCommand::ToolsInDay
+            | CareCommand::AnswerCard { .. }
+            | CareCommand::RemoveExtra { .. }
+            | CareCommand::CareAlone
+            | CareCommand::SetCareAlone { .. }
             | CareCommand::SetToolsInDay { .. }
             | CareCommand::Checkup
             | CareCommand::Repair { .. }

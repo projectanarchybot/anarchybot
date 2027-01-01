@@ -17,6 +17,8 @@
   const shownBlocks = lazy(() => import('../live-pages/Shown.svelte'))
   // Only under an answer that says why something was done.
   const whyRow = lazy(() => import('../care/WhyRow.svelte'))
+  // Only under an answer that prepared something of the server.
+  const serverDeed = lazy(() => import('./ServerDeed.svelte'))
 
   const FACED = ['pin', 'place', 'new_bot', 'bot_name', 'bot_model', 'bot_effort', 'bot_tools']
 
@@ -44,6 +46,8 @@
   {const { setting, name, before, after } = $derived(one)}
   {#if setting.startsWith('why:')}
     {#await whyRow() then { default: WhyRow }}<WhyRow shown={one} />{/await}
+  {:else if setting.startsWith('server:')}
+    {#await serverDeed() then { default: ServerDeed }}<ServerDeed card={one} />{/await}
   {:else if before !== undefined && after !== undefined}
     {const now = $derived(since[one.id])}
     {const said = $derived(rowOf(one))}

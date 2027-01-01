@@ -1,6 +1,6 @@
 //! Changing the program by talking to the main bot.
 
-use anarchy_core::{Look, Request, Secret};
+use anarchy_core::{Look, Request, Secret, Settings};
 use anarchy_store::{
     Adjustment, Answer, Arrangeable, Arrangement, BrowserId, Engine, ItemFilter, Manner, Move,
     RoutinePlan, SecretId, StepKind, When,
@@ -20,10 +20,10 @@ use super::{
 };
 
 /// The main bot of the owner, and the conversation where it greeted.
-struct Assistant {
-    team: Team,
-    lia: AgentId,
-    id: ConversationId,
+pub(super) struct Assistant {
+    pub(super) team: Team,
+    pub(super) lia: AgentId,
+    pub(super) id: ConversationId,
 }
 
 /// The same before anything was said to it, to set up what its tools depend on.
@@ -36,25 +36,35 @@ async fn unmet() -> Result<Assistant> {
     })
 }
 
-async fn assistant() -> Result<Assistant> {
-    let at = unmet().await?;
+pub(super) async fn assistant() -> Result<Assistant> {
+    greeted(unmet().await?).await
+}
+
+/// [`assistant`] on a server with other settings.
+pub(super) async fn assistant_with(adjust: impl FnOnce(&mut Settings)) -> Result<Assistant> {
+    let mut at = unmet().await?;
+    at.team = at.team.restart_with(adjust).await?;
+    greeted(at).await
+}
+
+async fn greeted(at: Assistant) -> Result<Assistant> {
     // The first turn reads the greeting too. After it, a message is read by itself, which is
     // what the imitated engine takes a command from.
     at.say("oi").await?;
     Ok(at)
 }
 
-fn change(what: &str, to: &str) -> String {
+pub(super) fn change(what: &str, to: &str) -> String {
     tool("settings_change", &json!({"what": what, "to": to}))
 }
 
-fn change_of(what: &str, to: &str, which: &str) -> String {
+pub(super) fn change_of(what: &str, to: &str, which: &str) -> String {
     let input = json!({"what": what, "to": to, "which": which});
     tool("settings_change", &input)
 }
 
 impl Assistant {
-    async fn say(&self, text: &str) -> Result<String> {
+    pub(super) async fn say(&self, text: &str) -> Result<String> {
         send_and_wait(&self.team, &self.id, &self.lia, text).await?;
         last_text(&self.team, &self.id).await
     }
@@ -87,7 +97,7 @@ impl Assistant {
         Ok(asked)
     }
 
-    async fn rows(&self) -> Result<Vec<Adjustment>> {
+    pub(super) async fn rows(&self) -> Result<Vec<Adjustment>> {
         let messages = messages(&self.team, &self.id).await?;
         Ok(messages
             .into_iter()
@@ -95,7 +105,7 @@ impl Assistant {
             .collect())
     }
 
-    async fn last_row(&self) -> Result<Adjustment> {
+    pub(super) async fn last_row(&self) -> Result<Adjustment> {
         self.rows().await?.pop().context("no row")
     }
 

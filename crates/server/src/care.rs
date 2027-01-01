@@ -6,9 +6,10 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{CopiesState, CoreError, ToolState, VoiceState, Who};
+use anarchy_core::{CopiesState, CoreError, Installed, ToolState, VoiceState, Who};
 use anarchy_store::{
-    AgentId, AppAsk, AppKey, ConnectorId, ConnectorUse, Engine, RestorePoint, StoreError, earliest,
+    AgentId, AppAsk, AppKey, CareAlone, ConnectorId, ConnectorUse, Engine, RestorePoint,
+    StoreError, earliest,
 };
 use anarchy_tools::Address;
 use serde::Serialize;
@@ -19,7 +20,7 @@ use uuid::Uuid;
 use crate::{
     App,
     anywhere::Sensitive,
-    apps, carrying, checkup,
+    apps, cards, carrying, checkup,
     elsewhere::{CopyKey, carried::Shut},
     errors, fixing, going_back,
     happened::{Mark, What},
@@ -59,6 +60,13 @@ pub(crate) enum Care {
         address: String,
     },
     ToolsInDay(ToolsInDay),
+    Extras {
+        extras: Vec<Installed>,
+    },
+    Alone {
+        on: bool,
+        space: bool,
+    },
     Checkup(checkup::Checkup),
     Apps(Apps),
     /// The one time a key is shown.
@@ -294,6 +302,20 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             moments(app).await
         }
         CareCommand::ToolsInDay => tools(app).await,
+        CareCommand::AnswerCard { id, yes } => {
+            cards::answer(app, who, id, yes).await?;
+            Ok(extras(app))
+        }
+        CareCommand::RemoveExtra { key } => {
+            core.remove_extra(&key)?;
+            Ok(extras(app))
+        }
+        CareCommand::CareAlone => alone_said(app).await,
+        CareCommand::SetCareAlone { on, space } => {
+            core.set_care_alone(CareAlone { on, space }).await?;
+            app.alone.begin_again();
+            alone_said(app).await
+        }
         CareCommand::SetToolsInDay { on } => {
             core.set_tools_in_day(on).await?;
             tools(app).await
@@ -408,6 +430,17 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
     }
 }
 
+fn extras(app: &App) -> Care {
+    Care::Extras {
+        extras: app.core.extras(),
+    }
+}
+
+async fn alone_said(app: &App) -> Result<Care, CoreError> {
+    let CareAlone { on, space } = app.core.care_alone().await?;
+    Ok(Care::Alone { on, space })
+}
+
 async fn copies(app: &App) -> Result<Care, CoreError> {
     Ok(Care::Copies(app.core.copies_state().await?))
 }
@@ -445,7 +478,9 @@ async fn space_of(app: &App) -> Result<Care, CoreError> {
     let said = app.core.said_by_bot().await?;
     let measured = tokio::task::spawn_blocking(move || folders.measure(&old, &said)).await;
     let measured = measured.map_err(|_| StoreError::Stopped)?;
-    Ok(Care::Space(measured.map_err(StoreError::from)?))
+    let mut measured = measured.map_err(StoreError::from)?;
+    measured.extras = app.core.extras();
+    Ok(Care::Space(measured))
 }
 
 async fn ahead(app: &App, at: i64) -> Result<Care, CoreError> {
@@ -517,7 +552,7 @@ pub(crate) async fn watch(app: Arc<App>, stop: CancellationToken) {
         }
         if looked.is_none_or(|at| at.elapsed() >= DAY) {
             looked = Some(Instant::now());
-            if let Err(error) = app.core.keep_tools_in_day().await {
+            if let Err(error) = keep_in_day(&app).await {
                 tracing::warn!(
                     error = &error as &dyn std::error::Error,
                     "could not keep the tools in day"
@@ -525,4 +560,21 @@ pub(crate) async fn watch(app: Arc<App>, stop: CancellationToken) {
             }
         }
     }
+}
+
+/// Keeps the tools in day, and says in what happened each one that changed.
+async fn keep_in_day(app: &App) -> Result<(), CoreError> {
+    let (_, before) = app.core.tools_in_day().await?;
+    app.core.keep_tools_in_day().await?;
+    let (_, after) = app.core.tools_in_day().await?;
+    for tool in after {
+        let was = before.iter().find(|one| one.engine == tool.engine);
+        if was.is_some_and(|was| was.version != tool.version) {
+            app.history.note(What::ToolUpdated {
+                tool: tool.engine.name().to_owned(),
+                version: tool.version,
+            });
+        }
+    }
+    Ok(())
 }

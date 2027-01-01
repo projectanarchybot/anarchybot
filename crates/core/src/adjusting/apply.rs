@@ -367,6 +367,11 @@ impl Inner {
                     Err(error) => return Err(error.into()),
                 }
             }
+            Setting::Server => Current::of(self.told_server(&of.person).await?),
+            Setting::Vps => {
+                self.of_the_owner(&of.person).await?;
+                Current::of(self.told_machines().await?)
+            }
             _ => return Err(CoreError::Invalid("only the person does this")),
         })
     }

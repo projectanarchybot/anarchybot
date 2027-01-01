@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use anarchy_store::{AgentId, Looking, MapNote, Pace, PersonId, PersonTime, Sight};
+use anarchy_store::{AgentId, CareAlone, Looking, MapNote, Pace, PersonId, PersonTime, Sight};
 use jiff::tz::TimeZone;
 
 use crate::{Core, CoreError, Event};
@@ -34,6 +34,40 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn looking(&self) -> Result<Looking, CoreError> {
         Ok(self.inner.store.looking().await?)
+    }
+
+    /// What the server does by itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn care_alone(&self) -> Result<CareAlone, CoreError> {
+        Ok(self.inner.store.care_alone().await?)
+    }
+
+    /// Turned on whole, everything it names comes on with it: new versions only in the night,
+    /// the tools kept in day and the freeing of room. Turned off, only what is of it stops.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_care_alone(&self, care: CareAlone) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        if care.on && !store.care_alone().await?.on {
+            let looking = store.looking().await?;
+            store
+                .set_looking(Looking {
+                    self_update: true,
+                    at_night: true,
+                    ..looking
+                })
+                .await?;
+            store.set_tools_in_day(true).await?;
+        }
+        let space = care.on && care.space;
+        Ok(store
+            .set_care_alone(CareAlone { on: care.on, space })
+            .await?)
     }
 
     /// # Errors

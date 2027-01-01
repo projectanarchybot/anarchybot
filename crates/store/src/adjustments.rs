@@ -37,6 +37,7 @@ pub struct Adjusted {
     pub target: Option<String>,
     pub kept: Option<Value>,
     pub browser: Option<BrowserId>,
+    pub at: i64,
 }
 
 /// Which answer a change is shown under.
@@ -154,7 +155,7 @@ impl Store {
     pub async fn adjustment(&self, id: String) -> Result<Adjusted, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT a.setting, a.name, a.before, a.after, a.undone_at IS NOT NULL,
-                    a.person, a.conversation_id, m.id, a.target, a.kept, a.browser
+                    a.person, a.conversation_id, m.id, a.target, a.kept, a.browser, a.at
                 FROM adjustments a JOIN messages m ON m.seq = a.message WHERE a.id = ?1";
             connection
                 .query_row(sql, [&id], |row| {
@@ -174,12 +175,42 @@ impl Store {
                         target: row.get(8)?,
                         kept: kept.and_then(|kept| serde_json::from_str(&kept).ok()),
                         browser: row.get(10)?,
+                        at: row.get(11)?,
                     })
                 })
                 .optional()?
                 .ok_or(StoreError::NotFound("change"))
         })
         .await
+    }
+
+    /// Takes a card that waits for its touch: of two at once, one gets it. A card whose deed
+    /// failed may be touched again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn claim_card(&self, id: String) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE adjustments SET after = 'going'
+                WHERE id = ?1 AND (after IS NULL OR after = 'failed')";
+            Ok(connection.execute(sql, [id])? == 1)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Says how a card ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn settle_card(&self, id: String, state: &'static str) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE adjustments SET after = ?2 WHERE id = ?1";
+            connection.execute(sql, params![id, state])?;
+            Ok(())
+        };
+        self.writer.write(change).await
     }
 
     /// # Errors

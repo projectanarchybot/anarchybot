@@ -3,7 +3,7 @@
 use std::{collections::HashMap, hash::Hash};
 
 use rusqlite::{
-    Connection, Params, params,
+    Connection, OptionalExtension, Params, params,
     types::{FromSql, ToSql},
 };
 
@@ -108,6 +108,32 @@ impl Store {
                 Ok((row.get(0)?, row.get(1)?, sealed))
             })?;
             Ok(granted.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// The one with this name, whatever its case: what the program itself uses, such as the key
+    /// of a provider.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn secret_named(
+        &self,
+        name: &'static str,
+    ) -> Result<Option<(SecretId, Sealed)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT id, nonce, value, tail FROM secrets
+                WHERE name = ?1 COLLATE NOCASE ORDER BY id LIMIT 1";
+            let sealed = |row: &rusqlite::Row<'_>| {
+                let sealed = Sealed {
+                    nonce: row.get(1)?,
+                    value: row.get(2)?,
+                    tail: row.get(3)?,
+                };
+                Ok((row.get(0)?, sealed))
+            };
+            Ok(connection.query_row(sql, [name], sealed).optional()?)
         })
         .await
     }

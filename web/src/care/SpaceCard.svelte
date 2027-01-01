@@ -6,6 +6,7 @@
   import { fileSize } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import { LARGEST_FILE } from '../lib/protocol'
+  import ItemRow from '../settings/ItemRow.svelte'
   import SettingsCard from '../settings/SettingsCard.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -83,6 +84,23 @@
       >
         {t.care.space.clean(fileSize(space.cleanable))}
       </Button>
+    {/if}
+    {#if space.extras.length > 0}
+      <div class="flex flex-col gap-1.5">
+        <h3 class="font-medium">{t.care.space.programs}</h3>
+        <ul class="flex flex-col gap-1.5">
+          {#each space.extras as extra (extra.key)}
+            {const name = $derived(t.care.card.programs[extra.key] ?? extra.key)}
+            <ItemRow title={name} detail={fileSize(extra.bytes)}>
+              {#snippet end()}
+                <Button class="h-11 px-4" aria-label={t.care.space.removeNamed(name)} onclick={() => void asking.inTurn(extra.key, () => looked.remove(extra.key))}>
+                  {t.care.space.remove}
+                </Button>
+              {/snippet}
+            </ItemRow>
+          {/each}
+        </ul>
+      </div>
     {/if}
     <p class="text-13 text-muted">{t.care.space.note}</p>
     <label class="flex items-center gap-3">

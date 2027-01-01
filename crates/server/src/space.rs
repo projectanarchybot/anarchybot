@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use anarchy_core::Installed;
 use anarchy_core::bot_of_profile;
 use anarchy_platform::{files, machine};
 use anarchy_store::{AgentId, moments_folder};
@@ -50,7 +51,9 @@ pub(crate) struct Space {
     backups: u64,
     /// The voice and the browsers, without what can be cleaned.
     voice: u64,
-    cleanable: u64,
+    pub(crate) cleanable: u64,
+    /// The programs installed for a task, each removable.
+    pub(crate) extras: Vec<Installed>,
     /// What the conversations, the files and the browser of each bot take, the most first.
     bots: Vec<OfBot>,
 }
@@ -96,6 +99,7 @@ impl Folders {
             backups,
             voice,
             cleanable,
+            extras: Vec::new(),
             bots: self.of_bots(said),
         })
     }

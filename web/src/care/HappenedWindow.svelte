@@ -57,6 +57,10 @@
         return said(more.wrench, 'violet', words.repaired(t.care.fixing.parts[mark.part]))
       case 'diskShort':
         return said(more.triangleAlert, 'orange', words.diskShort)
+      case 'freed':
+        return said(more.server, 'blue', words.freed(fileSize(mark.bytes)))
+      case 'toolUpdated':
+        return said(more.refresh, 'blue', words.toolUpdated(mark.tool === 'codex' ? 'Codex' : 'Claude Code', mark.version))
     }
   }
 </script>

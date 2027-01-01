@@ -47,6 +47,7 @@ mod error;
 mod event;
 mod explaining;
 mod extension;
+mod extras;
 mod faces;
 mod family_note;
 mod favourites;
@@ -60,6 +61,7 @@ mod groups;
 mod help;
 mod hiding;
 mod history;
+mod hostinger;
 mod import;
 mod in_day;
 mod included;
@@ -180,7 +182,7 @@ use std::{
     future::Future,
     path::{Path, PathBuf},
     sync::{
-        self, Arc,
+        self, Arc, OnceLock,
         atomic::{AtomicBool, AtomicI64, AtomicUsize},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -210,12 +212,12 @@ pub use accounts::AccountStatus;
 pub use acp_tools::{
     AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
 };
-pub use adjusting::{Look, Setting};
+pub use adjusting::{Card, CardEnd, Deed, House, HouseState, Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
 pub use alarms::{Alarm, AlarmAnswer, AlarmAsk, AlarmAsked, AlarmProblem, PHONE_APP};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_engine::ModelOffer;
-pub use anarchy_store::{Looking, MapNote, Pace};
+pub use anarchy_store::{CareAlone, Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
@@ -245,6 +247,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use extension::Shared;
+pub use extras::Installed;
 pub use faces::MOST_FACE;
 pub use flows::each::{ItemSource, ListPace, SourceTable, Sources};
 pub use flows::form::{
@@ -391,6 +394,10 @@ pub struct Settings {
     pub limits_asked_every: Duration,
     /// Where the Telegram bot API is asked. Another only to test with.
     pub telegram_api: String,
+    /// Where Hostinger answers. Only a test takes another.
+    pub hostinger_api: String,
+    /// The list of programs a task may lack. Only a test takes another.
+    pub extras: String,
     /// Where the WhatsApp Cloud API is asked. Another only to test with.
     pub whatsapp_api: String,
     /// Where the Slack API is asked. Another only to test with.
@@ -477,6 +484,8 @@ impl Settings {
             connector_stale_after: Duration::from_secs(5 * 60),
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
+            hostinger_api: hostinger::API.to_owned(),
+            extras: extras::LIST.to_owned(),
             whatsapp_api: WHATSAPP_API.to_owned(),
             slack_api: SLACK_API.to_owned(),
             discord_api: DISCORD_API.to_owned(),
@@ -611,6 +620,12 @@ struct Inner {
     /// Up to when the automations set off by time were looked at.
     noted_through: AtomicI64,
     pause: all_paused::Pause,
+    /// See [`Core::set_house`].
+    house: OnceLock<Arc<dyn House>>,
+    /// See [`Settings::extras`].
+    extras: Vec<extras::Extra>,
+    /// See [`Settings::hostinger_api`].
+    hostinger_api: String,
     /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
     /// creates the entry.
     signals: Mutex<HashMap<TurnId, Signals>>,
@@ -777,6 +792,9 @@ impl Core {
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
             pause: all_paused::Pause::new(paused_at.is_some()),
+            house: OnceLock::new(),
+            extras: extras::read_list(&settings.extras)?,
+            hostinger_api: settings.hostinger_api,
             signals: Mutex::default(),
             turns_at_once: AtomicUsize::new(settings.turns_at_once.max(1)),
             automatic_at_once: settings.turns_at_once.max(1),

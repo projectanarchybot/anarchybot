@@ -1,0 +1,106 @@
+[
+ {
+  "key": "video",
+  "program": "ffmpeg",
+  "purpose": "join, cut and convert video and audio",
+  "source": "github.com/eugeneware/ffmpeg-static b6.1.1 (FFmpeg, GPL)",
+  "systems": {
+   "linux-x64": {
+    "address": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-x64",
+    "bytes": 79826272,
+    "sha256": "e7e7fb30477f717e6f55f9180a70386c62677ef8a4d4d1a5d948f4098aa3eb99"
+   },
+   "linux-arm64": {
+    "address": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-linux-arm64",
+    "bytes": 51134160,
+    "sha256": "6bb182d0d75d23028db82e9e4f723ca69b853d055698486e6984ddb2c06fb8ce"
+   },
+   "macos-arm64": {
+    "address": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64",
+    "bytes": 45568216,
+    "sha256": "a90e3db6a3fd35f6074b013f948b1aa45b31c6375489d39e572bea3f18336584"
+   },
+   "macos-x64": {
+    "address": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-x64",
+    "bytes": 78862176,
+    "sha256": "ebdddc936f61e14049a2d4b549a412b8a40deeff6540e58a9f2a2da9e6b18894"
+   },
+   "windows-x64": {
+    "address": "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-win32-x64",
+    "bytes": 82797568,
+    "sha256": "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00"
+   }
+  }
+ },
+ {
+  "key": "documents",
+  "program": "pandoc",
+  "purpose": "convert documents between formats such as Word, Markdown and HTML",
+  "source": "github.com/jgm/pandoc 3.15 (GPL)",
+  "systems": {
+   "linux-x64": {
+    "address": "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-amd64.tar.gz",
+    "bytes": 38867415,
+    "sha256": "b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac",
+    "inside": "pandoc"
+   },
+   "linux-arm64": {
+    "address": "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-arm64.tar.gz",
+    "bytes": 41672664,
+    "sha256": "715e5137b7594c243c4f5462ebae6d62d9d3f5bfa826f4ae833ade5e40a07052",
+    "inside": "pandoc"
+   },
+   "macos-arm64": {
+    "address": "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-arm64-macOS.zip",
+    "bytes": 46507246,
+    "sha256": "71b87dae3a842e217588afcc2a263562eed7e97c262b15793721d7a687f17903",
+    "inside": "pandoc"
+   },
+   "macos-x64": {
+    "address": "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-x86_64-macOS.zip",
+    "bytes": 30539068,
+    "sha256": "90e0c66d00fb4dd2333c11d26498f57093548a68e58a1d0f5ffe874dd8624ca8",
+    "inside": "pandoc"
+   },
+   "windows-x64": {
+    "address": "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-windows-x86_64.zip",
+    "bytes": 46261717,
+    "sha256": "e2a4ef90759932b574f4e4afcf624b7f8b9b14cbba8744e86266a9096d351247",
+    "inside": "pandoc.exe"
+   }
+  }
+ },
+ {
+  "key": "downloads",
+  "program": "yt-dlp",
+  "purpose": "save a video or its sound from a site",
+  "source": "github.com/yt-dlp/yt-dlp 2026.12.12 (Unlicense)",
+  "systems": {
+   "linux-x64": {
+    "address": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux",
+    "bytes": 41443808,
+    "sha256": "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"
+   },
+   "linux-arm64": {
+    "address": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux_aarch64",
+    "bytes": 40853744,
+    "sha256": "13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a"
+   },
+   "macos-arm64": {
+    "address": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+    "bytes": 37929376,
+    "sha256": "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619"
+   },
+   "macos-x64": {
+    "address": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+    "bytes": 37929376,
+    "sha256": "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619"
+   },
+   "windows-x64": {
+    "address": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+    "bytes": 23676803,
+    "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+   }
+  }
+ }
+]

@@ -33,13 +33,14 @@ use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    App, DATABASE, Updates, usage_map,
+    App, DATABASE, Updates, alone, usage_map,
     wire::{ProgramChanges, ProgramState},
 };
 use kept::{Keeping, Noted};
 
 pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
 pub(crate) use back::WentBack;
+pub(crate) use calm::night;
 pub(crate) use channel::is_newer;
 pub(crate) use notes::WhatChanged;
 use store_list::kept as kept_store_list;
@@ -709,6 +710,7 @@ pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
         }
         // Once a day too, on the same clock.
         usage_map::tell(&app).await;
+        alone::tidy(&app).await;
         let Ok(looking) = app.core.looking().await else {
             continue;
         };

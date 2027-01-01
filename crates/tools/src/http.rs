@@ -10,7 +10,9 @@ use std::{
 };
 
 use http_body_util::{BodyExt, Full};
-use hyper::{Request, Response, Uri, body::Bytes, body::Incoming, header, header::HeaderValue};
+use hyper::{
+    Method, Request, Response, Uri, body::Bytes, body::Incoming, header, header::HeaderValue,
+};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
@@ -306,8 +308,31 @@ impl Http {
         limit: usize,
         patience: Duration,
     ) -> Option<(u16, Vec<u8>)> {
+        self.asked(Method::GET, address, key, limit, patience).await
+    }
+
+    /// Posts nothing with a key, and gives back what [`Http::look`] does.
+    pub async fn post_with_key(
+        &self,
+        address: &Address,
+        key: &str,
+        limit: usize,
+        patience: Duration,
+    ) -> Option<(u16, Vec<u8>)> {
+        self.asked(Method::POST, address, Some(key), limit, patience)
+            .await
+    }
+
+    async fn asked(
+        &self,
+        method: Method,
+        address: &Address,
+        key: Option<&str>,
+        limit: usize,
+        patience: Duration,
+    ) -> Option<(u16, Vec<u8>)> {
         let asked = async {
-            let mut request = Request::builder().uri(address.uri());
+            let mut request = Request::builder().method(method).uri(address.uri());
             if let Some(key) = key {
                 let mut value = HeaderValue::from_str(&format!("Bearer {key}")).ok()?;
                 value.set_sensitive(true);
