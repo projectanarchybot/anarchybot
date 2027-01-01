@@ -471,8 +471,8 @@ async fn a_server_that_may_not_write_its_program_asks_the_system_to_change_it() 
     fs::write(system.join("result"), "failed checksum")?;
 
     assert_eq!(tab.settled().await?["problem"], "checksum");
-    assert_eq!(fs::read_to_string(&program)?, OLD);
     running.server.shutdown().await;
+    assert_eq!(fs::read_to_string(&program)?, OLD);
     Ok(())
 }
 

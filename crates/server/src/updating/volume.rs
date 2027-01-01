@@ -15,6 +15,7 @@ use std::{
 
 use anarchy_core::hex;
 use anarchy_platform::{files::create_private_folder, process};
+use anarchy_store::remove_folder;
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -47,10 +48,10 @@ pub(super) fn keep(updating: &Path, channel: &str, packed: &Path) -> io::Result<
     // Only one that was started is worth going back to: the server that asks is up, so it is that
     // one.
     if now.join(STARTS).exists() {
-        remove(&kept.join(BEFORE))?;
+        remove_folder(&kept.join(BEFORE))?;
         fs::rename(&now, kept.join(BEFORE))?;
     }
-    remove(&now)?;
+    remove_folder(&now)?;
     create_private_folder(&now)?;
     let name = channel::file(channel);
     for name in [format!("{name}.sig"), name] {
@@ -84,13 +85,6 @@ pub(super) async fn proven_after(updating: PathBuf, after: Duration, stop: Cance
 /// Whether one was given up on since this was last asked.
 pub(super) fn gone_back(updating: &Path) -> bool {
     fs::remove_file(updating.join(FOLDER).join(GONE_BACK)).is_ok()
-}
-
-fn remove(folder: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 fn sum_of(file: &Path) -> io::Result<String> {
@@ -137,7 +131,8 @@ fn choose(updating: &Path, keys: &[channel::Key], current: &str, serving: bool) 
             return Some(folder);
         }
         tracing::warn!("the newer program did not stay up: going back");
-        let given_up = remove(&folder).and_then(|()| write_whole(&kept.join(GONE_BACK), b""));
+        let given_up =
+            remove_folder(&folder).and_then(|()| write_whole(&kept.join(GONE_BACK), b""));
         if let Err(error) = given_up {
             tracing::error!(%error, "could not give the newer program up");
         }
@@ -148,7 +143,7 @@ fn choose(updating: &Path, keys: &[channel::Key], current: &str, serving: bool) 
 /// Unpacks the package of `folder` again and gives its server.
 fn unpack(folder: &Path) -> Result<PathBuf> {
     let run = folder.with_file_name(RUN);
-    remove(&run)?;
+    remove_folder(&run)?;
     create_private_folder(&run)?;
     let unpacked = Command::new("tar")
         .arg("-xf")
@@ -203,120 +198,136 @@ pub(super) fn hand_over(keys: &[channel::Key], args: &[OsString]) {
 #[cfg(test)]
 mod tests {
     use ring::signature::Ed25519KeyPair;
+    use tempfile::TempDir;
 
     use super::*;
 
-    /// Puts in `folder` a package and the signed file of `version` that names it.
-    fn release(updating: &Path, pair: &Ed25519KeyPair, version: &str) -> Result<()> {
-        create_private_folder(updating)?;
-        let packed = updating.join("packed");
-        fs::write(&packed, version)?;
-        let sum = hex(&Sha256::digest(version));
-        let told = format!(
-            r#"{{"channel":"stable","version":"{version}","serial":1,"share":100,"stopped":[],
-            "packages":[{{"name":"{}","size":{},"sha256":"{sum}"}}]}}"#,
-            package(None),
-            version.len()
-        );
-        fs::write(updating.join("stable.json"), &told)?;
-        fs::write(updating.join("stable.json.sig"), pair.sign(told.as_bytes()))?;
-        keep(updating, channel::STABLE, &packed)?;
-        Ok(())
+    /// A folder of updating, and the key that signs what is kept in it.
+    struct Kept {
+        folder: TempDir,
+        pair: Ed25519KeyPair,
+        keys: Vec<channel::Key>,
     }
 
-    fn version_of(chosen: Option<PathBuf>) -> Option<String> {
-        fs::read_to_string(chosen?.join(PACKAGE)).ok()
+    impl Kept {
+        fn new() -> Result<Self> {
+            let (pair, line) = channel::tests::pair()?;
+            Ok(Self {
+                folder: tempfile::tempdir()?,
+                pair,
+                keys: channel::keys(&line)?,
+            })
+        }
+
+        fn updating(&self) -> &Path {
+            self.folder.path()
+        }
+
+        /// Keeps a package and the signed file of `version` that names it.
+        fn release(&self, version: &str) -> Result<()> {
+            let updating = self.updating();
+            let packed = updating.join("packed");
+            fs::write(&packed, version)?;
+            let sum = hex(&Sha256::digest(version));
+            let told = format!(
+                r#"{{"channel":"stable","version":"{version}","serial":1,"share":100,"stopped":[],
+                "packages":[{{"name":"{}","size":{},"sha256":"{sum}"}}]}}"#,
+                package(None),
+                version.len()
+            );
+            fs::write(updating.join("stable.json"), &told)?;
+            fs::write(
+                updating.join("stable.json.sig"),
+                self.pair.sign(told.as_bytes()),
+            )?;
+            keep(updating, channel::STABLE, &packed)?;
+            Ok(())
+        }
+
+        /// The version a server started now runs, empty for the image's.
+        fn start(&self) -> String {
+            version_of(choose(self.updating(), &self.keys, "1.0.0", true))
+        }
+
+        fn starts<const N: usize>(&self) -> [String; N] {
+            std::array::from_fn(|_| self.start())
+        }
+    }
+
+    fn version_of(chosen: Option<PathBuf>) -> String {
+        let read = chosen.and_then(|folder| fs::read_to_string(folder.join(PACKAGE)).ok());
+        read.unwrap_or_default()
     }
 
     #[test]
     fn only_a_signed_untouched_package_newer_than_the_image_is_run() -> Result<()> {
-        let temp = tempfile::tempdir()?;
-        let updating = temp.path();
-        let (pair, line) = channel::tests::pair()?;
-        let keys = channel::keys(&line)?;
+        let kept = Kept::new()?;
         let (_, stranger) = channel::tests::pair()?;
-        let chosen =
-            |current, keys: &[channel::Key]| version_of(choose(updating, keys, current, false));
-        release(updating, &pair, "2.0.0")?;
+        let chosen = |current, keys: &[channel::Key]| {
+            version_of(choose(kept.updating(), keys, current, false))
+        };
+        kept.release("2.0.0")?;
 
-        assert_eq!(chosen("1.0.0", &keys).as_deref(), Some("2.0.0"));
+        assert_eq!(chosen("1.0.0", &kept.keys), "2.0.0");
         // The image was changed for one as new or newer.
-        assert_eq!(chosen("2.0.0", &keys), None);
-        assert_eq!(chosen("3.0.0", &keys), None);
-        assert_eq!(chosen("1.0.0", &channel::keys(&stranger)?), None);
-        fs::write(updating.join(FOLDER).join(NOW).join(PACKAGE), "other")?;
-        assert_eq!(chosen("1.0.0", &keys), None);
+        assert_eq!(chosen("2.0.0", &kept.keys), "");
+        assert_eq!(chosen("3.0.0", &kept.keys), "");
+        assert_eq!(chosen("1.0.0", &channel::keys(&stranger)?), "");
+        fs::write(
+            kept.updating().join(FOLDER).join(NOW).join(PACKAGE),
+            "other",
+        )?;
+        assert_eq!(chosen("1.0.0", &kept.keys), "");
         Ok(())
     }
 
     #[test]
     fn only_a_program_that_was_started_is_the_one_to_go_back_to() -> Result<()> {
-        let temp = tempfile::tempdir()?;
-        let updating = temp.path();
-        let (pair, line) = channel::tests::pair()?;
-        let keys = channel::keys(&line)?;
-        let start = || version_of(choose(updating, &keys, "1.0.0", true));
-        release(updating, &pair, "2.0.0")?;
+        let kept = Kept::new()?;
+        kept.release("2.0.0")?;
         // Replaced before any server of it started.
-        release(updating, &pair, "3.0.0")?;
+        kept.release("3.0.0")?;
 
-        assert_eq!(start().as_deref(), Some("3.0.0"));
-        assert_eq!(start().as_deref(), Some("3.0.0"));
-        assert_eq!(start(), None);
+        assert_eq!(kept.starts(), ["3.0.0", "3.0.0", ""]);
 
-        release(updating, &pair, "4.0.0")?;
-        assert_eq!(start().as_deref(), Some("4.0.0"));
+        kept.release("4.0.0")?;
+        assert_eq!(kept.start(), "4.0.0");
         // Replaced by a server that is up, before it had stayed long enough.
-        release(updating, &pair, "5.0.0")?;
-        assert_eq!(start().as_deref(), Some("5.0.0"));
-        assert_eq!(start().as_deref(), Some("5.0.0"));
-        assert_eq!(start().as_deref(), Some("4.0.0"));
+        kept.release("5.0.0")?;
+        assert_eq!(kept.starts(), ["5.0.0", "5.0.0", "4.0.0"]);
         Ok(())
     }
 
     #[tokio::test]
     async fn one_that_stayed_up_is_not_given_up_for_being_turned_off_later() -> Result<()> {
-        let temp = tempfile::tempdir()?;
-        let updating = temp.path();
-        let (pair, line) = channel::tests::pair()?;
-        let keys = channel::keys(&line)?;
-        let start = || version_of(choose(updating, &keys, "1.0.0", true));
-        release(updating, &pair, "2.0.0")?;
+        let kept = Kept::new()?;
+        kept.release("2.0.0")?;
 
         for _ in 0..3 {
-            assert_eq!(start().as_deref(), Some("2.0.0"));
-            proven_after(
-                updating.to_owned(),
-                Duration::ZERO,
-                CancellationToken::new(),
-            )
-            .await;
+            assert_eq!(kept.start(), "2.0.0");
+            let stop = CancellationToken::new();
+            proven_after(kept.updating().to_owned(), Duration::ZERO, stop).await;
         }
         Ok(())
     }
 
     #[test]
     fn one_that_does_not_stay_up_gives_way_to_the_one_before_and_to_the_image() -> Result<()> {
-        let temp = tempfile::tempdir()?;
-        let updating = temp.path();
-        let (pair, line) = channel::tests::pair()?;
-        let keys = channel::keys(&line)?;
-        let start = || version_of(choose(updating, &keys, "1.0.0", true));
-        release(updating, &pair, "2.0.0")?;
-        assert_eq!(start().as_deref(), Some("2.0.0"));
-        proven(updating);
-        release(updating, &pair, "3.0.0")?;
+        let kept = Kept::new()?;
+        kept.release("2.0.0")?;
+        assert_eq!(kept.start(), "2.0.0");
+        proven(kept.updating());
+        kept.release("3.0.0")?;
 
-        assert_eq!(start().as_deref(), Some("3.0.0"));
-        assert_eq!(start().as_deref(), Some("3.0.0"));
-        assert!(!gone_back(updating));
-        assert_eq!(start().as_deref(), Some("2.0.0"));
-        assert!(gone_back(updating));
-        assert!(!gone_back(updating));
+        assert_eq!(kept.starts(), ["3.0.0", "3.0.0"]);
+        assert!(!gone_back(kept.updating()));
+        assert_eq!(kept.start(), "2.0.0");
+        assert!(gone_back(kept.updating()));
+        assert!(!gone_back(kept.updating()));
 
         // With none before, the image's.
-        remove(&updating.join(FOLDER).join(BEFORE))?;
-        assert_eq!(start(), None);
+        remove_folder(&kept.updating().join(FOLDER).join(BEFORE))?;
+        assert_eq!(kept.start(), "");
         Ok(())
     }
 }
