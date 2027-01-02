@@ -6,11 +6,25 @@ const link = (open: string) => ({ open, side: 21, path: 'M0 0h7v7h-7zM14 0h7v7h-
 const APK = 'https://exemplo.com/download/anarchy-bot.apk'
 const BOTH = { android: link(APK), iphone: link('https://exemplo.com/casa') }
 
-async function open(page: Page, said: object) {
+/** The devices of the settings, once what the server offers a phone came. */
+async function devices(page: Page, said: object) {
   await page.route('**/app/android/install', (route) => route.fulfill({ json: said }))
-  await page.goto('/?scene=still#/configuracoes/dispositivos')
+  await Promise.all([page.waitForResponse('**/app/android/install'), page.goto('/?scene=still#/configuracoes/dispositivos')])
+}
+
+async function open(page: Page, said: object) {
+  await devices(page, said)
   await expect(card(page, 'Instalar')).toBeVisible()
 }
+
+// An iPhone has no app to download: the card offers it none.
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' })
+  test('no app of a phone is offered', async ({ page }) => {
+    await devices(page, BOTH)
+    await expect(card(page, 'Instalar')).toHaveCount(0)
+  })
+})
 
 const offer = (page: Page) => card(page, 'Instalar').getByRole('button', { name: 'App do celular' })
 
@@ -25,7 +39,8 @@ test('on the computer, a camera opens where the app of each phone is installed',
   await expect(shown).toContainText('Depois de instalar, entre com a sua conta.')
   await expect(shown).not.toContainText(/exemplo\.com|código|endereço|parear|ligar/i)
   await shown.getByRole('radio', { name: 'iPhone' }).check()
-  await expect(shown).toContainText('Adicionar à Tela de Início')
+  await expect(shown).toContainText('Depois de abrir, entre com a sua conta.')
+  await expect(shown).not.toContainText(/Compartilhar|Tela de Início/)
   await expect(picture).toBeVisible()
   await faultless(page, problems)
 })
@@ -42,8 +57,8 @@ test('on the phone the same place is a link that is touched, not a picture', asy
 })
 
 test('with nothing for a phone to open, nothing is offered', async ({ page }) => {
-  await open(page, {})
-  await expect(offer(page)).toHaveCount(0)
+  await devices(page, {})
+  await expect(card(page, 'Instalar')).toHaveCount(0)
 })
 
 for (const theme of ['light', 'dark'] as const) {

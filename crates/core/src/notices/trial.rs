@@ -66,6 +66,13 @@ impl Core {
         let happened = Happened::OpenThere { name, person };
         self.inner.notices.happened(happened);
     }
+
+    /// Reminds this person, where their devices are, to allow at the computer of the server that
+    /// it stays awake.
+    pub fn ask_to_allow_awake(&self, person: PersonId) {
+        let happened = Happened::AllowAwake { person };
+        self.inner.notices.happened(happened);
+    }
 }
 
 impl Inner {

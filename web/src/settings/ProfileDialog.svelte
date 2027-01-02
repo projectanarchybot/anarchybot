@@ -121,14 +121,17 @@
     {#if chosen}
       <SwitchLine name={t.profiles.homeOrHere(chosen.name)} help={t.profiles.homeOrHereHelp} largerHelp get={() => orHere} set={(on) => (orHere = on)} />
     {/if}
-    <div class={['flex flex-col gap-2', chosen && 'hidden']}>
-      <Field label={t.profiles.proxy}>
-        {#snippet children(field)}
-          <input class="control h-12 text-13 max-mid:text-16" type="url" autocomplete="off" spellcheck="false" maxlength="500" {...field} bind:value={proxy} />
-        {/snippet}
-      </Field>
-      <p class="text-13 text-muted">{t.profiles.proxyHelp}</p>
-    </div>
+    <!-- An address to type: of who chose to see that, and of the profile that already has one. -->
+    {#if app.advanced || kept?.proxy}
+      <div class={['flex flex-col gap-2', chosen && 'hidden']}>
+        <Field label={t.profiles.proxy}>
+          {#snippet children(field)}
+            <input class="control h-12 text-13 max-mid:text-16" type="url" autocomplete="off" spellcheck="false" maxlength="500" {...field} bind:value={proxy} />
+          {/snippet}
+        </Field>
+        <p class="text-13 text-muted">{t.profiles.proxyHelp}</p>
+      </div>
+    {/if}
     {#if proxy.trim() && !chosen}
       <Field label={t.profiles.user}>
         {#snippet children(field)}

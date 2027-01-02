@@ -191,7 +191,7 @@ test('the computer is kept awake once the account says it is the person, and let
 
 for (const [state, said, checked] of [
   ['battery', 'Na bateria o computador pode suspender. Volta a valer na tomada', true],
-  ['refused', 'Este computador não deixou. Mude em Energia, nas configurações dele', false],
+  ['refused', 'Este computador não permitiu', false],
 ] as const) {
   test(`what keeps the computer awake is said as it is: ${state}`, async ({ page }) => {
     await page.goto(`/?scene=still&awake=${state}#/configuracoes/servidor`)

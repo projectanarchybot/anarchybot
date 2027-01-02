@@ -31,6 +31,8 @@ struct Kept {
     /// not count them in memory.
     objects: BTreeMap<String, usize>,
     folder: PathBuf,
+    /// The buckets made besides the one it starts with, as a service makes them.
+    buckets: Vec<String>,
     /// Every object written, as often as it was.
     written: Vec<String>,
     /// A write to an object ending so is refused, once.
@@ -42,6 +44,7 @@ struct Kept {
 pub struct FakeBucket {
     kept: Arc<Mutex<Kept>>,
     address: String,
+    origin: String,
     _serving: Serving,
     _folder: TempDir,
 }
@@ -49,6 +52,8 @@ pub struct FakeBucket {
 impl FakeBucket {
     pub const ACCESS_KEY: &str = "AKEXAMPLE";
     pub const SECRET: &str = "not-a-real-secret";
+    /// Where it says the buckets it makes are.
+    pub const REGION: &str = "eu-central-1";
 
     /// # Errors
     ///
@@ -67,6 +72,7 @@ impl FakeBucket {
         let serving = Serving::start(router).await?;
         Ok(Self {
             address: format!("{}/{NAME}", serving.origin),
+            origin: serving.origin.clone(),
             kept,
             _serving: serving,
             _folder: folder,
@@ -77,6 +83,18 @@ impl FakeBucket {
     #[must_use]
     pub fn address(&self) -> &str {
         &self.address
+    }
+
+    /// The service itself, without a bucket.
+    #[must_use]
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    /// The buckets it was asked to make.
+    #[must_use]
+    pub fn buckets(&self) -> Vec<String> {
+        locked(&self.kept).buckets.clone()
     }
 
     /// The names of what it holds.
@@ -126,7 +144,7 @@ async fn answer(
     let mut kept = locked(&kept);
     let below = uri.path().strip_prefix(&format!("/{NAME}"));
     let Some(below) = below else {
-        return StatusCode::NOT_FOUND.into_response();
+        return service(&mut kept, &method, &uri);
     };
     let name = below.trim_start_matches('/').to_owned();
     match method {
@@ -157,6 +175,31 @@ async fn answer(
             StatusCode::NO_CONTENT.into_response()
         }
         _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
+    }
+}
+
+/// What is asked of the service about its buckets: which there are, a new one, and where one is.
+fn service(kept: &mut Kept, method: &Method, uri: &Uri) -> Response {
+    let bucket = uri.path().trim_start_matches('/');
+    match *method {
+        Method::GET if bucket.is_empty() => {
+            let buckets: String = kept
+                .buckets
+                .iter()
+                .map(|name| format!("<Bucket><Name>{name}</Name></Bucket>"))
+                .collect();
+            format!("<ListAllMyBucketsResult><Buckets>{buckets}</Buckets></ListAllMyBucketsResult>")
+                .into_response()
+        }
+        Method::PUT if !bucket.is_empty() => {
+            kept.buckets.push(bucket.to_owned());
+            StatusCode::OK.into_response()
+        }
+        Method::GET if uri.query() == Some("location=") => {
+            let region = FakeBucket::REGION;
+            format!("<LocationConstraint>{region}</LocationConstraint>").into_response()
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

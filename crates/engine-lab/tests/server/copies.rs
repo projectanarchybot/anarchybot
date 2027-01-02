@@ -3,6 +3,7 @@
 use std::{fs, time::Duration};
 
 use anarchy_server::{CopyFrom, restore_elsewhere};
+use anarchy_tools::{Address, Http, find_bucket};
 use engine_lab::FakeBucket;
 use tokio::time::{sleep, timeout};
 
@@ -60,6 +61,31 @@ async fn thrown_away_and_back(team: Team, from: CopyFrom, kept: &str, again: Val
     // The new machine cannot open what the old one sealed, and does not send with it.
     tab.refused(again).await?;
     running.server.shutdown().await;
+    Ok(())
+}
+
+/// What leaves the person with two keys to paste: no bucket, address or region is typed.
+#[tokio::test]
+async fn a_storage_service_is_set_up_from_the_keys_alone() -> Result<()> {
+    let bucket = FakeBucket::start().await?;
+    let service = Address::parse(bucket.origin())?;
+    let find = || {
+        let secret = FakeBucket::SECRET.to_owned().into();
+        async {
+            let http = Http::new()?;
+            let found = find_bucket(http, &service, "us-east-1", FakeBucket::ACCESS_KEY, secret);
+            anyhow::Ok(found.await?)
+        }
+    };
+
+    let (name, region) = find().await?;
+
+    assert!(name.starts_with("anarchy-backup-"), "{name}");
+    assert_eq!(region, FakeBucket::REGION);
+    assert_eq!(bucket.buckets(), vec![name.clone()]);
+    // Asked again, as on the next change of the keys, the one of before is taken.
+    assert_eq!(find().await?, (name.clone(), region));
+    assert_eq!(bucket.buckets(), vec![name]);
     Ok(())
 }
 

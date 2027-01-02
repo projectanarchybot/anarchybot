@@ -61,8 +61,8 @@
 
   const show = (kept: boolean) => asking.run(async () => (shown = (await app.ask({ type: 'showCopiesKey', kept })).key))
   const set = (told: Copies) => ((copies = told), (setting = undefined))
-  /** The place outside, for who chose to see what the program sets up by itself. */
-  const bucketToo = $derived(app.advanced || copies?.kind === 'bucket')
+  /** What the place outside is called: by how it is spoken to, for who types its address. */
+  const outside = $derived(app.advanced ? t.elsewhere.bucket : t.elsewhere.storage)
 </script>
 
 {#snippet quiet(label: string, onclick: () => void)}
@@ -87,7 +87,7 @@
         {#snippet children(field)}
           <Select class="w-full" value={copies!.kind} onchoose={(kind) => (setting = kind as CopyKind)} {...field}>
             <option value="server">{t.elsewhere.server}</option>
-            {#if bucketToo}<option value="bucket">{t.elsewhere.bucket}</option>{/if}
+            <option value="bucket">{outside}</option>
           </Select>
         {/snippet}
       </Field>
@@ -131,7 +131,7 @@
 </SettingsCard>
 
 {#if setting === 'server'}
-  <CopyServerDialog onclose={() => (setting = undefined)} onset={set} onbucket={bucketToo ? () => (setting = 'bucket') : undefined} />
+  <CopyServerDialog onclose={() => (setting = undefined)} onset={set} onbucket={() => (setting = 'bucket')} />
 {:else if setting && copies}
   <CopyPlaceDialog {copies} onclose={() => (setting = undefined)} onset={set} />
 {/if}

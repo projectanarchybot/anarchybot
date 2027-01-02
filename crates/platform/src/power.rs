@@ -17,6 +17,29 @@ pub trait Power: fmt::Debug + Send + Sync {
     ///
     /// Fails when the system does not take it.
     fn hold(&self) -> io::Result<Box<dyn Hold>>;
+
+    /// What one button does where the computer does not take it.
+    fn remedy(&self) -> Option<Remedy> {
+        None
+    }
+
+    /// Does what [`Power::remedy`] says, which waits for the person where the system asks them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person says no, or the system could not be asked.
+    fn apply(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// What the person can do about a computer that does not take it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Remedy {
+    /// The system asks, in its own window, whether the program may hold its sleep.
+    Allow,
+    /// Its settings of energy open on its screen.
+    Settings,
 }
 
 /// The computer kept awake, let go when dropped.

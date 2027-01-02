@@ -205,7 +205,8 @@ private struct CallScreen: View {
             if call.showing { ShowingCard(call: call, name: agent.name) }
             if refused {
                 Warning(
-                    art: Icons.camera, title: words.call_noCamera, detail: words.app_noCamera, action: words.call_ok
+                    art: Icons.camera, title: words.call_noCamera, detail: words.app_noCamera, action: words.call_ok,
+                    settings: true
                 ) { refused = false }
             }
             if call.talk.muted && call.talk.unheard {
@@ -293,6 +294,8 @@ private struct Warning: View {
     let title: String
     let detail: String
     let action: String
+    /// What is wrong is allowed in the settings of the device.
+    var settings = false
     let press: () -> Void
 
     var body: some View {
@@ -303,6 +306,7 @@ private struct Warning: View {
                 Text(detail).letters(Letters.s13).foregroundStyle(Tint.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if settings { SettingsButton(height: 44) }
             PillButton(text: action, fill: .strong, height: 44, action: press)
         }
         .padding(.leading, 16)

@@ -264,6 +264,43 @@ struct Failure: View {
     }
 }
 
+/// What the device refused the app, with the way to where it is allowed.
+struct Refused: View {
+    let text: String
+
+    var body: some View {
+        Failure(text: text)
+        SettingsButton()
+    }
+}
+
+/// Why a call did not begin, with the way to the settings when the microphone was refused.
+struct CallFailure: View {
+    let text: String
+    @Environment(\.words) private var words
+
+    var body: some View {
+        if text == words.app_noMicrophone {
+            Refused(text: text)
+        } else {
+            Failure(text: text)
+        }
+    }
+}
+
+/// Opens the page of the app in the settings of the device.
+struct SettingsButton: View {
+    var height = 48.0
+    @Environment(\.words) private var words
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        PillButton(text: words.app_openSettings, height: height) {
+            if let page = URL(string: UIApplication.openSettingsURLString) { openURL(page) }
+        }
+    }
+}
+
 /// Items side by side that go on to the next line when they do not fit, as when the letters are large.
 struct Flow: Layout {
     var spacing = 8.0

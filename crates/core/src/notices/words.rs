@@ -53,6 +53,7 @@ pub(super) struct Words {
     pub(super) visitor_waits: &'static str,
     pub(super) sign_in_ended: &'static str,
     pub(super) open_there: &'static str,
+    pub(super) allow_awake: &'static str,
     /// A step past its deadline, the first item of a list ready and a list done, in the order
     /// of [`FlowNews`](super::FlowNews).
     pub(super) flow: [&'static str; 4],
@@ -310,6 +311,7 @@ const PT: Words = Words {
     visitor_waits: "Um visitante do site quer falar com uma pessoa.",
     sign_in_ended: "Encerrou o seu acesso. Entre novamente pela Loja.",
     open_there: "Abra a Loja no computador do servidor e conecte este serviço.",
+    allow_awake: "Nas configurações, no computador do servidor, permita impedir a suspensão.",
     flow: [
         "Um passo atrasou",
         "O primeiro item está pronto para você ver",
@@ -541,6 +543,7 @@ const EN: Words = Words {
     visitor_waits: "A visitor of the site wants to talk to a person.",
     sign_in_ended: "Ended your sign-in. Sign in again in the Store.",
     open_there: "Open the Store on the computer of the server and connect this service.",
+    allow_awake: "In the settings, on the computer of the server, allow it to stay awake.",
     flow: [
         "A step is late",
         "The first item is ready for you to see",

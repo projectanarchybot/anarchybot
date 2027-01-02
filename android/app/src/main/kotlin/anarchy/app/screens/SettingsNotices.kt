@@ -242,7 +242,7 @@ private fun OnThisPhone(activity: MainActivity) {
     var denied by remember { mutableStateOf(false) }
     val deliverer = remember(choices.notices) { Deliverer.name(activity) }
     Say(deliverer?.let(w::app_noticesBy) ?: w.app_noticesNone, color = muted)
-    if (denied) Failure(w.app_noticesDenied)
+    if (denied) Refused(w.app_noticesDenied)
 
     fun turnOn() {
         choices.notices(true)

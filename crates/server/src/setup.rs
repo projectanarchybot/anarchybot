@@ -5,7 +5,7 @@ use std::{env, ffi::OsString, io, iter, path::Path, path::PathBuf, sync::Arc, ti
 
 use anarchy_core::CoreError;
 use anarchy_desk::{Choice, VERB};
-use anarchy_platform::{machine, program};
+use anarchy_platform::{Remedy, machine, program};
 use serde::Serialize;
 use tokio::{
     net::TcpStream,
@@ -16,7 +16,8 @@ use tokio::{
 use crate::{
     App,
     anywhere::Sensitive,
-    awake, by_the_clock,
+    awake::{self, Keeper},
+    by_the_clock,
     desk::Refused,
     session::{Session, reply},
     wire::{Command, Payload, Reason},
@@ -74,6 +75,10 @@ pub(crate) struct Upkeep {
     /// Whether the computer is kept from sleeping. Absent where that is not for the program.
     #[serde(skip_serializing_if = "Option::is_none")]
     awake: Option<awake::State>,
+    /// What one button does about a refusal: `allow` or `settings` at the computer of the
+    /// server, `away` anywhere else.
+    #[serde(rename = "awakeFix", skip_serializing_if = "Option::is_none")]
+    awake_fix: Option<&'static str>,
     /// Where new bots work.
     folder: String,
     /// The window and the icon by the clock. Absent where there are none to choose.
@@ -93,7 +98,8 @@ impl Session {
                 let turned = self.set_autostart(on, code).await;
                 turned.map(|()| Some(Turned::Autostart(on)))
             }
-            Command::SetAwake { on, code } => {
+            Command::SetAwake { fix: true, .. } => return self.fix_awake(request),
+            Command::SetAwake { on, code, .. } => {
                 let turned = self.set_awake(on, code).await;
                 turned.map(|state| Some(Turned::Awake(state)))
             }
@@ -111,7 +117,7 @@ impl Session {
             _ => return,
         };
         let done = match done {
-            Ok(turned) => upkeep(&self.app, self.needs_code(), turned)
+            Ok(turned) => upkeep(&self.app, self.needs_code(), self.at.here, turned)
                 .await
                 .map_err(Refused::from),
             Err(refused) => Err(refused),
@@ -136,29 +142,43 @@ impl Session {
     fn ask_computer(&self, request: u64, command: Command) {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
-        let needs_code = self.needs_code();
+        let (needs_code, here) = (self.needs_code(), self.at.here);
         self.app.spawn(async move {
             let done = match command {
-                Command::Upkeep => upkeep(&app, needs_code, None).await.map(Payload::Upkeep),
+                Command::Upkeep => {
+                    let kept = upkeep(&app, needs_code, here, None).await;
+                    kept.map(Payload::Upkeep)
+                }
                 _ => Ok(Payload::Computer(computer(&app).await)),
             };
             sender.send(reply(request, done.map(Some)));
         });
     }
 
-    /// One the system does not take when asked is not kept, so that nothing is left asked for.
+    /// What the button beside a refusal does, at the computer only: the person answers there
+    /// what the system asks, which takes as long as they take.
+    fn fix_awake(&self, request: u64) {
+        let remedy = self.app.awake.as_ref().and_then(Keeper::remedy);
+        let Some(remedy) = remedy.filter(|_| self.at.here) else {
+            let why = "the sleep of this computer is not for this page to allow";
+            return self.answer(request, Err(Refused::As(Reason::Invalid, why)));
+        };
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        let needs_code = self.needs_code();
+        self.app.spawn(async move {
+            let done = remedied(&app, remedy, needs_code).await;
+            sender.send(reply(request, done.map(|kept| Some(Payload::Upkeep(kept)))));
+        });
+    }
+
     async fn set_awake(&self, on: bool, code: Option<String>) -> Result<awake::State, Refused> {
         self.allowed_to_turn(on, code, Sensitive::SetAwake)?;
         let Some(keeper) = &self.app.awake else {
             let why = "the sleep of this computer is not for the program to hold";
             return Err(Refused::As(Reason::Invalid, why));
         };
-        self.app.core.set_keep_awake(on).await?;
-        let state = keeper.settle(&self.app.core).await?;
-        if state == awake::State::Refused {
-            self.app.core.set_keep_awake(false).await?;
-        }
-        Ok(state)
+        Ok(turn_awake(&self.app, keeper, on).await?)
     }
 
     async fn set_autostart(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
@@ -177,6 +197,29 @@ impl Session {
     }
 }
 
+/// One the system does not take when asked is not kept, so that nothing is left asked for.
+async fn turn_awake(app: &App, keeper: &Keeper, on: bool) -> Result<awake::State, CoreError> {
+    app.core.set_keep_awake(on).await?;
+    let state = keeper.settle(&app.core).await?;
+    if state == awake::State::Refused {
+        app.core.set_keep_awake(false).await?;
+    }
+    Ok(state)
+}
+
+async fn remedied(app: &App, remedy: Remedy, needs_code: bool) -> Result<Upkeep, CoreError> {
+    let Some(keeper) = &app.awake else {
+        return upkeep(app, needs_code, true, None).await;
+    };
+    // Settings that open change nothing by themselves, and the refusal stays said.
+    let state = if keeper.apply().await && remedy == Remedy::Allow {
+        turn_awake(app, keeper, true).await?
+    } else {
+        awake::State::Refused
+    };
+    upkeep(app, needs_code, true, Some(Turned::Awake(state))).await
+}
+
 /// What a change of the upkeep just did.
 enum Turned {
     Autostart(bool),
@@ -185,7 +228,12 @@ enum Turned {
 
 /// `turned` is what was just done, which the computer is not asked again: on Windows each question
 /// starts a program, and takes seconds on a busy one.
-async fn upkeep(app: &App, needs_code: bool, turned: Option<Turned>) -> Result<Upkeep, CoreError> {
+async fn upkeep(
+    app: &App,
+    needs_code: bool,
+    here: bool,
+    turned: Option<Turned>,
+) -> Result<Upkeep, CoreError> {
     let autostart = match (&turned, &app.autostart) {
         (Some(Turned::Autostart(on)), _) => Some(*on),
         (_, Some(_)) => {
@@ -199,10 +247,22 @@ async fn upkeep(app: &App, needs_code: bool, turned: Option<Turned>) -> Result<U
         (_, Some(keeper)) => Some(keeper.settle(&app.core).await?),
         (_, None) => None,
     };
+    let awake_fix = match awake {
+        Some(awake::State::Refused) if !here => Some("away"),
+        Some(awake::State::Refused) => {
+            let remedy = app.awake.as_ref().and_then(Keeper::remedy);
+            remedy.map(|remedy| match remedy {
+                Remedy::Allow => "allow",
+                Remedy::Settings => "settings",
+            })
+        }
+        _ => None,
+    };
     let folder = app.core.bots_folder().await?;
     Ok(Upkeep {
         autostart,
         awake,
+        awake_fix,
         folder: app.home.shorten(&folder),
         opening: by_the_clock::opening(app),
         needs_code,

@@ -12,7 +12,7 @@ const PAGES: Record<Engine, Page> = {
   claude: { address: 'https://claude.ai/oauth/authorize', takesCode: true },
   codex: { address: 'https://auth.openai.com/codex/device', code: 'KD7F-4MQ2R' },
   // Whatever is no account is another tool.
-  acp: { address: 'https://www.kimi.com/code/authorize_device', code: 'WXYZ-9K2Q' },
+  acp: { address: 'https://www.kimi.com/code/authorize_device?user_code=WXYZ-9K2Q', code: 'WXYZ-9K2Q' },
 }
 
 /** The other tools that sign in unlike the first of them. */

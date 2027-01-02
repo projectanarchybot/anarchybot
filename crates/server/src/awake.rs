@@ -4,7 +4,7 @@
 use std::{sync::Arc, time::Duration};
 
 use anarchy_core::{Core, CoreError};
-use anarchy_platform::{Hold, Power};
+use anarchy_platform::{Hold, Power, Remedy};
 use serde::Serialize;
 use tokio::{sync::Mutex, task::spawn_blocking, time::sleep};
 
@@ -56,6 +56,24 @@ impl Keeper {
         Self {
             awake,
             held: Arc::default(),
+        }
+    }
+
+    /// What one button does where the computer does not take it.
+    pub(crate) fn remedy(&self) -> Option<Remedy> {
+        self.awake.power.remedy()
+    }
+
+    /// Does it, waiting for the person where the system asks them; whether it was done.
+    pub(crate) async fn apply(&self) -> bool {
+        let power = Arc::clone(&self.awake.power);
+        match spawn_blocking(move || power.apply()).await {
+            Ok(Ok(())) => true,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "the sleep of the computer was not allowed");
+                false
+            }
+            Err(_) => false,
         }
     }
 

@@ -1,14 +1,26 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
-/** Writes a tool of the person on the settings and tries it, and returns the dialog, not saved yet. */
-export async function tryOwnTool(page: Page, name: string, command: string): Promise<Locator> {
-  const tools = page.getByRole('region', { name: 'Outras ferramentas' })
-  await tools.getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
-  await page.getByRole('button', { name: /Uma ferramenta sua/ }).click()
-  const own = page.getByRole('dialog', { name: 'Uma ferramenta sua' })
-  await own.getByRole('textbox', { name: 'Nome' }).fill(name)
-  await own.getByRole('textbox', { name: 'Comando' }).fill(command)
-  await own.getByRole('button', { name: 'Testar' }).click()
-  await expect(own.getByRole('status')).toContainText('pede permissão antes de agir')
-  return own
+/**
+ * A tool the person added before: no screen writes a command any more, so the server is told of it
+ * over the connection of the page, as the screen told it.
+ */
+export async function toolThere(page: Page, name: string, command: string): Promise<void> {
+  const refused = await page.evaluate(
+    (tool) =>
+      new Promise<string | undefined>((done) => {
+        const socket = new WebSocket(`ws://${location.host}/live`)
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ type: 'start', open: [] }))
+          socket.send(JSON.stringify({ type: 'saveTool', request: 1, ...tool }))
+        }
+        socket.onmessage = ({ data }) => {
+          const frame = JSON.parse(String(data)) as { type: string; request?: number; reason?: string }
+          if (frame.type !== 'reply' || frame.request !== 1) return
+          socket.close()
+          done(frame.reason)
+        }
+      }),
+    { name, command },
+  )
+  expect(refused).toBeUndefined()
 }

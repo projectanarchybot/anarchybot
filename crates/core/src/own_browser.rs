@@ -176,7 +176,7 @@ impl OwnBrowser {
             BrowserState::ToCome
         } else {
             BrowserState::Lacks {
-                fixable: program::can_prepare_browser(),
+                fixable: program::can_ask_as_root(),
             }
         }
     }

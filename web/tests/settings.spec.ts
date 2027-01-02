@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSettings as open } from './openSettings'
-import { tryOwnTool } from './ownTool'
-import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp, backupOptions, restoreCopies } from './regions'
+import { backupCard, card, dialog, disconnectTelegram, enterKimi, tieWhatsapp, backupOptions, restoreCopies } from './regions'
 
 const openSettings = (page: Page, part: string, more = '') => open(page, part, `scene=still${more}`)
 
@@ -270,8 +269,8 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(form).toContainText('A mensagem já está escrita')
   await expect(form).not.toContainText('K7QM4XWP')
   await expect(token).toHaveCount(0)
-  // The same code, drawn for the camera of a phone.
-  await expect(form.getByRole('img', { name: 'Desenho que abre a conversa no Telegram' })).toBeVisible()
+  // No picture for a camera: the link alone opens the chat.
+  await expect(form.getByRole('img')).toHaveCount(0)
   await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toHaveAttribute('href', 'https://t.me/seu_time_bot?start=K7QM4XWP')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
   await expect(places).toContainText('Falta abrir a conversa')
@@ -349,9 +348,7 @@ test('a tool of the list is installed only after a yes, and is signed in to on i
   await consent.getByRole('button', { name: 'Instalar' }).click()
 
   const installing = dialog(page, 'Instalando o Kimi Code')
-  await installing.getByRole('button', { name: 'Entrar' }).click()
-  const entering = dialog(page, 'Entrar no Kimi Code')
-  await expect(entering).toContainText('WXYZ-9K2Q')
+  const entering = await enterKimi(page)
   await expect(entering.getByRole('link', { name: 'Abrir kimi.com' })).toBeVisible()
   // The made-up person enters on the page, and both windows close by themselves.
   await expect(entering).toHaveCount(0)
@@ -359,15 +356,12 @@ test('a tool of the list is installed only after a yes, and is signed in to on i
   await expect(tools).toContainText('Kimi Code')
 })
 
-test('a tool of the person is tried, saved and removed', async ({ page }) => {
-  await openSettings(page, 'provedores')
+test('a tool the person had is removed', async ({ page }) => {
+  await openSettings(page, 'provedores', 'scene=still&tool=own')
   const tools = card(page, 'Outras ferramentas')
 
-  const own = await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
-  await own.getByRole('button', { name: 'Salvar' }).click()
-  await expect(own).toHaveCount(0)
-
   await tools.getByRole('button', { name: /^Assistente da loja/ }).click()
+  const own = dialog(page, 'Assistente da loja')
   await own.getByRole('button', { name: 'Remover ferramenta' }).click()
   await dialog(page, 'Remover Assistente da loja?').getByRole('button', { name: 'Remover ferramenta' }).click()
   await expect(tools).not.toContainText('Assistente da loja')

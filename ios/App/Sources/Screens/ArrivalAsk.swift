@@ -18,18 +18,23 @@ struct ArrivalAsk: ViewModifier {
     func body(content: Content) -> some View {
         let shown = waiting
         content
-            .sheet(item: Binding(get: { shown }, set: { if $0 == nil, let shown { left.insert(shown.id) } })) {
-                ArrivalSheet(graph: graph, arrival: $0)
+            .sheet(item: Binding(get: { shown }, set: { if $0 == nil, let shown { left.insert(shown.id) } })) { arrival in
+                ArrivalSheet(arrival: arrival) { yes in
+                    guard let session = graph.session else { return "offline" }
+                    return await session.refusal(.answerArrival(arrival.id, yes: yes))
+                }
             }
             .onChange(of: phase) { if phase == .background { left = [] } }
     }
 }
 
-private struct ArrivalSheet: View {
+/// The ask by itself, which the test of the screen draws with no server behind it.
+struct ArrivalSheet: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
-    let graph: Graph
     let arrival: Arrival
+    /// Takes the answer to the server: why it refused it, if it did.
+    let answer: (Bool) async -> String?
     @State var failure = ""
     @State var sent = false
 
@@ -50,8 +55,8 @@ private struct ArrivalSheet: View {
             Failure(text: failure)
         } foot: {
             HStack(spacing: 8) {
-                PillButton(text: pages.arrival_notMine, fill: .quiet, wide: true) { answer(false) }
-                PillButton(text: pages.arrival_mine, fill: .strong, wide: true) { answer(true) }
+                PillButton(text: pages.arrival_notMine, fill: .quiet, wide: true) { say(false) }
+                PillButton(text: pages.arrival_mine, fill: .strong, wide: true) { say(true) }
                     .accessibilityIdentifier("arrivalYes")
             }
             .disabled(sent)
@@ -59,12 +64,11 @@ private struct ArrivalSheet: View {
     }
 
     /// The one who waits leaves the workspace once the answer is taken, and the sheet with it.
-    private func answer(_ yes: Bool) {
-        guard let session = graph.session else { return }
+    private func say(_ yes: Bool) {
         sent = true
         failure = ""
         Task {
-            let reason = await session.refusal(.answerArrival(arrival.id, yes: yes))
+            let reason = await answer(yes)
             failure = words.refused(reason)
             sent = reason == nil
         }

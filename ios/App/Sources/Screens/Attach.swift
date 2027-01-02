@@ -56,7 +56,7 @@ struct AttachMenu: View {
             }
             PillButton(text: words.app_photos, wide: true) { choosing = true }
             PillButton(text: words.app_files, wide: true) { browsing = true }
-            if denied { Failure(text: words.app_noCamera) }
+            if denied { Refused(text: words.app_noCamera) }
             PillButton(text: words.cancel, fill: .quiet, wide: true, action: done)
         }
         .photosPicker(isPresented: $choosing, selection: $photos, matching: .any(of: [.images, .videos]))

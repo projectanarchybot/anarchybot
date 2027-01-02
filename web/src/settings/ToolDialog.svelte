@@ -26,7 +26,7 @@
 {:else if tool}
   <Dialog title={tool.name} submitLabel={tool.signIn ? words.enter : t.close} {onclose} onsubmit={() => (tool.signIn ? (entering = true) : onclose())}>
     <div class="flex flex-col items-start gap-3.5">
-      <p class="text-13 text-muted">{[tool.version && words.version(tool.version), tool.licence, tool.from && words.from(tool.from)].filter(Boolean).join(' · ')}</p>
+      <p class="text-13 text-muted empty:hidden">{[tool.version && words.version(tool.version), tool.licence, tool.from && words.from(tool.from)].filter(Boolean).join(' · ')}</p>
       {#if tool.unasked}<p class="text-13 text-orange-ink">{words.unasked}</p>{/if}
       {#if !tool.signedIn && !tool.signIn}<p class="text-13 text-muted">{words.noWay}</p>{/if}
       <RemoveTool {tool} onremoved={onclose} />

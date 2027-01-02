@@ -5,10 +5,27 @@
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::unix::process::CommandExt,
+    path::Path,
     process::{Child, ChildStdin, Command, Stdio},
 };
 
-use crate::{Hold, Power};
+use crate::{Hold, Power, Remedy, program};
+
+/// Lets the one who asked hold the sleep of the computer, and nothing else.
+const ALLOW: &str = r#"set -e
+user=$(id -nu "$PKEXEC_UID")
+case "$user" in '' | *[!A-Za-z0-9._-]*) exit 1 ;; esac
+mkdir -p /etc/polkit-1/rules.d
+printf 'polkit.addRule(function(action, subject) {\n    if (action.id == "org.freedesktop.login1.inhibit-block-sleep" && subject.user == "%s") return polkit.Result.YES;\n});\n' "$user" >/etc/polkit-1/rules.d/49-anarchy-bot-awake.rules
+"#;
+
+/// The settings of energy of the desktops that have them in a program of their own.
+const ENERGY: [(&str, &str); 2] = [
+    ("gnome-control-center", "power"),
+    ("systemsettings", "kcm_powerdevilprofilesconfig"),
+];
+/// And that of macOS, which the system opens by this address.
+const BATTERY: &str = "x-apple.systempreferences:com.apple.Battery-Settings.extension";
 
 /// Why it is held, shown by the systems that list what holds them.
 const WHY: &str = "The server has to stay reachable";
@@ -28,7 +45,7 @@ impl System {
 impl Power for System {
     #[cfg(target_os = "linux")]
     fn on_battery(&self) -> bool {
-        supplied_by_battery(std::path::Path::new("/sys/class/power_supply"))
+        supplied_by_battery(Path::new("/sys/class/power_supply"))
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -45,6 +62,36 @@ impl Power for System {
             desktop: holder_of_desktop(),
         }))
     }
+
+    fn remedy(&self) -> Option<Remedy> {
+        if cfg!(target_os = "macos") {
+            return Some(Remedy::Settings);
+        }
+        if program::can_ask_as_root() {
+            return Some(Remedy::Allow);
+        }
+        let there = program::has_screen() && energy_program().is_some();
+        there.then_some(Remedy::Settings)
+    }
+
+    fn apply(&self) -> io::Result<()> {
+        if cfg!(target_os = "macos") {
+            return program::open_in_browser(BATTERY);
+        }
+        if program::can_ask_as_root() {
+            return program::ask_as_root(ALLOW, &[]);
+        }
+        let (name, page) = energy_program().ok_or(io::ErrorKind::NotFound)?;
+        let mut opened = Command::new(name).arg(page).stdin(Stdio::null()).spawn()?;
+        // The window stays for as long as the person wants, and is waited for aside.
+        std::thread::spawn(move || opened.wait());
+        Ok(())
+    }
+}
+
+fn energy_program() -> Option<(&'static str, &'static str)> {
+    let there = |(name, _): &(&str, &str)| program::find(Path::new(name)).is_some();
+    ENERGY.into_iter().find(there)
 }
 
 struct Held {
@@ -142,7 +189,7 @@ fn holder(mut command: Command) -> io::Result<Holder> {
 
 /// A battery of the computer itself being used up, with nothing that supplies it plugged in.
 #[cfg(target_os = "linux")]
-fn supplied_by_battery(supplies: &std::path::Path) -> bool {
+fn supplied_by_battery(supplies: &Path) -> bool {
     let mut discharging = false;
     for supply in std::fs::read_dir(supplies).into_iter().flatten().flatten() {
         let said = |name: &str| {

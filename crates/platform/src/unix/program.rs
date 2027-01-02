@@ -137,9 +137,9 @@ fn absent(listed: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether [`prepare_browser`] can ask for what is lacking in a window of the system.
+/// Whether [`ask_as_root`] can ask the person in a window of the system.
 #[must_use]
-pub fn can_prepare_browser() -> bool {
+pub fn can_ask_as_root() -> bool {
     cfg!(target_os = "linux") && has_screen() && find(Path::new("pkexec")).is_some()
 }
 
@@ -155,8 +155,19 @@ pub fn prepare_browser(folder: &Path) -> io::Result<()> {
         .to_str()
         .filter(|folder| !folder.contains(['"', '\\', '\n']))
         .ok_or(io::ErrorKind::InvalidInput)?;
+    ask_as_root(PREPARE, &[folder])
+}
+
+/// Runs `script` as the owner of the system, which asks the person for the password in its own
+/// window and says in `PKEXEC_UID` who asked.
+///
+/// # Errors
+///
+/// Fails when the person says no, or the script does.
+pub fn ask_as_root(script: &str, arguments: &[&str]) -> io::Result<()> {
     let done = Command::new("pkexec")
-        .args(["/bin/sh", "-c", PREPARE, "sh", folder])
+        .args(["/bin/sh", "-c", script, "sh"])
+        .args(arguments)
         .stdin(Stdio::null())
         .status()?;
     match done.success() {

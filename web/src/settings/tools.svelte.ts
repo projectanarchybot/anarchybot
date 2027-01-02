@@ -17,7 +17,7 @@ class Tools {
     return installing && isCliEngine(installing.id) ? installing : undefined
   }
 
-  async ask(app: App, question: Exclude<ToolQuestion, { type: 'tryTool' }>): Promise<void> {
+  async ask(app: App, question: ToolQuestion): Promise<void> {
     this.status = await app.ask(question)
   }
 }
@@ -69,5 +69,5 @@ export function enterOnceInstalled(settings: () => Settings, enter: (account: Ac
   })
 }
 
-/** What stands before the name of a tool: its mark, or the drawing of one that the person added. */
+/** What stands before the name of a tool: its mark, or the drawing of one that the person had added. */
 export const toolLead = (id: string) => ({ icon: 'squareTerminal', tone: 'violet', mark: markOf(id) }) as const

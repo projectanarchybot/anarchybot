@@ -60,6 +60,8 @@
   }}
   {onclose}
 >
+  <!-- Without the advanced mode one that was there is only named and removed. -->
+  {#if app.advanced}
   <Field label={t.services.address}>
     {#snippet children(field)}
       <input class="control h-12 max-mid:text-16" type="url" autocomplete="off" required placeholder="http://localhost:11434/v1" {...field} bind:value={address} />
@@ -82,4 +84,5 @@
       <textarea class="control min-h-24 py-3 max-mid:text-16" autocomplete="off" required placeholder={t.services.modelsHint} {...field} bind:value={typed}></textarea>
     {/snippet}
   </Field>
+  {/if}
 </ItemDialog>

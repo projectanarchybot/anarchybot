@@ -23,6 +23,9 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -35,11 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.KSerializer
 
@@ -215,6 +220,25 @@ fun ApprovalCard(
 fun Failure(text: String) {
     if (text.isEmpty()) return
     Say(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = LocalColors.current.redInk)
+}
+
+/** What the device refused the app, with the way to where it is allowed. */
+@Composable
+fun Refused(text: String) {
+    Failure(text)
+    SettingsButton()
+}
+
+/** Opens the page of the app in the settings of the device. */
+@Composable
+fun SettingsButton(height: Dp = 48.dp) {
+    val context = LocalContext.current
+    val page = Uri.fromParts("package", context.packageName, null)
+    Button(
+        LocalWords.current.app_openSettings,
+        { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, page)) },
+        height = height,
+    )
 }
 
 /** Asks the server something a sheet waits for: what came, or why nothing did. */

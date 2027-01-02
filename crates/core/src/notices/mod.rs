@@ -193,6 +193,8 @@ pub(crate) enum Happened {
     /// This person asks to be reminded, where their devices are, of a service to link at the
     /// computer of the server.
     OpenThere { name: String, person: PersonId },
+    /// The same, of the computer of the server, which did not let the program keep it awake.
+    AllowAwake { person: PersonId },
     /// A new version waits, since somebody used the server every night it could be taken.
     UpdateWaiting,
     /// The memory of the machine is nearly full.
@@ -293,6 +295,7 @@ enum Kind {
     VisitorWaits,
     SignInEnded,
     OpenThere,
+    AllowAwake,
     Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
@@ -395,6 +398,7 @@ impl Kind {
             // Nor that everything of this computer now goes to another.
             | Self::CopiesAgreed(_)
             | Self::OpenThere
+            | Self::AllowAwake
             | Self::Unread
             | Self::Trial => true,
         }
@@ -568,6 +572,7 @@ impl Notice {
             (None, Kind::SignInEnded | Kind::OpenThere) => {
                 ("store".to_owned(), "#/prontos".to_owned())
             }
+            (None, Kind::AllowAwake) => ("awake".to_owned(), "#/configuracoes/programa".to_owned()),
             (None, Kind::StandAsked | Kind::Standing) => ("standing".to_owned(), "#/".to_owned()),
             (None, Kind::PersonLeaving) => ("person-leaving".to_owned(), "#/".to_owned()),
             (None, Kind::UpdateWaiting) => {
@@ -991,6 +996,10 @@ impl Inner {
             Happened::OpenThere { name, person } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::OpenThere, name)
+            },
+            Happened::AllowAwake { person } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::AllowAwake, PROGRAM)
             },
             Happened::ToldApart {
                 conversation_id,
@@ -1454,6 +1463,7 @@ impl Inner {
                 | Kind::AnotherMayPretend
                 | Kind::GotIn
                 | Kind::OpenThere
+                | Kind::AllowAwake
         ) || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
@@ -1749,6 +1759,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::VisitorWaits => words.visitor_waits,
         Kind::SignInEnded => words.sign_in_ended,
         Kind::OpenThere => words.open_there,
+        Kind::AllowAwake => words.allow_awake,
         Kind::ToldApart => words.told_apart,
         Kind::StandAsked => words.stand_asked,
         Kind::Standing => words.standing,
