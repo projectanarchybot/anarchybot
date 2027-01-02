@@ -8,7 +8,8 @@ let careCommandsSent = [
     "removeServer", "giveUpRemoval", "moments", "ahead", "goBack", "general", "lookProgram", "updateProgram",
     "setBotsPaused", "postponeRestart", "accountEnter", "accountEntry", "accountCode", "accountStop",
     "accountLeave", "tools", "installTool", "updateTool", "stopInstalling", "setLimit", "setDayLimit",
-    "endSession", "endLink", "shareLocation", "confirmPerson",
+    "endSession", "endLink", "shareLocation", "confirmPerson", "restart", "setSelfUpdate", "setTimeZone",
+    "setServerName", "careAlone", "setCareAlone", "toolsInDay", "setToolsInDay", "setUpdates",
 ]
 
 /// For the owners, while the server is being removed. `at` is when the erasing starts, absent while the backup
@@ -96,13 +97,42 @@ public struct ServerProgram: Codable, Sendable, Equatable {
     public var busy: String?
     public var problem: String?
     public var wentBack: GoneBack?
+    @Lenient public var selfUpdate: Bool = false
+    /// A package of the system installed it: only whoever installs it there changes it.
+    @Lenient public var packaged: Bool = false
+    @Lenient public var atNight: Bool = false
+    @Lenient public var test: Bool = false
 
     /// A newer version, apart from the one that was just gone back from, which is no news.
     public var newer: String? { latest == wentBack?.version ? nil : latest }
 }
 
+/// The zone of the server: `fixed` when somebody chose one.
+public struct ServerTime: Codable, Sendable, Equatable {
+    public var fixed: String?
+    public var zone: String?
+}
+
+/// A bot at work, which a restart waits for.
+public struct AtWork: Codable, Sendable, Equatable {
+    public var agentId: String
+    @Lenient public var title: String = ""
+}
+
 public struct General: Codable, Sendable, Equatable {
     public var program: ServerProgram?
+    public var time: ServerTime?
+    @Lenient public var atWork: [AtWork] = []
+}
+
+/// What the server resolves by itself in the calm hour.
+public struct CareAlone: Codable, Sendable, Equatable {
+    @Lenient public var on: Bool = false
+    @Lenient public var space: Bool = false
+}
+
+public struct ToolsInDay: Codable, Sendable, Equatable {
+    @Lenient public var on: Bool = false
 }
 
 /// Whether the backups already go somewhere.
@@ -260,6 +290,27 @@ extension Command {
     public static func updateProgram() -> Command { care("updateProgram") }
     public static func setBotsPaused(_ paused: Bool) -> Command { care("setBotsPaused", ["paused": .flag(paused)]) }
     public static func postponeRestart() -> Command { care("postponeRestart") }
+
+    /// Without `atOnce` it waits for the bots to finish.
+    public static func restart(atOnce: Bool) -> Command { care("restart", ["atOnce": .flag(atOnce)]) }
+    public static func setSelfUpdate(_ on: Bool) -> Command { care("setSelfUpdate", ["on": .flag(on)]) }
+    /// Without a zone the server follows its computer.
+    public static func setTimeZone(_ zone: String?) -> Command { care("setTimeZone", ["zone": zone.map(Value.text)]) }
+    /// With nothing written, the server goes back to the name of its computer.
+    public static func setServerName(_ name: String) -> Command { care("setServerName", ["name": .text(name)]) }
+
+    public static func setUpdates(atNight: Bool, test: Bool) -> Command {
+        care("setUpdates", ["atNight": .flag(atNight), "test": .flag(test)])
+    }
+
+    public static func careAlone() -> Command { care("careAlone") }
+
+    public static func setCareAlone(on: Bool, space: Bool) -> Command {
+        care("setCareAlone", ["on": .flag(on), "space": .flag(space)])
+    }
+
+    public static func toolsInDay() -> Command { care("toolsInDay") }
+    public static func setToolsInDay(_ on: Bool) -> Command { care("setToolsInDay", ["on": .flag(on)]) }
 
     /// Nothing is erased for five minutes, in which `giveUpRemoval` stops it. `code` is the confirmation of
     /// who it is, where one is asked for.

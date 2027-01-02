@@ -63,7 +63,8 @@ const TABLES = [
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
   'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems', 'settingsSections.names', 'settingsSections.notes', 'finding.words',
-  'notices.chimes', 'inside.aboutNames', 'settingsSections.about',
+  'notices.chimes', 'inside.aboutNames', 'settingsSections.about', 'ties.tell.kinds', 'ties.tell.results', 'notices.places', 'notices.missedWhy',
+  'ties.tell.states', 'leaving.months', 'leaving.audioDays',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Map([
@@ -93,16 +94,24 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'finding.label', 'finding.none', 'finding.words', 'notices.levels', 'notices.chimes',
   'notices.requests', 'notices.requestsNote', 'notices.answers', 'notices.answersNote', 'notices.routines',
   'notices.routinesNote', 'notices.reminders', 'notices.remindersNote', 'notices.limit', 'notices.limitNote', 'notices.way',
-  'notices.browser', 'notices.off', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.notConnected', 'notices.exceptions',
+  'settingsPage.languageNote', 'voice.manage', 'voice.readyShort', 'conversing.cardsShort', 'mode.helpShort',
+  'notices.browser', 'notices.off', 'notices.on', 'notices.thisPhone', 'notices.test', 'notices.testing',
+  'notices.arrived', 'notices.missed', 'notices.places', 'notices.missedWhy', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.notConnected', 'notices.exceptions',
   'offering.ofBot', 'offering.approval', 'offering.topics', 'offering.spends', 'offering.title', 'offering.reach',
   'offering.calm', 'offering.normal', 'offering.active', 'offering.halved', 'offering.howMany', 'offering.quiet',
   'offering.quietDetail', 'offering.quietOff', 'offering.quietFrom', 'offering.quietTo', 'profileYear', 'youCard.title',
-  'youCard.edit', 'youCard.forBots', 'outOfOffice.title', 'helpDesk.title', 'helpDesk.note', 'mode.title', 'mode.help',
-  'way.title', 'rules.title', 'deeds.title', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'conversing.cards',
+  'youCard.edit', 'youCard.forBots', 'outOfOffice', 'helpDesk.title', 'helpDesk.note', 'mode.title', 'mode.help',
+  'way.title', 'rules', 'deeds.title', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'conversing.cards',
   'conversing.cardsNote', 'models.areConnected', 'models.noneConnected', 'models.connected',
   // The settings, a section for each subject.
-  'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'rules.help', 'standing.note', 'vault.note',
-  'sites.listNote', 'sites.dataNote', 'ties.notes.help', 'ties.tell.help', 'places.note']
+  'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'standing', 'vault.note',
+  'sites.listNote', 'sites.dataNote', 'ties.notes.help', 'ties.tell', 'places.note',
+  // What the screens of the settings that used to open the web say.
+  'leaving', 'care.alone', 'preparing.server.change', 'preparing.server.name', 'preparing.server.help',
+  'preparing.server.unnamed', 'general.selfUpdate', 'general.selfUpdateHelp', 'general.available', 'general.restart',
+  'general.restartHelp', 'general.restarting', 'general.now', 'general.wait', 'general.restartAsk', 'general.atWork',
+  'general.goesOn', 'general.restartText', 'general.zone', 'general.zoneAuto', 'general.zoneHelp',
+  'general.current', 'general.neverLooked']
 /** What only the stores of the apps say: the words the web reads with its first screens stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',

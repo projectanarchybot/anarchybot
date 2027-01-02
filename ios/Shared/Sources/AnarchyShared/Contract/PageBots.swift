@@ -216,7 +216,10 @@ extension Command {
             ["agentId": .text(agentId), "audience": .text(use.audience), "people": Value(of: use.people)])
     }
 
-    static func deeds(_ agentId: String) -> Command { bots("deeds", ["agentId": .text(agentId)]) }
+    /// Without a bot, what all of them did for the person.
+    static func deeds(_ agentId: String?) -> Command {
+        bots("deeds", agentId.map { ["agentId": .text($0)] } ?? [:])
+    }
 
     public static func undoDeed(_ id: String) -> Command { bots("undoDeed", ["id": .text(id)]) }
 
@@ -273,8 +276,8 @@ extension Questions {
         Question("botPeople:\(agentId)", field: "botPeople") { _ in .botPeople(agentId) }
     }
 
-    public static func deeds(_ agentId: String) -> Question<[BotDeed]> {
-        Question("deeds:\(agentId)", field: "deeds") { _ in .deeds(agentId) }
+    public static func deeds(_ agentId: String?) -> Question<[BotDeed]> {
+        Question("deeds:\(agentId ?? "")", field: "deeds") { _ in .deeds(agentId) }
     }
 
     public static func madeBy(_ agentId: String) -> Question<[Made]> {

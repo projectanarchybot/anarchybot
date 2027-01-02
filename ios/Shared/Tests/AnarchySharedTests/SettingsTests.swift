@@ -58,6 +58,16 @@ private let viewer = Who(owns: false, manages: false, participates: false)
     #expect(SettingsCard.backup.address(member) == "#/configuracoes/backup")
 }
 
+// It catches a row of the settings that still opens the browser for what the app now does itself.
+@Test func whatTheAppHasAScreenOfDoesNotOpenTheWeb() {
+    let done: [SettingsCard] = [
+        .ausente, .sistema, .nome, .horario, .sozinho, .antigas, .regras, .confianca, .feitos, .voz, .modo, .onde,
+    ]
+    #expect(done.filter { !$0.native } == [])
+    // How the browser opens is not a thing of the phone.
+    #expect(SettingsCard(rawValue: "jeito") == nil)
+}
+
 // It catches a search that misses what is typed without accents, or finds what the person has not.
 @Test func theSearchFindsByNameAndByWhatPeopleCallIt() {
     let titles: [SettingsCard: String] = [

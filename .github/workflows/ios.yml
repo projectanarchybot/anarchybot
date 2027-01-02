@@ -3,7 +3,7 @@ name: iOS
 on:
   push:
     # Only where the app is changed, where work is joined and in what is out.
-    branches: ['ios*', 'juntar-*', main]
+    branches: ['ios*', 'juntar-*', 'ajustes-iphone', main]
     paths:
       - 'ios/**'
       - 'native/**'

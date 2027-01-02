@@ -457,11 +457,11 @@ final class FlowsTests: XCTestCase {
         // Read together with the example under it.
         let deadlines = NSPredicate(format: "label BEGINSWITH %@", pages.offering_topics_name["deadlines"] ?? "")
         let there: [(section: String, has: XCUIElement)] = [
-            ("perfil", element("privacy")), ("aparencia", element("fundo")), ("avisos", element("addException")),
+            ("perfil", element("privacy")), ("aparencia", element("fundo")), ("avisos", element("changeExceptions")),
             ("sugestoes", app.switches.matching(deadlines).firstMatch),
-            ("permissoes", element("web-regras")), ("dados", element("web-senhas")),
+            ("permissoes", element("ruleText")), ("dados", element("web-senhas")),
             ("dispositivos", element("leave")), ("provedores", element("accounts")),
-            ("bots", element("web-ritmo")), ("pessoas", element("page-pessoas")), ("servidor", element("web-nome")),
+            ("bots", element("web-ritmo")), ("pessoas", element("inviteName")), ("servidor", element("serverBackup")),
         ]
         for one in there {
             let row = element("section-\(one.section)")
@@ -498,8 +498,8 @@ final class FlowsTests: XCTestCase {
         tap(button(said.settings))
         tap(element("section-avisos"))
         // What the server answers comes above the switch and moves it.
-        seen(element("addException"))
-        tap(app.switches[said.app_noticesTurnOn].firstMatch.switches.firstMatch)
+        seen(element("level-all"))
+        tap(app.switches["noticesThisPhone"].firstMatch.switches.firstMatch)
         let allow = system.buttons["Allow"]
         if allow.waitForExistence(timeout: 10) { allow.tap() }
 

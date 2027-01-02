@@ -7,6 +7,7 @@ public let engineNames = ["claude": "Claude", "codex": "Codex"]
 /// Every command of the settings.
 let settingsCommandsSent = [
     "settings", "myYear", "noticeChoices", "setNoticeChoice", "setNotices", "quiet", "way", "offering",
+    "voiceRemove", "setMode",
 ]
 
 public struct NoticeKinds: Codable, Sendable, Equatable {
@@ -45,6 +46,8 @@ public func levelOf(push: NoticeKinds, chats: [NoticeKinds]) -> NoticeLevel? {
 
 public struct Tied: Codable, Sendable, Equatable {
     @Lenient public var tied: Bool = false
+    /// What is wrong with it, which the web says in full.
+    public var error: String?
 }
 
 public struct ServerNotices: Codable, Sendable, Equatable {
@@ -193,6 +196,9 @@ extension Command {
     }
 
     public static func settings() -> Command { setting("settings") }
+
+    public static func removeVoice() -> Command { setting("voiceRemove") }
+    public static func setMode(advanced: Bool) -> Command { setting("setMode", ["advanced": .flag(advanced)]) }
 
     /// `offset` is how far the clock here is ahead of UTC, in minutes.
     public static func myYear(offset: Int) -> Command { setting("myYear", ["offset": .number(Int64(offset))]) }

@@ -1,171 +1,12 @@
-// Everything of the server in one place, each thing with the button that solves it (web/src/care and the
-// Android ServerCare.kt): the card, what putting it right found, the backups to go back to, what happened and
-// the removal.
+// What opens over the screen of the server (web/src/care and the Android ServerCare.kt): what putting it right
+// found, the backups to go back to, what happened and the removal.
 import AnarchyShared
 import SwiftUI
 
 /// How often it is asked how far the looking goes.
 private let fixingEvery = Duration.milliseconds(700)
-/// And how the program fares, only while it is busy with itself.
-private let busyEvery = Duration.seconds(1)
 
-private enum CareSheet: String, Identifiable {
-    case repair, happened, remove
-    var id: String { rawValue }
-}
-
-struct ServerCareCard: View {
-    @Environment(\.words) var words
-    @Environment(\.pages) var pages
-    @Environment(\.dynamicTypeSize) private var letters
-    let graph: Graph
-    let way: Way
-    let settings: ServerSettings
-    /// Does it and asks for the settings again.
-    let change: @MainActor ([Command]) -> Void
-    @State private var checkup: Checkup?
-    @State private var space: Space?
-    @State private var program: ServerProgram?
-    @State private var failed = ""
-    @State private var opened: CareSheet?
-
-    private var online: Bool { graph.team.link == .online }
-    private var paused: Bool { graph.team.workspace?.botsPaused == true }
-
-    var body: some View {
-        Card {
-            head
-            Failure(text: failed)
-            programRow
-            backupRow
-            spaceRow
-            SwitchLine(
-                label: pages.care_server_bots,
-                on: Binding(get: { !paused }, set: { on in Task { await tend(.setBotsPaused(!on)) } }),
-                help: paused ? pages.care_server_pausedHelp : pages.care_server_pauseHelp)
-            Divider()
-            doors
-            PillButton(text: pages.care_removing_open, fill: .quiet, wide: true) { opened = .remove }
-                .accessibilityIdentifier("removeServer")
-        }
-        .task(id: online) {
-            if online {
-                await look()
-                await tend(.general())
-            }
-        }
-        .task(id: program?.busy) {
-            while program?.busy != nil, (try? await Task.sleep(for: busyEvery)) != nil {
-                await tend(.general())
-            }
-        }
-        .sheet(item: $opened) { sheet in
-            Group {
-                switch sheet {
-                case .repair:
-                    RepairSheet(graph: graph, way: way, settings: settings) {
-                        Task { await look() }
-                        change([])
-                    }
-                case .happened: HappenedSheet(graph: graph)
-                case .remove: RemoveSheet(graph: graph, settings: settings)
-                }
-            }
-            // The card goes quiet without a network; what rose from it must still close.
-            .environment(\.isEnabled, true)
-        }
-    }
-
-    private var head: some View {
-        Flow(spacing: 12) {
-            Icon(art: Icons.server, ink: Tint.green, size: 24, lit: true)
-            Title(graph.team.workspace?.serverName ?? pages.settingsPage_groups["tudo"] ?? "", size: Letters.s16)
-            if let checkup {
-                if checkup.problems.isEmpty {
-                    Tag(pages.care_server_fine, dot: Tint.green)
-                } else {
-                    Tag(pages.care_server_attention, ink: Tint.orangeInk, fill: Tint.orangeSoft)
-                }
-            }
-        }
-    }
-
-    private var programRow: some View {
-        DetailRow(
-            title: pages.care_server_program, detail: said(of: program, pages), wrong: program?.problem != nil
-        ) {
-            // The image of a container is changed where it is run.
-            if let program, !program.contained {
-                let update = program.latest != nil
-                PillButton(text: update ? pages.general_update : pages.general_look, height: 44) {
-                    Task { await tend(update ? .updateProgram() : .lookProgram()) }
-                }
-                .disabled(program.busy != nil)
-                .accessibilityIdentifier("program")
-            }
-        }
-    }
-
-    private var backupRow: some View {
-        let backup = settings.backup
-        let copied =
-            backup.map { backup in
-                backup.failed ? pages.backup_failed : backup.at.map { words.writtenAt($0) } ?? pages.backup_none
-            } ?? pages.settingsPage_loading
-        return DetailRow(title: pages.care_server_copy, detail: copied, wrong: backup?.failed == true) {
-            PillButton(text: pages.care_server_copyNow, height: 44) { change([.backUp()]) }
-                .accessibilityIdentifier("copyNow")
-        }
-    }
-
-    private var spaceRow: some View {
-        let free =
-            space.map { room in
-                let left = words.fileSize(max(0, room.total - room.used))
-                return room.cleanable > 0
-                    ? pages.care_server_freeAndCleanable(left, words.fileSize(room.cleanable))
-                    : pages.care_server_free(left)
-            } ?? pages.settingsPage_loading
-        return DetailRow(title: pages.care_server_space, detail: free) {
-            if (space?.cleanable ?? 0) > 0 {
-                PillButton(text: pages.care_server_clean, height: 44) { Task { await measure(.cleanSpace()) } }
-            }
-        }
-    }
-
-    private var doors: some View {
-        let layout =
-            letters.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            PillButton(text: pages.care_fixing_title, wide: true) { opened = .repair }
-                .accessibilityIdentifier("repair")
-            PillButton(text: pages.care_happened_title, fill: .quiet, wide: true) { opened = .happened }
-                .accessibilityIdentifier("happened")
-        }
-    }
-
-    private func look() async {
-        let (found, reason): (Checkup?, String) = await graph.answered(.checkup(), "care")
-        checkup = found ?? checkup
-        failed = reason
-        await measure(.space())
-    }
-
-    private func measure(_ command: Command) async {
-        let (found, reason): (Space?, String) = await graph.answered(command, "care")
-        space = found ?? space
-        if !reason.isEmpty { failed = reason }
-    }
-
-    private func tend(_ command: Command) async {
-        let (found, reason): (General?, String) = await graph.answered(command, "general")
-        program = found?.program ?? program
-        failed = reason
-    }
-}
-
-private struct RepairSheet: View {
+struct RepairSheet: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.dismiss) var dismiss
@@ -277,7 +118,7 @@ private struct RepairSheet: View {
 }
 
 /// The backups to go back to: one is chosen, what leaves with it is read, and only then it is done.
-private struct BackupSheet: View {
+struct BackupSheet: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.dismiss) var dismiss
@@ -370,7 +211,7 @@ private struct BackupSheet: View {
     }
 }
 
-private struct HappenedSheet: View {
+struct HappenedSheet: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.dismiss) var dismiss
@@ -399,6 +240,7 @@ private struct HappenedSheet: View {
                 PillButton(text: pages.care_fixing_again, wide: true) { Task { await read() } }
             }
             PillButton(text: words.close, fill: .quiet, wide: true) { dismiss() }
+                .accessibilityIdentifier("closeHappened")
         }
         .task { await read() }
     }
@@ -410,7 +252,7 @@ private struct HappenedSheet: View {
     }
 }
 
-private struct RemoveSheet: View {
+struct RemoveSheet: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.dismiss) var dismiss

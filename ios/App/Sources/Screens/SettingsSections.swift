@@ -9,24 +9,59 @@ struct SettingsPage: View {
     let graph: Graph
     let way: Way
     let section: SettingsSection
+    /// Where a notice tried from the top of the screen arrived, and why it could not be tried.
+    @State var trials: [Trial] = []
+    @State var untried = ""
+    @State var testing = false
 
     var body: some View {
         let who = graph.team.who
-        VStack(spacing: 0) {
-            Header(title: pages.settingsSections_names[section.rawValue] ?? "")
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Offline(graph: graph)
-                    // A notice may have led here before the server said who this is.
-                    if sections(of: who, [section]).isEmpty {
-                        Text(pages.settingsSections_unavailable).letters().foregroundStyle(Tint.muted)
-                    } else {
-                        parts(who)
-                    }
+        // A notice may have led here before the server said who this is.
+        let mine = !sections(of: who, [section]).isEmpty
+        // The people have a screen of their own, which is the section itself.
+        if section == .pessoas && mine {
+            PeopleScreen(graph: graph)
+        } else {
+            VStack(spacing: 0) {
+                Header(title: pages.settingsSections_names[section.rawValue] ?? "") {
+                    if mine { action }
                 }
-                .padding(16)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Offline(graph: graph)
+                        if mine {
+                            parts(who)
+                        } else {
+                            Text(pages.settingsSections_unavailable).letters().foregroundStyle(Tint.muted)
+                        }
+                    }
+                    .padding(16)
+                }
+                .scrollDismissesKeyboard(.interactively)
             }
-            .scrollDismissesKeyboard(.interactively)
+        }
+    }
+
+    /// What is done from the top of a section.
+    @ViewBuilder
+    private var action: some View {
+        if section == .avisos {
+            PillButton(text: testing ? pages.notices_testing : pages.notices_test, height: 44, action: test)
+                .disabled(testing || graph.team.link != .online)
+                .accessibilityIdentifier("testNotices")
+        } else if section == .bots && !graph.team.watches {
+            AddButton(label: words.form_newAgent) { way.go(.newBot) }.accessibilityIdentifier("addBot")
+        }
+    }
+
+    private func test() {
+        testing = true
+        Task {
+            let (found, reason): ([Trial]?, String) = await graph.answered(
+                .testNotices(language: graph.webLanguage), "trials")
+            trials = found ?? []
+            untried = reason
+            testing = false
         }
     }
 
@@ -36,10 +71,10 @@ struct SettingsPage: View {
         case .perfil: ProfilePart(graph: graph)
         case .aparencia:
             AppearancePart(graph: graph)
-            if who.owns { ConversationCards(graph: graph) }
+            ConversationCards(graph: graph)
             web(who)
         case .avisos:
-            NoticesPart(graph: graph)
+            NoticesPart(graph: graph, trials: trials, untried: untried)
             web(who)
         case .sugestoes: OfferPart(graph: graph)
         case .dispositivos:
@@ -52,9 +87,8 @@ struct SettingsPage: View {
         case .servidor:
             if who.owns {
                 fromServer { settings, change in
-                    ServerCareCard(graph: graph, way: way, settings: settings, change: change)
+                    ServerPart(graph: graph, way: way, settings: settings, change: change)
                 }
-                ServerNameLine(graph: graph)
             } else {
                 ServerHead(graph: graph)
             }
@@ -72,10 +106,15 @@ struct SettingsPage: View {
             }
             web(who)
         case .bots:
-            page("agentes", words.apps["agentes"] ?? "")
+            LazyVStack(alignment: .leading, spacing: 10) { BotCards(graph: graph, way: way) }
             web(who)
-        case .pessoas: page("pessoas", pages.settingsPage_groups["pessoas"] ?? "")
-        case .permissoes, .dados: web(who)
+        case .pessoas: EmptyView()
+        case .permissoes:
+            PermissionsPart(graph: graph)
+            web(who)
+        case .dados:
+            if !who.owns && who.participates { LeavingCard(graph: graph) }
+            web(who)
         }
     }
 
@@ -127,17 +166,11 @@ struct WebCards: View {
     /// The sentence a card already has about what is in it.
     private func note(_ card: SettingsCard) -> String {
         switch card {
-        case .modo: pages.mode_help
         case .cofre: pages.vault_note
         case .senhas: pages.sites_listNote
         case .dados: pages.sites_dataNote
-        case .pessoas: who.manages ? pages.people_note : pages.divides_title
         case .lugar: pages.places_note
-        case .regras: pages.rules_help
-        case .jeito: pages.way_opensHelp
-        case .confianca: pages.standing_note
         case .notas: pages.ties_notes_help
-        case .sistema: pages.ties_tell_help
         default: ""
         }
     }
@@ -149,6 +182,9 @@ extension Graph {
         session.flatMap { URL(string: "\($0.server.origin)/\(address)") }
     }
 
+    /// The language as the server and the web name it.
+    var webLanguage: String { choices.language.hasPrefix("pt") ? "pt-BR" : "en" }
+
     /// What the person calls this server.
     var serverName: String {
         team.workspace?.serverName ?? session?.server.label ?? ""
@@ -157,6 +193,7 @@ extension Graph {
 
 /// How a conversation looks, which follows what is chosen below at once.
 private struct AppearancePart: View {
+    @Environment(\.dynamicTypeSize) var letters
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
@@ -167,15 +204,34 @@ private struct AppearancePart: View {
             Named(words.settingsPage_groups["tema"] ?? "")
             Segmented(
                 name: words.settingsPage_groups["tema"] ?? "",
-                options: words.themes.pairs.map { (value: $0.key, text: $0.value) }, chosen: graph.choices.theme
+                options: words.themes.pairs.map { (value: $0.key, text: $0.value) }, chosen: graph.choices.theme,
+                even: true
             ) { graph.choices.theme = $0 }
-            BackgroundLine(graph: graph)
-            Named(words.settingsPage_groups["idioma"] ?? "")
-            Segmented(
+            if graph.team.background != nil {
+                Divider()
+                BackgroundLine(graph: graph)
+            }
+            Divider()
+            language
+        }
+    }
+
+    private var language: some View {
+        let large = letters.isAccessibilitySize
+        let layout =
+            large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Named(words.settingsPage_groups["idioma"] ?? "")
+                Note(pages.settingsPage_languageNote)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Pick(
                 name: words.settingsPage_groups["idioma"] ?? "",
                 options: [(value: "pt-BR", text: words.app_portuguese), (value: "en", text: words.app_english)],
-                chosen: graph.choices.language.hasPrefix("pt") ? "pt-BR" : "en"
+                chosen: graph.webLanguage
             ) { graph.choices.chosenLanguage = $0 }
+            .frame(maxWidth: large ? .infinity : 160)
         }
     }
 
@@ -264,21 +320,5 @@ private struct LeaveCard: View {
             PillButton(text: words.app_leave, wide: true) { leaving = true }
                 .accessibilityIdentifier("leave")
         }
-    }
-}
-
-private struct ServerHead: View {
-    @Environment(\.words) var words
-    let graph: Graph
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Icon(art: Icons.server, ink: Tint.orange, size: 40, lit: true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(graph.serverName).letters(Letters.s16, .semibold)
-                if graph.team.link == .online { Note(words.app_account_on) }
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 }

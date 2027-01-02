@@ -12,7 +12,7 @@ private func source(_ file: String) throws -> String {
 
 /// `wire.rs`, and the files whose commands it takes in as its own.
 private func wire() throws -> String {
-    try source("wire.rs") + source("team_care.rs") + source("shelf.rs") + source("inside.rs")
+    try ["wire", "team_care", "shelf", "inside", "group", "ties"].map { try source("\($0).rs") }.joined()
 }
 
 /// What is between the braces of an enum of the server.
@@ -46,7 +46,7 @@ private func written(_ name: String, in source: String) throws -> Set<String> {
     var had: Set<String> = []
     for name in [
         "Command", "CareCommand", "TeamCareCommand", "FilesCommand", "InsideCommand", "GeneralCommand",
-        "AccountCommand",
+        "AccountCommand", "GroupCommand", "TiesCommand",
     ] {
         had.formUnion(try variants(name, in: server))
     }

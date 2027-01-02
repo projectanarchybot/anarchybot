@@ -12,6 +12,11 @@ struct Settings: View {
     /// What the server answered of what the lines say; until then each says what its section is about.
     @State var server: ServerSettings?
     @State var offering: Offering?
+    /// How many rules of the person there are, and how many things go without asking.
+    @State var rules: Int?
+    @State var leaves: Int?
+    /// Whether the server was looked over and nothing was found wrong with it.
+    @State var fine = false
 
     var body: some View {
         let who = graph.team.who
@@ -50,10 +55,10 @@ struct Settings: View {
                     let drawn = drawing(of: section)
                     SettingsRow(
                         title: pages.settingsSections_names[section.rawValue] ?? "", note: note(section),
-                        tag: section == .servidor && newerServer ? pages.settingsSections_newVersion : ""
+                        alert: section == .servidor && newerServer ? pages.settingsSections_newVersion : ""
                     ) {
-                        if section == .perfil && !graph.team.myName.isEmpty {
-                            Initial(name: graph.team.myName, size: 32)
+                        if section == .perfil {
+                            Initial(name: graph.shownName(words.owner), size: 32)
                         } else {
                             Icon(art: drawn.art, ink: tone(drawn.tone), size: 32, lit: true)
                         }
@@ -94,11 +99,23 @@ struct Settings: View {
 
     private func look() async {
         guard graph.team.link == .online, let session = graph.session else { return }
+        let who = graph.team.who
         server = await session.told(.settings(), "settings").0 ?? server
-        if graph.team.who.assistant && graph.team.who.participates {
+        if who.assistant && who.participates {
             offering = await session.told(.offering(), "offering").0 ?? offering
         }
-        if graph.team.owns { await graph.updating.look(session) }
+        if who.participates {
+            let written: [Rule]? = await session.told(.rules(), "rules").0
+            rules = written?.count ?? rules
+            let going: Standing? = await session.told(.standing(), "standing").0
+            leaves = going?.leaves.count ?? leaves
+        }
+        if who.manages { graph.tell { $0.read(Questions.people) } }
+        if graph.team.owns {
+            await graph.updating.look(session)
+            let found: Checkup? = await session.told(.checkup(), "care").0
+            fine = found.map(\.problems.isEmpty) ?? fine
+        }
     }
 
     private func note(_ section: SettingsSection) -> String {
@@ -108,37 +125,42 @@ struct Settings: View {
         case .sugestoes:
             guard let offering, offering.on else { return about }
             return "\(reachSaid(offering.reach, pages)). \(pages.offering_howMany(offering.times))"
+        case .permissoes:
+            guard let rules, let leaves else { return about }
+            return pages.settingsSections_permissionsCount(rules, leaves)
         case .dispositivos:
             return server.map { pages.access_count($0.sessions.count) }
                 ?? pages.settingsSections_about[section.rawValue] ?? ""
         case .provedores: return providersNote
-        case .pessoas: return graph.team.who.manages ? pages.people_note : pages.divides_title
-        case .servidor: return [graph.serverName, backupNote].filter { !$0.isEmpty }.joined(separator: ". ")
+        case .pessoas:
+            guard graph.team.who.manages else { return pages.divides_title }
+            let people = graph.team.answer(Questions.people)?.people.count
+            return people.map { pages.settingsSections_peopleCount($0) } ?? pages.people_note
+        case .servidor:
+            return [graph.serverName, fine ? pages.settingsSections_fine : backupNote]
+                .filter { !$0.isEmpty }.joined(separator: ". ")
         default: return about
         }
     }
 
     /// Where the notices reach the person now.
     private var noticesNote: String {
-        let notices = server?.notices
-        if notices?.bot?.tied == true { return pages.notices_onTelegram }
-        if notices?.number?.tied == true { return pages.notices_onWhatsapp }
-        if notices?.slackBot?.tied == true { return pages.notices_onApp("Slack") }
-        if notices?.discordBot?.tied == true { return pages.notices_onApp("Discord") }
-        return graph.choices.notices ? words.app_noticesHere : pages.notices_off
+        let tied = chatWays.filter { server?.notices?.chat(of: $0)?.tied == true }.map(channelName)
+        let places = (graph.choices.notices ? [pages.notices_thisPhone] : []) + tied
+        return places.isEmpty ? pages.notices_off : words.listed(places)
     }
 
     private var providersNote: String {
         guard let server else { return pages.settingsSections_about["provedores"] ?? "" }
         let connected = server.engines.filter { $0.account != nil }.compactMap { engineNames[$0.engine] }
-        let used = dollars(graph.team.workspace?.spend?.usedUsd ?? 0, locale: graph.choices.language)
-        let spent =
-            server.limitUsd.map { "\(used) \(pages.outOf(dollars($0, locale: graph.choices.language)))" }
-            ?? pages.form_used(used)
-        let accounts =
-            connected.isEmpty
-            ? pages.models_noneConnected : pages.models_areConnected(words.listed(connected), connected.count)
-        return [accounts, spent].joined(separator: ". ")
+        if connected.isEmpty { return pages.models_noneConnected }
+        let names = words.listed(connected)
+        if !graph.team.owns { return pages.models_areConnected(names, connected.count) }
+        let language = graph.choices.language
+        let spend = graph.team.workspace?.spend
+        var used = pages.amount(spend?.usedUsd ?? 0, estimated: spend?.estimated == true, locale: language)
+        if let limit = server.limitUsd { used += " \(pages.outOf(dollars(limit, locale: language)))" }
+        return pages.settingsSections_providersInUse(names, used)
     }
 
     private var backupNote: String {
@@ -166,7 +188,6 @@ func title(of card: SettingsCard, _ pages: any PageWords) -> String {
     case .modo: pages.mode_title
     case .regras: pages.rules_title
     case .feitos: pages.deeds_title
-    case .jeito: pages.way_title
     default: pages.settingsPage_groups[card.rawValue] ?? ""
     }
 }
@@ -193,7 +214,7 @@ func drawing(of card: SettingsCard) -> (art: Art, tone: String) {
     switch card {
     case .voce, .ausente: (Icons.user, "blue")
     case .conta: (Icons.trash, "pink")
-    case .tema, .modo, .jeito: (Icons.palette, "violet")
+    case .tema, .modo: (Icons.palette, "violet")
     case .fundo: (Icons.image, "blue")
     case .idioma: (Icons.languages, "green")
     case .voz: (Icons.mic, "blue")
@@ -239,25 +260,30 @@ func drawing(of card: SettingsCard) -> (art: Art, tone: String) {
     }
 }
 
-/// A line that leads somewhere: a drawing, a name, what stands under it and an arrow.
+/// A line that leads somewhere: a drawing where it has one, a name, what stands under it and an arrow.
 struct SettingsRow<Lead: View>: View {
     let title: String
     var note = ""
-    var tag = ""
+    /// What waits there, said by an orange dot.
+    var alert = ""
     @ViewBuilder let lead: Lead
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                lead.frame(width: 32).accessibilityHidden(true)
+                if Lead.self != EmptyView.self { lead.frame(width: 32).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).letters(Letters.s15, .semibold)
                     if !note.isEmpty { Text(note).letters(Letters.s13).foregroundStyle(Tint.muted) }
-                    if !tag.isEmpty { Tag(tag, ink: Tint.orangeInk, fill: Tint.orangeSoft) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
+                if !alert.isEmpty {
+                    Circle().fill(Tint.orange).frame(width: 10, height: 10)
+                        .accessibilityElement()
+                        .accessibilityLabel(alert)
+                }
                 Icon(art: Icons.chevronRight, ink: Tint.muted, size: 16)
             }
             .padding(.vertical, 8)
@@ -265,6 +291,12 @@ struct SettingsRow<Lead: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension SettingsRow where Lead == EmptyView {
+    init(title: String, note: String = "", action: @escaping () -> Void) {
+        self.init(title: title, note: note, lead: { EmptyView() }, action: action)
     }
 }
 

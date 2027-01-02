@@ -54,24 +54,61 @@ struct Pick: View {
     }
 }
 
-/// A few side by side, one of them on; with large letters they go on to the next line.
+/// A few side by side, one of them on; with large letters they go on to the next line. `even`: the parts of one
+/// control, all as wide, and one under the other with large letters.
 struct Segmented: View {
+    @Environment(\.dynamicTypeSize) var letters
     let name: String
     let options: [(value: String, text: String)]
     let chosen: String
+    var even = false
     let choose: (String) -> Void
 
     var body: some View {
-        Flow(spacing: 6) {
-            ForEach(options, id: \.value) { option in
-                PillButton(text: option.text, fill: option.value == chosen ? .strong : .outline, height: 44) {
-                    choose(option.value)
+        Group {
+            if even {
+                parts
+            } else {
+                Flow(spacing: 6) {
+                    ForEach(options, id: \.value) { option in
+                        PillButton(
+                            text: option.text, fill: option.value == chosen ? .strong : .outline, height: 44
+                        ) { choose(option.value) }
+                        .accessibilityAddTraits(option.value == chosen ? .isSelected : [])
+                    }
                 }
-                .accessibilityAddTraits(option.value == chosen ? .isSelected : [])
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
+    }
+
+    private var parts: some View {
+        let layout =
+            letters.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
+            ForEach(options, id: \.value) { option in
+                let on = option.value == chosen
+                Button {
+                    choose(option.value)
+                } label: {
+                    Text(option.text)
+                        .letters(Letters.s15, .medium)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(on ? Tint.ink : Tint.muted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(on ? Tint.thumb : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Tint.field, in: RoundedRectangle(cornerRadius: 26))
     }
 }
 

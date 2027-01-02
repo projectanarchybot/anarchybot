@@ -1,4 +1,5 @@
-// What the bots did for the person, with what can be taken back (web/src/deeds/DeedsCard.svelte).
+// What the bots did for the person, with what can be taken back (web/src/deeds/DeedsCard.svelte): of one bot,
+// or of all of them.
 import AnarchyShared
 import SwiftUI
 
@@ -11,8 +12,10 @@ struct DeedsCard: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
-    let id: String
+    /// Without one, of every bot, and one of them may be chosen in the filter.
+    let id: String?
     @State var undoable = false
+    @State var only: String?
     @State var filtering = false
     @State var failed = ""
 
@@ -24,7 +27,7 @@ struct DeedsCard: View {
         } content: {
             Failure(text: failed)
             if let deeds {
-                let shown = deeds.filter { !undoable || $0.comesBack }
+                let shown = deeds.filter { (!undoable || $0.comesBack) && (only == nil || $0.agentId == only) }
                 if shown.isEmpty { Note(pages.deeds_none) }
                 ForEach(days(shown)) { day in
                     Heading(day.id)
@@ -38,9 +41,12 @@ struct DeedsCard: View {
             ChoiceSheet(
                 title: pages.deeds_filter,
                 choices: [
-                    Choice(name: pages.deeds_everything) { undoable = false },
+                    Choice(name: pages.deeds_everything) {
+                        undoable = false
+                        only = nil
+                    },
                     Choice(name: pages.deeds_undoable) { undoable = true },
-                ])
+                ] + (id == nil ? graph.team.bots.map { bot in Choice(name: bot.name) { only = bot.id } } : []))
         }
     }
 

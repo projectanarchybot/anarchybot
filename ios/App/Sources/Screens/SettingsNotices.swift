@@ -4,10 +4,10 @@ import AnarchyShared
 import SwiftUI
 
 struct NoticesPart: View {
-    @Environment(\.words) var words
-    @Environment(\.pages) var pages
     let graph: Graph
-    @State var denied = false
+    /// What the button on top tried, and why it could not be.
+    let trials: [Trial]
+    let untried: String
 
     var body: some View {
         if graph.team.owns {
@@ -16,33 +16,125 @@ struct NoticesPart: View {
                 if let notices = settings.notices { LevelCard(notices: notices, change: change) }
             }
         }
-        ExceptionsCard(graph: graph)
-        device
-        QuietCard(graph: graph)
-        SoundCard(graph: graph)
+        ChannelsCard(graph: graph, trials: trials, untried: untried)
+        Card(spacing: 4) {
+            QuietRow(graph: graph)
+            Divider()
+            SoundRow(graph: graph)
+            Divider()
+            ExceptionsRow(graph: graph)
+        }
+    }
+}
+
+/// This phone first, and then the chats, which are connected on the web.
+private struct ChannelsCard: View {
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.openURL) var open
+    let graph: Graph
+    let trials: [Trial]
+    let untried: String
+    @State var denied = false
+
+    var body: some View {
+        Card(spacing: 4) {
+            Title(pages.settingsPage_groups["onde"] ?? "", size: Letters.s16)
+            if denied { Refused(text: words.app_noticesDenied) }
+            thisPhone
+            if graph.team.owns {
+                FromServer(graph: graph, answers: ServerSettings.self, command: .settings(), field: "settings") {
+                    settings, _ in
+                    if let notices = settings.notices { chats(notices) }
+                }
+            }
+            if graph.team.who.participates { TellRow(graph: graph) }
+            tried
+        }
     }
 
-    private var device: some View {
-        Card {
-            Title(words.app_notices, size: Letters.s16)
-            Text(words.app_noticesWhenAllowed).letters().foregroundStyle(Tint.muted)
-            if denied { Refused(text: words.app_noticesDenied) }
-            SwitchLine(
-                label: words.app_noticesTurnOn,
-                on: Binding(
-                    get: { graph.choices.notices },
-                    set: { on in
-                        guard on else {
-                            graph.choices.notices = false
-                            Notices.forget()
-                            return
-                        }
-                        Task {
-                            let allowed = await Notices.allowed()
-                            graph.choices.notices = allowed
-                            denied = !allowed
-                        }
-                    }))
+    private var thisPhone: some View {
+        SwitchLine(
+            label: pages.notices_thisPhone,
+            on: Binding(
+                get: { graph.choices.notices },
+                set: { on in
+                    guard on else {
+                        graph.choices.notices = false
+                        Notices.forget()
+                        return
+                    }
+                    Task {
+                        let allowed = await Notices.allowed()
+                        graph.choices.notices = allowed
+                        denied = !allowed
+                    }
+                }), help: graph.choices.notices ? pages.notices_on : pages.notices_off
+        )
+        .accessibilityIdentifier("noticesThisPhone")
+    }
+
+    private func chats(_ notices: ServerNotices) -> some View {
+        let more = graph.team.who.advanced
+        let shown = chatWays.filter { way in
+            way == "telegram" || (way == "whatsapp" && more) || notices.chat(of: way) != nil
+        }
+        return ForEach(shown, id: \.self) { way in
+            let chat = notices.chat(of: way)
+            // With something wrong, or not yet tied, the web says what: here only that it opens there.
+            let stands =
+                chat.map { $0.tied && $0.error == nil ? pages.models_connected : words.app_opensOnWeb }
+                ?? pages.notices_notConnected
+            SettingsRow(title: channelName(way), note: stands) {
+                BrandMark(brand: brandOf(way), size: 28) { EmptyView() }
+            } action: {
+                if let url = graph.web(webSettings(SettingsSection.avisos.rawValue)) { open(url) }
+            }
+            .accessibilityHint(words.app_opensBrowser)
+            .accessibilityIdentifier("chat-\(way)")
+        }
+    }
+
+    @ViewBuilder
+    private var tried: some View {
+        Failure(text: untried)
+        ForEach(trials, id: \.way) { one in
+            let line = said(one)
+            Note(line, ink: one.why == nil ? Tint.muted : Tint.orangeInk)
+                .onAppear { AccessibilityNotification.Announcement(line).post() }
+        }
+    }
+
+    private func said(_ trial: Trial) -> String {
+        let place = trial.way == "push" ? (trial.here ? "here" : "other") : trial.way
+        let at = pages.notices_places[place] ?? ""
+        guard let why = trial.why else { return pages.notices_arrived(at) }
+        return pages.notices_missed(at, pages.notices_missedWhy[why] ?? why)
+    }
+}
+
+/// The chats a notice may go to, in the order they are listed.
+let chatWays = ["telegram", "whatsapp", "slack", "discord"]
+
+/// A channel by its own name, which no language changes.
+func channelName(_ way: String) -> String {
+    switch way {
+    case "telegram": "Telegram"
+    case "whatsapp": "WhatsApp"
+    case "slack": "Slack"
+    default: "Discord"
+    }
+}
+
+extension ServerNotices {
+    /// The chat of a channel, where the server has one.
+    func chat(of way: String) -> Tied? {
+        switch way {
+        case "telegram": bot
+        case "whatsapp": number
+        case "slack": slackBot
+        case "discord": discordBot
+        default: nil
         }
     }
 }
@@ -60,39 +152,18 @@ private struct LevelCard: View {
         let level = byHand ? nil : notices.level
         Card(spacing: 4) {
             Title(pages.settingsPage_groups["avisos"] ?? "", size: Letters.s16)
-            connected
             row(.all, level)
+            Divider()
             row(.mine, level)
+            Divider()
             row(.none, level)
+            Divider()
             OptionRow(
                 text: pages.notices_levels_name["custom"] ?? "", on: level == nil,
                 detail: pages.notices_levels_detail["custom"] ?? ""
             ) { byHand = true }
+            .accessibilityIdentifier("level-custom")
             if level == nil { switches }
-        }
-    }
-
-    /// Where the notices already reach the person, each with the mark of whose it is.
-    private var connected: some View {
-        ForEach(notices.ways.dropFirst().filter { tied($0.way) }, id: \.way) { one in
-            HStack(spacing: 10) {
-                BrandMark(brand: brandOf(one.way), size: 24) { EmptyView() }
-                Note(said(onChannel: one.way))
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private func tied(_ way: String) -> Bool {
-        let chats = ["telegram": notices.bot, "whatsapp": notices.number, "slack": notices.slackBot]
-        return (chats[way] ?? notices.discordBot)?.tied == true
-    }
-
-    private func said(onChannel way: String) -> String {
-        switch way {
-        case "telegram": pages.notices_onTelegram
-        case "whatsapp": pages.notices_onWhatsapp
-        default: pages.notices_onApp(said(way))
         }
     }
 
@@ -103,10 +174,11 @@ private struct LevelCard: View {
         ) {
             byHand = false
             change(
-                ["push", "telegram", "whatsapp", "slack", "discord"].map {
+                (["push"] + chatWays).map {
                     .setNotices(way: $0, kinds: one.kinds)
                 })
         }
+        .accessibilityIdentifier("level-\(one.rawValue)")
     }
 
     @ViewBuilder
@@ -148,13 +220,7 @@ private struct LevelCard: View {
     }
 
     private func said(_ way: String) -> String {
-        switch way {
-        case "push": pages.notices_browser
-        case "telegram": "Telegram"
-        case "whatsapp": "WhatsApp"
-        case "slack": "Slack"
-        default: "Discord"
-        }
+        way == "push" ? pages.notices_browser : channelName(way)
     }
 }
 
@@ -164,42 +230,59 @@ private struct Excepted: Identifiable {
     let id = UUID()
 }
 
-private struct ExceptionsCard: View {
+private struct ExceptionsRow: View {
+    @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
-    @State var open: Excepted?
+    @State var listing = false
 
     var body: some View {
         FromServer(
             graph: graph, answers: [NoticeChoice].self, command: .noticeChoices(), field: "noticeChoices"
         ) { choices, change in
-            let bots = graph.team.bots
-            let own = choices.compactMap { choice in
-                bots.first { $0.id == choice.agentId }.map { (bot: $0, choice: choice) }
+            let own = choices.filter { choice in graph.team.bots.contains { $0.id == choice.agentId } }
+            let name = pages.settingsPage_groups["excecoes"] ?? ""
+            SettingsRow(title: name, note: words.app_exceptionsCount(own.count)) { listing = true }
+            .accessibilityIdentifier("changeExceptions")
+            .sheet(isPresented: $listing) {
+                ExceptionsSheet(graph: graph, choices: own, change: change)
             }
-            let others = bots.filter { bot in !choices.contains { $0.agentId == bot.id } }
-            Card {
-                Title(pages.settingsPage_groups["excecoes"] ?? "", size: Letters.s16)
-                ForEach(own, id: \.bot.id) { one in
-                    HStack(spacing: 10) {
-                        Faced(bot: one.bot, size: 32) {
-                            Text(one.bot.name).letters(Letters.s15, .semibold)
-                            Note(pages.inside_aboutNames[one.choice.about] ?? "")
-                        }
-                        PillButton(text: pages.settingsPage_change, height: 44) {
-                            open = Excepted(choice: one.choice)
-                        }
-                        .accessibilityLabel("\(pages.settingsPage_change): \(one.bot.name)")
+        }
+    }
+}
+
+private struct ExceptionsSheet: View {
+    @Environment(\.words) var words
+    @Environment(\.pages) var pages
+    @Environment(\.dismiss) var dismiss
+    let graph: Graph
+    /// Only those of bots that are still there.
+    let choices: [NoticeChoice]
+    let change: @MainActor ([Command]) -> Void
+    @State var open: Excepted?
+
+    var body: some View {
+        let others = graph.team.bots.filter { bot in !choices.contains { $0.agentId == bot.id } }
+        SheetBox(title: pages.settingsPage_groups["excecoes"] ?? "") {
+            ForEach(choices, id: \.agentId) { choice in
+                let bot = graph.team.agent(choice.agentId)
+                HStack(spacing: 10) {
+                    Faced(bot: bot, size: 32) {
+                        Text(bot.name).letters(Letters.s15, .semibold)
+                        Note(pages.inside_aboutNames[choice.about] ?? "")
                     }
-                }
-                if !others.isEmpty {
-                    PillButton(text: pages.notices_exceptions_add, wide: true) { open = Excepted() }
-                        .accessibilityIdentifier("addException")
+                    PillButton(text: pages.settingsPage_change, height: 44) { open = Excepted(choice: choice) }
+                        .accessibilityLabel("\(pages.settingsPage_change): \(bot.name)")
                 }
             }
-            .sheet(item: $open) { one in
-                ExceptionSheet(others: others, choice: one.choice) { change([$0]) }
+            if !others.isEmpty {
+                PillButton(text: pages.notices_exceptions_add, wide: true) { open = Excepted() }
+                    .accessibilityIdentifier("addException")
             }
+            PillButton(text: words.close, fill: .quiet, wide: true) { dismiss() }
+        }
+        .sheet(item: $open) { one in
+            ExceptionSheet(others: others, choice: one.choice) { change([$0]) }
         }
     }
 }
@@ -252,7 +335,7 @@ private func night(days: [Int] = [1, 2, 3, 4, 5, 6, 7]) -> Quiet {
 }
 
 /// The hours in which the bots wait with what they have to say. Without `toggle` they are only changed.
-private struct QuietCard: View {
+private struct QuietRow: View {
     @Environment(\.pages) var pages
     let graph: Graph
     var toggle = true
@@ -262,24 +345,22 @@ private struct QuietCard: View {
         FromServer(graph: graph, answers: Quiet.self, command: .quiet(), field: "quiet", nothing: night(days: [])) {
             quiet, change in
             let on = !quiet.days.isEmpty
-            Card {
+            DetailRow(
+                title: pages.offering_quiet,
+                detail: on ? pages.offering_quietDetail(quiet.from, quiet.to) : pages.offering_quietOff
+            ) {
                 if toggle {
-                    SwitchLine(
-                        label: pages.offering_quiet,
-                        on: Binding(
-                            get: { on },
-                            set: { turned in
-                                var set = turned ? night() : quiet
-                                if !turned { set.days = [] }
-                                change([.quiet(set: set)])
-                            }))
+                    Knob(label: pages.offering_quiet, on: on) { turned in
+                        var set = turned ? night() : quiet
+                        if !turned { set.days = [] }
+                        change([.quiet(set: set)])
+                    }
                 } else {
-                    Title(pages.offering_quiet, size: Letters.s16)
+                    PillButton(text: pages.settingsPage_change, height: 44) { changing = true }
+                        .accessibilityLabel("\(pages.settingsPage_change): \(pages.offering_quiet)")
                 }
-                Note(on ? pages.offering_quietDetail(quiet.from, quiet.to) : pages.offering_quietOff)
-                PillButton(text: pages.settingsPage_change, height: 44) { changing = true }
-                    .accessibilityLabel("\(pages.settingsPage_change): \(pages.offering_quiet)")
             }
+            .opening(toggle ? { changing = true } : nil)
             .sheet(isPresented: $changing) {
                 HoursSheet(quiet: on ? quiet : night()) { change([.quiet(set: $0)]) }
             }
@@ -317,26 +398,34 @@ private struct HoursSheet: View {
 }
 
 /// The sound heard when a bot finishes, the same on every device of the person.
-private struct SoundCard: View {
+private struct SoundRow: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     let graph: Graph
     @State var player: AVAudioPlayer?
     @State var failed = ""
+    @State var choosing = false
+
+    private var chosen: String { graph.team.way.chime?.rawValue ?? "off" }
 
     var body: some View {
-        let chosen = graph.team.way.chime?.rawValue ?? "off"
-        Card {
-            Title(pages.settingsPage_groups["som"] ?? "", size: Letters.s16)
-            Note(pages.notices_chimeHelp)
-            Segmented(
-                name: pages.settingsPage_groups["som"] ?? "",
-                options: ["off", "bell", "drop", "ring"].map { (value: $0, text: pages.notices_chimes[$0] ?? $0) },
-                chosen: chosen
-            ) { choose(Chime(rawValue: $0)) }
+        let name = pages.settingsPage_groups["som"] ?? ""
+        SettingsRow(title: name, note: pages.notices_chimes[chosen] ?? "") { choosing = true }
+            .accessibilityIdentifier("changeSound")
             .disabled(graph.team.link != .online)
-            Failure(text: failed)
-        }
+            .sheet(isPresented: $choosing) {
+                SheetBox(title: name) {
+                    Note(pages.notices_chimeHelp)
+                    ForEach(["off", "bell", "drop", "ring"], id: \.self) { one in
+                        OptionRow(text: pages.notices_chimes[one] ?? one, on: one == chosen) {
+                            choose(Chime(rawValue: one))
+                        }
+                        .accessibilityIdentifier("chime-\(one)")
+                    }
+                    Failure(text: failed)
+                    PillButton(text: words.close, fill: .quiet, wide: true) { choosing = false }
+                }
+            }
     }
 
     private func choose(_ chime: Chime?) {
@@ -363,8 +452,7 @@ struct OfferPart: View {
             offer(offering, set)
             topics(offering, set)
         }
-        QuietCard(graph: graph, toggle: false)
-        Note(pages.offering_spends)
+        Card { QuietRow(graph: graph, toggle: false) }
     }
 
     private func offer(_ offering: Offering, _ set: @escaping @MainActor (Offering) -> Void) -> some View {
@@ -381,7 +469,7 @@ struct OfferPart: View {
             Segmented(
                 name: pages.offering_reach,
                 options: ["calm", "normal", "active"].map { (value: $0, text: reachSaid($0, pages)) },
-                chosen: offering.reach
+                chosen: offering.reach, even: true
             ) { reach in
                 var one = offering
                 one.reach = reach
@@ -401,18 +489,29 @@ struct OfferPart: View {
     private func topics(_ offering: Offering, _ set: @escaping @MainActor (Offering) -> Void) -> some View {
         Card {
             Title(pages.settingsPage_groups["temas"] ?? "", size: Letters.s16)
-            ForEach(["deadlines", "replies", "next", "ideas"], id: \.self) { topic in
-                SwitchLine(
-                    label: pages.offering_topics_name[topic] ?? "",
-                    on: Binding(
-                        get: { offering.topics?.contains(topic) == true },
-                        set: { on in
-                            var one = offering
-                            let others = (offering.topics ?? []).filter { $0 != topic }
-                            one.topics = on ? others + [topic] : others
-                            set(one)
-                        }), help: pages.offering_topics_example[topic] ?? "")
+            ForEach(topicLooks, id: \.key) { topic in
+                if topic.key != topicLooks[0].key { Divider() }
+                HStack(spacing: 12) {
+                    Icon(art: topic.art, ink: tone(topic.tone), size: 28, lit: true)
+                    SwitchLine(
+                        label: pages.offering_topics_name[topic.key] ?? "",
+                        on: Binding(
+                            get: { offering.topics?.contains(topic.key) == true },
+                            set: { on in
+                                var one = offering
+                                let others = (offering.topics ?? []).filter { $0 != topic.key }
+                                one.topics = on ? others + [topic.key] : others
+                                set(one)
+                            }), help: pages.offering_topics_example[topic.key] ?? "")
+                }
             }
         }
+    }
+
+    private var topicLooks: [(key: String, art: Art, tone: String)] {
+        [
+            ("deadlines", Icons.calendarClock, "orange"), ("replies", Icons.messages, "green"),
+            ("next", Icons.listChecks, "blue"), ("ideas", Icons.sparkle, "violet"),
+        ]
     }
 }

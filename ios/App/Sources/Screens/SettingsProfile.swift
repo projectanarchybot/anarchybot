@@ -3,7 +3,16 @@
 import AnarchyShared
 import SwiftUI
 
+extension Graph {
+    /// The name the person is shown by: the one of their account here, what the bots call them, or "owner".
+    func shownName(_ owner: String) -> String {
+        let name = team.workspace?.people.first { $0.id == team.me }?.name ?? ""
+        return !name.isEmpty ? name : !team.myName.isEmpty ? team.myName : owner
+    }
+}
+
 struct ProfilePart: View {
+    @Environment(\.dynamicTypeSize) var letters
     @Environment(\.words) var words
     @Environment(\.pages) var pages
     @Environment(\.openURL) var open
@@ -15,6 +24,7 @@ struct ProfilePart: View {
             graph: graph, answers: MyYear.self, command: .myYear(offset: TimeZone.current.secondsFromGMT() / 60),
             field: "myYear"
         ) { year, _ in YearNumbers(graph: graph, year: year) }
+        if graph.team.who.participates { AwayCard(graph: graph) }
         WebCards(graph: graph, section: .perfil, who: graph.team.who)
         if !graph.team.owns { AccountCard(graph: graph) }
         // The store asks for it inside the app too.
@@ -25,27 +35,24 @@ struct ProfilePart: View {
     }
 
     private var who: some View {
-        let team = graph.team
-        let called = team.myName
-        let name = team.workspace?.people.first { $0.id == team.me }?.name ?? ""
-        let shown = !name.isEmpty ? name : !called.isEmpty ? called : words.owner
-        return Card {
-            HStack(spacing: 12) {
-                Initial(name: shown, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(shown).letters(Letters.s16, .semibold)
-                    if !called.isEmpty && called != shown { Note(pages.youCard_forBots(called)) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        let called = graph.team.myName
+        let shown = graph.shownName(words.owner)
+        let layout =
+            letters.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Initial(name: shown, size: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shown).letters(Letters.s18, .semibold)
+                Note(pages.youCard_forBots(called.isEmpty ? shown : called))
             }
-            if let email = Keeper.Safe().signed()?.email {
-                Text(email).letters(Letters.s13).foregroundStyle(Tint.muted)
-                    .accessibilityLabel(words.app_account_named(email))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
             PillButton(text: pages.youCard_edit, height: 44) {
                 if let url = graph.web(webSettings(SettingsSection.perfil.rawValue)) { open(url) }
             }
             .accessibilityHint(words.app_opensBrowser)
+            .accessibilityIdentifier("editProfile")
         }
     }
 }
@@ -72,7 +79,8 @@ private struct YearNumbers: View {
         } else {
             // Side by side, or one under the other when the letters are large.
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 8) { numbers }
+                // The three as tall as the tallest.
+                HStack(alignment: .top, spacing: 8) { numbers }.fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 8) { numbers }
             }
             if total == 0 {
@@ -101,6 +109,7 @@ private struct YearNumbers: View {
             Note(name)
             Text(value.formatted(.number.locale(locale))).letters(Letters.s22, .semibold)
             Note(note)
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }

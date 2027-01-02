@@ -169,6 +169,8 @@ public struct Workspace: Codable, Sendable, Equatable {
     public var anywhere: Anywhere?
     /// What the person calls this server.
     public var serverName: String?
+    /// Whether somebody chose that name, and it is not only the computer's.
+    public var serverNamed: Bool?
     /// `off` or `on`; absent where the server cannot hear and speak.
     public var voice: String?
     public var browser: Bool?

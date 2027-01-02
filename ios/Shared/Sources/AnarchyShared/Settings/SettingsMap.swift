@@ -49,7 +49,7 @@ public func sections(of who: Who, _ listed: [SettingsSection]) -> [SettingsSecti
 
 /// The cards by their names on the web, in the order the search lists them.
 public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
-    case voce, ausente, conta, tema, fundo, idioma, voz, jeito, modo
+    case voce, ausente, conta, tema, fundo, idioma, voz, modo
     case avisos, onde, excecoes, silencio, som, sistema, oferecer, temas
     case regras, confianca, feitos, dados, senhas, navegador, logins, notas, cofre, acesso, registro, instalar, ligacao
     case modelos, limite, aperto, servicos, ferramentas, conectores, padrao, ritmo, rodando, pessoas
@@ -59,8 +59,9 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
     /// The app draws it itself. The others are a line that opens the web at it.
     public var native: Bool {
         switch self {
-        case .voce, .conta, .tema, .fundo, .idioma, .avisos, .excecoes, .silencio, .som, .oferecer, .temas,
-            .pessoas, .acesso, .modelos, .limite, .programa, .tudo, .certo, .backup, .espaco:
+        case .voce, .ausente, .conta, .tema, .fundo, .idioma, .voz, .modo, .avisos, .onde, .excecoes, .silencio,
+            .som, .sistema, .oferecer, .temas, .regras, .confianca, .feitos, .pessoas, .acesso, .modelos, .limite,
+            .nome, .programa, .tudo, .certo, .sozinho, .backup, .antigas, .espaco, .horario:
             true
         default: false
         }
@@ -74,7 +75,7 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
         case .oferecer, .temas: .sugestoes
         case .regras, .confianca, .feitos: .permissoes
         case .dados, .senhas, .navegador, .logins, .notas, .cofre: .dados
-        case .jeito, .acesso, .registro, .instalar, .ligacao: .dispositivos
+        case .acesso, .registro, .instalar, .ligacao: .dispositivos
         case .modelos, .limite, .aperto, .servicos, .ferramentas, .conectores, .padrao: .provedores
         case .ritmo, .rodando: .bots
         case .pessoas: .pessoas
@@ -88,7 +89,7 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
 
     public func shows(_ who: Who) -> Bool {
         switch self {
-        case .voce, .tema, .fundo, .idioma, .jeito, .modo, .onde, .excecoes, .silencio, .som, .regras, .feitos,
+        case .voce, .tema, .fundo, .idioma, .modo, .onde, .excecoes, .silencio, .som, .regras, .feitos,
             .registro, .instalar, .ligacao, .servidores:
             true
         case .ausente, .sistema, .pessoas: who.participates

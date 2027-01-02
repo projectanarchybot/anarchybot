@@ -16,33 +16,44 @@ struct BotsScreen: View {
                     AddButton(label: words.form_newAgent) { way.go(.newBot) }.accessibilityIdentifier("addBot")
                 }
             }
-            Listing(graph: graph, spacing: 10) {
-                if team.workspace == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if team.bots.isEmpty {
-                    // A server comes with no bot: the empty list leads to the first.
-                    Text(words.app_noBots).letters().foregroundStyle(Tint.muted)
-                    if !team.watches {
-                        PillButton(text: words.createBot, fill: .strong, height: 52, wide: true) { way.go(.newBot) }
-                            .accessibilityIdentifier("firstBot")
-                    }
-                }
-                ForEach(team.bots) { bot in
-                    Button {
-                        way.go(.form("agentes", bot.id))
-                    } label: {
-                        Card {
-                            Faced(bot: bot) {
-                                Text(bot.name).letters(Letters.s15, .semibold).lineLimit(1)
-                                if !bot.role.isEmpty {
-                                    Text(bot.role).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(2)
-                                }
-                            }
+            Listing(graph: graph, spacing: 10) { BotCards(graph: graph, way: way) }
+        }
+    }
+}
+
+/// Each bot with its face and what it does, which leads to its page; with none, the way to the first. Goes
+/// inside a lazy stack.
+struct BotCards: View {
+    @Environment(\.words) var words
+    let graph: Graph
+    let way: Way
+
+    var body: some View {
+        let team = graph.team
+        if team.workspace == nil {
+            ProgressView().frame(maxWidth: .infinity)
+        } else if team.bots.isEmpty {
+            // A server comes with no bot: the empty list leads to the first.
+            Text(words.app_noBots).letters().foregroundStyle(Tint.muted)
+            if !team.watches {
+                PillButton(text: words.createBot, fill: .strong, height: 52, wide: true) { way.go(.newBot) }
+                    .accessibilityIdentifier("firstBot")
+            }
+        }
+        ForEach(team.bots) { bot in
+            Button {
+                way.go(.form("agentes", bot.id))
+            } label: {
+                Card {
+                    Faced(bot: bot) {
+                        Text(bot.name).letters(Letters.s15, .semibold).lineLimit(1)
+                        if !bot.role.isEmpty {
+                            Text(bot.role).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(2)
                         }
                     }
-                    .buttonStyle(.plain)
                 }
             }
+            .buttonStyle(.plain)
         }
     }
 }

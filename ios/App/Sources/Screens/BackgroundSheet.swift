@@ -23,7 +23,7 @@ struct BackgroundLine: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                PillButton(text: pages.background_change, height: 44) { choosing = true }
+                PillButton(text: pages.settingsPage_change, height: 44) { choosing = true }
                     .accessibilityLabel(pages.background_changeNamed)
                     .accessibilityIdentifier("fundo")
             }

@@ -228,7 +228,7 @@ struct SwitchLine: View {
                 if !help.isEmpty { Text(help).letters(Letters.s13).foregroundStyle(Tint.muted) }
             }
         }
-        .tint(Tint.strong)
+        .tint(Tint.blue)
         .frame(minHeight: 48)
     }
 }
