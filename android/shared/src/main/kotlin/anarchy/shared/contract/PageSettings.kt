@@ -135,9 +135,13 @@ data class AccountEntry(
     val step: String,
     /** The page of the maker where the person signs in. */
     val address: String? = null,
-    /** What the person types on that page, of Codex. */
+    /** What the person types on that page, of Codex and of another tool. */
     val code: String? = null,
     val failure: String? = null,
+    /** The page already has the code, by its address. */
+    val codeCarried: Boolean = false,
+    /** Where the person turns on what their account refused. */
+    val setting: String? = null,
 )
 
 /** The installation that runs. `step`: `download`, `wait` or `check`. */

@@ -302,7 +302,12 @@ inside systemctl start anarchy-bot-update.service
 inside test -e "$program/THIRD"
 check 'a change cut in the middle is put right'
 
+# The rule the "Allow" button writes, which is to go with the program.
+rule=/etc/polkit-1/rules.d/49-anarchy-bot-awake.rules
+inside mkdir -p /etc/polkit-1/rules.d
+inside touch "$rule"
 inside anarchy-bot uninstall --yes
+inside test ! -e "$rule"
 inside test ! -e /opt/anarchy-bot
 inside test ! -e /usr/local/bin/anarchy-bot
 inside test ! -e /etc/systemd/system/anarchy-bot-update.path

@@ -476,6 +476,14 @@ pub(super) const LIST: &[Listed] = &[
 mod tests {
     use super::*;
 
+    // It catches a tool offered that a computer without Node could install and never start.
+    #[test]
+    fn what_is_offered_brings_its_own_program() {
+        for listed in LIST.iter().filter(|listed| listed.sign_in.is_some()) {
+            assert!(listed.program.is_some(), "{}", listed.id);
+        }
+    }
+
     #[test]
     fn every_file_has_a_size_and_a_sum() {
         for listed in LIST {

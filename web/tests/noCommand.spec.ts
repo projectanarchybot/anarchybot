@@ -246,6 +246,28 @@ test('where the browser offers no install and there is no app, nothing tells how
   await expect(card(page, 'Instalar')).toHaveCount(0)
 })
 
+const searched = async (page: Page) => {
+  await page.getByRole('searchbox', { name: 'Buscar nas configurações' }).fill('instalar')
+  return page.getByRole('button', { name: /^Instalar\s*Dispositivos/ })
+}
+
+test('the search leads to no card of installing that is not on the screen', async ({ page }) => {
+  await noPhoneApp(page)
+  await Promise.all([page.waitForResponse('**/app/android/install'), page.goto('/?scene=still#/configuracoes/dispositivos')])
+  await expect(await searched(page)).toHaveCount(0)
+  await page.evaluate(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => {} })))
+  await expect(await searched(page)).toBeVisible()
+})
+
+photographed('a code Codex did not take leads to the setting that lets it', 'sc-codex-ajuste', async (page) => {
+  await page.goto('/?scene=signin&entry=refused#/configuracoes/modelos')
+  await card(page, 'Contas').getByRole('list').first().getByRole('listitem').filter({ hasText: 'Codex' }).getByRole('button', { name: 'Instalar' }).click()
+  const entering = dialog(page, 'Entrar no Codex')
+  await expect(entering).toContainText('Ative a entrada por código nos ajustes de segurança e tente de novo.', { timeout: 15_000 })
+  const link = entering.getByRole('link', { name: 'Abrir ajuste no ChatGPT' })
+  await expect(link).toHaveAttribute('href', 'https://chatgpt.com/#settings/Security')
+})
+
 photographed('where the browser offers to install, one button does it', 'sc-instalar', async (page) => {
   await noPhoneApp(page)
   await page.goto('/?scene=still#/configuracoes/dispositivos')

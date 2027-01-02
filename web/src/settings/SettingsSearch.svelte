@@ -6,13 +6,16 @@
   import { addressOf, findCards, noteOf, sectionOf, titleOf } from './findable'
   import { sought, type Findable } from './finding.svelte'
   import { sectionLooks, type Look } from './groups'
+  import { installing } from './installing.svelte'
 
   /** The words searched are told to who shows other things while there are none. */
   type Props = { typed?: string; class?: string }
   let { typed = $bindable(''), class: extra }: Props = $props()
 
   const app = useApp()
-  const found = $derived(findCards(app, typed))
+  $effect(() => installing.look())
+  // No result leads to a card that is not on the screen.
+  const found = $derived(findCards(app, typed).filter((name) => name !== 'instalar' || installing.card))
 
   /** The section a result is in, and for what is on the way in itself, what it says of itself. */
   const whereOf = (name: Findable) => {

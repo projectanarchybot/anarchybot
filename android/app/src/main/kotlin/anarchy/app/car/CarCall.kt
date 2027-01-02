@@ -7,7 +7,16 @@ import anarchy.app.call.LiveCall
 import anarchy.app.call.Standing
 import anarchy.app.graph
 import anarchy.app.notify.Notices
+import android.Manifest
 import android.content.Context
+import android.os.Build
+
+/** What a call needs: the microphone, and since Android 13 the notice the system asks of every call. */
+val CALL_PERMISSIONS =
+    listOfNotNull(
+        Manifest.permission.RECORD_AUDIO,
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null,
+    )
 
 object CarCall {
     /** Whether the call was started: not without the microphone and the notice the system asks for. */

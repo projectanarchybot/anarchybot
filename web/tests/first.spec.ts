@@ -82,7 +82,7 @@ test('what the computer lacks is said on the first question, with the way to loo
 
 test('with neither program of an account, the question says what is missing and does not go on', async ({ page }) => {
   await page.goto('/?scene=first&has=notool')
-  await expect(page.getByRole('alert')).toHaveText('Para continuar, entre no Claude ou no ChatGPT.')
+  await expect(page.getByRole('alert')).toHaveText('Para continuar, conecte um provedor de IA.')
   await expect(goOn(page)).toBeDisabled()
   await expect(main(page)).not.toContainText('npm install')
   await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toBeEnabled()

@@ -12,9 +12,15 @@ struct Whereabouts: View {
     let refuse: () -> Void
     @State private var finder: Finder?
     @State private var failed = ""
+    /// Only a refused permission is undone in the settings: a place that did not come is not.
+    @State private var denied = false
 
     var body: some View {
-        Failure(text: failed)
+        if denied {
+            Refused(text: failed)
+        } else {
+            Failure(text: failed)
+        }
         HStack(spacing: 8) {
             PillButton(text: pages.location_no, wide: true, action: refuse)
                 .accessibilityIdentifier("refuse")
@@ -28,6 +34,7 @@ struct Whereabouts: View {
     /// The system asks for the leave at this moment, the first time.
     private func tell() {
         failed = ""
+        denied = false
         let made = Finder()
         finder = made
         Task {
@@ -38,6 +45,7 @@ struct Whereabouts: View {
                         approval.id, latitude: rounded(found.latitude, for: asked),
                         longitude: rounded(found.longitude, for: asked)))
             } else {
+                denied = made.denied
                 failed = words.app_whereRefused
             }
             finder = nil
@@ -50,6 +58,8 @@ struct Whereabouts: View {
 private final class Finder: NSObject, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var waiting: CheckedContinuation<CLLocationCoordinate2D?, Never>?
+
+    var denied: Bool { [.denied, .restricted].contains(manager.authorizationStatus) }
 
     func find() async -> CLLocationCoordinate2D? {
         await withCheckedContinuation { waiting in

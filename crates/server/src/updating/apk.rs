@@ -18,7 +18,7 @@ use tokio::{
 };
 
 use super::{DOWNLOAD_WITHIN, Program, VERSION, channel, notes::WhatChanged};
-use crate::{App, attachments::read_out, settings::phone_link, wire::PhoneLink};
+use crate::{App, attachments::read_out, wire::PhoneLink};
 
 /// What an app is told of the app the server has for it.
 pub(crate) const APP: &str = "/app/android";
@@ -186,14 +186,16 @@ struct Install {
 
 pub(crate) async fn install(State(app): State<Arc<App>>) -> Response {
     let android = match app.program.app_release().await {
-        Ok(Some(_)) => phone_link(&app.program.package_address()),
+        Ok(Some(_)) => Some(PhoneLink {
+            open: app.program.package_address(),
+        }),
         Ok(None) => None,
         Err(error) => {
             tracing::warn!(%error, "could not tell whether this version has an app");
             None
         }
     };
-    let iphone = app.anywhere.site().as_deref().and_then(phone_link);
+    let iphone = app.anywhere.site().map(|open| PhoneLink { open });
     let said = serde_json::to_string(&Install { android, iphone }).unwrap_or_default();
     ([(header::CONTENT_TYPE, "application/json")], said).into_response()
 }

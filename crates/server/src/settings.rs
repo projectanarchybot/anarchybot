@@ -1,6 +1,6 @@
 //! What the settings screen shows.
 
-use std::{fmt::Write, sync::Arc};
+use std::sync::Arc;
 
 use axum::{
     Extension,
@@ -17,7 +17,6 @@ use anarchy_store::{
     AccountId, AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary,
     ServiceLevel,
 };
-use qrcodegen::{QrCode, QrCodeEcc};
 
 use crate::{
     App, named, tools,
@@ -193,7 +192,7 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
         subscribed: status.subscribed,
         bot: status.telegram.map(telegram_info),
         link: status.telegram_link.filter(|_| owner).map(|link| LinkInfo {
-            phone: link.open.as_deref().and_then(phone_link),
+            phone: link.open.map(|open| PhoneLink { open }),
             failed: link.failed,
         }),
         slack_bot: status.slack.map(bot_info),
@@ -231,34 +230,19 @@ fn number_setup(state: NumberState) -> NumberSetup {
     }
 }
 
-/// The chat of Telegram opens with the code already typed, from a picture the phone reads.
+/// The chat of Telegram opens with the code already typed.
 fn telegram_info(bot: BotStatus) -> BotInfo {
     let phone = bot
         .code
         .as_deref()
         .filter(|_| !bot.tied)
-        .and_then(|code| phone_link(&format!("https://t.me/{}?start={code}", bot.bot)));
+        .map(|code| PhoneLink {
+            open: format!("https://t.me/{}?start={code}", bot.bot),
+        });
     BotInfo {
         phone,
         ..bot_info(bot)
     }
-}
-
-pub(crate) fn phone_link(open: &str) -> Option<PhoneLink> {
-    let drawn = QrCode::encode_text(open, QrCodeEcc::Medium).ok()?;
-    let side = drawn.size();
-    let mut path = String::new();
-    for y in 0..side {
-        for x in (0..side).filter(|&x| drawn.get_module(x, y)) {
-            // Writing to a string does not fail.
-            let _ = write!(path, "M{x} {y}h1v1h-1z");
-        }
-    }
-    Some(PhoneLink {
-        open: open.to_owned(),
-        side,
-        path,
-    })
 }
 
 fn bot_info(bot: BotStatus) -> BotInfo {

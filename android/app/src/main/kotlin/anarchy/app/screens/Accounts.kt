@@ -8,7 +8,6 @@ import anarchy.app.ui.Button
 import anarchy.app.ui.Card
 import anarchy.app.ui.Entry
 import anarchy.app.ui.Field
-import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Meter
 import anarchy.app.ui.Say
@@ -324,64 +323,90 @@ internal fun EnterSheet(
                         else -> pages.entry_other
                     }
                 Say(why, size = LetterSizes.s13, color = colors.muted)
+                entry?.setting?.let { at ->
+                    Button(pages.entry_openSetting, { open(activity, at) }, Modifier.fillMaxWidth(), icon = Icons.arrowUpRight)
+                }
                 Button(pages.entry_again, ::enter, Modifier.fillMaxWidth())
             }
 
-            going -> {
+            going && account.engine == "claude" -> {
+                Step(1, pages.entry_claudeFirst)
                 val address = entry.address.orEmpty()
-                val site =
-                    address
-                        .toUri()
-                        .host
-                        .orEmpty()
-                        .split('.')
-                        .takeLast(2)
-                        .joinToString(".")
-                val page = @Composable {
-                    Button(pages.entry_open(site), { open(activity, address) }, height = 44.dp, icon = Icons.arrowUpRight)
-                }
-                if (account.engine == "claude") {
-                    Step(1, pages.entry_claudeFirst)
-                    page()
-                    Step(2, pages.entry_claudeSecond)
+                PageButton(pages.entry_open(siteOf(address))) { open(activity, address) }
+                Step(2, pages.entry_claudeSecond)
 
-                    fun send() {
-                        if (code.isNotBlank()) ask(SettingsCommands.accountCode(account.id, code.trim()))
-                    }
-                    Field(
-                        code,
-                        { code = it },
-                        pages.entry_code,
-                        Modifier.testTag("accountCode"),
-                        onDone = ::send,
-                        boxed = true,
-                        secret = true,
-                    )
-                    Submit(pages.entry_enter, ::send, enabled = code.isNotBlank() && step == "waiting")
-                } else {
-                    val theirs = entry.code.orEmpty()
-                    Step(1, pages.entry_codexFirst)
-                    Row(
-                        Modifier.fillMaxWidth().background(colors.field, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 6.dp),
-                        Arrangement.spacedBy(8.dp),
-                        Alignment.CenterVertically,
-                    ) {
-                        Title(theirs, Modifier.weight(1f), size = LetterSizes.s18)
-                        IconButton(Icons.copy, w.copy, {
-                            val board = activity.getSystemService(ClipboardManager::class.java)
-                            board.setPrimaryClip(ClipData.newPlainText(pages.entry_code, theirs))
-                        })
-                    }
-                    Step(2, pages.entry_codexSecond)
-                    page()
-                    Say(pages.entry_codexNote, size = LetterSizes.s13, color = colors.muted)
+                fun send() {
+                    if (code.isNotBlank()) ask(SettingsCommands.accountCode(account.id, code.trim()))
                 }
+                Field(
+                    code,
+                    { code = it },
+                    pages.entry_code,
+                    Modifier.testTag("accountCode"),
+                    onDone = ::send,
+                    boxed = true,
+                    secret = true,
+                )
+                Submit(pages.entry_enter, ::send, enabled = code.isNotBlank() && step == "waiting")
+            }
+
+            going -> {
+                CodeSteps(
+                    entry,
+                    copy = { theirs ->
+                        val board = activity.getSystemService(ClipboardManager::class.java)
+                        board.setPrimaryClip(ClipData.newPlainText(pages.entry_code, theirs))
+                    },
+                    open = { open(activity, entry.address.orEmpty()) },
+                )
             }
 
             answer.failure.isEmpty() -> Say(pages.entry_starting, size = LetterSizes.s13, color = colors.muted)
         }
         Button(w.cancel, ::close, Modifier.fillMaxWidth(), Look.Quiet)
     }
+}
+
+/** The two parts of the name of a site, which the button says. */
+private fun siteOf(address: String) =
+    address
+        .toUri()
+        .host
+        .orEmpty()
+        .split('.')
+        .takeLast(2)
+        .joinToString(".")
+
+@Composable
+private fun PageButton(
+    text: String,
+    press: () -> Unit,
+) = Button(text, press, height = 44.dp, icon = Icons.arrowUpRight)
+
+/** The code the maker gives: carried to its page by the address, or copied by the button that opens it. */
+@Composable
+internal fun CodeSteps(
+    entry: AccountEntry,
+    copy: (String) -> Unit,
+    open: () -> Unit,
+) {
+    val pages = pageWords()
+    val colors = LocalColors.current
+    val theirs = entry.code.orEmpty()
+    val site = siteOf(entry.address.orEmpty())
+    Step(1, if (entry.codeCarried) pages.entry_codeCarried else pages.entry_codePaste)
+    Box(Modifier.fillMaxWidth().background(colors.field, RoundedCornerShape(14.dp)).padding(16.dp)) {
+        Title(theirs, size = LetterSizes.s18)
+    }
+    if (entry.codeCarried) {
+        PageButton(pages.entry_open(site), open)
+    } else {
+        PageButton(pages.entry_copyOpen(site)) {
+            copy(theirs)
+            open()
+        }
+    }
+    Say(pages.entry_codexNote, size = LetterSizes.s13, color = colors.muted)
 }
 
 @Composable

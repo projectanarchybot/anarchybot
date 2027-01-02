@@ -8,9 +8,11 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.notify.Notices
 import anarchy.app.screens.OnLockedScreen
+import anarchy.app.screens.Refused
 import anarchy.app.screens.RingingScreen
 import anarchy.shared.contract.Ringing
 import anarchy.shared.look.AnarchyTheme
+import anarchy.shared.look.LocalWords
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Intent
@@ -31,6 +33,9 @@ class RingActivity : ComponentActivity() {
     /** Answered, by the notice or by the button, and not yet taken. */
     private var answered by mutableStateOf(false)
 
+    /** The person did not let the app use the microphone: said with the way to where it is allowed. */
+    private var refused by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -50,7 +55,9 @@ class RingActivity : ComponentActivity() {
             AnarchyTheme(graph.choices.theme, graph.words()) {
                 if (view.ringing) {
                     val ringing = state.phone.ringing ?: Ringing("", call.agentId, call.conversationId)
-                    RingingScreen(null, state, ringing, { answered = true }, call::hangUp)
+                    RingingScreen(null, state, ringing, { answered = true }, call::hangUp) {
+                        if (refused) Refused(LocalWords.current.app_noMicrophone)
+                    }
                 } else {
                     OnLockedScreen(state, call)
                 }
@@ -67,7 +74,10 @@ class RingActivity : ComponentActivity() {
     @Composable
     private fun Answering() {
         val asking =
-            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given -> if (given) take() }
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
+                refused = !given
+                if (given) take()
+            }
         LaunchedEffect(answered) {
             if (!answered) return@LaunchedEffect
             answered = false

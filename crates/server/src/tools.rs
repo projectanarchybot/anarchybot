@@ -81,7 +81,6 @@ fn offer(offer: ToolOffer) -> wire::ToolOfferInfo {
         licence: offer.licence,
         from: offer.from,
         bytes: offer.bytes,
-        lacks_node: offer.lacks_node,
     }
 }
 

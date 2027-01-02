@@ -1001,7 +1001,7 @@ const pt = {
       offline: 'Sem conexão agora',
       browser: 'Navegador dos bots',
       again: 'Verificar novamente',
-      needsOne: 'Para continuar, entre no Claude ou no ChatGPT.',
+      needsOne: 'Para continuar, conecte um provedor de IA.',
       chosenAlready: 'O resto já vem escolhido',
       // `where` is "neste computador" or "no computador “Casa”".
       only: (where: string) => `Só ${where}, um backup por dia. Altere em Configurações`,
@@ -1415,6 +1415,7 @@ const pt = {
     codeCarried: 'O site já recebe este código. Confirme e entre na sua conta.',
     codePaste: 'Cole este código no site e entre na sua conta.',
     copyOpen: (site: string) => `Copiar código e abrir ${site}`,
+    openSetting: 'Abrir ajuste no ChatGPT',
     codexNote: 'Esta janela fecha sozinha quando você entrar. O código vale 15 minutos.',
     starting: 'Preparando a entrada.',
     enter: 'Entrar',
@@ -1424,7 +1425,7 @@ const pt = {
     failed: 'Não foi possível entrar',
     refused: (engine: string): string =>
       engine === 'codex'
-        ? 'A conta recusou. Ative a entrada por código nos ajustes de segurança do ChatGPT.'
+        ? 'A conta recusou. Ative a entrada por código nos ajustes de segurança e tente de novo.'
         : 'A conta não aceitou a entrada.',
     network: 'O servidor está sem internet. Tente quando a conexão voltar.',
     missing: 'O programa não está instalado no servidor.',
@@ -1447,8 +1448,6 @@ const pt = {
     search: 'Procurar',
     install: 'Instalar',
     free: (size: string) => `Livre, ${size}`,
-    needsNode: 'Não funciona sem ele',
-    noNode: 'Falta o Node',
     own: 'Uma ferramenta sua',
     noMatch: 'Nada com esse nome.',
     installTitle: (name: string) => `Instalar o ${name}?`,
@@ -1625,9 +1624,10 @@ const pt = {
     installText: 'Abra como um aplicativo, no computador ou no celular.',
     installed: 'Já instalado neste aparelho.',
     phoneApp: 'App do celular',
-    phoneAppCode: 'Desenho que abre a página de instalar o app',
     phoneAppThen: 'Depois de instalar, entre com a sua conta.',
     phoneAppIphone: 'Depois de abrir, entre com a sua conta.',
+    phoneAppOnPhone: 'No celular, entre com a sua conta e toque em “App do celular”.',
+    phoneAppOnIphone: 'No iPhone, entre com a sua conta.',
     phoneAppGet: 'Baixar o app',
     phoneAppOpen: 'Abrir',
     onApp: (name: string) => `No ${name}`,

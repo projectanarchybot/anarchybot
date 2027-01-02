@@ -998,7 +998,7 @@ const en: PageWords = {
       offline: 'No connection now',
       browser: 'Browser of the bots',
       again: 'Check again',
-      needsOne: 'To go on, sign in to Claude or ChatGPT.',
+      needsOne: 'To go on, connect an AI provider.',
       chosenAlready: 'The rest is already chosen',
       // `where` is "on this computer" or "on the computer “Casa”".
       only: (where: string) => `Only ${where}, one backup a day. Change it in Settings`,
@@ -1412,6 +1412,7 @@ const en: PageWords = {
     codeCarried: 'The site already receives this code. Confirm it and sign in.',
     codePaste: 'Paste this code on the site and sign in.',
     copyOpen: (site: string) => `Copy the code and open ${site}`,
+    openSetting: 'Open the setting in ChatGPT',
     codexNote: 'This window closes by itself once you sign in. The code lasts 15 minutes.',
     starting: 'Getting the sign-in ready.',
     enter: 'Sign in',
@@ -1421,7 +1422,7 @@ const en: PageWords = {
     failed: 'Could not sign in',
     refused: (engine) =>
       engine === 'codex'
-        ? 'The account refused it. Turn on signing in by code in the security settings of ChatGPT.'
+        ? 'The account refused it. Turn on signing in by code in the security settings and try again.'
         : 'The account did not take the sign-in.',
     network: 'The server has no internet. Try when the connection returns.',
     missing: 'The program is not installed on the server.',
@@ -1444,8 +1445,6 @@ const en: PageWords = {
     search: 'Search',
     install: 'Install',
     free: (size) => `Free software, ${size}`,
-    needsNode: 'Does not run without it',
-    noNode: 'Node is missing',
     own: 'A tool of yours',
     noMatch: 'Nothing by that name.',
     installTitle: (name) => `Install ${name}?`,
@@ -1622,9 +1621,10 @@ const en: PageWords = {
     installText: 'Open it as an app, on the computer or the phone.',
     installed: 'Already installed on this device.',
     phoneApp: 'Phone app',
-    phoneAppCode: 'Picture that opens the page to install the app',
     phoneAppThen: 'Once it is installed, sign in to your account.',
     phoneAppIphone: 'Once it opens, sign in with your account.',
+    phoneAppOnPhone: 'On your phone, sign in to your account and tap “Phone app”.',
+    phoneAppOnIphone: 'On your iPhone, sign in to your account.',
     phoneAppGet: 'Get the app',
     phoneAppOpen: 'Open',
     onApp: (name: string) => `On ${name}`,

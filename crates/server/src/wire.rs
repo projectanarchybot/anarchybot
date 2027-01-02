@@ -3113,12 +3113,10 @@ pub(crate) struct LinkInfo {
     pub(crate) failed: Option<LinkFailure>,
 }
 
-/// A link and the picture of it, drawn as a path over a square of `side` modules.
+/// A link that a phone opens.
 #[derive(Debug, Serialize)]
 pub(crate) struct PhoneLink {
     pub(crate) open: String,
-    pub(crate) side: i32,
-    pub(crate) path: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -4567,8 +4565,6 @@ pub(crate) struct ToolOfferInfo {
     pub(crate) licence: &'static str,
     pub(crate) from: &'static str,
     pub(crate) bytes: u64,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) lacks_node: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -4594,6 +4590,10 @@ pub(crate) struct EntryInfo {
     pub(crate) code: Option<String>,
     #[serde(rename = "takesCode", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) takes_code: bool,
+    #[serde(rename = "codeCarried", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) code_carried: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) setting: Option<&'static str>,
     pub(crate) step: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) failure: Option<&'static str>,

@@ -228,6 +228,9 @@ struct EnterSheet: View {
         Icon(art: Icons.triangleAlert, ink: Tint.orange, size: 32)
         Text(spent ? pages.entry_spent : pages.entry_failed).letters(Letters.s15, .semibold)
         Text(why(failure, spent: spent)).letters(Letters.s13).foregroundStyle(Tint.muted)
+        if let at = entry?.setting, let url = URL(string: at), url.scheme == "https" {
+            PillButton(text: pages.entry_openSetting, wide: true) { page = Site(id: url) }
+        }
         PillButton(text: pages.entry_again, wide: true) { Task { await enter() } }
     }
 
@@ -256,20 +259,7 @@ struct EnterSheet: View {
             }
             .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || entry.step != "waiting")
         } else {
-            let theirs = entry.code ?? ""
-            Step(number: 1, text: pages.entry_codexFirst)
-            HStack(spacing: 8) {
-                Text(theirs).letters(Letters.s18, .semibold, mono: true).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(art: Icons.copy, label: words.copy, size: 44) { copyHere(theirs) }
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 6)
-            .frame(minHeight: 48)
-            .boxed(radius: 14, fill: Tint.field)
-            Step(number: 2, text: pages.entry_codexSecond)
-            open(entry.address)
-            Text(pages.entry_codexNote).letters(Letters.s13).foregroundStyle(Tint.muted)
+            CodeSteps(entry: entry) { page = Site(id: $0) }
         }
     }
 
@@ -295,6 +285,30 @@ struct EnterSheet: View {
             gone = found == nil
             entry = found
         }
+    }
+}
+
+/// The code the maker gives: carried to its page by the address, or copied by the button that opens it.
+struct CodeSteps: View {
+    let entry: AccountEntry
+    let open: (URL) -> Void
+    @Environment(\.pages) private var pages
+
+    var body: some View {
+        let theirs = entry.code ?? ""
+        Step(number: 1, text: entry.codeCarried ? pages.entry_codeCarried : pages.entry_codePaste)
+        Text(theirs).letters(Letters.s18, .semibold, mono: true).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .boxed(radius: 14, fill: Tint.field)
+        if let address = entry.address, let url = URL(string: address), url.scheme == "https" {
+            let site = siteOf(address)
+            PillButton(text: entry.codeCarried ? pages.entry_open(site) : pages.entry_copyOpen(site), height: 44, wide: true) {
+                if !entry.codeCarried { copyHere(theirs) }
+                open(url)
+            }
+        }
+        Text(pages.entry_codexNote).letters(Letters.s13).foregroundStyle(Tint.muted)
     }
 }
 

@@ -38,7 +38,7 @@
   const site = $derived(entry?.address ? new URL(entry.address).hostname.split('.').slice(-2).join('.') : '')
   /** What another tool gives to be taken to its site: in the address already, or by one button. */
   const toolCode = $derived(engine === 'acp' ? entry?.code : undefined)
-  const carried = $derived(toolCode !== undefined && entry?.address?.includes(toolCode) === true)
+  const carried = $derived(entry?.codeCarried === true)
 
   const enter = () => {
     code = ''
@@ -116,6 +116,7 @@
           </p>
         </div>
       </div>
+      {#if entry?.setting}<OutLink class="self-stretch justify-center" href={entry.setting} label={words.openSetting} />{/if}
       <Button class="h-11 w-full" onclick={enter}>{words.again}</Button>
     {:else if going && entry}
       {#if takesCode}

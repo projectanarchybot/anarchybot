@@ -341,7 +341,8 @@ test('a tool of the list is installed only after a yes, and is signed in to on i
   await expect(tools).toContainText('Versão nova: 0.12')
 
   const picker = await addTool(page)
-  await expect(picker).toContainText('Falta o Node')
+  // What would not run on that computer is not in the list.
+  await expect(picker).not.toContainText(/Node|Cline/)
   await picker.getByRole('button', { name: 'Instalar' }).first().click()
   const consent = dialog(page, 'Instalar o Kimi Code?')
   await expect(consent).toContainText('De code.kimi.com')

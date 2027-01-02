@@ -1114,6 +1114,8 @@ uninstall() {
             [ -z "$delete" ] || rm -rf "$etc"
             ;;
     esac
+    # Written by the "Allow" button of the screen, which only an administrator may take back.
+    [ "$(id -u)" != 0 ] || rm -f /etc/polkit-1/rules.d/49-anarchy-bot-awake.rules
     done_well "$(t 'Removed.' 'Removido.')"
 }
 
