@@ -82,6 +82,7 @@ struct SettingsPage: View {
                 DevicesCard(graph: graph, devices: settings.sessions, change: change)
             }
             DevicesPart(graph: graph)
+            LoginsRecord(graph: graph)
             web(who)
             LeaveCard(graph: graph)
         case .servidor:
@@ -101,12 +102,14 @@ struct SettingsPage: View {
                     VStack(alignment: .leading, spacing: 14) {
                         AccountsCard(graph: graph, settings: settings, change: change)
                         SpendingLimitCard(graph: graph, settings: settings, change: change)
+                        TightCard(graph: graph, settings: settings, change: change)
                     }
                 }
             }
             web(who)
         case .bots:
             LazyVStack(alignment: .leading, spacing: 10) { BotCards(graph: graph, way: way) }
+            if who.owns { PaceCards(graph: graph) }
             web(who)
         case .pessoas: EmptyView()
         case .permissoes:

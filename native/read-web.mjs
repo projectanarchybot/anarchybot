@@ -65,7 +65,7 @@ const TABLES = [
   'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems', 'settingsSections.names', 'settingsSections.notes', 'finding.words',
   'notices.chimes', 'inside.aboutNames', 'settingsSections.about', 'ties.tell.kinds', 'ties.tell.results', 'notices.places', 'notices.missedWhy',
   'ties.tell.states', 'leaving.months', 'leaving.audioDays',
-  'sites.certificate.problems',
+  'sites.certificate.problems', 'record.place',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Map([
@@ -112,7 +112,11 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'preparing.server.unnamed', 'general.selfUpdate', 'general.selfUpdateHelp', 'general.available', 'general.restart',
   'general.restartHelp', 'general.restarting', 'general.now', 'general.wait', 'general.restartAsk', 'general.atWork',
   'general.goesOn', 'general.restartText', 'general.zone', 'general.zoneAuto', 'general.zoneHelp',
-  'general.current', 'general.neverLooked']
+  'general.current', 'general.neverLooked', 'record', 'tight', 'general.atOnce', 'general.automatic',
+  'general.botsAtOnce', 'general.changeAtOnce', 'general.atOnceAsk', 'general.planFirst', 'general.planFirstHelp',
+  'general.learns', 'general.learnsHelp', 'general.shortcuts', 'general.shortcutsHelp', 'general.outside',
+  'general.outsideHelp', 'general.nothingRunning', 'general.runningSince', 'general.aBot', 'general.stop',
+  'general.stopNamed']
 /** What only the stores of the apps say: the words the web reads with its first screens stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',
@@ -248,7 +252,7 @@ function formula(written, name) {
 }
 
 /** Built code no longer says the types: the name of the parameter does. */
-const NUMBERS = new Set(['n', 'rules', 'allowed', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows', 'messages', 'files', 'people'])
+const NUMBERS = new Set(['n', 'percent', 'rules', 'allowed', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows', 'messages', 'files', 'people'])
 const BOOLEANS = new Set(['mine', 'pressure', 'weekend', 'answers', 'near', 'today'])
 const LISTS = new Set(['others', 'amounts'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')

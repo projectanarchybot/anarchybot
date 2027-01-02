@@ -123,6 +123,8 @@ public struct General: Codable, Sendable, Equatable {
     public var program: ServerProgram?
     public var time: ServerTime?
     @Lenient public var atWork: [AtWork] = []
+    public var pace: WorkPace?
+    @Lenient public var running: [RunningProgram] = []
 }
 
 /// What the server resolves by itself in the calm hour.

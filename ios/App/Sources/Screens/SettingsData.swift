@@ -3,7 +3,7 @@
 import AnarchyShared
 import SwiftUI
 
-private enum DataSheet: String, Identifiable {
+enum DataSheet: String, Identifiable {
     case contact, address, card, hidden
 
     var id: String { rawValue }
@@ -64,7 +64,7 @@ private struct DetailsSheet: View {
     var body: some View {
         AskingForm(
             graph: graph, title: address ? pages.sites_address : pages.sites_contact, submit: pages.sites_keepIt,
-            kept: reload, commands: { [.putPersonalData(written)] }
+            kept: reload, commands: asked
         ) { _ in
             if address {
                 field(pages.sites_street, $written.street)
@@ -78,6 +78,8 @@ private struct DetailsSheet: View {
             }
         }
     }
+
+    private func asked() -> [Command] { [.putPersonalData(written)] }
 
     @ViewBuilder
     private func field(_ name: String, _ text: Binding<String>, _ keyboard: UIKeyboardType = .default) -> some View {
@@ -98,7 +100,7 @@ private struct CardSheet: View {
     var body: some View {
         AskingForm(
             graph: graph, title: pages.sites_card, submit: pages.sites_keepIt, ready: typed.complete(kept),
-            kept: reload, commands: { typed.commands(kept) }
+            kept: reload, commands: asked
         ) { send in
             FieldLabel(pages.sites_cardNumber)
             PillField(
@@ -124,6 +126,8 @@ private struct CardSheet: View {
         }
     }
 
+    private func asked() -> [Command] { typed.commands(kept) }
+
     @ViewBuilder
     private func field(
         _ name: String, _ text: Binding<String>, _ hint: String? = nil, _ keyboard: UIKeyboardType = .default
@@ -147,7 +151,7 @@ private struct HiddenSheet: View {
     var body: some View {
         AskingForm(
             graph: graph, title: pages.sites_hiddenWords, submit: pages.sites_hide, ready: !typed.isEmpty,
-            kept: reload, commands: { [.setHiddenWord(typed, hide: true)] }, closes: false
+            kept: reload, commands: asked, closes: false
         ) { send in
             Note(pages.sites_hiddenNote)
             FieldLabel(pages.sites_wordToHide)
@@ -170,4 +174,6 @@ private struct HiddenSheet: View {
             if now.contains(where: { $0.caseInsensitiveCompare(typed) == .orderedSame }) { word = "" }
         }
     }
+
+    private func asked() -> [Command] { [.setHiddenWord(typed, hide: true)] }
 }

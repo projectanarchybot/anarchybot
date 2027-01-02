@@ -109,6 +109,9 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var notices: ServerNotices?
     public var backup: ServerBackup?
     public var limitUsd: Double?
+    public var keptPercent: Int?
+    public var spare: SpareModel?
+    public var spareAt: Int?
     public var dayLimitUsd: Double?
     public var terminal: TerminalState?
     /// Whether an answer with a link shows what is behind it.

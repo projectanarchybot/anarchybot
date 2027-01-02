@@ -3,7 +3,7 @@
 import AnarchyShared
 import SwiftUI
 
-private struct SecretOpened: Identifiable {
+struct SecretOpened: Identifiable {
     /// Nothing keeps one more.
     let kept: VaultSecret?
     var id: String { kept?.id ?? "" }
@@ -56,8 +56,7 @@ private struct SecretSheet: View {
     var body: some View {
         AskingForm(
             graph: graph, title: kept == nil ? pages.vault_add : pages.vault_change, submit: pages.sites_keepIt,
-            ready: !named.isEmpty && (kept != nil || !value.isEmpty), kept: reload,
-            commands: { [.putSecret(id: kept?.id ?? newId(), name: named, value: value, agentIds: agentIds)] }
+            ready: !named.isEmpty && (kept != nil || !value.isEmpty), kept: reload, commands: asked
         ) { send in
             FieldLabel(pages.sites_name)
             PillField(hint: pages.sites_name, text: $name).accessibilityIdentifier("secretName")
@@ -80,6 +79,10 @@ private struct SecretSheet: View {
             name = kept?.name ?? ""
             agentIds = kept?.agentIds ?? []
         }
+    }
+
+    private func asked() -> [Command] {
+        [.putSecret(id: kept?.id ?? newId(), name: named, value: value, agentIds: agentIds)]
     }
 }
 

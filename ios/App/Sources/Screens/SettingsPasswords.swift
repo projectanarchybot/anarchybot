@@ -10,26 +10,26 @@ private let largestCertificate = 64 * 1024
 /// A site has no kind, so the lines only take turns.
 private let siteTones = ["yellow", "blue", "violet"]
 
-private struct SiteOpened: Identifiable {
+struct SiteOpened: Identifiable {
     /// Nothing keeps one more.
     let kept: SavedSite?
     var id: String { kept?.id ?? "" }
 }
 
-private struct CertificateOpened: Identifiable {
+struct CertificateOpened: Identifiable {
     let kept: SavedCertificate?
     var id: String { kept?.id ?? "" }
 }
 
 /// A password or a certificate about to be forgotten.
-private struct Forgotten: Identifiable {
+struct Forgotten: Identifiable {
     let id: String
     let title: String
     let text: String
     let command: Command
 }
 
-private struct Found: Identifiable {
+struct BroughtFile: Identifiable {
     let id = UUID()
     let passwords: [BroughtPassword]
 }
@@ -43,7 +43,7 @@ struct PasswordsCard: View {
     @State var site: SiteOpened?
     @State var certificate: CertificateOpened?
     @State var forgotten: Forgotten?
-    @State var found: Found?
+    @State var found: BroughtFile?
     @State var browsing = false
     @State var unreadable = false
 
@@ -71,7 +71,7 @@ struct PasswordsCard: View {
             guard let file = try? result.get() else { return }
             let read = text(of: file).flatMap(passwordsIn)
             unreadable = read == nil
-            if let read { found = Found(passwords: read) }
+            if let read { found = BroughtFile(passwords: read) }
         }
         .sheet(item: $site) { opened in
             PasswordSheet(graph: graph, kept: opened.kept, reload: { change([]) })
@@ -80,7 +80,7 @@ struct PasswordsCard: View {
             CertificateSheet(graph: graph, kept: opened.kept, reload: { change([]) })
         }
         .sheet(item: $found) { brought in
-            ImportSheet(
+            BringSheet(
                 graph: graph, found: brought.passwords, reload: { change([]) },
                 chosen: Set(brought.passwords.filter { !isBank($0.site) }))
         }
@@ -167,7 +167,7 @@ private struct PasswordSheet: View {
         AskingForm(
             graph: graph, title: kept == nil ? pages.sites_add : pages.sites_change, submit: pages.sites_keepIt,
             ready: !site.trimmingCharacters(in: .whitespaces).isEmpty && (kept != nil || !password.isEmpty),
-            kept: reload, commands: { [command] }
+            kept: reload, commands: asked
         ) { _ in
             field(pages.sites_site, $site, keyboard: .URL)
             field(pages.sites_user, $user, keyboard: .emailAddress)
@@ -194,12 +194,12 @@ private struct PasswordSheet: View {
         }
     }
 
-    private var command: Command {
-        .putSitePassword(
+    private func asked() -> [Command] {
+        [.putSitePassword(
             SiteEntry(
                 id: kept?.id ?? newId(), site: site.trimmingCharacters(in: .whitespaces), user: user,
                 password: password, agentIds: agentIds, byMail: byMail, askEach: askEach),
-            codeKey: codeKeySent(codeKey, kept: kept?.hasKey == true))
+            codeKey: codeKeySent(codeKey, kept: kept?.hasKey == true))]
     }
 
     @ViewBuilder
@@ -232,9 +232,7 @@ private struct CertificateSheet: View {
         AskingForm(
             graph: graph, title: kept == nil ? pages.sites_certificate_title : pages.sites_certificate_change,
             submit: pages.sites_keepIt, ready: kept != nil || file != nil, kept: reload,
-            commands: {
-                [.putCertificate(id: kept?.id ?? newId(), file: file, password: password, agentIds: agentIds)]
-            }, sent: send
+            commands: asked, sent: send
         ) { _ in
             if kept == nil {
                 PillButton(text: name.isEmpty ? pages.sites_certificate_file : name, wide: true) { browsing = true }
@@ -254,6 +252,10 @@ private struct CertificateSheet: View {
         .onAppear { agentIds = kept?.agentIds ?? [] }
     }
 
+    private func asked() -> [Command] {
+        [.putCertificate(id: kept?.id ?? newId(), file: file, password: password, agentIds: agentIds)]
+    }
+
     /// The server takes the command and says in the answer what is wrong with the file.
     private func send(_ command: Command) async -> String {
         if let file, file.count > largestCertificate { return pages.sites_certificate_problems["tooBig"] ?? "" }
@@ -262,7 +264,7 @@ private struct CertificateSheet: View {
     }
 }
 
-private struct ImportSheet: View {
+private struct BringSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let found: [BroughtPassword]
@@ -276,11 +278,12 @@ private struct ImportSheet: View {
         return found.filter { "\($0.site) \($0.user)".localizedCaseInsensitiveContains(typed) }
     }
 
+    private func asked() -> [Command] { [.importSitePasswords(found.filter { chosen.contains($0) })] }
+
     var body: some View {
         AskingForm(
             graph: graph, title: pages.sites_which, submit: pages.sites_bringSome(chosen.count),
-            ready: !chosen.isEmpty, kept: reload,
-            commands: { [.importSitePasswords(found.filter { chosen.contains($0) })] }
+            ready: !chosen.isEmpty, kept: reload, commands: asked
         ) { _ in
             PillField(hint: pages.sites_searchAll(found.count), text: $search, leading: Icons.search)
             LazyVStack(alignment: .leading, spacing: 0) {

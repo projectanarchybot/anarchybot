@@ -62,7 +62,7 @@ private let viewer = Who(owns: false, manages: false, participates: false)
 @Test func whatTheAppHasAScreenOfDoesNotOpenTheWeb() {
     let done: [SettingsCard] = [
         .ausente, .sistema, .nome, .horario, .sozinho, .antigas, .regras, .confianca, .feitos, .voz, .modo, .onde,
-        .dados, .senhas, .notas, .cofre,
+        .dados, .senhas, .notas, .cofre, .registro, .aperto, .ritmo, .rodando,
     ]
     #expect(done.filter { !$0.native } == [])
     // How the browser opens is not a thing of the phone.

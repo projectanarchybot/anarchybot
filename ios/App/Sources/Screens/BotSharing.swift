@@ -69,7 +69,7 @@ struct Outgoing: Identifiable {
 }
 
 /// What the system offers to send a file with.
-private struct SystemShare: UIViewControllerRepresentable {
+struct SystemShare: UIViewControllerRepresentable {
     let file: URL
 
     func makeUIViewController(context _: Context) -> UIActivityViewController {
@@ -96,7 +96,7 @@ extension Graph {
 }
 
 /// Writes the file to be handed out. Only the last one stays.
-private func outgoing(_ text: String, named name: String) -> Outgoing? {
+func outgoing(_ text: String, named name: String) -> Outgoing? {
     let folder = URL.temporaryDirectory.appending(path: "handed", directoryHint: .isDirectory)
     try? FileManager.default.removeItem(at: folder)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
