@@ -73,7 +73,7 @@ import Testing
     let full = try read(
         KeptForBots.self,
         #"{"sites":[{"id":"1","site":"https://exemplo.com","used":{"at":5,"bot":"Lia"}}],"#
-            + #""card":{"currency":"BRL","holder":"M","expiry":"01/30","tail":"9"},"certificateProblem":"noKey"}"#)
+            + #""details":{},"card":{"currency":"BRL","holder":"M","expiry":"01/30","tail":"9"},"certificateProblem":"noKey"}"#)
     #expect(full.sites.first?.used?.bot == "Lia" && full.card?.tail == "9" && full.certificateProblem == "noKey")
     #expect(shortSite("https://exemplo.com") == "exemplo.com")
     let secret = try read(ServerSettings.self, #"{"secrets":[{"id":"1","name":"n","end":"abcd"}]}"#)
