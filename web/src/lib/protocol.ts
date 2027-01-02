@@ -2658,7 +2658,7 @@ export type Notices = {
    * Linking Telegram by one touch: present for the owner while there is no bot and it is offered.
    * `phone` opens the bot that makes theirs, while the link holds.
    */
-  link?: { phone?: { open: string; side: number; path: string }; failed?: 'expired' | 'away' }
+  link?: { phone?: PhoneLink; failed?: 'expired' | 'away' }
   slackBot?: ChatBot
   discordBot?: ChatBot
   /** The number of WhatsApp, when one is linked. */
