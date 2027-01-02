@@ -185,11 +185,25 @@ private class Talks(
         return Action
             .Builder()
             .setIcon(CarIcon.Builder(IconCompat.createWithBitmap(drawing)).build())
-            .setOnClickListener {
-                val words = carContext.graph.words()
-                val failed = { carContext.mainExecutor.execute { toast(words.unreachable) } }
-                if (!CarCall.start(carContext, conversationId, title, failed)) toast(words.app_carDenied)
-            }.build()
+            .setOnClickListener { call(conversationId, title) }
+            .build()
+    }
+
+    /** What a call still needs is asked by the system of the car, which shows it on the phone. */
+    private fun call(
+        conversationId: String,
+        title: String,
+    ) {
+        val words = carContext.graph.words()
+        val failed = { carContext.mainExecutor.execute { toast(words.unreachable) } }
+
+        fun start() = CarCall.start(carContext, conversationId, title, failed)
+        if (start()) return
+        val missing = CALL_PERMISSIONS.filter { carContext.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) return toast(words.app_carDenied)
+        carContext.requestPermissions(missing) { _, rejected ->
+            if (rejected.isNotEmpty() || !start()) toast(words.app_carDenied)
+        }
     }
 
     private fun toast(text: String) = CarToast.makeText(carContext, text, CarToast.LENGTH_LONG).show()

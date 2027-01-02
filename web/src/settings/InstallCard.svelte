@@ -1,29 +1,19 @@
 <script lang="ts">
-  import { install, isIphone } from '../lib/install.svelte'
+  import { install } from '../lib/install.svelte'
   import { lazy } from '../lib/lazy'
   import { t } from '../lib/page-texts'
-  import type { PhoneInstall } from '../lib/protocol'
   import Button from '../ui/Button.svelte'
+  import { installing } from './installing.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
   const phoneAppDialog = lazy(() => import('./PhoneAppDialog.svelte'))
 
-  // Offered only where there is something for a phone to open. A server that does not say has nothing.
-  let links = $state.raw<PhoneInstall>()
   let showing = $state(false)
-  $effect(() => {
-    fetch('/app/android/install')
-      .then((said) => (said.ok ? (said.json() as Promise<PhoneInstall>) : undefined))
-      .then((said) => (links = said))
-      .catch(() => undefined)
-  })
-  // Where the browser offers nothing and this device has no app to download, there is no card:
-  // nothing is ever to be done by hand in its place.
-  const phone = $derived(!isIphone && (links?.android || links?.iphone) ? links : undefined)
-  const shown = $derived(install.installed || install.offered || phone !== undefined)
+  $effect(() => installing.look())
+  const phone = $derived(installing.phone)
 </script>
 
-{#if shown}
+{#if installing.card}
   <SettingsCard group="instalar">
     <p class="text-muted">{install.installed ? t.notices.installed : t.notices.installText}</p>
     {#if !install.installed && install.offered}

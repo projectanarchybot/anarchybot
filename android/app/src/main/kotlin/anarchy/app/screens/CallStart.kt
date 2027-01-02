@@ -6,11 +6,11 @@ import anarchy.app.MainActivity
 import anarchy.app.call.From
 import anarchy.app.call.LiveCall
 import anarchy.app.call.PhoneStanding
+import anarchy.app.car.CALL_PERMISSIONS
 import anarchy.app.graph
 import anarchy.shared.link.LinkState
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -82,11 +82,7 @@ fun rememberCaller(
         }
     return { conversationId, agentId, from ->
         val want = Wanted(conversationId, agentId, from)
-        val needed =
-            listOfNotNull(
-                Manifest.permission.RECORD_AUDIO,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null,
-            ).filter { activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val needed = CALL_PERMISSIONS.filter { activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isEmpty()) {
             make(want)
         } else {

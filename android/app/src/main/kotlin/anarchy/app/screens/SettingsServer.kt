@@ -4,6 +4,7 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.assistant.AssistService
+import anarchy.app.car.CALL_PERMISSIONS
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
@@ -17,11 +18,9 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
-import android.Manifest
 import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Build
 import android.service.voice.VoiceInteractionService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -173,12 +172,6 @@ private fun CarCard(activity: MainActivity) {
     val w = LocalWords.current
     val graph = activity.graph
     var denied by remember { mutableStateOf(false) }
-    // A call needs the microphone, and the system asks every call for a notice.
-    val needed =
-        listOfNotNull(
-            Manifest.permission.RECORD_AUDIO,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null,
-        )
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             denied = granted.values.any { !it }
@@ -186,7 +179,7 @@ private fun CarCard(activity: MainActivity) {
         }
     Card {
         Switch(w.app_carTrial, graph.choices.carTrial) { on ->
-            if (on) permission.launch(needed.toTypedArray()) else graph.carTrial(false)
+            if (on) permission.launch(CALL_PERMISSIONS.toTypedArray()) else graph.carTrial(false)
         }
         Say(w.app_carTrialNote, size = LetterSizes.s13, color = LocalColors.current.muted)
         if (denied) Refused(w.app_carDenied)

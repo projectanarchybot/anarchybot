@@ -763,7 +763,6 @@ async fn the_code_to_install_opens_the_package_of_this_version_and_is_offered_on
     let package = format!("/download/v{}/anarchy-bot.apk", env!("CARGO_PKG_VERSION"));
     let opens = told["android"]["open"].as_str().context("no code")?;
     assert!(opens.ends_with(&package), "{opens}");
-    assert!(told["android"]["side"].as_i64() > Some(0), "{told}");
     // A computer of no account has no site to install from on an iPhone.
     assert_eq!(told.get("iphone"), None);
     running.server.shutdown().await;

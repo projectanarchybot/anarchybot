@@ -75,6 +75,27 @@ pub struct AccountEntry {
     pub step: EntryStep,
 }
 
+/// Where a `ChatGPT` account turns on signing in by code.
+const CODEX_SETTING: &str = "https://chatgpt.com/#settings/Security";
+
+impl AccountEntry {
+    /// The page already has the code, by its address: nothing is to be carried there.
+    #[must_use]
+    pub fn code_carried(&self) -> bool {
+        self.code
+            .as_deref()
+            .zip(self.address.as_deref())
+            .is_some_and(|(code, address)| address.contains(code))
+    }
+
+    /// Where the person turns on what their account refused, for a maker that has such a switch.
+    #[must_use]
+    pub fn setting(&self) -> Option<&'static str> {
+        (self.engine == Engine::Codex && self.step == EntryStep::Failed(EntryFailure::Refused))
+            .then_some(CODEX_SETTING)
+    }
+}
+
 impl fmt::Debug for AccountEntry {
     /// Without the page and the code, which are never written down.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -620,6 +641,37 @@ mod tests {
         let elsewhere =
             ANTIGRAVITY.replace("accounts.google.com", "accounts.google.com.exemplo.com");
         ensure!(read(Engine::Acp, antigravity, &elsewhere) == Said::Elsewhere);
+        Ok(())
+    }
+
+    // It catches the apps asking the person to carry a code the page already has, or a button to a
+    // setting where there is none to turn on.
+    #[test]
+    fn what_the_screens_offer_is_told_by_the_sign_in() -> Result<()> {
+        let entry = |engine, address: &str, step| AccountEntry {
+            id: AccountId::random(),
+            engine,
+            address: Some(address.to_owned()),
+            code: Some("WXYZ-9K2Q".to_owned()),
+            takes_code: false,
+            step,
+        };
+        let refused = EntryStep::Failed(EntryFailure::Refused);
+        let carried = entry(
+            Engine::Acp,
+            "https://www.kimi.com/code?user_code=WXYZ-9K2Q",
+            EntryStep::Waiting,
+        );
+        ensure!(carried.code_carried() && carried.setting().is_none());
+        let typed = entry(
+            Engine::Codex,
+            "https://auth.openai.com/codex/device",
+            refused,
+        );
+        ensure!(!typed.code_carried());
+        ensure!(typed.setting() == Some("https://chatgpt.com/#settings/Security"));
+        let another = entry(Engine::Claude, "https://claude.ai/oauth", refused);
+        ensure!(another.setting().is_none());
         Ok(())
     }
 

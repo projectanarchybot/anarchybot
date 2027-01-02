@@ -44,6 +44,8 @@ internal fun Whereabouts(
     val pages = pageWords()
     var finding by remember(approval.id) { mutableStateOf(false) }
     var failed by remember(approval.id) { mutableStateOf("") }
+    // Only a refused permission is undone in the settings: a place that did not come is not.
+    var denied by remember(approval.id) { mutableStateOf(false) }
     val places = PLACES[approval.command] ?: PLACES.getValue("city")
 
     fun rounded(degrees: Double) = BigDecimal.valueOf(degrees).setScale(places, RoundingMode.HALF_UP).toDouble()
@@ -75,10 +77,11 @@ internal fun Whereabouts(
 
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-            if (granted.values.any { it }) find() else blocked()
+            denied = granted.values.none { it }
+            if (denied) blocked() else find()
         }
 
-    Failure(failed)
+    if (denied) Refused(failed) else Failure(failed)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Button(pages.location_no, refuse, Modifier.weight(1f).testTag("refuse"), enabled = enabled)
         Button(

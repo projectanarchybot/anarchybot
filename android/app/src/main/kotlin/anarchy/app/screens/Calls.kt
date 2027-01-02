@@ -210,6 +210,8 @@ fun RingingScreen(
     ringing: Ringing,
     answer: () -> Unit,
     decline: () -> Unit,
+    /** What is to be said under who calls. */
+    below: @Composable () -> Unit = {},
 ) {
     val w = LocalWords.current
     val colors = LocalColors.current
@@ -224,6 +226,7 @@ fun RingingScreen(
                 weight = FontWeight.Medium,
                 align = TextAlign.Center,
             )
+            below()
         },
     ) {
         Control(Icons.phoneOff, w.call_notNow, decline, fill = colors.red)

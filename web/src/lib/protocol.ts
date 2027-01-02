@@ -2417,6 +2417,10 @@ export type AccountEntry = {
   code?: string
   /** The page shows a code the person brings back here. */
   takesCode?: true
+  /** The page already has the code, by its address. */
+  codeCarried?: true
+  /** Where the person turns on what their account refused. */
+  setting?: string
   step: 'starting' | 'waiting' | 'checking' | 'done' | 'failed'
   failure?: 'code' | 'expired' | 'refused' | 'network' | 'missing' | 'old' | 'other'
 }
@@ -2613,8 +2617,8 @@ export type ChatWait = {
   failed?: 'expired' | 'missed' | 'crowded' | 'often' | 'unsent'
 }
 
-/** A link and the picture of it for a camera, drawn as a path over a square of `side` modules. */
-export type PhoneLink = { open: string; side: number; path: string }
+/** A link that a phone opens. */
+export type PhoneLink = { open: string }
 /** Where a phone gets the app, told by `GET /app/android/install`; what there is none of is left out. */
 export type PhoneInstall = { android?: PhoneLink; iphone?: PhoneLink }
 
@@ -3987,7 +3991,7 @@ export type ToolInfo = {
   from?: string
 }
 
-export type ToolOffer = { id: string; name: string; licence: string; from: string; bytes: number; lacksNode?: true }
+export type ToolOffer = { id: string; name: string; licence: string; from: string; bytes: number }
 
 export type Installation = {
   id: string

@@ -12,7 +12,10 @@ pub(crate) fn told(entry: AccountEntry) -> Payload {
         EntryStep::Done => ("done", None),
         EntryStep::Failed(failure) => ("failed", Some(named(failure))),
     };
+    let (code_carried, setting) = (entry.code_carried(), entry.setting());
     Payload::Entry(Some(EntryInfo {
+        code_carried,
+        setting,
         id: entry.id,
         engine: entry.engine,
         address: entry.address,

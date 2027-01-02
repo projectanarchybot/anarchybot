@@ -6,13 +6,16 @@
   import { addressOf, findCards, noteOf, sectionOf, titleOf } from './findable'
   import { sought, type Findable } from './finding.svelte'
   import { groupLooks, type CardName, type Look } from './groups'
+  import { installing } from './installing.svelte'
 
   /** The words searched are told to who shows other things while there are none. */
   type Props = { typed?: string; class?: string }
   let { typed = $bindable(''), class: extra }: Props = $props()
 
   const app = useApp()
-  const found = $derived(findCards(app, typed))
+  $effect(() => installing.look())
+  // No result leads to a card that is not on the screen.
+  const found = $derived(findCards(app, typed).filter((name) => name !== 'instalar' || installing.card))
 
   // The ones that have no card of a group to take their look from.
   const OWN: Record<Exclude<Findable, CardName>, Look> = {

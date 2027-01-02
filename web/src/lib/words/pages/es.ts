@@ -995,7 +995,7 @@ const es: PageWords = {
       offline: 'Sin conexión ahora',
       browser: 'Navegador de los bots',
       again: 'Verificar de nuevo',
-      needsOne: 'Para continuar, entra en Claude o en ChatGPT.',
+      needsOne: 'Para continuar, conecta un proveedor de IA.',
       chosenAlready: 'Lo demás ya está elegido',
       // `where` is "on this computer" or "on the computer “Casa”".
       only: (where: string) => `Solo ${where}, un backup al día. Cámbialo en Ajustes`,
@@ -1390,6 +1390,7 @@ const es: PageWords = {
     codeCarried: 'El sitio ya recibe este código. Confírmalo y entra en tu cuenta.',
     codePaste: 'Pega este código en el sitio y entra en tu cuenta.',
     copyOpen: (site: string) => `Copiar el código y abrir ${site}`,
+    openSetting: 'Abrir el ajuste en ChatGPT',
     codexNote: 'Esta ventana se cierra sola cuando entras. El código dura 15 minutos.',
     starting: 'Preparando la sesión.',
     enter: 'Entrar',
@@ -1399,7 +1400,7 @@ const es: PageWords = {
     failed: 'No se pudo entrar',
     refused: (engine) =>
       engine === 'codex'
-        ? 'La cuenta lo rechazó. Activa el inicio por código en los ajustes de seguridad de ChatGPT.'
+        ? 'La cuenta lo rechazó. Activa el inicio por código en los ajustes de seguridad e inténtalo de nuevo.'
         : 'La cuenta no aceptó el inicio de sesión.',
     network: 'El servidor no tiene internet. Inténtalo cuando vuelva la conexión.',
     missing: 'El programa no está instalado en el servidor.',
@@ -1422,8 +1423,6 @@ const es: PageWords = {
     search: 'Buscar',
     install: 'Instalar',
     free: (size) => `Software libre, ${size}`,
-    needsNode: 'No funciona sin él',
-    noNode: 'Falta Node',
     own: 'Una herramienta tuya',
     noMatch: 'Nada con ese nombre.',
     installTitle: (name) => `¿Instalar ${name}?`,
@@ -1601,9 +1600,10 @@ const es: PageWords = {
     installText: 'Ábrelo como una app, en la computadora o el celular.',
     installed: 'Ya está instalado en este dispositivo.',
     phoneApp: 'App del celular',
-    phoneAppCode: 'Dibujo que abre la página para instalar la app',
     phoneAppThen: 'Después de instalarla, entra con tu cuenta.',
     phoneAppIphone: 'Al abrirse, entra con tu cuenta.',
+    phoneAppOnPhone: 'En el celular, entra con tu cuenta y toca “App del celular”.',
+    phoneAppOnIphone: 'En el iPhone, entra con tu cuenta.',
     phoneAppGet: 'Descargar la app',
     phoneAppOpen: 'Abrir',
     onApp: (name: string) => `En ${name}`,

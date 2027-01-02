@@ -76,7 +76,7 @@ test('with neither program of an account, the question says what is missing and 
   const server = await RealServer.start(undefined, { tools: false })
   try {
     await page.goto(server.link)
-    await expect(page.getByRole('alert')).toHaveText('Para continuar, entre no Claude ou no ChatGPT.', BY_PROGRAMS)
+    await expect(page.getByRole('alert')).toHaveText('Para continuar, conecte um provedor de IA.', BY_PROGRAMS)
     await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Entrar no Claude' })).toBeEnabled()
     await expect(page.getByRole('main')).not.toContainText('npm install')

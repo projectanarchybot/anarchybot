@@ -190,9 +190,13 @@ public struct AccountEntry: Codable, Sendable, Equatable {
     public var step: String
     /// The page of the maker where the person signs in.
     public var address: String?
-    /// What the person types on that page, of Codex.
+    /// What the person types on that page, of Codex and of another tool.
     public var code: String?
     public var failure: String?
+    /// The page already has the code, by its address.
+    @Lenient public var codeCarried: Bool = false
+    /// Where the person turns on what their account refused.
+    public var setting: String?
 }
 
 /// The installation that runs. `step`: `download`, `wait` or `check`.

@@ -105,8 +105,6 @@ pub struct ToolOffer {
     pub licence: &'static str,
     pub from: &'static str,
     pub bytes: u64,
-    /// It needs Node, which this computer does not have.
-    pub lacks_node: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -307,7 +305,6 @@ impl Core {
         if look && !inner.accounts.keys_only() {
             inner.spawn(Arc::clone(inner).look_for_program_news());
         }
-        let node = program::find(Path::new("node")).is_some();
         let offers = list::LIST
             .iter()
             // One that only signs in at a terminal would be installed and then stuck.
@@ -320,7 +317,6 @@ impl Core {
                     licence: listed.licence,
                     from: listed.source.host(),
                     bytes: listed.build()?.bytes,
-                    lacks_node: listed.program.is_none() && !node,
                 })
             })
             .collect();
