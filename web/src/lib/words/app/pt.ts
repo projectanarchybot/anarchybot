@@ -62,6 +62,7 @@ const pt = {
   carDenied: 'O aparelho não deixa o app usar o microfone.',
   onThisPhone: 'Neste celular',
   opensOnWeb: 'Abre no navegador',
+  notSaved: 'Não foi possível salvar o arquivo. Tente novamente.',
   partUnavailable: 'Não foi possível carregar esta parte. Verifique a conexão e a versão do servidor.',
   exceptionsCount: (n: number) => (n === 0 ? 'Nenhuma' : n === 1 ? '1 bot' : `${n} bots`),
   channelCall: 'Ligação',

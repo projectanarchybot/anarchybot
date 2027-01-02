@@ -63,6 +63,7 @@ const en: AppWords = {
   carDenied: 'The device does not let the app use the microphone.',
   onThisPhone: 'On this phone',
   opensOnWeb: 'Opens in the browser',
+  notSaved: 'The file could not be saved. Try again.',
   partUnavailable: 'This part could not be loaded. Check the connection and the version of the server.',
   exceptionsCount: (n: number) => (n === 0 ? 'None' : n === 1 ? '1 bot' : `${n} bots`),
   channelCall: 'Call',

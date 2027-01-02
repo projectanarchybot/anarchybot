@@ -95,19 +95,23 @@ internal fun EntriesCard(
     // The line said not to be who it claims, while that is confirmed.
     var doubted by remember { mutableStateOf<EntryLine?>(null) }
     var file by remember { mutableStateOf("") }
+    var unsaved by remember { mutableStateOf("") }
+    val lost = w.app_notSaved
     val save =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
             val text = file
             if (uri != null) {
                 activity.graph.tell {
-                    runCatching { activity.contentResolver.openOutputStream(uri)?.use { it.write(text.encodeToByteArray()) } }
+                    val saved =
+                        runCatching { activity.contentResolver.openOutputStream(uri)?.use { it.write(text.encodeToByteArray()) } }
+                    unsaved = if (saved.isSuccess) "" else lost
                 }
             }
         }
 
     TitledCard(Icons.shield, "green", pages.settingsPage_groups["registro"].orEmpty()) {
         val entries = held.value ?: return@TitledCard
-        Failure(held.answer.failure)
+        Failure(held.answer.failure.ifEmpty { unsaved })
         entries.take(SHOWN).forEach { line ->
             val (art, tone) = lookOf(line.kind)
             val detail = enteredDetail(pages, state, line, whenOf(line.at))
