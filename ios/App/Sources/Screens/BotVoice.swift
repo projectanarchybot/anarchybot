@@ -54,7 +54,7 @@ struct VoicePick: View {
         playing = true
         let asked = voice
         Task {
-            let language = words.language.hasPrefix("pt") ? "pt" : "en"
+            let language = tongue(of: words.language)
             let file = await graph.fetched("/speak/voice/\(asked)?language=\(language)", as: "voice")
             // Another voice was chosen, or it was stopped, while this one came.
             guard playing, asked == voice else { return }

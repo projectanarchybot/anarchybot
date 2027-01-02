@@ -6,6 +6,7 @@
 
 use std::{
     fmt::Display,
+    net::{IpAddr, Ipv4Addr},
     path::PathBuf,
     sync::{Mutex, MutexGuard, PoisonError, RwLock},
     time::{Duration, Instant},
@@ -55,6 +56,20 @@ pub(crate) struct Place {
     pub(crate) here: bool,
     /// By the name of the account, from wherever.
     pub(crate) anywhere: bool,
+}
+
+impl Place {
+    /// Whether the screen that asks is of the computer of the server, by this machine or by the
+    /// address `own` it has in its network: who speaks from the address it reached is on it. Only
+    /// says what to show, and opens nothing.
+    pub(crate) fn beside(&self, headers: &HeaderMap, peer: IpAddr, own: Option<Ipv4Addr>) -> bool {
+        let by_network = own.is_some_and(|own| {
+            let asked = host_of(&self.origin).and_then(|host| host.split(':').next());
+            peer.to_canonical() == IpAddr::V4(own)
+                && asked.is_some_and(|asked| asked.parse() == Ok(own))
+        });
+        self.here || (by_network && !passed_on(headers))
+    }
 }
 
 /// Marks what did not come in by the port of the server itself.
@@ -264,9 +279,7 @@ impl Access {
             return ours.filter(asked).map(|origin| place(origin, false));
         }
         if let Some(origin) = self.here.iter().find(asked) {
-            // What passes a request on says so, whatever name it asks for.
-            let passed_on = FORWARDED.iter().any(|name| headers.contains_key(*name));
-            return Some(place(origin, !passed_on));
+            return Some(place(origin, !passed_on(headers)));
         }
         let proxied = self.given.as_ref().filter(|_| !self.encrypts);
         proxied.filter(asked).map(|origin| place(origin, false))
@@ -391,6 +404,11 @@ pub(crate) fn address(written: &str) -> Result<String> {
     });
     ensure!(is_whole, "{written} is not like https://team.example.com");
     Ok(origin)
+}
+
+/// What passes a request on says so, whatever name it asks for.
+fn passed_on(headers: &HeaderMap) -> bool {
+    FORWARDED.iter().any(|name| headers.contains_key(*name))
 }
 
 pub(crate) fn host_of(origin: &str) -> Option<&str> {
@@ -655,6 +673,32 @@ mod tests {
         for wrong in ["team.example.com", "https://", "https://a/b", "ftp://a"] {
             assert!(address(wrong).is_err(), "{wrong}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn its_own_computer_is_known_by_the_address_of_the_network_too() -> Result<()> {
+        let given = address("http://192.168.0.65:4317")?;
+        let access = Access::new(4317, Some(given), false, PathBuf::new())?;
+        let own = Some(Ipv4Addr::new(192, 168, 0, 65));
+        let beside = |host, passed, peer: [u8; 4], own| {
+            let headers = headers(host, passed);
+            let place = access.place(&headers, None);
+            place.is_some_and(|place| place.beside(&headers, peer.into(), own))
+        };
+        let network = "192.168.0.65:4317";
+
+        assert!(beside(network, false, [192, 168, 0, 65], own));
+        assert!(beside("localhost:4317", false, [127, 0, 0, 1], None));
+        // Another device, what passes a request on, and a computer with no network to be sure by.
+        assert!(!beside(network, false, [192, 168, 0, 9], own));
+        assert!(!beside(network, true, [192, 168, 0, 65], own));
+        assert!(!beside(network, false, [192, 168, 0, 65], None));
+        // It changes what is shown, and nothing of what only the computer itself may ask.
+        assert_eq!(
+            at(&access, network, None).map(|(_, here)| here),
+            Some(false)
+        );
         Ok(())
     }
 

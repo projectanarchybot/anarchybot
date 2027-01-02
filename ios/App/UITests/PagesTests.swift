@@ -161,7 +161,7 @@ extension FlowsTests {
     /// The account of the mail that only pretends, one message answered.
     func testFTheMailIsLinkedAndAnswered() throws {
         continueAfterFailure = false
-        try startAtHome()
+        try startAtHome(withABot: true)
         let pages = pageWords(for: "pt")
         opening("email")
         write("ana@example.com", into: element("mailAddress"))
@@ -272,11 +272,16 @@ extension FlowsTests {
     }
 
     /// In the server of its own that no address of the web reaches: only such a one links what is in this machine.
-    private func startAtHome() throws {
+    /// What is made for a linked account is offered only where a bot would do it.
+    private func startAtHome(withABot: Bool = false) throws {
         let environment = ProcessInfo.processInfo.environment
         let port = try XCTUnwrap(
             environment["ANARCHY_AGENDA_PORT"].flatMap { UInt16($0) }, "give the port of the server of the agenda")
         let code = try XCTUnwrap(environment["ANARCHY_AGENDA_CODE"], "give its code")
+        if withABot {
+            let (other, _) = try another(port: port, code: code)
+            try finished { await other.stop() }
+        }
         try startIn(port, code)
     }
 

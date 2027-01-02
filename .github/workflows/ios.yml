@@ -9,6 +9,10 @@ on:
       - 'native/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
+    inputs:
+      only:
+        description: Tests of the simulator to run alone, like FlowsTests/testGTheStore, one space between them
+        default: ''
 
 permissions:
   contents: read
@@ -198,12 +202,17 @@ jobs:
       - name: Unit tests, flows and pictures on a simulator
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 75
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           nohup ios/ci/standstill "$RUNNER_TEMP/standstill" > /dev/null 2>&1 < /dev/null &
+          only=()
+          for test in $ONLY; do only+=("-only-testing:AnarchyUITests/$test"); done
           xcodebuild test-without-building -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$DEVICE" \
             -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500
+            -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500 \
+            ${only[@]+"${only[@]}"}
       - name: Measures, on a simulator
         if: ${{ !cancelled() }}
         run: |

@@ -31,7 +31,7 @@ struct Bars: View {
 extension Graph {
     /// Starts what a bot wrote sounding, or pauses it.
     func listen(to messageId: String) {
-        let language = words.language.hasPrefix("pt") ? "pt" : "en"
+        let language = tongue(of: words.language)
         listening.play(messageId, path: "/speak/\(messageId)?language=\(language)", session: session)
     }
 }

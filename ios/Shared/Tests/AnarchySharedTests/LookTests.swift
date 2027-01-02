@@ -73,3 +73,8 @@ import Testing
     #expect(pt.dayHeading("2026-12-29", now: friday, calendar: calendar) == "Terça, 29")
     #expect([stopwatch(134_000), stopwatch(3_734_000)] == ["2:14", "1:02:14"])
 }
+
+/// The store is found by it: the system says "pt-BR", and what is packed is named "pt".
+@Test func whatThePhoneSpeaksIsOneOfTheLanguagesOfTheApp() {
+    #expect(["pt-BR", "pt-PT", "pt", "en-US", "fr"].map(tongue(of:)) == ["pt", "pt", "pt", "en", "en"])
+}

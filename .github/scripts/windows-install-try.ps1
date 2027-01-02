@@ -69,7 +69,7 @@ $link = & $program link --data $data
 $entered = curl.exe --silent --output NUL --write-out '%{http_code}' $link
 Check ($entered -eq '303') 'a link enters once'
 Check ("$(& $program code)" -match '^\d{6}$') 'its code is shown with no window'
-Check (@(Get-ChildItem "$shortcuts\*.lnk").Count -eq 3) 'the menu opens it, stops it and shows its code'
+Check (@(Get-ChildItem "$shortcuts\*.lnk").Count -eq 2) 'the menu opens it and stops it, and shows no code'
 Check (Test-Path "$data\anarchy.db") 'the data is in the folder of the person'
 Check (Test-Path "$env:USERPROFILE\anarchy-bot") 'the agents have a folder of their own'
 Set-Content "$data\kept" 'mine'

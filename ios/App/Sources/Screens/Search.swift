@@ -39,6 +39,8 @@ struct Search: View {
                 IconButton(art: Icons.chevronLeft, label: words.back, size: 44, drawn: 22) { dismiss() }
                 PillField(hint: words.search_field, text: $text, leading: Icons.search, ring: Tint.line)
                     .focused($typing)
+                    // Of the field with its drawing: without this, each of the two would have the name.
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("searchField")
             }
             .padding(.leading, 8)

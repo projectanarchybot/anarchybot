@@ -1,13 +1,16 @@
 // What the app says of times and of the steps of a bot, in the words of the web.
 import Foundation
 
+/// The one of the languages of the app that speaks to who has `language`, as the system names it ("pt-BR").
+public func tongue(of language: String) -> String { language.hasPrefix("pt") ? "pt" : "en" }
+
 public func words(for language: String) -> any Words {
-    language.hasPrefix("pt") ? PtWords() : EnWords()
+    tongue(of: language) == "pt" ? PtWords() : EnWords()
 }
 
 /// The words of what opens after the first screen.
 public func pageWords(for language: String) -> any PageWords {
-    language.hasPrefix("pt") ? PtPageWords() : EnPageWords()
+    tongue(of: language) == "pt" ? PtPageWords() : EnPageWords()
 }
 
 extension Words {

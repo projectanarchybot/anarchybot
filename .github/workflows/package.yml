@@ -295,7 +295,8 @@ jobs:
   image:
     name: Docker image
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The program is built with nothing kept: 12 to 19 minutes, by the machine given.
+    timeout-minutes: 40
     steps:
       - *checkout
       - run: docker build --tag anarchy-bot .
