@@ -109,6 +109,35 @@ mod tests {
         Ok(())
     }
 
+    /// Whoever searched before the last messages arrived is not told to put a copy back.
+    #[tokio::test]
+    async fn what_was_written_after_a_search_is_not_taken_for_damage() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let store = Store::open(&folder.path().join("a.db"))?;
+        for round in 0..3 {
+            let found: u32 = store
+                .read(|connection| {
+                    let sql = "SELECT count(*) FROM shelf_words WHERE shelf_words MATCH 'house'";
+                    Ok(connection.query_row(sql, [], |row| row.get(0))?)
+                })
+                .await?;
+            ensure!(found == round * 8, "{found}");
+            // As many as make the index join the pieces it had.
+            for _ in 0..8 {
+                store
+                    .writer
+                    .write(|connection| {
+                        let sql = "INSERT INTO shelf_words (file_id, name, text)
+                            VALUES ('f', 'house', 'bills')";
+                        Ok(connection.execute(sql, [])?)
+                    })
+                    .await?;
+            }
+            ensure!(store.is_whole().await?, "round {round}");
+        }
+        Ok(())
+    }
+
     /// The writes of others go on while it is tidied, and none is lost.
     #[tokio::test]
     async fn a_tidying_gives_room_back_and_loses_no_write_of_others() -> Result<()> {
