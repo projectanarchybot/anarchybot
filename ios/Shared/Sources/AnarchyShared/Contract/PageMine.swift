@@ -48,7 +48,7 @@ public struct Leave: Codable, Sendable, Equatable, Identifiable {
     public var id: String { key }
 }
 
-public struct Standing: Codable, Sendable, Equatable {
+public struct StandingLeaves: Codable, Sendable, Equatable {
     @Lenient public var leaves: [Leave] = []
 }
 
@@ -68,7 +68,7 @@ public struct LeavingChat: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// Without `months` nothing leaves by itself.
-public struct Leaving: Codable, Sendable, Equatable {
+public struct OldChats: Codable, Sendable, Equatable {
     public var months: Int?
     @Lenient public var conversations: [LeavingChat] = []
 }
@@ -78,7 +78,7 @@ public struct OwnData: Codable, Sendable, Equatable {
 }
 
 /// Where the other app is and of what it is told.
-public struct Telling: Codable, Sendable, Equatable {
+public struct TellingTo: Codable, Sendable, Equatable {
     public var host: String
     @Lenient public var routines: Bool = false
     @Lenient public var flows: Bool = false
@@ -96,7 +96,7 @@ public struct TellCall: Codable, Sendable, Equatable, Identifiable {
 
 /// `key` signs the calls, and comes only the one time it is made.
 public struct Tell: Codable, Sendable, Equatable {
-    public var telling: Telling?
+    public var telling: TellingTo?
     @Lenient public var calls: [TellCall] = []
     public var key: String?
 }

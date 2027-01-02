@@ -24,7 +24,7 @@ struct LeavingCard: View {
     }
 
     private var chats: some View {
-        FromServer(graph: graph, answers: Leaving.self, command: .leaving(), field: "leaving") { leaving, change in
+        FromServer(graph: graph, answers: OldChats.self, command: .leaving(), field: "leaving") { leaving, change in
             SwitchLine(
                 label: pages.leaving_title,
                 on: Binding(
@@ -41,7 +41,7 @@ struct LeavingCard: View {
     }
 
     /// The day the next ones leave, and how many go on it: the others have their own day in the list.
-    private func next(_ leaving: Leaving) -> some View {
+    private func next(_ leaving: OldChats) -> some View {
         let first = leaving.conversations.first.map { said($0.on) }
         let count = leaving.conversations.filter { said($0.on) == first }.count
         return DetailRow(
@@ -88,7 +88,7 @@ private struct LeavingList: View {
 
     var body: some View {
         SheetBox(title: pages.leaving_list) {
-            FromServer(graph: graph, answers: Leaving.self, command: .leaving(), field: "leaving") { leaving, change in
+            FromServer(graph: graph, answers: OldChats.self, command: .leaving(), field: "leaving") { leaving, change in
                 ForEach(leaving.conversations) { one in
                     let day = words.shortDay(Date(timeIntervalSince1970: Double(one.on) / 1000))
                     DetailRow(title: one.title, detail: pages.leaving_on(day)) {

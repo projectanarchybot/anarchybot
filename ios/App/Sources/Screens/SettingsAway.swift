@@ -10,7 +10,7 @@ extension Graph {
     }
 }
 
-struct AwayCard: View {
+struct OutCard: View {
     @Environment(\.words) private var words
     @Environment(\.pages) private var pages
     let graph: Graph

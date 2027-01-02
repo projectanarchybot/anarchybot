@@ -67,7 +67,7 @@ private struct StandingCard: View {
     let graph: Graph
 
     var body: some View {
-        FromServer(graph: graph, answers: Standing.self, command: .standing(), field: "standing") {
+        FromServer(graph: graph, answers: StandingLeaves.self, command: .standing(), field: "standing") {
             standing, change in
             TitledCard(art: Icons.shield, tone: "green", title: pages.standing_title) {
                 Note(pages.standing_note)

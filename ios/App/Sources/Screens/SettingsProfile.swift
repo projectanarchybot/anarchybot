@@ -24,7 +24,7 @@ struct ProfilePart: View {
             graph: graph, answers: MyYear.self, command: .myYear(offset: TimeZone.current.secondsFromGMT() / 60),
             field: "myYear"
         ) { year, _ in YearNumbers(graph: graph, year: year) }
-        if graph.team.who.participates { AwayCard(graph: graph) }
+        if graph.team.who.participates { OutCard(graph: graph) }
         WebCards(graph: graph, section: .perfil, who: graph.team.who)
         if !graph.team.owns { AccountCard(graph: graph) }
         // The store asks for it inside the app too.

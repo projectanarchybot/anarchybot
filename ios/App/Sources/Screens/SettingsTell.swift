@@ -75,7 +75,7 @@ private struct TellSaid: View {
         .sheet(isPresented: $editing) { TellSheet(graph: graph, kept: tell?.telling, told: told) }
     }
 
-    private func of(_ telling: Telling) -> String {
+    private func of(_ telling: TellingTo) -> String {
         [
             telling.routines ? pages.ties_tell_of_routines : nil,
             telling.flows ? pages.ties_tell_of_flows : nil,
@@ -110,7 +110,7 @@ private struct TellSheet: View {
     @Environment(\.pages) private var pages
     @Environment(\.dismiss) private var dismiss
     let graph: Graph
-    let kept: Telling?
+    let kept: TellingTo?
     let told: (Tell) -> Void
     @State var link = ""
     @State var routines = true

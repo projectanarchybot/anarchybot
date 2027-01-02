@@ -243,10 +243,10 @@ private struct ExceptionsRow: View {
             let own = choices.filter { choice in graph.team.bots.contains { $0.id == choice.agentId } }
             let name = pages.settingsPage_groups["excecoes"] ?? ""
             SettingsRow(title: name, note: words.app_exceptionsCount(own.count)) { listing = true }
-            .accessibilityIdentifier("changeExceptions")
-            .sheet(isPresented: $listing) {
-                ExceptionsSheet(graph: graph, choices: own, change: change)
-            }
+                .accessibilityIdentifier("changeExceptions")
+                .sheet(isPresented: $listing) {
+                    ExceptionsSheet(graph: graph, choices: own, change: change)
+                }
         }
     }
 }

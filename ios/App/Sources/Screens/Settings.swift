@@ -107,7 +107,7 @@ struct Settings: View {
         if who.participates {
             let written: [Rule]? = await session.told(.rules(), "rules").0
             rules = written?.count ?? rules
-            let going: Standing? = await session.told(.standing(), "standing").0
+            let going: StandingLeaves? = await session.told(.standing(), "standing").0
             leaves = going?.leaves.count ?? leaves
         }
         if who.manages { graph.tell { $0.read(Questions.people) } }

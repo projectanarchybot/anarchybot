@@ -30,9 +30,9 @@ private let spoken = words(for: "pt")
     }
     let away = try read(StandIns.self, #"{"helpers":["b"]}"#)
     #expect(away.mine == nil && away.helpers == ["b"])
-    let leaves = try read(Standing.self, #"{"leaves":[{"key":"k","agentId":"a","kind":"alone"}]}"#).leaves
+    let leaves = try read(StandingLeaves.self, #"{"leaves":[{"key":"k","agentId":"a","kind":"alone"}]}"#).leaves
     #expect(leaves.map(\.kind) == ["alone"])
-    #expect(try read(Leaving.self, #"{}"#).months == nil)
+    #expect(try read(OldChats.self, #"{}"#).months == nil)
     let tell = try read(Tell.self, #"{"telling":{"host":"exemplo.com","flows":true},"key":"segredo"}"#)
     #expect(tell.telling?.flows == true && tell.telling?.routines == false && tell.calls.isEmpty)
     let general = try read(

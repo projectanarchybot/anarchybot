@@ -396,7 +396,7 @@ private struct RestSheet: View {
     @Environment(\.dismiss) private var dismiss
     let graph: Graph
     let settings: ServerSettings
-    @State var leaving: Leaving?
+    @State var leaving: OldChats?
     @State var failed = ""
     @State private var opened: RestOpened?
 
@@ -420,7 +420,7 @@ private struct RestSheet: View {
             PillButton(text: words.close, fill: .quiet, wide: true) { dismiss() }
         }
         .task(id: opened) {
-            let (found, _): (Leaving?, String) = await graph.answered(.leaving(), "leaving")
+            let (found, _): (OldChats?, String) = await graph.answered(.leaving(), "leaving")
             leaving = found ?? leaving
         }
         .sheet(item: $opened) { sheet in
