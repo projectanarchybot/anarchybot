@@ -78,6 +78,6 @@ internal fun OfferingSection(
             ) { on -> change(offering.copy(topics = if (on) offering.topics + topic else offering.topics - topic)) }
         }
     }
-    QuietCard(activity, toggle = false)
+    QuietCard(activity)
     Say(pages.offering_spends, size = LetterSizes.s13, color = colors.muted)
 }
