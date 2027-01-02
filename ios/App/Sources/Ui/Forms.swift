@@ -417,7 +417,7 @@ struct CallAddressPart: View {
         Note(label)
         HStack(spacing: 8) {
             Text(text).letters(Letters.s13, mono: true).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-            IconButton(art: Icons.copy, label: "\(words.copy): \(label)", size: 44) {
+            IconButton(art: Icons.copy, label: "\(pages.people_copy): \(label)", size: 44) {
                 copyHere(text)
             }
         }
