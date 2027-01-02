@@ -36,8 +36,7 @@
   /** The page of some gives the person a code to bring back; the others give one to type there. */
   const takesCode = $derived(entry?.takesCode === true)
   const site = $derived(entry?.address ? new URL(entry.address).hostname.split('.').slice(-2).join('.') : '')
-  /** What another tool gives to be taken to its site: in the address already, or by one button. */
-  const toolCode = $derived(engine === 'acp' ? entry?.code : undefined)
+  /** The page already has the code, and nothing is to be taken there. */
   const carried = $derived(entry?.codeCarried === true)
 
   const enter = () => {
@@ -135,10 +134,10 @@
             bind:value={code}
           />
         </div>
-      {:else if toolCode !== undefined && (carried || canCopy)}
+      {:else if carried || canCopy}
         {@render step(1, carried ? words.codeCarried : words.codePaste, `${uid}-first`)}
         <div class="ml-9 flex h-14 items-center rounded-[14px] bg-field px-4">{@render given()}</div>
-        {@render page(carried ? undefined : toolCode)}
+        {@render page(carried ? undefined : entry.code)}
         <p class="text-13 text-muted">{words.codexNote}</p>
       {:else}
         {@render step(1, words.codexFirst, `${uid}-first`)}
