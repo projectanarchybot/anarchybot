@@ -62,7 +62,8 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
         case .voce, .ausente, .conta, .tema, .fundo, .idioma, .voz, .modo, .avisos, .onde, .excecoes, .silencio,
             .som, .sistema, .oferecer, .temas, .regras, .confianca, .feitos, .pessoas, .acesso, .modelos, .limite,
             .nome, .programa, .tudo, .certo, .sozinho, .backup, .antigas, .espaco, .horario, .dados, .senhas, .notas,
-            .cofre, .registro, .aperto, .ritmo, .rodando:
+            .cofre, .registro, .aperto, .ritmo, .rodando,
+            .lugar, .servidores, .fora, .denuncias:
             true
         default: false
         }

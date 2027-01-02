@@ -83,6 +83,7 @@ struct SettingsPage: View {
             }
             DevicesPart(graph: graph)
             LoginsRecord(graph: graph)
+            if !who.owns { ServersCard(graph: graph) }
             web(who)
             LeaveCard(graph: graph)
         case .servidor:
@@ -93,6 +94,7 @@ struct SettingsPage: View {
             } else {
                 ServerHead(graph: graph)
             }
+            reached(who)
             web(who)
         case .provedores:
             page("uso", words.apps["uso"] ?? "")
@@ -120,6 +122,15 @@ struct SettingsPage: View {
             safes(who)
             web(who)
         }
+    }
+
+    /// Where it is reached from, the other servers, the backup kept elsewhere and what was reported.
+    @ViewBuilder
+    private func reached(_ who: Who) -> some View {
+        if SettingsCard.lugar.shows(who) { WhereReachedCard(graph: graph) }
+        if who.owns { ServersCard(graph: graph) }
+        if SettingsCard.fora.shows(who) { OutsideCard(graph: graph) }
+        if SettingsCard.denuncias.shows(who) { ReportsCard(graph: graph) }
     }
 
     /// The personal data, the passwords, the folder of notes and the keys.

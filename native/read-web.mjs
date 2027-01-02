@@ -116,7 +116,10 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'general.botsAtOnce', 'general.changeAtOnce', 'general.atOnceAsk', 'general.planFirst', 'general.planFirstHelp',
   'general.learns', 'general.learnsHelp', 'general.shortcuts', 'general.shortcutsHelp', 'general.outside',
   'general.outsideHelp', 'general.nothingRunning', 'general.runningSince', 'general.aBot', 'general.stop',
-  'general.stopNamed']
+  'general.stopNamed', 'places.on', 'places.stopped', 'places.strange', 'places.strangeNote', 'places.preparing',
+  'places.useElsewhere', 'places.leave', 'places.end', 'places.comeBack', 'places.enter', 'places.enterNote', 'elsewhere',
+  'servers.thisOne', 'servers.here', 'servers.open', 'servers.options', 'servers.apart', 'servers.version',
+  'servers.awaySince', 'servers.ofAccount', 'servers.noneToMove', 'servers.other', 'servers.add', 'servers.move']
 /** What only the stores of the apps say: the words the web reads with its first screens stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',
