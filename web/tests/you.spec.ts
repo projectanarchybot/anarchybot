@@ -119,7 +119,7 @@ test('who has a photo is drawn by it among the people', async ({ page }) => {
   await dialog(page, 'Ajustar foto').getByRole('button', { name: 'Usar foto' }).click()
   await written(page).getByRole('button', { name: 'Salvar' }).click()
   await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
-  await expect(page.getByRole('listitem').filter({ hasText: 'Rafa' }).locator('img')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Marina' }).locator('img')).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: 'Bia' }).locator('img')).toHaveCount(0)
 })
 

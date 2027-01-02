@@ -10,7 +10,7 @@ export const asViewer: Pick<Workspace, 'me' | 'people' | 'modes'> = {
   me: { id: 'jo', role: 'viewer' },
   modes: [{ personId: 'jo', advanced: true }],
   people: [
-    { id: 'owner', name: 'Rafa' },
+    { id: 'owner', name: 'Marina' },
     { id: 'jo', name: 'Jo' },
   ],
 }
@@ -18,7 +18,7 @@ export const asViewer: Pick<Workspace, 'me' | 'people' | 'modes'> = {
 /** The house of the drawings: the owner and the two who are asked who uses Dora. */
 export const asHouse: Pick<Workspace, 'people'> = {
   people: [
-    { id: 'owner', name: 'Rafa' },
+    { id: 'owner', name: 'Marina' },
     { id: 'bia', name: 'Bia' },
     { id: 'caio', name: 'Caio' },
     { id: 'theo', name: 'Théo' },
@@ -28,7 +28,7 @@ export const asHouse: Pick<Workspace, 'people'> = {
 const COMMON: People = {
   you: 'owner',
   people: [
-    { id: 'owner', name: 'Rafa', role: 'owner' },
+    { id: 'owner', name: 'Marina', role: 'owner' },
     { id: 'bia', name: 'Bia', role: 'member', at: 'Tela de agenda no celular' },
     { id: 'jo', name: 'Jo', role: 'viewer', seenAt: YESTERDAY_EVENING },
   ],
@@ -40,7 +40,7 @@ const COMMON: People = {
 const DRAWN: People = {
   you: 'owner',
   people: [
-    { id: 'owner', name: 'Rafa', role: 'owner' },
+    { id: 'owner', name: 'Marina', role: 'owner' },
     { id: 'bia', name: 'Bia', role: 'admin' },
     { id: 'caio', name: 'Caio', role: 'member' },
     { id: 'theo', name: 'Théo', role: 'member', roleId: 'filhos' },

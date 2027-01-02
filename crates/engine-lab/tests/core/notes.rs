@@ -21,8 +21,8 @@ async fn a_note_is_left_only_after_a_yes_and_only_the_other_sees_it() -> Result<
             "note_to_person",
             &json!({"to": "bia", "text": "O jantar é às oito."}),
         );
-        let written = "Recado de Rafa: O jantar é às oito.";
-        team.core.rename_person(PersonId::owner(), "Rafa").await?;
+        let written = "Recado de Marina: O jantar é às oito.";
+        team.core.rename_person(PersonId::owner(), "Marina").await?;
 
         for (answer, left) in [(Answer::Refuse, 0), (Answer::Once, 1)] {
             let mut events = team.core.watch();
@@ -34,20 +34,20 @@ async fn a_note_is_left_only_after_a_yes_and_only_the_other_sees_it() -> Result<
             until_done(&mut events, &id, &nina).await?;
 
             let hers = titles(&team, Some(bia.clone())).await?;
-            let arrived = hers.iter().filter(|title| *title == "Recado de Rafa");
+            let arrived = hers.iter().filter(|title| *title == "Recado de Marina");
             assert_eq!(arrived.count(), left, "{engine:?} {hers:?}");
         }
 
         // It is hers alone, and the one who sent it does not see it.
         let owners = titles(&team, Some(PersonId::owner())).await?;
-        assert!(!owners.iter().any(|title| title == "Recado de Rafa"));
+        assert!(!owners.iter().any(|title| title == "Recado de Marina"));
         let found = team
             .core
             .conversations(team.project_id.clone(), Some(bia.clone()))
             .await?;
         let theirs = found
             .iter()
-            .find(|one| one.conversation.title == "Recado de Rafa");
+            .find(|one| one.conversation.title == "Recado de Marina");
         let id = theirs.context("not left")?.conversation.id.clone();
         assert_eq!(last_text(&team, &id).await?, written);
     }
