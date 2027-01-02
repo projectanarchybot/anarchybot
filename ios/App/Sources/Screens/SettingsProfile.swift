@@ -109,30 +109,34 @@ private struct YearNumbers: View {
         let columns = yearColumns(year: year.year, days: year.days)
         return Card {
             Title(pages.profileYear_activity, size: Letters.s16)
-            Canvas { context, size in
-                let step = size.width / Double(columns.count)
-                for (x, column) in columns.enumerated() {
-                    for (y, level) in column.enumerated() {
-                        guard let level else { continue }
-                        let square = CGRect(
-                            x: Double(x) * step, y: Double(y) * step, width: step * 0.77, height: step * 0.77)
-                        let fill = level == 0 ? Tint.field : Tint.blue.opacity([0.35, 0.65, 1][level - 1])
-                        context.fill(Path(roundedRect: square, cornerRadius: step * 0.15), with: .color(fill))
+            // One thing to who listens: the names of the months say nothing away from the squares.
+            VStack(alignment: .leading, spacing: 12) {
+                Canvas { context, size in
+                    let step = size.width / Double(columns.count)
+                    for (x, column) in columns.enumerated() {
+                        for (y, level) in column.enumerated() {
+                            guard let level else { continue }
+                            let square = CGRect(
+                                x: Double(x) * step, y: Double(y) * step, width: step * 0.77, height: step * 0.77)
+                            let fill = level == 0 ? Tint.field : Tint.blue.opacity([0.35, 0.65, 1][level - 1])
+                            context.fill(Path(roundedRect: square, cornerRadius: step * 0.15), with: .color(fill))
+                        }
                     }
                 }
-            }
-            .aspectRatio(Double(columns.count) / 7, contentMode: .fit)
-            .accessibilityElement()
-            .accessibilityLabel(pages.profileYear_activeIn(active, String(year.year)))
-            HStack {
-                ForEach([0, 2, 4, 6, 8, 10, 11], id: \.self) { month in
-                    Text(symbols.shortStandaloneMonthSymbols[month]).letters(Letters.s12).foregroundStyle(Tint.muted)
-                    if month != 11 { Spacer(minLength: 0) }
+                .aspectRatio(Double(columns.count) / 7, contentMode: .fit)
+                HStack {
+                    ForEach([0, 2, 4, 6, 8, 10, 11], id: \.self) { month in
+                        Text(symbols.shortStandaloneMonthSymbols[month])
+                            .letters(Letters.s12)
+                            .foregroundStyle(Tint.muted)
+                        if month != 11 { Spacer(minLength: 0) }
+                    }
                 }
+                // The squares do not grow with the letters, and the months have to stay under their columns.
+                .dynamicTypeSize(...DynamicTypeSize.large)
             }
-            // The squares do not grow with the letters, and the months have to stay under their columns.
-            .dynamicTypeSize(...DynamicTypeSize.large)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(pages.profileYear_activeIn(active, String(year.year)))
         }
     }
 
