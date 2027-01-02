@@ -5,6 +5,7 @@ package anarchy.app.screens
 import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
+import anarchy.app.ui.Entry
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
@@ -117,12 +118,10 @@ fun BackgroundChoice(
             val scene = if (chosen.daily) words.background_daily else words.background_scenes[chosen.scene].orEmpty()
             "$scene · ${words.background_ways[chosen.way].orEmpty()}"
         }
-    Say(words.background_title, size = LetterSizes.s13, color = LocalColors.current.muted)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Say(named, Modifier.weight(1f))
+    Entry(words.background_title, named, end = {
         val says = Modifier.semantics { contentDescription = words.background_changeNamed }
         Button(words.background_change, { open = true }, says, height = 44.dp)
-    }
+    })
     if (open) BackgroundSheet(activity, state) { open = false }
 }
 

@@ -63,7 +63,7 @@ const TABLES = [
   'form.colors', 'apps', 'settingsPage.groups', 'arrival.device', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
   'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'adjust.names', 'report.reasons',
   'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems', 'settingsSections.names', 'settingsSections.notes', 'finding.words',
-  'notices.chimes', 'inside.aboutNames', 'settingsSections.about', 'ties.tell.kinds', 'ties.tell.results',
+  'notices.chimes', 'inside.aboutNames', 'settingsSections.about', 'ties.tell.kinds', 'ties.tell.results', 'notices.places', 'notices.missedWhy',
   'ties.tell.states', 'leaving.months', 'leaving.audioDays',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
@@ -94,7 +94,9 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'finding.label', 'finding.none', 'finding.words', 'notices.levels', 'notices.chimes',
   'notices.requests', 'notices.requestsNote', 'notices.answers', 'notices.answersNote', 'notices.routines',
   'notices.routinesNote', 'notices.reminders', 'notices.remindersNote', 'notices.limit', 'notices.limitNote', 'notices.way',
-  'notices.browser', 'notices.off', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.notConnected', 'notices.exceptions',
+  'settingsPage.languageNote', 'voice.manage', 'voice.readyShort', 'conversing.cardsShort', 'mode.helpShort',
+  'notices.browser', 'notices.off', 'notices.thisPhone', 'notices.test', 'notices.testing',
+  'notices.arrived', 'notices.missed', 'notices.places', 'notices.missedWhy', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.notConnected', 'notices.exceptions',
   'offering.ofBot', 'offering.approval', 'offering.topics', 'offering.spends', 'offering.title', 'offering.reach',
   'offering.calm', 'offering.normal', 'offering.active', 'offering.halved', 'offering.howMany', 'offering.quiet',
   'offering.quietDetail', 'offering.quietOff', 'offering.quietFrom', 'offering.quietTo', 'profileYear', 'youCard.title',

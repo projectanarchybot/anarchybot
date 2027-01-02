@@ -7,7 +7,9 @@ import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
 import anarchy.app.ui.Confirm
+import anarchy.app.ui.Entry
 import anarchy.app.ui.Field
+import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
@@ -199,9 +201,22 @@ internal fun DevicesCard(
 @Composable
 internal fun VoiceLine(activity: MainActivity) {
     val w = LocalWords.current
+    val pages = pageWords()
     var failure by rememberSaveable { mutableStateOf("") }
-    Say(pageWords().settingsPage_groups["voz"].orEmpty(), weight = FontWeight.Medium)
-    Say(w.voice_on, size = LetterSizes.s13, color = LocalColors.current.muted)
+    var managing by rememberSaveable { mutableStateOf(false) }
+    val name = pages.settingsPage_groups["voz"].orEmpty()
     Failure(failure)
-    Button(w.voice_remove, { activity.change(SettingsCommands.removeVoice(), { failure = it }) }, Modifier.fillMaxWidth())
+    Entry(name, pages.voice_readyShort, end = {
+        Button(pages.voice_manage, { managing = true }, Modifier.testTag("manageVoice"), height = BUTTON)
+    })
+    if (managing) {
+        Sheet(name, { managing = false }) {
+            Say(w.voice_on, size = LetterSizes.s13, color = LocalColors.current.muted)
+            Button(w.voice_remove, {
+                managing = false
+                activity.change(SettingsCommands.removeVoice(), { failure = it })
+            }, Modifier.fillMaxWidth())
+            Button(w.close, { managing = false }, Modifier.fillMaxWidth(), Look.Quiet)
+        }
+    }
 }

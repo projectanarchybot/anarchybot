@@ -11,6 +11,7 @@ import anarchy.app.ui.Sheet
 import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
 import anarchy.app.ui.shortDay
+import anarchy.shared.contract.Command
 import anarchy.shared.contract.Leaving
 import anarchy.shared.contract.MineCommands
 import anarchy.shared.contract.OwnState
@@ -30,14 +31,18 @@ private const val FIRST_MONTHS = 12
 private const val FIRST_DAYS = 90
 
 @Composable
-internal fun LeavingCard(activity: MainActivity) {
+internal fun LeavingCard(
+    activity: MainActivity,
+    /** Not in a sheet, which has the name on top already. */
+    titled: Boolean = true,
+) {
     val w = LocalWords.current
     val pages = pageWords()
     val told = told(activity, MineCommands.leaving(), "leaving", Leaving.serializer())
     val own = told(activity, MineCommands.ownData(), "ownData", OwnState.serializer())
     var listing by rememberSaveable { mutableStateOf(false) }
 
-    fun ask(command: anarchy.shared.contract.Command) {
+    fun ask(command: Command) {
         told.answer.failure = ""
         told.answer.ask(activity, w, command, "leaving", Leaving.serializer())
     }
@@ -48,7 +53,7 @@ internal fun LeavingCard(activity: MainActivity) {
     }
     val leaving = told.value ?: return
     Card {
-        Title(pages.settingsPage_groups["antigas"].orEmpty(), size = LetterSizes.s16)
+        if (titled) Title(pages.settingsPage_groups["antigas"].orEmpty(), size = LetterSizes.s16)
         Failure(told.answer.failure.ifEmpty { own.answer.failure })
         Switch(pages.leaving_title, leaving.months != null, pages.leaving_note) { on ->
             ask(MineCommands.leaveOld(FIRST_MONTHS.takeIf { on }))
@@ -68,7 +73,7 @@ internal fun LeavingCard(activity: MainActivity) {
             })
         }
         own.value?.let { state ->
-            Switch(pages.leaving_audio, state.audioDays != null, pages.leaving_audioNote) { audio(FIRST_DAYS.takeIf { _ -> it }) }
+            Switch(pages.leaving_audio, state.audioDays != null, pages.leaving_audioNote) { on -> audio(FIRST_DAYS.takeIf { on }) }
             state.audioDays?.let { days ->
                 Pick(pages.leaving_after, pages.leaving_audioDays.toList(), days.toString()) { audio(it.toInt()) }
             }

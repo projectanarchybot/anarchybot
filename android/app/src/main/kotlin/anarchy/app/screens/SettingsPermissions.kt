@@ -30,6 +30,8 @@ import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import anarchy.shared.things.Money
+import anarchy.shared.things.SettingsCard
+import anarchy.shared.things.settingsReader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,7 +53,21 @@ private const val DAY_MS = 24 * HOUR_MS
 private val OFFERED = listOf(HOUR_MS, 6 * HOUR_MS, DAY_MS, 3 * DAY_MS, 7 * DAY_MS)
 
 @Composable
-internal fun RulesCard(
+internal fun PermissionsSection(
+    activity: MainActivity,
+    state: TeamState,
+) {
+    HeardCard(activity, state)
+    RulesCard(activity, state)
+    if (SettingsCard.CONFIANCA.has(state.settingsReader())) {
+        StandingCard(activity, state)
+        WaitCard(activity)
+    }
+    DeedsCard(activity, state, null)
+}
+
+@Composable
+private fun RulesCard(
     activity: MainActivity,
     state: TeamState,
 ) {
@@ -128,7 +144,7 @@ private fun PageWords.leaveSaid(
 }
 
 @Composable
-internal fun StandingCard(
+private fun StandingCard(
     activity: MainActivity,
     state: TeamState,
 ) {
@@ -172,7 +188,7 @@ internal fun StandingCard(
 }
 
 @Composable
-internal fun WaitCard(activity: MainActivity) {
+private fun WaitCard(activity: MainActivity) {
     val w = LocalWords.current
     val pages = pageWords()
     val told = told(activity, MineCommands.requestWaits(), "requestWaits", RequestWaits.serializer())

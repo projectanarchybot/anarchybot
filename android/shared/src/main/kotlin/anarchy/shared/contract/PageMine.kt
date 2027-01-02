@@ -10,7 +10,7 @@ import kotlinx.serialization.json.put
 internal val MINE_COMMANDS =
     listOf("away", "goAway", "comeBack", "rules", "addRule", "removeRule", "standing", "takeBack") +
         listOf("requestWaits", "setRequestWaits", "leaving", "leaveOld", "keepOld", "ownData", "setAudioDays") +
-        listOf("tell", "putTell", "removeTell", "sendTellAgain")
+        listOf("tell", "putTell", "removeTell", "sendTellAgain", "testNotices")
 
 /** Somebody away: until when, and who was asked to answer for them. */
 @Serializable
@@ -113,6 +113,13 @@ data class Tell(
     val key: String? = null,
 )
 
+@Serializable
+data class Trial(
+    val way: String,
+    val here: Boolean = false,
+    val why: String? = null,
+)
+
 object MineCommands {
     fun away() = plain("away")
 
@@ -160,6 +167,9 @@ object MineCommands {
 
     /** Without days every recording is kept. */
     fun setAudioDays(days: Int?) = plain("setAudioDays") { days?.let { put("days", it) } }
+
+    /** A notice to try the channels with: the answer says where it arrived and, where not, why. */
+    fun testNotices(language: String) = plain("testNotices") { put("language", language) }
 
     fun tell() = plain("tell")
 

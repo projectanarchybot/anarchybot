@@ -207,11 +207,12 @@ fun Entry(
     open: (() -> Unit)? = null,
     wrong: Boolean = false,
     weight: FontWeight = FontWeight.Medium,
+    modifier: Modifier = Modifier,
     lead: @Composable () -> Unit = {},
     end: @Composable () -> Unit = {},
 ) {
     val colors = LocalColors.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         lead()
         Column(Modifier.weight(1f).then(if (open == null) Modifier else Modifier.clickable(onClick = open))) {
             Say(title, weight = weight, lines = 2)

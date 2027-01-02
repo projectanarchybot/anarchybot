@@ -31,7 +31,6 @@ import anarchy.shared.contract.Space
 import anarchy.shared.contract.ToolsInDay
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
-import anarchy.shared.generated.PageWords
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -162,7 +161,8 @@ internal fun ServerRows(
                 Failure(space.failure)
                 Say(used)
                 if (room != null && room.cleanable > 0) {
-                    Say(pages.care_server_freeAndCleanable(w.fileSize((room.total - room.used).coerceAtLeast(0)), w.fileSize(room.cleanable)))
+                    val free = w.fileSize((room.total - room.used).coerceAtLeast(0))
+                    Say(pages.care_server_freeAndCleanable(free, w.fileSize(room.cleanable)))
                     Button(pages.care_server_clean, { measure(CareCommands.cleanSpace()) }, Modifier.fillMaxWidth().testTag("cleanSpace"))
                 }
                 Button(w.close, close, Modifier.fillMaxWidth(), Look.Quiet)
@@ -174,13 +174,31 @@ internal fun ServerRows(
         ServerSheet.Alone -> AloneSheet(activity, general.value?.program, ::program, close)
         ServerSheet.Old ->
             Sheet(pages.settingsPage_groups["antigas"].orEmpty(), close) {
-                LeavingCard(activity)
+                LeavingCard(activity, titled = false)
                 Button(w.close, close, Modifier.fillMaxWidth(), Look.Quiet)
             }
 
         ServerSheet.Happened -> HappenedSheet(activity, close)
         ServerSheet.Remove -> RemoveSheet(activity, state, settings, close)
         null -> {}
+    }
+}
+
+/** Who manages and does not own the server has only its name, and the way to change it. */
+@Composable
+internal fun ServerName(
+    activity: MainActivity,
+    state: TeamState,
+) {
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var failure by rememberSaveable { mutableStateOf("") }
+    ServerHead(state, attention = false) { renaming = true }
+    Failure(failure)
+    if (renaming) {
+        RenameSheet(state, { renaming = false }) {
+            failure = ""
+            activity.change(CareCommands.setServerName(it), { why -> failure = why })
+        }
     }
 }
 

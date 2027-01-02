@@ -18,6 +18,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
@@ -404,6 +406,10 @@ class PagesTest : Walking("pages") {
         largeAndBack("configuracoes")
         goBack()
         picturingEverySection()
+        awayAndBack()
+        askingOfTheBots()
+        tryingTheChannels()
+        seeingToTheMachine()
 
         node(tag("people")).performScrollTo()
         press(tag("people"))
@@ -434,6 +440,126 @@ class PagesTest : Walking("pages") {
             everythingIsNamed()
             goBack()
         }
+    }
+
+    /** Closes the sheet on top by its own button. */
+    private fun close() = reach(hasText(words.close))
+
+    private fun awayAndBack() {
+        openSection("perfil")
+        reach(tag("setAway"))
+        await(tag("startAway"))
+        picture("ausencia-escolher")
+        everythingIsNamed()
+        reach(tag("startAway"))
+        await(tag("comeBack"))
+        node(tag("comeBack")).performScrollTo()
+        picture("ausencia")
+        reach(tag("comeBack"))
+        await(tag("setAway"))
+        goBack()
+    }
+
+    private fun askingOfTheBots() {
+        val rule = "Responder em frases curtas"
+        openSection("permissoes")
+        node(tag("ruleText")).performScrollTo()
+        node(tag("ruleText")).performTextInput(rule)
+        reach(tag("addRule"))
+        val remove = hasContentDescription(pages.rules_remove(rule))
+        await(remove)
+        node(remove).performScrollTo()
+        picture("permissoes-regra")
+        everythingIsNamed()
+        reach(remove)
+        awaitGone(remove)
+        node(hasText(pages.deeds_title)).performScrollTo()
+        picture("permissoes-feitos")
+        largeAndBack("permissoes")
+        goBack()
+    }
+
+    private fun tryingTheChannels() {
+        openSection("avisos")
+        press(tag("testNotices"))
+        await(tag("testNotices") and isEnabled())
+        val quiet = hasContentDescription(pages.offering_quiet) and isToggleable()
+        reach(quiet)
+        await(quiet and isOn())
+        node(tag("changeQuiet")).performScrollTo()
+        tap(tag("changeQuiet"))
+        await(hasText(pages.offering_quietFrom))
+        picture("avisos-horario")
+        everythingIsNamed()
+        reach(hasText(words.form_save))
+        reach(quiet)
+        await(quiet and isOff())
+        reach(tag("otherApp"))
+        await(tag("setUpTell"))
+        picture("avisos-outro-app")
+        reach(tag("setUpTell"))
+        await(tag("tellLink"))
+        picture("avisos-outro-app-ligar")
+        everythingIsNamed()
+        reach(hasText(words.cancel))
+        close()
+        goBack()
+    }
+
+    private fun seeingToTheMachine() {
+        openSection("servidor")
+        reach(tag("renameServer"))
+        node(tag("serverName")).performTextClearance()
+        node(tag("serverName")).performTextInput("Casa")
+        picture("servidor-nome")
+        everythingIsNamed()
+        reach(tag("saveServerName"))
+        await(hasText("Casa") and hasAnyAncestor(tag("settings-servidor")))
+        reach(tag("serverZone"))
+        node(tag("zoneSearch")).performTextInput("Recife")
+        await(tag("zone-America/Recife"))
+        picture("servidor-fuso")
+        everythingIsNamed()
+        press(tag("zone-America/Recife"))
+        await(hasText("America/Recife"))
+        reach(tag("serverZone"))
+        reach(hasText(pages.general_zoneAuto(""), substring = true))
+        awaitGone(hasText("America/Recife"))
+        reach(tag("serverSpace"))
+        picture("servidor-armazenamento")
+        everythingIsNamed()
+        close()
+        reach(tag("serverBackup"))
+        await(tag("backUpNow"))
+        picture("servidor-backup")
+        everythingIsNamed()
+        reach(tag("restoreBackup"))
+        await(hasText(pages.copies_door) and hasAnyAncestor(isDialog()))
+        picture("servidor-restaurar")
+        device.pressBack()
+        close()
+        reach(tag("serverDiagnosis"))
+        await(hasText(pages.care_fixing_again))
+        picture("servidor-diagnostico")
+        everythingIsNamed()
+        close()
+        reach(tag("serverRest"))
+        await(tag("removeServer"))
+        picture("servidor-pausar")
+        everythingIsNamed()
+        largeAndBack("servidor-pausar")
+        reach(tag("careAlone"))
+        await(hasText(pages.care_alone_note, substring = true))
+        picture("servidor-sozinho")
+        everythingIsNamed()
+        close()
+        reach(tag("serverRest"))
+        reach(tag("oldChats"))
+        await(hasText(pages.leaving_title, substring = true))
+        picture("conversas-antigas")
+        everythingIsNamed()
+        close()
+        goBack()
     }
 
     /** With two in the house, what is divided and what each role may do are on the page. */

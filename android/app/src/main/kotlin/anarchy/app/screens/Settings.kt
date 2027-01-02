@@ -15,7 +15,6 @@ import anarchy.app.ui.IconButton
 import anarchy.app.ui.LinkRow
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
-import anarchy.app.ui.Tag
 import anarchy.app.ui.writtenAt
 import anarchy.shared.contract.CareCommands
 import anarchy.shared.contract.General
@@ -63,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,7 @@ fun SettingsScreen(
     val pages = pageWords()
     // What one section kept on the screen is not carried into the next.
     key(section) {
+        val trial = remember { NoticeTrial() }
         when {
             section == HELP ->
                 SettingsPage(activity, state, way, pages.helpDesk_title, "settingsHelp", tabs) { Help(activity) }
@@ -100,9 +102,9 @@ fun SettingsScreen(
                     IconButton(Icons.bookOpen, pages.helpDesk_title, { way.go(Place.Settings(HELP)) }, Modifier.testTag("help"), 44.dp)
                 }) { Entry(activity, state, way) }
             else ->
-                SettingsPage(activity, state, way, pages.settingsSections_names[open.key].orEmpty(), "settings-${open.key}", tabs) {
-                    SectionBody(activity, state, open)
-                }
+                SettingsPage(activity, state, way, pages.settingsSections_names[open.key].orEmpty(), "settings-${open.key}", tabs, {
+                    if (open == SettingsSection.AVISOS) TrialButton(activity, trial)
+                }) { SectionBody(activity, state, open, trial) }
         }
     }
 }
@@ -143,19 +145,22 @@ private fun SectionBody(
     activity: MainActivity,
     state: TeamState,
     section: SettingsSection,
+    trial: NoticeTrial,
 ) {
     val settings = state.readAs("settings", ServerSettings.serializer())
     when (section) {
         SettingsSection.PERFIL -> ProfileSection(activity, state)
         SettingsSection.APARENCIA -> LookSection(activity, state, settings)
-        SettingsSection.AVISOS -> NoticesSection(activity, state, settings)
+        SettingsSection.AVISOS -> NoticesSection(activity, state, settings, trial)
         SettingsSection.SUGESTOES -> OfferingSection(activity, state)
-        SettingsSection.PERMISSOES -> HeardCard(activity, state)
+        SettingsSection.PERMISSOES -> PermissionsSection(activity, state)
         SettingsSection.DISPOSITIVOS -> DevicesSection(activity, state, settings)
         SettingsSection.PROVEDORES -> ProvidersSection(activity, state, settings)
         SettingsSection.SERVIDOR -> ServerSection(activity, state, settings)
-        // Only the web has what is in these two, and the people are a page of their own.
-        SettingsSection.DADOS, SettingsSection.BOTS, SettingsSection.PESSOAS -> {}
+        // Who owns the server has the old conversations with it; for the others they are among their data.
+        SettingsSection.DADOS -> if (!state.owns && state.participates) LeavingCard(activity)
+        // Only the web has what is in this one, and the people are a page of their own.
+        SettingsSection.BOTS, SettingsSection.PESSOAS -> {}
     }
     WebRows(activity, state, section)
 }
@@ -235,7 +240,7 @@ private fun Entry(
                         Modifier.testTag(if (section == SettingsSection.PESSOAS) "people" else "section-${section.key}"),
                         lead = { SectionLead(state, section) },
                         tail = {
-                            if (fresh) Tag(pages.settingsSections_newVersion, "orange")
+                            if (fresh) Dot(pages.settingsSections_newVersion)
                             if (broken > 0) Count(broken, ink = colors.panel)
                         },
                     )
@@ -244,6 +249,16 @@ private fun Entry(
         }
     }
 }
+
+/** As the web on a phone: what is new is a dot, said by its word. */
+@Composable
+private fun Dot(said: String) =
+    Box(
+        Modifier
+            .size(10.dp)
+            .background(LocalColors.current.orange, CircleShape)
+            .semantics { contentDescription = said },
+    )
 
 /** The cards that have every word typed, each leading to its section. */
 @Composable

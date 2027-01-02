@@ -4,16 +4,15 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.ui.Button
-import anarchy.app.ui.Card
 import anarchy.app.ui.Confirm
 import anarchy.app.ui.Entry
 import anarchy.app.ui.Field
+import anarchy.app.ui.LinkRow
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
 import anarchy.app.ui.Switch
-import anarchy.app.ui.Title
 import anarchy.app.ui.writtenAt
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.MineCommands
@@ -41,50 +40,57 @@ import androidx.compose.ui.text.input.KeyboardType
 private fun PageWords.calls(call: TellCall) =
     listOfNotNull(ties_tell_results[call.result], ties_tell_states[call.state]).joinToString(" · ")
 
+/** A line among the channels, which opens what is told and the last times. */
 @Composable
-internal fun TellCard(activity: MainActivity) {
+internal fun TellRow(activity: MainActivity) {
     val w = LocalWords.current
     val pages = pageWords()
     val colors = LocalColors.current
     val told = told(activity, MineCommands.tell(), "tell", Tell.serializer())
+    var open by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     val tell = told.value ?: return
+    val name = pages.settingsPage_groups["sistema"].orEmpty()
+    val stands = tell.telling?.let { pages.ties_tell_to(it.host) } ?: pages.notices_notConnected
+    LinkRow(name, stands, { open = true }, Modifier.testTag("otherApp"))
 
     fun ask(command: Command) {
         told.answer.failure = ""
         told.answer.ask(activity, w, command, "tell", Tell.serializer())
     }
-    Card {
-        Title(pages.settingsPage_groups["sistema"].orEmpty(), size = LetterSizes.s16)
-        Failure(told.answer.failure)
-        val telling = tell.telling
-        if (telling == null) {
-            Say(pages.ties_tell_help, size = LetterSizes.s13, color = colors.muted)
-        } else {
-            val of =
-                listOfNotNull(
-                    pages.ties_tell_of_routines.takeIf { telling.routines },
-                    pages.ties_tell_of_flows.takeIf { telling.flows },
-                    pages.ties_tell_of_requests.takeIf { telling.requests },
-                ).joinToString(", ")
-            Entry(pages.ties_tell_to(telling.host), of)
-        }
-        Button(pages.ties_tell_setUp, { editing = true }, Modifier.fillMaxWidth().testTag("setUpTell"))
-        if (telling == null) return@Card
-        Say(pages.ties_tell_calls, size = LetterSizes.s13, color = colors.muted)
-        if (tell.calls.isEmpty()) Say(pages.ties_tell_none, size = LetterSizes.s13, color = colors.muted)
-        tell.calls.forEach { call ->
-            val title = "${pages.ties_tell_kinds[call.kind].orEmpty()}: ${call.name}"
-            Entry(title, "${pages.calls(call)} · ${writtenAt(call.at)}", wrong = call.state == "failed", end = {
-                if (call.state != "waiting") {
-                    Button(
-                        pages.ties_tell_again,
-                        { ask(MineCommands.sendTellAgain(call.id)) },
-                        Modifier.described("${pages.ties_tell_again}: ${call.name}"),
-                        height = BUTTON,
-                    )
-                }
-            })
+    if (open) {
+        Sheet(name, { open = false }) {
+            Failure(told.answer.failure)
+            val telling = tell.telling
+            if (telling == null) {
+                Say(pages.ties_tell_help, size = LetterSizes.s13, color = colors.muted)
+            } else {
+                val of =
+                    listOfNotNull(
+                        pages.ties_tell_of_routines.takeIf { telling.routines },
+                        pages.ties_tell_of_flows.takeIf { telling.flows },
+                        pages.ties_tell_of_requests.takeIf { telling.requests },
+                    ).joinToString(", ")
+                Entry(pages.ties_tell_to(telling.host), of)
+            }
+            Button(pages.ties_tell_setUp, { editing = true }, Modifier.fillMaxWidth().testTag("setUpTell"))
+            if (telling == null) return@Sheet
+            Say(pages.ties_tell_calls, size = LetterSizes.s13, color = colors.muted)
+            if (tell.calls.isEmpty()) Say(pages.ties_tell_none, size = LetterSizes.s13, color = colors.muted)
+            tell.calls.forEach { call ->
+                val title = "${pages.ties_tell_kinds[call.kind].orEmpty()}: ${call.name}"
+                Entry(title, "${pages.calls(call)} · ${writtenAt(call.at)}", wrong = call.state == "failed", end = {
+                    if (call.state != "waiting") {
+                        Button(
+                            pages.ties_tell_again,
+                            { ask(MineCommands.sendTellAgain(call.id)) },
+                            Modifier.described("${pages.ties_tell_again}: ${call.name}"),
+                            height = BUTTON,
+                        )
+                    }
+                })
+            }
+            Button(w.close, { open = false }, Modifier.fillMaxWidth(), Look.Quiet)
         }
     }
     if (editing) TellSheet(activity, tell, { told.answer.value = it }) { editing = false }

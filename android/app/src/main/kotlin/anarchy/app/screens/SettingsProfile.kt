@@ -99,6 +99,7 @@ internal fun ProfileSection(
     val offset = ZonedDateTime.now().offset.totalSeconds / 60
     val year = told(activity, YouCommands.myYear(offset), "myYear", MyYear.serializer()).value
     if (year != null) Year(pages, state, year, Locale.forLanguageTag(w.language))
+    if (state.participates) AwayCard(activity, state)
     if (!state.owns) AccountCard(activity)
 }
 

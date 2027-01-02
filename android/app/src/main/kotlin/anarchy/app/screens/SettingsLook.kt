@@ -6,6 +6,8 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Card
 import anarchy.app.ui.Divider
+import anarchy.app.ui.Entry
+import anarchy.app.ui.Pick
 import anarchy.app.ui.Say
 import anarchy.app.ui.Segmented
 import anarchy.app.ui.Switch
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+
+private val TONGUE_WIDE = 152.dp
+
+/** The language the app is in, as the server names it. */
+internal fun MainActivity.language() = if (graph.language().startsWith("pt")) "pt-BR" else "en"
 
 @Composable
 internal fun LookSection(
@@ -58,14 +66,11 @@ internal fun LookSection(
         Divider()
         BackgroundChoice(activity, state)
         Divider()
-        Say(pages.settingsPage_groups["idioma"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
-        val language = if (graph.language().startsWith("pt")) "pt-BR" else "en"
-        Segmented(
-            pages.settingsPage_groups["idioma"].orEmpty(),
-            listOf("pt-BR" to w.app_portuguese, "en" to w.app_english),
-            language,
-            { choices.language(it) },
-        )
+        val tongue = pages.settingsPage_groups["idioma"].orEmpty()
+        Entry(tongue, pages.settingsPage_languageNote, end = {
+            val tongues = listOf("pt-BR" to w.app_portuguese, "en" to w.app_english)
+            Pick(tongue, tongues, activity.language(), Modifier.width(TONGUE_WIDE)) { choices.language(it) }
+        })
     }
     val voice = state.owns && state.workspace?.voice == "on"
     val cards = state.owns && settings != null
@@ -75,7 +80,7 @@ internal fun LookSection(
             if (voice) VoiceLine(activity)
             if (cards) {
                 Failure(failure)
-                Switch(pages.conversing_cards, settings.linkCards, pages.conversing_cardsNote) { on ->
+                Switch(pages.conversing_cards, settings.linkCards, pages.conversing_cardsShort) { on ->
                     failure = ""
                     activity.change(YouCommands.setLinkCards(on), { failure = it }) {
                         activity.graph.tell { read(PageQuestions.settings) }
@@ -85,7 +90,7 @@ internal fun LookSection(
         }
     }
     Card {
-        Switch(pages.mode_title, state.advanced, pages.mode_help) { on ->
+        Switch(pages.mode_title, state.advanced, pages.mode_helpShort) { on ->
             failure = ""
             activity.change(YouCommands.setMode(on), { failure = it })
         }

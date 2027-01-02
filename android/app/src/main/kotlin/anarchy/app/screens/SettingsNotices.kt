@@ -8,6 +8,8 @@ import anarchy.app.notify.Alive
 import anarchy.app.notify.Deliverer
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.Divider
+import anarchy.app.ui.Entry
 import anarchy.app.ui.LinkRow
 import anarchy.app.ui.Look
 import anarchy.app.ui.Option
@@ -17,12 +19,15 @@ import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
 import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
+import anarchy.app.ui.Toggle
 import anarchy.app.ui.timePicker
+import anarchy.shared.contract.MineCommands
 import anarchy.shared.contract.NoticeChoice
 import anarchy.shared.contract.NoticeKinds
 import anarchy.shared.contract.Notices
 import anarchy.shared.contract.Quiet
 import anarchy.shared.contract.ServerSettings
+import anarchy.shared.contract.Trial
 import anarchy.shared.contract.YouCommands
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.BotFace
@@ -43,6 +48,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -54,7 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.builtins.ListSerializer
@@ -70,15 +77,49 @@ internal fun NoticesSection(
     activity: MainActivity,
     state: TeamState,
     settings: ServerSettings?,
+    trial: NoticeTrial,
 ) {
     // What each channel is told is of the whole server.
     if (state.owns) {
         if (settings == null) Loading() else LevelCard(activity, settings.notices)
     }
-    ChannelsCard(activity, state, settings?.notices)
-    QuietCard(activity)
-    SoundCard(activity, state)
-    ExceptionsCard(activity, state)
+    ChannelsCard(activity, state, settings?.notices, trial)
+    Card(padding = 12.dp, spacing = 4.dp) {
+        QuietRow(activity, toggle = true)
+        Divider()
+        SoundRow(activity, state)
+        Divider()
+        ExceptionsRow(activity, state)
+    }
+}
+
+/** What was sent to try the channels with, which the bar of the page asks and the card of them says. */
+internal class NoticeTrial {
+    val answer = Answer<List<Trial>>()
+    var asked by mutableStateOf(false)
+    val sending get() = asked && answer.value == null && answer.failure.isEmpty()
+}
+
+@Composable
+internal fun TrialButton(
+    activity: MainActivity,
+    trial: NoticeTrial,
+) {
+    val w = LocalWords.current
+    val pages = pageWords()
+    Button(
+        if (trial.sending) pages.notices_testing else pages.notices_test,
+        {
+            trial.asked = true
+            trial.answer.value = null
+            trial.answer.failure = ""
+            val serializer = ListSerializer(Trial.serializer())
+            trial.answer.ask(activity, w, MineCommands.testNotices(activity.language()), "trials", serializer)
+        },
+        Modifier.testTag("testNotices"),
+        look = Look.Quiet,
+        enabled = !trial.sending,
+    )
 }
 
 private fun NoticeKinds.with(
@@ -196,6 +237,7 @@ private fun ChannelsCard(
     activity: MainActivity,
     state: TeamState,
     notices: Notices?,
+    trial: NoticeTrial,
 ) {
     val pages = pageWords()
     Card {
@@ -205,31 +247,53 @@ private fun ChannelsCard(
             activity.graph.session
                 ?.server
                 ?.origin
-        if (notices == null || origin == null) return@Card
-        val more = state.owns && state.advanced
-        val opens = LocalWords.current.app_opensOnWeb
-        listOf(
-            Triple("Telegram", notices.bot, state.owns || notices.bot != null),
-            Triple("WhatsApp", notices.number, more || notices.number != null),
-            Triple("Slack", notices.slackBot, more || notices.slackBot != null),
-            Triple("Discord", notices.discordBot, more || notices.discordBot != null),
-        ).filter { it.third }.forEach { (name, link) ->
-            // With something wrong, or not yet tied, the web says what: here only that it opens there.
-            val stands =
-                when {
-                    link == null -> pages.notices_notConnected
-                    link.tied && link.error == null -> pages.models_connected
-                    else -> null
-                }
-            val detail = listOfNotNull(stands, opens).joinToString(". ")
-            LinkRow(
-                name,
-                detail,
-                { open(activity, "$origin/#/configuracoes/avisos") },
-                Modifier.testTag("chat-${name.lowercase()}"),
-                outside = true,
-                lead = { BrandMark(brandOf(name.lowercase()), 28.dp) },
-            )
+        if (notices != null && origin != null) {
+            val more = state.owns && state.advanced
+            val opens = LocalWords.current.app_opensOnWeb
+            listOf(
+                Triple("Telegram", notices.bot, state.owns || notices.bot != null),
+                Triple("WhatsApp", notices.number, more || notices.number != null),
+                Triple("Slack", notices.slackBot, more || notices.slackBot != null),
+                Triple("Discord", notices.discordBot, more || notices.discordBot != null),
+            ).filter { it.third }.forEach { (name, link) ->
+                // With something wrong, or not yet tied, the web says what: here only that it opens there.
+                val stands =
+                    when {
+                        link == null -> pages.notices_notConnected
+                        link.tied && link.error == null -> pages.models_connected
+                        else -> opens
+                    }
+                LinkRow(
+                    name,
+                    stands,
+                    { open(activity, "$origin/#/configuracoes/avisos") },
+                    Modifier.testTag("chat-${name.lowercase()}"),
+                    outside = true,
+                    lead = { BrandMark(brandOf(name.lowercase()), 28.dp) },
+                )
+            }
+        }
+        if (state.participates) TellRow(activity)
+        TrialSaid(trial)
+    }
+}
+
+@Composable
+private fun TrialSaid(trial: NoticeTrial) {
+    val pages = pageWords()
+    Failure(trial.answer.failure)
+    val trials = trial.answer.value ?: return
+    // Said as it arrives, to who does not see it.
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        trials.forEach { one ->
+            val place = if (one.way == "push") (if (one.here) "here" else "other") else one.way
+            val where = pages.notices_places[place].orEmpty()
+            val why = one.why
+            if (why == null) {
+                Say(pages.notices_arrived(where), size = LetterSizes.s13, color = LocalColors.current.muted)
+            } else {
+                Failure(pages.notices_missed(where, pages.notices_missedWhy[why].orEmpty()))
+            }
         }
     }
 }
@@ -241,7 +305,9 @@ private fun OnThisPhone(activity: MainActivity) {
     val muted = LocalColors.current.muted
     var denied by remember { mutableStateOf(false) }
     val deliverer = remember(choices.notices) { Deliverer.name(activity) }
-    Say(deliverer?.let(w::app_noticesBy) ?: w.app_noticesNone, color = muted)
+    val pages = pageWords()
+    // Turned on, it says who delivers, or that nobody on this phone can.
+    val stands = if (choices.notices) deliverer?.let(w::app_noticesBy) ?: w.app_noticesNone else pages.notices_off
     if (denied) Refused(w.app_noticesDenied)
 
     fun turnOn() {
@@ -260,7 +326,7 @@ private fun OnThisPhone(activity: MainActivity) {
                 activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (granted) then() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    Switch(w.app_noticesTurnOn, choices.notices) { on ->
+    Switch(pages.notices_thisPhone, choices.notices, stands) { on ->
         if (on) {
             ask(::turnOn)
         } else {
@@ -275,22 +341,15 @@ private fun OnThisPhone(activity: MainActivity) {
     Say(w.app_noticesKeepNote, size = LetterSizes.s13, color = muted)
 }
 
-/** "Alterar" of a card: a screen reader hears of what, as on the web. */
+/** The hours of silence, as they stand among the suggestions. */
 @Composable
-private fun Change(
-    what: String,
-    tag: String,
-    open: () -> Unit,
-) {
-    val label = pageWords().settingsPage_change
-    Button(label, open, Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = "$label: $what" })
-}
+internal fun QuietCard(activity: MainActivity) = Card { QuietRow(activity, toggle = false) }
 
-/** The hours of silence; without `toggle` they are only changed, as among the suggestions. */
+/** With `toggle` they are turned on and off here, and a touch on the words changes them. */
 @Composable
-internal fun QuietCard(
+private fun QuietRow(
     activity: MainActivity,
-    toggle: Boolean = true,
+    toggle: Boolean,
 ) {
     val w = LocalWords.current
     val pages = pageWords()
@@ -305,20 +364,19 @@ internal fun QuietCard(
         told.answer.failure = ""
         told.answer.ask(activity, w, YouCommands.quiet(set), "quiet", Quiet.serializer().nullable)
     }
-    Card {
-        Title(pages.settingsPage_groups["silencio"].orEmpty(), size = LetterSizes.s16)
-        val detail = quiet?.let { pages.offering_quietDetail(it.from, it.to) } ?: pages.offering_quietOff
+    val detail = quiet?.let { pages.offering_quietDetail(it.from, it.to) } ?: pages.offering_quietOff
+    val change = { changing = true }
+    Failure(told.answer.failure)
+    Entry(pages.offering_quiet, detail, open = change.takeIf { toggle }, modifier = Modifier.testTag("changeQuiet"), end = {
         if (toggle) {
             // No day at all is how the server is told that there are none.
-            Switch(pages.offering_quiet, quiet != null, detail) { on ->
+            Toggle(pages.offering_quiet, quiet != null, enabled = true) { on ->
                 keep(if (on) night else (quiet ?: night).copy(days = emptyList()))
             }
         } else {
-            Say(detail, color = LocalColors.current.muted)
+            Button(pages.settingsPage_change, change, Modifier.described("${pages.settingsPage_change}: ${pages.offering_quiet}"))
         }
-        Failure(told.answer.failure)
-        Change(pages.offering_quiet, "changeQuiet") { changing = true }
-    }
+    })
     if (!changing) return
     val kept = quiet ?: night
     var from by rememberSaveable { mutableStateOf(kept.from) }
@@ -343,7 +401,7 @@ internal fun QuietCard(
 
 /** The sound heard when a bot finishes, the same on every device of the person. */
 @Composable
-private fun SoundCard(
+private fun SoundRow(
     activity: MainActivity,
     state: TeamState,
 ) {
@@ -353,12 +411,9 @@ private fun SoundCard(
     var chosen by remember(way) { mutableStateOf(if (way.sounds) way.sound ?: "bell" else "off") }
     var failure by remember { mutableStateOf("") }
     var changing by rememberSaveable { mutableStateOf(false) }
-    Card {
-        Title(pages.settingsPage_groups["som"].orEmpty(), size = LetterSizes.s16)
-        Say(pages.notices_chimes[chosen].orEmpty(), color = LocalColors.current.muted)
-        Failure(failure)
-        Change(pages.settingsPage_groups["som"].orEmpty(), "changeSound") { changing = true }
-    }
+    val name = pages.settingsPage_groups["som"].orEmpty()
+    Failure(failure)
+    LinkRow(name, pages.notices_chimes[chosen].orEmpty(), { changing = true }, Modifier.testTag("changeSound"))
     if (!changing) return
     Sheet(pages.settingsPage_groups["som"].orEmpty(), { changing = false }) {
         CHIMES.forEach { chime ->
@@ -374,7 +429,7 @@ private fun SoundCard(
 
 /** The bots a person is told of in their own way, whatever the channels say. */
 @Composable
-private fun ExceptionsCard(
+private fun ExceptionsRow(
     activity: MainActivity,
     state: TeamState,
 ) {
@@ -390,12 +445,13 @@ private fun ExceptionsCard(
     var failure by remember { mutableStateOf("") }
     val own = choices.mapNotNull { choice -> state.bots.find { it.id == choice.agentId }?.let { it to choice } }
 
-    Card {
-        Title(pages.settingsPage_groups["excecoes"].orEmpty(), size = LetterSizes.s16)
-        Say(w.app_exceptionsCount(own.size), color = colors.muted)
-        Failure(failure)
-        Change(pages.settingsPage_groups["excecoes"].orEmpty(), "changeExceptions") { listed = true }
-    }
+    Failure(failure)
+    LinkRow(
+        pages.settingsPage_groups["excecoes"].orEmpty(),
+        w.app_exceptionsCount(own.size),
+        { listed = true },
+        Modifier.testTag("changeExceptions"),
+    )
     if (listed) {
         Sheet(pages.settingsPage_groups["excecoes"].orEmpty(), { listed = false }) {
             own.forEach { (bot, choice) ->

@@ -96,6 +96,8 @@ internal fun ServerSection(
         } else {
             care.SaveableStateProvider(state.workspace?.serverName.orEmpty()) { ServerRows(activity, state, settings) }
         }
+    } else if (state.manages) {
+        ServerName(activity, state)
     }
     if (state.manages) ReportsCard(activity, state)
 }
