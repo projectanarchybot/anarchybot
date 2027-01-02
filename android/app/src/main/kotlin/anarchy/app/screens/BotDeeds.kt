@@ -151,7 +151,11 @@ internal fun DeedsCard(
     if (filtering) {
         val bots =
             if (id == null) {
-                deeds.orEmpty().mapNotNull { it.agentId }.distinct().map { bot -> Choice(state.agent(bot).name) { only = bot } }
+                deeds
+                    .orEmpty()
+                    .mapNotNull { it.agentId }
+                    .distinct()
+                    .map { bot -> Choice(state.agent(bot).name) { only = bot } }
             } else {
                 emptyList()
             }

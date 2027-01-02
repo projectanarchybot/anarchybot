@@ -12,8 +12,8 @@ import anarchy.app.ui.Submit
 import anarchy.app.ui.Switch
 import anarchy.app.ui.dayPicker
 import anarchy.app.ui.shortDay
-import anarchy.shared.contract.Away
 import anarchy.shared.contract.MineCommands
+import anarchy.shared.contract.StandIns
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
@@ -40,13 +40,13 @@ internal fun AwayCard(
 ) {
     val w = LocalWords.current
     val pages = pageWords()
-    val told = told(activity, MineCommands.away(), "standIns", Away.serializer())
+    val told = told(activity, MineCommands.away(), "standIns", StandIns.serializer())
     val away = told.value ?: return
     var choosing by rememberSaveable { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
     val mine = away.mine?.takeIf { it.until > System.currentTimeMillis() }
 
-    fun again() = told.answer.ask(activity, w, MineCommands.away(), "standIns", Away.serializer())
+    fun again() = told.answer.ask(activity, w, MineCommands.away(), "standIns", StandIns.serializer())
 
     val line =
         if (mine == null) {

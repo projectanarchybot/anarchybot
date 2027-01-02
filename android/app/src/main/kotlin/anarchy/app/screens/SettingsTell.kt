@@ -128,8 +128,7 @@ private fun TellSheet(
         }
     }
 
-    fun save(newKey: Boolean) =
-        send(MineCommands.putTell(link.trim().ifEmpty { null }, routines, flows, requests, newKey), close = true)
+    fun save(newKey: Boolean) = send(MineCommands.putTell(link.trim().ifEmpty { null }, routines, flows, requests, newKey), close = true)
 
     Sheet(pages.ties_tell_title, onClose) {
         Failure(answer.failure)

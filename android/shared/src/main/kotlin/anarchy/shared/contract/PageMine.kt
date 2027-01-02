@@ -24,7 +24,7 @@ data class StandIn(
 
 /** `mine` is also there once over, until the person has seen what was answered for them. */
 @Serializable
-data class Away(
+data class StandIns(
     val mine: StandIn? = null,
     /** Who could be asked to answer for the person. */
     val helpers: List<String> = emptyList(),

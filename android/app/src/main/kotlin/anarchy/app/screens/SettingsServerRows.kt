@@ -304,7 +304,11 @@ private fun RenameSheet(
 ) {
     val w = LocalWords.current
     val pages = pageWords()
-    val kept = state.workspace?.takeIf { it.serverNamed }?.serverName.orEmpty()
+    val kept =
+        state.workspace
+            ?.takeIf { it.serverNamed }
+            ?.serverName
+            .orEmpty()
     var typed by rememberSaveable { mutableStateOf(kept) }
     Sheet(pages.preparing_server_change, onClose) {
         Say(pages.preparing_server_name, weight = FontWeight.Medium)
