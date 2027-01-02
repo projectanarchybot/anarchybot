@@ -72,7 +72,11 @@ private fun enteredDetail(
             else -> ""
         }
     // One who did it to themselves is named once, in the title.
-    val by = line.by?.takeIf { it != line.personId }?.let { state.otherPerson(it) }?.let { pages.record_by(it) }
+    val by =
+        line.by
+            ?.takeIf { it != line.personId }
+            ?.let { state.otherPerson(it) }
+            ?.let { pages.record_by(it) }
     return listOfNotNull(seen, line.device, place, by).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
