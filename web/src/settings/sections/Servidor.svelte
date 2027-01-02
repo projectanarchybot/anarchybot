@@ -5,6 +5,7 @@
   import AloneCard from '../../care/AloneCard.svelte'
   import AppsCard from '../../care/AppsCard.svelte'
   import CheckupCard from '../../care/CheckupCard.svelte'
+  import { momentSaid } from '../../care/DayHourFields.svelte'
   import HappenedWindow from '../../care/HappenedWindow.svelte'
   import { useLooked } from '../../care/looked.svelte'
   import RemoveWindow from '../../care/RemoveWindow.svelte'
@@ -13,9 +14,9 @@
   import { narrow, useApp } from '../../lib/app.svelte'
   import { Asking } from '../../lib/asking.svelte'
   import { now } from '../../lib/clock.svelte'
-  import { oneDecimal, timeOfDay } from '../../lib/format'
+  import { oneDecimal } from '../../lib/format'
   import { latest } from '../../lib/latest.svelte'
-  import { dayOf, fileSize } from '../../lib/page-format'
+  import { fileSize } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
@@ -84,7 +85,7 @@
     if (!found) return t.settingsPage.loading
     return found.problems.length === 0 ? words.checkedToday : t.care.server.attention
   })
-  const backedUp = $derived(settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`)
+  const backedUp = $derived(settings.backup.at === undefined ? t.backup.none : momentSaid(settings.backup.at))
   let opened = $state<'happened' | 'remove'>()
 
   const pause = () => void asking.run(async () => (general.now = await app.ask({ type: 'setBotsPaused', paused: !paused })))

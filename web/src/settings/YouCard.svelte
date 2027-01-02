@@ -34,7 +34,7 @@
       <h2 class="truncate text-22 font-semibold max-mid:text-18">{face.name}</h2>
       <p class="truncate text-13 text-muted">{narrow.current ? t.youCard.forBots(callsMe) : t.youCard.usedByBots(callsMe)}</p>
     {:else}
-      <h2 class="text-17 font-semibold">{t.youCard.ask}</h2>
+      <h2 class="text-18 font-semibold">{t.youCard.ask}</h2>
       <p class="text-13 text-muted">{t.youCard.askWhy}</p>
     {/if}
   </div>

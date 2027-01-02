@@ -282,6 +282,9 @@
   --text-22: calc(22px * var(--letters, 1));
   --text-22--line-height: calc(28px * var(--letters, 1));
   --text-22--letter-spacing: -0.02em;
+  --text-24: calc(24px * var(--letters, 1));
+  --text-24--line-height: calc(30px * var(--letters, 1));
+  --text-24--letter-spacing: -0.02em;
   --text-28: calc(28px * var(--letters, 1));
   --text-28--line-height: calc(34px * var(--letters, 1));
   --text-28--letter-spacing: -0.02em;

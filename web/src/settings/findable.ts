@@ -133,14 +133,14 @@ export function noteOf(name: Findable, app: App): string | undefined {
   return notes[name]
 }
 
-/** The cards that have every word typed, in their name or in what people call what is in them. */
+/** The cards that have every word typed, in their name or in what people call what is in them: by the name first. */
 export function findCards(app: App, typed: string): Findable[] {
   const words = plain(typed).split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
-  return (Object.keys(CARDS) as Findable[]).filter((name) => {
-    const said = plain(`${titleOf(name)} ${t.finding.words[name]}`)
-    return (CARDS[name].has?.(app) ?? true) && words.every((word) => said.includes(word))
-  })
+  const has = (said: string) => words.every((word) => plain(said).includes(word))
+  return (Object.keys(CARDS) as Findable[])
+    .filter((name) => (CARDS[name].has?.(app) ?? true) && has(`${titleOf(name)} ${t.finding.words[name]}`))
+    .sort((a, b) => Number(has(titleOf(b))) - Number(has(titleOf(a))))
 }
 
 /** Where a card is: in its section. */

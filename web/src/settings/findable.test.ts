@@ -37,6 +37,11 @@ describe('the search of the settings', () => {
     expect(findCards(person({}), '   ')).toEqual([])
   })
 
+  // Catches the card of that very name below those that only have to do with it.
+  it('puts first the card whose name has what was typed', () => {
+    expect(findCards(person({}), 'som')[0]).toBe('som')
+  })
+
   // Catches the list a card is found by being written under its name.
   it('never shows the words a card is found by', () => {
     for (const name of all) expect(noteOf(name, person({})) ?? '', name).not.toBe(t.finding.words[name])

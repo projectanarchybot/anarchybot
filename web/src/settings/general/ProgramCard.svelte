@@ -75,7 +75,16 @@
   /** Whether the notice about the sleep was sent to who asks. */
   let told = $state(false)
 
-  const allow = () => void looking.run(async () => (upkeep = await app.ask({ type: 'setAwake', on: true, fix: true })))
+  /** Whether the sleep was allowed from here: its row stays where it was touched. */
+  let allowed = $state(false)
+  /** A refused sleep is said at once, not behind the line of the version. */
+  const sleepFirst = $derived(allowed || upkeep?.awake === 'refused')
+
+  const allow = () =>
+    void looking.run(async () => {
+      upkeep = await app.ask({ type: 'setAwake', on: true, fix: true })
+      allowed = true
+    })
   const tell = () =>
     void looking.run(async () => {
       await app.ask({ type: 'askAtTheComputer', awake: true })
@@ -98,6 +107,14 @@
 
 {#snippet small(label: string, act: () => void, busy = false, named?: string, look?: 'strong')}
   <Button {look} class="h-11 flex-none px-4" aria-label={named} aria-busy={busy} onclick={act}>{label}</Button>
+{/snippet}
+
+{#snippet sleepRow(known: Upkeep)}
+  {const refused = $derived(known.awake === 'refused')}
+  {const said = $derived(known.awake === 'refused' ? words.notTaken(capitalized(computer.this)) : words.awake[known.awake!])}
+  <ItemRow title={words.awake.name} detail={told ? t.connectors.told : said} wrong={refused && !told} link={way} wrap wholeTitle>
+    {#snippet end()}<ComputerSwitch of="awake" upkeep={known} label={words.awake.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
+  </ItemRow>
 {/snippet}
 
 <RowsCard name="programa" title={t.settingsPage.groups.programa}>
@@ -139,6 +156,7 @@
         {/if}
       {/snippet}
     </ItemRow>
+    {#if upkeep && sleepFirst}{@render sleepRow(upkeep)}{/if}
   {:else if map}
     <UsageMapRows {general} {map} />
   {/if}
@@ -185,13 +203,7 @@
             {#snippet end()}<ComputerSwitch of="computer" upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
           </ItemRow>
         {/if}
-        {#if known.awake}
-          {const refused = $derived(known.awake === 'refused')}
-          {const said = $derived(known.awake === 'refused' ? words.notTaken(capitalized(computer.this)) : words.awake[known.awake!])}
-          <ItemRow title={words.awake.name} detail={told ? t.connectors.told : said} wrong={refused && !told} link={way} wrap wholeTitle>
-            {#snippet end()}<ComputerSwitch of="awake" upkeep={known} label={words.awake.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
-          </ItemRow>
-        {/if}
+        {#if known.awake && !sleepFirst}{@render sleepRow(known)}{/if}
         <ItemRow title={words.folder} detail={upkeep.folder} wrap>
           {#snippet end()}{@render small(words.change, () => (choosing = true), false, words.changeFolder)}{/snippet}
         </ItemRow>

@@ -24,7 +24,7 @@
   title={t.browser.tabs(tabs.length)}
   popovertarget={id}
 >
-  <span class="flex size-5 items-center justify-center rounded-[6px] border-2 border-current text-11 font-bold" aria-hidden="true">{tabs.length}</span>
+  <span class="flex size-5 items-center justify-center rounded-[6px] border-2 border-current text-12 font-bold" aria-hidden="true">{tabs.length}</span>
 </button>
 
 <Popover {id} style="--width: 340px" sheet bind:element={menu} onbeforetoggle={(event) => event.newState === 'open' && menu && opener && hangUnder(menu, opener)}>

@@ -195,7 +195,8 @@ for (const [state, said, checked] of [
 ] as const) {
   test(`what keeps the computer awake is said as it is: ${state}`, async ({ page }) => {
     await page.goto(`/?scene=still&awake=${state}#/configuracoes/servidor`)
-    const program = await programOptions(page)
+    // A refusal is said in the card itself, and the rest behind the line of the version.
+    const program = state === 'refused' ? card(page, 'O programa') : await programOptions(page)
     await expect(program).toContainText(said)
     await expect(program.getByRole('switch', { name: 'Impedir a suspensão do computador' })).toBeChecked({ checked })
   })
