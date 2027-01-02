@@ -201,6 +201,7 @@ private struct StepLine: View {
             }
         }
         .frame(minHeight: 28)
+        .accessibilityElement(children: .combine)
     }
 }
 

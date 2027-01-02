@@ -104,7 +104,7 @@ struct RolesCard: View {
                         .frame(width: cell)
                 }
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .combine)
             ForEach(abilities, id: \.text) { ability in
                 HStack(spacing: 0) {
                     Text(ability.text).letters(Letters.s13).frame(maxWidth: .infinity, alignment: .leading)
@@ -121,6 +121,7 @@ struct RolesCard: View {
                 }
                 .frame(minHeight: 48)
                 .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isStaticText)
                 .accessibilityLabel(
                     "\(ability.text). "
                         + names.indices.map {
