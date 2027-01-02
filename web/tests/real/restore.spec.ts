@@ -16,7 +16,7 @@ test('a backup brings back what there was, from the command line', async ({ page
   // The server makes one by itself when it first starts.
   await expect.poll(copies).toHaveLength(1)
   await page.evaluate(() => (location.hash = '#/configuracoes/servidor'))
-  await page.getByRole('button', { name: 'Fazer agora' }).click()
+  await page.getByRole('button', { name: 'Fazer backup' }).click()
   await expect.poll(copies).toHaveLength(2)
   const backup = join(folder, (await copies()).at(-1)!)
   await begin(page, 'echo Depois')

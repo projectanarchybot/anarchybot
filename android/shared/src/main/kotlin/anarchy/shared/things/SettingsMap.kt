@@ -101,7 +101,7 @@ enum class SettingsCard(
     FUNDO("fundo", fixed(SettingsSection.APARENCIA)),
     IDIOMA("idioma", fixed(SettingsSection.APARENCIA)),
     VOZ("voz", fixed(SettingsSection.APARENCIA), { voice }),
-    JEITO("jeito", fixed(SettingsSection.APARENCIA), web = true),
+    JEITO("jeito", fixed(SettingsSection.DISPOSITIVOS), web = true),
     MODO("modo", fixed(SettingsSection.APARENCIA)),
     AVISOS("avisos", fixed(SettingsSection.AVISOS), owners),
     ONDE("onde", fixed(SettingsSection.AVISOS)),

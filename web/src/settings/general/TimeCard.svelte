@@ -6,6 +6,7 @@
   import Select from '../../ui/Select.svelte'
   import SettingsCard from '../SettingsCard.svelte'
   import type { GeneralSettings } from './general.svelte'
+  import { placeOfZone } from './zone'
 
   type Props = { general: GeneralSettings; time: General['time'] }
   let { general, time }: Props = $props()
@@ -16,12 +17,7 @@
 
   const zone = $derived(time.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const hour = $derived(new Intl.DateTimeFormat(t.language, { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(clock()))
-  /** As people call the clock, without saying it is one: "Brasília". */
-  const place = $derived.by(() => {
-    const parts = new Intl.DateTimeFormat(t.language, { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts(clock())
-    const named = parts.find((part) => part.type === 'timeZoneName')?.value ?? zone
-    return named.replace(/^Horário (Padrão )?(de |do |da )?/, '').replace(/ (Standard )?Time$/, '')
-  })
+  const place = $derived(placeOfZone(t.language, zone, clock()))
   const chosen = $derived(time.fixed ?? AUTOMATIC)
   const written = (one: string) => one.replaceAll('_', ' ')
 </script>

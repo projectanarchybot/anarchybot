@@ -22,6 +22,13 @@ export function squares(year: number, days: number[]): { width: number; paths: s
   return { width: Math.ceil((first + days.length) / 7) * STEP - GAP, paths }
 }
 
+/** The part of that drawing with the weeks that end in the one of `today`, for a narrow screen. */
+export function lastWeeks(year: number, today: number, weeks: number): { x: number; width: number } {
+  const first = new Date(Date.UTC(year, 0, 1)).getUTCDay()
+  const start = Math.max(0, Math.floor((first + today) / 7) - weeks + 1)
+  return { x: start * STEP, width: weeks * STEP - GAP }
+}
+
 const SIDE = 10
 const GAP = 3
 const STEP = SIDE + GAP

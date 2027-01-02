@@ -69,12 +69,12 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
     public func section(_ who: Who) -> SettingsSection? {
         switch self {
         case .voce, .ausente, .conta: .perfil
-        case .tema, .fundo, .idioma, .voz, .jeito, .modo: .aparencia
+        case .tema, .fundo, .idioma, .voz, .modo: .aparencia
         case .avisos, .onde, .excecoes, .silencio, .som, .sistema: .avisos
         case .oferecer, .temas: .sugestoes
         case .regras, .confianca, .feitos: .permissoes
         case .dados, .senhas, .navegador, .logins, .notas, .cofre: .dados
-        case .acesso, .registro, .instalar, .ligacao: .dispositivos
+        case .jeito, .acesso, .registro, .instalar, .ligacao: .dispositivos
         case .modelos, .limite, .aperto, .servicos, .ferramentas, .conectores, .padrao: .provedores
         case .ritmo, .rodando: .bots
         case .pessoas: .pessoas

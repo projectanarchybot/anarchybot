@@ -5,6 +5,7 @@
   import { t } from '../lib/page-texts'
   import { tongueOf } from '../lib/tongue'
   import type { Question, VoiceStatus } from '../lib/protocol'
+  import VoiceRows from '../settings/VoiceRows.svelte'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -88,6 +89,8 @@
         {/each}
       </section>
     {/if}
+    <!-- How this person has the voice, which only a voice that is on has. -->
+    {#if status?.state === 'on'}<VoiceRows />{/if}
     <div class="mt-auto flex flex-col gap-2">
       {#if failed}<Alert>{t.voice.failed.broken}</Alert>{/if}
       {#if !status}

@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { backupCard, card } from '../regions'
+import { card, backupOptions } from '../regions'
 import { begin, createAgent, enter, go, test } from './server'
 
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
@@ -85,7 +85,7 @@ test('the real server goes back to before a conversation was deleted, and starts
   await expect(page.locator('article').last()).toContainText('Depois')
 
   await go(page, '#/configuracoes/servidor')
-  await backupCard(page).getByRole('button', { name: 'Restaurar no tempo' }).click()
+  await (await backupOptions(page)).getByRole('button', { name: 'Restaurar no tempo' }).click()
   const back = dialog(page, 'Restaurar até quando?')
   await back.getByRole('button', { name: 'Usar' }).click()
   const before = server.link

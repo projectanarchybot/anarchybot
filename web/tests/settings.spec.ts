@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openSettings as open } from './openSettings'
-import { backupCard, card, dialog, disconnectTelegram, enterKimi, tieWhatsapp } from './regions'
+import { backupCard, card, dialog, disconnectTelegram, enterKimi, tieWhatsapp, backupOptions, restoreCopies } from './regions'
 
 const openSettings = (page: Page, part: string, more = '') => open(page, part, `scene=still${more}`)
 
@@ -175,10 +175,10 @@ test('a key in the vault is kept, given to agents and deleted, and never shown',
 test('a backup can be made now, and restoring one opens the copies', async ({ page }) => {
   await openSettings(page, 'servidor')
   const backup = backupCard(page)
-  await expect(backup).toContainText('14 dias seguidos com backup')
-  await backup.getByRole('button', { name: 'Fazer agora' }).click()
-  await backup.getByRole('button', { name: 'Restaurar', exact: true }).click()
-  const copies = dialog(page, 'Restaurar um backup')
+  await expect(await backupOptions(page)).toContainText('14 dias seguidos com backup')
+  await page.keyboard.press('Escape')
+  await backup.getByRole('button', { name: 'Fazer backup' }).click()
+  const copies = await restoreCopies(page)
   await expect(copies.getByRole('radio', { name: /Um arquivo meu/ })).toBeVisible()
   await expect(backup).not.toContainText('anarchy-bot')
 })
@@ -231,7 +231,7 @@ test('the notices of a conversation lead to the right place', async ({ page }) =
 test('on the phone, a list of groups and one screen for each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openSettings(page, '')
-  await expect(page.getByRole('link', { name: /Provedores de IA.*Claude Code e Codex conectados/s })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Provedores de IA.*Claude Code e Codex em uso/s })).toBeVisible()
   await page.getByRole('link', { name: /^Aparência e conversa/ }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Tema' })).not.toHaveClass(/sr-only/)
   await page.getByRole('link', { name: 'Voltar' }).click()
@@ -318,7 +318,7 @@ test('one level is chosen for every channel, and a bot may have its own', async 
 
 test('what goes to another place is told before it is downloaded', async ({ page }) => {
   await openSettings(page, 'servidor')
-  await backupCard(page).getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()
+  await (await backupOptions(page)).getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()
   const move = dialog(page, 'Mudar de lugar')
   await expect(move).toContainText('1.240 arquivos, até 86,4 MB antes de comprimir')
   await expect(move).toContainText('é a sua pasta pessoal inteira')

@@ -34,7 +34,7 @@ test('the name, what the bots call them and a colour are written at once and sho
 
   await expect(written(page)).toHaveCount(0)
   await expect(you(page)).toContainText('Marina')
-  await expect(you(page)).toContainText('Para os bots, Má')
+  await expect(you(page)).toContainText('Nome usado pelos bots: Má')
   await expect(foot(page).getByRole('link', { name: 'Má', exact: true })).toBeVisible()
 
   // Who has a name keeps one, and closing gives up what was not saved.
@@ -102,7 +102,7 @@ test('long names and emoji stay inside, on a phone too', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still#/configuracoes/perfil')
   // Above what else the profile holds, as drawn.
-  const [top, away] = await Promise.all([you(page).boundingBox(), card(page, 'Estou fora').boundingBox()])
+  const [top, away] = await Promise.all([you(page).boundingBox(), card(page, 'Ausência').boundingBox()])
   expect(top!.y).toBeLessThan(away!.y)
   await you(page).getByRole('button', { name: 'Informar' }).click()
   await written(page).getByRole('textbox', { name: 'Seu nome' }).fill('🌻abcdefghijklmnopqrstuvwxyzabcdefghij')

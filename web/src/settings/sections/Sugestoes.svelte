@@ -11,5 +11,5 @@
 
 <!-- With no bot there is nobody to offer anything. -->
 {#if app.participates && app.assistantId}
-  <div class="flex max-w-160 flex-col gap-3.5"><OfferCard /></div>
+  <div class="flex flex-col gap-3.5"><OfferCard /></div>
 {/if}

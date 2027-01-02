@@ -11,7 +11,7 @@
 
 <SettingRow name="idioma" title={t.settingsPage.groups.idioma} note={t.settingsPage.languageNote}>
   {#snippet end()}
-    <Select look="chip" aria-label={t.settingsPage.groups.idioma} value={current} onchoose={(chosen) => chooseLanguage(chosen as Language)}>
+    <Select look="outline" aria-label={t.settingsPage.groups.idioma} value={current} onchoose={(chosen) => chooseLanguage(chosen as Language)}>
       {#each Object.entries(languageNames) as [value, name] (value)}
         <option {value}>{name}</option>
       {/each}

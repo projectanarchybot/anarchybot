@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import SaveDialog from '../inside/SaveDialog.svelte'
-  import { useApp } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { Quiet } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Switch from '../ui/Switch.svelte'
-  import SettingsCard from './SettingsCard.svelte'
+  import ItemRow from './ItemRow.svelte'
 
   /** The hours in which the bots wait with what they have to say. `toggle` is absent where they are only changed. */
   let { toggle = true }: { toggle?: boolean } = $props()
@@ -17,6 +17,8 @@
   const asking = new Asking()
   let quiet = $state.raw<Quiet | null>(null)
   let changing = $state<{ from: string; to: string }>()
+  // A phone has no room for both: with the switch there, the name of the row changes the hours.
+  const tight = $derived(toggle && narrow.current)
 
   /** What is proposed when it is turned on: a night, every day, where the browser is. */
   const night = (): Quiet => ({
@@ -38,14 +40,20 @@
   }
 </script>
 
-<SettingsCard group="silencio">
-  {#snippet action()}
-    <Button class="h-10 flex-none px-4 max-mid:h-11" aria-label={`${t.settingsPage.change}: ${t.offering.quiet}`} onclick={change}>{t.settingsPage.change}</Button>
+<ItemRow title={t.offering.quiet} detail={quiet ? t.offering.quietDetail(quiet.from, quiet.to) : t.offering.quietOff} wrap wholeTitle onopen={tight ? change : undefined} below={asking.failure ? failed : undefined}>
+  {#snippet end()}
+    {#if !tight}
+      <Button look={toggle ? 'quiet' : 'outline'} class={['h-11 flex-none', toggle ? 'px-2' : 'px-4']} aria-label={`${t.settingsPage.change}: ${t.offering.quiet}`} onclick={change}>
+        {t.settingsPage.change}
+      </Button>
+    {/if}
     {#if toggle}<Switch aria-label={t.offering.quiet} bind:checked={() => quiet !== null, turn} />{/if}
   {/snippet}
-  <p class="text-13 text-muted">{quiet ? t.offering.quietDetail(quiet.from, quiet.to) : t.offering.quietOff}</p>
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-</SettingsCard>
+</ItemRow>
+
+{#snippet failed()}
+  <Alert>{asking.failure}</Alert>
+{/snippet}
 
 {#if changing}
   <SaveDialog title={t.offering.quiet} onsave={() => keep({ ...(quiet ?? night()), ...changing })} onclose={() => (changing = undefined)}>

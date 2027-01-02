@@ -13,6 +13,13 @@ const open = async (page: Page, path = '', scene = 'still') => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
+// Catches the outline of the sounds of the settings spreading to the filters of the store.
+test('the filters of the services have no outline', async ({ page }) => {
+  await open(page, '/servicos')
+  const first = page.getByRole('main').getByRole('radiogroup').getByRole('radio').first()
+  await expect(first).toHaveCSS('border-top-width', '0px')
+})
+
 const accessible = async (page: Page, only?: string) => {
   const scan = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
   expect((await (only ? scan.include(only) : scan).analyze()).violations).toEqual([])

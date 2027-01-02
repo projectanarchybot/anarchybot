@@ -95,7 +95,7 @@ test('Escape gives up a key being changed, and only then closes', async ({ page 
 })
 
 test('the screen chosen is the one entering leads to', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes/aparencia')
+  await page.goto('/?scene=still#/configuracoes/dispositivos')
   await card(page).getByRole('combobox', { name: 'Abrir em' }).selectOption({ label: 'Conversas' })
   await expect(card(page).getByRole('combobox', { name: 'Abrir em' })).toHaveValue('conversas')
   await page.goto('/?scene=still')
@@ -275,7 +275,7 @@ photographed('the keys', 'f490', async (page) => {
 })
 
 photographed('the card of the settings, with the screen and the sounds', 'f491', async (page) => {
-  await page.goto('/?scene=still#/configuracoes/aparencia')
+  await page.goto('/?scene=still#/configuracoes/dispositivos')
   await card(page).scrollIntoViewIfNeeded()
 })
 

@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { ACCOUNT, FIRST_BOT, heading, makeBot, pastAccount, press } from '../preparing'
+import { programOptions } from '../regions'
 import { bringIn, composer, enter, RealServer, test } from './server'
 import { botCard } from '../arranged'
 
@@ -93,7 +94,7 @@ test('starting with the computer waits for the account, never for a code', async
     await pastAccount(page)
     await press(page, 'Fazer depois')
     await page.evaluate(() => (location.hash = '#/configuracoes/servidor'))
-    const start = page.getByRole('switch', { name: 'Iniciar com o computador' })
+    const start = (await programOptions(page)).getByRole('switch', { name: 'Iniciar com o computador' })
     await expect(start).not.toBeChecked()
     await start.click()
     const asked = page.getByRole('dialog', { name: 'Iniciar com o computador?' })

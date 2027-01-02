@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { useApp } from '../../lib/app.svelte'
+  import { narrow, useApp } from '../../lib/app.svelte'
   import { t } from '../../lib/page-texts'
   import Bot from '../../ui/Bot.svelte'
   import BackgroundCard from '../BackgroundCard.svelte'
   import LanguageCard from '../LanguageCard.svelte'
   import LinkCardsCard from '../LinkCardsCard.svelte'
   import ModeCard from '../ModeCard.svelte'
+  import RowsCard from '../RowsCard.svelte'
   import ThemeCard from '../ThemeCard.svelte'
   import VoiceCard from '../VoiceCard.svelte'
-  import WayCard from '../WayCard.svelte'
   import type { Part } from './part'
 
   let { workspace, settings }: Part = $props()
@@ -24,21 +24,19 @@
   <p class="self-end rounded-[18px] bg-strong px-3.5 py-2.5 text-on-strong">{words.sampleAsk}</p>
   <div class="flex items-end gap-2">
     {#if bot}<Bot agent={bot} size={32} />{/if}
-    <p class="rounded-[18px] border border-line bg-panel px-3.5 py-2.5">{words.sampleAnswer}</p>
+    <p class="rounded-[18px] border border-line bg-panel px-3.5 py-2.5">{narrow.current ? words.sampleShort : words.sampleAnswer}</p>
   </div>
 </div>
-<div class="card flex-none gap-0! divide-y divide-line rounded-3xl! p-5!">
+<RowsCard label={words.names.aparencia}>
   <ThemeCard />
   <BackgroundCard />
   <LanguageCard />
-</div>
+</RowsCard>
 <!-- With no voice on the server and for who does not own it, there is nothing of a conversation to choose. -->
 {#if app.voice || app.owns}
-  <div class="card flex-none gap-0! divide-y divide-line rounded-3xl! p-5!">
-    <p class="pb-3 text-16 font-semibold">{words.conversation}</p>
+  <RowsCard title={words.conversation}>
     <VoiceCard />
     {#if app.owns}<LinkCardsCard on={settings.linkCards} />{/if}
-  </div>
+  </RowsCard>
 {/if}
-<WayCard />
 <ModeCard />

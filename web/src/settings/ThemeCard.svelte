@@ -20,7 +20,7 @@
 {/snippet}
 
 <!-- On a phone the three choices take a line of their own, as drawn. -->
-<SettingRow name="tema" title={t.settingsPage.groups.tema} note={t.settingsPage.themeNote}>
+<SettingRow name="tema" title={t.settingsPage.groups.tema} note={narrow.current ? undefined : t.settingsPage.themeNote}>
   {#snippet end()}
     {#if !narrow.current}{@render choices()}{/if}
   {/snippet}

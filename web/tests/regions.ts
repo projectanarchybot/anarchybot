@@ -5,6 +5,24 @@ export const card = (page: Page, name: string) => page.getByRole('region', { nam
 export const backupCard = (page: Page) => page.getByRole('region', { name: 'Backup', exact: true })
 export const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
 
+/** Opens what else the program has, behind the line of its version. */
+export async function programOptions(page: Page) {
+  await card(page, 'O programa').getByRole('button', { name: /^Versão/ }).click()
+  return dialog(page, 'Opções do programa')
+}
+
+/** Opens the ways to restore and to download, behind "Restaurar". */
+export async function backupOptions(page: Page) {
+  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
+  return dialog(page, 'Restaurar e baixar')
+}
+
+/** Opens the copies to restore one of: "Restaurar", and then the door to them. */
+export async function restoreCopies(page: Page) {
+  await (await backupOptions(page)).getByRole('button', { name: /^Restaurar um backup/ }).click()
+  return dialog(page, 'Restaurar um backup')
+}
+
 /** The card of a service in the store, by its name. */
 export const tile = (page: Page, name: string) => page.getByRole('main').getByRole('button').filter({ has: page.getByText(name, { exact: true }) }).first()
 

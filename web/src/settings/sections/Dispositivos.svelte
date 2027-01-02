@@ -8,6 +8,7 @@
   import { extensionStore } from '../extensionStore'
   import { showsGroup } from '../groups'
   import InstallCard from '../InstallCard.svelte'
+  import WayCard from '../WayCard.svelte'
   import type { Part } from './part'
 
   let { settings, wanted }: Part = $props()
@@ -22,5 +23,6 @@
 <!-- Who only watches has no bot to give a tab to. -->
 {#if store}<ExtensionCard {store} />{/if}
 <InstallCard />
+<WayCard />
 <!-- Who has no "Usar de qualquer lugar" keeps their servers beside their devices. -->
 {#if !app.owns}<ServersCard />{/if}

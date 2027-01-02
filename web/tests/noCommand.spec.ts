@@ -1,9 +1,9 @@
 /** Each moment where a screen asked for a command before, as it is now: a button, or nothing to do. */
 
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { pick } from './listed'
 import { photographed } from './photos'
-import { backupCard, card, dialog, disconnectTelegram, enterKimi, tieWhatsapp } from './regions'
+import { card, dialog, disconnectTelegram, enterKimi, tieWhatsapp, restoreCopies, programOptions } from './regions'
 import { at, turnSimple } from './simpleMode'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
@@ -51,13 +51,12 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
 
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
   await page.goto('/?scene=still#/configuracoes/backup')
-  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
-  await expect(dialog(page, 'Restaurar um backup')).toBeVisible()
+  await expect(await restoreCopies(page)).toBeVisible()
 })
 
 photographed('confirming by the account who it is', 'sc-sou-eu', async (page) => {
   await page.goto('/?scene=still&places=linked#/configuracoes/servidor')
-  await card(page, 'O programa').getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
+  await (await programOptions(page)).getByRole('switch', { name: 'Impedir a suspensão do computador' }).click()
   await expect(dialog(page, 'Impedir a suspensão do computador?')).toBeVisible()
 })
 
@@ -156,8 +155,7 @@ photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
 test('a restore that stops halfway says so, and can be tried again', async ({ page }) => {
   await page.route('**/own-copy', (route) => route.abort())
   await page.goto('/?scene=still#/configuracoes/backup')
-  await backupCard(page).getByRole('button', { name: 'Restaurar', exact: true }).click()
-  const copies = dialog(page, 'Restaurar um backup')
+  const copies = await restoreCopies(page)
   await copies.getByRole('radio', { name: /Um arquivo meu/ }).check()
   await copies.getByRole('button', { name: 'Continuar' }).click()
   // Without a file nothing is sent, and what is missing is said of the button that chooses it.
@@ -257,31 +255,34 @@ photographed('where the browser offers to install, one button does it', 'sc-inst
   await expect(card(page, 'Instalar')).not.toContainText(/menu do navegador|Compartilhar/)
 })
 
-const refusedSleep = (page: Page, fix: string) => page.goto(`/?scene=still&awake=refused&fix=${fix}#/configuracoes/servidor`)
-const program = (page: Page) => card(page, 'O programa')
-const sleepSays = (page: Page) => expect(program(page)).not.toContainText(/Mude em Energia|configurações dele/)
+// What is said of the sleep is among the options of the program, behind the line of its version.
+const refusedSleep = async (page: Page, fix: string) => {
+  await page.goto(`/?scene=still&awake=refused&fix=${fix}#/configuracoes/servidor`)
+  return programOptions(page)
+}
+const sleepSays = (options: Locator) => expect(options).not.toContainText(/Mude em Energia|configurações dele/)
 
 photographed('a sleep the computer refused is allowed by the system itself', 'sc-suspensao-permitir', async (page) => {
-  await refusedSleep(page, 'allow')
-  await expect(program(page).getByRole('button', { name: 'Permitir' })).toBeVisible()
-  await sleepSays(page)
+  const options = await refusedSleep(page, 'allow')
+  await expect(options.getByRole('button', { name: 'Permitir' })).toBeVisible()
+  await sleepSays(options)
 })
 
 test('allowing it turns the switch on', async ({ page }) => {
-  await refusedSleep(page, 'allow')
-  await program(page).getByRole('button', { name: 'Permitir' }).click()
-  await expect(program(page).getByRole('switch', { name: 'Impedir a suspensão do computador' })).toBeChecked()
-  await expect(program(page).getByRole('button', { name: 'Permitir' })).toHaveCount(0)
+  const options = await refusedSleep(page, 'allow')
+  await options.getByRole('button', { name: 'Permitir' }).click()
+  await expect(options.getByRole('switch', { name: 'Impedir a suspensão do computador' })).toBeChecked()
+  await expect(options.getByRole('button', { name: 'Permitir' })).toHaveCount(0)
 })
 
 photographed('with no window to allow it in, the energy settings of the system are opened', 'sc-suspensao-ajustes', async (page) => {
-  await refusedSleep(page, 'settings')
-  await expect(program(page).getByRole('button', { name: 'Abrir ajustes' })).toBeVisible()
-  await sleepSays(page)
+  const options = await refusedSleep(page, 'settings')
+  await expect(options.getByRole('button', { name: 'Abrir ajustes' })).toBeVisible()
+  await sleepSays(options)
 })
 
 photographed('away from that computer a notice is sent to it', 'sc-suspensao-aviso', async (page) => {
-  await refusedSleep(page, 'away')
-  await program(page).getByRole('button', { name: 'Enviar aviso' }).click()
-  await expect(program(page)).toContainText('Aviso enviado.')
+  const options = await refusedSleep(page, 'away')
+  await options.getByRole('button', { name: 'Enviar aviso' }).click()
+  await expect(options).toContainText('Aviso enviado.')
 })

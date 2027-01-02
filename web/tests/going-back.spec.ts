@@ -5,15 +5,14 @@ import { inMenu } from './conversationMenu'
 import { atCareHour } from './drawingDay'
 import { photographed } from './photos'
 import { problemsOf } from './problems'
-import { backupCard, dialog } from './regions'
+import { backupOptions, dialog } from './regions'
 
 async function backup(page: Page) {
   await atCareHour(page)
   await page.goto('/?scene=still#/configuracoes/backup')
-  const found = backupCard(page)
-  await expect(found).toContainText('seguidos')
-  await found.evaluate((element) => element.scrollIntoView({ block: 'end' }))
-  return found
+  const ways = await backupOptions(page)
+  await expect(ways).toContainText('seguidos')
+  return ways
 }
 
 async function bin(page: Page) {

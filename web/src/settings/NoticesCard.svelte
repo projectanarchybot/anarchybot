@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ChoiceRow from '../care/ChoiceRow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { NoticeKinds, Notices, NoticeWay } from '../lib/protocol'
@@ -11,7 +10,7 @@
   import SwitchLine from '../ui/SwitchLine.svelte'
   import { chatNames } from './chats'
   import { choicesFor, LEVELS, levelOf, type Level } from './noticeLevel'
-  import SettingsCard from './SettingsCard.svelte'
+  import RowsCard from './RowsCard.svelte'
 
   type Props = { notices: Notices; wanted: boolean }
   let { notices, wanted }: Props = $props()
@@ -47,23 +46,36 @@
   }
 </script>
 
-<SettingsCard group="avisos" {wanted}>
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  <div class="flex flex-col gap-2" role="radiogroup" aria-label={t.settingsPage.groups.avisos}>
-    {#each [...LEVELS, 'custom'] as const as value (value)}
-      <ChoiceRow {name} {value} bind:picked={() => level, choose} title={t.notices.levels[value].name} detail={t.notices.levels[value].detail} wrap />
-    {/each}
-  </div>
+<RowsCard name="avisos" title={t.settingsPage.groups.avisos} {wanted}>
+  {#if asking.failure}<li class="py-2"><Alert>{asking.failure}</Alert></li>{/if}
+  {#each [...LEVELS, 'custom'] as const as value (value)}
+    <li class="grid items-center">
+      <label class="flex min-h-13 cursor-pointer items-center gap-3">
+        <input
+          type="radio"
+          class="size-5.5 flex-none cursor-pointer appearance-none rounded-full border-[1.5px] border-outline checked:border-[7px] checked:border-blue checked:bg-white"
+          {name}
+          {value}
+          checked={level === value}
+          onchange={() => choose(value)}
+        />
+        <span class="min-w-0">
+          <span class={['block leading-5', level === value ? 'font-semibold' : 'font-medium']}>{t.notices.levels[value].name}</span>
+          <span class="block text-13 leading-[18px] text-muted">{t.notices.levels[value].detail}</span>
+        </span>
+      </label>
+    </li>
+  {/each}
   {#if level === 'custom'}
-    {#if ways.length > 1}
-      <Segmented label={t.notices.way} fill options={ways} bind:value={chosen}>
-        {#snippet lead(one)}<BrandMark src={markOf(one)} size={18} />{/snippet}
-      </Segmented>
-    {/if}
-    <div class="flex flex-col gap-2">
+    <li class="flex flex-col gap-2 py-3">
+      {#if ways.length > 1}
+        <Segmented label={t.notices.way} fill options={ways} bind:value={chosen}>
+          {#snippet lead(one)}<BrandMark src={markOf(one)} size={18} />{/snippet}
+        </Segmented>
+      {/if}
       {#each ['requests', 'answers', 'routines', 'reminders', 'limit'] as const as kind (kind)}
         <SwitchLine name={t.notices[kind]} help={t.notices[`${kind}Note`]} get={() => kinds[kind]} set={(on) => turn(kind, on)} />
       {/each}
-    </div>
+    </li>
   {/if}
-</SettingsCard>
+</RowsCard>
