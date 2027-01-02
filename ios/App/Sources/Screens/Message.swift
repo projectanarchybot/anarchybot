@@ -180,6 +180,8 @@ private struct StepLine: View {
         }
         .frame(minHeight: 28)
         .accessibilityElement(children: .combine)
+        // The mark is no text, and together with it the line would be taken for something to touch.
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 
