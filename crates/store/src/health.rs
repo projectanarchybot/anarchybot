@@ -1,6 +1,8 @@
 //! Whether the database is whole, and tidying it: indexes and search tables built again, and the
 //! room that removed rows left given back.
 
+use std::sync::Arc;
+
 use rusqlite::{Connection, ErrorCode};
 
 use crate::{Store, StoreError};
@@ -19,16 +21,19 @@ const SEARCH: [&str; 5] = [
 impl Store {
     /// A file too damaged to be read is not whole either.
     ///
+    /// It is asked on a connection of its own: one that searched before keeps what it knew of the
+    /// index of words, and the check, which does not read that again, takes what was written since
+    /// for damage.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be asked.
     pub async fn is_whole(&self) -> Result<bool, StoreError> {
+        let readers = Arc::clone(&self.readers);
         let said = self
-            .read(|connection| {
-                Ok(
-                    connection
-                        .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))?,
-                )
+            .read(move |_| {
+                let apart = readers.open()?;
+                Ok(apart.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))?)
             })
             .await;
         match said {
@@ -40,7 +45,14 @@ impl Store {
             {
                 Ok(false)
             }
-            said => Ok(said? == "ok"),
+            said => {
+                let said = said?;
+                let whole = said == "ok";
+                if !whole {
+                    tracing::error!(said, "the database is damaged");
+                }
+                Ok(whole)
+            }
         }
     }
 
