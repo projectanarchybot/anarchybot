@@ -107,6 +107,8 @@ final class Graph {
 
     var words: any Words { AnarchyShared.words(for: choices.language) }
     var pages: any PageWords { pageWords(for: choices.language) }
+    /// By which of the languages of the app what it packs is found.
+    var tongue: String { AnarchyShared.tongue(of: choices.language) }
 
     private init() {
         network.pathUpdateHandler = { path in

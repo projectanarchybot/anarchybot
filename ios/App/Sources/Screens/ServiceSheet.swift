@@ -110,7 +110,7 @@ struct ServiceSheet: View {
         let settings = graph.team.storeSettings
         let services = data.table.services.withList(settings?.store)
         guard let service = services.first(where: { $0.key == key }) else { return nil }
-        let tongue = graph.choices.language
+        let tongue = graph.tongue
         return Page(
             service: service, services: services, settings: settings,
             connector: linkOf(service, settings?.connectors ?? []), words: service.said(in: tongue, data.said),

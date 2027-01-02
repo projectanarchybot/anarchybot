@@ -27,7 +27,7 @@ private struct OfferCard: View {
         let services = data?.table.services.withList(graph.team.storeSettings?.store) ?? []
         VStack(alignment: .leading, spacing: 6) {
             if let service = services.first(where: { $0.key == offer.service }), let data {
-                card(service, about: service.said(in: graph.choices.language, data.said).first ?? "")
+                card(service, about: service.said(in: graph.tongue, data.said).first ?? "")
                 Aside(art: Icons.shield, text: pages.shop_goesOn)
             }
         }

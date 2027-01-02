@@ -93,7 +93,7 @@ struct ShopScreen: View {
             Header(title: words.apps["prontos"] ?? "")
             Listing(graph: graph) {
                 if let data {
-                    content(Stock(graph.team, data, graph.choices.language, pages))
+                    content(Stock(graph.team, data, graph.tongue, pages))
                 } else {
                     Text(pages.settingsPage_loading).letters().foregroundStyle(Tint.muted)
                 }

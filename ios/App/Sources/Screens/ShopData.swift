@@ -27,7 +27,7 @@ private func packed<Read: Decodable>(_: Read.Type, _ name: String) -> Read? {
 extension View {
     /// Reads the store once it is shown, and asks again what is linked whenever the server says it changed.
     func followingStore(_ graph: Graph, _ data: Binding<ShopData?>) -> some View {
-        task(id: graph.choices.language) { data.wrappedValue = await ShopData.read(graph.choices.language) }
+        task(id: graph.tongue) { data.wrappedValue = await ShopData.read(graph.tongue) }
             .task(id: graph.team.workspace?.connectorsRev) { graph.tell { $0.read(Questions.storeSettings) } }
     }
 }
