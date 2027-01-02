@@ -200,6 +200,8 @@ struct ChatSheet: View {
     /// Asks how things stand, prepares what is asked for at once, and asks again while it is awaited.
     private func follow() async {
         await refresh()
+        // Asked for at once only as the sheet opens: what the server does not give is not asked for again and again.
+        guard round == 0 else { return await watch() }
         if let chat {
             if !chat.tied && (way == "slack" || way == "discord") && chat.wait == nil { send(.awaitChat(way)) }
             // Whoever did not connect it has no code yet.
@@ -210,6 +212,10 @@ struct ChatSheet: View {
             // The link is asked for at once, so that one touch opens Telegram.
             prepare()
         }
+        await watch()
+    }
+
+    private func watch() async {
         while awaited && !Task.isCancelled {
             guard (try? await Task.sleep(for: askAgain)) != nil else { return }
             await refresh()

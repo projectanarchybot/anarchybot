@@ -152,7 +152,7 @@ private struct PasswordSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let kept: SavedSite?
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var site = ""
     @State var user = ""
     /// Lives only while the sheet is open.
@@ -220,7 +220,7 @@ private struct CertificateSheet: View {
     let graph: Graph
     /// With one, only who may use it changes.
     let kept: SavedCertificate?
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var file: Data?
     @State var name = ""
     /// Lives only while the sheet is open.
@@ -268,7 +268,7 @@ private struct BringSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let found: [BroughtPassword]
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var chosen: Set<BroughtPassword>
     @State var search = ""
 

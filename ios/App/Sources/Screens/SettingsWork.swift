@@ -86,7 +86,7 @@ private struct PaceCard: View {
     }
 
     private func line(
-        _ label: String, _ help: String, _ on: Bool, _ set: @escaping (inout WorkPace, Bool) -> Void
+        _ label: String, _ help: String, _ on: Bool, _ set: @escaping @MainActor (inout WorkPace, Bool) -> Void
     ) -> some View {
         SwitchLine(
             label: label,

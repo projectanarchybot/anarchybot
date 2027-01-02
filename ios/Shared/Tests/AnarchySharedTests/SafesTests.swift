@@ -22,7 +22,7 @@ import Testing
     #expect(codeKeySent("", kept: false) == nil)
     #expect(codeKeySent("", kept: true) == "")
     #expect(codeKeySent(dots + "AB", kept: true) == "AB")
-    #expect(codeKeySent(dots.dropLast() + "", kept: true) == nil)
+    #expect(codeKeySent(String(dots.dropLast()), kept: true) == nil)
 }
 
 // It catches a ceiling typed wrong taking the ceiling away, and the number asked again for a new ceiling.

@@ -12,14 +12,14 @@ struct AskingForm<Content: View>: View {
     let submit: String
     var ready = true
     /// Called once the server has it.
-    let kept: () -> Void
+    let kept: @MainActor () -> Void
     /// What is sent, one after the other.
-    let commands: () -> [Command]
+    let commands: @MainActor () -> [Command]
     /// How one is sent, which gives why it was not taken, where the reply says more than that.
-    var sent: ((Command) async -> String)?
+    var sent: (@MainActor (Command) async -> String)?
     /// Whether the sheet closes once the server has it.
     var closes = true
-    @ViewBuilder let content: (_ send: @escaping ([Command]) -> Void) -> Content
+    @ViewBuilder let content: (_ send: @escaping @MainActor ([Command]) -> Void) -> Content
     @State var failed = ""
     @State var sending = false
 

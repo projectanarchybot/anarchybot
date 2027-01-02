@@ -144,7 +144,7 @@ extension Command {
         Command(type: type, fields: fields.compactMapValues { $0 })
     }
 
-    private static func written(_ text: String?) -> Value? {
+    private static func filled(_ text: String?) -> Value? {
         guard let text, !text.isEmpty else { return nil }
         return .text(text)
     }
@@ -159,7 +159,7 @@ extension Command {
             "putSitePassword",
             [
                 "id": .text(entry.id), "site": .text(entry.site), "user": .text(entry.user),
-                "password": written(entry.password), "agentIds": ids(entry.agentIds),
+                "password": filled(entry.password), "agentIds": ids(entry.agentIds),
                 "codeKey": codeKey.map(Value.text), "byMail": .flag(entry.byMail), "askEach": .flag(entry.askEach),
             ])
     }
@@ -217,7 +217,7 @@ extension Command {
     public static func putSecret(id: String, name: String, value: String, agentIds: [String]) -> Command {
         keeping(
             "putSecret",
-            ["id": .text(id), "name": .text(name), "value": written(value), "agentIds": ids(agentIds)])
+            ["id": .text(id), "name": .text(name), "value": filled(value), "agentIds": ids(agentIds)])
     }
 
     public static func removeSecret(_ id: String) -> Command { keeping("removeSecret", ["id": .text(id)]) }

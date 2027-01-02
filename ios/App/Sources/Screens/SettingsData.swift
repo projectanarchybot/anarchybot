@@ -13,7 +13,7 @@ struct DataCard: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let kept: KeptForBots
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var opened: DataSheet?
 
     var body: some View {
@@ -58,7 +58,7 @@ private struct DetailsSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let address: Bool
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var written: PersonalDetails
 
     var body: some View {
@@ -92,7 +92,7 @@ private struct CardSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let kept: SavedCard?
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     /// Lives only while the sheet is open: a card kept is never shown again.
     @State var typed: CardTyped
     @State var forgetting = false
@@ -141,7 +141,7 @@ private struct HiddenSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let hidden: [String]
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var word = ""
     /// The one looked at now: each is shown only when asked for.
     @State var looked: String?

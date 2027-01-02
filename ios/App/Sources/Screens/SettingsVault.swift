@@ -13,7 +13,7 @@ struct VaultCard: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let secrets: [VaultSecret]
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var opened: SecretOpened?
 
     var body: some View {
@@ -44,7 +44,7 @@ private struct SecretSheet: View {
     @Environment(\.pages) private var pages
     let graph: Graph
     let kept: VaultSecret?
-    let reload: () -> Void
+    let reload: @MainActor () -> Void
     @State var name = ""
     /// Lives only while the sheet is open.
     @State var value = ""
