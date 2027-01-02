@@ -61,7 +61,6 @@ class SettingsMapTest {
         val of = { section: SettingsSection -> webCards(OWNER, section).associate { it.key to it.address(OWNER) } }
         assertEquals("dados", of(SettingsSection.DADOS)["logins"])
         assertEquals("conectores", of(SettingsSection.PROVEDORES)["conectores"])
-        assertEquals("provedores", of(SettingsSection.PROVEDORES)["aperto"])
         assertTrue(webCards(VIEWER, SettingsSection.DADOS).isEmpty())
     }
 
@@ -70,7 +69,7 @@ class SettingsMapTest {
     fun `what the app has a screen of does not open the web`() {
         val done =
             listOf("ausente", "sistema", "nome", "horario", "sozinho", "antigas", "regras", "confianca", "feitos") +
-                listOf("dados", "senhas", "notas", "cofre")
+                listOf("dados", "senhas", "notas", "cofre", "registro", "aperto", "ritmo", "rodando")
         val web = SettingsCard.entries.filter { it.web }.map { it.key }
         assertEquals(emptyList<String>(), done.filter { it in web })
         // How the browser opens is not a thing of the phone.

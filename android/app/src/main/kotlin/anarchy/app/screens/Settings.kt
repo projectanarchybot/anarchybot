@@ -141,6 +141,22 @@ private fun SettingsPage(
     }
 }
 
+/** The cards whose section depends on who looks. */
+@Composable
+private fun UpkeepSection(
+    activity: MainActivity,
+    state: TeamState,
+    section: SettingsSection,
+) {
+    val reader = state.settingsReader()
+    val here = { card: SettingsCard -> card.has(reader) && card.section(reader) == section }
+    if (here(SettingsCard.REGISTRO)) EntriesCard(activity, state)
+    if (here(SettingsCard.APERTO)) TightCard(activity, state)
+    val pace = here(SettingsCard.RITMO)
+    val running = here(SettingsCard.RODANDO)
+    if (pace || running) PaceCards(activity, state, pace, running)
+}
+
 @Composable
 private fun DataSection(
     activity: MainActivity,
@@ -176,6 +192,7 @@ private fun SectionBody(
         // Only the web has what is in this one, and the people are a page of their own.
         SettingsSection.BOTS, SettingsSection.PESSOAS -> {}
     }
+    UpkeepSection(activity, state, section)
     WebRows(activity, state, section)
 }
 

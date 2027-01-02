@@ -189,6 +189,11 @@ data class ServerSettings(
     val backup: LastCopy? = null,
     val terminal: TerminalState? = null,
     val secrets: List<Secret> = emptyList(),
+    /** The part of each limit, in percent, kept for the person's own conversations. */
+    val keptPercent: Int = 0,
+    val spare: Spare? = null,
+    /** The percent of a limit left from which the spare one answers. 0: only at the end. */
+    val spareAt: Int = 0,
 )
 
 /** The part of the copies the card of the server shows. */

@@ -409,6 +409,7 @@ class PagesTest : Walking("pages") {
         askingOfTheBots()
         tryingTheChannels()
         keepingThings()
+        keepingTheBotsGoing()
         seeingToTheMachine()
 
         node(tag("people")).performScrollTo()
@@ -551,6 +552,28 @@ class PagesTest : Walking("pages") {
         picture("dados-esquecer")
         reach(hasText(pages.sites_forget) and hasClickAction())
         awaitGone(hasText("exemplo.com"))
+        goBack()
+    }
+
+    /** Who entered, how many work at once and what is kept of each limit. */
+    private fun keepingTheBotsGoing() {
+        openSection("dispositivos")
+        await(hasText(pages.record_kept))
+        node(hasText(pages.record_kept)).performScrollTo()
+        picture("registro")
+        everythingIsNamed()
+        goBack()
+        openSection("bots")
+        reach(tag("changeAtOnce"))
+        reach(hasText("4") and hasClickAction())
+        picture("ritmo-quantos")
+        everythingIsNamed()
+        reach(hasText(words.form_save))
+        await(hasText(pages.general_botsAtOnce(4)))
+        node(hasText(pages.general_nothingRunning)).performScrollTo()
+        picture("ritmo")
+        everythingIsNamed()
+        largeAndBack("ritmo")
         goBack()
     }
 

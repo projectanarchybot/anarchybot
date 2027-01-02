@@ -195,8 +195,10 @@ private fun DetailsSheet(
         Failure(keeping.failure)
         if (contact) {
             Labelled(pages.sites_name, written.name, { written = written.copy(name = it.take(DETAIL_MOST)) })
-            Labelled(pages.sites_phone, written.phone, { written = written.copy(phone = it.take(DETAIL_MOST)) }, keyboard = KeyboardType.Phone)
-            Labelled(pages.sites_email, written.email, { written = written.copy(email = it.take(DETAIL_MOST)) }, keyboard = KeyboardType.Email)
+            val phone = { it: String -> written = written.copy(phone = it.take(DETAIL_MOST)) }
+            val email = { it: String -> written = written.copy(email = it.take(DETAIL_MOST)) }
+            Labelled(pages.sites_phone, written.phone, phone, keyboard = KeyboardType.Phone)
+            Labelled(pages.sites_email, written.email, email, keyboard = KeyboardType.Email)
         } else {
             Labelled(pages.sites_street, written.street, { written = written.copy(street = it.take(DETAIL_MOST)) })
             Labelled(pages.sites_city, written.city, { written = written.copy(city = it.take(DETAIL_MOST)) })
@@ -284,7 +286,8 @@ private fun HiddenSheet(
                 val shown = looked == one
                 Row(Modifier.weight(1f)) { Entry(if (shown) one else "••••", pages.sites_hiddenOne(at + 1)) }
                 Button(if (shown) pages.sites_cover else pages.sites_look, { looked = if (shown) "" else one }, look = Look.Quiet)
-                Button(pages.sites_unhide, { keeping.change(KeptCommands.setHiddenWord(one, false)) }, look = Look.Quiet, enabled = !keeping.busy)
+                val unhide = { keeping.change(KeptCommands.setHiddenWord(one, false)) }
+                Button(pages.sites_unhide, unhide, look = Look.Quiet, enabled = !keeping.busy)
             }
         }
         Submit(

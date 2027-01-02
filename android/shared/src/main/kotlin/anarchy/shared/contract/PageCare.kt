@@ -88,6 +88,8 @@ data class General(
     val time: ServerTime = ServerTime(),
     /** The bots at work, which a restart waits for. */
     val atWork: List<AtWork> = emptyList(),
+    val pace: PaceKept? = null,
+    val running: List<RunningProgram> = emptyList(),
 )
 
 /** The zone of the server: `fixed` when somebody chose one. */

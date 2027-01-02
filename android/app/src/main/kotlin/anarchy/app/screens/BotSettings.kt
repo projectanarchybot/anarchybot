@@ -49,7 +49,7 @@ private val VOICES =
     listOf("eve", "mary", "vera", "charles", "alba", "caro_davy", "peter_yearsley", "bill_boerst", "marius", "javert")
 
 /** The programs that run the models, by the names of their makers, the same in every language. */
-private val ENGINES = listOf("claude" to "Claude", "codex" to "Codex")
+internal val ENGINES = listOf("claude" to "Claude", "codex" to "Codex")
 
 /** How much the limit goes up or down at a touch, in dollars. */
 private const val STEP_USD = 5.0
@@ -147,19 +147,7 @@ internal fun Model(
     val models = state.workspace?.models ?: Models()
     val chosen = if (engine == "acp") model.substringBefore(':') else engine
     val engines = ENGINES + models.tools.map { "@${it.id}" to it.name }
-    val listed =
-        when (chosen) {
-            "claude" -> models.claude.map { it to it }
-            "codex" ->
-                models.codex.map { it to it } +
-                    models.providers.flatMap { service ->
-                        service.models.map { "@${service.id}:$it" to "${service.name} · $it" }
-                    }
-            else ->
-                models.tools.filter { "@${it.id}" == chosen }.flatMap { tool ->
-                    listOf("$chosen:" to pages.otherTools_ownChoice) + tool.models.map { "$chosen:$it" to it }
-                }
-        }
+    val listed = modelsOf(models, chosen, pages)
     val options = if (listed.any { it.first == model }) listed else listOf(model to model) + listed
     Card {
         Title(pages.form_model, size = LetterSizes.s15)
@@ -182,6 +170,25 @@ internal fun Model(
         Say(status(state, bot), size = LetterSizes.s13, color = LocalColors.current.muted)
     }
 }
+
+/** The models of one program, those of the services of the person beside Codex's own. */
+internal fun modelsOf(
+    models: Models,
+    chosen: String,
+    pages: PageWords,
+): List<Pair<String, String>> =
+    when (chosen) {
+        "claude" -> models.claude.map { it to it }
+        "codex" ->
+            models.codex.map { it to it } +
+                models.providers.flatMap { service ->
+                    service.models.map { "@${service.id}:$it" to "${service.name} · $it" }
+                }
+        else ->
+            models.tools.filter { "@${it.id}" == chosen }.flatMap { tool ->
+                listOf("$chosen:" to pages.otherTools_ownChoice) + tool.models.map { "$chosen:$it" to it }
+            }
+    }
 
 /** Which program runs it, each with the mark of whose it is. */
 @Composable

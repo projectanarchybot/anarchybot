@@ -109,7 +109,8 @@ data class Brought(
 object KeptCommands {
     fun forPages() = plain("keptForPages")
 
-    fun putPersonalData(data: PersonalData) = plain("putPersonalData") { put("data", Wire.encodeToJsonElement(PersonalData.serializer(), data)) }
+    fun putPersonalData(data: PersonalData) =
+        plain("putPersonalData") { put("data", Wire.encodeToJsonElement(PersonalData.serializer(), data)) }
 
     fun putCard(
         number: String,
