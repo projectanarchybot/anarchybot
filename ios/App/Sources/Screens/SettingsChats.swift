@@ -158,7 +158,8 @@ struct ChatSheet: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     let byName = chat.open == nil
-                    Text(byName ? pages.notices_findBot(chat.name, name) : pages.notices_writeThere(chat.name)).letters()
+                    Text(byName ? pages.notices_findBot(chat.name, name) : pages.notices_writeThere(chat.name))
+                        .letters()
                 }
             } else {
                 Text(pages.notices_tapNumber).letters()
