@@ -1,6 +1,8 @@
 //! Whether the database is whole, and tidying it: indexes and search tables built again, and the
 //! room that removed rows left given back.
 
+use std::sync::Arc;
+
 use rusqlite::{Connection, ErrorCode};
 
 use crate::{Store, StoreError};
@@ -19,16 +21,19 @@ const SEARCH: [&str; 5] = [
 impl Store {
     /// A file too damaged to be read is not whole either.
     ///
+    /// It is asked on a connection of its own: one that searched before keeps what it knew of the
+    /// index of words, and the check, which does not read that again, takes what was written since
+    /// for damage.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be asked.
     pub async fn is_whole(&self) -> Result<bool, StoreError> {
+        let readers = Arc::clone(&self.readers);
         let said = self
-            .read(|connection| {
-                Ok(
-                    connection
-                        .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))?,
-                )
+            .read(move |_| {
+                let apart = readers.open()?;
+                Ok(apart.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))?)
             })
             .await;
         match said {
@@ -40,7 +45,14 @@ impl Store {
             {
                 Ok(false)
             }
-            said => Ok(said? == "ok"),
+            said => {
+                let said = said?;
+                let whole = said == "ok";
+                if !whole {
+                    tracing::error!(said, "the database is damaged");
+                }
+                Ok(whole)
+            }
         }
     }
 
@@ -106,6 +118,35 @@ mod tests {
         // Little of a large file, and little in itself.
         ensure!(!worth(5_000, 90_000, 4_096));
         ensure!(!worth(100, 200, 4_096));
+        Ok(())
+    }
+
+    /// Whoever searched before the last messages arrived is not told to put a copy back.
+    #[tokio::test]
+    async fn what_was_written_after_a_search_is_not_taken_for_damage() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let store = Store::open(&folder.path().join("a.db"))?;
+        for round in 0..3 {
+            let found: u32 = store
+                .read(|connection| {
+                    let sql = "SELECT count(*) FROM shelf_words WHERE shelf_words MATCH 'house'";
+                    Ok(connection.query_row(sql, [], |row| row.get(0))?)
+                })
+                .await?;
+            ensure!(found == round * 8, "{found}");
+            // As many as make the index join the pieces it had.
+            for _ in 0..8 {
+                store
+                    .writer
+                    .write(|connection| {
+                        let sql = "INSERT INTO shelf_words (file_id, name, text)
+                            VALUES ('f', 'house', 'bills')";
+                        Ok(connection.execute(sql, [])?)
+                    })
+                    .await?;
+            }
+            ensure!(store.is_whole().await?, "round {round}");
+        }
         Ok(())
     }
 

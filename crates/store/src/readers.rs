@@ -48,6 +48,16 @@ impl Readers {
         &self.path
     }
 
+    /// A connection that remembers nothing of what was read before.
+    pub(crate) fn open(&self) -> Result<Connection, StoreError> {
+        let opened = Connection::open_with_flags(
+            &self.path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        keep_prepared(&opened);
+        Ok(opened)
+    }
+
     /// Runs `query`, which sees one single moment of the database however many steps it takes.
     pub(crate) fn read<T>(
         &self,
@@ -57,14 +67,7 @@ impl Readers {
         let idle = self.idle.lock().ok().and_then(|mut idle| idle.pop());
         let connection = match idle {
             Some(connection) => connection,
-            None => {
-                let opened = Connection::open_with_flags(
-                    &self.path,
-                    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-                )?;
-                keep_prepared(&opened);
-                opened
-            }
+            None => self.open()?,
         };
         let moment = connection.unchecked_transaction()?;
         let result = query(&moment);
