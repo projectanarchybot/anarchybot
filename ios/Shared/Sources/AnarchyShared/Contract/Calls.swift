@@ -67,8 +67,7 @@ let pictureFrame: UInt8 = 3
 extension Command {
     /// What says how to take a call here: in which language, and that this is a phone.
     private static func here(_ type: String, _ key: String, _ value: String, _ language: String) -> Command {
-        let spoken = language.hasPrefix("pt") ? "pt" : "en"
-        return Command(type: type, fields: [key: .text(value), "language": .text(spoken), "phone": .flag(true)])
+        Command(type: type, fields: [key: .text(value), "language": .text(tongue(of: language)), "phone": .flag(true)])
     }
 
     public static func callStart(_ conversationId: String, language: String) -> Command {

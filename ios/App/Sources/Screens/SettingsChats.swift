@@ -231,7 +231,7 @@ struct ChatSheet: View {
         }
     }
 
-    private func prepare() { send(.linkTelegram(language: graph.webLanguage)) }
+    private func prepare() { send(.linkTelegram(language: graph.choices.language)) }
 
     private func disconnect() {
         removed = way == "telegram" ? chat?.name ?? "" : ""

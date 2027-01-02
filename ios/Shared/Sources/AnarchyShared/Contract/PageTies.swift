@@ -67,7 +67,7 @@ extension Command {
     }
 
     public static func linkTelegram(language: String) -> Command {
-        tie("linkTelegram", ["language": .text(language)])
+        tie("linkTelegram", ["language": .text(tongue(of: language))])
     }
 
     public static func disconnectTelegram() -> Command { tie("disconnectTelegram") }

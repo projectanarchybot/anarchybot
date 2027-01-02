@@ -41,7 +41,9 @@ private struct RulesCard: View {
                     .frame(minHeight: 44)
                 }
                 if takesPart {
-                    PillField(hint: pages.rules_placeholder, asks: pages.rules_title, text: $written)
+                    // The example is drawn inside the field: said with its name, or it shows and nothing reads it.
+                    let asks = "\(pages.rules_title): \(pages.rules_placeholder)"
+                    PillField(hint: pages.rules_placeholder, asks: asks, text: $written)
                         .accessibilityIdentifier("ruleText")
                     PillButton(text: pages.rules_add, wide: true) {
                         change([.addRule(String(text.prefix(ruleMost)))])

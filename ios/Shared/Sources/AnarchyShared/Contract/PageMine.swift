@@ -154,7 +154,7 @@ extension Command {
 
     /// A notice to try the channels with: the answer says where it arrived and, where not, why.
     public static func testNotices(language: String) -> Command {
-        mine("testNotices", ["language": .text(language)])
+        mine("testNotices", ["language": .text(tongue(of: language))])
     }
 
     public static func tell() -> Command { mine("tell") }

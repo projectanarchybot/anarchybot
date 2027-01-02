@@ -58,7 +58,7 @@ struct SettingsPage: View {
         testing = true
         Task {
             let (found, reason): ([Trial]?, String) = await graph.answered(
-                .testNotices(language: graph.webLanguage), "trials")
+                .testNotices(language: graph.choices.language), "trials")
             trials = found ?? []
             untried = reason
             testing = false

@@ -30,3 +30,9 @@ import Testing
     #expect(sent.fields["color"] == nil && sent.fields["photo"] == .text("AQ=="))
     #expect(sent.fields["hidesReading"] == .flag(true))
 }
+
+// It catches the language sent as the system names it ("pt-BR"), which the server refuses.
+@Test func theLanguageSentIsOneTheServerKnows() {
+    #expect(Command.testNotices(language: "pt-BR").fields["language"] == .text("pt"))
+    #expect(Command.linkTelegram(language: "en-US").fields["language"] == .text("en"))
+}

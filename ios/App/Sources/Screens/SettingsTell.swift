@@ -15,7 +15,8 @@ struct TellRow: View {
 
     var body: some View {
         let name = pages.settingsPage_groups["sistema"] ?? ""
-        Group {
+        // A stack, and not a group: a group with nothing in it never appears, and so never asks.
+        VStack(spacing: 4) {
             if let tell {
                 SettingsRow(
                     title: name,
