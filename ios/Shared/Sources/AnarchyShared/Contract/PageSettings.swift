@@ -103,6 +103,7 @@ public struct LinkedApp: Codable, Sendable, Equatable, Identifiable {
 public struct ServerSettings: Codable, Sendable, Equatable {
     @Lenient public var connectors: [LinkedApp] = []
     @Lenient public var engines: [ServerEngine] = []
+    @Lenient public var secrets: [VaultSecret] = []
     @Lenient public var sessions: [Device] = []
     @Lenient public var accounts: [ProviderAccount] = []
     public var notices: ServerNotices?

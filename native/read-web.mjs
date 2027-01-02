@@ -65,6 +65,7 @@ const TABLES = [
   'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems', 'settingsSections.names', 'settingsSections.notes', 'finding.words',
   'notices.chimes', 'inside.aboutNames', 'settingsSections.about', 'ties.tell.kinds', 'ties.tell.results', 'notices.places', 'notices.missedWhy',
   'ties.tell.states', 'leaving.months', 'leaving.audioDays',
+  'sites.certificate.problems',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Map([
@@ -104,8 +105,8 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'way.title', 'rules', 'deeds.title', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'conversing.cards',
   'conversing.cardsNote', 'models.areConnected', 'models.noneConnected', 'models.connected',
   // The settings, a section for each subject.
-  'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'standing', 'vault.note',
-  'sites.listNote', 'sites.dataNote', 'ties.notes.help', 'ties.tell', 'places.note',
+  'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'standing', 'vault',
+  'sites', 'keepEmpty', 'ties.notes', 'ties.tell', 'places.note',
   // What the screens of the settings that used to open the web say.
   'leaving', 'care.alone', 'preparing.server.change', 'preparing.server.name', 'preparing.server.help',
   'preparing.server.unnamed', 'general.selfUpdate', 'general.selfUpdateHelp', 'general.available', 'general.restart',

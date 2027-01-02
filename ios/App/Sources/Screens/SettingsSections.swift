@@ -114,7 +114,28 @@ struct SettingsPage: View {
             web(who)
         case .dados:
             if !who.owns && who.participates { LeavingCard(graph: graph) }
+            safes(who)
             web(who)
+        }
+    }
+
+    /// The personal data, the passwords, the folder of notes and the keys.
+    @ViewBuilder
+    private func safes(_ who: Who) -> some View {
+        if SettingsCard.dados.shows(who) {
+            FromServer(graph: graph, answers: KeptForBots.self, command: .keptForPages(), field: "kept") {
+                kept, change in
+                VStack(alignment: .leading, spacing: 14) {
+                    DataCard(graph: graph, kept: kept) { change([]) }
+                    PasswordsCard(graph: graph, kept: kept, change: change)
+                }
+            }
+        }
+        if SettingsCard.notas.shows(who) { NotesCard(graph: graph) }
+        if SettingsCard.cofre.shows(who) {
+            fromServer { settings, change in
+                VaultCard(graph: graph, secrets: settings.secrets) { change([]) }
+            }
         }
     }
 
@@ -166,11 +187,7 @@ struct WebCards: View {
     /// The sentence a card already has about what is in it.
     private func note(_ card: SettingsCard) -> String {
         switch card {
-        case .cofre: pages.vault_note
-        case .senhas: pages.sites_listNote
-        case .dados: pages.sites_dataNote
         case .lugar: pages.places_note
-        case .notas: pages.ties_notes_help
         default: ""
         }
     }

@@ -459,7 +459,7 @@ final class FlowsTests: XCTestCase {
         let there: [(section: String, has: XCUIElement)] = [
             ("perfil", element("privacy")), ("aparencia", element("fundo")), ("avisos", element("changeExceptions")),
             ("sugestoes", app.switches.matching(deadlines).firstMatch),
-            ("permissoes", element("ruleText")), ("dados", element("web-senhas")),
+            ("permissoes", element("ruleText")), ("dados", element("addPassword")),
             ("dispositivos", element("leave")), ("provedores", element("accounts")),
             ("bots", element("web-ritmo")), ("pessoas", element("inviteName")), ("servidor", element("serverBackup")),
         ]

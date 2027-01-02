@@ -233,7 +233,6 @@ func drawing(of card: SettingsCard) -> (art: Art, tone: String) {
     case .notas: (Icons.archive, "violet")
     case .cofre: (Icons.lock, "orange")
     case .acesso: (Icons.shield, "orange")
-    case .instalar: (Icons.smartphone, "green")
     case .ligacao: (Icons.wifi, "green")
     case .modelos: (Icons.cpu, "blue")
     case .limite: (Icons.wallet, "blue")

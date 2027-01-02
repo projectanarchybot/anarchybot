@@ -51,7 +51,7 @@ public func sections(of who: Who, _ listed: [SettingsSection]) -> [SettingsSecti
 public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
     case voce, ausente, conta, tema, fundo, idioma, voz, modo
     case avisos, onde, excecoes, silencio, som, sistema, oferecer, temas
-    case regras, confianca, feitos, dados, senhas, navegador, logins, notas, cofre, acesso, registro, instalar, ligacao
+    case regras, confianca, feitos, dados, senhas, navegador, logins, notas, cofre, acesso, registro, ligacao
     case modelos, limite, aperto, servicos, ferramentas, conectores, padrao, ritmo, rodando, pessoas
     case nome, programa, tudo, certo, sozinho, backup, antigas, fora, espaco, horario, lugar, servidores
     case outrosApps, denuncias, terminal
@@ -61,7 +61,8 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .voce, .ausente, .conta, .tema, .fundo, .idioma, .voz, .modo, .avisos, .onde, .excecoes, .silencio,
             .som, .sistema, .oferecer, .temas, .regras, .confianca, .feitos, .pessoas, .acesso, .modelos, .limite,
-            .nome, .programa, .tudo, .certo, .sozinho, .backup, .antigas, .espaco, .horario:
+            .nome, .programa, .tudo, .certo, .sozinho, .backup, .antigas, .espaco, .horario, .dados, .senhas, .notas,
+            .cofre:
             true
         default: false
         }
@@ -75,7 +76,7 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
         case .oferecer, .temas: .sugestoes
         case .regras, .confianca, .feitos: .permissoes
         case .dados, .senhas, .navegador, .logins, .notas, .cofre: .dados
-        case .acesso, .registro, .instalar, .ligacao: .dispositivos
+        case .acesso, .registro, .ligacao: .dispositivos
         case .modelos, .limite, .aperto, .servicos, .ferramentas, .conectores, .padrao: .provedores
         case .ritmo, .rodando: .bots
         case .pessoas: .pessoas
@@ -90,7 +91,7 @@ public enum SettingsCard: String, Sendable, Hashable, CaseIterable {
     public func shows(_ who: Who) -> Bool {
         switch self {
         case .voce, .tema, .fundo, .idioma, .modo, .onde, .excecoes, .silencio, .som, .regras, .feitos,
-            .registro, .instalar, .ligacao, .servidores:
+            .registro, .ligacao, .servidores:
             true
         case .ausente, .sistema, .pessoas: who.participates
         case .conta: !who.owns
