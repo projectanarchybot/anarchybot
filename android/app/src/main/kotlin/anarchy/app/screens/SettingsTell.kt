@@ -45,7 +45,6 @@ private fun PageWords.calls(call: TellCall) =
 internal fun TellRow(activity: MainActivity) {
     val w = LocalWords.current
     val pages = pageWords()
-    val colors = LocalColors.current
     val told = told(activity, MineCommands.tell(), "tell", Tell.serializer())
     var open by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -61,39 +60,51 @@ internal fun TellRow(activity: MainActivity) {
     if (open) {
         Sheet(name, { open = false }) {
             Failure(told.answer.failure)
-            val telling = tell.telling
-            if (telling == null) {
-                Say(pages.ties_tell_help, size = LetterSizes.s13, color = colors.muted)
-            } else {
-                val of =
-                    listOfNotNull(
-                        pages.ties_tell_of_routines.takeIf { telling.routines },
-                        pages.ties_tell_of_flows.takeIf { telling.flows },
-                        pages.ties_tell_of_requests.takeIf { telling.requests },
-                    ).joinToString(", ")
-                Entry(pages.ties_tell_to(telling.host), of)
-            }
-            Button(pages.ties_tell_setUp, { editing = true }, Modifier.fillMaxWidth().testTag("setUpTell"))
-            if (telling == null) return@Sheet
-            Say(pages.ties_tell_calls, size = LetterSizes.s13, color = colors.muted)
-            if (tell.calls.isEmpty()) Say(pages.ties_tell_none, size = LetterSizes.s13, color = colors.muted)
-            tell.calls.forEach { call ->
-                val title = "${pages.ties_tell_kinds[call.kind].orEmpty()}: ${call.name}"
-                Entry(title, "${pages.calls(call)} · ${writtenAt(call.at)}", wrong = call.state == "failed", end = {
-                    if (call.state != "waiting") {
-                        Button(
-                            pages.ties_tell_again,
-                            { ask(MineCommands.sendTellAgain(call.id)) },
-                            Modifier.described("${pages.ties_tell_again}: ${call.name}"),
-                            height = BUTTON,
-                        )
-                    }
-                })
-            }
+            TellStands(tell, { editing = true }, ::ask)
             Button(w.close, { open = false }, Modifier.fillMaxWidth(), Look.Quiet)
         }
     }
     if (editing) TellSheet(activity, tell, { told.answer.value = it }) { editing = false }
+}
+
+/** What is told and where, and the last times it was. */
+@Composable
+private fun TellStands(
+    tell: Tell,
+    setUp: () -> Unit,
+    ask: (Command) -> Unit,
+) {
+    val pages = pageWords()
+    val colors = LocalColors.current
+    val telling = tell.telling
+    if (telling == null) {
+        Say(pages.ties_tell_help, size = LetterSizes.s13, color = colors.muted)
+    } else {
+        val of =
+            listOfNotNull(
+                pages.ties_tell_of_routines.takeIf { telling.routines },
+                pages.ties_tell_of_flows.takeIf { telling.flows },
+                pages.ties_tell_of_requests.takeIf { telling.requests },
+            ).joinToString(", ")
+        Entry(pages.ties_tell_to(telling.host), of)
+    }
+    Button(pages.ties_tell_setUp, setUp, Modifier.fillMaxWidth().testTag("setUpTell"))
+    if (telling == null) return
+    Say(pages.ties_tell_calls, size = LetterSizes.s13, color = colors.muted)
+    if (tell.calls.isEmpty()) Say(pages.ties_tell_none, size = LetterSizes.s13, color = colors.muted)
+    tell.calls.forEach { call ->
+        val title = "${pages.ties_tell_kinds[call.kind].orEmpty()}: ${call.name}"
+        Entry(title, "${pages.calls(call)} · ${writtenAt(call.at)}", wrong = call.state == "failed", end = {
+            if (call.state != "waiting") {
+                Button(
+                    pages.ties_tell_again,
+                    { ask(MineCommands.sendTellAgain(call.id)) },
+                    Modifier.described("${pages.ties_tell_again}: ${call.name}"),
+                    height = BUTTON,
+                )
+            }
+        })
+    }
 }
 
 @Composable
@@ -136,7 +147,7 @@ private fun TellSheet(
             Say(pages.ties_tell_key)
             Say(key)
             Say(pages.ties_tell_keyHelp, size = LetterSizes.s13, color = colors.muted)
-            Button(w.copy, {
+            Button(pages.people_copy, {
                 val board = activity.getSystemService(ClipboardManager::class.java)
                 board.setPrimaryClip(ClipData.newPlainText(pages.ties_tell_key, key))
             }, Modifier.fillMaxWidth())

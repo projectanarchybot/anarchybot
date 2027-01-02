@@ -96,6 +96,12 @@ internal fun ServerSection(
         } else {
             care.SaveableStateProvider(state.workspace?.serverName.orEmpty()) { ServerRows(activity, state, settings) }
         }
+        // Which account the server came by is said nowhere else to who owns it.
+        val computer =
+            activity.graph.session
+                ?.server
+                ?.computer
+        if (computer != null) ServerNameLine(activity, state)
     } else if (state.manages) {
         ServerName(activity, state)
     }

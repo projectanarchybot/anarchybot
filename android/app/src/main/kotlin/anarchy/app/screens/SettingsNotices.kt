@@ -48,6 +48,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,7 +115,7 @@ internal fun TrialButton(
             trial.answer.value = null
             trial.answer.failure = ""
             val serializer = ListSerializer(Trial.serializer())
-            trial.answer.ask(activity, w, MineCommands.testNotices(activity.language()), "trials", serializer)
+            trial.answer.ask(activity, w, MineCommands.testNotices(activity.graph.spoken()), "trials", serializer)
         },
         Modifier.testTag("testNotices"),
         look = Look.Quiet,
@@ -286,8 +287,13 @@ private fun TrialSaid(trial: NoticeTrial) {
     // Said as it arrives, to who does not see it.
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         trials.forEach { one ->
-            val place = if (one.way == "push") (if (one.here) "here" else "other") else one.way
-            val where = pages.notices_places[place].orEmpty()
+            // The web calls "here" a browser, which this phone is not.
+            val where =
+                when {
+                    one.way != "push" -> pages.notices_places[one.way].orEmpty()
+                    one.here -> pages.notices_thisPhone.lowercase()
+                    else -> pages.notices_places["other"].orEmpty()
+                }
             val why = one.why
             if (why == null) {
                 Say(pages.notices_arrived(where), size = LetterSizes.s13, color = LocalColors.current.muted)
@@ -367,16 +373,18 @@ private fun QuietRow(
     val detail = quiet?.let { pages.offering_quietDetail(it.from, it.to) } ?: pages.offering_quietOff
     val change = { changing = true }
     Failure(told.answer.failure)
-    Entry(pages.offering_quiet, detail, open = change.takeIf { toggle }, modifier = Modifier.testTag("changeQuiet"), end = {
-        if (toggle) {
-            // No day at all is how the server is told that there are none.
-            Toggle(pages.offering_quiet, quiet != null, enabled = true) { on ->
-                keep(if (on) night else (quiet ?: night).copy(days = emptyList()))
+    Box(Modifier.testTag("changeQuiet")) {
+        Entry(pages.offering_quiet, detail, open = change.takeIf { toggle }, end = {
+            if (toggle) {
+                // No day at all is how the server is told that there are none.
+                Toggle(pages.offering_quiet, quiet != null, enabled = true) { on ->
+                    keep(if (on) night else (quiet ?: night).copy(days = emptyList()))
+                }
+            } else {
+                Button(pages.settingsPage_change, change, Modifier.described("${pages.settingsPage_change}: ${pages.offering_quiet}"))
             }
-        } else {
-            Button(pages.settingsPage_change, change, Modifier.described("${pages.settingsPage_change}: ${pages.offering_quiet}"))
-        }
-    })
+        })
+    }
     if (!changing) return
     val kept = quiet ?: night
     var from by rememberSaveable { mutableStateOf(kept.from) }

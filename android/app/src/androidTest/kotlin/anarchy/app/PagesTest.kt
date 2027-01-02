@@ -18,7 +18,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isSelected
@@ -482,7 +481,9 @@ class PagesTest : Walking("pages") {
     private fun tryingTheChannels() {
         openSection("avisos")
         press(tag("testNotices"))
-        await(tag("testNotices") and isEnabled())
+        val here = pages.notices_thisPhone.lowercase()
+        await(hasText(pages.notices_missed(here, pages.notices_missedWhy["off"]!!)))
+        node(tag("testNotices")).assertExists()
         val quiet = hasContentDescription(pages.offering_quiet) and isToggleable()
         reach(quiet)
         await(quiet and isOn())

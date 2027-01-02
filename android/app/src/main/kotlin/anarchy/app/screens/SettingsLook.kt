@@ -44,9 +44,6 @@ import androidx.compose.ui.unit.dp
 
 private val TONGUE_WIDE = 152.dp
 
-/** The language the app is in, as the server names it. */
-internal fun MainActivity.language() = if (graph.language().startsWith("pt")) "pt-BR" else "en"
-
 @Composable
 internal fun LookSection(
     activity: MainActivity,
@@ -69,7 +66,8 @@ internal fun LookSection(
         val tongue = pages.settingsPage_groups["idioma"].orEmpty()
         Entry(tongue, pages.settingsPage_languageNote, end = {
             val tongues = listOf("pt-BR" to w.app_portuguese, "en" to w.app_english)
-            Pick(tongue, tongues, activity.language(), Modifier.width(TONGUE_WIDE)) { choices.language(it) }
+            val language = if (graph.language().startsWith("pt")) "pt-BR" else "en"
+            Pick(tongue, tongues, language, Modifier.width(TONGUE_WIDE)) { choices.language(it) }
         })
     }
     val voice = state.owns && state.workspace?.voice == "on"
