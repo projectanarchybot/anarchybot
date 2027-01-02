@@ -130,7 +130,7 @@ internal fun KeptMenu(
 
 /** Which bots may use something kept. */
 @Composable
-internal fun WhoUses(
+internal fun WhoMayUse(
     title: String,
     state: TeamState,
     chosen: List<String>,

@@ -206,7 +206,8 @@ private fun spareName(
     val program = (ENGINES + models.tools.map { "@${it.id}" to it.name }).find { it.first == engine }?.second
     val model = modelsOf(models, engine, pages).find { it.first == spare.model }?.second ?: spare.model
     // A service is told by the name the person gave it, which its model already carries.
-    return if (spare.model.startsWith("@") && engine == "codex") model else listOfNotNull(program, model.ifEmpty { null }).joinToString(", ")
+    val both = listOfNotNull(program, model.ifEmpty { null }).joinToString(", ")
+    return if (spare.model.startsWith("@") && engine == "codex") model else both
 }
 
 @Composable

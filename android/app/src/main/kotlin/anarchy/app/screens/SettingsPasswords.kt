@@ -88,7 +88,7 @@ private fun MainActivity.bytesOf(
     }.getOrNull()
 
 @Composable
-private fun names(
+private fun botNames(
     state: TeamState,
     ids: List<String>,
 ): String {
@@ -135,7 +135,7 @@ internal fun PasswordsCard(
         if (unreadable) Failure(pages.sites_unreadable)
         kept.sites.forEachIndexed { at, one ->
             val name = shortSite(one.site)
-            KeptRow(Icons.globe, TONES[at % TONES.size], name, detailOf(pages, state, one), { editing = one.id }) {
+            KeptRow(Icons.globe, TONES[at % TONES.size], name, passwordDetail(pages, state, one), { editing = one.id }) {
                 KeptMenu(name, { editing = one.id }) {
                     forgetting =
                         Forgetting(pages.sites_forgetTitle(name), pages.sites_forgetText, KeptCommands.removeSitePassword(one.id))
@@ -143,7 +143,7 @@ internal fun PasswordsCard(
             }
         }
         kept.certificates.forEach { one ->
-            KeptRow(Icons.shield, "green", one.name, detailOf(pages, state, one), { certificate = one.id }) {
+            KeptRow(Icons.shield, "green", one.name, certificateDetail(pages, state, one), { certificate = one.id }) {
                 KeptMenu(one.name, { certificate = one.id }) {
                     val title = pages.sites_certificate_forgetTitle(one.name)
                     forgetting = Forgetting(title, pages.sites_certificate_forgetText, KeptCommands.removeCertificate(one.id))
@@ -160,7 +160,7 @@ internal fun PasswordsCard(
         if (certificate.isNotEmpty()) {
             CertificateSheet(activity, state, keeping, kept.certificates.find { it.id == certificate }) { certificate = "" }
         }
-        found?.let { all -> ImportSheet(activity, keeping, all) { found = null } }
+        found?.let { all -> ImportPasswordsSheet(activity, keeping, all) { found = null } }
         forgetting?.let { one ->
             Confirm(Icons.trash, one.title, one.text, pages.sites_forget, { keeping.change(one.command) }, { forgetting = null })
         }
@@ -168,12 +168,12 @@ internal fun PasswordsCard(
 }
 
 @Composable
-private fun detailOf(
+private fun passwordDetail(
     pages: PageWords,
     state: TeamState,
     one: SitePassword,
 ): String {
-    val users = names(state, one.agentIds)
+    val users = botNames(state, one.agentIds)
     val use = if (users.isEmpty()) pages.sites_unused else pages.sites_usedBy(users)
     val what = listOf(one.user, if (one.hasKey) pages.sites_keptCode else "").filter { it.isNotEmpty() }
     val first = (what + use).joinToString(", ")
@@ -183,7 +183,7 @@ private fun detailOf(
 }
 
 @Composable
-private fun detailOf(
+private fun certificateDetail(
     pages: PageWords,
     state: TeamState,
     one: Certificate,
@@ -199,7 +199,7 @@ private fun detailOf(
         } else {
             pages.sites_certificate_validUntil(until)
         }
-    val users = names(state, one.agentIds)
+    val users = botNames(state, one.agentIds)
     val use = if (users.isEmpty()) pages.sites_certificate_unused else pages.sites_certificate_usedBy(users)
     val first = listOf(who, valid, use).filter { it.isNotEmpty() }.joinToString(" · ")
     val used = one.used ?: return first
@@ -249,7 +249,7 @@ private fun PasswordSheet(
         val mailHelp = if (mailbox == false) pages.sites_noMailbox else pages.sites_byMailHelp
         Entry(pages.sites_byMail, mailHelp) { Toggle(pages.sites_byMail, byMail, mailbox == true || byMail) { byMail = it } }
         Entry(pages.sites_askEach, pages.sites_askEachHelp) { Toggle(pages.sites_askEach, askEach, true) { askEach = it } }
-        WhoUses(pages.sites_who, state, agentIds) { agentIds = it }
+        WhoMayUse(pages.sites_who, state, agentIds) { agentIds = it }
         val ready = site.isNotBlank() && (one != null || password.isNotEmpty())
         Submit(pages.sites_keepIt, ::save, enabled = ready && !keeping.busy)
     }
@@ -308,14 +308,14 @@ private fun CertificateSheet(
             if (picked.isEmpty()) Say(pages.sites_certificate_noFile, size = LetterSizes.s13, color = LocalColors.current.muted)
             Labelled(pages.sites_certificate_password, password, { password = it }, keyboard = KeyboardType.Password, hidden = true)
         }
-        WhoUses(pages.sites_who, state, agentIds) { agentIds = it }
+        WhoMayUse(pages.sites_who, state, agentIds) { agentIds = it }
         Submit(pages.sites_keepIt, ::save, enabled = (one != null || file != null) && !keeping.busy)
     }
 }
 
 /** The passwords read from the file, to be chosen. A browser may hand over thousands. */
 @Composable
-private fun ImportSheet(
+private fun ImportPasswordsSheet(
     activity: MainActivity,
     keeping: Keeping,
     found: List<Brought>,

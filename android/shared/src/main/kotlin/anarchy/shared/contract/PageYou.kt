@@ -17,11 +17,51 @@ data class NoticeKinds(
     val reminders: Boolean = false,
 )
 
+/** A link that a phone opens. */
+@Serializable
+data class PhoneLink(
+    val open: String,
+)
+
+/** How the wait for a chat of Slack or of Discord stands: the numbers to tap, or why there are none. */
+@Serializable
+data class ChatWait(
+    val numbers: List<Int> = emptyList(),
+    val failed: String? = null,
+)
+
+/** How far the server got setting a number of WhatsApp up by itself. */
+@Serializable
+data class NumberSetup(
+    val state: String,
+    val problem: String = "failed",
+    /** What the key does not allow. */
+    val permission: String = "",
+)
+
 /** A chat of the person or of the server: whether they tied theirs, and what the service refused. */
 @Serializable
 data class ChatTied(
+    /** The name of the bot; of WhatsApp there is `number` instead. */
+    val name: String = "",
+    val number: String = "",
     val tied: Boolean = false,
+    /** Carried by the link of Telegram or of WhatsApp while the chat is tied to nobody. */
+    val code: String? = null,
     val error: String? = null,
+    /** Of Telegram: a link that opens the chat with the code typed. */
+    val phone: PhoneLink? = null,
+    /** Of Slack and of Discord, while the chat is to be tied: where it opens, and the wait. */
+    val open: String? = null,
+    val wait: ChatWait? = null,
+    val setup: NumberSetup? = null,
+)
+
+/** Linking Telegram by one touch: offered to the owner while there is no bot. */
+@Serializable
+data class TelegramLink(
+    val phone: PhoneLink? = null,
+    val failed: String? = null,
 )
 
 /** What each way of telling is told, and the chats that are connected. */
@@ -33,6 +73,7 @@ data class Notices(
     val slack: NoticeKinds = NoticeKinds(),
     val discord: NoticeKinds = NoticeKinds(),
     val bot: ChatTied? = null,
+    val link: TelegramLink? = null,
     val number: ChatTied? = null,
     val slackBot: ChatTied? = null,
     val discordBot: ChatTied? = null,

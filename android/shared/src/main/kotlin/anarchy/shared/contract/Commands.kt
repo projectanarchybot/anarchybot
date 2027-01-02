@@ -67,7 +67,7 @@ val COMMANDS_SENT =
         "setDevice",
     ) + CALL_COMMANDS + PAGE_COMMANDS + REPORT_COMMANDS + NOTICE_COMMANDS + STORE_COMMANDS + CARE_COMMANDS +
         BACKGROUND_COMMANDS + YOU_COMMANDS + MINE_COMMANDS + KEPT_COMMANDS +
-        UPKEEP_COMMANDS
+        UPKEEP_COMMANDS + CHAT_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(

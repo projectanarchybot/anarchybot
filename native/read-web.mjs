@@ -116,7 +116,18 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'record', 'tight', 'general.nothingRunning', 'general.runningSince', 'general.aBot', 'general.stop', 'general.stopNamed',
   'general.atOnce', 'general.automatic', 'general.botsAtOnce', 'general.changeAtOnce', 'general.atOnceAsk', 'general.planFirst',
   'general.planFirstHelp', 'general.learns', 'general.learnsHelp', 'general.shortcuts', 'general.shortcutsHelp',
-  'general.outside', 'general.outsideHelp']
+  'general.outside', 'general.outsideHelp',
+  // The chats of the person, connected and tied.
+  'notices.readyThere', 'notices.codeGone', 'notices.newCode', 'notices.chatWith', 'notices.chatWithNumber',
+  'notices.waitingChat', 'notices.openWhatsapp', 'notices.linkTelegram', 'notices.linkAgain',
+  'notices.linkSteps', 'notices.linkTrust', 'notices.linkNotYet', 'notices.linkFailed', 'notices.ownBot',
+  'notices.tokenHelp', 'notices.token', 'notices.connect', 'notices.errors', 'notices.shown',
+  'notices.disconnect', 'notices.disconnectTitle', 'notices.disconnectText', 'notices.deleteBot',
+  'notices.deleteThere', 'notices.numberHelp', 'notices.phoneId', 'notices.accessKey', 'notices.appSecret',
+  'notices.numberErrors', 'notices.setup', 'notices.shownWhatsapp', 'notices.disconnectNumberTitle',
+  'notices.disconnectNumberText', 'notices.untie', 'notices.untieTitle', 'notices.untieText',
+  'notices.tieFailed', 'notices.openApp', 'notices.tapNumber', 'notices.writeThere', 'notices.findBot',
+  'notices.appErrors', 'notices.appShown', 'ties.groups', 'chatPicture.open', 'pill.retry']
 /** What only the stores of the apps say: the words the web reads with its first screens stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',

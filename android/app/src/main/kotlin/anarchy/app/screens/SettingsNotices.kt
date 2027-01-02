@@ -31,10 +31,8 @@ import anarchy.shared.contract.Trial
 import anarchy.shared.contract.YouCommands
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.BotFace
-import anarchy.shared.look.BrandMark
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
-import anarchy.shared.look.brandOf
 import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
@@ -244,36 +242,7 @@ private fun ChannelsCard(
     Card {
         Title(pages.settingsPage_groups["onde"].orEmpty(), size = LetterSizes.s16)
         OnThisPhone(activity)
-        val origin =
-            activity.graph.session
-                ?.server
-                ?.origin
-        if (notices != null && origin != null) {
-            val more = state.owns && state.advanced
-            val opens = LocalWords.current.app_opensOnWeb
-            listOf(
-                Triple("Telegram", notices.bot, state.owns || notices.bot != null),
-                Triple("WhatsApp", notices.number, more || notices.number != null),
-                Triple("Slack", notices.slackBot, more || notices.slackBot != null),
-                Triple("Discord", notices.discordBot, more || notices.discordBot != null),
-            ).filter { it.third }.forEach { (name, link) ->
-                // With something wrong, or not yet tied, the web says what: here only that it opens there.
-                val stands =
-                    when {
-                        link == null -> pages.notices_notConnected
-                        link.tied && link.error == null -> pages.models_connected
-                        else -> opens
-                    }
-                LinkRow(
-                    name,
-                    stands,
-                    { open(activity, "$origin/#/configuracoes/avisos") },
-                    Modifier.testTag("chat-${name.lowercase()}"),
-                    outside = true,
-                    lead = { BrandMark(brandOf(name.lowercase()), 28.dp) },
-                )
-            }
-        }
+        if (notices != null) ChatRows(activity, state, notices)
         if (state.participates) TellRow(activity)
         TrialSaid(trial)
     }

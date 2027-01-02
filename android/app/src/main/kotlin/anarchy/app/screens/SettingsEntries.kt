@@ -39,7 +39,7 @@ private fun lookOf(kind: String) =
         else -> Icons.users to "violet"
     }
 
-private fun titleOf(
+private fun enteredTitle(
     pages: PageWords,
     state: TeamState,
     line: EntryLine,
@@ -58,7 +58,7 @@ private fun titleOf(
     }
 }
 
-private fun detailOf(
+private fun enteredDetail(
     pages: PageWords,
     state: TeamState,
     line: EntryLine,
@@ -106,14 +106,14 @@ internal fun EntriesCard(
         Failure(held.answer.failure)
         entries.take(SHOWN).forEach { line ->
             val (art, tone) = lookOf(line.kind)
-            val detail = detailOf(pages, state, line, whenOf(line.at))
+            val detail = enteredDetail(pages, state, line, whenOf(line.at))
             val doubt: (() -> Unit)? = if (line.open) ({ doubted = line }) else null
-            Entry(titleOf(pages, state, line), detail, doubt, lead = { Tile(art, tone) })
+            Entry(enteredTitle(pages, state, line), detail, doubt, lead = { Tile(art, tone) })
         }
         if (entries.isEmpty()) {
             Say(pages.record_none, size = LetterSizes.s13, color = colors.muted)
         } else {
-            val rows = entries.map { "${quoted(titleOf(pages, state, it))},${quoted(detailOf(pages, state, it, whenOf(it.at)))}" }
+            val rows = entries.map { "${quoted(enteredTitle(pages, state, it))},${quoted(enteredDetail(pages, state, it, whenOf(it.at)))}" }
             Button(pages.record_download, {
                 file = rows.joinToString("\n")
                 save.launch(pages.record_file)
@@ -122,7 +122,8 @@ internal fun EntriesCard(
         Say(pages.record_kept, size = LetterSizes.s13, color = colors.muted)
         doubted?.let { line ->
             val owner = if (state.owns && line.personId == state.me) "\n\n${pages.record_notMeOwner}" else ""
-            val text = "${titleOf(pages, state, line)}\n${detailOf(pages, state, line, whenOf(line.at))}\n\n${pages.record_notMeText}$owner"
+            val said = "${enteredTitle(pages, state, line)}\n${enteredDetail(pages, state, line, whenOf(line.at))}"
+            val text = "$said\n\n${pages.record_notMeText}$owner"
             Confirm(Icons.triangleAlert, pages.record_notMeTitle, text, pages.record_notMe, {
                 held.answer.failure = ""
                 held.answer.ask(activity, w, UpkeepCommands.disownEntry(line.id), "entries", serializer)

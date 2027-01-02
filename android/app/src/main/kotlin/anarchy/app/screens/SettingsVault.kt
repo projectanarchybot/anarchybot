@@ -125,7 +125,7 @@ private fun SecretSheet(
         Labelled(pages.form_name, name, { name = it.take(SECRET_NAME_MOST) })
         val label = if (secret == null) pages.vault_value else pages.vault_newValue
         Labelled(label, value, { value = it }, if (secret == null) "" else pages.keepEmpty, KeyboardType.Password, true)
-        WhoUses(pages.vault_who, state, agentIds) { agentIds = it }
+        WhoMayUse(pages.vault_who, state, agentIds) { agentIds = it }
         if (secret != null) Button(pages.vault_remove, { removing = true }, look = Look.Danger, enabled = !sent)
         val ready = name.isNotBlank() && (secret != null || value.isNotEmpty())
         Submit(pages.form_save, {
