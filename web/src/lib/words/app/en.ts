@@ -1,7 +1,8 @@
 import type { AppWords } from './pt'
 
 const en: AppWords = {
-  noCamera: 'The app may not use the camera. Authorize it in the permissions of the device.',
+  noCamera: 'The app may not use the camera.',
+  openSettings: 'Open settings',
   photoFailed: 'This photo could not be prepared. Choose another.',
   server: 'Server',
   leave: 'Leave on this device',
@@ -211,7 +212,7 @@ const en: AppWords = {
   lockNote: 'Or with the lock of the device. Signing in stays the same.',
   lockTitle: 'Open anarchy',
   lockMissing: 'Turn on a screen lock on the device to use this.',
-  noMicrophone: 'The app cannot use the microphone. Allow it in the permissions of the device.',
+  noMicrophone: 'The app cannot use the microphone.',
   waits: 'What waits for you',
   /** Coming in through the account: the same words on every telephone. */
   account: {

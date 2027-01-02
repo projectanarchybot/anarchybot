@@ -2916,6 +2916,8 @@ export type Upkeep = {
    * battery, or not taken by the system. Absent where that is not for the program.
    */
   awake?: 'off' | 'held' | 'battery' | 'refused'
+  /** What one button does about a refusal: at the computer of the server, or away from it. */
+  awakeFix?: 'allow' | 'settings' | 'away'
   /** Where new bots work. */
   folder: string
   /** The window and the icon by the clock. Absent where there are none to choose. */
@@ -2943,7 +2945,7 @@ export type PreparingQuestion =
   /** Turning it on takes the code of the program, always. */
   | { type: 'setAutostart'; on: boolean; code?: string }
   /** The same rule of the code. */
-  | { type: 'setAwake'; on: boolean; code?: string }
+  | { type: 'setAwake'; on: boolean; code?: string; fix?: true }
   | { type: 'setBotsFolder'; path: string }
   | { type: 'setOpening'; window: boolean; icon: boolean }
   /** Stops the server. Taken from its own computer only. */
@@ -3130,6 +3132,9 @@ type CareAnswers = {
   answerCopyAsk: Copies
 }
 
+/** A storage service the program reaches by its name, with the two keys of the person. */
+export type StorageService = 'amazon' | 'backblaze' | 'wasabi'
+
 /** What the other servers of the account keep, and the names of those that did not answer. */
 export type CopiesThere = {
   copies: { server: string; keeper: string; label: string; at: number }[]
@@ -3191,7 +3196,7 @@ export type CareQuestion =
   | { type: 'limitConnector'; id: string; limit?: number }
   | { type: 'copies' }
   | { type: 'copyKey' }
-  | { type: 'setCopies'; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'setCopies'; address?: string; region?: string; service?: StorageService; accessKey?: string; secret?: string; lockedWith?: string }
   | { type: 'copyToServer'; server: string; confirmed?: boolean }
   | { type: 'showCopiesKey'; kept: boolean }
   | { type: 'stopCopies' }
@@ -3818,7 +3823,7 @@ export type Question =
   /** The link printed when the server started stops entering. */
   | { type: 'endLink' }
   /** A notice to who asks, to link `name` at the computer of the server. */
-  | { type: 'askAtTheComputer'; name: string }
+  | { type: 'askAtTheComputer'; name?: string; awake?: true }
   /** What the file with everything would hold. */
   | { type: 'exportPlan' }
   /** An address that downloads that file once. From outside the computer it takes the code. */
@@ -3956,15 +3961,13 @@ export type BotTable = { id: string; agentId: string; name: string; columns: Col
 export type TableRow = { id: number; cells: Cell[] }
 
 /** The owner's alone. Each is answered with how the people stand after it, or with a link. */
-/** About the other tools. All but `tryTool` are answered with how they stand. */
+/** About the other tools. All are answered with how they stand. */
 export type ToolQuestion =
   /** When `look`, those not signed in are asked again and newer versions are looked for. */
   | { type: 'tools'; look?: boolean }
   | { type: 'installTool' | 'updateTool' | 'removeTool'; id: string }
   /** Stops the installation that runs, or puts away one that failed. */
   | { type: 'stopInstalling' }
-  | { type: 'tryTool'; command: string }
-  | { type: 'saveTool'; id?: string; name: string; command: string }
   /** What a new bot answers with. */
   | { type: 'setNewBot'; engine: Engine; model: string }
 
@@ -4001,13 +4004,9 @@ export type ToolsStatus = {
   added: ToolInfo[]
   offers: ToolOffer[]
   installing?: Installation
-  /** The person may add one of their own. */
-  ownAllowed: boolean
   /** Claude Code and Codex, of which a newer version is out. */
   programs: { engine: CliEngine; newer: string }[]
 }
-
-export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
 
 export type TeamworkQuestion =
   | { type: 'taskTeam'; id: string }
@@ -4956,7 +4955,6 @@ type ReplyData = {
   voiceOwn: VoiceOwn
   tools: ToolsStatus
   entry: AccountEntry | null
-  toolTrial: ToolTrial
   callId: string
   notingId: string
   noted: boolean

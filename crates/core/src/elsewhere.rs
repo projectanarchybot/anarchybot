@@ -2,8 +2,9 @@
 //! locked with are sealed by the vault, whose key never goes into a copy.
 
 use anarchy_store::{Elsewhere, Peered, PlaceKind, Sealed};
-use anarchy_tools::Address;
+use anarchy_tools::{Address, PlaceError, StorageService, find_bucket};
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 use crate::{Core, CoreError, notices::Happened, vault::Secret};
 
@@ -46,6 +47,7 @@ pub struct CopiesState {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SendCopies {
+    #[serde(default)]
     pub address: String,
     #[serde(default)]
     pub region: String,
@@ -54,6 +56,9 @@ pub struct SendCopies {
     pub secret: Option<Secret>,
     /// What the copies are locked with.
     pub locked_with: Option<Secret>,
+    /// A service known by its name, which stands for the address and the region.
+    #[serde(default)]
+    pub service: Option<StorageService>,
 }
 
 /// Where to send, with the secrets open.
@@ -127,6 +132,10 @@ impl Core {
     /// Fails when the address cannot be used, or a key is missing.
     pub async fn send_copies(&self, to: SendCopies) -> Result<(), CoreError> {
         const TYPE_AGAIN: CoreError = CoreError::Invalid("type the key of this place");
+        let to = match to.service {
+            Some(service) => self.at_service(service, to).await?,
+            None => to,
+        };
         let address = copy_address(PlaceKind::Bucket, &to.address)?.text();
         let address = address.trim_end_matches('/').to_owned();
         let vault = self.inner.accounts.vault()?;
@@ -180,6 +189,34 @@ impl Core {
             ..Elsewhere::default()
         };
         Ok(self.inner.store.set_elsewhere(place).await?)
+    }
+
+    /// Where the copies go at a storage service, found out with the keys alone.
+    async fn at_service(
+        &self,
+        service: StorageService,
+        mut to: SendCopies,
+    ) -> Result<SendCopies, CoreError> {
+        const REFUSED: CoreError = CoreError::Invalid("the storage service did not take the keys");
+        let access_key = to.access_key.trim();
+        let secret = to.secret.as_ref().map(|typed| typed.expose().trim());
+        let secret = secret.filter(|typed| !typed.is_empty()).ok_or(REFUSED)?;
+        let region = service.entry_region(access_key).ok_or(REFUSED)?;
+        let address = Address::parse(&service.endpoint(region)).map_err(|_| REFUSED)?;
+        let found = find_bucket(
+            self.inner.connectors.http.clone(),
+            &address,
+            region,
+            access_key,
+            Zeroizing::new(secret.to_owned()),
+        );
+        let (bucket, region) = found.await.map_err(|error| match error {
+            PlaceError::Unreachable => CoreError::Offline,
+            _ => REFUSED,
+        })?;
+        to.address = format!("{}/{bucket}", service.endpoint(&region));
+        to.region = region;
+        Ok(to)
     }
 
     /// The server of the account copies were last sent to.

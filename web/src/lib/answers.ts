@@ -42,8 +42,6 @@ export const ANSWERED_IN = {
   updateTool: 'tools',
   stopInstalling: 'tools',
   removeTool: 'tools',
-  tryTool: 'toolTrial',
-  saveTool: 'tools',
   setNewBot: 'tools',
   callStart: 'callId',
   notingStart: 'notingId',

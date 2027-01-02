@@ -3,18 +3,10 @@
 import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { card, dialog, refusedByFigma, tile } from './regions'
+import { at, turnSimple } from './simpleMode'
 
 /** The technical fields there were, by what labels them. */
 const TYPED = /Endereço|Chave|Comando/
-
-const turnSimple = async (page: Page, more = '') => {
-  await atDrawingHour(page)
-  await page.goto(`/?scene=still${more}#/configuracoes/aparencia`)
-  await page.getByRole('switch', { name: 'Modo avançado' }).uncheck()
-}
-
-/** Goes there without loading the demo again, which would forget the mode. */
-const at = (page: Page, hash: string) => page.evaluate((next) => (location.hash = next), hash)
 
 const noneTyped = (page: Page) => expect(page.getByRole('dialog').getByRole('textbox', { name: TYPED })).toHaveCount(0)
 

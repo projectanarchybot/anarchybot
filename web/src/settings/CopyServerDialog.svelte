@@ -13,7 +13,7 @@
   import Spinner from '../ui/Spinner.svelte'
 
   /** Which of the servers of the account keeps the copies: by its name, and nothing is typed. */
-  type Props = { onclose: () => void; onset: (copies: Copies) => void; onbucket?: () => void }
+  type Props = { onclose: () => void; onset: (copies: Copies) => void; onbucket: () => void }
   let { onclose, onset, onbucket }: Props = $props()
 
   const app = useApp()
@@ -78,9 +78,9 @@
     {:else if asking.busy}
       <Spinner label={t.settingsPage.loading} />
     {/if}
-    {#if onbucket}
-      <Button look="quiet" class="h-10 self-start px-2.5 max-mid:h-11" onclick={onbucket}>{t.elsewhere.bucket}</Button>
-    {/if}
+    <Button look="quiet" class="h-10 self-start px-2.5 max-mid:h-11" onclick={onbucket}>
+      {app.advanced ? t.elsewhere.bucket : t.elsewhere.storage}
+    </Button>
   </div>
 </Dialog>
 

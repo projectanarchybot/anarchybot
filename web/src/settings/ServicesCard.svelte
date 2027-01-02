@@ -33,7 +33,8 @@
 
 <SettingsCard group="servicos" {wanted}>
   {#snippet action()}
-    <IconButton icon="plus" label={t.services.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (editing = 'new')} />
+    <!-- One typed by its address is of the advanced mode: the known ones are linked by their names, with the accounts. -->
+    {#if app.advanced}<IconButton icon="plus" label={t.services.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (editing = 'new')} />{/if}
   {/snippet}
   {#if own.length === 0}<p class="text-13 text-muted">{t.services.none}</p>{/if}
   <ul class="flex flex-col gap-2">

@@ -1,11 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Notices, SettingsQuestion } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
-  import CameraCode from '../ui/CameraCode.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
@@ -66,12 +65,7 @@
 </script>
 
 {#snippet chat(phone: NonNullable<NonNullable<Notices['link']>['phone']>, label: string)}
-  <div class="flex flex-col items-center gap-3">
-    <!-- On a phone the picture would be read by the same screen: the link opens the chat there. -->
-    {#if !narrow.current}
-      <CameraCode link={phone} label={t.chatPicture.label} />
-      <p class="text-13 text-muted">{t.chatPicture.help}</p>
-    {/if}
+  <div class="flex flex-col items-center">
     <a class="finger flex h-11 items-center rounded-full surface px-4.5 font-medium" href={phone.open} target="_blank" rel="noreferrer">{label}</a>
   </div>
 {/snippet}

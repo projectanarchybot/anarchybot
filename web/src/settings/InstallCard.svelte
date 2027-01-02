@@ -17,24 +17,25 @@
       .then((said) => (links = said))
       .catch(() => undefined)
   })
+  // Where the browser offers nothing and this device has no app to download, there is no card:
+  // nothing is ever to be done by hand in its place.
+  const phone = $derived(!isIphone && (links?.android || links?.iphone) ? links : undefined)
+  const shown = $derived(install.installed || install.offered || phone !== undefined)
 </script>
 
-<SettingsCard group="instalar">
-  <p class="text-muted">{install.installed ? t.notices.installed : t.notices.installText}</p>
-  {#if !install.installed}
-    {#if install.offered}
+{#if shown}
+  <SettingsCard group="instalar">
+    <p class="text-muted">{install.installed ? t.notices.installed : t.notices.installText}</p>
+    {#if !install.installed && install.offered}
       <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => void install.ask()}>{t.notices.install}</Button>
-    {:else}
-      <!-- A browser that offers nothing to a page still installs from its own menu. -->
-      <p class="text-13 text-muted">{isIphone ? t.notices.installIphone : t.notices.installMenu}</p>
     {/if}
-  {/if}
-  {#if links?.android || links?.iphone}
-    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (showing = true)}>{t.notices.phoneApp}</Button>
-  {/if}
-</SettingsCard>
-{#if showing && links}
+    {#if phone}
+      <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (showing = true)}>{t.notices.phoneApp}</Button>
+    {/if}
+  </SettingsCard>
+{/if}
+{#if showing && phone}
   {#await phoneAppDialog() then { default: PhoneAppDialog }}
-    <PhoneAppDialog {links} onclose={() => (showing = false)} />
+    <PhoneAppDialog links={phone} onclose={() => (showing = false)} />
   {/await}
 {/if}

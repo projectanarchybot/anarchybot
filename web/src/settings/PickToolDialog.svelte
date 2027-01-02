@@ -4,22 +4,17 @@
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
-  import IconTile from '../ui/IconTile.svelte'
   import TitledModal from '../ui/TitledModal.svelte'
   import Tag from '../ui/Tag.svelte'
-  import { more } from '../ui/moreIcons'
   import Row from '../things/Row.svelte'
   import { toolLead } from './tools.svelte'
 
   type Props = {
     offers: ToolOffer[]
-    /** The person may add one of their own. */
-    ownAllowed: boolean
     oninstall: (offer: ToolOffer) => void
-    onown: () => void
     onclose: () => void
   }
-  let { offers, ownAllowed, oninstall, onown, onclose }: Props = $props()
+  let { offers, oninstall, onclose }: Props = $props()
 
   const words = $derived(t.otherTools)
   let sought = $state('')
@@ -47,18 +42,6 @@
     {:else}
       {#if sought.trim() !== ''}<li class="text-13 text-muted">{words.noMatch}</li>{/if}
     {/each}
-    {#if ownAllowed}
-      <li>
-        <button type="button" class="flex min-h-15 w-full items-center gap-3 rounded-[18px] bg-field px-3.5 text-left" onclick={onown}>
-          <IconTile icon={more.code} tone="field" />
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate text-15 font-semibold max-mid:text-16">{words.own}</span>
-            <span class="truncate text-13 text-muted">{words.ownNote}</span>
-          </span>
-          <Icon name={more.chevronRight} class="text-muted" />
-        </button>
-      </li>
-    {/if}
   </ul>
   <div class="flex flex-none justify-end pt-1">
     <Button look="quiet" onclick={onclose}>{t.close}</Button>

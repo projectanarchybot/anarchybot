@@ -11,7 +11,6 @@
   import Row from '../things/Row.svelte'
   import ConsentDialog from './ConsentDialog.svelte'
   import InstallDialog from './InstallDialog.svelte'
-  import OwnToolDialog from './OwnToolDialog.svelte'
   import PickToolDialog from './PickToolDialog.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import ToolDialog from './ToolDialog.svelte'
@@ -31,8 +30,6 @@
   let consent = $state.raw<ToolOffer | ToolInfo>()
   /** The id of the tool whose installation is on screen. */
   let watched = $state<string>()
-  /** A tool of the person on the dialog: `new` to add one. */
-  let own = $state.raw<ToolInfo | 'new'>()
   let opened = $state<string>()
 
   const look = () => void asking.run(() => tools.ask(app, { type: 'tools', look: true }))
@@ -45,16 +42,12 @@
 
   followInstall(app)
 
-  function open(tool: ToolInfo) {
-    if (tool.command === undefined) opened = tool.id
-    else own = tool
-  }
-
   function detail(tool: ToolInfo): string {
     if (tool.newer) return words.newer(tool.newer.version)
     if (tool.unasked) return words.unasked
     if (!tool.signedIn) return words.signedOut
-    return tool.version ? words.version(tool.version) : (tool.command ?? '')
+    if (tool.version) return words.version(tool.version)
+    return tool.command === undefined ? '' : words.own
   }
 
   function yes(one: ToolOffer | ToolInfo) {
@@ -77,7 +70,7 @@
   <ul class="flex flex-col gap-3">
     {#each status?.added ?? [] as tool (tool.id)}
       <li>
-        <Row view={{ lead: toolLead(tool.id), title: tool.name, sub: detail(tool) }} onopen={() => open(tool)}>
+        <Row view={{ lead: toolLead(tool.id), title: tool.name, sub: detail(tool) }} onopen={() => (opened = tool.id)}>
           {#snippet end()}
             {#if tool.newer}
               <Button class="h-11 px-4" onclick={() => (consent = tool)}>{words.update}</Button>
@@ -105,14 +98,9 @@
 {#if picking && status}
   <PickToolDialog
     offers={status.offers}
-    ownAllowed={status.ownAllowed}
     oninstall={(offer) => {
       picking = false
       consent = offer
-    }}
-    onown={() => {
-      picking = false
-      own = 'new'
     }}
     onclose={() => (picking = false)}
   />
@@ -122,9 +110,6 @@
 {/if}
 {#if watched}
   <InstallDialog id={watched} onclose={() => (watched = undefined)} />
-{/if}
-{#if own}
-  <OwnToolDialog tool={own === 'new' ? undefined : own} onclose={() => (own = undefined)} />
 {/if}
 {#if opened}
   <ToolDialog id={opened} onclose={() => (opened = undefined)} />

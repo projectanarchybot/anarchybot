@@ -3,7 +3,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pick } from './listed'
 import { photographed } from './photos'
-import { backupCard, card, dialog, disconnectTelegram, tieWhatsapp } from './regions'
+import { backupCard, card, dialog, disconnectTelegram, enterKimi, tieWhatsapp } from './regions'
+import { at, turnSimple } from './simpleMode'
 
 const first = (has: string) => async (page: Page) => page.goto(`/?scene=first&has=${has}`)
 const signIn = (page: Page) => page.getByRole('button', { name: 'Entrar no Claude' }).click()
@@ -42,8 +43,10 @@ photographed('signing in to another tool on its page', 'sc-ferramenta-entrar', a
   await card(page, 'Outras ferramentas').getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
   await dialog(page, 'Adicionar outra ferramenta').getByRole('button', { name: 'Instalar' }).first().click()
   await dialog(page, 'Instalar o Kimi Code?').getByRole('button', { name: 'Instalar' }).click()
-  await dialog(page, 'Instalando o Kimi Code').getByRole('button', { name: 'Entrar' }).click()
-  await expect(dialog(page, 'Entrar no Kimi Code')).toContainText('WXYZ-9K2Q')
+  const entering = await enterKimi(page)
+  // The page already carries the code: there is nothing to copy.
+  await expect(entering.getByRole('link', { name: 'Abrir kimi.com' })).toHaveAttribute('href', /user_code=WXYZ-9K2Q$/)
+  await expect(entering.getByRole('button', { name: /Copiar/ })).toHaveCount(0)
 })
 
 photographed('restoring a copy', 'sc-restaurar', async (page) => {
@@ -140,6 +143,8 @@ photographed('tying the chat of Telegram', 'sc-telegram', async (page) => {
   await form.getByLabel('Token do bot').fill('123456:test-token')
   await page.keyboard.press('Enter')
   await expect(form.getByRole('link', { name: 'Abrir no Telegram' })).toBeVisible()
+  // No picture for a camera: the button alone opens the chat.
+  await expect(form.getByRole('img')).toHaveCount(0)
 })
 
 photographed('tying the chat of WhatsApp', 'sc-whatsapp', async (page) => {
@@ -162,4 +167,121 @@ test('a restore that stops halfway says so, and can be tried again', async ({ pa
   await copies.getByRole('button', { name: 'Continuar' }).click()
   await expect(copies.getByRole('alert')).toBeVisible()
   await expect(copies.getByRole('button', { name: 'Continuar' })).toBeEnabled()
+})
+
+photographed('a page that does not carry the code is opened by the one button that copies it', 'sc-ferramenta-copiar', async (page) => {
+  await page.goto('/?scene=still#/configuracoes/ferramentas')
+  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Entrar', exact: true }).click()
+  await dialog(page, 'OpenCode').getByRole('button', { name: 'Entrar', exact: true }).click()
+  const entering = dialog(page, 'Entrar no OpenCode')
+  await expect(entering.getByRole('link', { name: 'Copiar código e abrir opencode.ai' })).toBeVisible()
+  await expect(entering.getByRole('button', { name: /Copiar/ })).toHaveCount(0)
+})
+
+photographed('no tool of one’s own is written by its command', 'sc-ferramentas-escolher', async (page) => {
+  await page.goto('/?scene=still#/configuracoes/ferramentas')
+  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Adicionar outra ferramenta' }).click()
+  const picker = dialog(page, 'Adicionar outra ferramenta')
+  await expect(picker.getByRole('button', { name: 'Instalar' }).first()).toBeVisible()
+  await expect(picker).not.toContainText(/Uma ferramenta sua|comando/)
+})
+
+photographed('a tool of one’s own that was there is seen and removed', 'sc-ferramenta-sua', async (page) => {
+  await page.goto('/?scene=still&tool=own#/configuracoes/ferramentas')
+  await card(page, 'Outras ferramentas').getByRole('button', { name: /^Assistente da loja/ }).click()
+  const own = dialog(page, 'Assistente da loja')
+  await expect(own.getByRole('button', { name: 'Remover ferramenta' })).toBeVisible()
+  await expect(own.getByRole('textbox')).toHaveCount(0)
+})
+
+test('the simple mode adds no service by its address', async ({ page }) => {
+  await turnSimple(page)
+  await at(page, '#/configuracoes/servicos')
+  const services = card(page, 'Outros modelos')
+  await expect(services).toBeVisible()
+  await expect(services.getByRole('button', { name: 'Novo serviço' })).toHaveCount(0)
+})
+
+test('the simple mode asks no address to go out by for a profile of the browser', async ({ page }) => {
+  await turnSimple(page)
+  await at(page, '#/configuracoes/dados')
+  await card(page, 'Navegador dos bots').getByRole('button', { name: 'Criar perfil' }).click()
+  const profile = dialog(page, 'Novo perfil')
+  await expect(profile.getByRole('textbox', { name: 'Nome' })).toBeVisible()
+  await expect(profile.getByRole('textbox', { name: 'Sair por outro endereço' })).toHaveCount(0)
+})
+
+/** The window of a storage service in the simple mode, opened from the card and with two keys typed. */
+async function storageService(page: Page) {
+  await turnSimple(page)
+  await at(page, '#/configuracoes/fora')
+  const copies = card(page, 'Backup externo')
+  await copies.getByLabel('Onde').selectOption('bucket')
+  const place = dialog(page, 'Backup externo').filter({ hasNot: page.getByRole('region') })
+  await place.getByLabel('Chave de acesso').fill('0050123456789ab0000000001')
+  await place.getByLabel('Chave secreta').fill('uma-chave-secreta')
+  return { copies, place }
+}
+
+photographed('keeping backups in a storage service by its name and two keys', 'sc-backup-servico', async (page) => {
+  const { place } = await storageService(page)
+  await expect(place.getByLabel('Serviço')).toBeVisible()
+  await expect(place.getByLabel(/Endereço|Região/)).toHaveCount(0)
+})
+
+test('a storage service is saved with the two keys alone', async ({ page }) => {
+  const { copies, place } = await storageService(page)
+  await place.getByLabel('Serviço').selectOption({ label: 'Backblaze B2' })
+  await place.getByRole('checkbox', { name: 'Guardei a chave' }).check()
+  await place.getByRole('button', { name: 'Salvar' }).click()
+  await expect(place).toHaveCount(0)
+  await expect(copies.getByLabel('Onde')).toHaveValue('bucket')
+})
+
+const noPhoneApp = async (page: Page) => page.route('**/app/android/install', (route) => route.fulfill({ json: {} }))
+
+test('where the browser offers no install and there is no app, nothing tells how', async ({ page }) => {
+  await noPhoneApp(page)
+  await page.goto('/?scene=still#/configuracoes/dispositivos')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/menu do navegador|Compartilhar/)
+  await expect(card(page, 'Instalar')).toHaveCount(0)
+})
+
+photographed('where the browser offers to install, one button does it', 'sc-instalar', async (page) => {
+  await noPhoneApp(page)
+  await page.goto('/?scene=still#/configuracoes/dispositivos')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.evaluate(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => {} })))
+  await expect(card(page, 'Instalar').getByRole('button', { name: 'Instalar' })).toBeVisible()
+  await expect(card(page, 'Instalar')).not.toContainText(/menu do navegador|Compartilhar/)
+})
+
+const refusedSleep = (page: Page, fix: string) => page.goto(`/?scene=still&awake=refused&fix=${fix}#/configuracoes/servidor`)
+const program = (page: Page) => card(page, 'O programa')
+const sleepSays = (page: Page) => expect(program(page)).not.toContainText(/Mude em Energia|configurações dele/)
+
+photographed('a sleep the computer refused is allowed by the system itself', 'sc-suspensao-permitir', async (page) => {
+  await refusedSleep(page, 'allow')
+  await expect(program(page).getByRole('button', { name: 'Permitir' })).toBeVisible()
+  await sleepSays(page)
+})
+
+test('allowing it turns the switch on', async ({ page }) => {
+  await refusedSleep(page, 'allow')
+  await program(page).getByRole('button', { name: 'Permitir' }).click()
+  await expect(program(page).getByRole('switch', { name: 'Impedir a suspensão do computador' })).toBeChecked()
+  await expect(program(page).getByRole('button', { name: 'Permitir' })).toHaveCount(0)
+})
+
+photographed('with no window to allow it in, the energy settings of the system are opened', 'sc-suspensao-ajustes', async (page) => {
+  await refusedSleep(page, 'settings')
+  await expect(program(page).getByRole('button', { name: 'Abrir ajustes' })).toBeVisible()
+  await sleepSays(page)
+})
+
+photographed('away from that computer a notice is sent to it', 'sc-suspensao-aviso', async (page) => {
+  await refusedSleep(page, 'away')
+  await program(page).getByRole('button', { name: 'Enviar aviso' }).click()
+  await expect(program(page)).toContainText('Aviso enviado.')
 })

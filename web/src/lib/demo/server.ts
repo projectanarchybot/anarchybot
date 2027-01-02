@@ -130,7 +130,6 @@ import { DemoKeptServers } from './kept-servers'
 import { DemoTrust } from './trust'
 import { servingConversation } from './serving'
 import { DemoPrepared, preparedConversations, preparedWorkspace } from './prepared'
-import { offersSignIn } from '../../engines/signIn'
 import { DemoEntries } from './entry'
 import { DemoTies } from './ties'
 import {
@@ -1536,9 +1535,7 @@ export class DemoServer implements Connection {
       case 'updateTool':
       case 'removeTool':
       case 'stopInstalling':
-      case 'tryTool':
-      case 'saveTool':
-        return this.#tools.answer(question, offersSignIn(this.#settings))
+        return this.#tools.answer(question)
       case 'setNewBot': {
         const { engine, model } = question
         return this.#setWorkspace({ models: { ...this.#workspace.models, newBot: { engine, model } } })

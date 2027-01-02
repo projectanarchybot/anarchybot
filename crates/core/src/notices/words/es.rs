@@ -18,6 +18,7 @@ pub(super) const ES: Words = Words {
     visitor_waits: "Un visitante del sitio quiere hablar con una persona.",
     sign_in_ended: "Cerró tu sesión. Entra otra vez desde la Tienda.",
     open_there: "Abre la Tienda en el computador del servidor y conecta este servicio.",
+    allow_awake: "En los ajustes, en el computador del servidor, permite impedir la suspensión.",
     bots_paused: "Los bots están en pausa. Tu mensaje queda guardado y se responde cuando vuelvan.",
     flow: [
         "Un paso se atrasó",

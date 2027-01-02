@@ -67,6 +67,23 @@
     void looking.run(async () => (upkeep = await app.ask({ type: 'setOpening', window, icon })))
   }
 
+  /** Whether the notice about the sleep was sent to who asks. */
+  let told = $state(false)
+
+  const allow = () => void looking.run(async () => (upkeep = await app.ask({ type: 'setAwake', on: true, fix: true })))
+  const tell = () =>
+    void looking.run(async () => {
+      await app.ask({ type: 'askAtTheComputer', awake: true })
+      told = true
+    })
+
+  /** What one button does about a computer that did not let itself be kept awake. */
+  const way = $derived.by(() => {
+    const fix = upkeep?.awakeFix
+    if (fix === 'away') return told ? undefined : { label: t.connectors.tellComputer, act: tell }
+    return fix && { label: fix === 'allow' ? words.allow : words.openSettings, act: allow }
+  })
+
   function restart() {
     // With nobody at work there is nothing to wait for.
     if (general.now?.atWork?.length) asking = true
@@ -134,7 +151,9 @@
           </ItemRow>
         {/if}
         {#if known.awake}
-          <ItemRow title={words.awake.name} detail={known.awake === 'refused' ? words.notTaken(capitalized(computer.this)) : words.awake[known.awake]} wrong={known.awake === 'refused'} wrap wholeTitle>
+          {const refused = $derived(known.awake === 'refused')}
+          {const said = $derived(known.awake === 'refused' ? words.notTaken(capitalized(computer.this)) : words.awake[known.awake!])}
+          <ItemRow title={words.awake.name} detail={told ? t.connectors.told : said} wrong={refused && !told} link={way} wrap wholeTitle>
             {#snippet end()}<ComputerSwitch of="awake" upkeep={known} label={words.awake.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
           </ItemRow>
         {/if}

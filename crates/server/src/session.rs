@@ -339,8 +339,12 @@ impl Session {
                 let finished = async move { oauth::finish(&app, &browser, &address).await };
                 return self.settings_later(request, false, finished);
             }
-            Command::AskAtTheComputer { name } => {
-                core.ask_at_the_computer(&name, self.who.person.clone());
+            Command::AskAtTheComputer { name, awake } => {
+                let person = self.who.person.clone();
+                match awake {
+                    true => core.ask_to_allow_awake(person),
+                    false => core.ask_at_the_computer(&name, person),
+                }
                 Ok(None)
             }
             Command::SignIn { id, client } => return self.sign_in(request, id, client),

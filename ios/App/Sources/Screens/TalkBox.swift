@@ -70,7 +70,7 @@ struct TalkBox<Box: View>: View {
         // Where the server cannot hear, and who only looks, has no microphone; nor has one during a call.
         let offered = graph.team.workspace?.voice != nil && !graph.team.watches && graph.call == nil
         VStack(spacing: 8) {
-            if denied { Failure(text: words.app_noMicrophone) }
+            if denied { Refused(text: words.app_noMicrophone) }
             ZStack {
                 // The box stays under the recording, so that the finger on its microphone is not lost.
                 box(

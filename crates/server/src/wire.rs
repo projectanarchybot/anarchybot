@@ -832,7 +832,11 @@ pub(crate) enum Command {
     },
     /// A notice to who asks, to link `name` at the computer of the server.
     AskAtTheComputer {
+        #[serde(default)]
         name: String,
+        /// The notice is about the sleep of the computer, which is allowed there.
+        #[serde(default)]
+        awake: bool,
     },
     SignOut {
         id: ConnectorId,
@@ -872,6 +876,9 @@ pub(crate) enum Command {
         on: bool,
         /// The code in the window of the program.
         code: Option<String>,
+        /// Does about a refusal what the button beside it says, at the computer of the server.
+        #[serde(default)]
+        fix: bool,
     },
     /// Whether the program opens in a window of its own, and shows its icon by the clock.
     SetOpening {
