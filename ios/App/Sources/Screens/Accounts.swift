@@ -303,7 +303,9 @@ struct CodeSteps: View {
             .boxed(radius: 14, fill: Tint.field)
         if let address = entry.address, let url = URL(string: address), url.scheme == "https" {
             let site = siteOf(address)
-            PillButton(text: entry.codeCarried ? pages.entry_open(site) : pages.entry_copyOpen(site), height: 44, wide: true) {
+            PillButton(
+                text: entry.codeCarried ? pages.entry_open(site) : pages.entry_copyOpen(site), height: 44, wide: true
+            ) {
                 if !entry.codeCarried { copyHere(theirs) }
                 open(url)
             }

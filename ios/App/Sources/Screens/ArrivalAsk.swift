@@ -18,7 +18,8 @@ struct ArrivalAsk: ViewModifier {
     func body(content: Content) -> some View {
         let shown = waiting
         content
-            .sheet(item: Binding(get: { shown }, set: { if $0 == nil, let shown { left.insert(shown.id) } })) { arrival in
+            .sheet(item: Binding(get: { shown }, set: { if $0 == nil, let shown { left.insert(shown.id) } })) {
+                arrival in
                 ArrivalSheet(arrival: arrival) { yes in
                     guard let session = graph.session else { return "offline" }
                     return await session.refusal(.answerArrival(arrival.id, yes: yes))
