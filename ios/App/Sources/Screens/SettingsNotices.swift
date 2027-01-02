@@ -145,19 +145,6 @@ func channelName(_ way: String) -> String {
     }
 }
 
-extension ServerNotices {
-    /// The chat of a channel, where the server has one.
-    func chat(of way: String) -> Tied? {
-        switch way {
-        case "telegram": bot
-        case "whatsapp": number
-        case "slack": slackBot
-        case "discord": discordBot
-        default: nil
-        }
-    }
-}
-
 /// One level for every channel at once, and by hand what each channel is told.
 private struct LevelCard: View {
     @Environment(\.pages) var pages

@@ -82,6 +82,17 @@ public struct ServerNotices: Codable, Sendable, Equatable {
     }
 
     public var level: NoticeLevel? { levelOf(push: push, chats: ways.dropFirst().map(\.kinds)) }
+
+    /// The chat of a channel, where the server has one.
+    public func chat(of way: String) -> Tied? {
+        switch way {
+        case "telegram": bot
+        case "whatsapp": number
+        case "slack": slackBot
+        case "discord": discordBot
+        default: nil
+        }
+    }
 }
 
 /// How one of the programs that run the models stands. `broken`: it is there and does not open.
