@@ -12,7 +12,8 @@ private func source(_ file: String) throws -> String {
 
 /// `wire.rs`, and the files whose commands it takes in as its own.
 private func wire() throws -> String {
-    try ["wire", "team_care", "shelf", "inside", "group", "ties", "relocating/mod"].map { try source("\($0).rs") }.joined()
+    let files = ["wire", "team_care", "shelf", "inside", "group", "ties", "relocating/mod"]
+    return try files.map { try source("\($0).rs") }.joined()
 }
 
 /// What is between the braces of an enum of the server.
