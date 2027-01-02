@@ -9,7 +9,9 @@ import kotlinx.serialization.json.put
 internal val CARE_COMMANDS =
     listOf("space", "cleanSpace", "happened", "fix", "fixing", "copies", "backUp", "downloadCopy", "removeServer", "giveUpRemoval") +
         listOf("moments", "ahead", "goBack", "answerCopyAsk") +
-        listOf("general", "lookProgram", "updateProgram", "setBotsPaused", "postponeRestart")
+        listOf("general", "lookProgram", "updateProgram", "setBotsPaused", "postponeRestart") +
+        listOf("restart", "setSelfUpdate", "setTimeZone", "setServerName", "careAlone", "setCareAlone") +
+        listOf("toolsInDay", "setToolsInDay", "setUpdates")
 
 @Serializable
 data class Space(
@@ -64,6 +66,11 @@ data class ServerProgram(
     val contained: Boolean = false,
     val busy: String? = null,
     val problem: String? = null,
+    val selfUpdate: Boolean = false,
+    /** A package of the system installed it: only whoever installs it there changes it. */
+    val packaged: Boolean = false,
+    val atNight: Boolean = false,
+    val test: Boolean = false,
     val wentBack: GoneBack? = null,
 ) {
     /** A newer version, apart from the one that was just gone back from, which is no news. */
@@ -78,6 +85,34 @@ data class GoneBack(
 @Serializable
 data class General(
     val program: ServerProgram? = null,
+    val time: ServerTime = ServerTime(),
+    /** The bots at work, which a restart waits for. */
+    val atWork: List<AtWork> = emptyList(),
+)
+
+/** The zone of the server: `fixed` when somebody chose one. */
+@Serializable
+data class ServerTime(
+    val fixed: String? = null,
+    val zone: String? = null,
+)
+
+@Serializable
+data class AtWork(
+    val agentId: String,
+    val title: String = "",
+)
+
+/** What the server resolves by itself in the calm hour. */
+@Serializable
+data class CareAlone(
+    val on: Boolean = false,
+    val space: Boolean = false,
+)
+
+@Serializable
+data class ToolsInDay(
+    val on: Boolean = false,
 )
 
 /** Whether the copies already go somewhere. */
@@ -174,4 +209,37 @@ object CareCommands {
     fun setBotsPaused(paused: Boolean) = plain("setBotsPaused") { put("paused", paused) }
 
     fun postponeRestart() = plain("postponeRestart")
+
+    /** Without `atOnce` it waits for the bots to finish. */
+    fun restart(atOnce: Boolean) = plain("restart") { put("atOnce", atOnce) }
+
+    fun setSelfUpdate(on: Boolean) = plain("setSelfUpdate") { put("on", on) }
+
+    /** Without a zone the server follows its computer. */
+    fun setTimeZone(zone: String?) = plain("setTimeZone") { put("zone", zone) }
+
+    /** With nothing written, the server goes back to the name of its computer. */
+    fun setServerName(name: String) = plain("setServerName") { put("name", name) }
+
+    fun setUpdates(
+        atNight: Boolean,
+        test: Boolean,
+    ) = plain("setUpdates") {
+        put("atNight", atNight)
+        put("test", test)
+    }
+
+    fun careAlone() = plain("careAlone")
+
+    fun setCareAlone(
+        on: Boolean,
+        space: Boolean,
+    ) = plain("setCareAlone") {
+        put("on", on)
+        put("space", space)
+    }
+
+    fun toolsInDay() = plain("toolsInDay")
+
+    fun setToolsInDay(on: Boolean) = plain("setToolsInDay") { put("on", on) }
 }

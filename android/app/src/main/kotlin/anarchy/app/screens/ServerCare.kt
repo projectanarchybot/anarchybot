@@ -1,5 +1,5 @@
-// Everything of the server in one place, each thing with the button that solves it (web/src/care):
-// the card, what putting it right found, the backups to go back to, what happened and the removal.
+// What the rows of the server open (web/src/care): what putting it right found, the backups to go back
+// to, what happened and the removal.
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
@@ -86,144 +86,8 @@ import java.time.LocalDate
 /** How often it is asked how far the looking goes. */
 private const val FIXING_MS = 700L
 
-/** And how the program fares, only while it is busy with itself. */
-private const val BUSY_MS = 1_000L
-
-private enum class CareSheet { Repair, Happened, Remove }
-
 @Composable
-internal fun ServerCareCard(
-    activity: MainActivity,
-    state: TeamState,
-    settings: ServerSettings,
-) {
-    val w = LocalWords.current
-    val pages = pageWords()
-    val colors = LocalColors.current
-    val checkup = remember { Answer<Checkup>() }
-    val space = remember { Answer<Space>() }
-    val general = remember { Answer<General>() }
-    var opened by rememberSaveable { mutableStateOf<CareSheet?>(null) }
-    var failure by rememberSaveable { mutableStateOf("") }
-
-    fun measure(command: Command) = space.ask(activity, w, command, "care", Space.serializer())
-
-    fun program(command: Command) {
-        general.failure = ""
-        general.ask(activity, w, command, "general", General.serializer())
-    }
-
-    fun look() {
-        checkup.ask(activity, w, Commands.checkup(), "care", Checkup.serializer())
-        measure(CareCommands.space())
-    }
-    LaunchedEffect(Unit) {
-        look()
-        program(CareCommands.general())
-    }
-    val now = general.value?.program
-    LaunchedEffect(now?.busy) {
-        while (now?.busy != null) {
-            delay(BUSY_MS)
-            program(CareCommands.general())
-        }
-    }
-
-    val paused = state.workspace?.botsPaused == true
-    Card {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Icon(Icons.server, colors.green, size = 24.dp)
-            val name = state.workspace?.serverName ?: pages.settingsPage_groups["tudo"].orEmpty()
-            Title(name, Modifier.weight(1f), LetterSizes.s16)
-            checkup.value?.let {
-                if (it.problems.isEmpty()) {
-                    Tag(pages.care_server_fine, "green", dot = true)
-                } else {
-                    Tag(pages.care_server_attention, "orange")
-                }
-            }
-        }
-        Failure(failure.ifEmpty { general.failure.ifEmpty { space.failure } })
-        ProgramEntry(now, ::program)
-        val backup = settings.backup
-        val copied =
-            when {
-                backup == null -> pages.settingsPage_loading
-                backup.failed -> pages.backup_failed
-                else -> backup.at?.let { writtenAt(it) } ?: pages.backup_none
-            }
-        Entry(pages.care_server_copy, copied, wrong = backup?.failed == true, weight = FontWeight.SemiBold) {
-            Button(pages.care_server_copyNow, {
-                failure = ""
-                activity.change(CareCommands.backUp(), { failure = it }) {
-                    activity.graph.tell { read(PageQuestions.settings) }
-                }
-            }, height = 44.dp)
-        }
-        val room = space.value
-        val free =
-            room?.let {
-                val left = w.fileSize((it.total - it.used).coerceAtLeast(0))
-                if (it.cleanable > 0) {
-                    pages.care_server_freeAndCleanable(left, w.fileSize(it.cleanable))
-                } else {
-                    pages.care_server_free(left)
-                }
-            } ?: pages.settingsPage_loading
-        Entry(pages.care_server_space, free, weight = FontWeight.SemiBold) {
-            if (room != null && room.cleanable > 0) {
-                Button(pages.care_server_clean, { measure(CareCommands.cleanSpace()) }, height = 44.dp)
-            }
-        }
-        val help = if (paused) pages.care_server_pausedHelp else pages.care_server_pauseHelp
-        Switch(pages.care_server_bots, !paused, help) { on -> program(CareCommands.setBotsPaused(!on)) }
-        Divider()
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Button(pages.care_fixing_title, { opened = CareSheet.Repair }, Modifier.weight(1f).testTag("repair"))
-            Button(pages.care_happened_title, { opened = CareSheet.Happened }, Modifier.weight(1f), Look.Quiet)
-        }
-        Button(pages.care_removing_open, { opened = CareSheet.Remove }, Modifier.fillMaxWidth(), Look.Quiet)
-    }
-
-    when (opened) {
-        CareSheet.Repair -> RepairSheet(activity, settings, { opened = null }, ::look)
-        CareSheet.Happened -> HappenedSheet(activity) { opened = null }
-        CareSheet.Remove -> RemoveSheet(activity, state, settings) { opened = null }
-        null -> {}
-    }
-}
-
-@Composable
-private fun ProgramEntry(
-    program: ServerProgram?,
-    ask: (Command) -> Unit,
-) {
-    val pages = pageWords()
-    val newer = program?.newer
-    val problem = program?.problem
-    val said =
-        when {
-            program == null -> pages.settingsPage_loading
-            problem != null -> pages.general_problems[problem].orEmpty()
-            program.busy == "updating" -> pages.general_updating
-            newer != null -> pages.general_ready(newer)
-            program.lookedAt != null && program.wentBack == null -> pages.care_server_upToDate(program.version)
-            else -> pages.general_version(program.version)
-        }
-    Entry(pages.care_server_program, said, wrong = problem != null, weight = FontWeight.SemiBold) {
-        // The image of a container is changed where it is run.
-        if (program != null && !program.contained) {
-            val update = program.latest != null
-            val label = if (update) pages.general_update else pages.general_look
-            Button(label, {
-                ask(if (update) CareCommands.updateProgram() else CareCommands.lookProgram())
-            }, height = 44.dp, enabled = program.busy == null)
-        }
-    }
-}
-
-@Composable
-private fun RepairSheet(
+internal fun RepairSheet(
     activity: MainActivity,
     settings: ServerSettings,
     onClose: () -> Unit,
@@ -305,7 +169,7 @@ private fun RepairSheet(
 
 /** The backups to go back to: one is chosen, what leaves with it is read, and only then it is done. */
 @Composable
-private fun BackupSheet(
+internal fun BackupSheet(
     activity: MainActivity,
     copies: List<KeptBackup>,
     onClose: () -> Unit,
@@ -491,7 +355,7 @@ private fun told(mark: ServerMark): Happening? {
 }
 
 @Composable
-private fun HappenedSheet(
+internal fun HappenedSheet(
     activity: MainActivity,
     onClose: () -> Unit,
 ) {
@@ -534,7 +398,7 @@ private fun HappenedSheet(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun RemoveSheet(
+internal fun RemoveSheet(
     activity: MainActivity,
     state: TeamState,
     settings: ServerSettings,

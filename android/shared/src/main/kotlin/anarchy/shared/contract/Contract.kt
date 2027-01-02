@@ -212,6 +212,8 @@ data class Workspace(
     val calls: Boolean = false,
     /** What the person called the computer of the server, once they named it. */
     val serverName: String? = null,
+    /** Whether somebody chose that name, and it is not only the computer's. */
+    val serverNamed: Boolean = false,
     /** The account of the service, for the owner of a program that has one. */
     val anywhere: Anywhere? = null,
     val botsPaused: Boolean = false,

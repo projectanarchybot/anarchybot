@@ -161,7 +161,8 @@ object BotPageCommands {
         }
     }
 
-    fun deeds(agentId: String) = plain("deeds") { put("agentId", agentId) }
+    /** Without a bot, what all of them did for the person. */
+    fun deeds(agentId: String?) = plain("deeds") { agentId?.let { put("agentId", it) } }
 
     fun undoDeed(id: String) = plain("undoDeed") { put("id", id) }
 

@@ -61,6 +61,7 @@ internal fun deedSaid(
         "site" -> pages.deeds_kinds_site(title)
         "adjusted" -> pages.deeds_kinds_adjusted(pages.adjust_names[title] ?: title)
         "learned" -> pages.deeds_kinds_learned(title)
+        "paid" -> pages.deeds_kinds_paid(title)
         "helpEntered" -> pages.deeds_kinds_helpEntered()
         "helpPace" -> pages.deeds_kinds_helpPace()
         "helpDefaults" -> pages.deeds_kinds_helpDefaults()
@@ -74,13 +75,16 @@ private fun comesBack(deed: Deed): Boolean = deed.back == "undo" || deed.back ==
 internal fun DeedsCard(
     activity: MainActivity,
     state: TeamState,
-    id: String,
+    /** Without one, what every bot did for the person. */
+    id: String?,
 ) {
     val pages = pageWords()
     val colors = LocalColors.current
     // Asked again as the bots go on working.
     LaunchedEffect(id, state.workspace) { activity.graph.tell { read(PageQuestions.deeds(id)) } }
-    val deeds = state.readAs("deeds:$id", ListSerializer(Deed.serializer()))
+    val deeds = state.readAs("deeds:${id.orEmpty()}", ListSerializer(Deed.serializer()))
+    // The bot whose deeds alone show, chosen among those of all.
+    var only by rememberSaveable { mutableStateOf<String?>(null) }
     var undoable by rememberSaveable { mutableStateOf(false) }
     var filtering by rememberSaveable { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
@@ -107,7 +111,7 @@ internal fun DeedsCard(
     }
     TitledCard(Icons.history, "violet", pages.deeds_title, filter) {
         Failure(failure)
-        val shown = deeds.orEmpty().filter { !undoable || comesBack(it) }
+        val shown = deeds.orEmpty().filter { (!undoable || comesBack(it)) && (only == null || it.agentId == only) }
         if (deeds != null && shown.isEmpty()) Say(pages.deeds_none, size = LetterSizes.s13, color = colors.muted)
         shown.groupBy { dayName(it.at) }.forEach { (day, done) ->
             Say(day, size = LetterSizes.s13, color = colors.muted, weight = FontWeight.Medium)
@@ -145,11 +149,20 @@ internal fun DeedsCard(
         }
     }
     if (filtering) {
+        val bots =
+            if (id == null) {
+                deeds.orEmpty().mapNotNull { it.agentId }.distinct().map { bot -> Choice(state.agent(bot).name) { only = bot } }
+            } else {
+                emptyList()
+            }
         val choices =
             listOf(
-                Choice(pages.deeds_everything) { undoable = false },
+                Choice(pages.deeds_everything) {
+                    undoable = false
+                    only = null
+                },
                 Choice(pages.deeds_undoable) { undoable = true },
-            )
+            ) + bots
         Menu(pages.deeds_filter, choices, { filtering = false })
     }
 }

@@ -88,15 +88,14 @@ internal fun ServerSection(
     state: TeamState,
     settings: ServerSettings?,
 ) {
-    // Coming in again makes a new session, which is asked too; what was open in the card stays.
+    // Coming in again makes a new session, which is asked too; what was open stays.
     val care = rememberSaveableStateHolder()
     if (state.owns) {
         if (settings == null) {
             Loading()
         } else {
-            care.SaveableStateProvider(state.workspace?.serverName.orEmpty()) { ServerCareCard(activity, state, settings) }
+            care.SaveableStateProvider(state.workspace?.serverName.orEmpty()) { ServerRows(activity, state, settings) }
         }
-        ServerNameLine(activity, state)
     }
     if (state.manages) ReportsCard(activity, state)
 }

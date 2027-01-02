@@ -83,7 +83,7 @@ object PageQuestions {
 
     fun botPeople(agentId: String) = Question("botPeople:$agentId", "botPeople", BotPageCommands.botPeople(agentId))
 
-    fun deeds(agentId: String) = Question("deeds:$agentId", "deeds", BotPageCommands.deeds(agentId))
+    fun deeds(agentId: String?) = Question("deeds:${agentId.orEmpty()}", "deeds", BotPageCommands.deeds(agentId))
 
     fun madeBy(agentId: String) = Question("madeBy:$agentId", "made", BotPageCommands.madeBy(agentId))
 
