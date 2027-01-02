@@ -21,7 +21,7 @@ import anarchy.shared.contract.Command
 import anarchy.shared.contract.Kept
 import anarchy.shared.contract.KeptCommands
 import anarchy.shared.contract.MailAccount
-import anarchy.shared.contract.PageQuestions
+import anarchy.shared.state.PageQuestions
 import anarchy.shared.contract.SitePassword
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes

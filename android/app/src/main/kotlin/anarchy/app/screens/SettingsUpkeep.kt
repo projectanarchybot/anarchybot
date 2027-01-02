@@ -176,13 +176,13 @@ internal fun TightCard(
 
     TitledCard(Icons.shield, "green", pages.settingsPage_groups["aperto"].orEmpty()) {
         Failure(failure)
-        Entry(pages.tight_keep, if (kept > 0) pages.tight_keeping(kept) else pages.tight_keepingNothing) {
+        Entry(pages.tight_keep, if (kept > 0) pages.tight_keeping("$kept") else pages.tight_keepingNothing) {
             Button(pages.tight_change, { changing = "kept" }, Modifier.described(pages.tight_changeKept))
         }
         val said =
             spare?.let {
                 val name = spareName(models, it, pages)
-                if (settings.spareAt > 0) pages.tight_answersFrom(name, settings.spareAt) else pages.tight_answers(name)
+                if (settings.spareAt > 0) pages.tight_answersFrom(name, "${settings.spareAt}") else pages.tight_answers(name)
             }
         Entry(pages.tight_spare, said ?: pages.tight_noSpareNow) {
             Button(pages.tight_change, { changing = "spare" }, Modifier.described(pages.tight_changeSpare))
