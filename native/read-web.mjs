@@ -104,8 +104,8 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'way.title', 'rules', 'deeds.title', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'conversing.cards',
   'conversing.cardsNote', 'models.areConnected', 'models.noneConnected', 'models.connected',
   // The settings, a section for each subject.
-  'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'standing', 'vault.note',
-  'sites.listNote', 'sites.dataNote', 'ties.notes.help', 'ties.tell', 'places.note',
+  'settingsSections', 'notices.chimeHelp', 'way.opensHelp', 'standing', 'vault',
+  'sites', 'ties.notes', 'keepEmpty', 'ties.tell', 'places.note',
   // What the screens of the settings that used to open the web say.
   'leaving', 'care.alone', 'preparing.server.change', 'preparing.server.name', 'preparing.server.help',
   'preparing.server.unnamed', 'general.selfUpdate', 'general.selfUpdateHelp', 'general.available', 'general.restart',

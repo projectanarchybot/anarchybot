@@ -408,6 +408,7 @@ class PagesTest : Walking("pages") {
         awayAndBack()
         askingOfTheBots()
         tryingTheChannels()
+        keepingThings()
         seeingToTheMachine()
 
         node(tag("people")).performScrollTo()
@@ -506,6 +507,57 @@ class PagesTest : Walking("pages") {
         close()
         goBack()
     }
+
+    /** What the bots write into pages and use without seeing: kept, shown and taken away again. */
+    private fun keepingThings() {
+        openSection("dados")
+        reach(hasText(pages.sites_hiddenWords))
+        node(hasSetTextAction() and hasContentDescription(pages.sites_wordToHide)).performTextInput("cascata")
+        reach(tag("hideWord"))
+        await(hasText(pages.sites_hiddenOne(1)))
+        picture("dados-escondidas")
+        everythingIsNamed()
+        reach(hasText(pages.sites_unhide))
+        awaitGone(hasText(pages.sites_hiddenOne(1)))
+        close()
+        reach(hasText(pages.sites_card))
+        written(pages.sites_cardNumber, "4111111111111111")
+        written(pages.sites_holder, "MARINA")
+        written(pages.sites_expiry, "12/39")
+        written(pages.sites_eachLimit, "50")
+        picture("dados-cartao")
+        everythingIsNamed()
+        reach(hasText(pages.sites_keepIt))
+        await(hasText(pages.sites_cardEnding("1111")))
+        press(hasContentDescription(pages.sites_add))
+        written(pages.sites_site, "exemplo.com")
+        written(pages.sites_user, "marina")
+        written(pages.sites_password, "uma-senha-longa")
+        picture("dados-senha")
+        everythingIsNamed()
+        reach(hasText(pages.sites_keepIt))
+        await(hasText("exemplo.com"))
+        press(hasContentDescription(pages.vault_add))
+        written(pages.form_name, "Chave de exemplo")
+        written(pages.vault_value, "valor-1234")
+        reach(hasText(pages.form_save))
+        await(hasText("•••• 1234"))
+        picture("dados")
+        everythingIsNamed()
+        largeAndBack("dados")
+        reach(hasContentDescription(pages.sites_more("exemplo.com")))
+        reach(hasText(pages.sites_forget))
+        await(hasText(pages.sites_forgetTitle("exemplo.com")))
+        picture("dados-esquecer")
+        reach(hasText(pages.sites_forget) and hasClickAction())
+        awaitGone(hasText("exemplo.com"))
+        goBack()
+    }
+
+    private fun written(
+        field: String,
+        text: String,
+    ) = node(hasSetTextAction() and hasContentDescription(field)).performTextInput(text)
 
     private fun seeingToTheMachine() {
         openSection("servidor")

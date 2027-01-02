@@ -188,6 +188,7 @@ data class ServerSettings(
     val programs: String? = null,
     val backup: LastCopy? = null,
     val terminal: TerminalState? = null,
+    val secrets: List<Secret> = emptyList(),
 )
 
 /** The part of the copies the card of the server shows. */

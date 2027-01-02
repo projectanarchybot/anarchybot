@@ -31,6 +31,7 @@ import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
+import anarchy.shared.things.SettingsCard
 import anarchy.shared.things.SettingsSection
 import anarchy.shared.things.dollars
 import anarchy.shared.things.findSettings
@@ -141,6 +142,20 @@ private fun SettingsPage(
 }
 
 @Composable
+private fun DataSection(
+    activity: MainActivity,
+    state: TeamState,
+) {
+    val reader = state.settingsReader()
+    if (SettingsCard.DADOS.has(reader)) DataCard(activity)
+    if (SettingsCard.SENHAS.has(reader)) PasswordsCard(activity, state)
+    if (SettingsCard.NOTAS.has(reader)) NotesCard(activity)
+    if (SettingsCard.COFRE.has(reader)) VaultCard(activity, state)
+    // Who owns the server has the old conversations with it; for the others they are among their data.
+    if (!state.owns && state.participates) LeavingCard(activity)
+}
+
+@Composable
 private fun SectionBody(
     activity: MainActivity,
     state: TeamState,
@@ -157,8 +172,7 @@ private fun SectionBody(
         SettingsSection.DISPOSITIVOS -> DevicesSection(activity, state, settings)
         SettingsSection.PROVEDORES -> ProvidersSection(activity, state, settings)
         SettingsSection.SERVIDOR -> ServerSection(activity, state, settings)
-        // Who owns the server has the old conversations with it; for the others they are among their data.
-        SettingsSection.DADOS -> if (!state.owns && state.participates) LeavingCard(activity)
+        SettingsSection.DADOS -> DataSection(activity, state)
         // Only the web has what is in this one, and the people are a page of their own.
         SettingsSection.BOTS, SettingsSection.PESSOAS -> {}
     }
