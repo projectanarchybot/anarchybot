@@ -14,7 +14,12 @@ extension FlowsTests {
         try aRuleAddedAndRemoved()
         try tryingTheChannels()
         try seeingToTheMachine("")
-        try inOtherLooks { try seeingToTheMachine($0) }
+        try aPasswordKeptAndForgotten()
+        try seeingToWhatIsKept("")
+        try inOtherLooks {
+            try seeingToTheMachine($0)
+            try seeingToWhatIsKept($0)
+        }
         XCTAssertEqual(nameless, [])
     }
 
@@ -116,5 +121,62 @@ extension FlowsTests {
         tap(button(said.close))
         gone(element("careAlone"))
         outOfSettings()
+    }
+
+    private func aPasswordKeptAndForgotten() throws {
+        let pages = pageWords(for: "pt")
+        let site = "exemplo.com"
+        toSettings("dados")
+        tap(element("addPassword"))
+        write(site, in: pages.sites_site)
+        write("marina", in: pages.sites_user)
+        write("uma senha", in: pages.sites_password)
+        picture("configuracoes-senha-nova")
+        try everythingIsNamed(on: "configuracoes-senha-nova", underASheet: true)
+        tap(element("keep"))
+        let menu = button(pages.sites_more(site))
+        seen(menu)
+        picture("configuracoes-senha-guardada")
+        tap(menu)
+        tap(button(pages.sites_forget))
+        tap(element("confirm"))
+        gone(menu)
+        outOfSettings()
+    }
+
+    /// Each form opened, looked at and closed with nothing changed.
+    private func seeingToWhatIsKept(_ look: String) throws {
+        let pages = pageWords(for: "pt")
+        toSettings("dados")
+        picture("configuracoes-dados-cartoes\(look)")
+        try leftBy(said.cancel, "data-contact", showing: element(pages.sites_name), "configuracoes-contato\(look)")
+        try leftBy(said.cancel, "data-card", showing: element("cardNumber"), "configuracoes-cartao\(look)")
+        outOfSettings()
+        toSettings("dispositivos")
+        seen(element("downloadRecord"))
+        picture("configuracoes-registro\(look)")
+        outOfSettings()
+        toSettings("bots")
+        try leftBy(said.cancel, "changeAtOnce", showing: element("keep"), "configuracoes-ritmo\(look)")
+        outOfSettings()
+        toSettings("provedores")
+        try leftBy(said.cancel, "changeKept", showing: element("keep"), "configuracoes-aperto\(look)")
+        outOfSettings()
+        toSettings("servidor")
+        seen(element("copyElsewhere"))
+        picture("configuracoes-backup-externo\(look)")
+        outOfSettings()
+        toSettings("perfil")
+        try leftBy(said.cancel, "editProfile", showing: element("yourName"), "configuracoes-voce\(look)")
+        outOfSettings()
+    }
+
+    private func leftBy(_ leave: String, _ identifier: String, showing shown: XCUIElement, _ name: String) throws {
+        tap(element(identifier))
+        seen(shown)
+        picture(name)
+        try everythingIsNamed(on: name, underASheet: true)
+        tap(button(leave))
+        gone(shown)
     }
 }

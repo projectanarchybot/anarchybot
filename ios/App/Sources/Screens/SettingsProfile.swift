@@ -17,9 +17,11 @@ struct ProfilePart: View {
     @Environment(\.pages) var pages
     @Environment(\.openURL) var open
     let graph: Graph
+    @State var editing = false
 
     var body: some View {
         who
+            .sheet(isPresented: $editing) { YouSheet(graph: graph) }
         FromServer(
             graph: graph, answers: MyYear.self, command: .myYear(offset: TimeZone.current.secondsFromGMT() / 60),
             field: "myYear"
@@ -48,11 +50,8 @@ struct ProfilePart: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            PillButton(text: pages.youCard_edit, height: 44) {
-                if let url = graph.web(webSettings(SettingsSection.perfil.rawValue)) { open(url) }
-            }
-            .accessibilityHint(words.app_opensBrowser)
-            .accessibilityIdentifier("editProfile")
+            PillButton(text: pages.youCard_edit, height: 44) { editing = true }
+                .accessibilityIdentifier("editProfile")
         }
     }
 }

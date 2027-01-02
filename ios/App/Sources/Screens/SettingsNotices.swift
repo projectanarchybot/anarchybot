@@ -27,7 +27,7 @@ struct NoticesPart: View {
     }
 }
 
-/// This phone first, and then the chats, which are connected on the web.
+/// This phone first, and then the chats notices may go to.
 private struct ChannelsCard: View {
     @Environment(\.words) var words
     @Environment(\.pages) var pages
@@ -36,16 +36,22 @@ private struct ChannelsCard: View {
     let trials: [Trial]
     let untried: String
     @State var denied = false
+    @State var opened: ChatOpened?
 
     var body: some View {
         Card(spacing: 4) {
             Title(pages.settingsPage_groups["onde"] ?? "", size: Letters.s16)
             if denied { Refused(text: words.app_noticesDenied) }
             thisPhone
-            if graph.team.owns {
-                FromServer(graph: graph, answers: ServerSettings.self, command: .settings(), field: "settings") {
-                    settings, _ in
-                    if let notices = settings.notices { chats(notices) }
+            FromServer(graph: graph, answers: ServerSettings.self, command: .settings(), field: "settings") {
+                settings, change in
+                if let notices = settings.notices {
+                    chats(notices)
+                        .sheet(item: $opened) { chat in ChatSheet(graph: graph, way: chat.id) }
+                        // What was done there is asked again.
+                        .onChange(of: opened == nil) { _, closed in
+                            if closed { change([]) }
+                        }
                 }
             }
             if graph.team.who.participates { TellRow(graph: graph) }
@@ -75,23 +81,32 @@ private struct ChannelsCard: View {
     }
 
     private func chats(_ notices: ServerNotices) -> some View {
+        let owns = graph.team.owns
         let more = graph.team.who.advanced
+        // Whoever is not the owner sees what is already connected, to tie their own chat.
         let shown = chatWays.filter { way in
-            way == "telegram" || (way == "whatsapp" && more) || notices.chat(of: way) != nil
+            owns && (way == "telegram" || (way == "whatsapp" && more)) || notices.chat(of: way) != nil
         }
-        return ForEach(shown, id: \.self) { way in
-            let chat = notices.chat(of: way)
-            // With something wrong, or not yet tied, the web says what: here only that it opens there.
-            let stands =
-                chat.map { $0.tied && $0.error == nil ? pages.models_connected : words.app_opensOnWeb }
-                ?? pages.notices_notConnected
-            SettingsRow(title: channelName(way), note: stands) {
-                BrandMark(brand: brandOf(way), size: 28) { EmptyView() }
-            } action: {
-                if let url = graph.web(webSettings(SettingsSection.avisos.rawValue)) { open(url) }
+        return VStack(spacing: 4) {
+            ForEach(shown, id: \.self) { way in
+                let chat = notices.chat(of: way)
+                let stands =
+                    chat.map { $0.tied && $0.error == nil ? pages.models_connected : pages.notices_waitingChat }
+                    ?? pages.notices_notConnected
+                // Where keys are to be typed, which only the owner has, it is done on the web.
+                let here = chat != nil || (way == "telegram" && notices.link != nil)
+                SettingsRow(title: channelName(way), note: here ? stands : words.app_opensOnWeb) {
+                    BrandMark(brand: brandOf(way), size: 28) { EmptyView() }
+                } action: {
+                    if here {
+                        opened = ChatOpened(id: way)
+                    } else if let url = graph.web(webSettings(SettingsSection.avisos.rawValue)) {
+                        open(url)
+                    }
+                }
+                .accessibilityHint(here ? "" : words.app_opensBrowser)
+                .accessibilityIdentifier("chat-\(way)")
             }
-            .accessibilityHint(words.app_opensBrowser)
-            .accessibilityIdentifier("chat-\(way)")
         }
     }
 
@@ -111,6 +126,10 @@ private struct ChannelsCard: View {
         guard let why = trial.why else { return pages.notices_arrived(at) }
         return pages.notices_missed(at, pages.notices_missedWhy[why] ?? why)
     }
+}
+
+struct ChatOpened: Identifiable {
+    let id: String
 }
 
 /// The chats a notice may go to, in the order they are listed.

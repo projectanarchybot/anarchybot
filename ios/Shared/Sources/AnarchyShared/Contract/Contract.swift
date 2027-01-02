@@ -18,12 +18,22 @@ public struct Person: Codable, Sendable, Equatable, Identifiable {
     public var at: String?
 }
 
+/// One who is in, as the screens draw them.
+public struct PersonFace: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    @Lenient public var name: String = ""
+    public var color: String?
+    /// When the photo was taken, absent while there is none.
+    public var photo: Int64?
+}
+
 public struct Mode: Codable, Sendable, Equatable {
     public var personId: String
     public var assistantId: String?
     public var callsMe: String?
     /// Whether the person turned the advanced mode on.
     public var advanced: Bool?
+    public var hidesReading: Bool?
 }
 
 public struct Agent: Codable, Sendable, Equatable, Identifiable {
@@ -128,6 +138,7 @@ public struct Project: Codable, Sendable, Equatable {
 public struct Workspace: Codable, Sendable, Equatable {
     public var me: Me?
     @Lenient public var people: [Person] = []
+    @Lenient public var faces: [PersonFace] = []
     public var project: Project?
     /// Every project, whose folders a bot may be given to work in.
     @Lenient public var projects: [Project] = []

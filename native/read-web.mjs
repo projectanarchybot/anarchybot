@@ -65,7 +65,8 @@ const TABLES = [
   'otherTools.failed', 'background.ways', 'background.scenes', 'shop.kinds', 'shop.subjects', 'shop.listing', 'shop.levels', 'connectors.errors', 'care.fixing.parts', 'care.fixing.account', 'care.fixing.why', 'care.happened.out', 'general.problems', 'settingsSections.names', 'settingsSections.notes', 'finding.words',
   'notices.chimes', 'inside.aboutNames', 'settingsSections.about', 'ties.tell.kinds', 'ties.tell.results', 'notices.places', 'notices.missedWhy',
   'ties.tell.states', 'leaving.months', 'leaving.audioDays',
-  'sites.certificate.problems', 'record.place',
+  'sites.certificate.problems', 'record.place', 'notices.linkFailed', 'notices.tieFailed', 'notices.errors', 'notices.numberErrors',
+  'notices.setup.problems', 'youCard.colors',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Map([
@@ -100,8 +101,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'notices.arrived', 'notices.missed', 'notices.places', 'notices.missedWhy', 'notices.onTelegram', 'notices.onWhatsapp', 'notices.onApp', 'notices.notConnected', 'notices.exceptions',
   'offering.ofBot', 'offering.approval', 'offering.topics', 'offering.spends', 'offering.title', 'offering.reach',
   'offering.calm', 'offering.normal', 'offering.active', 'offering.halved', 'offering.howMany', 'offering.quiet',
-  'offering.quietDetail', 'offering.quietOff', 'offering.quietFrom', 'offering.quietTo', 'profileYear', 'youCard.title',
-  'youCard.edit', 'youCard.forBots', 'outOfOffice', 'helpDesk.title', 'helpDesk.note', 'mode.title', 'mode.help',
+  'offering.quietDetail', 'offering.quietOff', 'offering.quietFrom', 'offering.quietTo', 'profileYear', 'youCard', 'outOfOffice', 'helpDesk.title', 'helpDesk.note', 'mode.title', 'mode.help',
   'way.title', 'rules', 'deeds.title', 'inside.about', 'inside.aboutNames', 'inside.aboutNote', 'conversing.cards',
   'conversing.cardsNote', 'models.areConnected', 'models.noneConnected', 'models.connected',
   // The settings, a section for each subject.
@@ -119,7 +119,15 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'general.stopNamed', 'places.on', 'places.stopped', 'places.strange', 'places.strangeNote', 'places.preparing',
   'places.useElsewhere', 'places.leave', 'places.end', 'places.comeBack', 'places.enter', 'places.enterNote', 'elsewhere',
   'servers.thisOne', 'servers.here', 'servers.open', 'servers.options', 'servers.apart', 'servers.version',
-  'servers.awaySince', 'servers.ofAccount', 'servers.noneToMove', 'servers.other', 'servers.add', 'servers.move']
+  'servers.awaySince', 'servers.ofAccount', 'servers.noneToMove', 'servers.other', 'servers.add', 'servers.move', 'chatPicture.open', 'notices.connect',
+  'notices.linkTelegram', 'notices.linkAgain', 'notices.linkSteps', 'notices.linkTrust', 'notices.linkFailed',
+  'notices.linkNotYet', 'notices.openWhatsapp', 'notices.readyThere', 'notices.codeGone', 'notices.newCode',
+  'notices.untie', 'notices.untieTitle', 'notices.untieText', 'notices.chatWith', 'notices.chatWithNumber',
+  'notices.shown', 'notices.shownWhatsapp', 'notices.appShown', 'notices.errors', 'notices.numberErrors',
+  'notices.appErrors', 'notices.waitingChat', 'notices.disconnect', 'notices.disconnectTitle',
+  'notices.disconnectText', 'notices.disconnectNumberTitle', 'notices.disconnectNumberText', 'notices.openApp',
+  'notices.tapNumber', 'notices.writeThere', 'notices.findBot', 'notices.tieFailed', 'notices.deleteBot',
+  'notices.deleteThere', 'notices.setup']
 /** What only the stores of the apps say: the words the web reads with its first screens stay as they were. */
 const OF_THE_STORE = ['shop', 'ready.cards', 'ready.may',
   'ready.put', 'ready.putNamed', 'ready.owned', 'ready.bots', 'ready.none', 'ready.nothingNew',

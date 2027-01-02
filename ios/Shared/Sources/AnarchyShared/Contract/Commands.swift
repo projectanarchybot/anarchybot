@@ -12,6 +12,7 @@ let commandsSent =
     + backgroundCommandsSent + talkingCommandsSent + botCommandsSent + careCommandsSent + storeCommandsSent
     + mineCommandsSent + keptCommandsSent
     + workCommandsSent + reachCommandsSent
+    + tiesCommandsSent
 
 public struct Command: Sendable, Equatable {
     public var type: String

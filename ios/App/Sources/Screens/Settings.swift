@@ -303,6 +303,7 @@ extension SettingsRow where Lead == EmptyView {
 struct Initial: View {
     let name: String
     let size: Double
+    var fill = Tint.pink
 
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
@@ -310,7 +311,7 @@ struct Initial: View {
             .font(.system(size: size * 0.45, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Tint.pink, in: Circle())
+            .background(fill, in: Circle())
             .accessibilityHidden(true)
     }
 }

@@ -46,8 +46,18 @@ public func levelOf(push: NoticeKinds, chats: [NoticeKinds]) -> NoticeLevel? {
 
 public struct Tied: Codable, Sendable, Equatable {
     @Lenient public var tied: Bool = false
-    /// What is wrong with it, which the web says in full.
     public var error: String?
+    /// The name of the bot, or the number of WhatsApp.
+    @Lenient public var name: String = ""
+    @Lenient public var number: String = ""
+    /// Carried by the link of Telegram while it is tied to nobody, and written in the chat of WhatsApp.
+    public var code: String?
+    /// Of Telegram: a link that opens the chat with the code typed.
+    public var phone: ChatOpening?
+    /// Of Slack and of Discord, while the chat is to be tied.
+    public var open: String?
+    public var wait: ChatWaiting?
+    public var setup: NumberSetup?
 }
 
 public struct ServerNotices: Codable, Sendable, Equatable {
@@ -60,6 +70,7 @@ public struct ServerNotices: Codable, Sendable, Equatable {
     public var number: Tied?
     public var slackBot: Tied?
     public var discordBot: Tied?
+    public var link: TelegramOffer?
 
     /// The channels there are: the browsers, and each chat that is connected.
     public var ways: [(way: String, kinds: NoticeKinds)] {
