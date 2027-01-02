@@ -84,7 +84,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'browser.proof', 'sharing', 'trust', 'botUse', 'deeds', 'divides', 'adjust.names', 'livePages.tabs', 'livePages.made',
   'livePages.kinds', 'livePages.pin', 'livePages.unpin', 'livePages.nothingMade', 'skills.title', 'otherTools.ownChoice', 'namedRoles', 'meanwhile',
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
-  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
+  'general.upToDate', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account',
   'entry', 'otherTools.install', 'otherTools.update', 'otherTools.stop', 'otherTools.enter', 'otherTools.retry', 'otherTools.failed',
   'arrival', 'door.ask', 'door.title', 'door.refused', 'payAlone.upTo', 'conversing.reply', 'conversing.drop', 'conversing.about', 'background',
   'care.server', 'care.fixing', 'care.happened', 'care.removing', 'care.restart', 'care.paused', 'care.checkup.server.fromTo',
