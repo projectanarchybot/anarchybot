@@ -195,11 +195,13 @@ private struct PasswordSheet: View {
     }
 
     private func asked() -> [Command] {
-        [.putSitePassword(
-            SiteEntry(
-                id: kept?.id ?? newId(), site: site.trimmingCharacters(in: .whitespaces), user: user,
-                password: password, agentIds: agentIds, byMail: byMail, askEach: askEach),
-            codeKey: codeKeySent(codeKey, kept: kept?.hasKey == true))]
+        [
+            .putSitePassword(
+                SiteEntry(
+                    id: kept?.id ?? newId(), site: site.trimmingCharacters(in: .whitespaces), user: user,
+                    password: password, agentIds: agentIds, byMail: byMail, askEach: askEach),
+                codeKey: codeKeySent(codeKey, kept: kept?.hasKey == true))
+        ]
     }
 
     @ViewBuilder

@@ -59,7 +59,7 @@ struct YouSheet: View {
             preview
             let had = face?.photo != nil && !dropped || photo != nil
             PillButton(text: had ? pages.youCard_changePhoto : pages.youCard_putPhoto, wide: true) { picking = true }
-            .accessibilityIdentifier("putPhoto")
+                .accessibilityIdentifier("putPhoto")
             if unreadable { Failure(text: pages.youCard_photoFailed) }
             if had {
                 PillButton(text: pages.youCard_dropPhoto, fill: .quiet, wide: true) {
