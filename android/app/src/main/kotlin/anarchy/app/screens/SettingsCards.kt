@@ -52,6 +52,16 @@ import kotlinx.serialization.json.jsonPrimitive
  * Asks the server for a change it has to take now, so nothing is kept to be sent later: `done` is
  * told the answer, and `refused` why it did not take it.
  */
+internal fun MainActivity.changeSettings(
+    command: Command,
+    refused: (String) -> Unit,
+    done: () -> Unit,
+) = change(command, refused) {
+    // What changed shows once the settings are asked again.
+    graph.tell { read(PageQuestions.settings) }
+    done()
+}
+
 internal fun MainActivity.change(
     command: Command,
     refused: (String) -> Unit,

@@ -113,10 +113,10 @@ private fun SecretSheet(
     fun ask(command: anarchy.shared.contract.Command) {
         sent = true
         failure = ""
-        activity.change(command, {
+        activity.changeSettings(command, {
             failure = it
             sent = false
-        }) { onClose() }
+        }, onClose)
     }
 
     Secret(activity)

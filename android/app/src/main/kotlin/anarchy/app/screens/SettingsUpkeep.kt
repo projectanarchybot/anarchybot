@@ -171,7 +171,7 @@ internal fun TightCard(
     val spare = settings.spare
     val ask = { command: Command ->
         failure = ""
-        activity.change(command, { failure = it }) { changing = "" }
+        activity.changeSettings(command, { failure = it }) { changing = "" }
     }
 
     TitledCard(Icons.shield, "green", pages.settingsPage_groups["aperto"].orEmpty()) {
