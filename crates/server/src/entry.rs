@@ -17,7 +17,7 @@ use crate::{
     App,
     access::{self, Attempt, Place},
     anywhere::entering,
-    links, record,
+    house, links, record,
 };
 
 /// Says how the certificate of the program's own HTTPS is, for whoever watches over the server.
@@ -143,6 +143,7 @@ struct AtHome {
 pub(crate) async fn session(
     State(app): State<Arc<App>>,
     Extension(at): Extension<Place>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Response {
     match access::who(&app, &headers, &at).await {
@@ -158,7 +159,7 @@ pub(crate) async fn session(
             let door = AtHome {
                 door: "home",
                 joined: app.anywhere.name().is_some(),
-                here: at.here,
+                here: at.beside(&headers, peer.ip(), house::address()),
                 site: app.anywhere.greeting().map(|(_, site)| site),
             };
             (StatusCode::UNAUTHORIZED, Json(door)).into_response()
